@@ -99,11 +99,23 @@ describe("jobs-filter unit tests", () => {
   });
 
   describe("matchesJobFilter", () => {
-    it("combines tab and search matching", () => {
+    it("combines tab and search matching and surfaces jobs with pending approvals on running tab", () => {
       const job = createJob({ status: "RUNNING", title: "Active Bot" });
       expect(matchesJobFilter(job, "running", "bot")).toBe(true);
       expect(matchesJobFilter(job, "queued", "bot")).toBe(false);
       expect(matchesJobFilter(job, "running", "other")).toBe(false);
+
+      const pausedChatJob = createJob({
+        status: "COMPLETED",
+        title: "Approval Chat",
+        approval: {
+          kind: "chat-tool",
+          assistantMessageId: "asst-1",
+          pendingApprovals: [],
+        },
+      });
+      expect(matchesJobFilter(pausedChatJob, "running", "")).toBe(true);
+      expect(matchesJobFilter(pausedChatJob, "completed", "")).toBe(true);
     });
   });
 
@@ -113,14 +125,21 @@ describe("jobs-filter unit tests", () => {
         createJob({ status: "RUNNING" }),
         createJob({ status: "RUNNING" }),
         createJob({ status: "QUEUED" }),
-        createJob({ status: "COMPLETED" }),
+        createJob({
+          status: "COMPLETED",
+          approval: {
+            kind: "chat-tool",
+            assistantMessageId: "asst-1",
+            pendingApprovals: [],
+          },
+        }),
         createJob({ status: "FAILED" }),
         createJob({ status: "CANCELLED" }),
       ];
 
       const counts = computeStatCounts(jobs);
       expect(counts).toEqual({
-        running: 2,
+        running: 3,
         queued: 1,
         completed: 1,
         failed: 2,

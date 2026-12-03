@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db as defaultDb } from "@/drizzle/db";
 import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
 import { decrypt } from "@/lib/encryption/decrypt";
@@ -100,12 +100,49 @@ export async function getMcpOAuthCredentialByState(
   const row = await db.query.mcpOAuthCredential.findFirst({
     where: and(
       eq(mcpOAuthCredential.oauthState, state),
-      or(
-        isNull(mcpOAuthCredential.stateExpiresAt),
-        gt(mcpOAuthCredential.stateExpiresAt, now),
-      ),
+      gt(mcpOAuthCredential.stateExpiresAt, now),
     ),
   });
+
+  if (!row) return null;
+
+  return {
+    ...row,
+    accessToken: safeDecrypt(row.accessToken),
+    refreshToken: safeDecrypt(row.refreshToken),
+    codeVerifier: safeDecrypt(row.codeVerifier),
+    clientInformation: safeDecryptJson(row.clientInformation),
+    authorizationServerInfo: safeDecryptJson(row.authorizationServerInfo),
+  };
+}
+
+/**
+ * Atomically claims and clears an active, non-expired OAuth state parameter
+ * so concurrent or replayed callbacks with the same state cannot succeed.
+ *
+ * @param db - Drizzle database instance
+ * @param state - OAuth state string from callback
+ * @returns Claimed decrypted credential row or null if not found/expired/already claimed
+ */
+export async function claimMcpOAuthCredentialByState(
+  db: Database = defaultDb,
+  state: string,
+): Promise<DecryptedMcpOAuthCredential | null> {
+  const now = new Date();
+  const [row] = await db
+    .update(mcpOAuthCredential)
+    .set({
+      oauthState: null,
+      stateExpiresAt: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(mcpOAuthCredential.oauthState, state),
+        gt(mcpOAuthCredential.stateExpiresAt, now),
+      ),
+    )
+    .returning();
 
   if (!row) return null;
 
@@ -231,4 +268,72 @@ export async function deleteMcpOAuthCredential(
         eq(mcpOAuthCredential.serverId, serverId),
       ),
     );
+}
+
+/**
+ * Atomically invalidates stored OAuth tokens under a row lock (`FOR UPDATE`),
+ * comparing against the expected token generation when provided so concurrent
+ * token refreshes are never clobbered.
+ *
+ * @param db - Drizzle database instance
+ * @param params - User, server, and optional expected token values
+ */
+export async function invalidateMcpOAuthTokensIfMatching(
+  db: Database = defaultDb,
+  params: {
+    userId: string;
+    serverId: string;
+    expectedAccessToken?: string;
+    expectedRefreshToken?: string;
+  },
+): Promise<void> {
+  const { userId, serverId, expectedAccessToken, expectedRefreshToken } =
+    params;
+
+  await db.transaction(async (tx: Database) => {
+    const [row] = await tx
+      .select()
+      .from(mcpOAuthCredential)
+      .where(
+        and(
+          eq(mcpOAuthCredential.userId, userId),
+          eq(mcpOAuthCredential.serverId, serverId),
+        ),
+      )
+      .for("update");
+
+    if (!row) return;
+
+    if (
+      expectedAccessToken !== undefined ||
+      expectedRefreshToken !== undefined
+    ) {
+      const currentAccess = safeDecrypt(row.accessToken);
+      const currentRefresh = safeDecrypt(row.refreshToken);
+      const accessMatches =
+        expectedAccessToken !== undefined &&
+        currentAccess === expectedAccessToken;
+      const refreshMatches =
+        expectedRefreshToken !== undefined &&
+        currentRefresh === expectedRefreshToken;
+      if (!accessMatches && !refreshMatches) {
+        return;
+      }
+    }
+
+    await tx
+      .update(mcpOAuthCredential)
+      .set({
+        accessToken: null,
+        refreshToken: null,
+        accessTokenExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(mcpOAuthCredential.userId, userId),
+          eq(mcpOAuthCredential.serverId, serverId),
+        ),
+      );
+  });
 }

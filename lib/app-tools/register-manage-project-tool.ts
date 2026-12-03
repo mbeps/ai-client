@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { ROUTES } from "@/config/routes";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
+import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 import {
   createProjectForUser,
   updateProjectForUser,
@@ -20,26 +21,54 @@ const projectFieldsSchema = {
   knowledgebaseId: z.string().uuid().nullable().optional(),
 };
 
-const manageProjectInputSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("create"),
-    ...projectFieldsSchema,
-  }),
-  z.object({
-    action: z.literal("update"),
-    id: z.string().uuid().describe("UUID of the project to update."),
-    name: projectFieldsSchema.name.optional(),
-    description: projectFieldsSchema.description,
-    globalPrompt: projectFieldsSchema.globalPrompt,
-    tools: projectFieldsSchema.tools,
-    skillMode: projectFieldsSchema.skillMode,
-    skillIds: projectFieldsSchema.skillIds,
-    promptMode: projectFieldsSchema.promptMode,
-    promptIds: projectFieldsSchema.promptIds,
-    subagentIds: projectFieldsSchema.subagentIds,
-    knowledgebaseId: projectFieldsSchema.knowledgebaseId,
-  }),
-]);
+const PROJECT_JSON_FIELDS = [
+  "tools",
+  "skillIds",
+  "promptIds",
+  "subagentIds",
+] as const;
+
+const PROJECT_NULLABLE_KEYS = new Set(["knowledgebaseId"]);
+
+const manageProjectBaseSchema = z.object({
+  action: z.enum(["create", "update"]),
+  id: z
+    .string()
+    .uuid()
+    .optional()
+    .describe("UUID of the project to update (required for 'update')."),
+  ...projectFieldsSchema,
+  name: projectFieldsSchema.name
+    .optional()
+    .describe("Project name (required for 'create')."),
+});
+
+const manageProjectInputSchema = Object.assign(
+  z.preprocess(
+    (val) =>
+      normaliseToolInput(val, {
+        jsonFields: PROJECT_JSON_FIELDS,
+        preserveNullKeys: PROJECT_NULLABLE_KEYS,
+      }),
+    manageProjectBaseSchema.superRefine((data, ctx) => {
+      if (data.action === "create" && !data.name) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["name"],
+          message: "Project name is required when action is 'create'",
+        });
+      }
+      if (data.action === "update" && !data.id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["id"],
+          message: "Project id is required when action is 'update'",
+        });
+      }
+    }),
+  ),
+  { shape: manageProjectBaseSchema.shape },
+);
 
 /**
  * Registers the deferred `manage_project` tool for creating and updating projects.
@@ -56,8 +85,11 @@ export function registerManageProjectTool(
       inputSchema: manageProjectInputSchema,
       execute: async (input) => {
         if (input.action === "create") {
-          const { action: _, ...data } = input;
-          const res = await createProjectForUser(userId, data);
+          const { action: _, id: _id, ...data } = input;
+          const res = await createProjectForUser(
+            userId,
+            data as Parameters<typeof createProjectForUser>[1],
+          );
           if (!res.ok) return toToolFailure(res.error);
           return {
             success: true as const,
@@ -69,7 +101,7 @@ export function registerManageProjectTool(
         }
 
         const { action: _, id, ...data } = input;
-        const res = await updateProjectForUser(userId, id, data);
+        const res = await updateProjectForUser(userId, id as string, data);
         if (!res.ok) return toToolFailure(res.error);
         return {
           success: true as const,

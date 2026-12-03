@@ -337,4 +337,32 @@ describe("registerManageSkillTool", () => {
       }).success,
     ).toBe(true);
   });
+
+  it("catches thrown errors in update, write_file, and delete_file", async () => {
+    const { manage_skill } = registerManageSkillTool("user-1");
+
+    mockUpdateSkillForUser.mockRejectedValueOnce(new Error("DB update failed"));
+    expect(
+      await manage_skill.execute!(
+        { action: "update", skillName: "clean-code", enabled: true },
+        { toolCallId: "tc-err-1", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "DB update failed" });
+
+    mockWriteSkillFileForUser.mockRejectedValueOnce("write boom");
+    expect(
+      await manage_skill.execute!(
+        { action: "write_file", skillName: "clean-code", path: "a.md", content: "hi" },
+        { toolCallId: "tc-err-2", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "write boom" });
+
+    mockDeleteSkillFileForUser.mockRejectedValueOnce(new Error("delete boom"));
+    expect(
+      await manage_skill.execute!(
+        { action: "delete_file", skillName: "clean-code", path: "a.md" },
+        { toolCallId: "tc-err-3", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "delete boom" });
+  });
 });

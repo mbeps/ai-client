@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -100,5 +101,47 @@ describe("defineAction", () => {
     });
 
     await expect(action()).rejects.toThrow("NEXT_REDIRECT");
+  });
+
+  it("maps ZodError to INVALID_INPUT with issues", async () => {
+    const schema = z.object({ name: z.string().min(1, "Name is required") });
+    const action = defineAction(async (input: unknown) => {
+      schema.parse(input);
+      return ok(true);
+    });
+
+    const result = await action({ name: "" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      expect(result.error.message).toBe("Name is required");
+      expect((result.error as any).issues).toEqual(["name: Name is required"]);
+    }
+  });
+
+  it("maps Postgres 23505 unique constraint errors (direct or via cause.code) to CONFLICT", async () => {
+    const directAction = defineAction(async () => {
+      const err = new Error("duplicate key") as Error & { code: string };
+      err.code = "23505";
+      throw err;
+    });
+
+    const directResult = await directAction();
+    expect(directResult.ok).toBe(false);
+    if (!directResult.ok) {
+      expect(directResult.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
+
+    const causeAction = defineAction(async () => {
+      const err = new Error("wrapper") as Error & { cause: { code: string } };
+      err.cause = { code: "23505" };
+      throw err;
+    });
+
+    const causeResult = await causeAction();
+    expect(causeResult.ok).toBe(false);
+    if (!causeResult.ok) {
+      expect(causeResult.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
   });
 });

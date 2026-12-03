@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth/auth";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 import {
-  getMcpOAuthCredentialByState,
+  claimMcpOAuthCredentialByState,
   saveMcpOAuthCredential,
 } from "@/lib/mcp/oauth/mcp-oauth-credentials";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
@@ -61,7 +61,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const credential = await getMcpOAuthCredentialByState(db, state);
+  const credential = await claimMcpOAuthCredentialByState(db, state);
   if (!credential) {
     log.warn("OAuth callback received with invalid or expired state: {state}", {
       state,
@@ -107,6 +107,7 @@ export async function GET(req: Request) {
     server: serverConfig,
     userId: session.user.id,
     db,
+    initialStoredState: state,
   });
 
   try {
@@ -116,14 +117,6 @@ export async function GET(req: Request) {
       callbackState: state,
       callbackIssuer: iss,
       fetchFn: safeMcpFetch,
-    });
-
-    // Clear active oauth state after successful code exchange
-    await saveMcpOAuthCredential(db, {
-      userId: session.user.id,
-      serverId: serverRow.id,
-      oauthState: null,
-      stateExpiresAt: null,
     });
 
     log.info("OAuth exchange completed successfully for server {serverId}", {
@@ -148,5 +141,11 @@ export async function GET(req: Request) {
         baseUrl,
       ),
     );
+  } finally {
+    await saveMcpOAuthCredential(db, {
+      userId: session.user.id,
+      serverId: serverRow.id,
+      codeVerifier: null,
+    }).catch(() => {});
   }
 }

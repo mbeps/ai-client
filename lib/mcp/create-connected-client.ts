@@ -26,20 +26,32 @@ export async function createConnectedClient(
     throw new AppException(transportRes.error);
   }
   const transport = transportRes.value;
-  return withTimeout(
-    createMCPClient({
-      transport,
-      onUncaughtError: (error) => {
-        log.warn(
-          "MCP client uncaught stream error on server '{serverName}': {error}",
-          {
-            serverName: server.name,
-            error: error instanceof Error ? error.message : String(error),
-          },
-        );
-      },
-    }),
-    MCP_SETTINGS.MCP_TIMEOUT_MS,
-    label ?? `connect to ${server.name}`,
-  );
+  const clientPromise = createMCPClient({
+    transport,
+    initializationOptions: {
+      timeout: MCP_SETTINGS.MCP_TIMEOUT_MS,
+    },
+    onUncaughtError: (error) => {
+      log.warn(
+        "MCP client uncaught stream error on server '{serverName}': {error}",
+        {
+          serverName: server.name,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+    },
+  });
+
+  try {
+    return await withTimeout(
+      clientPromise,
+      MCP_SETTINGS.MCP_TIMEOUT_MS,
+      label ?? `connect to ${server.name}`,
+    );
+  } catch (err) {
+    void Promise.resolve(clientPromise)
+      .then((client) => client?.close?.().catch(() => {}))
+      .catch(() => {});
+    throw err;
+  }
 }

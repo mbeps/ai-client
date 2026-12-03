@@ -118,6 +118,8 @@ function mapPrompt(prompt: any, server: McpServerConfig): DiscoveredPrompt {
  * @returns The resolved result
  * @author Maruf Bepary
  */
+const MAX_DISCOVERY_PAGES = 20;
+
 async function discoverServerTools(
   client: any,
   server: McpServerConfig,
@@ -125,7 +127,15 @@ async function discoverServerTools(
   const tools: DiscoveredTool[] = [];
   try {
     let toolCursor: string | undefined;
+    const seenCursors = new Set<string>();
+    let page = 0;
     do {
+      if (toolCursor) {
+        if (seenCursors.has(toolCursor)) break;
+        seenCursors.add(toolCursor);
+      }
+      if (++page > MAX_DISCOVERY_PAGES) break;
+
       const result = (await withTimeout(
         client.listTools({
           params: toolCursor ? { cursor: toolCursor } : undefined,
@@ -166,7 +176,15 @@ async function fetchDirectResources(
   const resources: DiscoveredResource[] = [];
   try {
     let resCursor: string | undefined;
+    const seenCursors = new Set<string>();
+    let page = 0;
     do {
+      if (resCursor) {
+        if (seenCursors.has(resCursor)) break;
+        seenCursors.add(resCursor);
+      }
+      if (++page > MAX_DISCOVERY_PAGES) break;
+
       const result = (await withTimeout(
         client.listResources({
           params: resCursor ? { cursor: resCursor } : undefined,
@@ -266,9 +284,17 @@ async function discoverServerPrompts(
   const prompts: DiscoveredPrompt[] = [];
   try {
     let promptCursor: string | undefined;
+    const seenCursors = new Set<string>();
+    let page = 0;
     do {
+      if (promptCursor) {
+        if (seenCursors.has(promptCursor)) break;
+        seenCursors.add(promptCursor);
+      }
+      if (++page > MAX_DISCOVERY_PAGES) break;
+
       const result = (await withTimeout(
-        client.experimental_listPrompts({
+        client.listPrompts({
           params: promptCursor ? { cursor: promptCursor } : undefined,
         }),
         MCP_SETTINGS.MCP_TIMEOUT_MS,

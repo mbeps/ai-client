@@ -2917,6 +2917,28 @@ describe("generateChatResponse Inngest Function", () => {
       expect(mockStreamText).toHaveBeenCalledWith(
         expect.objectContaining({
           instructions: expect.stringContaining("## Tool Approval Policy"),
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: "assistant",
+              content: expect.arrayContaining([
+                expect.objectContaining({
+                  type: "tool-call",
+                  toolCallId: "tc-auto",
+                  toolName: "save_memory",
+                }),
+              ]),
+            }),
+            expect.objectContaining({
+              role: "tool",
+              content: expect.arrayContaining([
+                expect.objectContaining({
+                  type: "tool-result",
+                  toolCallId: "tc-auto",
+                  toolName: "save_memory",
+                }),
+              ]),
+            }),
+          ]),
         }),
       );
       expect(mockUpdateResponse).toHaveBeenCalledWith(
@@ -2930,7 +2952,14 @@ describe("generateChatResponse Inngest Function", () => {
         mockUpdateResponse.mock.calls[0][0].metadata,
       );
       expect(updatedMeta.reasoning).toBe("Round 1 reasoning. ");
-      expect(updatedMeta.toolCalls).toHaveLength(1);
+      expect(updatedMeta.toolCalls).toHaveLength(2);
+      expect(updatedMeta.toolResults).toContainEqual(
+        expect.objectContaining({
+          toolCallId: "tc-skill",
+          toolName: "create_skill",
+          result: { error: "Denied by user" },
+        }),
+      );
       expect(updatedMeta.pendingApprovals).toBeUndefined();
       expect(inngest.realtime.publish).toHaveBeenCalledWith(
         expect.anything(),

@@ -16,6 +16,8 @@ interface ExecuteToolDownloadFallbackParams {
   activeTools: Record<string, any>;
   toolSourceMap: Record<string, string>;
   emit?: (event: any) => Promise<unknown> | undefined;
+  abortSignal?: AbortSignal;
+  toolApproval?: Record<string, unknown>;
 }
 
 const FILE_PATH_ARG_KEYS = [
@@ -416,6 +418,9 @@ function buildDownloadToolArgs(
   preferredKey?: string,
 ): Record<string, string> {
   const schemaKey =
+    findMatchingSchemaKey(tool?.inputSchema?.shape) ??
+    findMatchingSchemaKey(tool?.inputSchema?.jsonSchema?.properties) ??
+    findMatchingSchemaKey(tool?.inputSchema?.properties) ??
     findMatchingSchemaKey(tool?.parameters?.shape) ??
     findMatchingSchemaKey(tool?.parameters?.properties);
 
@@ -508,6 +513,8 @@ interface FallbackDownloadContext {
   activeTools: Record<string, any>;
   toolSourceMap: Record<string, string>;
   emit?: (event: any) => Promise<unknown> | undefined;
+  abortSignal?: AbortSignal;
+  toolApproval?: Record<string, unknown>;
 }
 
 /**
@@ -520,8 +527,20 @@ interface FallbackDownloadContext {
 async function executeSingleFallbackDownload(
   ctx: FallbackDownloadContext,
 ): Promise<CompletedToolRecord | null> {
-  const { filePath, serverName, argKey, activeTools, toolSourceMap, emit } =
-    ctx;
+  const {
+    filePath,
+    serverName,
+    argKey,
+    activeTools,
+    toolSourceMap,
+    emit,
+    abortSignal,
+    toolApproval,
+  } = ctx;
+  if (abortSignal?.aborted) {
+    return null;
+  }
+
   const downloadToolName = findDownloadToolName(
     serverName,
     activeTools,
@@ -533,6 +552,10 @@ async function executeSingleFallbackDownload(
       "No matching download tool found for server {serverName} to download {filePath}",
       { serverName, filePath },
     );
+    return null;
+  }
+
+  if (toolApproval?.[downloadToolName] === "user-approval") {
     return null;
   }
 
@@ -553,6 +576,7 @@ async function executeSingleFallbackDownload(
     const downloadResult = await downloadTool.execute(toolArgs, {
       toolCallId: fallbackToolCallId,
       messages: [],
+      abortSignal,
     });
 
     if (!downloadResult) return null;
@@ -562,6 +586,7 @@ async function executeSingleFallbackDownload(
       toolName: downloadToolName,
       args: toolArgs,
       result: downloadResult,
+      serverName,
     };
 
     await emit?.({
@@ -569,6 +594,7 @@ async function executeSingleFallbackDownload(
       toolCallId: fallbackToolCallId,
       toolName: downloadToolName,
       args: toolArgs,
+      serverName,
     });
 
     await emit?.({
@@ -608,7 +634,17 @@ async function executeSingleFallbackDownload(
 export async function executeToolDownloadFallback(
   params: ExecuteToolDownloadFallbackParams,
 ): Promise<CompletedToolRecord[]> {
-  const { completedTools, activeTools, toolSourceMap, emit } = params;
+  const {
+    completedTools,
+    activeTools,
+    toolSourceMap,
+    emit,
+    abortSignal,
+    toolApproval,
+  } = params;
+  if (abortSignal?.aborted) {
+    return [];
+  }
   const candidateFiles = collectCandidateFiles(completedTools, toolSourceMap);
 
   if (candidateFiles.size === 0) {
@@ -625,6 +661,8 @@ export async function executeToolDownloadFallback(
       activeTools,
       toolSourceMap,
       emit,
+      abortSignal,
+      toolApproval,
     });
 
     if (fallbackRecord) {

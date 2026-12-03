@@ -10,6 +10,7 @@ import { env } from "@/config/env";
 import {
   deleteMcpOAuthCredential,
   getMcpOAuthCredential,
+  invalidateMcpOAuthTokensIfMatching,
   saveMcpOAuthCredential,
 } from "@/lib/mcp/oauth/mcp-oauth-credentials";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
@@ -20,6 +21,7 @@ export type McpOAuthProviderOptions = {
   userId?: string;
   db?: any;
   onRedirect?: (authorizationUrl: URL) => void;
+  initialStoredState?: string;
 };
 
 /**
@@ -34,6 +36,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
   public readonly userId?: string;
   public readonly db?: any;
   public readonly onRedirect?: (authorizationUrl: URL) => void;
+  public readonly initialStoredState?: string;
   public lastAuthorizationUrl?: URL;
 
   constructor(options: McpOAuthProviderOptions) {
@@ -41,6 +44,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
     this.userId = options.userId;
     this.db = options.db;
     this.onRedirect = options.onRedirect;
+    this.initialStoredState = options.initialStoredState;
   }
 
   get redirectUrl(): string | URL {
@@ -161,15 +165,32 @@ export class McpOAuthProvider implements OAuthClientProvider {
     }
 
     if (this.server.oauthClientId) {
+      const hasStoredAs = Boolean(
+        this.userId && (await this.authorizationServerInformation()),
+      );
       return {
         client_id: this.server.oauthClientId,
         ...(this.server.oauthClientSecret && {
           client_secret: this.server.oauthClientSecret,
+          ...(!hasStoredAs && {
+            issuer: new URL(this.server.url).origin,
+          }),
         }),
       };
     }
 
     return undefined;
+  }
+
+  async isClientInformationDynamicallyRegistered(): Promise<boolean> {
+    if (this.server.oauthClientId || !this.userId) {
+      return false;
+    }
+    const cred = await getMcpOAuthCredential(this.db, {
+      userId: this.userId,
+      serverId: this.server.id,
+    });
+    return Boolean(cred?.clientInformation?.client_id);
   }
 
   async saveClientInformation(
@@ -225,6 +246,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   async storedState(): Promise<string | undefined> {
+    if (this.initialStoredState) return this.initialStoredState;
     if (!this.userId) return undefined;
     const cred = await getMcpOAuthCredential(this.db, {
       userId: this.userId,
@@ -266,6 +288,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   async invalidateCredentials(
     scope: "all" | "client" | "tokens" | "verifier",
+    context?: { tokens?: OAuthTokens },
   ): Promise<void> {
     if (!this.userId) return;
 
@@ -278,12 +301,11 @@ export class McpOAuthProvider implements OAuthClientProvider {
     }
 
     if (scope === "tokens") {
-      await saveMcpOAuthCredential(this.db, {
+      await invalidateMcpOAuthTokensIfMatching(this.db, {
         userId: this.userId,
         serverId: this.server.id,
-        accessToken: null,
-        refreshToken: null,
-        accessTokenExpiresAt: null,
+        expectedAccessToken: context?.tokens?.access_token,
+        expectedRefreshToken: context?.tokens?.refresh_token,
       });
       return;
     }

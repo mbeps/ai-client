@@ -171,9 +171,11 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     });
 
     expect(outcome.status).toBe("completed");
-    expect(mockResolveLinkedSubagents).toHaveBeenCalledWith("user-1", [
-      "agent-1",
-    ]);
+    expect(mockResolveLinkedSubagents).toHaveBeenCalledWith(
+      "user-1",
+      ["agent-1"],
+      { allowUnlinkable: true },
+    );
     expect(mockLoadWorkflowContext).toHaveBeenCalledWith(
       expect.objectContaining({
         modelOverride: "agent-model",

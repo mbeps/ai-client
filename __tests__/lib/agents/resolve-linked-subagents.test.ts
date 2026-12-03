@@ -92,4 +92,47 @@ describe("resolveLinkedSubagents", () => {
       isOrchestrator: false,
     });
   });
+
+  it("filters out unlinkable built-in agents and orchestrator custom agents unless allowUnlinkable is true", async () => {
+    const orchestratorRow = {
+      id: "orch-1",
+      userId: "user-1",
+      name: "Orchestrator",
+      description: null,
+      prompt: null,
+      subagentPrompt: null,
+      modelId: null,
+      knowledgebaseIds: [],
+      tools: [],
+      skillMode: "dynamic",
+      skillIds: [],
+      promptMode: "all",
+      promptIds: [],
+      subagentIds: ["builtin:researcher"],
+      guardrails: DEFAULT_AGENT_GUARDRAILS,
+      avatar: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    };
+
+    whereMock.mockResolvedValueOnce([orchestratorRow]);
+    const filtered = await resolveLinkedSubagents("user-1", [
+      "builtin:kb-reader",
+      "builtin:researcher",
+      "orch-1",
+    ]);
+    expect(filtered.map((a) => a.id)).toEqual(["builtin:researcher"]);
+
+    whereMock.mockResolvedValueOnce([orchestratorRow]);
+    const allowed = await resolveLinkedSubagents(
+      "user-1",
+      ["builtin:kb-reader", "builtin:researcher", "orch-1"],
+      { allowUnlinkable: true },
+    );
+    expect(allowed.map((a) => a.id)).toEqual([
+      "builtin:kb-reader",
+      "builtin:researcher",
+      "orch-1",
+    ]);
+  });
 });

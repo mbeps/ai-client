@@ -934,6 +934,69 @@ describe("listJobs Server Action", () => {
       });
     });
 
+    it("enriches COMPLETED orchestrator chat job with pending tool approvals", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        jobs: [
+          {
+            id: "inngest-chat-completed-approval",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T10:00:00Z",
+            startedAt: "2026-09-28T10:00:01Z",
+            endedAt: "2026-09-28T10:00:05Z",
+            entityId: "chat-completed",
+          },
+        ],
+        offline: false,
+      });
+
+      mockDbData.chats = [
+        {
+          id: "chat-completed",
+          title: "Paused Orchestrator Chat",
+          projectId: null,
+          currentLeafId: "msg-leaf-completed",
+        },
+      ];
+      mockDbData.messages = [
+        {
+          id: "msg-leaf-completed",
+          metadata: JSON.stringify({
+            pendingApprovals: [
+              {
+                approvalId: "app-comp-1",
+                toolCallId: "tc-comp-1",
+                toolName: "create_skill",
+                args: { name: "test" },
+                signature: "sig-comp-1",
+              },
+            ],
+          }),
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const job = (res as any).value.jobs[0];
+      expect(job.approval).toEqual({
+        kind: "chat-tool",
+        assistantMessageId: "msg-leaf-completed",
+        pendingApprovals: [
+          {
+            approvalId: "app-comp-1",
+            toolCallId: "tc-comp-1",
+            toolName: "create_skill",
+            args: { name: "test" },
+            signature: "sig-comp-1",
+          },
+        ],
+      });
+    });
+
     it("enriches workflow job awaiting_tool_approval with pendingToolApprovals and returns undefined when none", async () => {
       mockFetchUserInngestRuns.mockResolvedValueOnce({
         jobs: [

@@ -209,5 +209,40 @@ describe("chat-synthesis-pass", () => {
         expect.objectContaining({ error: "String error" }),
       );
     });
+
+    it("deduplicates completedTools by toolCallId and gates artifactTools when manage_artifact requires approval", async () => {
+      mockStreamText.mockReturnValue({
+        fullStream: (async function* () {
+          yield { type: "text-delta", text: "Done" };
+        })(),
+      });
+      const controller = new AbortController();
+
+      await runSynthesisFallbackPass({
+        chatId: "chat-dedup",
+        finalMessages: [{ role: "user", content: "hi" }],
+        completedTools: [
+          { toolCallId: "tc-1", toolName: "search", args: { q: "a" }, result: "r1" },
+          { toolCallId: "tc-1", toolName: "search", args: { q: "a" }, result: "r2" },
+        ],
+        hasArtifactTool: true,
+        artifactTools: { manage_artifact: { execute: vi.fn() } },
+        resolved: { sdkProvider: { chat: vi.fn().mockReturnValue("m") } },
+        resolvedModelId: "gpt-4o",
+        abortController: controller,
+        systemPrompt: "System",
+        emit: vi.fn(),
+        toolSourceMap: {},
+        toolApproval: { manage_artifact: "user-approval" },
+      });
+
+      const call = mockStreamText.mock.calls[0][0];
+      expect(call.tools).toBeUndefined();
+      const assistantMsg = call.messages.find((m: any) => m.role === "assistant");
+      expect(assistantMsg.content).toHaveLength(1);
+      const toolMsg = call.messages.find((m: any) => m.role === "tool");
+      expect(toolMsg.content).toHaveLength(1);
+      expect(toolMsg.content[0].output.value).toBe("r2");
+    });
   });
 });

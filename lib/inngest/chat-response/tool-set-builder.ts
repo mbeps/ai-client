@@ -211,6 +211,7 @@ function buildSubagentDispatchTools(params: {
               contextWindow: params.kbSubagentContextWindow,
             }),
       wrapSubagentTools: params.wrapSubagentTools,
+      internalToolOverrides: params.internalToolOverrides,
     }),
   };
 }

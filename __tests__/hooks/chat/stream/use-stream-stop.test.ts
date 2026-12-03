@@ -147,7 +147,7 @@ describe("executeStopStream", () => {
     );
   });
 
-  it("persists stopped message even when rejoinedRef is true if partial content exists", async () => {
+  it("skips destructive client overwrite when rejoinedRef is true", async () => {
     const addMessage = vi.fn();
     const resetStreamingState = vi.fn();
     const refs = createRefs({
@@ -158,21 +158,9 @@ describe("executeStopStream", () => {
 
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
 
-    expect(addMessage).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "rejoined partial text",
-        id: "rejoin-asst",
-        parentId: "u1",
-      }),
-    );
-    expect(mockPersistMessage).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "rejoined partial text",
-        id: "rejoin-asst",
-      }),
-    );
+    expect(global.fetch).toHaveBeenCalledWith("/api/chat/stop", expect.anything());
+    expect(addMessage).toHaveBeenCalled();
+    expect(mockPersistMessage).not.toHaveBeenCalled();
   });
 
   it("skips persistence when there is no text, reasoning, or tool calls", async () => {

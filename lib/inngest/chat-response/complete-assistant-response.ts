@@ -32,6 +32,7 @@ export interface CompleteAssistantResponseParams {
   abortSignal: AbortSignal;
   emit: (data: ChatStreamEvent) => Promise<void>;
   isUpdate?: boolean;
+  toolApproval?: Record<string, unknown>;
 }
 
 /**
@@ -59,6 +60,7 @@ export async function completeAssistantResponse(
     abortSignal,
     emit,
     isUpdate,
+    toolApproval,
   } = params;
 
   if (allTools) {
@@ -67,6 +69,8 @@ export async function completeAssistantResponse(
       activeTools: allTools,
       toolSourceMap,
       emit,
+      abortSignal,
+      toolApproval,
     });
   }
 
@@ -95,6 +99,7 @@ export async function completeAssistantResponse(
       accumulatedText,
       accumulatedReasoning,
       completedTools,
+      isUpdate,
     });
     return;
   }

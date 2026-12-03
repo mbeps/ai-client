@@ -61,7 +61,7 @@ describe("discoverToolsAndResources", () => {
           },
         ],
       }),
-      experimental_listPrompts: vi
+      listPrompts: vi
         .fn()
         .mockResolvedValueOnce({
           prompts: [
@@ -103,7 +103,7 @@ describe("discoverToolsAndResources", () => {
       listTools: vi.fn().mockRejectedValue(new Error("Server does not support tools")),
       listResources: vi.fn().mockRejectedValue(new Error("Method not found")),
       listResourceTemplates: vi.fn().mockRejectedValue(new Error("Server does not support resources")),
-      experimental_listPrompts: vi.fn().mockRejectedValue(new Error("Server does not support prompts")),
+      listPrompts: vi.fn().mockRejectedValue(new Error("Server does not support prompts")),
     };
     withMcpServerMock.mockImplementation(async (_config, cb) => cb(client as any));
 
@@ -116,7 +116,7 @@ describe("discoverToolsAndResources", () => {
       listTools: vi.fn().mockRejectedValue("Network timeout string"),
       listResources: vi.fn().mockRejectedValue("Socket hangup string"),
       listResourceTemplates: vi.fn().mockRejectedValue("String error in resource templates"),
-      experimental_listPrompts: vi.fn().mockRejectedValue("Prompt crash string"),
+      listPrompts: vi.fn().mockRejectedValue("Prompt crash string"),
     };
     withMcpServerMock.mockImplementation(async (_config, cb) => cb(client as any));
 
@@ -129,7 +129,7 @@ describe("discoverToolsAndResources", () => {
       listTools: vi.fn().mockResolvedValue({ tools: [] }),
       listResources: vi.fn().mockResolvedValue({ resources: [] }),
       listResourceTemplates: vi.fn().mockResolvedValue({}),
-      experimental_listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
+      listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
     };
     withMcpServerMock.mockImplementation(async (_config, cb) => cb(client as any));
 
@@ -152,7 +152,7 @@ describe("discoverToolsAndResources", () => {
       }),
       listResources: vi.fn().mockResolvedValue({ resources: [] }),
       listResourceTemplates: vi.fn().mockResolvedValue({ resourceTemplates: [] }),
-      experimental_listPrompts: vi.fn().mockImplementation(() => {
+      listPrompts: vi.fn().mockImplementation(() => {
         if (!toolsFinished) {
           promptsStartedConcurrently = true;
         }
@@ -164,5 +164,34 @@ describe("discoverToolsAndResources", () => {
     await discoverToolsAndResources({ id: "s1", name: "Server" } as any);
 
     expect(promptsStartedConcurrently).toBe(true);
+  });
+
+  it("caps pagination at 20 pages and breaks on repeated cursors", async () => {
+    const listTools = vi.fn().mockImplementation(async ({ params }: any) => {
+      const page = params?.cursor ? Number(params.cursor) : 1;
+      return {
+        tools: [{ name: `tool_${page}`, description: "", inputSchema: {} }],
+        nextCursor: String(page + 1),
+      };
+    });
+    const listResources = vi.fn().mockResolvedValue({
+      resources: [{ uri: "res://1", name: "R1" }],
+      nextCursor: "repeat-cur",
+    });
+    const listResourceTemplates = vi.fn().mockResolvedValue({ resourceTemplates: [] });
+    const listPrompts = vi.fn().mockResolvedValue({
+      prompts: [{ name: "p1" }],
+      nextCursor: "repeat-p",
+    });
+
+    withMcpServerMock.mockImplementationOnce(async (_srv, cb) =>
+      cb({ listTools, listResources, listResourceTemplates, listPrompts } as any),
+    );
+
+    const res = await discoverToolsAndResources({ id: "s1", name: "Server" } as any);
+    expect(listTools).toHaveBeenCalledTimes(20);
+    expect(res.tools).toHaveLength(20);
+    expect(listResources).toHaveBeenCalledTimes(2);
+    expect(listPrompts).toHaveBeenCalledTimes(2);
   });
 });

@@ -152,9 +152,11 @@ async function executeAiStepNodeWrapper(params: {
 
   let linkedAgent: Agent | null = null;
   if (node.data.agentId) {
-    const [resolvedAgent] = await resolveLinkedSubagents(userId, [
-      node.data.agentId,
-    ]);
+    const [resolvedAgent] = await resolveLinkedSubagents(
+      userId,
+      [node.data.agentId],
+      { allowUnlinkable: true },
+    );
     if (!resolvedAgent) {
       await failWorkflowRun(
         runId,

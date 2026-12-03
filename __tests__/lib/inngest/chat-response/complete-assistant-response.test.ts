@@ -390,6 +390,48 @@ describe("complete-assistant-response", () => {
       );
       expect(mockPersistResponse).not.toHaveBeenCalled();
     });
+
+    it("forwards isUpdate when completeAssistantResponse aborts before persistence and forwards abortSignal/toolApproval to download fallback", async () => {
+      mockUpdateResponse.mockResolvedValueOnce(true);
+      const controller = new AbortController();
+      const emit = vi.fn().mockResolvedValue(undefined);
+      const toolApproval = { download_file: "user-approval" as const };
+
+      await completeAssistantResponse({
+        chatId: "chat-abort-upd",
+        assistantMessageId: "asst-abort-upd",
+        userMessageId: "user-abort-upd",
+        accumulatedText: "Partial",
+        accumulatedReasoning: "",
+        resolvedModelId: "gpt-4o",
+        completedTools: [],
+        allTools: { download_file: {} },
+        toolSourceMap: {},
+        safeFinishReason: Promise.resolve("stop"),
+        safeUsage: Promise.resolve(undefined).then((v) => {
+          controller.abort();
+          return v;
+        }),
+        abortSignal: controller.signal,
+        emit,
+        isUpdate: true,
+        toolApproval,
+      });
+
+      expect(mockExecuteDownloadFallback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          abortSignal: controller.signal,
+          toolApproval,
+        }),
+      );
+      expect(mockUpdateResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageId: "asst-abort-upd",
+          chatId: "chat-abort-upd",
+        }),
+      );
+      expect(mockPersistResponse).not.toHaveBeenCalled();
+    });
   });
 });
 

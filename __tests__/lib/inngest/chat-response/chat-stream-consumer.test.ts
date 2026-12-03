@@ -1285,6 +1285,14 @@ describe("chat-stream-consumer", () => {
       expect(emitted).not.toContainEqual(
         expect.objectContaining({ type: "tool-approval-required" }),
       );
+      expect(emitted).toContainEqual(
+        expect.objectContaining({
+          type: "tool-result",
+          toolCallId: "tc-cap",
+          toolName: "create_skill",
+          result: { error: "Maximum tool approval rounds exceeded" },
+        }),
+      );
     });
 
     it("handles flat tool-approval-request without signature or approvalContext and tool-output-denied fallbacks", async () => {

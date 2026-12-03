@@ -8,6 +8,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { isInternalToolBlocked } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { getLogger } from "@/lib/logger";
 import { sanitiseToolName } from "@/lib/mcp/sanitise-tool-names";
@@ -17,6 +18,7 @@ import { registerScratchpadTools } from "@/lib/subagents/register-subagent-tools
 import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
 import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
 import type { Agent } from "@/types/agent/agent";
+import type { ToolPermissionMode } from "@/types/tool/approval";
 
 const log = getLogger(["app", "subagents", "dispatch"]);
 
@@ -63,6 +65,7 @@ export interface CreateSubagentDispatchToolParams {
     workerTools: Record<string, any>,
     targetAgent: Agent,
   ) => Record<string, any>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
 }
 
 /**
@@ -392,17 +395,26 @@ export function createSubagentDispatchTool(
         ? targetAgent.id.replace("builtin:", "")
         : targetAgent.name;
 
-      const baseFinalWorkerTools = scratchpadContext
-        ? {
-            ...baseWorkerTools,
-            ...registerScratchpadTools({
-              chatId: scratchpadContext.chatId,
-              messageId: scratchpadContext.messageId,
-              workerRole: workerRoleLabel,
-              scratchpadAccess,
-            }),
-          }
-        : baseWorkerTools;
+      const scratchpadTools = scratchpadContext
+        ? Object.fromEntries(
+            Object.entries(
+              registerScratchpadTools({
+                chatId: scratchpadContext.chatId,
+                messageId: scratchpadContext.messageId,
+                workerRole: workerRoleLabel,
+                scratchpadAccess,
+              }),
+            ).filter(
+              ([name]) =>
+                !isInternalToolBlocked(name, params.internalToolOverrides),
+            ),
+          )
+        : {};
+
+      const baseFinalWorkerTools = {
+        ...baseWorkerTools,
+        ...scratchpadTools,
+      };
 
       const workerTools = params.wrapSubagentTools
         ? params.wrapSubagentTools(baseFinalWorkerTools, targetAgent)
@@ -472,13 +484,19 @@ export function createSubagentDispatchTool(
           workerUsageRaw,
           workerFinishReason,
           workerSteps,
+          workerResponseMessages,
           workerResponse,
         ] = await Promise.all([
           Promise.resolve(streamResult.totalUsage).catch(() => undefined),
           Promise.resolve(streamResult.finishReason).catch(() => undefined),
           Promise.resolve(streamResult.steps).catch(() => undefined),
+          Promise.resolve(streamResult.responseMessages).catch(() => undefined),
           Promise.resolve(streamResult.response).catch(() => undefined),
         ]);
+
+        const fallbackMessages = Array.isArray(workerResponseMessages)
+          ? workerResponseMessages
+          : workerResponse?.messages;
 
         let totalUsage = normalizeUsage(workerUsageRaw);
         let finalFinishReason =
@@ -491,15 +509,15 @@ export function createSubagentDispatchTool(
           !abortSignal?.aborted &&
           lastChunk &&
           !hasNonEmptyTextPart(lastChunk) &&
-          Array.isArray(workerResponse?.messages) &&
-          workerResponse.messages.length > 0
+          Array.isArray(fallbackMessages) &&
+          fallbackMessages.length > 0
         ) {
           const synthResult = streamText({
             model: selectedModel,
             system: instructions,
             messages: [
               { role: "user", content: workerPrompt },
-              ...workerResponse.messages,
+              ...fallbackMessages,
               {
                 role: "user",
                 content:
@@ -569,6 +587,9 @@ export function createSubagentDispatchTool(
           yield finalChunk;
         }
       } catch (err) {
+        if (abortSignal?.aborted) {
+          throw err;
+        }
         log.error(
           "Subagent execution failed (agent: {agentId}, runId: {runId})",
           {

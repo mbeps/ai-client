@@ -273,7 +273,12 @@ async function fetchEntityMaps(
     .map((r) => r.currentNodeId as string);
 
   const runningChatLeafIds = jobs
-    .filter((j) => j.type === "chat" && j.status === "RUNNING" && j.entityId)
+    .filter(
+      (j) =>
+        j.type === "chat" &&
+        (j.status === "RUNNING" || j.status === "COMPLETED") &&
+        j.entityId,
+    )
     .map((j) => chatMap.get(j.entityId as string)?.currentLeafId)
     .filter((id): id is string => Boolean(id));
 
@@ -334,7 +339,8 @@ function enrichChatJob(
   }
 
   const pendingApprovals =
-    job.status === "RUNNING" && entity.currentLeafId
+    (job.status === "RUNNING" || job.status === "COMPLETED") &&
+    entity.currentLeafId
       ? chatApprovalMap?.get(entity.currentLeafId)
       : undefined;
 

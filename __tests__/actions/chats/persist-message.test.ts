@@ -595,5 +595,64 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
       }),
     });
   });
+
+  it("preserves longer content, longer reasoning, and unions toolCalls/toolResults on conflict", async () => {
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        content: "Much longer server content already persisted",
+        metadata: JSON.stringify({
+          model: "gpt-4o",
+          reasoning: "Longer server reasoning text",
+          toolCalls: [
+            { toolCallId: "tc-1", toolName: "search", args: { q: "1" }, serverName: "srv-1" },
+            { toolCallId: "tc-2", toolName: "fetch", args: { u: "x" }, serverName: "srv-2" },
+          ],
+          toolResults: [
+            { toolCallId: "tc-1", toolName: "search", result: "ok", serverName: "srv-1" },
+          ],
+        }),
+      },
+    ]);
+    chainable.returning.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        chatId: CHAT_UUID,
+        role: "assistant",
+        content: "Much longer server content already persisted",
+        parentId: null,
+        metadata: "{}",
+      },
+    ]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "assistant",
+      content: "Short",
+      parentId: null,
+      metadata: JSON.stringify({
+        model: "",
+        reasoning: "Short",
+        toolCalls: [
+          { toolCallId: "tc-1", toolName: "search", args: { q: "1" } },
+          { toolCallId: "tc-3", toolName: "calc", args: { x: 2 } },
+        ],
+        toolResults: [
+          { toolCallId: "tc-3", toolName: "calc", result: 4 },
+        ],
+      }),
+    });
+
+    expect(res.ok).toBe(true);
+    const insertCall = chainable.values.mock.calls[0][0];
+    expect(insertCall.content).toBe("Much longer server content already persisted");
+    const savedMeta = JSON.parse(insertCall.metadata);
+    expect(savedMeta.model).toBe("gpt-4o");
+    expect(savedMeta.reasoning).toBe("Longer server reasoning text");
+    expect(savedMeta.toolCalls).toHaveLength(3);
+    expect(savedMeta.toolCalls.find((t: any) => t.toolCallId === "tc-1").serverName).toBe("srv-1");
+    expect(savedMeta.toolResults).toHaveLength(2);
+  });
 });
 

@@ -1391,6 +1391,76 @@ describe("subagent-dispatch-tool", () => {
         expect(wrapSubagentTools).toHaveBeenCalledTimes(1);
         expect(capturedTools).toHaveProperty("wrapped_marker");
       });
+
+      it("uses streamResult.responseMessages in fallback synthesis, filters blocked scratchpad tools, and rethrows on abortSignal.aborted", async () => {
+        let capturedTools: any;
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any, config: any) {
+          capturedTools = config.tools;
+          this.stream = vi.fn().mockResolvedValue({
+            stream: {},
+            responseMessages: Promise.resolve([
+              { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc-rm", toolName: "scratchpad_read", input: {} }] },
+              { role: "tool", content: [{ type: "tool-result", toolCallId: "tc-rm", toolName: "scratchpad_read", output: { type: "text", value: "from-responseMessages" } }] },
+            ]),
+          });
+        });
+        const mockStreamAsyncIterator = async function* () {
+          yield { id: "m-1", role: "assistant", parts: [{ type: "tool-scratchpad_read" }] };
+        };
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValue(mockStreamAsyncIterator() as any);
+        (vi.mocked(aiModule.streamText) as any).mockReturnValue({
+          textStream: (async function* () {
+            yield "STATUS: DONE\n\nSynthesized from responseMessages";
+          })(),
+          totalUsage: Promise.resolve({}),
+          finishReason: Promise.resolve("stop"),
+        });
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: mockDefaultModel,
+          availableTools: {},
+          scratchpadContext: { chatId: "c1", messageId: "m1" },
+          internalToolOverrides: { scratchpad_write: "block" },
+        });
+
+        const chunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Check responseMessages" },
+          { abortSignal: undefined } as any,
+        )) {
+          chunks.push(c);
+        }
+
+        expect(capturedTools).not.toHaveProperty("scratchpad_write");
+        expect(capturedTools).toHaveProperty("scratchpad_read");
+        expect(vi.mocked(aiModule.streamText)).toHaveBeenCalledWith(
+          expect.objectContaining({
+            messages: expect.arrayContaining([
+              expect.objectContaining({
+                role: "tool",
+                content: expect.arrayContaining([
+                  expect.objectContaining({ toolCallId: "tc-rm" }),
+                ]),
+              }),
+            ]),
+          }),
+        );
+
+        const controller = new AbortController();
+        controller.abort();
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockRejectedValue(new Error("Aborted"));
+        });
+
+        await expect(async () => {
+          for await (const _ of dispatchTool.execute(
+            { role: "researcher", taskBrief: "Aborted run" },
+            { abortSignal: controller.signal } as any,
+          )) {
+            // exhaust
+          }
+        }).rejects.toThrow("Aborted");
+      });
     });
   });
 });

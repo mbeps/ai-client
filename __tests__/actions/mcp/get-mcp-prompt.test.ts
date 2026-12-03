@@ -164,7 +164,7 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
@@ -200,7 +200,7 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
@@ -236,7 +236,7 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
@@ -260,7 +260,7 @@ describe("getMcpPrompt action", () => {
 
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockRejectedValue(new Error("Prompt not found")),
+        getPrompt: vi.fn().mockRejectedValue(new Error("Prompt not found")),
       };
       return cb(mockClient);
     });
@@ -276,7 +276,7 @@ describe("getMcpPrompt action", () => {
       .mockResolvedValueOnce([]);
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockRejectedValue("String error inside client"),
+        getPrompt: vi.fn().mockRejectedValue("String error inside client"),
       };
       return cb(mockClient);
     });

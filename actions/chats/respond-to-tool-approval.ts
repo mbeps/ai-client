@@ -137,6 +137,7 @@ export const respondToToolApproval = defineAction(
     }
 
     await inngest.send({
+      id: `chat-approval-${assistantMessageId}-${meta.approvalRound}`,
       name: "chat/approval.respond",
       data: {
         chatId: row.chatId,

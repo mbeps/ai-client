@@ -28,6 +28,22 @@ describe("McpOAuthProvider", () => {
       delete: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([{ id: "cred-1" }]),
       }),
+      transaction: vi.fn(async (cb: any) =>
+        cb({
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                for: vi.fn().mockResolvedValue([{ accessToken: null, refreshToken: null }]),
+              }),
+            }),
+          }),
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue(undefined),
+            }),
+          }),
+        }),
+      ),
     };
 
     server = {
@@ -67,6 +83,7 @@ describe("McpOAuthProvider", () => {
     expect(info).toEqual({
       client_id: "manual-client-id",
       client_secret: "manual-client-secret",
+      issuer: "https://mcp.example.com",
     });
   });
 
@@ -215,7 +232,7 @@ describe("McpOAuthProvider", () => {
     expect(mockDb.delete).toHaveBeenCalled();
 
     await provider.invalidateCredentials("tokens");
-    expect(mockDb.insert).toHaveBeenCalled();
+    expect(mockDb.transaction).toHaveBeenCalled();
 
     await provider.invalidateCredentials("client");
     expect(mockDb.insert).toHaveBeenCalled();
@@ -317,6 +334,28 @@ describe("McpOAuthProvider", () => {
         authorizationServerInfo: null,
       });
       expect(await fallbackProvider.authorizationServerInformation()).toBeUndefined();
+
+      // 11. Decision #6 Option A: confidential client binds issuer to server origin when no stored AS info
+      mockDb.query.mcpOAuthCredential.findFirst
+        .mockResolvedValueOnce({ clientInformation: null })
+        .mockResolvedValueOnce({ authorizationServerInfo: null });
+      const confidentialProvider = new McpOAuthProvider({
+        server,
+        userId: "user-1",
+        db: mockDb,
+      });
+      expect(await confidentialProvider.clientInformation()).toEqual({
+        client_id: "manual-client-id",
+        client_secret: "manual-client-secret",
+        issuer: "https://mcp.example.com",
+      });
+
+      // 12. isClientInformationDynamicallyRegistered
+      expect(await confidentialProvider.isClientInformationDynamicallyRegistered()).toBe(false);
+      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
+        clientInformation: { client_id: "dcr-id" },
+      });
+      expect(await noClientIdProvider.isClientInformationDynamicallyRegistered()).toBe(true);
 
       // 11. storedState(): cred has no oauthState
       mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({

@@ -46,6 +46,7 @@ export async function runSynthesisFallbackPass(
     systemPrompt,
     emit,
     toolSourceMap,
+    toolApproval,
   } = params;
 
   log.info(
@@ -53,11 +54,20 @@ export async function runSynthesisFallbackPass(
     { chatId },
   );
 
+  const canUseArtifactTool =
+    hasArtifactTool && toolApproval?.manage_artifact !== "user-approval";
+
+  const dedupedToolsMap = new Map<string, (typeof completedTools)[number]>();
+  for (const tc of completedTools) {
+    dedupedToolsMap.set(tc.toolCallId, tc);
+  }
+  const uniqueTools = Array.from(dedupedToolsMap.values());
+
   const synthesisMessages: ModelMessage[] = [
     ...finalMessages,
     {
       role: "assistant",
-      content: completedTools.map((tc) => ({
+      content: uniqueTools.map((tc) => ({
         type: "tool-call" as const,
         toolCallId: tc.toolCallId,
         toolName: tc.toolName,
@@ -66,7 +76,7 @@ export async function runSynthesisFallbackPass(
     },
     {
       role: "tool",
-      content: completedTools.map((tc) => ({
+      content: uniqueTools.map((tc) => ({
         type: "tool-result" as const,
         toolCallId: tc.toolCallId,
         toolName: tc.toolName,
@@ -83,7 +93,7 @@ export async function runSynthesisFallbackPass(
       role: "user",
       content:
         "Synthesize all the research and findings above into a comprehensive, high-quality final response for the user. " +
-        (hasArtifactTool
+        (canUseArtifactTool
           ? "If the user requested a document, report, table, code, or canvas artifact, you MUST call manage_artifact now to create it."
           : ""),
     },
@@ -98,7 +108,7 @@ export async function runSynthesisFallbackPass(
       abortSignal: abortController.signal,
       instructions: systemPrompt,
       messages: synthesisMessages,
-      tools: hasArtifactTool ? artifactTools : undefined,
+      tools: canUseArtifactTool ? artifactTools : undefined,
       stopWhen: isStepCount(3),
     });
 

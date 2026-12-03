@@ -275,6 +275,7 @@ async function executeModelStreamPipeline(options: {
   linkedSubagents?: readonly Agent[];
   assistantRowState: { persisted: boolean };
   approvalRound: number;
+  toolApproval?: Record<string, "not-applicable" | "user-approval">;
 }): Promise<void> {
   const {
     chatId,
@@ -297,6 +298,7 @@ async function executeModelStreamPipeline(options: {
     linkedSubagents,
     assistantRowState,
     approvalRound,
+    toolApproval,
   } = options;
 
   const safeFinishReason = Promise.resolve(result.finishReason).catch(
@@ -386,6 +388,7 @@ async function executeModelStreamPipeline(options: {
       emit,
       toolSourceMap,
       reasoningEffort: options.reasoningEffort,
+      toolApproval,
     });
     accumulator.accumulatedText += synthState.text;
     accumulator.accumulatedReasoning += synthState.reasoning;
@@ -414,6 +417,7 @@ async function executeModelStreamPipeline(options: {
     abortSignal: abortController.signal,
     emit,
     isUpdate: assistantRowState.persisted,
+    toolApproval,
   });
 }
 
@@ -633,16 +637,8 @@ export const generateChatResponse = inngest.createFunction(
         approvalRound = parked.meta.approvalRound;
         parkedApprovals = parked.meta.pendingApprovals;
 
-        const approvedDecisionIds = new Set(
-          event.data.decisions
-            .filter(
-              (d: { approvalId: string; approved: boolean }) => d.approved,
-            )
-            .map((d: { approvalId: string }) => d.approvalId),
-        );
         for (const pa of parkedApprovals) {
           if (
-            approvedDecisionIds.has(pa.approvalId) &&
             !accumulator.completedTools.some(
               (tc) => tc.toolCallId === pa.toolCallId,
             )
@@ -766,10 +762,47 @@ export const generateChatResponse = inngest.createFunction(
         history: effectiveHistory,
         maxContextTokens: historyTokenBudget,
       });
+      const priorCompletedTools = isApprovalResume
+        ? accumulator.completedTools.filter(
+            (tc) =>
+              tc.result !== undefined &&
+              !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
+          )
+        : [];
+      const priorStepMessages =
+        priorCompletedTools.length > 0
+          ? [
+              {
+                role: "assistant" as const,
+                content: priorCompletedTools.map((tc) => ({
+                  type: "tool-call" as const,
+                  toolCallId: tc.toolCallId,
+                  toolName: tc.toolName,
+                  input: tc.args ?? {},
+                })),
+              },
+              {
+                role: "tool" as const,
+                content: priorCompletedTools.map((tc) => ({
+                  type: "tool-result" as const,
+                  toolCallId: tc.toolCallId,
+                  toolName: tc.toolName,
+                  output: {
+                    type: "text" as const,
+                    value:
+                      typeof tc.result === "string"
+                        ? tc.result
+                        : JSON.stringify(tc.result ?? "Task completed"),
+                  },
+                })),
+              },
+            ]
+          : [];
       const finalMessages =
         isApprovalResume && parkedApprovals.length > 0
           ? [
               ...preparedMessages,
+              ...priorStepMessages,
               ...buildApprovalResumeMessages(
                 parkedApprovals,
                 event.data.decisions,
@@ -984,6 +1017,7 @@ export const generateChatResponse = inngest.createFunction(
         linkedSubagents: ctx.linkedSubagents,
         assistantRowState,
         approvalRound,
+        toolApproval,
       });
     } catch (error: unknown) {
       await handleChatExecutionError(

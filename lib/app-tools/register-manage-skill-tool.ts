@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { ROUTES } from "@/config/routes";
+import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 import { deleteSkillFileForUser } from "@/lib/skills/delete-skill-file";
 import {
   createSkillForUser,
@@ -31,44 +32,99 @@ const skillNameSchema = z
     "Exact slug of the skill, lowercase with hyphens (e.g. 'clean-code').",
   );
 
-const manageSkillInputSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("create"),
-    name: z
-      .string()
-      .max(64)
-      .describe("Skill slug, lowercase letters, numbers and hyphens."),
-    displayName: z.string().min(1).max(100),
-    description: z.string().min(1).max(500),
-    content: z
-      .string()
-      .min(1)
-      .max(100_000)
-      .describe("Full SKILL.md instruction body."),
-  }),
-  z.object({
-    action: z.literal("update"),
-    skillName: skillNameSchema,
-    displayName: z.string().min(1).max(100).optional(),
-    description: z.string().min(1).max(500).optional(),
-    enabled: z.boolean().optional(),
-  }),
-  z.object({
-    action: z.literal("write_file"),
-    skillName: skillNameSchema,
-    path: z
-      .string()
-      .describe(
-        "Relative path inside the skill (e.g. 'SKILL.md' or 'references/guide.md').",
-      ),
-    content: z.string(),
-  }),
-  z.object({
-    action: z.literal("delete_file"),
-    skillName: skillNameSchema,
-    path: z.string().describe("Relative path of the reference file to remove."),
-  }),
-]);
+const manageSkillBaseSchema = z.object({
+  action: z.enum(["create", "update", "write_file", "delete_file"]),
+  name: z
+    .string()
+    .max(64)
+    .optional()
+    .describe(
+      "Skill slug for 'create', lowercase letters, numbers and hyphens.",
+    ),
+  skillName: skillNameSchema
+    .optional()
+    .describe(
+      "Existing skill slug (required for 'update', 'write_file', 'delete_file').",
+    ),
+  displayName: z.string().min(1).max(100).optional(),
+  description: z.string().min(1).max(500).optional(),
+  content: z
+    .string()
+    .max(100_000)
+    .optional()
+    .describe("SKILL.md or file body content."),
+  enabled: z.boolean().optional(),
+  path: z
+    .string()
+    .optional()
+    .describe(
+      "Relative path inside the skill (required for 'write_file' and 'delete_file').",
+    ),
+});
+
+const manageSkillInputSchema = Object.assign(
+  z.preprocess(
+    (val) => normaliseToolInput(val),
+    manageSkillBaseSchema.superRefine((data, ctx) => {
+      if (data.action === "create") {
+        if (!data.name) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["name"],
+            message: "name is required for 'create'",
+          });
+        }
+        if (!data.displayName) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["displayName"],
+            message: "displayName is required for 'create'",
+          });
+        }
+        if (!data.description) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["description"],
+            message: "description is required for 'create'",
+          });
+        }
+        if (!data.content || data.content.length < 1) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["content"],
+            message: "content is required for 'create'",
+          });
+        }
+        return;
+      }
+      if (!data.skillName) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["skillName"],
+          message: "skillName is required",
+        });
+      }
+      if (
+        (data.action === "write_file" || data.action === "delete_file") &&
+        !data.path
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["path"],
+          message: "path is required",
+        });
+      }
+      if (data.action === "write_file" && data.content === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["content"],
+          message: "content is required for 'write_file'",
+        });
+      }
+    }),
+  ),
+  { shape: manageSkillBaseSchema.shape },
+);
 
 /**
  * Registers the consolidated `manage_skill` tool (`create`, `update`,
@@ -90,21 +146,21 @@ export function registerManageSkillTool(
       inputSchema: manageSkillInputSchema,
       execute: async (input) => {
         if (input.action === "create") {
-          if (input.content.trim().length === 0) {
+          if (!input.content || input.content.trim().length === 0) {
             return {
               success: false as const,
               error: "SKILL.md content cannot be empty.",
             };
           }
-          const slug = resolveSlug(input.name);
+          const slug = resolveSlug(input.name ?? "");
           if ("error" in slug)
             return { success: false as const, error: slug.error };
 
           try {
             const row = await createSkillForUser(userId, {
               name: slug.name,
-              displayName: input.displayName,
-              description: input.description,
+              displayName: input.displayName as string,
+              description: input.description as string,
               content: input.content,
               files: [],
               enabled: true,
@@ -127,79 +183,102 @@ export function registerManageSkillTool(
           }
         }
 
-        const slug = resolveSlug(input.skillName);
+        const slug = resolveSlug(input.skillName ?? "");
         if ("error" in slug)
           return { success: false as const, error: slug.error };
 
         if (input.action === "update") {
-          const row = await updateSkillForUser(userId, slug.name, {
-            ...(input.displayName !== undefined
-              ? { displayName: input.displayName }
-              : {}),
-            ...(input.description !== undefined
-              ? { description: input.description }
-              : {}),
-            ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-          });
-          if (!row) {
+          try {
+            const row = await updateSkillForUser(userId, slug.name, {
+              ...(input.displayName !== undefined
+                ? { displayName: input.displayName }
+                : {}),
+              ...(input.description !== undefined
+                ? { description: input.description }
+                : {}),
+              ...(input.enabled !== undefined
+                ? { enabled: input.enabled }
+                : {}),
+            });
+            if (!row) {
+              return {
+                success: false as const,
+                error: `Skill "${slug.name}" not found.`,
+              };
+            }
+            return {
+              success: true as const,
+              action: "update" as const,
+              id: row.id,
+              skillId: row.id,
+              name: row.name,
+              skillName: row.name,
+              route: ROUTES.SKILLS.detail(row.id),
+            };
+          } catch (err: unknown) {
             return {
               success: false as const,
-              error: `Skill "${slug.name}" not found.`,
+              error: err instanceof Error ? err.message : String(err),
             };
           }
-          return {
-            success: true as const,
-            action: "update" as const,
-            id: row.id,
-            skillId: row.id,
-            name: row.name,
-            skillName: row.name,
-            route: ROUTES.SKILLS.detail(row.id),
-          };
         }
 
         if (input.action === "write_file") {
-          const result = await writeSkillFileForUser(
+          try {
+            const result = await writeSkillFileForUser(
+              userId,
+              slug.name,
+              normalise(input.path ?? ""),
+              input.content ?? "",
+            );
+            if ("error" in result) {
+              return { success: false as const, error: result.error };
+            }
+            return {
+              success: true as const,
+              action: "write_file" as const,
+              fileAction: result.action,
+              id: result.skill.id,
+              skillId: result.skill.id,
+              name: result.skill.name,
+              skillName: result.skill.name,
+              path: result.path,
+              target: result.target,
+              route: ROUTES.SKILLS.detail(result.skill.id),
+            };
+          } catch (err: unknown) {
+            return {
+              success: false as const,
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        }
+
+        try {
+          const result = await deleteSkillFileForUser(
             userId,
             slug.name,
-            normalise(input.path),
-            input.content,
+            normalise(input.path ?? ""),
           );
           if ("error" in result) {
             return { success: false as const, error: result.error };
           }
           return {
             success: true as const,
-            action: "write_file" as const,
-            fileAction: result.action,
+            action: "delete_file" as const,
             id: result.skill.id,
             skillId: result.skill.id,
             name: result.skill.name,
             skillName: result.skill.name,
             path: result.path,
-            target: result.target,
             route: ROUTES.SKILLS.detail(result.skill.id),
           };
+        } catch (err: unknown) {
+          return {
+            success: false as const,
+            error: err instanceof Error ? err.message : String(err),
+          };
         }
-
-        const result = await deleteSkillFileForUser(
-          userId,
-          slug.name,
-          normalise(input.path),
-        );
-        if ("error" in result) {
-          return { success: false as const, error: result.error };
-        }
-        return {
-          success: true as const,
-          action: "delete_file" as const,
-          id: result.skill.id,
-          skillId: result.skill.id,
-          name: result.skill.name,
-          skillName: result.skill.name,
-          path: result.path,
-          route: ROUTES.SKILLS.detail(result.skill.id),
-        };
       },
     }),
   };

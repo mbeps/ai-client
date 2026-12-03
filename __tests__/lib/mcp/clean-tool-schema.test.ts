@@ -114,6 +114,24 @@ describe("clean-tool-schema", () => {
       });
     });
 
+    it("preserves legitimate 'propertyNames' parameter, guards cycles, and backfills missing root type: object", () => {
+      const cyclic: Record<string, any> = {
+        properties: {
+          propertyNames: { type: "string", description: "Column names" },
+          nested: { propertyNames: { pattern: "^[a-z]+$" } },
+        },
+      };
+      cyclic.self = cyclic;
+
+      const cleaned = cleanToolSchema({ inputSchema: { jsonSchema: cyclic } });
+      expect(cleaned.inputSchema.jsonSchema.type).toBe("object");
+      expect(cleaned.inputSchema.jsonSchema.properties.propertyNames).toEqual({
+        type: "string",
+        description: "Column names",
+      });
+      expect(cleaned.inputSchema.jsonSchema.properties.nested).not.toHaveProperty("propertyNames");
+    });
+
     it("cleans parameters when jsonSchema property is present", () => {
       const toolDef = {
         description: "Legacy tool",

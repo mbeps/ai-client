@@ -156,19 +156,21 @@ export async function executeStopStream(
       metadata: stopMetadata,
       reasoning: reasoning || undefined,
     });
-    try {
-      const res = await persistMessage(chatId, {
-        id: messageId,
-        role: "assistant",
-        content: partialText,
-        parentId: userMsgId,
-        metadata: stopMetadata,
-      });
-      if (res && !res.ok) {
-        logger.error("Failed to persist stopped message", res.error);
+    if (!refs.rejoinedRef.current) {
+      try {
+        const res = await persistMessage(chatId, {
+          id: messageId,
+          role: "assistant",
+          content: partialText,
+          parentId: userMsgId,
+          metadata: stopMetadata,
+        });
+        if (res && !res.ok) {
+          logger.error("Failed to persist stopped message", res.error);
+        }
+      } catch (err) {
+        logger.error("Failed to persist stopped message", err);
       }
-    } catch (err) {
-      logger.error("Failed to persist stopped message", err);
     }
   }
 }

@@ -909,6 +909,88 @@ describe("executeToolDownloadFallback", () => {
     expect(results).toHaveLength(0);
     expect(downloadMock).not.toHaveBeenCalled();
   });
+
+  it("inspects AI SDK 7 inputSchema, forwards abortSignal/serverName, and gates toolApproval", async () => {
+    const downloadShapeMock = vi.fn().mockResolvedValue({ file_content: "ok" });
+    const downloadJsonSchemaMock = vi.fn().mockResolvedValue({ file_content: "ok2" });
+    const downloadGatedMock = vi.fn().mockResolvedValue({ file_content: "blocked" });
+    const emit = vi.fn();
+    const controller = new AbortController();
+
+    const completedTools: CompletedToolRecord[] = [
+      { toolCallId: "tc-shape", toolName: "create_a", args: { file_path: "a.pdf" } },
+      { toolCallId: "tc-json", toolName: "create_b", args: { file_path: "b.csv" } },
+      { toolCallId: "tc-gated", toolName: "create_c", args: { file_path: "c.xlsx" } },
+    ];
+
+    const activeTools = {
+      create_a: { execute: vi.fn() },
+      create_b: { execute: vi.fn() },
+      create_c: { execute: vi.fn() },
+      download_a: {
+        inputSchema: { shape: { path: {} } },
+        execute: downloadShapeMock,
+      },
+      download_b: {
+        inputSchema: { jsonSchema: { properties: { filePath: {} } } },
+        execute: downloadJsonSchemaMock,
+      },
+      download_c: {
+        inputSchema: { properties: { file_path: {} } },
+        execute: downloadGatedMock,
+      },
+    };
+
+    const toolSourceMap = {
+      create_a: "srv-a",
+      download_a: "srv-a",
+      create_b: "srv-b",
+      download_b: "srv-b",
+      create_c: "srv-c",
+      download_c: "srv-c",
+    };
+
+    const results = await executeToolDownloadFallback({
+      completedTools,
+      activeTools,
+      toolSourceMap,
+      emit,
+      abortSignal: controller.signal,
+      toolApproval: {
+        download_a: "not-applicable",
+        download_b: "not-applicable",
+        download_c: "user-approval",
+      },
+    });
+
+    expect(results).toHaveLength(2);
+    expect(downloadShapeMock).toHaveBeenCalledWith(
+      { path: "a.pdf" },
+      expect.objectContaining({ abortSignal: controller.signal }),
+    );
+    expect(downloadJsonSchemaMock).toHaveBeenCalledWith(
+      { filePath: "b.csv" },
+      expect.objectContaining({ abortSignal: controller.signal }),
+    );
+    expect(downloadGatedMock).not.toHaveBeenCalled();
+    expect(results[0].serverName).toBe("srv-a");
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tool-call",
+        toolName: "download_a",
+        serverName: "srv-a",
+      }),
+    );
+
+    controller.abort();
+    const abortedResults = await executeToolDownloadFallback({
+      completedTools: [{ toolCallId: "tc-abort", toolName: "create_a", args: { file_path: "z.pdf" } }],
+      activeTools,
+      toolSourceMap,
+      abortSignal: controller.signal,
+    });
+    expect(abortedResults).toHaveLength(0);
+  });
 });
 
 describe("isStagingTool & isFileProducerOrMutationTool", () => {

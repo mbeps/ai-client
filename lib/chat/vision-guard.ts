@@ -22,6 +22,7 @@ export function checkVisionSupport(
           text?: string;
           image?: string;
           mimeType?: string;
+          mediaType?: string;
         }>;
     attachments?: Array<{
       id: string;
@@ -39,8 +40,17 @@ export function checkVisionSupport(
 
   const hasImages = messages.some(
     (m) =>
-      m.attachments?.some((a) => a.type === "image") ||
-      (Array.isArray(m.content) && m.content.some((p) => p.type === "image")),
+      m.attachments?.some(
+        (a) => a.type === "image" || a.mimeType?.startsWith("image/"),
+      ) ||
+      (Array.isArray(m.content) &&
+        m.content.some(
+          (p) =>
+            p.type === "image" ||
+            (p.type === "file" &&
+              ((p.mediaType?.startsWith("image/") ?? false) ||
+                (p.mimeType?.startsWith("image/") ?? false))),
+        )),
   );
 
   return !hasImages;

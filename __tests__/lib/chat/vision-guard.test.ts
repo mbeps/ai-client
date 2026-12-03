@@ -53,5 +53,55 @@ describe("checkVisionSupport", () => {
   it("returns true for empty messages list when capVision is false", () => {
     expect(checkVisionSupport([], false)).toBe(true);
   });
+
+  it("returns false for AI SDK v7 type: file image parts (mediaType or mimeType) and mimeType-only image attachments", () => {
+    expect(
+      checkVisionSupport(
+        [
+          {
+            role: "user",
+            content: [{ type: "file", mediaType: "image/png" }],
+          },
+        ],
+        false,
+      ),
+    ).toBe(false);
+
+    expect(
+      checkVisionSupport(
+        [
+          {
+            role: "user",
+            content: [{ type: "file", mimeType: "image/webp" }],
+          },
+        ],
+        false,
+      ),
+    ).toBe(false);
+
+    expect(
+      checkVisionSupport(
+        [
+          {
+            role: "user",
+            attachments: [{ id: "1", name: "scan.png", mimeType: "image/png" }],
+          },
+        ],
+        false,
+      ),
+    ).toBe(false);
+
+    expect(
+      checkVisionSupport(
+        [
+          {
+            role: "user",
+            content: [{ type: "file", mediaType: "application/pdf" }],
+          },
+        ],
+        false,
+      ),
+    ).toBe(true);
+  });
 });
 

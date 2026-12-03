@@ -318,13 +318,14 @@ async function handleToolOutputDeniedChunk(
   });
 }
 
-function handleToolApprovalRequestChunk(
+async function handleToolApprovalRequestChunk(
   chunk: any,
   toolSourceMap: Record<string, string>,
   blockedCallIds: Set<string>,
   pendingApprovals: PendingApproval[],
+  emit: (data: ChatStreamEvent) => Promise<void>,
   approvalContext?: StreamApprovalContext,
-): void {
+): Promise<void> {
   if (chunk.isAutomatic === true) {
     return;
   }
@@ -338,6 +339,13 @@ function handleToolApprovalRequestChunk(
   const round = approvalContext?.round ?? 1;
   const maxRounds = approvalContext?.maxRounds ?? 10;
   if (round > maxRounds) {
+    await emit({
+      type: "tool-result",
+      toolCallId,
+      toolName,
+      result: { error: "Maximum tool approval rounds exceeded" },
+      serverName: toolSourceMap[toolName],
+    });
     return;
   }
 
@@ -394,11 +402,12 @@ async function handleNonDeltaChunk(
       parkedResults,
     );
   } else if (chunk.type === "tool-approval-request") {
-    handleToolApprovalRequestChunk(
+    await handleToolApprovalRequestChunk(
       chunk,
       toolSourceMap,
       blockedCallIds,
       pendingApprovals,
+      emit,
       approvalContext,
     );
   } else if (chunk.type === "error") {

@@ -4,6 +4,7 @@ import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 import type {
   PendingApproval,
+  ToolApprovalMap,
   ToolPermissionMode,
 } from "@/types/tool/approval";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
@@ -95,6 +96,7 @@ export interface SynthesisFallbackParams {
   emit: (data: ChatStreamEvent) => Promise<void>;
   toolSourceMap: Record<string, string>;
   reasoningEffort?: ReasoningEffort;
+  toolApproval?: ToolApprovalMap;
 }
 
 /**

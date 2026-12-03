@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { encrypt } from "@/lib/encryption/encrypt";
 import {
+  claimMcpOAuthCredentialByState,
   getMcpOAuthCredential,
   getMcpOAuthCredentialByState,
+  invalidateMcpOAuthTokensIfMatching,
   saveMcpOAuthCredential,
   deleteMcpOAuthCredential,
 } from "@/lib/mcp/oauth/mcp-oauth-credentials";
@@ -181,6 +183,116 @@ describe("mcp-oauth-credentials", () => {
       });
 
       expect(mockDb.delete).toHaveBeenCalled();
+    });
+  });
+
+  describe("claimMcpOAuthCredentialByState", () => {
+    it("atomically clears oauthState and returns decrypted credential", async () => {
+      const returning = vi.fn().mockResolvedValue([
+        {
+          id: "cred-1",
+          userId: "user-1",
+          serverId: "srv-1",
+          accessToken: encrypt("acc"),
+          refreshToken: null,
+          tokenType: "Bearer",
+          scope: null,
+          accessTokenExpiresAt: null,
+          clientInformation: null,
+          authorizationServerInfo: null,
+          codeVerifier: encrypt("ver"),
+          oauthState: null,
+          stateExpiresAt: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ]);
+      const where = vi.fn().mockReturnValue({ returning });
+      const set = vi.fn().mockReturnValue({ where });
+      mockDb.update = vi.fn().mockReturnValue({ set });
+
+      const res = await claimMcpOAuthCredentialByState(mockDb, "state-1");
+      expect(res?.accessToken).toBe("acc");
+      expect(res?.codeVerifier).toBe("ver");
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ oauthState: null, stateExpiresAt: null }),
+      );
+    });
+
+    it("returns null when state is already claimed or expired", async () => {
+      const returning = vi.fn().mockResolvedValue([]);
+      mockDb.update = vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning }),
+        }),
+      });
+      expect(await claimMcpOAuthCredentialByState(mockDb, "used")).toBeNull();
+    });
+  });
+
+  describe("invalidateMcpOAuthTokensIfMatching", () => {
+    it("skips clearing tokens when stored generation differs from expected tokens", async () => {
+      const updateFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  accessToken: encrypt("fresh-access"),
+                  refreshToken: encrypt("fresh-refresh"),
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: updateFn,
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+        expectedAccessToken: "stale-access",
+        expectedRefreshToken: "stale-refresh",
+      });
+
+      expect(updateFn).not.toHaveBeenCalled();
+    });
+
+    it("clears tokens under FOR UPDATE when generation matches", async () => {
+      const whereUpdate = vi.fn().mockResolvedValue(undefined);
+      const setUpdate = vi.fn().mockReturnValue({ where: whereUpdate });
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  accessToken: encrypt("stale-access"),
+                  refreshToken: encrypt("stale-refresh"),
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: vi.fn().mockReturnValue({ set: setUpdate }),
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+        expectedAccessToken: "stale-access",
+      });
+
+      expect(setUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessToken: null,
+          refreshToken: null,
+          accessTokenExpiresAt: null,
+        }),
+      );
     });
   });
 });

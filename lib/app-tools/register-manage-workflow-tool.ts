@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { ROUTES } from "@/config/routes";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
+import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 import {
   createWorkflowForUser,
   updateWorkflowForUser,
@@ -45,60 +46,6 @@ const JSON_STRINGIFIED_FIELDS = [
 
 const TOP_LEVEL_NULLABLE_KEYS = new Set(["reasoningEffort"]);
 
-function tryParseJson(value: unknown): unknown {
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
-function stripNullOptionals(
-  value: unknown,
-  preserveNullKeys?: ReadonlySet<string>,
-): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => stripNullOptionals(item));
-  }
-  if (typeof value !== "object" || value === null) {
-    return value;
-  }
-  const cleaned: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (entry === null) {
-      if (preserveNullKeys?.has(key)) {
-        cleaned[key] = null;
-      }
-      continue;
-    }
-    cleaned[key] = stripNullOptionals(entry);
-  }
-  return cleaned;
-}
-
-/**
- * Normalises raw tool-call arguments for `manage_workflow` before Zod validation.
- * Tolerates JSON-stringified payloads or array/object fields (e.g. `nodes`, `edges`)
- * and strips explicit `null` values on non-nullable optional fields so the advertised
- * JSON Schema stays a single flat object without top-level `anyOf`.
- */
-function normaliseManageWorkflowInput(val: unknown): unknown {
-  const target = tryParseJson(val);
-  if (typeof target !== "object" || target === null || Array.isArray(target)) {
-    return target;
-  }
-  const record: Record<string, unknown> = {
-    ...(target as Record<string, unknown>),
-  };
-  for (const field of JSON_STRINGIFIED_FIELDS) {
-    if (typeof record[field] === "string") {
-      record[field] = tryParseJson(record[field]);
-    }
-  }
-  return stripNullOptionals(record, TOP_LEVEL_NULLABLE_KEYS);
-}
-
 const manageWorkflowBaseSchema = z.object({
   action: z.enum(["create", "update"]),
   id: z
@@ -116,7 +63,11 @@ const manageWorkflowBaseSchema = z.object({
 
 const manageWorkflowInputSchema = Object.assign(
   z.preprocess(
-    normaliseManageWorkflowInput,
+    (val) =>
+      normaliseToolInput(val, {
+        jsonFields: JSON_STRINGIFIED_FIELDS,
+        preserveNullKeys: TOP_LEVEL_NULLABLE_KEYS,
+      }),
     manageWorkflowBaseSchema.superRefine((data, ctx) => {
       if (data.action === "create" && !data.name) {
         ctx.addIssue({

@@ -44,6 +44,7 @@ describe("createConnectedClient", () => {
     expect(buildTransportMock).toHaveBeenCalledWith(server);
     expect(createMCPClientMock).toHaveBeenCalledWith({
       transport: mockTransport,
+      initializationOptions: { timeout: expect.any(Number) },
       onUncaughtError: expect.any(Function),
     });
     expect(withTimeoutMock).toHaveBeenCalledWith(
@@ -94,6 +95,24 @@ describe("createConnectedClient", () => {
     });
 
     await expect(createConnectedClient(server)).rejects.toThrow("SSRF blocked");
+  });
+
+  it("closes late-resolving client when withTimeout rejects", async () => {
+    const closeMock = vi.fn().mockResolvedValue(undefined);
+    let resolveClient!: (c: any) => void;
+    const lateClientPromise = new Promise((resolve) => {
+      resolveClient = resolve;
+    });
+
+    buildTransportMock.mockResolvedValueOnce({ ok: true, value: { type: "sse" } });
+    createMCPClientMock.mockReturnValueOnce(lateClientPromise);
+    withTimeoutMock.mockRejectedValueOnce(new Error("Timed out"));
+
+    await expect(createConnectedClient(server)).rejects.toThrow("Timed out");
+    resolveClient({ close: closeMock });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(closeMock).toHaveBeenCalledOnce();
   });
 });
 

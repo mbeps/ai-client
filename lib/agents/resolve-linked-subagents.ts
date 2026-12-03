@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
+  isLinkableBuiltInAgentId,
 } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import {
@@ -50,17 +51,21 @@ function mapAgentRowToEntity(row: AgentRow): Agent {
 export async function resolveLinkedSubagents(
   userId: string,
   targetIds: readonly string[],
+  options?: { allowUnlinkable?: boolean },
 ): Promise<Agent[]> {
   if (targetIds.length === 0) {
     return [];
   }
 
+  const allowUnlinkable = options?.allowUnlinkable === true;
   const builtInMap = new Map<string, Agent>();
   const customIds: string[] = [];
 
   for (const id of targetIds) {
     if (isBuiltInAgentId(id)) {
-      builtInMap.set(id, getBuiltInAgentById(id)!);
+      if (allowUnlinkable || isLinkableBuiltInAgentId(id)) {
+        builtInMap.set(id, getBuiltInAgentById(id)!);
+      }
     } else {
       customIds.push(id);
     }
@@ -75,7 +80,10 @@ export async function resolveLinkedSubagents(
         and(inArray(agent.id, customIds), eq(agent.userId, userId)),
       )) as AgentRow[];
     for (const row of rows) {
-      customMap.set(row.id, mapAgentRowToEntity(row));
+      const entity = mapAgentRowToEntity(row);
+      if (allowUnlinkable || !entity.isOrchestrator) {
+        customMap.set(row.id, entity);
+      }
     }
   }
 

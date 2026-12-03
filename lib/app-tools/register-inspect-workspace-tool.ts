@@ -5,38 +5,50 @@ import {
   INSPECTABLE_RESOURCES,
   listWorkspaceResource,
 } from "@/lib/app-tools/inspect-workspace-queries";
+import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 
 const resourceSchema = z.enum(INSPECTABLE_RESOURCES);
 
-const inspectWorkspaceInputSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("list"),
-    resource: resourceSchema.describe("Workspace resource type to list."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .optional()
-      .describe("Maximum items to return (default 50, max 100)."),
-  }),
-  z.object({
-    action: z.literal("get"),
-    resource: resourceSchema.describe("Workspace resource type to inspect."),
-    identifier: z
-      .string()
-      .min(1)
-      .describe(
-        "Resource UUID (or slug for skills, or builtin:* ID for built-in agents).",
-      ),
-    filePath: z
-      .string()
-      .optional()
-      .describe(
-        "For skills only: relative file path inside the skill to read.",
-      ),
-  }),
-]);
+const inspectWorkspaceBaseSchema = z.object({
+  action: z.enum(["list", "get"]),
+  resource: resourceSchema.describe(
+    "Workspace resource type to list or inspect.",
+  ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("Maximum items to return (default 50, max 100, for 'list')."),
+  identifier: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Resource UUID (or slug for skills, or builtin:* ID for built-in agents; required for 'get').",
+    ),
+  filePath: z
+    .string()
+    .optional()
+    .describe("For skills only: relative file path inside the skill to read."),
+});
+
+const inspectWorkspaceInputSchema = Object.assign(
+  z.preprocess(
+    (val) => normaliseToolInput(val),
+    inspectWorkspaceBaseSchema.superRefine((data, ctx) => {
+      if (data.action === "get" && !data.identifier) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["identifier"],
+          message: "identifier is required when action is 'get'",
+        });
+      }
+    }),
+  ),
+  { shape: inspectWorkspaceBaseSchema.shape },
+);
 
 /**
  * Registers the deferred `inspect_workspace` read-only lookup tool.
@@ -74,7 +86,7 @@ export function registerInspectWorkspaceTool(
         const item = await getWorkspaceResource(
           userId,
           input.resource,
-          input.identifier,
+          input.identifier as string,
           input.filePath,
         );
         if (!item) {

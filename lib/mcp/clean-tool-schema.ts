@@ -7,27 +7,54 @@
  * @returns The mutated schema with propertyNames stripped
  * @author Maruf Bepary
  */
-export function removePropertyNamesInPlace<T>(schema: T): T {
+export function removePropertyNamesInPlace<T>(
+  schema: T,
+  visited: WeakSet<object> = new WeakSet(),
+  isPropertyMap = false,
+): T {
   if (schema == null || typeof schema !== "object") {
     return schema;
   }
 
+  if (visited.has(schema)) {
+    return schema;
+  }
+  visited.add(schema);
+
   if (Array.isArray(schema)) {
     for (const item of schema) {
-      removePropertyNamesInPlace(item);
+      removePropertyNamesInPlace(item, visited, false);
     }
     return schema;
   }
 
-  delete (schema as Record<string, unknown>).propertyNames;
+  const record = schema as Record<string, unknown>;
+  if (!isPropertyMap) {
+    delete record.propertyNames;
+  }
 
-  for (const value of Object.values(schema as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(record)) {
     if (value && typeof value === "object") {
-      removePropertyNamesInPlace(value);
+      removePropertyNamesInPlace(value, visited, key === "properties");
     }
   }
 
   return schema;
+}
+
+function ensureRootObjectType(root: unknown): void {
+  if (!root || typeof root !== "object" || Array.isArray(root)) {
+    return;
+  }
+  const obj = root as Record<string, unknown>;
+  if (
+    obj.type === undefined &&
+    obj.anyOf === undefined &&
+    obj.oneOf === undefined &&
+    obj.allOf === undefined
+  ) {
+    obj.type = "object";
+  }
 }
 
 /**
@@ -45,19 +72,15 @@ export function cleanToolSchema<T>(toolDef: T): T {
   const def = toolDef as Record<string, any>;
 
   if (def.inputSchema) {
-    if (def.inputSchema.jsonSchema) {
-      removePropertyNamesInPlace(def.inputSchema.jsonSchema);
-    } else {
-      removePropertyNamesInPlace(def.inputSchema);
-    }
+    const target = def.inputSchema.jsonSchema ?? def.inputSchema;
+    removePropertyNamesInPlace(target);
+    ensureRootObjectType(target);
   }
 
   if (def.parameters) {
-    if (def.parameters.jsonSchema) {
-      removePropertyNamesInPlace(def.parameters.jsonSchema);
-    } else {
-      removePropertyNamesInPlace(def.parameters);
-    }
+    const target = def.parameters.jsonSchema ?? def.parameters;
+    removePropertyNamesInPlace(target);
+    ensureRootObjectType(target);
   }
 
   return toolDef;

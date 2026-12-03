@@ -18,12 +18,13 @@ export async function GET(req: Request) {
   ).toString();
 
   const metadata = {
+    client_id: clientUri,
     client_name: "Antigravity AI Client",
     client_uri: clientUri,
     redirect_uris: [redirectUri],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    token_endpoint_auth_method: "client_secret_post",
+    token_endpoint_auth_method: "none",
   };
 
   return NextResponse.json(metadata, {

@@ -266,6 +266,7 @@ describe("respondToToolApproval action", () => {
 
     expect(res).toEqual({ ok: true, value: { success: true } });
     expect(mockInngestSend).toHaveBeenCalledWith({
+      id: `chat-approval-${VALID_MSG_ID}-1`,
       name: "chat/approval.respond",
       data: {
         chatId: VALID_CHAT_ID,

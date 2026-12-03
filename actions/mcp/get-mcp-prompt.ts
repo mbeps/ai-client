@@ -61,7 +61,7 @@ export const getMcpPrompt = defineAction(
       const promptResult = await withMcpServer(config, async (client) => {
         try {
           const result = await withTimeout(
-            client.experimental_getPrompt({
+            client.getPrompt({
               name: promptName,
               arguments: args,
             }),
