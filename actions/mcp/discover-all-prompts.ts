@@ -43,6 +43,8 @@ export const discoverAllPrompts = defineAction(
         .select({
           server: mcpServer,
           installHeaders: userMcpServerInstall.headers,
+          installOauthClientId: userMcpServerInstall.oauthClientId,
+          installOauthClientSecret: userMcpServerInstall.oauthClientSecret,
         })
         .from(userMcpServerInstall)
         .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
@@ -60,14 +62,22 @@ export const discoverAllPrompts = defineAction(
       ...personalRows.map((server) =>
         mcpServerRowToConfig(server, session.user.id),
       ),
-      ...installedRows.map(({ server, installHeaders }) =>
-        mcpServerRowToConfig(
-          {
-            ...server,
-            headers: installHeaders,
-          },
-          session.user.id,
-        ),
+      ...installedRows.map(
+        ({
+          server,
+          installHeaders,
+          installOauthClientId,
+          installOauthClientSecret,
+        }) =>
+          mcpServerRowToConfig(
+            {
+              ...server,
+              headers: installHeaders,
+              oauthClientId: installOauthClientId,
+              oauthClientSecret: installOauthClientSecret,
+            },
+            session.user.id,
+          ),
       ),
     ];
 

@@ -2,9 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
+import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -39,15 +40,26 @@ export async function POST(req: Request) {
       );
     }
 
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
+    const userId = session.user.id;
+    const rateLimit = checkRateLimit(`chat:${userId}`, env.RATE_LIMIT_CHAT_RPM);
+    if (!rateLimit.allowed) {
       return Response.json(
-        { error: "Invalid JSON payload", code: ERROR_CODE.INVALID_INPUT },
-        { status: 400 },
+        { error: "Rate limit exceeded", code: ERROR_CODE.RATE_LIMIT },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+        },
       );
     }
+
+    const bodyResult = await readBoundedJson(req, 64 * 1024);
+    if (!bodyResult.ok) {
+      return Response.json(
+        { error: bodyResult.error, code: bodyResult.code },
+        { status: bodyResult.status },
+      );
+    }
+    const body = bodyResult.data;
 
     const parsed = chatRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -86,18 +98,6 @@ export async function POST(req: Request) {
       requestedModel && requestedModel.trim() !== ""
         ? requestedModel
         : undefined;
-    const userId = session.user.id;
-
-    const rateLimit = checkRateLimit(`chat:${userId}`, env.RATE_LIMIT_CHAT_RPM);
-    if (!rateLimit.allowed) {
-      return Response.json(
-        { error: "Rate limit exceeded", code: ERROR_CODE.RATE_LIMIT },
-        {
-          status: 429,
-          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
-        },
-      );
-    }
 
     const [chatRow] = await db
       .select({ id: chat.id })
@@ -112,6 +112,21 @@ export async function POST(req: Request) {
       return Response.json(
         {
           error: "Chat not found or access denied",
+          code: ERROR_CODE.NOT_FOUND,
+        },
+        { status: 404 },
+      );
+    }
+
+    const [userMsgRow] = await db
+      .select({ id: message.id })
+      .from(message)
+      .where(and(eq(message.id, userMessageId), eq(message.chatId, chatId)));
+
+    if (!userMsgRow) {
+      return Response.json(
+        {
+          error: "User message not found in chat",
           code: ERROR_CODE.NOT_FOUND,
         },
         { status: 404 },

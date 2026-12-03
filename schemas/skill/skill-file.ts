@@ -137,6 +137,18 @@ export const skillFilePathSchema = z
   .transform(normalisePath);
 
 /**
+ * Validates and normalises a bundled reference file path inside `skill.files`.
+ * Rejects `SKILL.md` (in any letter case) because the primary instructions body
+ * lives in `skill.content`, never inside `skill.files`.
+ */
+export const skillBundledFilePathSchema = skillFilePathSchema.refine(
+  (path) => !isSkillBodyPath(path),
+  {
+    message: "SKILL.md cannot be stored as a bundled reference file.",
+  },
+);
+
+/**
  * Refuses a bundled file set that would blow the prompt budget.
  *
  * Runs against the proposed set, before any write, so a refusal leaves the

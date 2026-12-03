@@ -12,6 +12,21 @@ let initialized = false;
 const DIM = "\x1b[2m";
 const RESET = "\x1b[0m";
 
+function formatProperties(properties: Record<string, unknown>): string {
+  const keys = Object.keys(properties);
+  if (keys.length === 0) return "";
+  try {
+    const serialized = JSON.stringify(properties, (_key, value) =>
+      value instanceof Error
+        ? { name: value.name, message: value.message, stack: value.stack }
+        : value,
+    );
+    return ` ${DIM}${serialized}${RESET}`;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * ANSI console formatter with aligned columns, generous spacing, and subtle delimiters.
  */
@@ -31,8 +46,10 @@ const consoleFormatter = getAnsiColorFormatter({
     const levelStr = record.level.toUpperCase();
     const levelPad = " ".repeat(Math.max(0, 7 - levelStr.length));
 
+    const propsSuffix = formatProperties(record.properties);
+
     // 3. Assemble aligned row
-    return `${timestamp}  ${level}${levelPad}  ${paddedCategory}  ${DIM}│${RESET}  ${message}`;
+    return `${timestamp}  ${level}${levelPad}  ${paddedCategory}  ${DIM}│${RESET}  ${message}${propsSuffix}`;
   },
 });
 
@@ -106,10 +123,15 @@ export function configureLoggingSync(): void {
           },
         );
       } else {
+        const featureText = w.feature
+          ? w.details
+            ? `${w.feature} - ${w.details}`
+            : w.feature
+          : undefined;
         aiWarningLog.warn("AI SDK warning ({provider}/{model}): {message}", {
           provider: resolvedProvider,
           model: resolvedModel,
-          message: w.message ?? w.feature ?? String(w),
+          message: w.message ?? featureText ?? String(w),
         });
       }
     }

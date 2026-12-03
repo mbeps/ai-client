@@ -1,11 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { db } from "@/drizzle/db";
-import { agent } from "@/drizzle/schemas/agent-schema";
-import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -47,39 +43,6 @@ export const updateSkill = defineAction(
         code: ERROR_CODE.INVALID_INPUT,
         message: validatedData.error.issues[0].message,
       });
-    }
-
-    if (
-      validatedData.data.projectIds &&
-      validatedData.data.projectIds.length > 0
-    ) {
-      const owned = await db
-        .select({ id: project.id })
-        .from(project)
-        .where(
-          whereOwner(project, validatedData.data.projectIds, session.user.id),
-        );
-      if (owned.length !== validatedData.data.projectIds.length) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "One or more projects not found",
-        });
-      }
-    }
-
-    const agentIds =
-      validatedData.data.agentIds ?? validatedData.data.assistantIds;
-    if (agentIds && agentIds.length > 0) {
-      const owned = await db
-        .select({ id: agent.id })
-        .from(agent)
-        .where(whereOwner(agent, agentIds, session.user.id));
-      if (owned.length !== agentIds.length) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "One or more agents not found",
-        });
-      }
     }
 
     try {

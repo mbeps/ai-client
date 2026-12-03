@@ -10,6 +10,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -47,7 +48,7 @@ export const toggleMcpServer = defineAction(
           enabled: toggledPersonal.enabled,
         },
       );
-      return ok({ ...toggledPersonal, isInstalled: false });
+      return ok(redactMcpServerRow({ ...toggledPersonal, isInstalled: false }));
     }
 
     // 2. Try toggling installed public server
@@ -96,25 +97,26 @@ export const toggleMcpServer = defineAction(
       },
     );
 
-    return ok({
-      id: sourceServer.id,
-      userId: sourceServer.userId,
-      name: sourceServer.name,
-      url: sourceServer.url,
-      headers: toggledInstall.headers,
-      enabled: toggledInstall.enabled,
-      isPublic: false,
-      authType: sourceServer.authType,
-      oauthClientId: toggledInstall.oauthClientId ?? sourceServer.oauthClientId,
-      oauthClientSecret:
-        toggledInstall.oauthClientSecret ?? sourceServer.oauthClientSecret,
-      oauthScope: sourceServer.oauthScope,
-      autoApprovedTools: toggledInstall.autoApprovedTools ?? [],
-      blockedTools: toggledInstall.blockedTools ?? [],
-      createdAt: toggledInstall.createdAt,
-      updatedAt: toggledInstall.updatedAt,
-      isInstalled: true,
-      installId: toggledInstall.id,
-    });
+    return ok(
+      redactMcpServerRow({
+        id: sourceServer.id,
+        userId: sourceServer.userId,
+        name: sourceServer.name,
+        url: sourceServer.url,
+        headers: toggledInstall.headers,
+        enabled: toggledInstall.enabled,
+        isPublic: false,
+        authType: sourceServer.authType,
+        oauthClientId: toggledInstall.oauthClientId,
+        oauthClientSecret: toggledInstall.oauthClientSecret,
+        oauthScope: sourceServer.oauthScope,
+        autoApprovedTools: toggledInstall.autoApprovedTools ?? [],
+        blockedTools: toggledInstall.blockedTools ?? [],
+        createdAt: toggledInstall.createdAt,
+        updatedAt: toggledInstall.updatedAt,
+        isInstalled: true,
+        installId: toggledInstall.id,
+      }),
+    );
   },
 );

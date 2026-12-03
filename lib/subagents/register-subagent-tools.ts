@@ -6,7 +6,7 @@ import { listScratchpadFiles } from "@/lib/subagents/list-scratchpad-files";
 import { readScratchpadFile } from "@/lib/subagents/read-scratchpad-file";
 import { upsertScratchpadFile } from "@/lib/subagents/scratchpad-service";
 
-const log = getLogger(["subagents", "tools"]);
+const log = getLogger(["app", "subagents", "tools"]);
 
 /**
  * Represents scratchpad tool context.

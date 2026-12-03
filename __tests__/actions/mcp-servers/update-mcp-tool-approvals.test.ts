@@ -181,10 +181,8 @@ describe("updateMcpToolApprovals", () => {
     });
     expect(fromSource.ok).toBe(true);
     if (fromSource.ok) {
-      expect(fromSource.value.oauthClientSecret).toBe("[REDACTED]");
-      expect(fromSource.value.oauthClientSecret).not.toBe(
-        "publisher-super-secret",
-      );
+      expect(fromSource.value.oauthClientId).toBeNull();
+      expect(fromSource.value.oauthClientSecret).toBeNull();
     }
 
     const fromInstall = await updateMcpToolApprovals({

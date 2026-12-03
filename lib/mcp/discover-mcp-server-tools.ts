@@ -1,14 +1,9 @@
 "use server";
 
-import { and, eq, or } from "drizzle-orm";
-import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { discoverToolsAndResources } from "@/lib/mcp/discover-tools-and-resources";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
+import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { DiscoveredResource } from "@/types/mcp/discovered-resource";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
@@ -32,54 +27,18 @@ export async function discoverMcpServerTools(serverId: string): Promise<{
 }> {
   const session = await requireSession();
 
-  const [row, installRow] = await Promise.all([
-    db
-      .select()
-      .from(mcpServer)
-      .where(
-        and(
-          eq(mcpServer.id, serverId),
-          or(
-            eq(mcpServer.userId, session.user.id),
-            eq(mcpServer.isPublic, true),
-          ),
-        ),
-      )
-      .then((rows) => rows[0] ?? null),
-    db
-      .select({
-        headers: userMcpServerInstall.headers,
-        enabled: userMcpServerInstall.enabled,
-      })
-      .from(userMcpServerInstall)
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          eq(userMcpServerInstall.serverId, serverId),
-        ),
-      )
-      .then((rows) => rows[0] ?? null),
-  ]);
-
-  if (!row) throw new Error("Not Found");
-
-  const isEnabled =
-    row.userId === session.user.id
-      ? row.enabled
-      : (installRow?.enabled ?? row.enabled);
-
-  if (!isEnabled) {
-    return { tools: [], resources: [], prompts: [] };
+  const resolved = await resolveEffectiveMcpServerRow(
+    serverId,
+    session.user.id,
+  );
+  if (!resolved.ok) {
+    if (resolved.reason === "disabled") {
+      return { tools: [], resources: [], prompts: [] };
+    }
+    throw new Error("Not Found");
   }
 
-  const effectiveRow = {
-    ...row,
-    headers:
-      installRow?.headers ??
-      (row.userId === session.user.id ? row.headers : null),
-  };
-
   return discoverToolsAndResources(
-    mcpServerRowToConfig(effectiveRow, session.user.id),
+    mcpServerRowToConfig(resolved.row, session.user.id),
   );
 }

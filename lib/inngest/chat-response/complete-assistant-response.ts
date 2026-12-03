@@ -10,7 +10,7 @@ import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-respo
 import { getLogger } from "@/lib/logger";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Represents complete assistant response params.

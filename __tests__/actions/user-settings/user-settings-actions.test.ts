@@ -109,11 +109,11 @@ describe("user settings actions", () => {
       expect(revalidatePathMock).toHaveBeenCalledWith(ROUTES.SETTINGS.APP.path);
     });
 
-    it("upserts settings with null when globalSystemPrompt is not provided", async () => {
+    it("does not overwrite globalSystemPrompt when omitted", async () => {
       const updatedRow = {
         id: "settings-1",
         userId,
-        globalSystemPrompt: null,
+        globalSystemPrompt: "Existing prompt",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -122,12 +122,7 @@ describe("user settings actions", () => {
       const result = await updateUserSettings({});
 
       expect(result).toEqual({ ok: true, value: updatedRow });
-      expect(chainable.values).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId,
-          globalSystemPrompt: null,
-        }),
-      );
+      expect(chainable.values).toHaveBeenCalledWith({ userId });
     });
 
     it("upserts settings with memoryEnabled when provided", async () => {

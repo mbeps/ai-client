@@ -16,7 +16,7 @@ import { resolveTargetAgent } from "@/lib/subagents/create-subagent-dispatch-too
 import type { Agent } from "@/types/agent/agent";
 import type { PendingApproval } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Formats tool error payload into a reliable error string.

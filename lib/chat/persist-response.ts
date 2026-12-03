@@ -3,7 +3,7 @@ import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["chat", "persist"]);
+const log = getLogger(["app", "chat", "persist"]);
 
 /**
  * Represents persist assistant response params.

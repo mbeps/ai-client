@@ -24,10 +24,16 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { SkillRow } from "@/types/skill/skill-row";
 
+const MAX_SKILL_IMPORT_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
+
 export type ImportSkillError =
   | CommonError
   | {
       readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
+      readonly message: string;
+    }
+  | {
+      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
       readonly message: string;
     };
 
@@ -48,6 +54,13 @@ export const importSkillFile = defineAction(
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file uploaded",
+      });
+    }
+
+    if (file.size > MAX_SKILL_IMPORT_FILE_BYTES) {
+      return fail({
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Skill import file must be 2 MB or smaller",
       });
     }
 

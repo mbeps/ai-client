@@ -1,19 +1,15 @@
 "use server";
 
 import { auth as mcpAuth } from "@ai-sdk/mcp";
-import { and, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
+import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -58,45 +54,24 @@ export const initiateMcpOAuth = defineAction(
 
     const { serverId } = parsed.data;
 
-    const [row, installRow] = await Promise.all([
-      db
-        .select()
-        .from(mcpServer)
-        .where(
-          and(
-            eq(mcpServer.id, serverId),
-            or(
-              eq(mcpServer.userId, session.user.id),
-              eq(mcpServer.isPublic, true),
-            ),
-          ),
-        )
-        .then((rows) => rows[0] ?? null),
-      db
-        .select()
-        .from(userMcpServerInstall)
-        .where(
-          and(
-            eq(userMcpServerInstall.userId, session.user.id),
-            eq(userMcpServerInstall.serverId, serverId),
-          ),
-        )
-        .then((rows) => rows[0] ?? null),
-    ]);
-
-    if (!row) {
+    const resolved = await resolveEffectiveMcpServerRow(
+      serverId,
+      session.user.id,
+    );
+    if (!resolved.ok) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "MCP Server not found",
+        code:
+          resolved.reason === "disabled"
+            ? ERROR_CODE.FORBIDDEN
+            : ERROR_CODE.NOT_FOUND,
+        message:
+          resolved.reason === "disabled"
+            ? "MCP server is disabled"
+            : "MCP Server not found",
       });
     }
 
-    const effectiveRow = {
-      ...row,
-      oauthClientId: installRow?.oauthClientId ?? row.oauthClientId,
-      oauthClientSecret: installRow?.oauthClientSecret ?? row.oauthClientSecret,
-    };
-
+    const effectiveRow = resolved.row;
     const serverConfig = mcpServerRowToConfig(effectiveRow, session.user.id);
     const provider = new McpOAuthProvider({
       server: serverConfig,
@@ -106,7 +81,7 @@ export const initiateMcpOAuth = defineAction(
 
     try {
       const authResult = await mcpAuth(provider, {
-        serverUrl: row.url,
+        serverUrl: effectiveRow.url,
         scope: serverConfig.oauthScope ?? undefined,
         fetchFn: safeMcpFetch,
       });

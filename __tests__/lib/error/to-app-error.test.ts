@@ -161,6 +161,51 @@ describe("toAppError", () => {
     expect(appErrorNoStack.code).toBe(ERROR_CODE.INTERNAL);
   });
 
+  it("does not leak raw Postgres or Node error codes", () => {
+    const nodeErr = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
+      code: "ECONNREFUSED",
+    });
+    expect(toAppError(nodeErr).code).toBe(ERROR_CODE.INTERNAL);
+
+    const pgObj = { code: "42P01", message: "relation does not exist" };
+    expect(toAppError(pgObj).code).toBe(ERROR_CODE.INTERNAL);
+  });
+
+  it("unwraps AI_RetryError.lastError and classifies responseBody", () => {
+    const inner = new APICallError({
+      message: "Bad Request",
+      url: "https://api.example.com/v1/chat?api_key=secret123",
+      requestBodyValues: {},
+      statusCode: 400,
+      responseBody: '{"error":{"message":"maximum context length exceeded"}}',
+    });
+    const retryErr = Object.assign(new Error("Failed after 3 attempts"), {
+      name: "AI_RetryError",
+      lastError: inner,
+    });
+    expect(toAppError(retryErr).code).toBe(ERROR_CODE.CONTEXT_WINDOW_EXCEEDED);
+  });
+
+  it("maps HTTP 402 to RATE_LIMIT and strips query strings from UPSTREAM_HTTP url", () => {
+    const billingErr = new APICallError({
+      message: "Payment Required",
+      url: "https://api.example.com/v1/chat?token=secret",
+      requestBodyValues: {},
+      statusCode: 402,
+    });
+    expect(toAppError(billingErr).code).toBe(ERROR_CODE.RATE_LIMIT);
+
+    const notFoundErr = new APICallError({
+      message: "Not found",
+      url: "https://api.example.com/v1/chat?api_key=secret",
+      requestBodyValues: {},
+      statusCode: 404,
+    });
+    const mapped = toAppError(notFoundErr);
+    expect(mapped.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
+    expect(mapped.url).toBe("https://api.example.com/v1/chat");
+  });
+
   it("handles generic APICallError with arbitrary statusCode", () => {
     const apiError500 = new APICallError({
       message: "Gateway timeout",

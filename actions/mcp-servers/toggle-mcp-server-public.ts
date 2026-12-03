@@ -6,6 +6,7 @@ import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -41,6 +42,6 @@ export const toggleMcpServerPublic = defineAction(
       });
     }
 
-    return ok(toggled);
+    return ok(redactMcpServerRow(toggled));
   },
 );

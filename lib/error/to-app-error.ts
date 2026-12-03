@@ -10,6 +10,18 @@ import type { AppError } from "@/types/error/app-error";
 
 const log = getLogger(["app", "error"]);
 
+const KNOWN_ERROR_CODES = new Set<string>(Object.values(ERROR_CODE));
+
+function stripUrlQuery(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return rawUrl.split("?")[0];
+  }
+}
+
 /**
  * Generates an opaque random reference string for correlating masked internal errors.
  *
@@ -35,15 +47,27 @@ export function toAppError(error: unknown): AppError {
   if (
     error &&
     typeof error === "object" &&
+    (error as { name?: unknown }).name === "AI_RetryError" &&
+    "lastError" in error &&
+    (error as { lastError?: unknown }).lastError !== undefined
+  ) {
+    return toAppError((error as { lastError: unknown }).lastError);
+  }
+
+  if (
+    error &&
+    typeof error === "object" &&
     !(error instanceof Error) &&
     "code" in error &&
-    typeof (error as any).code === "string"
+    typeof (error as { code?: unknown }).code === "string" &&
+    KNOWN_ERROR_CODES.has((error as { code: string }).code)
   ) {
+    const objError = error as { code: string; message?: unknown };
     return {
-      code: (error as any).code,
+      code: objError.code,
       message:
-        typeof (error as any).message === "string"
-          ? (error as any).message
+        typeof objError.message === "string"
+          ? objError.message
           : "Generation failed",
     } as AppError;
   }
@@ -71,20 +95,44 @@ export function toAppError(error: unknown): AppError {
   if (
     error &&
     typeof error === "object" &&
-    ((error as any).name === "AI_APICallError" ||
-      (error as any).name === "APICallError" ||
-      typeof (error as any).statusCode === "number") &&
-    typeof (error as any).statusCode === "number"
+    ((error as { name?: unknown }).name === "AI_APICallError" ||
+      (error as { name?: unknown }).name === "APICallError" ||
+      typeof (error as { statusCode?: unknown }).statusCode === "number") &&
+    typeof (error as { statusCode?: unknown }).statusCode === "number"
   ) {
     const apiError = error as { statusCode: number; url?: string };
-    if (apiError.statusCode === 429) {
+    if (isContextWindowExceeded(error)) {
+      return {
+        code: ERROR_CODE.CONTEXT_WINDOW_EXCEEDED,
+        message:
+          "This conversation is too long for the selected model. Start a new chat or use a model with a larger context window.",
+      };
+    }
+    if (isContentFilter(error)) {
+      return {
+        code: ERROR_CODE.CONTENT_FILTER,
+        message:
+          "The AI provider blocked this content. Try rephrasing your message.",
+      };
+    }
+    if (
+      apiError.statusCode === 429 ||
+      apiError.statusCode === 402 ||
+      isRateLimitError(error)
+    ) {
       return {
         code: ERROR_CODE.RATE_LIMIT,
         message:
-          "Rate limit exceeded. Please wait a moment before trying again.",
+          apiError.statusCode === 402
+            ? "Provider quota or billing limit exceeded (HTTP 402)."
+            : "Rate limit exceeded. Please wait a moment before trying again.",
       };
     }
-    if (apiError.statusCode === 401 || apiError.statusCode === 403) {
+    if (
+      apiError.statusCode === 401 ||
+      apiError.statusCode === 403 ||
+      isInvalidApiKey(error)
+    ) {
       return {
         code: ERROR_CODE.INVALID_API_KEY,
         message:
@@ -95,7 +143,7 @@ export function toAppError(error: unknown): AppError {
       code: ERROR_CODE.UPSTREAM_HTTP,
       message: `Upstream AI provider returned HTTP ${apiError.statusCode}.`,
       statusCode: apiError.statusCode,
-      url: apiError.url,
+      url: stripUrlQuery(apiError.url),
     };
   }
 
@@ -106,11 +154,12 @@ export function toAppError(error: unknown): AppError {
     if (error.message === "Unauthorized") {
       return { code: ERROR_CODE.UNAUTHORIZED, message: "Unauthorized" };
     }
-    if (typeof (error as any).code === "string") {
+    const errCode = (error as { code?: unknown }).code;
+    if (typeof errCode === "string" && KNOWN_ERROR_CODES.has(errCode)) {
       return {
-        code: (error as any).code,
+        code: errCode as AppError["code"],
         message: error.message,
-      };
+      } as AppError;
     }
     if (isContextWindowExceeded(error)) {
       return {

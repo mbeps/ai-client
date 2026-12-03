@@ -74,6 +74,9 @@ export async function writeSkillFileForUser(
     }
 
     if (isBody) {
+      if (content.trim().length === 0) {
+        return { error: "SKILL.md content cannot be empty." };
+      }
       try {
         assertSkillBodyWithinBudget(content);
       } catch (error) {

@@ -4,6 +4,7 @@ import { db } from "@/drizzle/db";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
+import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { ok } from "@/lib/result/ok";
 import {
@@ -49,6 +50,6 @@ export const createProvider = defineAction(
       })
       .returning();
 
-    return ok(created);
+    return ok(redactProviderRow(created));
   },
 );

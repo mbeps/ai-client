@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -18,6 +19,12 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp", "tool-approvals"]);
 
+const updateMcpToolApprovalsSchema = z.object({
+  serverId: z.string().min(1),
+  autoApprovedTools: z.array(z.string().max(200)).max(200),
+  blockedTools: z.array(z.string().max(200)).max(200).optional(),
+});
+
 /**
  * Updates the per-connector `autoApprovedTools` allowlist (and optional
  * `blockedTools` blocklist) for either an owned personal MCP server or a user's
@@ -33,13 +40,21 @@ export const updateMcpToolApprovals = defineAction(
     blockedTools?: string[];
   }): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
+    const parsed = updateMcpToolApprovalsSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: parsed.error.issues[0]?.message ?? "Invalid input",
+      });
+    }
+    const { serverId, autoApprovedTools, blockedTools } = parsed.data;
     const cleanedBlocked =
-      input.blockedTools !== undefined
-        ? [...new Set(input.blockedTools.map((t) => t.trim()).filter(Boolean))]
+      blockedTools !== undefined
+        ? [...new Set(blockedTools.map((t) => t.trim()).filter(Boolean))]
         : undefined;
     const blockedSet = new Set(cleanedBlocked);
     const cleaned = [
-      ...new Set(input.autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
+      ...new Set(autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
     ].filter((t) => !blockedSet.has(t));
 
     const updatePayload = {
@@ -52,10 +67,7 @@ export const updateMcpToolApprovals = defineAction(
       .update(mcpServer)
       .set(updatePayload)
       .where(
-        and(
-          eq(mcpServer.id, input.serverId),
-          eq(mcpServer.userId, session.user.id),
-        ),
+        and(eq(mcpServer.id, serverId), eq(mcpServer.userId, session.user.id)),
       )
       .returning();
 
@@ -65,7 +77,14 @@ export const updateMcpToolApprovals = defineAction(
         count: cleaned.length,
         blockedCount: cleanedBlocked?.length,
       });
-      return ok({ ...updatedPersonal, isInstalled: false });
+      return ok({
+        ...updatedPersonal,
+        headers: updatedPersonal.headers ? "[REDACTED]" : null,
+        oauthClientSecret: updatedPersonal.oauthClientSecret
+          ? "[REDACTED]"
+          : null,
+        isInstalled: false,
+      });
     }
 
     const [updatedInstall] = await db
@@ -75,8 +94,8 @@ export const updateMcpToolApprovals = defineAction(
         and(
           eq(userMcpServerInstall.userId, session.user.id),
           or(
-            eq(userMcpServerInstall.id, input.serverId),
-            eq(userMcpServerInstall.serverId, input.serverId),
+            eq(userMcpServerInstall.id, serverId),
+            eq(userMcpServerInstall.serverId, serverId),
           ),
         ),
       )
@@ -106,15 +125,12 @@ export const updateMcpToolApprovals = defineAction(
       userId: sourceServer.userId,
       name: sourceServer.name,
       url: sourceServer.url,
-      headers: updatedInstall.headers,
+      headers: updatedInstall.headers ? "[REDACTED]" : null,
       enabled: updatedInstall.enabled,
       isPublic: false,
       authType: sourceServer.authType,
-      oauthClientId: updatedInstall.oauthClientId ?? sourceServer.oauthClientId,
-      oauthClientSecret:
-        (updatedInstall.oauthClientSecret ?? sourceServer.oauthClientSecret)
-          ? "[REDACTED]"
-          : null,
+      oauthClientId: updatedInstall.oauthClientId,
+      oauthClientSecret: updatedInstall.oauthClientSecret ? "[REDACTED]" : null,
       oauthScope: sourceServer.oauthScope,
       autoApprovedTools: updatedInstall.autoApprovedTools,
       blockedTools: updatedInstall.blockedTools ?? [],

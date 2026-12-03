@@ -29,16 +29,30 @@ vi.mock("@ai-sdk/mcp", async (importOriginal) => {
   };
 });
 
-const dbMock = vi.hoisted(() => ({
-  query: {
+const dbMock = vi.hoisted(() => {
+  const query = {
     mcpServer: {
       findFirst: vi.fn(),
     },
     userMcpServerInstall: {
       findFirst: vi.fn(),
     },
-  },
-}));
+  };
+  return {
+    query,
+    select: vi.fn(() => ({
+      from: vi.fn((table: { id?: unknown }) => ({
+        where: vi.fn(async () => {
+          const isInstall = "serverId" in table;
+          const row = isInstall
+            ? await query.userMcpServerInstall.findFirst()
+            : await query.mcpServer.findFirst();
+          return row ? [row] : [];
+        }),
+      })),
+    })),
+  };
+});
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
 
 import { GET } from "@/app/api/mcp/oauth/callback/route";
@@ -123,9 +137,11 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-1",
+      userId: "user-1",
       name: "OAuth Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
     });
     mcpAuthMock.mockResolvedValueOnce("AUTHORIZED");
 
@@ -152,9 +168,11 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-1",
+      userId: "user-1",
       name: "OAuth Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
     });
     mcpAuthMock.mockRejectedValueOnce(new Error("Exchange error"));
 
@@ -173,14 +191,18 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-installed",
+      userId: "owner-1",
       name: "Public Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
       isPublic: true,
       oauthClientId: null,
       oauthClientSecret: null,
     });
     dbMock.query.userMcpServerInstall.findFirst.mockResolvedValueOnce({
+      id: "inst-1",
+      enabled: true,
       oauthClientId: "install-client-id",
       oauthClientSecret: "install-client-secret",
     });

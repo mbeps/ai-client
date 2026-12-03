@@ -124,6 +124,7 @@ describe("discoverMcpServerTools", () => {
       isPublic: true,
     };
     const installRow = {
+      enabled: true,
       headers: JSON.stringify({ "X-Custom": "install-header" }),
     };
 
@@ -156,7 +157,7 @@ describe("discoverMcpServerTools", () => {
     );
   });
 
-  it("does not leak publisher headers when non-owner accesses public server without install", async () => {
+  it("throws Not Found when non-owner accesses public server without install", async () => {
     const serverRow = {
       id: "srv-pub-publisher-headers",
       userId: "other-user",
@@ -181,18 +182,9 @@ describe("discoverMcpServerTools", () => {
       .mockReturnValueOnce(mockSelectServer)
       .mockReturnValueOnce(mockSelectInstall);
 
-    const mockDiscovered = {
-      tools: [],
-      resources: [],
-      prompts: [],
-    };
-    discoverToolsAndResourcesMock.mockResolvedValue(mockDiscovered);
-
-    await discoverMcpServerTools("srv-pub-publisher-headers");
-    expect(discoverToolsAndResourcesMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        headers: null,
-      }),
-    );
+    await expect(
+      discoverMcpServerTools("srv-pub-publisher-headers"),
+    ).rejects.toThrow("Not Found");
+    expect(discoverToolsAndResourcesMock).not.toHaveBeenCalled();
   });
 });

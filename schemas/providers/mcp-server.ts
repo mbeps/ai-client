@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isBlockedUrlSync } from "@/lib/mcp/url-guard/is-blocked-url-sync";
-import { idField, jsonObjectSchema } from "@/schemas/shared-fields";
+import { idField, mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 
 /**
  * Authentication type supported for Model Context Protocol servers.
@@ -67,7 +67,7 @@ const baseObject = z.object({
         "URL must not contain embedded credentials or secret query parameters; use Headers or OAuth instead",
     }),
   authType: mcpAuthTypeSchema.default("none"),
-  headers: jsonObjectSchema.or(z.literal("")).optional(),
+  headers: mcpHeadersJsonSchema.or(z.literal("")).optional(),
   oauthClientId: z.string().max(512).optional(),
   oauthClientSecret: z.string().max(2048).optional(),
   oauthScope: z.string().max(1024).optional(),
@@ -122,7 +122,7 @@ export const mcpServerSchema = z.object({
   name: z.string(),
   url: z.string(),
   authType: mcpAuthTypeSchema.default("none"),
-  headers: jsonObjectSchema.or(z.literal("")).optional(),
+  headers: mcpHeadersJsonSchema.or(z.literal("")).optional(),
   oauthClientId: z.string().optional(),
   oauthClientSecret: z.string().optional(),
   oauthScope: z.string().optional(),

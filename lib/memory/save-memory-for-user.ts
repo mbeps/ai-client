@@ -22,8 +22,16 @@ export async function saveMemoryForUser(
   userId: string,
   content: string,
 ): Promise<Result<Memory, CommonError>> {
-  const settings = await getUserSettingsByUserId(userId).catch(() => null);
-  if (settings && settings.memoryEnabled === false) {
+  let memoryEnabled = true;
+  try {
+    const settings = await getUserSettingsByUserId(userId);
+    if (settings && settings.memoryEnabled === false) {
+      memoryEnabled = false;
+    }
+  } catch {
+    memoryEnabled = false;
+  }
+  if (!memoryEnabled) {
     return fail({
       code: ERROR_CODE.FORBIDDEN,
       message: "Memory is disabled for this user",

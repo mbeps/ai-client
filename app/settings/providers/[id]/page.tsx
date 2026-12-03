@@ -80,6 +80,7 @@ export default function ProviderDetailPage() {
   const [headerRows, setHeaderRows] = useState<
     { key: string; value: string }[]
   >([{ key: "", value: "" }]);
+  const [clearHeaders, setClearHeaders] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -121,6 +122,7 @@ export default function ProviderDetailPage() {
         baseUrl: baseUrl.trim(),
         apiKey: apiKey.trim().length > 0 ? apiKey.trim() : undefined,
         headers,
+        clearHeaders: clearHeaders || undefined,
         requiresKey,
         isEnabled,
       });
@@ -130,6 +132,7 @@ export default function ProviderDetailPage() {
         return;
       }
 
+      setClearHeaders(false);
       invalidateProviderRegistryCache();
       await refresh();
       toast.success("Provider updated");
@@ -226,12 +229,14 @@ export default function ProviderDetailPage() {
             headerRows={headerRows}
             isEdit
             hasSavedHeaders={Boolean(provider.headers)}
+            clearHeaders={clearHeaders}
             onNameChange={setName}
             onBaseUrlChange={setBaseUrl}
             onApiKeyChange={setApiKey}
             onRequiresKeyChange={setRequiresKey}
             onIsEnabledChange={setIsEnabled}
             onHeaderRowsChange={setHeaderRows}
+            onClearHeadersChange={setClearHeaders}
           />
 
           <div className="flex items-center gap-3 pt-2">

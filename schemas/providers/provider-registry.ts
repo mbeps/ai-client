@@ -103,6 +103,9 @@ export const createProviderSchema = z.object({
  */
 export const updateProviderSchema = createProviderSchema
   .partial()
+  .extend({
+    clearHeaders: z.boolean().optional(),
+  })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field must be provided",
   });
@@ -125,7 +128,7 @@ export const createModelSchema = z.object({
   modelId: z.string().min(1).max(255),
   label: z.string().min(1).max(255),
   modelType: providerModelTypeSchema,
-  contextWindow: z.number().int().positive().max(10_000_000).default(4096),
+  contextWindow: z.number().int().positive().max(10_000_000).default(128000),
   embeddingDimensions: z
     .number()
     .int()
@@ -150,7 +153,11 @@ export const createModelSchema = z.object({
  * @author Maruf Bepary
  */
 export const updateModelSchema = createModelSchema
+  .omit({ contextWindow: true })
   .partial()
+  .extend({
+    contextWindow: z.number().int().positive().max(10_000_000).optional(),
+  })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field must be provided",
   });

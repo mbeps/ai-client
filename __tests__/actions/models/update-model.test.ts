@@ -70,6 +70,9 @@ describe("updateModels action", () => {
 
     const res = await updateModels("model-1", { label: "New Label" });
     expect(res).toEqual({ ok: true, value: updated });
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.not.objectContaining({ contextWindow: undefined }),
+    );
     expect(chainable.set).toHaveBeenCalled();
     expect(chainable.where).toHaveBeenCalled();
   });

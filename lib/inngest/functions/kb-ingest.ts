@@ -5,7 +5,7 @@ import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { ingestDocument } from "@/lib/rag/ingest";
 
-const log = getLogger(["inngest", "kb", "ingest"]);
+const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
 /**
  * Inngest durable function ingesting a single knowledge base document.

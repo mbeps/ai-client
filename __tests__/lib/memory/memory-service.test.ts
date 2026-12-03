@@ -61,42 +61,21 @@ describe("memory-service", () => {
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
-    it("proceeds with save if getUserSettingsByUserId rejects", async () => {
+    it("fails closed with FORBIDDEN if getUserSettingsByUserId rejects", async () => {
       mockGetUserSettingsByUserId.mockRejectedValueOnce(
         new Error("Settings unavailable"),
       );
-      const mockInserted = {
-        id: "mem-settings-fail",
-        userId: "user-1",
-        content: "Still saves",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
 
-      // Mock select checking for duplicates -> none found
-      mockSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
-          }),
-        }),
-      });
-
-      mockInsert.mockReturnValue({
-        values: vi.fn().mockReturnValue({
-          returning: vi.fn().mockResolvedValue([mockInserted]),
-        }),
-      });
-
-      const result = await saveMemoryForUser("user-1", "Still saves");
+      const result = await saveMemoryForUser("user-1", "Should not save");
       expect(result).toEqual({
-        ok: true,
-        value: {
-          ...mockInserted,
-          deduplicated: false,
-        },
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "Memory is disabled for this user",
+        }),
       });
-      expect(mockInsert).toHaveBeenCalled();
+      expect(mockSelect).not.toHaveBeenCalled();
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it("inserts into postgres when no duplicate memory exists", async () => {
@@ -310,22 +289,14 @@ describe("memory-service", () => {
       expect(mockSelect).not.toHaveBeenCalled();
     });
 
-    it("proceeds with retrieval if getUserSettingsByUserId rejects", async () => {
+    it("fails closed with empty array if getUserSettingsByUserId rejects", async () => {
       mockGetUserSettingsByUserId.mockRejectedValueOnce(
         new Error("Settings failed"),
       );
-      mockSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            orderBy: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue([{ content: "Fallback memory" }]),
-            }),
-          }),
-        }),
-      });
 
       const memories = await retrieveRelevantMemories("user-1", "any query");
-      expect(memories).toEqual(["Fallback memory"]);
+      expect(memories).toEqual([]);
+      expect(mockSelect).not.toHaveBeenCalled();
     });
 
     it("returns empty array when user has 0 memories in database", async () => {

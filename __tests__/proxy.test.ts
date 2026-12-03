@@ -73,5 +73,23 @@ describe("Next.js proxy middleware", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-next")).toBe("1");
   });
+
+  it("does not bypass boundary-adjacent paths like /auth-evil and returns 401 JSON for unauthenticated /api/* requests", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(null);
+    const evilRes = await proxy(
+      new NextRequest("http://localhost:3000/auth-evil"),
+    );
+    expect(evilRes.status).toBe(307);
+
+    vi.mocked(auth.api.getSession).mockRejectedValueOnce(new Error("JWT error"));
+    const apiRes = await proxy(
+      new NextRequest("http://localhost:3000/api/chats"),
+    );
+    expect(apiRes.status).toBe(401);
+    expect(await apiRes.json()).toEqual({
+      error: "Unauthorized",
+      code: "UNAUTHORIZED",
+    });
+  });
 });
 

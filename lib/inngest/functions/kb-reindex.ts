@@ -6,7 +6,7 @@ import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
 
-const log = getLogger(["inngest", "kb", "reindex"]);
+const log = getLogger(["app", "inngest", "kb", "reindex"]);
 
 /**
  * Inngest durable function re-indexing an entire knowledge base.

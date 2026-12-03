@@ -19,7 +19,7 @@ import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ToolApprovalMap } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Determines if error represents an abort condition.
@@ -177,7 +177,7 @@ export async function loadChatExecutionResources(
 ) {
   const [userSettings, resolved, workerResolved, ctx, thread] =
     await Promise.all([
-      getUserSettingsByUserId(params.userId).catch(() => null),
+      getUserSettingsByUserId(params.userId),
       resolveChatProvider(params.userId, params.model),
       resolveWorkerChatProvider(params.userId, params.subagentModelId),
       loadChatContext(
@@ -281,13 +281,11 @@ export async function handleChatGenerationError(
     return;
   }
   const appErr = toAppError(error);
-  const errorMsg =
-    appErr.code === ERROR_CODE.INTERNAL && error instanceof Error
-      ? error.message
-      : appErr.message;
+  const errorMsg = appErr.message;
   log.error("Chat generation failed in Inngest (chatId: {chatId}): {error}", {
     chatId,
-    error: errorMsg,
+    error: error instanceof Error ? error.message : errorMsg,
+    code: appErr.code,
   });
   await emit({ type: "error", message: errorMsg, code: appErr.code });
   throw error;

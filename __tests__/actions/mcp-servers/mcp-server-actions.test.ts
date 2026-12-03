@@ -98,7 +98,10 @@ describe("mcp server personal actions", () => {
         isPublic: false,
       });
 
-      expect(result).toEqual({ ok: true, value: inserted });
+      expect(result).toEqual({
+        ok: true,
+        value: { ...inserted, headers: "[REDACTED]", oauthClientSecret: null },
+      });
       expect(chainable.insert).toHaveBeenCalled();
       const passedValues = chainable.values.mock.calls[0][0];
       expect(decrypt(passedValues.headers)).toBe('{"auth":"token"}');
@@ -148,7 +151,15 @@ describe("mcp server personal actions", () => {
       chainable.returning.mockResolvedValueOnce([toggled]);
 
       const result = await toggleMcpServer("srv-1");
-      expect(result).toEqual({ ok: true, value: { ...toggled, isInstalled: false } });
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          ...toggled,
+          headers: null,
+          oauthClientSecret: null,
+          isInstalled: false,
+        },
+      });
     });
 
     it("toggles installed community server and fetches source server info", async () => {
@@ -235,7 +246,10 @@ describe("mcp server personal actions", () => {
         isPublic: true,
       });
 
-      expect(result).toEqual({ ok: true, value: updated });
+      expect(result).toEqual({
+        ok: true,
+        value: { ...updated, headers: "[REDACTED]", oauthClientSecret: null },
+      });
       const passedSet = chainable.set.mock.calls[0][0];
       expect(decrypt(passedSet.headers)).toBe('{"auth":"new"}');
     });
@@ -257,7 +271,10 @@ describe("mcp server personal actions", () => {
         isPublic: false,
       });
 
-      expect(result).toEqual({ ok: true, value: updated });
+      expect(result).toEqual({
+        ok: true,
+        value: { ...updated, headers: null, oauthClientSecret: null },
+      });
       expect(chainable.set).toHaveBeenCalledWith(
         expect.not.objectContaining({ headers: expect.anything() }),
       );
@@ -279,7 +296,10 @@ describe("mcp server personal actions", () => {
         isPublic: false,
       });
 
-      expect(result).toEqual({ ok: true, value: updated });
+      expect(result).toEqual({
+        ok: true,
+        value: { ...updated, headers: null, oauthClientSecret: null },
+      });
       expect(chainable.set).toHaveBeenCalledWith(
         expect.not.objectContaining({ oauthClientSecret: expect.anything() }),
       );

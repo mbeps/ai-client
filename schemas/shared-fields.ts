@@ -176,3 +176,54 @@ export const jsonObjectSchema = z.string().refine(
   },
   { message: "Must be a valid JSON object" },
 );
+
+const hasNoCrlf = (val: string): boolean => !/[\r\n]/.test(val);
+
+/**
+ * Validates a parsed HTTP headers record for MCP servers (<= 50 entries,
+ * non-empty CRLF-free keys, CRLF-free string values <= 4096 chars).
+ */
+export const mcpHeadersRecordSchema = z
+  .record(
+    z
+      .string()
+      .min(1, "Header name cannot be empty")
+      .max(256, "Header name too long")
+      .refine(hasNoCrlf, { message: "Header name must not contain CR/LF" }),
+    z
+      .string()
+      .max(4096, "Header value must be at most 4096 characters")
+      .refine(hasNoCrlf, { message: "Header value must not contain CR/LF" }),
+  )
+  .refine((obj) => Object.keys(obj).length <= 50, {
+    message: "At most 50 custom headers are allowed",
+  });
+
+/**
+ * Validates a JSON string representing custom HTTP headers for MCP servers.
+ * Enforces <= 16 KB raw JSON, <= 50 headers, string values <= 4096 chars, and no CR/LF.
+ */
+export const mcpHeadersJsonSchema = z
+  .string()
+  .max(16_384, "Headers JSON must be at most 16 KB")
+  .refine(
+    (val) => {
+      try {
+        const parsed = JSON.parse(val);
+        if (
+          parsed === null ||
+          typeof parsed !== "object" ||
+          Array.isArray(parsed)
+        ) {
+          return false;
+        }
+        return mcpHeadersRecordSchema.safeParse(parsed).success;
+      } catch {
+        return false;
+      }
+    },
+    {
+      message:
+        "Must be a valid JSON object of string headers (max 50 headers, max 4096 chars/value, no CR/LF)",
+    },
+  );

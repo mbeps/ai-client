@@ -3,7 +3,7 @@ import { chatChannel } from "@/lib/inngest/chat-channel";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["chat", "abort"]);
+const log = getLogger(["app", "chat", "abort"]);
 
 /**
  * Aborts an active chat generation stream immediately and broadcasts cancellation.

@@ -16,7 +16,7 @@ import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
 
-const log = getLogger(["inngest", "workflow", "translation"]);
+const log = getLogger(["app", "inngest", "workflow", "translation"]);
 
 /**
  * Represents translation workflow event data.
@@ -193,16 +193,13 @@ export const executeTranslationWorkflow = inngest.createFunction(
       return { success: true, translationId, translatedText: finalTranslated };
     } catch (error) {
       const appErr = toAppError(error);
-      const errorMessage =
-        appErr.code === "INTERNAL" && error instanceof Error
-          ? error.message
-          : appErr.message;
+      const errorMessage = appErr.message;
 
       log.error(
         "Translation workflow failed (translationId: {translationId}): {error}",
         {
           translationId,
-          error: errorMessage,
+          error: error instanceof Error ? error.message : errorMessage,
           code: appErr.code,
         },
       );

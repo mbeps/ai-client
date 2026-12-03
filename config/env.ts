@@ -1,5 +1,21 @@
 import { z } from "zod";
 
+function positiveIntEnv(defaultValue: number, min = 1) {
+  return z.preprocess(
+    (v) => (v === "" || v === undefined ? defaultValue : v),
+    z.coerce
+      .number()
+      .int("Must be an integer")
+      .min(min, `Must be at least ${min}`),
+  );
+}
+
+const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
+
+function optionalUrlEnv() {
+  return z.preprocess(emptyToUndefined, z.string().url().optional());
+}
+
 /**
  * Zod validation schema for client-accessible environment variables.
  * Only NEXT_PUBLIC_* variables belong here.
@@ -11,12 +27,13 @@ export const clientEnvSchema = z.object({
     .string()
     .default("true")
     .transform((v) => v === "true"),
-  PROJECT_REPO: z.string().url().default("https://github.com/mbeps/ai-client"),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
   VITEST: z.string().optional(),
 });
+
+export type ClientEnv = z.infer<typeof clientEnvSchema>;
 
 /**
  * Supported Knowledge Base RAG retrieval and ingestion strategies.
@@ -49,59 +66,22 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   CLIENT_SECRET_GOOGLE: z.string().optional(),
 
   // AI
-  EMBEDDING_DIMENSIONS: z
-    .string()
-    .default("2048")
-    .transform((v) => parseInt(v, 10)),
-  EMBEDDING_BATCH_SIZE: z
-    .string()
-    .default("96")
-    .transform((v) => parseInt(v, 10))
-    // A batch size < 1 would make the batching loop in embed-documents spin
-    // forever; clamp to a safe minimum at the trust boundary.
-    .transform((v) => Math.max(1, v)),
-  CHAT_MAX_HISTORY_TURNS: z
-    .string()
-    .default("50")
-    .transform((v) => parseInt(v, 10)),
-  RAG_TOP_K: z
-    .string()
-    .default("5")
-    .transform((v) => parseInt(v, 10)),
-  TRANSFORM_TOP_K: z
-    .string()
-    .default("3")
-    .transform((v) => parseInt(v, 10)),
-  MAX_DOCUMENT_CHARS: z
-    .string()
-    .default("500000")
-    .transform((v) => parseInt(v, 10)),
-  DEFAULT_CHUNK_SIZE: z
-    .string()
-    .default("1000")
-    .transform((v) => parseInt(v, 10)),
-  DEFAULT_CHUNK_OVERLAP: z
-    .string()
-    .default("200")
-    .transform((v) => parseInt(v, 10)),
-  CHAT_MAX_STEPS: z
-    .string()
-    .default("10")
-    .transform((v) => parseInt(v, 10)),
-  CHAT_MAX_APPROVAL_ROUNDS: z
-    .string()
-    .default("10")
-    .transform((v) => parseInt(v, 10))
-    .transform((v) => Math.max(1, v)),
-  TOOL_APPROVAL_SECRET: z.string().min(1).optional(),
-  RATE_LIMIT_CHAT_RPM: z
-    .string()
-    .default("20")
-    .transform((v) => parseInt(v, 10)),
-  RATE_LIMIT_UPLOAD_RPM: z
-    .string()
-    .default("30")
-    .transform((v) => parseInt(v, 10)),
+  EMBEDDING_DIMENSIONS: positiveIntEnv(2048, 1),
+  EMBEDDING_BATCH_SIZE: positiveIntEnv(96, 1),
+  CHAT_MAX_HISTORY_TURNS: positiveIntEnv(50, 1),
+  RAG_TOP_K: positiveIntEnv(5, 1),
+  TRANSFORM_TOP_K: positiveIntEnv(3, 1),
+  MAX_DOCUMENT_CHARS: positiveIntEnv(500_000, 1),
+  DEFAULT_CHUNK_SIZE: positiveIntEnv(1000, 1),
+  DEFAULT_CHUNK_OVERLAP: positiveIntEnv(200, 0),
+  CHAT_MAX_STEPS: positiveIntEnv(10, 1),
+  CHAT_MAX_APPROVAL_ROUNDS: positiveIntEnv(10, 1),
+  TOOL_APPROVAL_SECRET: z.preprocess(
+    emptyToUndefined,
+    z.string().min(1).optional(),
+  ),
+  RATE_LIMIT_CHAT_RPM: positiveIntEnv(20, 1),
+  RATE_LIMIT_UPLOAD_RPM: positiveIntEnv(30, 1),
 
   // Email
   POSTMARK_SERVER_TOKEN: z.string().min(1),
@@ -116,10 +96,10 @@ const baseServerEnvSchema = clientEnvSchema.extend({
     .default("true")
     .transform((v) => v !== "false"),
   S3_ENDPOINT: z.string().url(),
-  S3_REGION: z.string(),
+  S3_REGION: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
-  S3_BUCKET: z.string(),
+  S3_BUCKET: z.string().min(1),
 
   // App
   NEXT_RUNTIME: z.enum(["nodejs", "edge"]).optional(),
@@ -131,28 +111,19 @@ const baseServerEnvSchema = clientEnvSchema.extend({
     .string()
     .default("false")
     .transform((v) => v === "true"),
-  PRESIGNED_URL_EXPIRY_SECONDS: z
-    .string()
-    .default("3600")
-    .transform((v) => parseInt(v, 10)),
+  PRESIGNED_URL_EXPIRY_SECONDS: positiveIntEnv(3600, 1),
 
   // Inngest
-  INNGEST_BASE_URL: z.string().optional(),
-  INNGEST_EVENT_KEY: z.string().optional(),
-  INNGEST_SIGNING_KEY: z.string().optional(),
-  INNGEST_DEV: z.string().optional(),
-  INNGEST_SERVE_ORIGIN: z.string().optional(),
+  INNGEST_BASE_URL: optionalUrlEnv(),
+  INNGEST_EVENT_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  INNGEST_SIGNING_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  INNGEST_DEV: z.preprocess(emptyToUndefined, z.string().optional()),
+  INNGEST_SERVE_ORIGIN: optionalUrlEnv(),
 
   // Qdrant & RAG
   RAG_MODE: z.enum(RAG_MODES).default("hybrid"),
-  QDRANT_URL: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z.string().url().optional(),
-  ),
-  QDRANT_API_KEY: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z.string().optional(),
-  ),
+  QDRANT_URL: optionalUrlEnv(),
+  QDRANT_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
 });
 
 /**
@@ -170,6 +141,13 @@ export const serverEnvSchema = baseServerEnvSchema.superRefine((data, ctx) => {
       code: "custom",
       path: ["QDRANT_URL"],
       message: "QDRANT_URL is required when RAG_MODE is 'hybrid' or 'vector'",
+    });
+  }
+  if (data.DEFAULT_CHUNK_OVERLAP >= data.DEFAULT_CHUNK_SIZE) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["DEFAULT_CHUNK_OVERLAP"],
+      message: "DEFAULT_CHUNK_OVERLAP must be less than DEFAULT_CHUNK_SIZE",
     });
   }
 });
@@ -205,7 +183,6 @@ export function validateEnv(
     ? {
         NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD:
           process.env.NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD,
-        PROJECT_REPO: process.env.PROJECT_REPO,
         DATABASE_URL: process.env.DATABASE_URL,
         BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
         BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
@@ -255,7 +232,6 @@ export function validateEnv(
     : {
         NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD:
           process.env.NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD,
-        PROJECT_REPO: process.env.PROJECT_REPO,
         NODE_ENV: process.env.NODE_ENV,
         VITEST: process.env.VITEST,
       };
@@ -264,7 +240,10 @@ export function validateEnv(
   const parsed = schema.safeParse(runtimeEnv ?? defaultEnv);
 
   if (!parsed.success) {
-    console.error("❌ Invalid environment variables:", parsed.error.format());
+    console.error(
+      "❌ Invalid environment variables:",
+      z.treeifyError(parsed.error),
+    );
     throw new Error("Invalid environment variables");
   }
 

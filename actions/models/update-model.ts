@@ -51,7 +51,9 @@ export const updateModels = defineAction(
         ...(parsed.modelType !== undefined
           ? { modelType: parsed.modelType }
           : {}),
-        contextWindow: parsed.contextWindow,
+        ...(parsed.contextWindow !== undefined
+          ? { contextWindow: parsed.contextWindow }
+          : {}),
         ...(parsed.embeddingDimensions !== undefined
           ? { embeddingDimensions: parsed.embeddingDimensions }
           : {}),

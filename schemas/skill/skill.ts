@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dateField, idField, nameField } from "@/schemas/shared-fields";
-import { skillFilePathSchema } from "@/schemas/skill/skill-file";
+import { skillBundledFilePathSchema } from "@/schemas/skill/skill-file";
 
 /**
  * Maximum character length allowed for skill descriptions across schemas and database records.
@@ -37,16 +37,31 @@ const skillDescriptionSchema = z
  * @author Maruf Bepary
  */
 export const skillFileSchema = z.object({
-  path: skillFilePathSchema,
+  path: skillBundledFilePathSchema,
   content: z.string(),
 });
+
+const bundledFilesSchema = z.array(skillFileSchema).refine(
+  (files) => {
+    const seen = new Set<string>();
+    for (const file of files) {
+      const lower = file.path.toLowerCase();
+      if (seen.has(lower)) return false;
+      seen.add(lower);
+    }
+    return true;
+  },
+  {
+    message: "Duplicate bundled file paths (case-insensitive) are not allowed",
+  },
+);
 
 const baseSkillFields = {
   name: skillSlugSchema,
   displayName: nameField,
   description: skillDescriptionSchema,
   content: z.string().min(1, "Instructions content (SKILL.md) is required"),
-  files: z.array(skillFileSchema).default([]),
+  files: bundledFilesSchema.default([]),
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
   agentIds: z.array(z.string()).optional(),
@@ -70,11 +85,20 @@ export const createSkillSchema = z.object(baseSkillFields);
  */
 export const updateSkillSchema = z
   .object(baseSkillFields)
-  .omit({ files: true, enabled: true })
+  .omit({
+    files: true,
+    enabled: true,
+    projectIds: true,
+    agentIds: true,
+    assistantIds: true,
+  })
   .partial()
   .extend({
-    files: z.array(skillFileSchema).optional(),
+    files: bundledFilesSchema.optional(),
     enabled: z.boolean().optional(),
+    projectIds: z.array(z.string()).optional(),
+    agentIds: z.array(z.string()).optional(),
+    assistantIds: z.array(z.string()).optional(),
   });
 
 /**

@@ -6,4 +6,5 @@ export const SITE_CONFIG = {
   DESCRIPTION:
     "AI chat client with support for streaming, tools and knowledge bases.",
   DEFAULT_ASSISTANT_NAME: "AI Assistant",
+  REPO_URL: "https://github.com/mbeps/ai-client",
 } as const;

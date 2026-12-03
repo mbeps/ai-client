@@ -62,7 +62,7 @@ import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Registers MCP tools when supported by the active model, or determines external server status.

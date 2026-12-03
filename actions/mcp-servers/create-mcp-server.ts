@@ -3,6 +3,7 @@
 import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
 import { createEntityFactory } from "@/lib/factories/create-entity-factory";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import {
   type CreateMcpServer,
   createMcpServerSchema,
@@ -30,4 +31,5 @@ export const createMcpServer = createEntityFactory<
     ...buildServerConfig(validated),
     userId,
   }),
+  transformResult: redactMcpServerRow,
 });

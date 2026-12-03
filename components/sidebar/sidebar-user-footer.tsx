@@ -36,8 +36,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { env } from "@/config/env";
 import { ROUTES } from "@/config/routes";
+import { SITE_CONFIG } from "@/config/site";
 import { authClient } from "@/lib/auth/auth-client";
 import { resetClientState } from "@/lib/store/reset-client-state";
 
@@ -181,7 +181,7 @@ export function SidebarUserFooter(
                 </DropdownMenuSub>
                 <DropdownMenuItem asChild>
                   <a
-                    href={env.PROJECT_REPO}
+                    href={SITE_CONFIG.REPO_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full cursor-pointer"

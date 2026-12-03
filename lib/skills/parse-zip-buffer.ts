@@ -1,14 +1,15 @@
-import { inflateRawSync, inflateSync } from "node:zlib";
-import { SKILL_BUNDLE_MAX_BYTES } from "@/config/skills";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import {
+  assertZipEntryCountWithinLimit,
+  boundedInflateZipSlice,
+  DEFAULT_MAX_ZIP_BYTES,
+  MAX_ZIP_ENTRIES,
+} from "@/lib/utils/zip-bounds";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-const log = getLogger(["app", "skills", "parser"]);
 
 /**
  * Represents zip entry.
@@ -19,50 +20,6 @@ export interface ZipEntry {
   path: string;
   data: Buffer;
   isDirectory: boolean;
-}
-
-/**
- * Decompresses raw entry data from a ZIP slice, falling back to raw data if decompression fails.
- *
- * @param rawData - Target raw data
- * @param compressionMethod - Target compression method
- * @param fileName - Target file name
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function decompressZipSlice(
-  rawData: Buffer,
-  compressionMethod: number,
-  fileName: string,
-): Buffer {
-  if (compressionMethod === 0) {
-    return Buffer.from(rawData);
-  }
-
-  if (compressionMethod === 8) {
-    try {
-      return inflateRawSync(rawData, {
-        maxOutputLength: SKILL_BUNDLE_MAX_BYTES,
-      });
-    } catch {
-      try {
-        return inflateSync(rawData, {
-          maxOutputLength: SKILL_BUNDLE_MAX_BYTES,
-        });
-      } catch (err) {
-        log.error("Failed to decompress {fileName} in zip: {error}", {
-          fileName,
-          error: (err as Error).message,
-        });
-        throw new AppException({
-          code: ERROR_CODE.INVALID_INPUT,
-          message: "Invalid or oversized ZIP entry",
-        });
-      }
-    }
-  }
-
-  return Buffer.from(rawData);
 }
 
 /**
@@ -96,8 +53,10 @@ function readCentralDirectoryEntries(
 ): ZipEntry[] {
   const entries: ZipEntry[] = [];
   const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+  assertZipEntryCountWithinLimit(totalEntries);
   const centralDirOffset = buf.readUInt32LE(eocdOffset + 16);
   let cdOffset = centralDirOffset;
+  let totalDecompressedBytes = 0;
 
   for (let i = 0; i < totalEntries && cdOffset + 46 <= buf.length; i++) {
     const cdSignature = buf.readUInt32LE(cdOffset);
@@ -131,16 +90,24 @@ function readCentralDirectoryEntries(
 
     if (dataEnd > buf.length) continue;
 
+    const remaining = DEFAULT_MAX_ZIP_BYTES - totalDecompressedBytes;
+    if (uncompressedSize > remaining) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "ZIP archive exceeds maximum decompressed size",
+      });
+    }
+
     const rawData = buf.subarray(dataStart, dataEnd);
-    const decompressed = decompressZipSlice(
+    const decompressed = boundedInflateZipSlice(
       rawData,
       compressionMethod,
       fileName,
+      remaining,
     );
+    totalDecompressedBytes += decompressed.length;
 
-    const isDirectory =
-      fileName.endsWith("/") ||
-      (uncompressedSize === 0 && compressedSize === 0);
+    const isDirectory = fileName.endsWith("/");
 
     entries.push({
       path: fileName.replace(/\\/g, "/"),
@@ -162,7 +129,9 @@ function readCentralDirectoryEntries(
 function readLocalHeaderEntriesFallback(buf: Buffer): ZipEntry[] {
   const entries: ZipEntry[] = [];
   let offset = 0;
+  let totalDecompressedBytes = 0;
   while (offset + 30 <= buf.length) {
+    assertZipEntryCountWithinLimit(entries.length + 1, MAX_ZIP_ENTRIES);
     const signature = buf.readUInt32LE(offset);
     if (signature !== 0x04034b50) {
       break;
@@ -183,14 +152,24 @@ function readLocalHeaderEntriesFallback(buf: Buffer): ZipEntry[] {
 
     if (dataEnd > buf.length) break;
 
+    const remaining = DEFAULT_MAX_ZIP_BYTES - totalDecompressedBytes;
+    if (uncompressedSize > remaining) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "ZIP archive exceeds maximum decompressed size",
+      });
+    }
+
     const rawCompressedData = buf.subarray(dataStart, dataEnd);
-    const decompressed = decompressZipSlice(
+    const decompressed = boundedInflateZipSlice(
       rawCompressedData,
       compressionMethod,
       fileName,
+      remaining,
     );
+    totalDecompressedBytes += decompressed.length;
 
-    const isDirectory = fileName.endsWith("/") || uncompressedSize === 0;
+    const isDirectory = fileName.endsWith("/");
 
     entries.push({
       path: fileName.replace(/\\/g, "/"),

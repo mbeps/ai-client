@@ -656,15 +656,15 @@ describe("Agent Skill Server Actions", () => {
       }
     });
 
-    it("normalizes skill.md to SKILL.md", () => {
-      const parsed = skillFileSchema.safeParse({
-        path: "skill.md",
-        content: "data",
-      });
-      expect(parsed.success).toBe(true);
-      if (parsed.success) {
-        expect(parsed.data.path).toBe("SKILL.md");
-      }
+    it("rejects SKILL.md as a bundled reference file", () => {
+      expect(
+        skillFileSchema.safeParse({ path: "skill.md", content: "data" })
+          .success,
+      ).toBe(false);
+      expect(
+        skillFileSchema.safeParse({ path: "SKILL.md", content: "data" })
+          .success,
+      ).toBe(false);
     });
   });
 });

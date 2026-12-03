@@ -6,6 +6,7 @@ import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -63,6 +64,24 @@ export const updateProvider = defineAction(
           })
         : null;
 
+    const shouldClearApiKey = parsed.requiresKey === false && !parsed.apiKey;
+    const resolvedApiKey = shouldClearApiKey
+      ? { apiKey: null }
+      : encrypted
+        ? {
+            apiKey:
+              encrypted.apiKey === null ? existing.apiKey : encrypted.apiKey,
+          }
+        : {};
+    const resolvedHeaders = parsed.clearHeaders
+      ? { headers: null }
+      : encrypted
+        ? {
+            headers:
+              encrypted.headers === null ? existing.headers : encrypted.headers,
+          }
+        : {};
+
     const [updated] = await db
       .update(aiProvider)
       .set({
@@ -74,16 +93,8 @@ export const updateProvider = defineAction(
         ...(parsed.requiresKey !== undefined
           ? { requiresKey: parsed.requiresKey }
           : {}),
-        ...(encrypted
-          ? {
-              apiKey:
-                encrypted.apiKey === null ? existing.apiKey : encrypted.apiKey,
-              headers:
-                encrypted.headers === null
-                  ? existing.headers
-                  : encrypted.headers,
-            }
-          : {}),
+        ...resolvedApiKey,
+        ...resolvedHeaders,
         updatedAt: new Date(),
       })
       .where(
@@ -101,6 +112,6 @@ export const updateProvider = defineAction(
       });
     }
 
-    return ok(updated);
+    return ok(redactProviderRow(updated));
   },
 );

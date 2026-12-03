@@ -4,7 +4,7 @@ import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import { getLogger } from "@/lib/logger";
 import { normaliseScratchpadPath } from "@/lib/subagents/normalise-scratchpad-path";
 
-const log = getLogger(["subagents", "scratchpad"]);
+const log = getLogger(["app", "subagents", "scratchpad"]);
 
 /**
  * Represents upsert scratchpad params.

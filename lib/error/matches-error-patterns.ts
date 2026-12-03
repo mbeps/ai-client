@@ -10,7 +10,11 @@ export function matchesErrorPatterns(
   error: unknown,
   patterns: string[],
 ): boolean {
-  const message = String((error as Error | null)?.message ?? "").toLowerCase();
-  if (!message) return false;
-  return patterns.some((p) => message.includes(p));
+  const err = error as { message?: unknown; responseBody?: unknown } | null;
+  const message = String(err?.message ?? "").toLowerCase();
+  const responseBody =
+    typeof err?.responseBody === "string" ? err.responseBody.toLowerCase() : "";
+  const combined = `${message}\n${responseBody}`.trim();
+  if (!combined) return false;
+  return patterns.some((p) => combined.includes(p));
 }

@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { env } from "@/config/env";
 import * as agentSchema from "@/drizzle/schemas/agent-schema";
 import * as aiModelSchema from "@/drizzle/schemas/ai-model-schema";
@@ -16,6 +17,7 @@ import * as subagentSchema from "@/drizzle/schemas/subagent-schema";
 import * as userMemorySchema from "@/drizzle/schemas/user-memory-schema";
 import * as userSettingsSchema from "@/drizzle/schemas/user-settings-schema";
 import * as workflowSchema from "@/drizzle/schemas/workflow-schema";
+import { getLogger } from "@/lib/logger";
 
 const schema = {
   ...agentSchema,
@@ -64,10 +66,39 @@ export function normalizePostgresUrl(rawUrl: string): string {
   return rawUrl;
 }
 
+const log = getLogger(["app", "db"]);
+
+const globalForDb = globalThis as typeof globalThis & {
+  __aiClientPgPool?: Pool;
+};
+
+function createPgPool(): Pool {
+  const pool = new Pool({
+    connectionString: normalizePostgresUrl(env.DATABASE_URL),
+    max: env.NODE_ENV === "production" ? 20 : 10,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 30_000,
+  });
+  pool.on("error", (err) => {
+    log.error("Unexpected PostgreSQL pool error: {error}", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+  return pool;
+}
+
+function getDevPgPool(): Pool {
+  if (!globalForDb.__aiClientPgPool) {
+    globalForDb.__aiClientPgPool = createPgPool();
+  }
+  return globalForDb.__aiClientPgPool;
+}
+
+const pool = env.NODE_ENV === "production" ? createPgPool() : getDevPgPool();
+
 /**
  * Drizzle ORM database client configured with full application schema.
- * Uses node-postgres driver and DATABASE_URL environment variable for connection string.
- * Must be initialised before any Server Action or API route uses database queries.
- * Schema includes auth tables (user, session, account, verification, twoFactor, passkey) and app tables (chat, message, attachment, project, assistant, prompt, mcpServer).
+ * Uses an explicit node-postgres Pool with bounded size, connection/idle timeouts,
+ * error listener, and dev HMR singleton caching.
  */
-export const db = drizzle(normalizePostgresUrl(env.DATABASE_URL), { schema });
+export const db = drizzle(pool, { schema });

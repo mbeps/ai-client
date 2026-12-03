@@ -16,7 +16,7 @@ const log = getLogger(["app", "actions", "factory"]);
  *
  * @template TSchema - Zod inference type for the input schema.
  */
-export interface CreateEntityConfig<TSchema> {
+export interface CreateEntityConfig<TSchema, TResult = any> {
   /** Drizzle table object (must have .id and .userId columns). */
   table: any;
   /** Zod schema for validating the input payload. */
@@ -36,6 +36,8 @@ export interface CreateEntityConfig<TSchema> {
   auditName?: string;
   /** Optional function that returns extra context for the audit entry. */
   auditData?: (row: any) => Record<string, unknown>;
+  /** Optional post-insert transform (e.g. redacting sensitive fields before returning). */
+  transformResult?: (row: TResult) => TResult;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface CreateEntityConfig<TSchema> {
  * @author Maruf Bepary
  */
 export function createEntityFactory<TSchema, TResult>(
-  config: CreateEntityConfig<TSchema>,
+  config: CreateEntityConfig<TSchema, TResult>,
 ) {
   return defineAction(
     async (data: TSchema): Promise<Result<TResult, CommonError>> => {
@@ -89,7 +91,7 @@ export function createEntityFactory<TSchema, TResult>(
         });
       }
 
-      return ok(row);
+      return ok(config.transformResult ? config.transformResult(row) : row);
     },
   );
 }

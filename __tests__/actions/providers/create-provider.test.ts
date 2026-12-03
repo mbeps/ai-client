@@ -63,7 +63,10 @@ describe("createProvider action", () => {
       baseUrl: "https://api.openai.com/v1",
     });
 
-    expect(res).toEqual({ ok: true, value: created });
+    expect(res).toEqual({
+      ok: true,
+      value: { ...created, apiKey: null, headers: null },
+    });
     expect(chainable.insert).toHaveBeenCalled();
   });
 });

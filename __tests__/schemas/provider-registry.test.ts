@@ -100,13 +100,30 @@ describe("schemas/providers/provider-registry", () => {
   });
 
   it("validates updateModelSchema with refinement", () => {
-    // With default(4096) on contextWindow, empty object parses with default contextWindow
     const emptyResult = updateModelSchema.safeParse({});
-    expect(emptyResult.success).toBe(true);
+    expect(emptyResult.success).toBe(false);
+    if (!emptyResult.success) {
+      expect(emptyResult.error.issues[0].message).toBe(
+        "At least one field must be provided",
+      );
+    }
 
-    // Non-empty update must succeed
+    // Non-empty update must succeed and not inject contextWindow default
     const validResult = updateModelSchema.safeParse({ label: "New Label" });
     expect(validResult.success).toBe(true);
+    if (validResult.success) {
+      expect(validResult.data.contextWindow).toBeUndefined();
+    }
+  });
+
+  it("defaults createModelSchema contextWindow to 128000", () => {
+    const parsed = createModelSchema.parse({
+      providerId: VALID_UUID,
+      modelId: "gpt-4o",
+      label: "GPT-4o",
+      modelType: "chat",
+    });
+    expect(parsed.contextWindow).toBe(128000);
   });
 
   it("validates exportProviderRegistryInputSchema", () => {

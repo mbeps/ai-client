@@ -20,7 +20,7 @@ import { readS3DocumentChunksByRange } from "@/lib/rag/read-s3-document-chunks";
 import type { KbTocEntry } from "@/types/knowledgebase/kb-document-row";
 import type { ScoredChunk } from "@/types/rag/chunk-result";
 
-const log = getLogger(["rag", "subagent"]);
+const log = getLogger(["app", "rag", "subagent"]);
 
 const KB_SUBAGENT_HYBRID_PROMPT =
   "You are an isolated Knowledge Base Research Subagent. " +

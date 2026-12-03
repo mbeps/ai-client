@@ -1,5 +1,4 @@
 import type { createMCPClient } from "@ai-sdk/mcp";
-import { z } from "zod";
 import { decrypt } from "@/lib/encryption/decrypt";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
@@ -7,6 +6,7 @@ import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { mcpHeadersRecordSchema } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 import type { Result } from "@/types/result";
@@ -17,13 +17,6 @@ import type { Result } from "@/types/result";
  * @author Maruf Bepary
  */
 type MCPTransport = Parameters<typeof createMCPClient>[0]["transport"];
-
-/**
- * Validation schema for headers schema.
- *
- * @author Maruf Bepary
- */
-const headersSchema = z.record(z.string(), z.string());
 
 /**
  * Builds an MCP transport for HTTP server types.
@@ -63,7 +56,7 @@ export async function buildTransport(
       rawHeaders = server.headers;
     }
     try {
-      headers = headersSchema.parse(JSON.parse(rawHeaders));
+      headers = mcpHeadersRecordSchema.parse(JSON.parse(rawHeaders));
     } catch {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

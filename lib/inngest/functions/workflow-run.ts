@@ -31,7 +31,7 @@ import type {
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
 
-const log = getLogger(["inngest", "workflow", "run"]);
+const log = getLogger(["app", "inngest", "workflow", "run"]);
 
 /**
  * Durable Inngest workflow execution engine supporting branch-aware DAG topological sorting,

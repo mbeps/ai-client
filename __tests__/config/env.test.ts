@@ -74,15 +74,37 @@ describe("env configuration and validation", () => {
       expect(parsed.CHAT_MAX_APPROVAL_ROUNDS).toBe(5);
     });
 
-    it("clamps CHAT_MAX_APPROVAL_ROUNDS to at least 1", () => {
-      const parsed = validateEnv(
-        {
-          ...baseRequiredServerEnv,
-          CHAT_MAX_APPROVAL_ROUNDS: "0",
-        },
-        true,
-      );
-      expect(parsed.CHAT_MAX_APPROVAL_ROUNDS).toBe(1);
+    it("rejects non-positive CHAT_MAX_APPROVAL_ROUNDS, NaN ints, and invalid chunk overlap", () => {
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            CHAT_MAX_APPROVAL_ROUNDS: "0",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
+
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            RATE_LIMIT_CHAT_RPM: "abc",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
+
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            DEFAULT_CHUNK_SIZE: "500",
+            DEFAULT_CHUNK_OVERLAP: "500",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
     });
 
     it("preserves TOOL_APPROVAL_SECRET when provided and leaves it undefined when omitted", () => {

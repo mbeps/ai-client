@@ -42,6 +42,7 @@ const manageSkillInputSchema = z.discriminatedUnion("action", [
     description: z.string().min(1).max(500),
     content: z
       .string()
+      .min(1)
       .max(100_000)
       .describe("Full SKILL.md instruction body."),
   }),
@@ -89,6 +90,12 @@ export function registerManageSkillTool(
       inputSchema: manageSkillInputSchema,
       execute: async (input) => {
         if (input.action === "create") {
+          if (input.content.trim().length === 0) {
+            return {
+              success: false as const,
+              error: "SKILL.md content cannot be empty.",
+            };
+          }
           const slug = resolveSlug(input.name);
           if ("error" in slug)
             return { success: false as const, error: slug.error };

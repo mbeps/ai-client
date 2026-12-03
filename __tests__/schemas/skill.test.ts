@@ -160,6 +160,28 @@ describe("updateSkillSchema", () => {
     expect(dual.success).toBe(true);
   });
 
+  it("does not inject default projectIds or assistantIds on partial updates", () => {
+    const parsed = updateSkillSchema.parse({ displayName: "Only Name" });
+    expect(parsed.projectIds).toBeUndefined();
+    expect(parsed.assistantIds).toBeUndefined();
+    expect(parsed.agentIds).toBeUndefined();
+  });
+
+  it("rejects SKILL.md and duplicate case-insensitive paths in files", () => {
+    const withBody = updateSkillSchema.safeParse({
+      files: [{ path: "SKILL.md", content: "body" }],
+    });
+    expect(withBody.success).toBe(false);
+
+    const withDupes = updateSkillSchema.safeParse({
+      files: [
+        { path: "references/Guide.md", content: "a" },
+        { path: "references/guide.md", content: "b" },
+      ],
+    });
+    expect(withDupes.success).toBe(false);
+  });
+
   it("validates slug if name is provided in update", () => {
     const invalid = updateSkillSchema.safeParse({
       name: "Invalid Slug",

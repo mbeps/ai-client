@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildStreamExecutionConfig } from "@/lib/inngest/chat-response/chat-execution-config";
+import {
+  buildStreamExecutionConfig,
+  handleChatGenerationError,
+} from "@/lib/inngest/chat-response/chat-execution-config";
 
 describe("buildStreamExecutionConfig", () => {
   const fakeChatMethod = vi.fn((modelId: string) => `model:${modelId}`);
@@ -46,5 +49,28 @@ describe("buildStreamExecutionConfig", () => {
     });
     expect(config.tools).toEqual({ some_tool: {} });
     expect(config.stopWhen).toBeDefined();
+  });
+});
+
+describe("handleChatGenerationError", () => {
+  it("masks INTERNAL error messages instead of leaking raw error.message", async () => {
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const err = new Error("SELECT * FROM secret_table failed");
+    await expect(
+      handleChatGenerationError(
+        err,
+        new AbortController().signal,
+        "chat-1",
+        emit,
+      ),
+    ).rejects.toThrow("SELECT * FROM secret_table failed");
+
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        code: "INTERNAL",
+        message: expect.stringMatching(/^Something went wrong\. \(Ref: /),
+      }),
+    );
   });
 });

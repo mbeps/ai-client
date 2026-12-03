@@ -18,8 +18,16 @@ export async function retrieveRelevantMemories(
   _query?: string,
   limit = 20,
 ): Promise<string[]> {
-  const settings = await getUserSettingsByUserId(userId).catch(() => null);
-  if (settings && settings.memoryEnabled === false) {
+  let memoryEnabled = true;
+  try {
+    const settings = await getUserSettingsByUserId(userId);
+    if (settings && settings.memoryEnabled === false) {
+      memoryEnabled = false;
+    }
+  } catch {
+    memoryEnabled = false;
+  }
+  if (!memoryEnabled) {
     return [];
   }
 

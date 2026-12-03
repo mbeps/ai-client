@@ -38,7 +38,9 @@ export const updateUserSettings = defineAction(
     const validated = userSettingsSchema.parse(data);
 
     const filteredData = {
-      globalSystemPrompt: validated.globalSystemPrompt ?? null,
+      ...(validated.globalSystemPrompt !== undefined
+        ? { globalSystemPrompt: validated.globalSystemPrompt }
+        : {}),
       ...(validated.memoryEnabled !== undefined
         ? { memoryEnabled: validated.memoryEnabled }
         : {}),

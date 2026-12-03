@@ -1,8 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
+import { agent } from "@/drizzle/schemas/agent-schema";
+import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { assertNameAvailable } from "@/lib/skills/skill-name-availability";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
 import type {
@@ -45,6 +49,46 @@ export async function getSkillForUser(
   return resolveSkillRow(userId, idOrName);
 }
 
+function dedupeIds(ids: string[] | undefined): string[] | undefined {
+  return ids ? [...new Set(ids)] : undefined;
+}
+
+/**
+ * Verifies that every referenced project and agent ID belongs to `userId`.
+ * Throws `NOT_FOUND` when any ID is missing or owned by another user.
+ */
+async function assertScopedEntityOwnership(
+  userId: string,
+  projectIds: string[] | undefined,
+  agentIds: string[] | undefined,
+): Promise<void> {
+  if (projectIds && projectIds.length > 0) {
+    const owned = await db
+      .select({ id: project.id })
+      .from(project)
+      .where(whereOwner(project, projectIds, userId));
+    if (owned.length !== projectIds.length) {
+      throw new AppException({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "One or more projects not found",
+      });
+    }
+  }
+
+  if (agentIds && agentIds.length > 0) {
+    const owned = await db
+      .select({ id: agent.id })
+      .from(agent)
+      .where(whereOwner(agent, agentIds, userId));
+    if (owned.length !== agentIds.length) {
+      throw new AppException({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "One or more agents not found",
+      });
+    }
+  }
+}
+
 /**
  * Creates a skill for the user, rejecting a slug the user already holds.
  *
@@ -57,6 +101,10 @@ export async function createSkillForUser(
   userId: string,
   data: z.input<typeof createSkillSchema>,
 ): Promise<SkillRow> {
+  const projectIds = dedupeIds(data.projectIds) ?? [];
+  const agentIds = dedupeIds(data.agentIds ?? data.assistantIds) ?? [];
+  await assertScopedEntityOwnership(userId, projectIds, agentIds);
+
   const nameRes = await assertNameAvailable(userId, data.name);
   if (!nameRes.ok) {
     throw new AppException(nameRes.error);
@@ -76,8 +124,8 @@ export async function createSkillForUser(
       content: data.content,
       files: data.files ?? [],
       enabled: data.enabled ?? true,
-      projectIds: data.projectIds ?? [],
-      agentIds: data.agentIds ?? data.assistantIds ?? [],
+      projectIds,
+      agentIds,
     })
     .returning();
 
@@ -98,6 +146,10 @@ export async function updateSkillForUser(
   idOrName: string,
   data: UpdateSkillInput,
 ): Promise<SkillRow | null> {
+  const projectIds = dedupeIds(data.projectIds);
+  const resolvedAgentIds = dedupeIds(data.agentIds ?? data.assistantIds);
+  await assertScopedEntityOwnership(userId, projectIds, resolvedAgentIds);
+
   const existing = await resolveSkillRow(userId, idOrName);
   if (!existing) return null;
 
@@ -116,7 +168,6 @@ export async function updateSkillForUser(
     assertSkillBundleWithinBudget(data.files);
   }
 
-  const resolvedAgentIds = data.agentIds ?? data.assistantIds;
   const [row] = await db
     .update(skill)
     .set({
@@ -126,7 +177,7 @@ export async function updateSkillForUser(
       ...(data.content !== undefined ? { content: data.content } : {}),
       ...(data.files !== undefined ? { files: data.files } : {}),
       ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
-      ...(data.projectIds !== undefined ? { projectIds: data.projectIds } : {}),
+      ...(projectIds !== undefined ? { projectIds } : {}),
       ...(resolvedAgentIds !== undefined ? { agentIds: resolvedAgentIds } : {}),
       updatedAt: new Date(),
     })

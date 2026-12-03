@@ -18,7 +18,7 @@ import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
 import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
 import type { Agent } from "@/types/agent/agent";
 
-const log = getLogger(["subagents", "dispatch"]);
+const log = getLogger(["app", "subagents", "dispatch"]);
 
 const INTERNAL_TOOL_ID_TO_RUNTIME_NAME: Record<string, string> = {
   [INTERNAL_TOOL_IDS.SEARCH_KNOWLEDGE_BASE]: "search_knowledge_base",

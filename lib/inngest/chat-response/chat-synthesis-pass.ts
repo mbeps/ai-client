@@ -3,7 +3,7 @@ import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-r
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Evaluates whether fallback synthesis pass should run.

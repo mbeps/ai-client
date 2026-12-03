@@ -1,12 +1,7 @@
 import { auth as mcpAuth } from "@ai-sdk/mcp";
-import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { auth } from "@/lib/auth/auth";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
@@ -15,6 +10,7 @@ import {
   saveMcpOAuthCredential,
 } from "@/lib/mcp/oauth/mcp-oauth-credentials";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
+import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 
 const log = getLogger(["app", "api", "mcp", "oauth", "callback"]);
@@ -84,35 +80,28 @@ export async function GET(req: Request) {
     );
   }
 
-  const [serverRow, installRow] = await Promise.all([
-    db.query.mcpServer.findFirst({
-      where: eq(mcpServer.id, credential.serverId),
-    }),
-    db.query.userMcpServerInstall.findFirst({
-      where: and(
-        eq(userMcpServerInstall.userId, session.user.id),
-        eq(userMcpServerInstall.serverId, credential.serverId),
-      ),
-    }),
-  ]);
+  const resolved = await resolveEffectiveMcpServerRow(
+    credential.serverId,
+    session.user.id,
+  );
 
-  if (!serverRow) {
-    log.warn("OAuth callback target server not found: {serverId}", {
+  if (!resolved.ok) {
+    log.warn("OAuth callback target server not accessible: {serverId}", {
       serverId: credential.serverId,
+      reason: resolved.reason,
     });
     return NextResponse.redirect(
-      new URL("/settings/connectors?error=server_not_found", baseUrl),
+      new URL(
+        resolved.reason === "disabled"
+          ? "/settings/connectors?error=server_disabled"
+          : "/settings/connectors?error=server_not_found",
+        baseUrl,
+      ),
     );
   }
 
-  const effectiveRow = {
-    ...serverRow,
-    oauthClientId: installRow?.oauthClientId ?? serverRow.oauthClientId,
-    oauthClientSecret:
-      installRow?.oauthClientSecret ?? serverRow.oauthClientSecret,
-  };
-
-  const serverConfig = mcpServerRowToConfig(effectiveRow, session.user.id);
+  const serverRow = resolved.row;
+  const serverConfig = mcpServerRowToConfig(serverRow, session.user.id);
   const provider = new McpOAuthProvider({
     server: serverConfig,
     userId: session.user.id,

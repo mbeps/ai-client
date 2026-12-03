@@ -278,7 +278,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
-        errorMessage: expect.stringContaining("Provider stream exploded"),
+        errorMessage: expect.stringMatching(/Something went wrong/),
       }),
     );
 
@@ -286,7 +286,8 @@ describe("executeTranslationWorkflow Inngest Function", () => {
       expect.anything(),
       expect.objectContaining({
         type: "error",
-        message: expect.stringContaining("Provider stream exploded"),
+        message: expect.stringMatching(/Something went wrong/),
+        code: "INTERNAL",
       }),
     );
   });

@@ -62,6 +62,21 @@ describe("registerManageSkillTool", () => {
     );
     expect(badSlug).toEqual({ success: false, error: expect.any(String) });
 
+    const emptyBody = await manage_skill.execute!(
+      {
+        action: "create",
+        name: "clean-code",
+        displayName: "Bad",
+        description: "Desc",
+        content: "   ",
+      },
+      { toolCallId: "tc-1b", messages: [] },
+    );
+    expect(emptyBody).toEqual({
+      success: false,
+      error: "SKILL.md content cannot be empty.",
+    });
+
     mockCreateSkillForUser.mockResolvedValueOnce({
       id: "sk-1",
       name: "clean-code",

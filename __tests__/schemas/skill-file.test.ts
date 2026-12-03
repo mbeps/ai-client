@@ -9,6 +9,7 @@ import {
   assertSkillBundleWithinBudget,
   isSkillBodyPath,
   SKILL_FILE_PATH_ERROR,
+  skillBundledFilePathSchema,
   SkillBundleBudgetError,
   skillFilePathSchema,
 } from "@/schemas/skill/skill-file";
@@ -81,6 +82,23 @@ describe("skillFilePathSchema", () => {
 
   it("rejects a path that is nothing but whitespace", () => {
     expect(skillFilePathSchema.safeParse("  ").success).toBe(false);
+  });
+});
+
+describe("skillBundledFilePathSchema", () => {
+  it("accepts bundled reference paths", () => {
+    expect(skillBundledFilePathSchema.parse("references/guide.md")).toBe(
+      "references/guide.md",
+    );
+  });
+
+  it("rejects SKILL.md regardless of letter case", () => {
+    expect(skillBundledFilePathSchema.safeParse("SKILL.md").success).toBe(
+      false,
+    );
+    expect(skillBundledFilePathSchema.safeParse("skill.md").success).toBe(
+      false,
+    );
   });
 });
 

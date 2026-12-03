@@ -78,7 +78,10 @@ describe("updateProvider action", () => {
     chainable.returning.mockResolvedValueOnce([updated]);
 
     const res = await updateProvider("prov-1", { name: "New Name" });
-    expect(res).toEqual({ ok: true, value: updated });
+    expect(res).toEqual({
+      ok: true,
+      value: { ...updated, apiKey: null, headers: null },
+    });
     expect(chainable.set).toHaveBeenCalled();
   });
 
@@ -111,7 +114,10 @@ describe("updateProvider action", () => {
       headers: { "X-Header": "val" },
     });
 
-    expect(res).toEqual({ ok: true, value: updated });
+    expect(res).toEqual({
+      ok: true,
+      value: { ...updated, apiKey: "[REDACTED]", headers: "[REDACTED]" },
+    });
     expect(chainable.set).toHaveBeenCalled();
   });
 
@@ -128,7 +134,10 @@ describe("updateProvider action", () => {
     chainable.returning.mockResolvedValueOnce([updated]);
 
     const res = await updateProvider("prov-1", { apiKey: "sk-updated" });
-    expect(res).toEqual({ ok: true, value: updated });
+    expect(res).toEqual({
+      ok: true,
+      value: { ...updated, apiKey: "[REDACTED]", headers: null },
+    });
   });
 
   it("updates provider with headers only, preserving existing apiKey", async () => {
@@ -146,7 +155,41 @@ describe("updateProvider action", () => {
     const res = await updateProvider("prov-1", {
       headers: { "X-Foo": "bar" },
     });
+    expect(res).toEqual({
+      ok: true,
+      value: { ...updated, apiKey: null, headers: "[REDACTED]" },
+    });
+  });
+
+  it("clears apiKey when requiresKey is set to false without new key, and clears headers when clearHeaders is true", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: "prov-1",
+        userId: "user-1",
+        apiKey: "old-key",
+        headers: "old-headers",
+      },
+    ]);
+    const updated = {
+      id: "prov-1",
+      requiresKey: false,
+      apiKey: null,
+      headers: null,
+    };
+    chainable.returning.mockResolvedValueOnce([updated]);
+
+    const res = await updateProvider("prov-1", {
+      requiresKey: false,
+      clearHeaders: true,
+    });
     expect(res).toEqual({ ok: true, value: updated });
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requiresKey: false,
+        apiKey: null,
+        headers: null,
+      }),
+    );
   });
 
   it("throws NotFound if update query returns empty result", async () => {

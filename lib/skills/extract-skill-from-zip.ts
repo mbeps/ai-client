@@ -117,18 +117,20 @@ export function extractSkillFromZip(
     throw new AppException(entriesRes.error);
   }
   const entries = entriesRes.value;
+  const candidateEntries = entries.filter(
+    (e) => !e.isDirectory && !isOsArtifact(e.path.replace(/^(\.\/|\/)/, "")),
+  );
 
   // Locate primary SKILL.md (case-insensitive) or any root .md file
-  let skillEntry = entries.find(
+  let skillEntry = candidateEntries.find(
     (e) =>
-      !e.isDirectory &&
-      (e.path.toLowerCase() === "skill.md" ||
-        e.path.toLowerCase().endsWith("/skill.md")),
+      e.path.toLowerCase() === "skill.md" ||
+      e.path.toLowerCase().endsWith("/skill.md"),
   );
 
   if (!skillEntry) {
-    skillEntry = entries.find(
-      (e) => !e.isDirectory && e.path.toLowerCase().endsWith(".md"),
+    skillEntry = candidateEntries.find((e) =>
+      e.path.toLowerCase().endsWith(".md"),
     );
   }
 

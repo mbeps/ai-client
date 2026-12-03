@@ -16,7 +16,7 @@ import {
 import { getLogger, logger } from "@/lib/logger";
 import type { JobItem, JobStatus, ListJobsResult } from "@/types/jobs";
 
-const log = getLogger(["inngest", "run-service"]);
+const log = getLogger(["app", "inngest", "run-service"]);
 
 /**
  * Fetches triggering event payload data from Inngest when inline trigger data is absent.

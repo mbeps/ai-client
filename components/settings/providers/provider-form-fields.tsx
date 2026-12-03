@@ -29,12 +29,15 @@ type ProviderFormFieldsProps = {
   isEdit: boolean;
   /** True when editing an existing provider that has custom headers saved. */
   hasSavedHeaders?: boolean;
+  /** True when the user chose to clear saved custom headers on update. */
+  clearHeaders?: boolean;
   onNameChange: (value: string) => void;
   onBaseUrlChange: (value: string) => void;
   onApiKeyChange: (value: string) => void;
   onRequiresKeyChange: (value: boolean) => void;
   onIsEnabledChange: (value: boolean) => void;
   onHeaderRowsChange: (rows: HeaderRow[]) => void;
+  onClearHeadersChange?: (clear: boolean) => void;
 };
 
 /**
@@ -53,12 +56,14 @@ export function ProviderFormFields({
   headerRows,
   isEdit,
   hasSavedHeaders = false,
+  clearHeaders = false,
   onNameChange,
   onBaseUrlChange,
   onApiKeyChange,
   onRequiresKeyChange,
   onIsEnabledChange,
   onHeaderRowsChange,
+  onClearHeadersChange,
 }: ProviderFormFieldsProps) {
   const updateRow = (index: number, patch: Partial<HeaderRow>): void => {
     const next = [...headerRows];
@@ -143,18 +148,27 @@ export function ProviderFormFields({
           </Button>
         </div>
         {isEdit && hasSavedHeaders && (
-          <p className="text-muted-foreground text-xs">
-            Custom headers are encrypted and cannot be read back. Leave empty to
-            keep current headers, or enter new key-value pairs to replace them.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground text-xs">
+              {clearHeaders
+                ? "Saved headers will be cleared on save."
+                : "Custom headers are encrypted and cannot be read back. Leave empty to keep current headers, or enter new key-value pairs to replace them."}
+            </p>
+            {onClearHeadersChange && (
+              <Button
+                type="button"
+                variant={clearHeaders ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => onClearHeadersChange(!clearHeaders)}
+              >
+                {clearHeaders ? "Keep saved headers" : "Clear saved headers"}
+              </Button>
+            )}
+          </div>
         )}
         <div className="space-y-2">
           {headerRows.map((row, index) => (
-            <div
-              // stable enough — index + key prevents partial-key collisions
-              key={`${index}-${row.key}`}
-              className="flex items-center gap-2"
-            >
+            <div key={index} className="flex items-center gap-2">
               <Input
                 value={row.key}
                 onChange={(e) => updateRow(index, { key: e.target.value })}
