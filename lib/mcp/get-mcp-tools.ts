@@ -81,7 +81,7 @@ function mergeConnectionTools(
   for (const conn of connections) {
     const blockedTools = blockedByServerId?.get(conn.serverId);
     for (const [name, tool] of Object.entries(conn.tools)) {
-      if (blockedTools?.has(name)) {
+      if (blockedTools?.has("*") || blockedTools?.has(name)) {
         continue;
       }
       if (

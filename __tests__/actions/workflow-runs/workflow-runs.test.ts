@@ -169,6 +169,7 @@ describe("Workflow Run Server Actions", () => {
     });
     expect(res.ok).toBe(true);
     expect(inngest.send).toHaveBeenCalledWith({
+      id: `wf-approval:${RUN_ID}:node-1:gate-1`,
       name: "workflows/run.approved",
       data: {
         runId: RUN_ID,
@@ -232,19 +233,22 @@ describe("Workflow Run Server Actions", () => {
     });
     expect(bulkReject.ok).toBe(true);
 
-    // Works when nodeStates is null or pendingToolApprovals is undefined
+    // Rejects with CONFLICT when activeGateId is missing (nodeStates is null or gateId omitted)
     mockSelectWhere.mockResolvedValueOnce([
       {
         ...waitingToolRun,
         nodeStates: null,
       },
     ]);
-    const nullStatesOk = await approveWorkflowRunAction({
+    const nullStatesRes = await approveWorkflowRunAction({
       runId: RUN_ID,
       nodeId: "node-1",
       approved: true,
     });
-    expect(nullStatesOk.ok).toBe(true);
+    expect(nullStatesRes.ok).toBe(false);
+    if (!nullStatesRes.ok) {
+      expect(nullStatesRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
 
     mockSelectWhere.mockResolvedValueOnce([
       {
@@ -252,14 +256,18 @@ describe("Workflow Run Server Actions", () => {
         nodeStates: { "node-1": { status: "awaiting_tool_approval" } },
       },
     ]);
-    const noPendingListOk = await approveWorkflowRunAction({
+    const noGateRes = await approveWorkflowRunAction({
       runId: RUN_ID,
       nodeId: "node-1",
       approved: true,
     });
-    expect(noPendingListOk.ok).toBe(true);
+    expect(noGateRes.ok).toBe(false);
+    if (!noGateRes.ok) {
+      expect(noGateRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
 
-    // Works for awaiting_review without toolDecisions
+    // Works for awaiting_review without toolDecisions and passes idempotent event id
+    vi.mocked(inngest.send).mockClear();
     mockSelectWhere.mockResolvedValueOnce([
       {
         id: RUN_ID,
@@ -279,6 +287,12 @@ describe("Workflow Run Server Actions", () => {
       approved: true,
     });
     expect(reviewRes.ok).toBe(true);
+    expect(inngest.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: `wf-approval:${RUN_ID}:node-1:gate-rev`,
+        name: "workflows/run.approved",
+      }),
+    );
 
     mockSelectWhere.mockResolvedValueOnce([]);
     const miss = await approveWorkflowRunAction({

@@ -3709,6 +3709,49 @@ describe("generateChatResponse Inngest Function", () => {
       );
     });
   });
+
+  it("preserves scratchpad files on error when assistant row is already persisted", async () => {
+    mockDbSelectLimit.mockResolvedValueOnce([
+      {
+        content: "",
+        parentId: "msg-1",
+        metadata: JSON.stringify({
+          model: "gpt-4o",
+          approvalRound: 1,
+          pendingApprovals: [
+            {
+              approvalId: "app-1",
+              toolCallId: "call-1",
+              toolName: "create_skill",
+              args: { name: "x" },
+              signature: "sig-1",
+            },
+          ],
+        }),
+      },
+    ]);
+    mockStreamText.mockImplementationOnce(() => {
+      throw new Error("Resume failed");
+    });
+
+    const fn = (generateChatResponse as any).fn;
+    await expect(
+      fn({
+        event: {
+          name: "chat/approval.respond",
+          data: {
+            chatId: "chat-123",
+            userId: "user-1",
+            assistantMessageId: "assistant-persisted-1",
+            userMessageId: "msg-1",
+            decisions: [{ approvalId: "app-1", approved: true }],
+          },
+        },
+      }),
+    ).rejects.toThrow("Resume failed");
+
+    expect(mockDeleteScratchpadFiles).not.toHaveBeenCalled();
+  });
 });
 
 

@@ -1,5 +1,6 @@
-import { generateText, isStepCount } from "ai";
+import { generateText, isStepCount, type ModelMessage } from "ai";
 import { env } from "@/config/env";
+import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import {
@@ -23,10 +24,9 @@ import {
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
   applyCanvasToolEnforcement,
-  executeResumedToolDecisions,
-  type ResumedToolDecision,
+  extractWorkflowPendingApprovals,
   resolveWorkflowToolApprovalMap,
-  wrapToolsForWorkflowApproval,
+  type WorkflowApprovalResume,
 } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -62,6 +62,8 @@ export interface ExecuteAiStepNodeParams {
   allServers: any[];
   runMcpTools: Record<string, any>;
   runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
   kbContext: string;
   skillCatalog: SkillSummary[];
   preloadedSkills: SkillRow[];
@@ -72,7 +74,7 @@ export interface ExecuteAiStepNodeParams {
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
-  resumedToolDecisions?: ResumedToolDecision[];
+  approvalResume?: WorkflowApprovalResume;
   agentPersonaPrompt?: string;
   effectiveTools?: string[];
 }
@@ -93,6 +95,7 @@ export type ExecuteAiStepNodeResult =
   | {
       status: "awaiting_tool_approval";
       pendingApprovals: PendingApproval[];
+      approvalMessages?: ModelMessage[];
       toolCalls: ToolCallState[];
     }
   | {
@@ -140,6 +143,8 @@ export async function executeAiStepNode(
     allServers,
     runMcpTools,
     runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
     kbContext,
     skillCatalog,
     preloadedSkills,
@@ -150,7 +155,7 @@ export async function executeAiStepNode(
     activeArtifact,
     dryRun,
     emit,
-    resumedToolDecisions,
+    approvalResume,
     agentPersonaPrompt,
     effectiveTools,
   } = params;
@@ -172,7 +177,13 @@ export async function executeAiStepNode(
       : data;
 
     const compiledPrompt = compileWorkflowTemplate(data.prompt, context);
-    const { filteredTools, toolSourceMap, stepServerNames } = filterStepTools({
+    const {
+      filteredTools,
+      toolSourceMap,
+      toolServerIdMap,
+      toolRawNameMap,
+      stepServerNames,
+    } = filterStepTools({
       step: effectiveTools
         ? { ...effectiveStepData, toolIds: effectiveTools }
         : effectiveStepData,
@@ -182,6 +193,8 @@ export async function executeAiStepNode(
       allServers,
       runMcpTools,
       runToolSourceMap,
+      runToolServerIdMap,
+      runToolRawNameMap,
       userId,
       skillCatalog,
       activeWorkbookFilePath,
@@ -211,36 +224,9 @@ export async function executeAiStepNode(
       data.toolApprovalMode,
       workflow.approvalConfig,
       toolSourceMap,
+      toolServerIdMap,
+      toolRawNameMap,
     );
-
-    let resumedSummary = "";
-    let resumedRawResults: Array<{
-      toolCallId: string;
-      toolName: string;
-      args: unknown;
-      result: unknown;
-    }> = [];
-
-    if (resumedToolDecisions && resumedToolDecisions.length > 0) {
-      const resumed = await executeResumedToolDecisions({
-        decisions: resumedToolDecisions,
-        rawTools: enforcedTools,
-        toolSourceMap,
-        nodeId,
-        emit,
-      });
-      resumedSummary = resumed.summaryLines.join("\n");
-      resumedRawResults = resumed.rawResults;
-    }
-
-    const interceptedApprovals: PendingApproval[] = [];
-    const wrappedTools = wrapToolsForWorkflowApproval({
-      tools: enforcedTools,
-      approvalMap,
-      toolSourceMap,
-      interceptedApprovals,
-      resumedToolDecisions,
-    });
 
     const fileContext = await resolveStepFileContext(
       activeWorkbookFilePath,
@@ -248,14 +234,14 @@ export async function executeAiStepNode(
       userId,
     );
 
-    const systemPrompt = buildStepSystemPrompt({
+    const baseSystemPrompt = buildStepSystemPrompt({
       compiledPrompt,
       nodeData: data,
       workflowRow: {
         globalContext: workflow.globalContext,
         canvasConfig: workflow.canvasConfig,
       },
-      filteredTools: wrappedTools,
+      filteredTools: enforcedTools,
       skillCatalog,
       preloadedSkills,
       kbContext,
@@ -266,20 +252,35 @@ export async function executeAiStepNode(
       agentPersonaPrompt,
     });
 
-    const userMessage = resumedSummary
-      ? `Approved/denied tool decisions were processed:\n${resumedSummary}\n\nPlease complete the task and summarise the outcome.`
-      : "Please execute the task.";
+    const hasDeniedDecision = Boolean(
+      approvalResume?.decisions.some((d) => !d.approved),
+    );
+    const systemPrompt = hasDeniedDecision
+      ? `${baseSystemPrompt}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
+      : baseSystemPrompt;
+
+    const initialUserMessage = "Please execute the task.";
+    const messages: ModelMessage[] = approvalResume
+      ? [
+          ...approvalResume.messages,
+          ...buildApprovalResumeMessages(
+            approvalResume.pendingApprovals,
+            approvalResume.decisions,
+          ),
+        ]
+      : [{ role: "user", content: initialUserMessage }];
 
     const model = resolvedProvider.sdkProvider.chat(resolvedProvider.modelId);
+    const hasTools = Object.keys(enforcedTools).length > 0;
 
-    if (isStructured && Object.keys(wrappedTools).length === 0) {
+    if (isStructured && !hasTools) {
       const structuredOutput = await runStructuredExtraction({
         model,
         fields: structuredFields,
         variableName: data.variableName,
         nodeName,
         system: systemPrompt,
-        prompt: userMessage,
+        prompt: initialUserMessage,
       });
 
       return {
@@ -295,7 +296,7 @@ export async function executeAiStepNode(
     }
 
     const pass1Instructions =
-      isStructured && Object.keys(wrappedTools).length > 0
+      isStructured && hasTools
         ? `${systemPrompt}\n\nTarget structured output fields (ensure your final response includes all facts needed for these fields):\n${structuredFields
             .map(
               (f) =>
@@ -304,26 +305,44 @@ export async function executeAiStepNode(
             .join("\n")}`
         : systemPrompt;
 
+    const hasUserApproval =
+      Object.values(approvalMap).includes("user-approval");
     const result = await generateText({
       model,
       instructions: pass1Instructions,
-      messages: [{ role: "user", content: userMessage }],
-      tools: wrappedTools,
+      messages,
+      ...(hasTools ? { tools: enforcedTools } : {}),
+      ...(hasTools && hasUserApproval
+        ? {
+            toolApproval: approvalMap,
+            experimental_toolApprovalSecret:
+              env.TOOL_APPROVAL_SECRET ?? env.ENCRYPTION_SECRET,
+          }
+        : {}),
       stopWhen: isStepCount(env.CHAT_MAX_STEPS),
       maxRetries: 1,
     });
 
-    if (interceptedApprovals.length > 0) {
+    const { pendingApprovals, approvalMessages } =
+      extractWorkflowPendingApprovals({
+        priorMessages: messages,
+        responseMessages: result.responseMessages ?? [],
+        toolSourceMap,
+        toolServerIdMap,
+      });
+
+    if (pendingApprovals.length > 0) {
       return {
         status: "awaiting_tool_approval",
-        pendingApprovals: interceptedApprovals,
+        pendingApprovals,
+        approvalMessages,
         toolCalls: [],
       };
     }
 
     const turn = await collectStepTurnOutputs({
       steps: result.steps ?? [],
-      resumedResults: resumedRawResults,
+      resumedResults: [],
       toolSourceMap,
       nodeId,
       initialWorkbookFilePath: activeWorkbookFilePath,

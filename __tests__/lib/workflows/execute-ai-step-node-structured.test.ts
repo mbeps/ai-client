@@ -28,9 +28,10 @@ vi.mock("@/lib/workflows/step-tool-filtering", () => ({
 vi.mock("@/lib/workflows/workflow-tool-approval", () => ({
   applyCanvasToolEnforcement: (tools: Record<string, unknown>) => tools,
   resolveWorkflowToolApprovalMap: () => ({}),
-  wrapToolsForWorkflowApproval: ({ tools }: { tools: Record<string, unknown> }) =>
-    tools,
-  executeResumedToolDecisions: vi.fn(),
+  extractWorkflowPendingApprovals: () => ({
+    pendingApprovals: [],
+    approvalMessages: [],
+  }),
 }));
 
 vi.mock("@/lib/workflows/ai-step-turn-outputs", () => ({

@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import {
@@ -15,7 +16,7 @@ import { executeHttpRequestNode } from "@/lib/workflows/execute-http-node";
 import { loadWorkflowContext } from "@/lib/workflows/load-workflow-context";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
-import type { ResumedToolDecision } from "@/lib/workflows/workflow-tool-approval";
+import type { WorkflowApprovalResume } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { PendingApproval } from "@/types/tool/approval";
@@ -53,6 +54,7 @@ export type NodeStepOutcome =
   | {
       status: "awaiting_tool_approval";
       pendingApprovals: PendingApproval[];
+      approvalMessages?: ModelMessage[];
     }
   | { status: "cancelled" }
   | { status: "failed" };
@@ -127,7 +129,7 @@ async function executeAiStepNodeWrapper(params: {
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
   emit: (data: WorkflowStreamEvent) => Promise<void>;
-  resumedToolDecisions?: ResumedToolDecision[];
+  approvalResume?: WorkflowApprovalResume;
   startedAt: string;
 }): Promise<NodeStepOutcome> {
   const {
@@ -144,7 +146,7 @@ async function executeAiStepNodeWrapper(params: {
     activeArtifact,
     dryRun,
     emit,
-    resumedToolDecisions,
+    approvalResume,
     startedAt,
   } = params;
 
@@ -211,6 +213,8 @@ async function executeAiStepNodeWrapper(params: {
       allServers: wfCtx.allServers,
       runMcpTools: wfCtx.mcpTools,
       runToolSourceMap: wfCtx.toolSourceMap,
+      runToolServerIdMap: wfCtx.toolServerIdMap,
+      runToolRawNameMap: wfCtx.toolRawNameMap,
       kbContext: wfCtx.kbContext,
       skillCatalog: wfCtx.availableSkills,
       preloadedSkills: wfCtx.selectedSkills,
@@ -221,7 +225,7 @@ async function executeAiStepNodeWrapper(params: {
       activeArtifact,
       dryRun,
       emit,
-      resumedToolDecisions,
+      approvalResume,
       agentPersonaPrompt: effective.agentPersonaPrompt,
       effectiveTools: effective.toolIds,
     });
@@ -230,6 +234,7 @@ async function executeAiStepNodeWrapper(params: {
       return {
         status: "awaiting_tool_approval",
         pendingApprovals: aiRes.pendingApprovals,
+        approvalMessages: aiRes.approvalMessages,
       };
     }
     if (aiRes.status === "failed") return { status: "failed" };
@@ -294,7 +299,7 @@ export async function executeSingleWorkflowNode(params: {
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
   emit: (data: WorkflowStreamEvent) => Promise<void>;
-  resumedToolDecisions?: ResumedToolDecision[];
+  approvalResume?: WorkflowApprovalResume;
 }): Promise<NodeStepOutcome> {
   const {
     runId,
@@ -311,7 +316,7 @@ export async function executeSingleWorkflowNode(params: {
     activeArtifact,
     dryRun,
     emit,
-    resumedToolDecisions,
+    approvalResume,
   } = params;
 
   const [currentRun] = await db
@@ -483,7 +488,7 @@ export async function executeSingleWorkflowNode(params: {
       activeArtifact,
       dryRun,
       emit,
-      resumedToolDecisions,
+      approvalResume,
       startedAt,
     });
   }

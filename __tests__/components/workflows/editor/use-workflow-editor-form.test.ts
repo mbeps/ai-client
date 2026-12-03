@@ -98,4 +98,26 @@ describe("useWorkflowEditorForm", () => {
     expect(result.current.isNotFound).toBe(false);
     expect(handleApiError).toHaveBeenCalledWith(boom, "Failed to load workflow");
   });
+
+  it("generates unique UUIDs for initial nodes and edges when isNew is true", () => {
+    const handleApiError = vi.fn();
+    const { result } = renderHook(() =>
+      useWorkflowEditorForm({
+        id: "new",
+        isNew: true,
+        handleApiError,
+      }),
+    );
+
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    expect(result.current.nodes).toHaveLength(2);
+    expect(result.current.edges).toHaveLength(1);
+    expect(result.current.nodes[0].id).toMatch(uuidRegex);
+    expect(result.current.nodes[1].id).toMatch(uuidRegex);
+    expect(result.current.nodes[0].id).not.toBe(result.current.nodes[1].id);
+    expect(result.current.edges[0].id).toMatch(uuidRegex);
+    expect(result.current.edges[0].sourceNodeId).toBe(result.current.nodes[0].id);
+    expect(result.current.edges[0].targetNodeId).toBe(result.current.nodes[1].id);
+  });
 });

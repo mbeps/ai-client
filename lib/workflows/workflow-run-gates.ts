@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { env } from "@/config/env";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
@@ -8,9 +9,8 @@ import {
   type WorkflowRunExecutionRow,
   type WorkflowStepTools,
 } from "@/lib/workflows/workflow-run-helpers";
-import type { ResumedToolDecision } from "@/lib/workflows/workflow-tool-approval";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { PendingApproval } from "@/types/tool/approval";
+import type { ApprovalDecision, PendingApproval } from "@/types/tool/approval";
 import type {
   WorkflowApprovalConfig,
   WorkflowNode,
@@ -143,10 +143,10 @@ function mapToolApprovalDecisions(
     approved?: boolean;
     toolDecisions?: Array<{ approvalId: string; approved: boolean }>;
   },
-): ResumedToolDecision[] | null {
+): ApprovalDecision[] | null {
   if (evtData.approved === false) {
     return pendingApprovals.map((approval) => ({
-      approval,
+      approvalId: approval.approvalId,
       approved: false,
     }));
   }
@@ -160,7 +160,7 @@ function mapToolApprovalDecisions(
     }
   }
   return pendingApprovals.map((approval) => ({
-    approval,
+    approvalId: approval.approvalId,
     approved: decisionMap.get(approval.approvalId)!,
   }));
 }
@@ -212,7 +212,22 @@ export async function resolvePendingToolApprovalLoop(params: {
   let approvalRound = 0;
 
   while (outcome.status === "awaiting_tool_approval") {
+    if (approvalRound >= env.CHAT_MAX_APPROVAL_ROUNDS) {
+      await step.run(
+        `${stepIdPrefix}max-tool-approval-rounds-${node.id}`,
+        async () => {
+          await failWorkflowRun(
+            runId,
+            node.id,
+            "Maximum tool approval rounds exceeded",
+            emit,
+          );
+        },
+      );
+      return { status: "failed" };
+    }
     const pendingApprovals = outcome.pendingApprovals;
+    const approvalMessages = outcome.approvalMessages ?? [];
     const gateId = (await step.run(
       `${stepIdPrefix}pause-tool-approval-${node.id}-${approvalRound}`,
       async () => {
@@ -320,7 +335,11 @@ export async function resolvePendingToolApprovalLoop(params: {
           activeArtifact,
           dryRun,
           emit,
-          resumedToolDecisions: resumedDecisions,
+          approvalResume: {
+            messages: approvalMessages,
+            pendingApprovals,
+            decisions: resumedDecisions,
+          },
         });
       },
     )) as NodeStepOutcome;

@@ -126,6 +126,8 @@ function isToolAllowed(
   source: string,
   stepServerNames: Set<string>,
   allowedToolIds: Set<string>,
+  serverId?: string,
+  rawName?: string,
 ): boolean {
   if (toolName === "search_knowledge_base" && source === "System") {
     return true;
@@ -136,8 +138,17 @@ function isToolAllowed(
   if (allowedToolIds.size === 0) return true;
 
   return Array.from(allowedToolIds).some((id) => {
-    const [, type, name] = id.split(":");
-    return type === "tool" && name === toolName;
+    const sep = id.indexOf(":tool:");
+    if (sep === -1) return false;
+    const prefix = id.slice(0, sep);
+    const name = id.slice(sep + 6);
+    const nameMatches =
+      name === toolName || (rawName !== undefined && name === rawName);
+    if (!nameMatches) return false;
+    if (isInternal) {
+      return prefix === "internal" || prefix === "system" || prefix === source;
+    }
+    return prefix === serverId || prefix === source;
   });
 }
 
@@ -152,6 +163,8 @@ export interface FilterStepToolsParams {
   allServers: any[];
   runMcpTools: Record<string, any>;
   runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
   userId: string;
   skillCatalog: SkillSummary[];
   activeWorkbookFilePath: string | null;
@@ -168,6 +181,8 @@ export interface FilterStepToolsParams {
 export function filterStepTools(params: FilterStepToolsParams): {
   filteredTools: Record<string, any>;
   toolSourceMap: Record<string, string>;
+  toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
   stepServerNames: Set<string>;
 } {
   const {
@@ -176,6 +191,8 @@ export function filterStepTools(params: FilterStepToolsParams): {
     allServers,
     runMcpTools,
     runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
     userId,
     skillCatalog,
     activeWorkbookFilePath,
@@ -186,6 +203,9 @@ export function filterStepTools(params: FilterStepToolsParams): {
   } = params;
 
   const stepServerNames = resolveStepServerNames(step, allServers);
+  const serverIdByName = new Map<string, string>(
+    allServers.map((s) => [s.name, s.id]),
+  );
   const canvasPolicy = resolveStepCanvasPolicy(
     step.canvasMode,
     workflowRow.canvasConfig,
@@ -207,6 +227,9 @@ export function filterStepTools(params: FilterStepToolsParams): {
       runToolSourceMap[toolName],
       stepServerNames,
       allowedToolIds,
+      runToolServerIdMap?.[toolName] ??
+        serverIdByName.get(runToolSourceMap[toolName]),
+      runToolRawNameMap?.[toolName],
     );
   });
 
@@ -258,7 +281,10 @@ export function filterStepTools(params: FilterStepToolsParams): {
           ),
           agent.tools,
           agent.knowledgebaseIds,
-          { toolSourceMap: runToolSourceMap },
+          {
+            toolSourceMap: runToolSourceMap,
+            toolServerIdMap: runToolServerIdMap,
+          },
         ),
       buildKnowledgebaseTools: (kbIds) =>
         registerKnowledgebaseTool(kbIds, true, userId, undefined, {
@@ -271,6 +297,20 @@ export function filterStepTools(params: FilterStepToolsParams): {
   const toolSourceMap = Object.fromEntries(
     filteredEntries.map(([toolName]) => [toolName, runToolSourceMap[toolName]]),
   ) as Record<string, string>;
+  if ("delegate_task" in filteredTools) {
+    toolSourceMap.delegate_task = "Internal";
+  }
+
+  const toolServerIdMap: Record<string, string> = {};
+  const toolRawNameMap: Record<string, string> = {};
+  for (const [toolName] of filteredEntries) {
+    if (runToolServerIdMap?.[toolName]) {
+      toolServerIdMap[toolName] = runToolServerIdMap[toolName];
+    }
+    if (runToolRawNameMap?.[toolName]) {
+      toolRawNameMap[toolName] = runToolRawNameMap[toolName];
+    }
+  }
 
   if (
     workflowRow.requiresFileUpload &&
@@ -280,9 +320,17 @@ export function filterStepTools(params: FilterStepToolsParams): {
   ) {
     delete filteredTools.upload_file;
     delete toolSourceMap.upload_file;
+    delete toolServerIdMap.upload_file;
+    delete toolRawNameMap.upload_file;
   }
 
-  return { filteredTools, toolSourceMap, stepServerNames };
+  return {
+    filteredTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    stepServerNames,
+  };
 }
 
 /**

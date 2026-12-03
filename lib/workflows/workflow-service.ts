@@ -21,6 +21,7 @@ import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owne
 import {
   buildDefaultWorkflowGraph,
   insertWorkflowGraph,
+  remapWorkflowGraphIds,
   validateWorkflowGraphInput,
 } from "@/lib/workflows/workflow-graph-persistence";
 import {
@@ -29,6 +30,23 @@ import {
 } from "@/schemas/workflows/workflow";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+import type { WorkflowNode } from "@/types/workflows/workflow";
+
+function collectAllWorkflowSubagentIds(
+  workflowSubagentIds: string[] | undefined,
+  nodes: WorkflowNode[] | undefined,
+): string[] {
+  const ids = new Set<string>(workflowSubagentIds ?? []);
+  for (const node of nodes ?? []) {
+    if (node.data.kind === "ai_step" && Array.isArray(node.data.subagentIds)) {
+      for (const id of node.data.subagentIds) {
+        ids.add(id);
+      }
+    }
+  }
+  return Array.from(ids);
+}
 
 function buildWorkflowUpdateValues(
   validated: z.infer<typeof updateWorkflowSchema>,
@@ -85,6 +103,13 @@ export async function createWorkflowForUser(
     return graphCheck;
   }
 
+  const remappedGraph = remapWorkflowGraphIds(nodes, edges);
+  if (!remappedGraph.ok) {
+    return remappedGraph;
+  }
+  const persistedNodes = remappedGraph.value.nodes;
+  const persistedEdges = remappedGraph.value.edges;
+
   if (
     !(await assertWorkflowKbsOwned(userId, validated.knowledgeBaseIds, nodes))
   ) {
@@ -102,6 +127,7 @@ export async function createWorkflowForUser(
   }
 
   const subagentIds = validated.subagentIds ?? [];
+  const allSubagentIds = collectAllWorkflowSubagentIds(subagentIds, nodes);
   const webhookSecret = randomBytes(32).toString("hex");
 
   const runInsert = async (tx: Pick<typeof db, "insert">) => {
@@ -126,15 +152,15 @@ export async function createWorkflowForUser(
       })
       .returning();
 
-    await insertWorkflowGraph(tx, inserted.id, nodes, edges);
+    await insertWorkflowGraph(tx, inserted.id, persistedNodes, persistedEdges);
     return inserted;
   };
 
-  if (subagentIds.length > 0) {
+  if (allSubagentIds.length > 0) {
     return withSubagentLinkLock(userId, async (tx) => {
       const linkCheck = await validateTargetSubagentIds(
         userId,
-        subagentIds,
+        allSubagentIds,
         undefined,
         tx,
       );
@@ -174,6 +200,13 @@ export async function updateWorkflowForUser(
     if (!graphCheck.ok) {
       return graphCheck;
     }
+    const dupCheck = remapWorkflowGraphIds(
+      validated.nodes,
+      validated.edges ?? [],
+    );
+    if (!dupCheck.ok) {
+      return dupCheck;
+    }
   }
 
   if (
@@ -208,6 +241,29 @@ export async function updateWorkflowForUser(
     if (!updated) return undefined;
 
     if (validated.nodes !== undefined) {
+      const [existingNodes, existingEdges] = await Promise.all([
+        tx
+          .select({ id: workflowNode.id })
+          .from(workflowNode)
+          .where(eq(workflowNode.workflowId, updated.id)),
+        tx
+          .select({ id: workflowEdge.id })
+          .from(workflowEdge)
+          .where(eq(workflowEdge.workflowId, updated.id)),
+      ]);
+      const remapped = remapWorkflowGraphIds(
+        validated.nodes,
+        validated.edges ?? [],
+        {
+          nodeIds: new Set(existingNodes.map((n) => n.id)),
+          edgeIds: new Set(existingEdges.map((e) => e.id)),
+        },
+      );
+      const nextNodes = remapped.ok ? remapped.value.nodes : validated.nodes;
+      const nextEdges = remapped.ok
+        ? remapped.value.edges
+        : (validated.edges ?? []);
+
       await tx
         .delete(workflowEdge)
         .where(eq(workflowEdge.workflowId, updated.id));
@@ -215,24 +271,22 @@ export async function updateWorkflowForUser(
         .delete(workflowNode)
         .where(eq(workflowNode.workflowId, updated.id));
 
-      await insertWorkflowGraph(
-        tx,
-        updated.id,
-        validated.nodes,
-        validated.edges ?? [],
-      );
+      await insertWorkflowGraph(tx, updated.id, nextNodes, nextEdges);
     }
 
     return updated;
   };
 
+  const allSubagentIds = collectAllWorkflowSubagentIds(
+    validated.subagentIds,
+    validated.nodes,
+  );
   let row: WorkflowRow | undefined;
-  if (validated.subagentIds && validated.subagentIds.length > 0) {
-    const subagentIds = validated.subagentIds;
+  if (allSubagentIds.length > 0) {
     const txResult = await withSubagentLinkLock(userId, async (tx) => {
       const linkCheck = await validateTargetSubagentIds(
         userId,
-        subagentIds,
+        allSubagentIds,
         undefined,
         tx,
       );

@@ -1,5 +1,14 @@
 import { ERROR_CODE } from "@/lib/error/error-code";
 
+export type BoundedTextResult =
+  | { ok: true; text: string }
+  | {
+      ok: false;
+      status: 413;
+      error: string;
+      code: typeof ERROR_CODE.FILE_TOO_LARGE;
+    };
+
 export type BoundedJsonResult =
   | { ok: true; data: unknown }
   | {
@@ -10,13 +19,13 @@ export type BoundedJsonResult =
     };
 
 /**
- * Reads and parses a JSON `Request` body up to `maxBytes`, returning `413`
+ * Reads a UTF-8 `Request` body up to `maxBytes`, returning `413`
  * without buffering unbounded payloads into memory.
  */
-export async function readBoundedJson(
+export async function readBoundedText(
   req: Request,
   maxBytes: number,
-): Promise<BoundedJsonResult> {
+): Promise<BoundedTextResult> {
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null) {
     const declared = Number(contentLength);
@@ -73,8 +82,24 @@ export async function readBoundedJson(
     }
   }
 
+  return { ok: true, text: rawText };
+}
+
+/**
+ * Reads and parses a JSON `Request` body up to `maxBytes`, returning `413`
+ * without buffering unbounded payloads into memory.
+ */
+export async function readBoundedJson(
+  req: Request,
+  maxBytes: number,
+): Promise<BoundedJsonResult> {
+  const textResult = await readBoundedText(req, maxBytes);
+  if (!textResult.ok) {
+    return textResult;
+  }
+
   try {
-    return { ok: true, data: JSON.parse(rawText) };
+    return { ok: true, data: JSON.parse(textResult.text) };
   } catch {
     return {
       ok: false,

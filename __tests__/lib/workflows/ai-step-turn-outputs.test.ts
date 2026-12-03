@@ -6,7 +6,6 @@ import {
   classifyAiStepError,
   collectStepTurnOutputs,
 } from "@/lib/workflows/ai-step-turn-outputs";
-import { executeResumedToolDecisions } from "@/lib/workflows/workflow-tool-approval";
 
 describe("ai-step-turn-outputs & resumed tool fallback", () => {
   it("collectStepTurnOutputs handles write_* tools, args path extraction, non-artifact payloads, and empty steps", async () => {
@@ -56,29 +55,5 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
       message: "Step failed",
       code: "ERROR",
     });
-  });
-
-  it("executeResumedToolDecisions defaults undefined args to empty object", async () => {
-    const exec = vi.fn().mockResolvedValue({ ok: true });
-    const emit = vi.fn();
-    await executeResumedToolDecisions({
-      decisions: [
-        {
-          approval: {
-            approvalId: "a1",
-            toolCallId: "tc1",
-            toolName: "ping",
-            args: undefined,
-            signature: "sig",
-          },
-          approved: true,
-        },
-      ],
-      rawTools: { ping: { execute: exec } },
-      toolSourceMap: {},
-      nodeId: "n1",
-      emit,
-    });
-    expect(exec).toHaveBeenCalledWith({}, { toolCallId: "tc1", messages: [] });
   });
 });

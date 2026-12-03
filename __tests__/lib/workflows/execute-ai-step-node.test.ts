@@ -114,7 +114,7 @@ describe("executeAiStepNode", () => {
     expect(res.summary).toBe("Done summarizing");
     const callArgs = mockGenerateText.mock.calls[0][0];
     expect(callArgs.instructions).toContain("Summarize Quarterly numbers");
-    expect(callArgs.tools.manage_artifact).toBeUndefined();
+    expect(callArgs.tools?.manage_artifact).toBeUndefined();
   });
 
   it("enforces specific canvas format when node canvasMode is markdown", async () => {
@@ -183,16 +183,54 @@ describe("executeAiStepNode", () => {
     expect(callArgs.instructions).toContain('type="markdown"');
   });
 
-  it("intercepts gated tools in ask mode and returns awaiting_tool_approval, then executes approved tools on resume", async () => {
+  it("intercepts gated tools in ask mode via AI SDK 7 toolApproval and resumes with buildApprovalResumeMessages", async () => {
     const deleteToolExec = vi.fn().mockResolvedValue({ deleted: true });
     const searchToolExec = vi.fn().mockResolvedValue({ hits: [] });
 
-    mockGenerateText.mockImplementationOnce(async (opts: any) => {
-      await opts.tools.dangerous_delete.execute(
-        { target: "prod" },
-        { toolCallId: "tc-del" },
-      );
-      return { text: "Paused", steps: [] };
+    mockGenerateText.mockResolvedValueOnce({
+      text: "Paused",
+      steps: [],
+      responseMessages: [
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "tc-search",
+              toolName: "search_web",
+              input: { q: "status" },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: "tc-search",
+              toolName: "search_web",
+              output: { type: "json", value: { hits: [] } },
+            },
+          ],
+        },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "tc-del",
+              toolName: "dangerous_delete",
+              input: { target: "prod" },
+            },
+            {
+              type: "tool-approval-request",
+              approvalId: "ap-del-1",
+              toolCallId: "tc-del",
+              signature: "sig-del-1",
+            },
+          ],
+        },
+      ],
     });
 
     const firstPass = await executeAiStepNode({
@@ -237,16 +275,29 @@ describe("executeAiStepNode", () => {
 
     expect(firstPass.status).toBe("awaiting_tool_approval");
     expect(deleteToolExec).not.toHaveBeenCalled();
+    expect(mockGenerateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolApproval: {
+          dangerous_delete: "user-approval",
+          search_web: "not-applicable",
+        },
+        experimental_toolApprovalSecret: expect.any(String),
+      }),
+    );
     if (firstPass.status !== "awaiting_tool_approval") {
       throw new Error("Expected awaiting_tool_approval");
     }
     expect(firstPass.pendingApprovals).toHaveLength(1);
     expect(firstPass.pendingApprovals[0].toolName).toBe("dangerous_delete");
+    expect(firstPass.pendingApprovals[0].signature).toBe("sig-del-1");
+    // Multi-step responseMessages (step 1 search_web + tool result) must be preserved
+    expect(firstPass.approvalMessages?.length).toBeGreaterThanOrEqual(3);
 
     // Resume with approval
     mockGenerateText.mockResolvedValueOnce({
       text: "Completed after approval",
       steps: [],
+      responseMessages: [],
     });
 
     const resumed = await executeAiStepNode({
@@ -287,15 +338,34 @@ describe("executeAiStepNode", () => {
       activeWorkbookFilePath: null,
       dryRun: false,
       emit: vi.fn(),
-      resumedToolDecisions: [
-        {
-          approval: firstPass.pendingApprovals[0],
-          approved: true,
-        },
-      ],
+      approvalResume: {
+        messages: firstPass.approvalMessages ?? [],
+        pendingApprovals: firstPass.pendingApprovals,
+        decisions: [
+          {
+            approvalId: firstPass.pendingApprovals[0].approvalId,
+            approved: true,
+          },
+        ],
+      },
     });
 
-    expect(deleteToolExec).toHaveBeenCalledWith({ target: "prod" }, { toolCallId: "tc-del", messages: [] });
+    expect(mockGenerateText).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            role: "tool",
+            content: [
+              expect.objectContaining({
+                type: "tool-approval-response",
+                approvalId: "ap-del-1",
+                approved: true,
+              }),
+            ],
+          }),
+        ]),
+      }),
+    );
     expect(resumed.status).toBe("completed");
   });
 
@@ -489,28 +559,43 @@ describe("executeAiStepNode", () => {
 
   it("handles fallback turn outputs, tool args path, primitive outputs, and empty resumed tools", async () => {
     const emit = vi.fn();
-    mockGenerateText.mockImplementationOnce(async (opts: any) => {
-      // Trigger wrapped tool without toolCallId option
-      await opts.tools.write_cell.execute({ file_path: "/tmp/via-args.xlsx" });
-      return {
-        text: "",
-        steps: [
-          {
-            toolCalls: [
-              { toolCallId: "tc-w", toolName: "write_cell", args: { file_path: "/tmp/via-args.xlsx" } },
-              { toolCallId: "tc-art", toolName: "manage_artifact", input: {} },
-            ],
-            toolResults: [
-              { toolCallId: "tc-w", toolName: "write_cell", output: "ok" },
-              {
-                toolCallId: "tc-art",
-                toolName: "manage_artifact",
-                output: { type: "markdown", title: "Out", content: "# Doc" },
-              },
-            ],
-          },
-        ],
-      };
+    mockGenerateText.mockResolvedValueOnce({
+      text: "",
+      steps: [
+        {
+          toolCalls: [
+            { toolCallId: "tc-w", toolName: "write_cell", args: { file_path: "/tmp/via-args.xlsx" } },
+            { toolCallId: "tc-art", toolName: "manage_artifact", input: {} },
+          ],
+          toolResults: [
+            { toolCallId: "tc-w", toolName: "write_cell", output: "ok" },
+            {
+              toolCallId: "tc-art",
+              toolName: "manage_artifact",
+              output: { type: "markdown", title: "Out", content: "# Doc" },
+            },
+          ],
+        },
+      ],
+      responseMessages: [
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "tc-w",
+              toolName: "write_cell",
+              input: { file_path: "/tmp/via-args.xlsx" },
+            },
+            {
+              type: "tool-approval-request",
+              approvalId: "ap-w",
+              toolCallId: "tc-w",
+              signature: "sig-w",
+            },
+          ],
+        },
+      ],
     });
 
     const res = await executeAiStepNode({
@@ -586,9 +671,10 @@ describe("executeAiStepNode", () => {
       activeWorkbookFilePath: null,
       dryRun: false,
       emit,
-      resumedToolDecisions: [
-        {
-          approval: {
+      approvalResume: {
+        messages: [{ role: "user", content: "Please execute the task." }],
+        pendingApprovals: [
+          {
             approvalId: "ap-missing",
             toolCallId: "tc-missing",
             toolName: "gone_tool",
@@ -596,9 +682,9 @@ describe("executeAiStepNode", () => {
             args: undefined,
             signature: "sig",
           },
-          approved: true,
-        },
-      ],
+        ],
+        decisions: [{ approvalId: "ap-missing", approved: true }],
+      },
     });
     expect(res2.status).toBe("completed");
     if (res2.status === "completed") {

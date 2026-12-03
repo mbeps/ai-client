@@ -361,4 +361,46 @@ describe("step-tool-filtering", () => {
     expect(matchedPolicy.allowedTypes).toEqual(["markdown", "spreadsheet"]);
     expect(matchedPolicy.enforcedType).toBe("spreadsheet");
   });
+
+  it("matches sanitised MCP tools via runToolServerIdMap, runToolRawNameMap, and indexOf(':tool:')", () => {
+    const res = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s5",
+        prompt: "Run",
+        mcpServerIds: ["srv-1"],
+        toolIds: ["srv-1:tool:ns:create_issue"],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [{ id: "srv-1", name: "GitHub Server" }],
+      runMcpTools: {
+        github_ns_create_issue: { execute: vi.fn() },
+        other_tool: { execute: vi.fn() },
+      },
+      runToolSourceMap: {
+        github_ns_create_issue: "GitHub Server",
+        other_tool: "GitHub Server",
+      },
+      runToolServerIdMap: {
+        github_ns_create_issue: "srv-1",
+        other_tool: "srv-1",
+      },
+      runToolRawNameMap: {
+        github_ns_create_issue: "ns:create_issue",
+        other_tool: "other_tool",
+      },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+
+    expect(Object.keys(res.filteredTools)).toEqual(["github_ns_create_issue"]);
+  });
 });

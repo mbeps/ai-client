@@ -90,6 +90,56 @@ export function validateWorkflowGraphInput(
 }
 
 /**
+ * Remaps node and edge IDs to prevent global primary-key collisions across
+ * workflows while preserving IDs already owned by the target workflow on update.
+ * Rejects intra-graph duplicate node or edge IDs.
+ */
+export function remapWorkflowGraphIds(
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  ownedIds?: { nodeIds: Set<string>; edgeIds: Set<string> },
+): Result<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] }, CommonError> {
+  const seenNodeIds = new Set<string>();
+  const nodeIdMap = new Map<string, string>();
+  const remappedNodes: WorkflowNode[] = [];
+
+  for (const node of nodes) {
+    if (seenNodeIds.has(node.id)) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Duplicate node IDs are not allowed in a workflow graph",
+      });
+    }
+    seenNodeIds.add(node.id);
+    const nextId = ownedIds?.nodeIds.has(node.id) ? node.id : randomUUID();
+    nodeIdMap.set(node.id, nextId);
+    remappedNodes.push({ ...node, id: nextId });
+  }
+
+  const seenEdgeIds = new Set<string>();
+  const remappedEdges: WorkflowEdge[] = [];
+
+  for (const edge of edges) {
+    if (seenEdgeIds.has(edge.id)) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Duplicate edge IDs are not allowed in a workflow graph",
+      });
+    }
+    seenEdgeIds.add(edge.id);
+    const nextId = ownedIds?.edgeIds.has(edge.id) ? edge.id : randomUUID();
+    remappedEdges.push({
+      ...edge,
+      id: nextId,
+      sourceNodeId: nodeIdMap.get(edge.sourceNodeId) ?? edge.sourceNodeId,
+      targetNodeId: nodeIdMap.get(edge.targetNodeId) ?? edge.targetNodeId,
+    });
+  }
+
+  return ok({ nodes: remappedNodes, edges: remappedEdges });
+}
+
+/**
  * Inserts workflow nodes and edges inside an active Drizzle transaction.
  */
 export async function insertWorkflowGraph(

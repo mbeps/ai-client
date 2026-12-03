@@ -1,18 +1,21 @@
-import { createHmac, randomUUID } from "crypto";
-import { env } from "@/config/env";
+import type { ModelMessage } from "ai";
 import { buildToolApproval } from "@/config/tool-approval";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
-import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
+import type {
+  ApprovalDecision,
+  PendingApproval,
+  ToolApprovalMap,
+} from "@/types/tool/approval";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
   WorkflowApprovalConfig,
 } from "@/types/workflows/workflow";
 
-/** Decision payload pairing a persisted approval request with the user's verdict. */
-export interface ResumedToolDecision {
-  approval: PendingApproval;
-  approved: boolean;
+/** Durable resume state passed back into `executeAiStepNode` after user approval. */
+export interface WorkflowApprovalResume {
+  messages: ModelMessage[];
+  pendingApprovals: PendingApproval[];
+  decisions: ApprovalDecision[];
 }
 
 /**
@@ -24,6 +27,8 @@ export function resolveWorkflowToolApprovalMap(
   nodeMode: AiStepNodeData["toolApprovalMode"],
   approvalConfig: WorkflowApprovalConfig,
   toolSourceMap: Record<string, string>,
+  toolServerIdMap?: Record<string, string>,
+  toolRawNameMap?: Record<string, string>,
 ): ToolApprovalMap {
   const effectiveMode =
     !nodeMode || nodeMode === "inherit"
@@ -36,9 +41,19 @@ export function resolveWorkflowToolApprovalMap(
     const autoSet = new Set(approvalConfig.autoApprovedTools);
     for (const name of toolNames) {
       const source = toolSourceMap[name];
+      const serverId = toolServerIdMap?.[name];
+      const rawName = toolRawNameMap?.[name];
       if (
         autoSet.has(name) ||
-        (source && autoSet.has(`${source}:tool:${name}`))
+        (rawName !== undefined && autoSet.has(rawName)) ||
+        (source &&
+          (autoSet.has(`${source}:tool:${name}`) ||
+            (rawName !== undefined &&
+              autoSet.has(`${source}:tool:${rawName}`)))) ||
+        (serverId &&
+          (autoSet.has(`${serverId}:tool:${name}`) ||
+            (rawName !== undefined &&
+              autoSet.has(`${serverId}:tool:${rawName}`))))
       ) {
         map[name] = "not-applicable";
       }
@@ -72,158 +87,103 @@ export function applyCanvasToolEnforcement(
 }
 
 /**
- * Wraps tools marked `"user-approval"` in `approvalMap` so invoking them pauses
- * step execution cleanly and records `PendingApproval` payloads for Inngest `waitForEvent`.
+ * Extracts unanswered `tool-approval-request` parts from AI SDK 7
+ * `result.responseMessages` (all steps) and builds `approvalMessages`
+ * suitable for `buildApprovalResumeMessages` on resume.
  */
-export function wrapToolsForWorkflowApproval(params: {
-  tools: Record<string, any>;
-  approvalMap: ToolApprovalMap;
+export function extractWorkflowPendingApprovals(params: {
+  priorMessages: ModelMessage[];
+  responseMessages: ModelMessage[];
   toolSourceMap: Record<string, string>;
-  interceptedApprovals: PendingApproval[];
-  resumedToolDecisions?: ResumedToolDecision[];
-}): Record<string, any> {
-  const {
-    tools,
-    approvalMap,
-    toolSourceMap,
-    interceptedApprovals,
-    resumedToolDecisions,
-  } = params;
+  toolServerIdMap?: Record<string, string>;
+}): {
+  pendingApprovals: PendingApproval[];
+  approvalMessages: ModelMessage[];
+} {
+  const { priorMessages, responseMessages, toolSourceMap, toolServerIdMap } =
+    params;
 
-  const approvedOnceNames = new Set(
-    (resumedToolDecisions ?? [])
-      .filter((d) => d.approved)
-      .map((d) => d.approval.toolName),
-  );
+  const toolCallsById = new Map<string, { toolName: string; input: unknown }>();
+  const answeredApprovalIds = new Set<string>();
 
-  const wrapped: Record<string, any> = {};
-  for (const [name, toolDef] of Object.entries(tools)) {
-    if (
-      approvalMap[name] !== "user-approval" ||
-      approvedOnceNames.has(name) ||
-      typeof toolDef?.execute !== "function"
-    ) {
-      wrapped[name] = toolDef;
-      continue;
-    }
-
-    wrapped[name] = {
-      ...toolDef,
-      execute: async (args: unknown, opts?: { toolCallId?: string }) => {
-        const approvalId = randomUUID();
-        const toolCallId = opts?.toolCallId || randomUUID();
-        const secret = env.TOOL_APPROVAL_SECRET || env.BETTER_AUTH_SECRET;
-        const signature = createHmac("sha256", secret)
-          .update(`${approvalId}:${toolCallId}:${name}`)
-          .digest("hex");
-
-        interceptedApprovals.push({
-          approvalId,
-          toolCallId,
-          toolName: name,
-          serverName: toolSourceMap[name],
-          args,
-          signature,
+  for (const msg of responseMessages) {
+    if (!Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type === "tool-call") {
+        toolCallsById.set(part.toolCallId, {
+          toolName: part.toolName,
+          input: part.input,
         });
-
-        return {
-          pausedForApproval: true,
-          approvalId,
-          message: `Tool "${name}" paused awaiting user approval.`,
-        };
-      },
-    };
-  }
-
-  return wrapped;
-}
-
-/**
- * Executes approved tool calls from a resumed approval round in emission order
- * and emits `tool-call` / `tool-result` events for both approved and denied tools.
- */
-export async function executeResumedToolDecisions(params: {
-  decisions: ResumedToolDecision[];
-  rawTools: Record<string, any>;
-  toolSourceMap: Record<string, string>;
-  nodeId: string;
-  emit: (data: WorkflowStreamEvent) => Promise<void> | void;
-}): Promise<{
-  summaryLines: string[];
-  rawResults: Array<{
-    toolCallId: string;
-    toolName: string;
-    args: unknown;
-    result: unknown;
-  }>;
-}> {
-  const { decisions, rawTools, toolSourceMap, nodeId, emit } = params;
-  const summaryLines: string[] = [];
-  const rawResults: Array<{
-    toolCallId: string;
-    toolName: string;
-    args: unknown;
-    result: unknown;
-  }> = [];
-
-  for (const { approval, approved } of decisions) {
-    const serverName = toolSourceMap[approval.toolName] ?? approval.serverName;
-    await emit({
-      type: "tool-call",
-      nodeId,
-      toolCallId: approval.toolCallId,
-      toolName: approval.toolName,
-      args: approval.args,
-      serverName,
-    });
-
-    if (!approved) {
-      const deniedResult = { error: "Denied by user" };
-      await emit({
-        type: "tool-result",
-        nodeId,
-        toolCallId: approval.toolCallId,
-        toolName: approval.toolName,
-        result: deniedResult,
-        serverName,
-      });
-      rawResults.push({
-        toolCallId: approval.toolCallId,
-        toolName: approval.toolName,
-        args: approval.args,
-        result: deniedResult,
-      });
-      summaryLines.push(`Tool "${approval.toolName}" was denied by the user.`);
-      continue;
+      } else if (part.type === "tool-approval-response") {
+        answeredApprovalIds.add(part.approvalId);
+      }
     }
-
-    const toolDef = rawTools[approval.toolName];
-    const execResult =
-      typeof toolDef?.execute === "function"
-        ? await toolDef.execute(approval.args ?? {}, {
-            toolCallId: approval.toolCallId,
-            messages: [],
-          })
-        : { error: `Tool "${approval.toolName}" is no longer available` };
-
-    await emit({
-      type: "tool-result",
-      nodeId,
-      toolCallId: approval.toolCallId,
-      toolName: approval.toolName,
-      result: execResult,
-      serverName,
-    });
-    rawResults.push({
-      toolCallId: approval.toolCallId,
-      toolName: approval.toolName,
-      args: approval.args,
-      result: execResult,
-    });
-    summaryLines.push(
-      `Tool "${approval.toolName}" executed with result: ${JSON.stringify(execResult)}`,
-    );
   }
 
-  return { summaryLines, rawResults };
+  const pendingApprovals: PendingApproval[] = [];
+  const pendingApprovalIds = new Set<string>();
+  const pendingToolCallIds = new Set<string>();
+
+  for (const msg of responseMessages) {
+    if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type !== "tool-approval-request") continue;
+      if (answeredApprovalIds.has(part.approvalId)) continue;
+
+      const call = toolCallsById.get(part.toolCallId);
+      const toolName = call?.toolName ?? "unknown";
+      pendingApprovalIds.add(part.approvalId);
+      pendingToolCallIds.add(part.toolCallId);
+      pendingApprovals.push({
+        approvalId: part.approvalId,
+        toolCallId: part.toolCallId,
+        toolName,
+        serverName: toolSourceMap[toolName],
+        serverId: toolServerIdMap?.[toolName],
+        args: call?.input ?? {},
+        ...(part.reason !== undefined ? { reason: part.reason } : {}),
+        signature: (part as { signature?: string }).signature ?? "",
+      });
+    }
+  }
+
+  if (pendingApprovals.length === 0) {
+    return { pendingApprovals: [], approvalMessages: [] };
+  }
+
+  const strippedResponseMessages: ModelMessage[] = [];
+  for (let i = 0; i < responseMessages.length; i++) {
+    const msg = responseMessages[i];
+    const isLast = i === responseMessages.length - 1;
+    if (isLast && msg.role === "assistant" && Array.isArray(msg.content)) {
+      const filteredContent = msg.content.filter((part) => {
+        if (
+          part.type === "tool-approval-request" &&
+          pendingApprovalIds.has(part.approvalId)
+        ) {
+          return false;
+        }
+        if (
+          part.type === "tool-call" &&
+          pendingToolCallIds.has(part.toolCallId)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (filteredContent.length > 0) {
+        strippedResponseMessages.push({
+          ...msg,
+          content: filteredContent,
+        } as ModelMessage);
+      }
+    } else {
+      strippedResponseMessages.push(msg);
+    }
+  }
+
+  return {
+    pendingApprovals,
+    approvalMessages: [...priorMessages, ...strippedResponseMessages],
+  };
 }

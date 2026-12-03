@@ -23,6 +23,9 @@ const mockDb = vi.hoisted(() => {
   const selectLimit = vi.fn().mockResolvedValue([]);
   const selectFrom = vi.fn().mockImplementation(() => ({
     where: selectWhere,
+    innerJoin: vi.fn().mockImplementation(() => ({
+      where: selectWhere,
+    })),
   }));
   const select = vi.fn().mockImplementation(() => ({
     from: selectFrom,
@@ -62,6 +65,9 @@ beforeEach(() => {
   }));
   mockDb.selectFrom.mockImplementation(() => ({
     where: mockDb.selectWhere,
+    innerJoin: vi.fn().mockImplementation(() => ({
+      where: mockDb.selectWhere,
+    })),
   }));
   mockDb.selectWhere.mockImplementation(() => ({
     for: mockDb.selectFor,
@@ -158,6 +164,7 @@ describe("validateAgentCanBecomeOrchestrator", () => {
     mockDb.selectLimit
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     const res = await validateAgentCanBecomeOrchestrator(USER_ID, SELF_ID);
     expect(res).toEqual({ ok: true, value: undefined });
@@ -166,6 +173,7 @@ describe("validateAgentCanBecomeOrchestrator", () => {
   it("rejects when agent is referenced in another agent's subagentIds (Rule 2)", async () => {
     mockDb.selectLimit
       .mockResolvedValueOnce([{ id: ORCH_ID }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     const res = await validateAgentCanBecomeOrchestrator(USER_ID, SELF_ID);
@@ -180,6 +188,7 @@ describe("validateAgentCanBecomeOrchestrator", () => {
     mockDb.selectLimit
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "proj-1" }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     const res = await validateAgentCanBecomeOrchestrator(USER_ID, SELF_ID);
     expect(res.ok).toBe(false);
@@ -192,7 +201,21 @@ describe("validateAgentCanBecomeOrchestrator", () => {
     mockDb.selectLimit
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "tf-1" }]);
+      .mockResolvedValueOnce([{ id: "tf-1" }])
+      .mockResolvedValueOnce([]);
+    const res = await validateAgentCanBecomeOrchestrator(USER_ID, SELF_ID);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+  });
+
+  it("rejects when agent is referenced in a workflow_node's data.subagentIds (Rule 2)", async () => {
+    mockDb.selectLimit
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "node-1" }]);
     const res = await validateAgentCanBecomeOrchestrator(USER_ID, SELF_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {

@@ -221,7 +221,13 @@ export async function loadWorkflowContext({
         }
       : undefined;
 
-  const { mcpTools, toolSourceMap, mcpCleanup } = await registerMcpTools(
+  const {
+    mcpTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    mcpCleanup,
+  } = await registerMcpTools(
     allServers as any,
     undefined,
     effectiveArtifactToolSelected,
@@ -250,6 +256,8 @@ export async function loadWorkflowContext({
     linkedSubagents,
     mcpTools,
     toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
     mcpCleanup,
   };
 }

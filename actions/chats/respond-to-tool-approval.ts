@@ -99,7 +99,7 @@ export const respondToToolApproval = defineAction(
       accepted.push({ approvalId: pending.approvalId, approved });
     }
 
-    if (chatApprovalRegistry.canResolve(assistantMessageId, accepted)) {
+    const clearPendingApprovalsInDb = async () => {
       const existingMetadata = JSON.parse(row.metadata as string) as Record<
         string,
         unknown
@@ -119,9 +119,21 @@ export const respondToToolApproval = defineAction(
             eq(message.metadata, row.metadata as string),
           ),
         );
+    };
 
+    if (chatApprovalRegistry.canResolve(assistantMessageId, accepted)) {
+      await clearPendingApprovalsInDb();
       chatApprovalRegistry.resolve(assistantMessageId, accepted);
       return ok({ success: true });
+    }
+
+    if (meta.pendingApprovals.some((pending) => Boolean(pending.subagentId))) {
+      await clearPendingApprovalsInDb();
+      return fail({
+        code: ERROR_CODE.CONFLICT,
+        message:
+          "Subagent tool approval session expired. Please resend your message.",
+      });
     }
 
     await inngest.send({

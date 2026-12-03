@@ -429,10 +429,11 @@ async function handleChatExecutionError(
   assistantMessageId: string,
   persistAbortedResponse: () => Promise<boolean>,
   emit: ReturnType<typeof createStreamEmitter>,
+  assistantRowPersisted: boolean,
 ): Promise<void> {
   if (isAbortError(error, signal)) {
     await persistAbortedResponse();
-  } else {
+  } else if (!assistantRowPersisted) {
     await deleteScratchpadFiles(assistantMessageId);
   }
   await handleChatGenerationError(error, signal, chatId, emit);
@@ -990,6 +991,7 @@ export const generateChatResponse = inngest.createFunction(
         assistantMessageId,
         persistAbortedResponse,
         emit,
+        assistantRowState.persisted,
       );
     } finally {
       chatApprovalRegistry.cancel(assistantMessageId);

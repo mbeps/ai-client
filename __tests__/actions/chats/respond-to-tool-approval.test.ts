@@ -310,4 +310,42 @@ describe("respondToToolApproval action", () => {
       }),
     );
   });
+
+  it("clears pendingApprovals and returns CONFLICT when subagent approval waiter is gone", async () => {
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        messageId: VALID_MSG_ID,
+        chatId: VALID_CHAT_ID,
+        role: "assistant",
+        metadata: JSON.stringify({
+          parentUserMessageId: VALID_USER_MSG_ID,
+          approvalRound: 1,
+          pendingApprovals: [
+            {
+              approvalId: "app-sub-1",
+              toolCallId: "call-sub-1",
+              toolName: "create_skill",
+              subagentId: "sub-1",
+              subagentName: "Researcher",
+              args: { name: "x" },
+              signature: "sig-sub-1",
+            },
+          ],
+        }),
+      },
+    ]);
+    mockCanResolveRegistry.mockReturnValueOnce(false);
+
+    const res = await respondToToolApproval({
+      assistantMessageId: VALID_MSG_ID,
+      decisions: [{ approvalId: "app-sub-1", approved: true }],
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
+    expect(mockUpdateWhere).toHaveBeenCalledOnce();
+    expect(mockInngestSend).not.toHaveBeenCalled();
+  });
 });
