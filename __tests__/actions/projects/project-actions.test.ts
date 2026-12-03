@@ -172,6 +172,9 @@ describe("Project Server Actions", () => {
 
   describe("deleteProject", () => {
     it("deletes project and unbinds from chat table in transaction", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: PROJECT_ID }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: PROJECT_ID }]);
 
       const result = await deleteProject(PROJECT_ID);

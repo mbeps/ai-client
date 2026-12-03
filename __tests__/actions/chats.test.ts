@@ -196,20 +196,57 @@ describe("createChat", () => {
   });
 
   it("binds projectId and assistantId when provided", async () => {
+    const PROJ_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
+    const AGENT_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
+    chainable.where
+      .mockResolvedValueOnce([{ id: PROJ_UUID }])
+      .mockResolvedValueOnce([{ id: AGENT_UUID }]);
     chainable.returning.mockResolvedValueOnce([
-      { ...CHAT_ROW, projectId: "proj-1", assistantId: "asst-1" },
+      { ...CHAT_ROW, projectId: PROJ_UUID, agentId: AGENT_UUID },
     ]);
-    await createChat(
-      "My Chat",
-      "f47ac10b-58cc-4372-a567-0e02b2c3d479",
-      "f47ac10b-58cc-4372-a567-0e02b2c3d480",
-    );
+    await createChat("My Chat", PROJ_UUID, AGENT_UUID);
     expect(chainable.values).toHaveBeenCalledWith(
       expect.objectContaining({
-        projectId: "f47ac10b-58cc-4372-a567-0e02b2c3d479",
-        agentId: "f47ac10b-58cc-4372-a567-0e02b2c3d480",
+        projectId: PROJ_UUID,
+        agentId: AGENT_UUID,
       }),
     );
+  });
+
+  it("skips agent ownership query for builtin:* agentId", async () => {
+    chainable.returning.mockResolvedValueOnce([
+      { ...CHAT_ROW, agentId: "builtin:researcher" },
+    ]);
+    const res = await createChat("My Chat", undefined, "builtin:researcher");
+    expect(res.ok).toBe(true);
+    expect(chainable.select).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when projectId is not owned by user", async () => {
+    chainable.where.mockResolvedValueOnce([]);
+    const res = await createChat(
+      "My Chat",
+      "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+    );
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when non-builtin agentId is not owned by user", async () => {
+    chainable.where.mockResolvedValueOnce([]);
+    const res = await createChat(
+      "My Chat",
+      undefined,
+      "f47ac10b-58cc-4372-a567-0e02b2c3d480",
+    );
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(chainable.insert).not.toHaveBeenCalled();
   });
 
   it("returns INVALID_INPUT when title is empty", async () => {
@@ -379,12 +416,25 @@ describe("moveChat", () => {
 
   it("moves the chat to a project and returns the updated row", async () => {
     const updated = { ...CHAT_ROW, projectId: PROJ_UUID };
+    chainable.where
+      .mockResolvedValueOnce([{ id: PROJ_UUID }])
+      .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([updated]);
     const result = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(result).toEqual({ ok: true, value: updated });
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: PROJ_UUID }),
     );
+  });
+
+  it("returns NOT_FOUND when target projectId is not owned by user", async () => {
+    chainable.where.mockResolvedValueOnce([]);
+    const res = await moveChat(CHAT_UUID, PROJ_UUID);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(chainable.update).not.toHaveBeenCalled();
   });
 
   it("unbinds the chat from all projects when projectId is null", async () => {
@@ -401,6 +451,9 @@ describe("moveChat", () => {
   });
 
   it("returns NOT_FOUND when row is missing", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: PROJ_UUID }])
+      .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([]);
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({
@@ -600,6 +653,10 @@ describe("updateCurrentLeaf", () => {
   const LEAF_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
 
   it("updates the leaf pointer and resolves without error", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: CHAT_UUID }])
+      .mockResolvedValueOnce([{ id: LEAF_UUID }])
+      .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
     expect(res).toEqual({ ok: true, value: undefined });
@@ -610,12 +667,25 @@ describe("updateCurrentLeaf", () => {
   });
 
   it("returns NOT_FOUND when chat is missing or not owned", async () => {
-    chainable.returning.mockResolvedValueOnce([]);
+    chainable.where.mockResolvedValueOnce([]);
     const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
     expect(res).toEqual({
       ok: false,
       error: expect.objectContaining({ code: "NOT_FOUND" }),
     });
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when leafId does not exist in chat", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: CHAT_UUID }])
+      .mockResolvedValueOnce([]);
+    const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(chainable.update).not.toHaveBeenCalled();
   });
 
   it("returns INVALID_INPUT when chatId is not a UUID", async () => {
@@ -697,7 +767,10 @@ describe("deleteMessage", () => {
     chainable.where.mockResolvedValueOnce([
       { id: CHAT_UUID, currentLeafId: MSG_UUID },
     ]);
-    chainable.where.mockResolvedValueOnce([{ id: MSG_UUID, parentId: null }]);
+    chainable.where.mockResolvedValueOnce([
+      { id: MSG_UUID, parentId: null },
+      { id: LEAF_UUID, parentId: null },
+    ]);
     chainable.where.mockResolvedValueOnce([]);
     chainable.where.mockResolvedValue([]);
 
@@ -711,7 +784,10 @@ describe("deleteMessage", () => {
     chainable.where.mockResolvedValueOnce([
       { id: CHAT_UUID, currentLeafId: null },
     ]);
-    chainable.where.mockResolvedValueOnce([{ id: MSG_UUID, parentId: null }]);
+    chainable.where.mockResolvedValueOnce([
+      { id: MSG_UUID, parentId: null },
+      { id: LEAF_UUID, parentId: null },
+    ]);
     chainable.where.mockResolvedValueOnce([]);
     chainable.where.mockResolvedValue([]);
 

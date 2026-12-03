@@ -114,10 +114,23 @@ export async function deleteResourceWithUnbind(
       : unbindOptions.field;
 
   return await db.transaction(async (tx) => {
+    const ownedRows: Array<{ id: string }> = await tx
+      .select({ id: resourceTable.id })
+      .from(resourceTable)
+      .where(whereOwner(resourceTable, ids, userId));
+
+    const ownedIds = ownedRows.map((r) => r.id);
+    if (ownedIds.length === 0) {
+      return [];
+    }
+
     // If the unbind table has a userId field, we should filter by it too.
     const unbindWhere = unbindOptions.table.userId
-      ? and(inArray(unbindColumn, ids), eq(unbindOptions.table.userId, userId))
-      : inArray(unbindColumn, ids);
+      ? and(
+          inArray(unbindColumn, ownedIds),
+          eq(unbindOptions.table.userId, userId),
+        )
+      : inArray(unbindColumn, ownedIds);
 
     await tx
       .update(unbindOptions.table)
@@ -126,7 +139,7 @@ export async function deleteResourceWithUnbind(
 
     return await tx
       .delete(resourceTable)
-      .where(whereOwner(resourceTable, ids, userId))
+      .where(whereOwner(resourceTable, ownedIds, userId))
       .returning({ id: resourceTable.id });
   });
 }

@@ -181,6 +181,9 @@ describe("entity factories", () => {
   });
 
   describe("deleteEntityFactory", () => {
+    const ITEM_1 = "11111111-1111-4111-8111-111111111111";
+    const ITEM_2 = "22222222-2222-4222-8222-222222222222";
+
     it("returns 0 deleted count immediately for empty ids array", async () => {
       const deleteAction = deleteEntityFactory({ table: mockTable });
       const result = await deleteAction([]);
@@ -191,9 +194,30 @@ describe("entity factories", () => {
       expect(dbDeleteMock).not.toHaveBeenCalled();
     });
 
-    it("deletes single entity with unbind and onDelete hook", async () => {
+    it("rejects invalid UUIDs with INVALID_INPUT", async () => {
+      const deleteAction = deleteEntityFactory({ table: mockTable });
+      const result = await deleteAction("not-a-uuid");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+      expect(dbDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects more than 100 IDs with INVALID_INPUT", async () => {
+      const deleteAction = deleteEntityFactory({ table: mockTable });
+      const tooManyIds = Array.from({ length: 101 }, () => ITEM_1);
+      const result = await deleteAction(tooManyIds);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+      expect(dbDeleteMock).not.toHaveBeenCalled();
+    });
+
+    it("deletes single entity with unbind and passes deleted results to onDelete hook", async () => {
       const onDeleteMock = vi.fn().mockResolvedValue(undefined);
-      deleteResourceWithUnbindMock.mockResolvedValue([{ id: "item-1" }]);
+      deleteResourceWithUnbindMock.mockResolvedValue([{ id: ITEM_1 }]);
 
       const deleteAction = deleteEntityFactory({
         table: mockTable,
@@ -201,7 +225,7 @@ describe("entity factories", () => {
         onDelete: onDeleteMock,
       });
 
-      const result = await deleteAction("item-1");
+      const result = await deleteAction([ITEM_1, ITEM_2]);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -209,22 +233,22 @@ describe("entity factories", () => {
       }
       expect(deleteResourceWithUnbindMock).toHaveBeenCalledWith(
         mockTable,
-        ["item-1"],
+        [ITEM_1, ITEM_2],
         userId,
         { table: "unbind.table", field: "unbind.field" },
       );
-      expect(onDeleteMock).toHaveBeenCalledWith(userId, ["item-1"]);
+      expect(onDeleteMock).toHaveBeenCalledWith(userId, [ITEM_1]);
     });
 
     it("deletes with unbind when onDelete is not configured", async () => {
-      deleteResourceWithUnbindMock.mockResolvedValue([{ id: "item-1" }]);
+      deleteResourceWithUnbindMock.mockResolvedValue([{ id: ITEM_1 }]);
 
       const deleteAction = deleteEntityFactory({
         table: mockTable,
         unbind: { table: "unbind.table", field: "unbind.field" },
       });
 
-      const result = await deleteAction("item-1");
+      const result = await deleteAction(ITEM_1);
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual({ deletedCount: 1 });
@@ -239,7 +263,7 @@ describe("entity factories", () => {
         unbind: { table: "unbind.table", field: "unbind.field" },
       });
 
-      const result = await deleteAction("item-1");
+      const result = await deleteAction(ITEM_1);
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe(ERROR_CODE.NOT_FOUND);
@@ -248,7 +272,7 @@ describe("entity factories", () => {
 
     it("deletes entities without unbind and calls onDelete hook", async () => {
       const onDeleteMock = vi.fn().mockResolvedValue(undefined);
-      const returningMock = vi.fn().mockResolvedValue([{ id: "item-1" }, { id: "item-2" }]);
+      const returningMock = vi.fn().mockResolvedValue([{ id: ITEM_1 }, { id: ITEM_2 }]);
       const whereMock = vi.fn().mockReturnValue({ returning: returningMock });
       dbDeleteMock.mockReturnValue({ where: whereMock });
 
@@ -257,23 +281,23 @@ describe("entity factories", () => {
         onDelete: onDeleteMock,
       });
 
-      const result = await deleteAction(["item-1", "item-2"]);
+      const result = await deleteAction([ITEM_1, ITEM_2]);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual({ deletedCount: 2 });
       }
       expect(dbDeleteMock).toHaveBeenCalledWith(mockTable);
-      expect(onDeleteMock).toHaveBeenCalledWith(userId, ["item-1", "item-2"]);
+      expect(onDeleteMock).toHaveBeenCalledWith(userId, [ITEM_1, ITEM_2]);
     });
 
     it("deletes entities without unbind and without onDelete hook", async () => {
-      const returningMock = vi.fn().mockResolvedValue([{ id: "item-1" }]);
+      const returningMock = vi.fn().mockResolvedValue([{ id: ITEM_1 }]);
       const whereMock = vi.fn().mockReturnValue({ returning: returningMock });
       dbDeleteMock.mockReturnValue({ where: whereMock });
 
       const deleteAction = deleteEntityFactory({ table: mockTable });
-      const result = await deleteAction("item-1");
+      const result = await deleteAction(ITEM_1);
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual({ deletedCount: 1 });
@@ -286,7 +310,7 @@ describe("entity factories", () => {
       dbDeleteMock.mockReturnValue({ where: whereMock });
 
       const deleteAction = deleteEntityFactory({ table: mockTable });
-      const result = await deleteAction("item-1");
+      const result = await deleteAction(ITEM_1);
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe(ERROR_CODE.NOT_FOUND);

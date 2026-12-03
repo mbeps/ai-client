@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
+import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -44,6 +45,24 @@ export const moveChat = defineAction(
 
     const validatedChatId = parsedChatId.data;
     const validatedData = parsedData.data;
+
+    if (validatedData.projectId !== null) {
+      const [ownedProject] = await db
+        .select({ id: project.id })
+        .from(project)
+        .where(
+          and(
+            eq(project.id, validatedData.projectId),
+            eq(project.userId, session.user.id),
+          ),
+        );
+      if (!ownedProject) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Project not found",
+        });
+      }
+    }
 
     const [updatedChat] = await db
       .update(chat)

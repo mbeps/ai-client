@@ -76,6 +76,13 @@ export const deleteMessage = defineAction(
       .from(message)
       .where(eq(message.chatId, validatedChatId));
 
+    if (!allMessages.some((m) => m.id === validatedMessageId)) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
     // Build a children map: parentId → childIds[]
     const childrenMap = new Map<string, string[]>();
     for (const m of allMessages) {
@@ -86,9 +93,12 @@ export const deleteMessage = defineAction(
       }
     }
 
-    // Collect the target message and ALL its descendants (depth-first)
+    // Collect the target message and ALL its descendants (depth-first) with cycle guard
     const toDelete: string[] = [];
+    const seen = new Set<string>();
     const collect = (id: string) => {
+      if (seen.has(id)) return;
+      seen.add(id);
       toDelete.push(id);
       for (const childId of childrenMap.get(id) ?? []) {
         collect(childId);
@@ -96,8 +106,18 @@ export const deleteMessage = defineAction(
     };
     collect(validatedMessageId);
 
+    const remainingIds = new Set(
+      allMessages.filter((m) => !seen.has(m.id)).map((m) => m.id),
+    );
+    if (validatedNewLeafId !== null && !remainingIds.has(validatedNewLeafId)) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid new leaf ID",
+      });
+    }
+
     const affectsCurrentLeaf =
-      chatRow.currentLeafId != null && toDelete.includes(chatRow.currentLeafId);
+      chatRow.currentLeafId != null && seen.has(chatRow.currentLeafId);
 
     if (chatAbortRegistry.has(validatedChatId)) {
       log.info(
@@ -116,15 +136,30 @@ export const deleteMessage = defineAction(
       .from(attachment)
       .where(inArray(attachment.messageId, toDelete));
 
-    await db
-      .delete(subagentScratchpad)
-      .where(inArray(subagentScratchpad.messageId, toDelete));
-    await db.delete(message).where(inArray(message.id, toDelete));
-
-    await db
-      .update(chat)
-      .set({ currentLeafId: validatedNewLeafId, updatedAt: new Date() })
-      .where(eq(chat.id, validatedChatId));
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(subagentScratchpad)
+        .where(
+          and(
+            eq(subagentScratchpad.chatId, validatedChatId),
+            inArray(subagentScratchpad.messageId, toDelete),
+          ),
+        );
+      await tx
+        .delete(message)
+        .where(
+          and(
+            eq(message.chatId, validatedChatId),
+            inArray(message.id, toDelete),
+          ),
+        );
+      await tx
+        .update(chat)
+        .set({ currentLeafId: validatedNewLeafId, updatedAt: new Date() })
+        .where(
+          and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
+        );
+    });
 
     await sweepOrphanedAttachmentKeys(keys.map((k) => k.key));
 

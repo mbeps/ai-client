@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { deleteResourceWithUnbind } from "@/lib/db/delete-resource-with-unbind";
@@ -36,6 +37,8 @@ export interface DeleteEntityConfig {
   onDelete?: (userId: string, ids: string[]) => Promise<void>;
 }
 
+const deleteIdsSchema = z.array(z.uuid()).max(100);
+
 /**
  * Creates a Server Action that deletes an owned row after verifying ownership.
  * Wraps the action in defineAction and returns a Result.
@@ -50,11 +53,20 @@ export function deleteEntityFactory(config: DeleteEntityConfig) {
       idOrIds: string | string[],
     ): Promise<Result<{ deletedCount: number }, CommonError>> => {
       const session = await requireSession();
-      const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+      const rawIds = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 
-      if (ids.length === 0) {
+      if (rawIds.length === 0) {
         return ok({ deletedCount: 0 });
       }
+
+      const parsed = deleteIdsSchema.safeParse(rawIds);
+      if (!parsed.success) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Invalid ID format or batch size exceeded",
+        });
+      }
+      const ids = parsed.data;
 
       if (config.unbind) {
         const results = await deleteResourceWithUnbind(
@@ -76,7 +88,10 @@ export function deleteEntityFactory(config: DeleteEntityConfig) {
         }
 
         if (config.onDelete) {
-          await config.onDelete(session.user.id, ids);
+          await config.onDelete(
+            session.user.id,
+            results.map((r) => r.id),
+          );
         }
 
         log.info("Deleted entities (count: {deletedCount})", {

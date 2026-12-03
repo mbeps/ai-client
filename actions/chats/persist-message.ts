@@ -137,6 +137,13 @@ export const persistMessage = defineAction(
     const validatedChatId = parsedChatId.data;
     const validatedMsg = parsedMsg.data;
 
+    if (validatedMsg.parentId === validatedMsg.id) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Message cannot be its own parent",
+      });
+    }
+
     const [chatRow] = await db
       .select({ id: chat.id })
       .from(chat)
@@ -151,46 +158,88 @@ export const persistMessage = defineAction(
       });
     }
 
-    const existingRows = await db
-      .select({
-        id: message.id,
-        metadata: message.metadata,
-      })
-      .from(message)
-      .where(eq(message.id, validatedMsg.id));
+    const txResult = await db.transaction(async (tx) => {
+      if (validatedMsg.parentId !== null) {
+        const [parentRow] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(
+            and(
+              eq(message.id, validatedMsg.parentId),
+              eq(message.chatId, validatedChatId),
+            ),
+          );
 
-    const existingMessage = Array.isArray(existingRows)
-      ? existingRows[0]
-      : null;
-    const metadataToSave = mergeConflictMetadata(
-      existingMessage?.metadata,
-      validatedMsg.metadata,
-    );
+        if (!parentRow) {
+          return fail({
+            code: ERROR_CODE.INVALID_INPUT,
+            message: "Parent message not found in chat",
+          });
+        }
+      }
 
-    const [newMessage] = await db
-      .insert(message)
-      .values({
-        id: validatedMsg.id,
-        chatId: validatedChatId,
-        role: validatedMsg.role,
-        content: validatedMsg.content,
-        parentId: validatedMsg.parentId,
-        metadata: metadataToSave,
-      })
-      .onConflictDoUpdate({
-        target: message.id,
-        set: {
+      const existingRows = await tx
+        .select({
+          id: message.id,
+          metadata: message.metadata,
+        })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, validatedMsg.id),
+            eq(message.chatId, validatedChatId),
+          ),
+        );
+
+      const existingMessage = Array.isArray(existingRows)
+        ? existingRows[0]
+        : null;
+      const metadataToSave = mergeConflictMetadata(
+        existingMessage?.metadata,
+        validatedMsg.metadata,
+      );
+
+      const [newMessage] = await tx
+        .insert(message)
+        .values({
+          id: validatedMsg.id,
+          chatId: validatedChatId,
+          role: validatedMsg.role,
           content: validatedMsg.content,
+          parentId: validatedMsg.parentId,
           metadata: metadataToSave,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: message.id,
+          set: {
+            content: validatedMsg.content,
+            metadata: metadataToSave,
+            updatedAt: new Date(),
+          },
+          setWhere: eq(message.chatId, validatedChatId),
+        })
+        .returning();
 
-    await db
-      .update(chat)
-      .set({ currentLeafId: newMessage.id, updatedAt: new Date() })
-      .where(eq(chat.id, validatedChatId));
+      if (!newMessage) {
+        return fail({
+          code: ERROR_CODE.FORBIDDEN,
+          message: "Forbidden",
+        });
+      }
+
+      await tx
+        .update(chat)
+        .set({ currentLeafId: newMessage.id, updatedAt: new Date() })
+        .where(eq(chat.id, validatedChatId));
+
+      return ok(newMessage as MessageRow);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+
+    const newMessage = txResult.value;
 
     log.info("Message persisted (id: {id}, chatId: {chatId}, role: {role})", {
       id: newMessage.id,
@@ -198,6 +247,6 @@ export const persistMessage = defineAction(
       role: newMessage.role,
     });
 
-    return ok(newMessage as MessageRow);
+    return ok(newMessage);
   },
 );

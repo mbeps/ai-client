@@ -7,11 +7,13 @@ import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { deleteEntityFactory } from "@/lib/factories/delete-entity-factory";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { deletePointsByKbIds } from "@/lib/rag/qdrant-client";
+import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 import type { CommonError } from "@/types/error/common-error";
@@ -46,18 +48,36 @@ export const deleteKnowledgebase = defineAction(
 
     if (ids.length === 0) return ok({ deletedCount: 0 });
 
+    const ownedRows = await db
+      .select({ id: knowledgebase.id })
+      .from(knowledgebase)
+      .where(
+        and(
+          inArray(knowledgebase.id, ids),
+          eq(knowledgebase.userId, session.user.id),
+        ),
+      );
+    const ownedIds = ownedRows.map((r) => r.id);
+
+    if (ownedIds.length === 0) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
     // Fetch keys before the DB delete — kb_document rows cascade away with the KB.
     const docs = await db
       .select({ s3Key: kbDocument.s3Key })
       .from(kbDocument)
       .where(
         and(
-          inArray(kbDocument.kbId, ids),
+          inArray(kbDocument.kbId, ownedIds),
           eq(kbDocument.userId, session.user.id),
         ),
       );
 
-    const cancelEvents = ids.map((kbId) => ({
+    const cancelEvents = ownedIds.map((kbId) => ({
       name: "knowledgebase/reindex.cancel" as const,
       data: { kbId },
     }));
@@ -65,7 +85,7 @@ export const deleteKnowledgebase = defineAction(
       cancelEvents.length === 1 ? cancelEvents[0] : cancelEvents,
     );
 
-    const result = await deleteKbRow(idOrIds);
+    const result = await deleteKbRow(ownedIds);
     if (!result.ok) {
       return result;
     }
@@ -76,17 +96,17 @@ export const deleteKnowledgebase = defineAction(
       .where(
         and(
           eq(project.userId, session.user.id),
-          inArray(project.knowledgebaseId, ids),
+          inArray(project.knowledgebaseId, ownedIds),
         ),
       );
 
     try {
-      await deletePointsByKbIds(ids);
+      await deletePointsByKbIds(ownedIds);
     } catch (err) {
       log.warn(
         "Failed to delete Qdrant points for deleted knowledgebase(s) (ids: {ids})",
         {
-          ids,
+          ids: ownedIds,
           error: err instanceof Error ? err.message : String(err),
         },
       );

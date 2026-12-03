@@ -31,6 +31,7 @@ const chainable = vi.hoisted(() => {
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(async (cb: (tx: typeof c) => Promise<unknown>) => cb(c));
   return c;
 });
 
@@ -61,6 +62,9 @@ describe("persistMessage - Conflict & Model Preservation", () => {
     chainable.returning.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
   });
 
   it("does not overwrite existing non-empty model when incoming metadata has empty model", async () => {
@@ -149,6 +153,9 @@ describe("persistMessage - metadata merge branches", () => {
     chainable.returning.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
   });
 
   function stubDb(returningRow: Record<string, unknown>) {
@@ -286,6 +293,9 @@ describe("persistMessage - preserveServerNames", () => {
     chainable.returning.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
   });
 
   function stubDb(existingMeta: unknown, incomingMeta: unknown) {
@@ -455,6 +465,135 @@ describe("persistMessage - preserveServerNames", () => {
     expect(chainable.values).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: incoming }),
     );
+  });
+});
+
+describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () => {
+  const PARENT_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d482";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    chainable.select.mockReturnValue(chainable);
+    chainable.from.mockReturnValue(chainable);
+    chainable.where.mockReturnValue(chainable);
+    chainable.insert.mockReturnValue(chainable);
+    chainable.values.mockReturnValue(chainable);
+    chainable.onConflictDoUpdate.mockReturnValue(chainable);
+    chainable.returning.mockReturnValue(chainable);
+    chainable.update.mockReturnValue(chainable);
+    chainable.set.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
+  });
+
+  it("rejects self-parent cycle (parentId === id) with INVALID_INPUT", async () => {
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "user",
+      content: "hello",
+      parentId: MSG_UUID,
+    });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-null parentId that does not exist in the target chat", async () => {
+    // 1. Chat ownership check
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 2. Parent message existence check in chat -> missing
+    chainable.where.mockResolvedValueOnce([]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "user",
+      content: "hello",
+      parentId: PARENT_UUID,
+    });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
+  it("persists message when non-null parentId exists in the target chat", async () => {
+    // 1. Chat ownership check
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 2. Parent message existence check in chat -> found
+    chainable.where.mockResolvedValueOnce([{ id: PARENT_UUID }]);
+    // 3. Existing message in chat check -> none
+    chainable.where.mockResolvedValueOnce([]);
+    // 4. Upsert returning
+    chainable.returning.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        chatId: CHAT_UUID,
+        role: "user",
+        content: "reply",
+        parentId: PARENT_UUID,
+      },
+    ]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "user",
+      content: "reply",
+      parentId: PARENT_UUID,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(chainable.insert).toHaveBeenCalledOnce();
+    expect(chainable.update).toHaveBeenCalledOnce();
+  });
+
+  it("returns FORBIDDEN when conflict update yields 0 rows (cross-chat message ID collision)", async () => {
+    // 1. Chat ownership check
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 2. Existing message in chat check -> none
+    chainable.where.mockResolvedValueOnce([]);
+    // 3. Upsert returning -> empty due to setWhere chatId mismatch
+    chainable.returning.mockResolvedValueOnce([]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "user",
+      content: "hello",
+      parentId: null,
+    });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "FORBIDDEN" }),
+    });
+    expect(chainable.onConflictDoUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        setWhere: expect.anything(),
+      }),
+    );
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_INPUT with combined issues when both chatId and msg are invalid", async () => {
+    const res = await persistMessage("not-a-uuid", {
+      id: "also-not-a-uuid",
+      role: "user",
+      content: "",
+      parentId: null,
+    });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        issues: expect.arrayContaining(["Invalid chat ID format"]),
+      }),
+    });
   });
 });
 

@@ -227,6 +227,9 @@ describe("deleteProject", () => {
   const VALID_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 
   it("runs a transaction to unlink chats and delete project", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: VALID_UUID }])
+      .mockReturnValue(chainable);
     chainable.returning.mockResolvedValueOnce([{ id: VALID_UUID }]);
     await expect(deleteProject(VALID_UUID)).resolves.toEqual({
       ok: true,

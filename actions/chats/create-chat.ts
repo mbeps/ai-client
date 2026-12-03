@@ -1,7 +1,10 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import { chat } from "@/drizzle/schemas/chat-schema";
+import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -49,6 +52,40 @@ export const createChat = defineAction(
     }
 
     const validated = parsed.data;
+    const resolvedAgentId = validated.agentId ?? validated.assistantId ?? null;
+
+    if (validated.projectId) {
+      const [ownedProject] = await db
+        .select({ id: project.id })
+        .from(project)
+        .where(
+          and(
+            eq(project.id, validated.projectId),
+            eq(project.userId, session.user.id),
+          ),
+        );
+      if (!ownedProject) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Project not found",
+        });
+      }
+    }
+
+    if (resolvedAgentId && !resolvedAgentId.startsWith("builtin:")) {
+      const [ownedAgent] = await db
+        .select({ id: agent.id })
+        .from(agent)
+        .where(
+          and(eq(agent.id, resolvedAgentId), eq(agent.userId, session.user.id)),
+        );
+      if (!ownedAgent) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Agent not found",
+        });
+      }
+    }
 
     const [newChat] = await db
       .insert(chat)
@@ -57,7 +94,7 @@ export const createChat = defineAction(
         title: validated.title ?? "New Chat",
         userId: session.user.id,
         projectId: validated.projectId ?? null,
-        agentId: validated.agentId ?? validated.assistantId ?? null,
+        agentId: resolvedAgentId,
       })
       .returning();
 

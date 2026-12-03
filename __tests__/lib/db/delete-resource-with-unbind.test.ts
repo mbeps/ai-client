@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chainable = vi.hoisted(() => {
   const c: any = {};
+  c.select = vi.fn().mockReturnValue(c);
+  c.from = vi.fn().mockReturnValue(c);
   c.update = vi.fn().mockReturnValue(c);
   c.set = vi.fn().mockReturnValue(c);
   c.where = vi.fn().mockReturnValue(c);
@@ -45,6 +47,8 @@ describe("deleteResourceWithUnbind", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTableColumns.mockReset();
+    chainable.select.mockReturnValue(chainable);
+    chainable.from.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
@@ -136,7 +140,25 @@ describe("deleteResourceWithUnbind", () => {
   });
 
   describe("database operations", () => {
+    it("returns [] immediately without unbinding or deleting when 0 owned rows match", async () => {
+      chainable.where.mockResolvedValueOnce([]);
+
+      const result = await deleteResourceWithUnbind(
+        project,
+        "foreign-proj-1",
+        "user-1",
+        { table: chat, field: chat.projectId },
+      );
+
+      expect(result).toEqual([]);
+      expect(chainable.update).not.toHaveBeenCalled();
+      expect(chainable.delete).not.toHaveBeenCalled();
+    });
+
     it("unbinds chat.projectId correctly without '[object Object]' key", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "proj-1" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: "proj-1" }]);
 
       const result = await deleteResourceWithUnbind(
@@ -156,6 +178,9 @@ describe("deleteResourceWithUnbind", () => {
     });
 
     it("unbinds chat.agentId correctly without '[object Object]' key", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "asst-1" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: "asst-1" }]);
 
       const result = await deleteResourceWithUnbind(
@@ -172,6 +197,9 @@ describe("deleteResourceWithUnbind", () => {
     });
 
     it("supports string field name for backward compatibility", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "res-1" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: "res-1" }]);
 
       const unbindTable = {
@@ -191,6 +219,9 @@ describe("deleteResourceWithUnbind", () => {
     });
 
     it("unbinds correctly when table has no userId column", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "res-1" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: "res-1" }]);
 
       const unbindTableWithoutUser = {
@@ -209,6 +240,9 @@ describe("deleteResourceWithUnbind", () => {
     });
 
     it("handles multiple IDs in array", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "proj-1" }, { id: "proj-2" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([
         { id: "proj-1" },
         { id: "proj-2" },
@@ -226,6 +260,9 @@ describe("deleteResourceWithUnbind", () => {
     });
 
     it("falls back to unbindOptions.field when table does not contain property", async () => {
+      chainable.where
+        .mockResolvedValueOnce([{ id: "res-1" }])
+        .mockReturnValue(chainable);
       chainable.returning.mockResolvedValueOnce([{ id: "res-1" }]);
 
       const result = await deleteResourceWithUnbind(

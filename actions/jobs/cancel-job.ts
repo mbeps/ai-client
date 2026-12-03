@@ -1,8 +1,9 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
+import { chat } from "@/drizzle/schemas/chat-schema";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
@@ -45,8 +46,20 @@ export const cancelJob = defineAction(
     const validatedId = parsed.data;
     const userId = session.user.id;
 
-    // 1. If this is a chat job, abort the active stream gracefully via abortChatStream.
+    // 1. If this is a chat job, verify ownership before aborting via abortChatStream.
     if (options?.chatId) {
+      const [ownedChat] = await db
+        .select({ id: chat.id })
+        .from(chat)
+        .where(and(eq(chat.id, options.chatId), eq(chat.userId, userId)));
+
+      if (!ownedChat) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Chat not found",
+        });
+      }
+
       await abortChatStream(options.chatId, userId);
       if (!options.workflowRunId) {
         return ok({ success: true });
@@ -65,6 +78,7 @@ export const cancelJob = defineAction(
           and(
             eq(workflowRun.id, options.workflowRunId),
             eq(workflowRun.userId, userId),
+            notInArray(workflowRun.status, ["completed", "failed"]),
           ),
         )
         .returning({ id: workflowRun.id });

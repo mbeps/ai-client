@@ -29,6 +29,7 @@ const chainable = vi.hoisted(() => {
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(async (cb: (tx: typeof c) => Promise<unknown>) => cb(c));
   return c;
 });
 
@@ -79,17 +80,21 @@ describe("deleteMessage action", () => {
     chainable.delete.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
     sweepMock.mockResolvedValue(undefined);
   });
 
   it("successfully deletes message, its subtree, attachments, and updates chat leaf", async () => {
     // 1. Chat ownership check
     chainable.where.mockResolvedValueOnce([{ id: CHAT_ID }]);
-    // 2. Fetch all messages in chat
+    // 2. Fetch all messages in chat (includes NEW_LEAF_ID as remaining sibling)
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: null },
       { id: MSG_ID_2, parentId: MSG_ID_1 },
       { id: MSG_ID_3, parentId: MSG_ID_1 },
+      { id: NEW_LEAF_ID, parentId: null },
     ]);
     // 3. Fetch attachment keys
     chainable.where.mockResolvedValueOnce([
@@ -135,6 +140,7 @@ describe("deleteMessage action", () => {
       { id: MSG_ID_1, parentId: null },
       { id: MSG_ID_2, parentId: MSG_ID_1 },
       { id: MSG_ID_3, parentId: MSG_ID_2 },
+      { id: NEW_LEAF_ID, parentId: null },
     ]);
     // 3. Fetch attachment keys
     chainable.where.mockResolvedValueOnce([]);
@@ -160,5 +166,48 @@ describe("deleteMessage action", () => {
     await deleteMessage(CHAT_ID, MSG_ID_1, null);
 
     expect(abortStreamMock).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when target messageId does not exist in chat", async () => {
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_ID, currentLeafId: null }]);
+    chainable.where.mockResolvedValueOnce([
+      { id: NEW_LEAF_ID, parentId: null },
+    ]);
+
+    const res = await deleteMessage(CHAT_ID, MSG_ID_1, null);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(chainable.delete).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_INPUT when newLeafId is not in remainingIds", async () => {
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_ID, currentLeafId: MSG_ID_2 }]);
+    chainable.where.mockResolvedValueOnce([
+      { id: MSG_ID_1, parentId: null },
+      { id: MSG_ID_2, parentId: MSG_ID_1 },
+    ]);
+
+    const res = await deleteMessage(CHAT_ID, MSG_ID_1, MSG_ID_2);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(chainable.delete).not.toHaveBeenCalled();
+  });
+
+  it("handles cyclic parentId links safely with seen guard inside transaction", async () => {
+    chainable.where.mockResolvedValueOnce([{ id: CHAT_ID, currentLeafId: null }]);
+    chainable.where.mockResolvedValueOnce([
+      { id: MSG_ID_1, parentId: MSG_ID_2 },
+      { id: MSG_ID_2, parentId: MSG_ID_1 },
+    ]);
+    chainable.where.mockResolvedValueOnce([]);
+    chainable.where.mockResolvedValue(undefined);
+
+    const res = await deleteMessage(CHAT_ID, MSG_ID_1, null);
+    expect(res).toEqual({ ok: true, value: undefined });
+    expect(chainable.transaction).toHaveBeenCalledOnce();
   });
 });

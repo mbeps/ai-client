@@ -37,17 +37,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteModel } from "@/actions/models/delete-model";
 
 describe("deleteModel action", () => {
+  const MODEL_ID = "11111111-1111-4111-8111-111111111111";
+
   beforeEach(() => {
     vi.clearAllMocks();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
-    chainable.returning.mockResolvedValue([{ id: "model-1" }]);
+    chainable.returning.mockResolvedValue([{ id: MODEL_ID }]);
   });
 
   it("deletes model owned by user", async () => {
-    const res = await deleteModel("model-1");
+    const res = await deleteModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
     expect(chainable.delete).toHaveBeenCalled();
   });
@@ -55,7 +57,7 @@ describe("deleteModel action", () => {
   it("rejects deletion if model does not exist or belongs to another user", async () => {
     chainable.returning.mockResolvedValueOnce([]);
 
-    const res = await deleteModel("model-1");
+    const res = await deleteModel(MODEL_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");

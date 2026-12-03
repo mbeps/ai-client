@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
+import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -44,20 +44,44 @@ export const updateCurrentLeaf = defineAction(
     const validatedChatId = parsedChatId.data;
     const validatedLeafId = parsedLeafId.data;
 
-    const [updated] = await db
+    const [chatRow] = await db
+      .select({ id: chat.id })
+      .from(chat)
+      .where(
+        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
+      );
+
+    if (!chatRow) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
+    const [leafRow] = await db
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.id, validatedLeafId),
+          eq(message.chatId, validatedChatId),
+        ),
+      );
+
+    if (!leafRow) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Message not found",
+      });
+    }
+
+    await db
       .update(chat)
       .set({ currentLeafId: validatedLeafId, updatedAt: new Date() })
       .where(
         and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
       )
       .returning({ id: chat.id });
-
-    if (!updated) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
 
     log.debug(
       "Updated current chat leaf pointer (chatId: {chatId}, leafId: {leafId})",

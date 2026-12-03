@@ -5,6 +5,17 @@ const mockFetchUserInngestRuns = vi.hoisted(() => vi.fn());
 const mockChatAbortRegistry = vi.hoisted(() => ({
   has: vi.fn(),
 }));
+const mockDbWhere = vi.hoisted(() => vi.fn());
+
+vi.mock("@/drizzle/db", () => ({
+  db: {
+    select: vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: mockDbWhere,
+      }),
+    }),
+  },
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
@@ -37,6 +48,7 @@ describe("isChatGenerating server action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockChatAbortRegistry.has.mockReturnValue(false);
+    mockDbWhere.mockResolvedValue([{ id: "chat-123" }]);
     mockRequireSession.mockResolvedValue({
       user: { id: "user-123" },
       session: { id: "session-123" },
@@ -160,5 +172,15 @@ describe("isChatGenerating server action", () => {
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: false });
+  });
+
+  it("returns false without querying registry or Inngest when chat is not owned by user", async () => {
+    mockDbWhere.mockResolvedValueOnce([]);
+    mockChatAbortRegistry.has.mockReturnValueOnce(true);
+
+    const result = await isChatGenerating("foreign-chat-123");
+    expect(result).toEqual({ ok: true, value: false });
+    expect(mockChatAbortRegistry.has).not.toHaveBeenCalled();
+    expect(mockFetchUserInngestRuns).not.toHaveBeenCalled();
   });
 });
