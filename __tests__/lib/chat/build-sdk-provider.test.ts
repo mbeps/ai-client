@@ -45,4 +45,53 @@ describe("buildSdkProvider", () => {
     });
     expect(provider).toBeDefined();
   });
+
+  it("wraps .chat(modelId) and default provider(modelId) with inline reasoning middleware", async () => {
+    const provider = buildSdkProvider({
+      providerName: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "sk-test",
+      headers: {},
+    });
+    const chatModel = provider.chat("gpt-4o");
+    const defaultModel = provider("gpt-4o");
+    expect(chatModel.specificationVersion).toBe("v4");
+    expect(chatModel.modelId).toBe("gpt-4o");
+    expect(defaultModel.specificationVersion).toBe("v4");
+    expect(defaultModel.modelId).toBe("gpt-4o");
+  });
+
+  it("strips synthetic Bearer not-required header when keyless", async () => {
+    let capturedAuth: string | null = "initial";
+    const provider = buildSdkProvider({
+      providerName: "ollama",
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: null,
+      requiresKey: false,
+      headers: {},
+      fetch: async (_input, init) => {
+        capturedAuth = new Headers(init?.headers).get("authorization");
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "hi" },
+                finish_reason: "stop",
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      },
+    });
+    const model = provider.chat("llama3");
+    await model.doGenerate({
+      prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+    });
+    expect(capturedAuth).toBeNull();
+  });
 });

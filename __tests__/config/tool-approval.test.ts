@@ -101,6 +101,18 @@ describe("tool approval policy", () => {
         "block",
       );
     });
+
+    it("resolves manage_memory alias from save_memory override", () => {
+      expect(
+        resolveInternalToolApproval("manage_memory", { save_memory: "ask" }),
+      ).toBe("ask");
+      expect(
+        resolveInternalToolApproval("manage_memory", { save_memory: "block" }),
+      ).toBe("block");
+      expect(
+        resolveInternalToolApproval("manage_memory", { manage_memory: "ask" }),
+      ).toBe("ask");
+    });
   });
 
   describe("isInternalToolBlocked", () => {

@@ -1,3 +1,4 @@
+import type { LanguageModelMiddleware } from "ai";
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
@@ -300,6 +301,192 @@ export function transformChatCompletionRequestBody(
   return transformed;
 }
 
+function stripResponseEncodingHeaders(headers: Headers): Headers {
+  const next = new Headers(headers);
+  next.delete("content-length");
+  next.delete("content-encoding");
+  return next;
+}
+
+function isEmbeddingsRequest(input: RequestInfo | URL): boolean {
+  const rawUrl =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
+  try {
+    return new URL(rawUrl, "http://localhost").pathname.endsWith("/embeddings");
+  } catch {
+    return rawUrl.includes("/embeddings");
+  }
+}
+
+const CLOSE_THINK_SSE_CHUNK =
+  'data: {"choices":[{"index":0,"delta":{"content":"</think>"}}]}\n\n';
+
+/**
+ * Creates an AI SDK 7 `LanguageModelMiddleware` (`v4`) that extracts inline
+ * reasoning tags (`<think>`, `<thinking>`, `<thought>`, `<reasoning>`, `[THINK]`,
+ * `◁think▷`) from both `wrapGenerate` and `wrapStream` outputs across all consumers.
+ */
+export function createInlineReasoningMiddleware(): LanguageModelMiddleware {
+  const stripText = (raw: string) => {
+    const parser = createInlineReasoningParser();
+    const parts = [...parser.push(raw), ...parser.flush()];
+    const reasoning = parts
+      .filter((p) => p.type === "reasoning")
+      .map((p) => p.text)
+      .join("");
+    const text = parts
+      .filter((p) => p.type === "text")
+      .map((p) => p.text)
+      .join("");
+    return { reasoning, text };
+  };
+
+  return {
+    specificationVersion: "v4",
+    wrapGenerate: async ({ doGenerate }) => {
+      const result = await doGenerate();
+      const transformedContent: typeof result.content = [];
+
+      for (const part of result.content) {
+        if (part.type !== "text") {
+          transformedContent.push(part);
+          continue;
+        }
+        const { reasoning, text } = stripText(part.text);
+        if (!reasoning) {
+          transformedContent.push(part);
+          continue;
+        }
+        transformedContent.push({ type: "reasoning", text: reasoning });
+        if (text.length > 0) {
+          transformedContent.push({ type: "text", text });
+        }
+      }
+
+      const structured = (result as { structuredOutputText?: string })
+        .structuredOutputText;
+      return {
+        ...result,
+        content: transformedContent,
+        ...(structured != null
+          ? { structuredOutputText: stripText(structured).text }
+          : {}),
+      };
+    },
+    wrapStream: async ({ doStream }) => {
+      const { stream, ...rest } = await doStream();
+      const parser = createInlineReasoningParser();
+      const delayedTextStarts = new Map<
+        string,
+        { type: "text-start"; id: string }
+      >();
+      let reasoningCounter = 0;
+      let activeReasoningId: string | null = null;
+      const emittedTextForId = new Set<string>();
+
+      const emitParts = (
+        parts: StreamContentPart[],
+        textId: string,
+        controller: TransformStreamDefaultController<
+          Parameters<
+            NonNullable<
+              Transformer<
+                Awaited<
+                  ReturnType<typeof doStream>
+                >["stream"] extends ReadableStream<infer C>
+                  ? C
+                  : never
+              >["transform"]
+            >
+          >[0]
+        >,
+      ) => {
+        for (const part of parts) {
+          if (part.type === "reasoning") {
+            if (activeReasoningId === null) {
+              activeReasoningId = `reasoning-${reasoningCounter++}`;
+              controller.enqueue({
+                type: "reasoning-start",
+                id: activeReasoningId,
+              } as never);
+            }
+            controller.enqueue({
+              type: "reasoning-delta",
+              id: activeReasoningId,
+              delta: part.text,
+            } as never);
+          } else {
+            if (activeReasoningId !== null) {
+              controller.enqueue({
+                type: "reasoning-end",
+                id: activeReasoningId,
+              } as never);
+              activeReasoningId = null;
+            }
+            const pendingStart = delayedTextStarts.get(textId);
+            if (pendingStart) {
+              controller.enqueue(pendingStart as never);
+              delayedTextStarts.delete(textId);
+            }
+            emittedTextForId.add(textId);
+            controller.enqueue({
+              type: "text-delta",
+              id: textId,
+              delta: part.text,
+            } as never);
+          }
+        }
+      };
+
+      const transformed = stream.pipeThrough(
+        new TransformStream({
+          transform(chunk, controller) {
+            if (chunk.type === "text-start") {
+              delayedTextStarts.set(
+                chunk.id,
+                chunk as { type: "text-start"; id: string },
+              );
+              return;
+            }
+            if (chunk.type === "text-delta") {
+              emitParts(
+                parser.push(chunk.delta),
+                chunk.id,
+                controller as never,
+              );
+              return;
+            }
+            if (chunk.type === "text-end") {
+              emitParts(parser.flush(), chunk.id, controller as never);
+              if (activeReasoningId !== null) {
+                controller.enqueue({
+                  type: "reasoning-end",
+                  id: activeReasoningId,
+                } as never);
+                activeReasoningId = null;
+              }
+              const pendingStart = delayedTextStarts.get(chunk.id);
+              if (pendingStart && !emittedTextForId.has(chunk.id)) {
+                delayedTextStarts.delete(chunk.id);
+                return;
+              }
+              controller.enqueue(chunk);
+              return;
+            }
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+
+      return { ...rest, stream: transformed };
+    },
+  };
+}
+
 /**
  * Creates an intercepting fetch wrapper that normalizes outgoing reasoning parameters and incoming SSE deltas.
  *
@@ -324,6 +511,10 @@ export function createReasoningNormalizingFetch(options: {
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> {
+    if (isEmbeddingsRequest(input)) {
+      return baseFetch(input, init);
+    }
+
     const headers = new Headers(init?.headers);
     let activeEffort: ReasoningEffort | undefined = reasoningEffort;
 
@@ -372,106 +563,117 @@ export function createReasoningNormalizingFetch(options: {
     const contentType = response.headers.get("content-type") || "";
 
     if (contentType.includes("text/event-stream")) {
-      const originalStream = response.body;
-      const reader = originalStream.getReader();
       const decoder = new TextDecoder();
       const encoder = new TextEncoder();
-
       let isReasoningOpen = false;
       let lineBuffer = "";
 
-      const stream = new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-              if (isReasoningOpen) {
-                controller.enqueue(
-                  encoder.encode(
-                    'data: {"choices":[{"index":0,"delta":{"content":"</think>"}}]}\n\n',
-                  ),
-                );
+      const processBlock = (
+        block: string,
+        controller: TransformStreamDefaultController<Uint8Array>,
+      ) => {
+        if (!block.trim()) return;
+
+        const dataLine = block
+          .split(/\r?\n/)
+          .find((l) => l.startsWith("data: "));
+        if (!dataLine) {
+          controller.enqueue(encoder.encode(`${block}\n\n`));
+          return;
+        }
+
+        const dataStr = dataLine.slice(6).trim();
+        if (dataStr === "[DONE]") {
+          if (isReasoningOpen) {
+            controller.enqueue(encoder.encode(CLOSE_THINK_SSE_CHUNK));
+            isReasoningOpen = false;
+          }
+          controller.enqueue(encoder.encode(`${block}\n\n`));
+          return;
+        }
+
+        try {
+          const parsed = JSON.parse(dataStr);
+          const delta = parsed.choices?.[0]?.delta;
+
+          if (delta) {
+            const reasoning = extractReasoningFromDelta(delta);
+            if (reasoning) {
+              const prefix = isReasoningOpen ? "" : "<think>";
+              const existingContent =
+                typeof delta.content === "string" ? delta.content : "";
+              if (existingContent.length > 0) {
                 isReasoningOpen = false;
+                delta.content = `${prefix}${reasoning}</think>${existingContent}`;
+              } else {
+                isReasoningOpen = true;
+                delta.content = `${prefix}${reasoning}`;
               }
-              controller.close();
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`),
+              );
               return;
             }
 
-            lineBuffer += decoder.decode(value, { stream: true });
-            const lines = lineBuffer.split("\n\n");
-            lineBuffer = lines.pop() as string;
+            if (
+              isReasoningOpen &&
+              Array.isArray(delta.tool_calls) &&
+              delta.tool_calls.length > 0
+            ) {
+              controller.enqueue(encoder.encode(CLOSE_THINK_SSE_CHUNK));
+              isReasoningOpen = false;
+            }
 
-            for (const block of lines) {
-              if (!block.trim()) continue;
-
-              const dataLine = block
-                .split("\n")
-                .find((l) => l.startsWith("data: "));
-              if (!dataLine) {
-                controller.enqueue(encoder.encode(`${block}\n\n`));
-                continue;
-              }
-
-              const dataStr = dataLine.slice(6).trim();
-              if (dataStr === "[DONE]") {
-                if (isReasoningOpen) {
-                  controller.enqueue(
-                    encoder.encode(
-                      'data: {"choices":[{"index":0,"delta":{"content":"</think>"}}]}\n\n',
-                    ),
-                  );
-                  isReasoningOpen = false;
-                }
-                controller.enqueue(encoder.encode(`${block}\n\n`));
-                continue;
-              }
-
-              try {
-                const parsed = JSON.parse(dataStr);
-                const delta = parsed.choices?.[0]?.delta;
-
-                if (delta) {
-                  const reasoning = extractReasoningFromDelta(delta);
-                  if (reasoning) {
-                    const prefix = isReasoningOpen ? "" : "<think>";
-                    isReasoningOpen = true;
-                    delta.content = `${prefix}${reasoning}`;
-                    controller.enqueue(
-                      encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`),
-                    );
-                    continue;
-                  }
-
-                  if (
-                    delta.content !== undefined &&
-                    delta.content !== null &&
-                    isReasoningOpen
-                  ) {
-                    delta.content = `</think>${delta.content}`;
-                    isReasoningOpen = false;
-                    controller.enqueue(
-                      encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`),
-                    );
-                    continue;
-                  }
-                }
-
-                controller.enqueue(encoder.encode(`${block}\n\n`));
-              } catch {
-                controller.enqueue(encoder.encode(`${block}\n\n`));
-              }
+            if (
+              delta.content !== undefined &&
+              delta.content !== null &&
+              isReasoningOpen
+            ) {
+              delta.content = `</think>${delta.content}`;
+              isReasoningOpen = false;
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`),
+              );
+              return;
             }
           }
-        },
-        async cancel(reason) {
-          await reader.cancel(reason);
-        },
-      });
+
+          controller.enqueue(encoder.encode(`${block}\n\n`));
+        } catch {
+          controller.enqueue(encoder.encode(`${block}\n\n`));
+        }
+      };
+
+      const stream = response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            lineBuffer += decoder.decode(chunk, { stream: true });
+            const blocks = lineBuffer.split(/\r?\n\r?\n/);
+            lineBuffer = blocks.pop() ?? "";
+            for (const block of blocks) {
+              processBlock(block, controller);
+            }
+          },
+          flush(controller) {
+            lineBuffer += decoder.decode();
+            if (lineBuffer.trim()) {
+              for (const block of lineBuffer.split(/\r?\n\r?\n/)) {
+                processBlock(block, controller);
+              }
+              lineBuffer = "";
+            }
+            if (isReasoningOpen) {
+              controller.enqueue(encoder.encode(CLOSE_THINK_SSE_CHUNK));
+              isReasoningOpen = false;
+            }
+          },
+        }),
+      );
 
       return new Response(stream, {
         status: response.status,
         statusText: response.statusText,
-        headers: response.headers,
+        headers: stripResponseEncodingHeaders(response.headers),
       });
     }
 
@@ -499,13 +701,13 @@ export function createReasoningNormalizingFetch(options: {
           return new Response(JSON.stringify(parsed), {
             status: response.status,
             statusText: response.statusText,
-            headers: response.headers,
+            headers: stripResponseEncodingHeaders(response.headers),
           });
         } catch {
           return new Response(text, {
             status: response.status,
             statusText: response.statusText,
-            headers: response.headers,
+            headers: stripResponseEncodingHeaders(response.headers),
           });
         }
       } catch {

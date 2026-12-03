@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createInlineReasoningMiddleware,
   createInlineReasoningParser,
   createReasoningNormalizingFetch,
   extractReasoningFromDelta,
@@ -616,6 +617,186 @@ describe("createReasoningNormalizingFetch", () => {
     const reader = res.body?.getReader();
     await reader?.read();
     await reader?.cancel("user stopped");
+    await new Promise((r) => setTimeout(r, 0));
     expect(canceled).toBe(true);
+  });
+
+  it("handles CRLF SSE delimiters and flushes final block at EOF without trailing newline", async () => {
+    const sse =
+      'data: {"choices":[{"index":0,"delta":{"reasoning":"Step 1"}}]}\r\n\r\n' +
+      'data: {"choices":[{"index":0,"delta":{"content":"Answer"}}]}';
+
+    const mockFetch = async () =>
+      new Response(sse, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Content-Length": "999",
+          "Content-Encoding": "gzip",
+        },
+      });
+
+    const customFetch = createReasoningNormalizingFetch({ baseFetch: mockFetch });
+    const res = await customFetch("https://api.openai.com/v1/chat/completions");
+    expect(res.headers.get("content-length")).toBeNull();
+    expect(res.headers.get("content-encoding")).toBeNull();
+
+    const text = await res.text();
+    expect(text).toContain("<think>Step 1");
+    expect(text).toContain("</think>Answer");
+  });
+
+  it("preserves concurrent delta.content when reasoning is in the same SSE delta", async () => {
+    const sse =
+      'data: {"choices":[{"index":0,"delta":{"reasoning_content":"Thought","content":"Reply"}}]}\n\n' +
+      "data: [DONE]\n\n";
+
+    const customFetch = createReasoningNormalizingFetch({
+      baseFetch: async () =>
+        new Response(sse, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+    });
+    const res = await customFetch("https://api.openai.com/v1/chat/completions");
+    const text = await res.text();
+    expect(text).toContain("<think>Thought</think>Reply");
+  });
+
+  it("closes </think> before delta.tool_calls when reasoning is open", async () => {
+    const sse =
+      'data: {"choices":[{"index":0,"delta":{"reasoning":"Need tool"}}]}\n\n' +
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_1"}]}}]}\n\n' +
+      "data: [DONE]\n\n";
+
+    const customFetch = createReasoningNormalizingFetch({
+      baseFetch: async () =>
+        new Response(sse, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+    });
+    const res = await customFetch("https://api.openai.com/v1/chat/completions");
+    const text = await res.text();
+    const closeIdx = text.indexOf("</think>");
+    const toolIdx = text.indexOf("tool_calls");
+    expect(closeIdx).toBeGreaterThan(-1);
+    expect(closeIdx).toBeLessThan(toolIdx);
+  });
+
+  it("strips content-length and content-encoding on modified JSON responses", async () => {
+    const customFetch = createReasoningNormalizingFetch({
+      baseFetch: async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: "Ok", reasoning_content: "Think" } },
+            ],
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "Content-Length": "123",
+              "Content-Encoding": "br",
+            },
+          },
+        ),
+    });
+    const res = await customFetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+    });
+    expect(res.headers.get("content-length")).toBeNull();
+    expect(res.headers.get("content-encoding")).toBeNull();
+    const data = await res.json();
+    expect(data.choices[0].message.content).toBe("<think>Think</think>\nOk");
+  });
+
+  it("skips /embeddings requests without modifying body or response", async () => {
+    let capturedBody = "";
+    const customFetch = createReasoningNormalizingFetch({
+      reasoningEffortFormat: "openai",
+      reasoningEffort: "high",
+      baseFetch: async (_url, init) => {
+        capturedBody = String(init?.body ?? "");
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": "11",
+          },
+        });
+      },
+    });
+    const res = await customFetch("https://api.openai.com/v1/embeddings", {
+      method: "POST",
+      body: JSON.stringify({ input: "hello", model: "text-embedding-3-small" }),
+    });
+    expect(JSON.parse(capturedBody).reasoning_effort).toBeUndefined();
+    expect(res.headers.get("content-length")).toBe("11");
+  });
+});
+
+describe("createInlineReasoningMiddleware", () => {
+  it("extracts <think> blocks in wrapGenerate into reasoning and text parts", async () => {
+    const mw = createInlineReasoningMiddleware();
+    const result = await mw.wrapGenerate!({
+      doGenerate: async () =>
+        ({
+          content: [{ type: "text", text: "<think>Plan</think>Result" }],
+          structuredOutputText: "<think>Plan</think>{\"ok\":true}",
+          finishReason: "stop",
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          warnings: [],
+        }) as any,
+      params: {} as any,
+      model: {} as any,
+    });
+
+    expect(result.content).toEqual([
+      { type: "reasoning", text: "Plan" },
+      { type: "text", text: "Result" },
+    ]);
+    expect((result as any).structuredOutputText).toBe('{"ok":true}');
+  });
+
+  it("extracts <think> blocks in wrapStream across split text-delta chunks", async () => {
+    const mw = createInlineReasoningMiddleware();
+    const inputChunks = [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "<th" },
+      { type: "text-delta", id: "t1", delta: "ink>Step 1</th" },
+      { type: "text-delta", id: "t1", delta: "ink>Final" },
+      { type: "text-end", id: "t1" },
+    ];
+    const stream = new ReadableStream({
+      start(c) {
+        for (const ch of inputChunks) c.enqueue(ch);
+        c.close();
+      },
+    });
+
+    const { stream: outStream } = await mw.wrapStream!({
+      doStream: async () => ({ stream }) as any,
+      params: {} as any,
+      model: {} as any,
+    });
+
+    const reader = outStream.getReader();
+    const collected: any[] = [];
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      collected.push(value);
+    }
+
+    expect(collected).toEqual([
+      { type: "reasoning-start", id: "reasoning-0" },
+      { type: "reasoning-delta", id: "reasoning-0", delta: "Step 1" },
+      { type: "reasoning-end", id: "reasoning-0" },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Final" },
+      { type: "text-end", id: "t1" },
+    ]);
   });
 });

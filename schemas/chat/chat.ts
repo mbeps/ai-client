@@ -44,10 +44,25 @@ export const persistMessageSchema = z
   })
   .refine(
     (val) => {
-      if (val.role === "user") {
-        return val.content.trim().length > 0;
+      if (val.role !== "user") {
+        return true;
       }
-      return true;
+      if (val.content.trim().length > 0) {
+        return true;
+      }
+      if (val.metadata) {
+        try {
+          const parsed = JSON.parse(val.metadata) as {
+            hasAttachments?: unknown;
+          };
+          if (parsed?.hasAttachments === true) {
+            return true;
+          }
+        } catch {
+          return false;
+        }
+      }
+      return false;
     },
     { message: "User message content cannot be empty", path: ["content"] },
   );

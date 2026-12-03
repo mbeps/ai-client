@@ -220,6 +220,7 @@ export const INTERNAL_TOOL_CATALOGUE = [
     displayName: "Interactive UI",
     category: "UI",
     defaultApproval: "auto",
+    isPromptOnly: true,
     description:
       "Enables inline interactive Shadcn UI widgets, forms, tables, and charts rendered directly in chat messages and Canvas.",
     availability:

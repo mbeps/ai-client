@@ -31,6 +31,7 @@ export interface BuildMetadataOptions {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
+  attachments?: Attachment[];
 }
 
 /**
@@ -76,6 +77,7 @@ export interface StreamRequestOptions {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
+  attachments?: Attachment[];
 }
 
 /**

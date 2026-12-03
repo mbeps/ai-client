@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import {
   buildToolApproval,
+  isInternalToolBlocked,
   parseInternalToolApprovals,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
@@ -907,6 +908,7 @@ export const generateChatResponse = inngest.createFunction(
         : extractThreadCanvasArtifacts(thread);
       const isInteractiveUiEnabled =
         !isWorkflowBuilderChat &&
+        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
         (selectedTools === undefined ||
           selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
 

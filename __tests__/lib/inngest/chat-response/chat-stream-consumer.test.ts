@@ -890,7 +890,7 @@ describe("chat-stream-consumer", () => {
       ]);
     });
 
-    it("parses inline <think> tags from text-delta into reasoning-delta and text-delta", async () => {
+    it("forwards reasoning-delta and text-delta chunks in order", async () => {
       const abortController = new AbortController();
       const emitted: ChatStreamEvent[] = [];
       const emit = async (event: ChatStreamEvent) => {
@@ -898,8 +898,9 @@ describe("chat-stream-consumer", () => {
       };
 
       async function* inlineStream() {
-        yield { type: "text-delta", text: "<think>Reasoning step 1. " };
-        yield { type: "text-delta", text: "Reasoning step 2.</think>Actual response." };
+        yield { type: "reasoning-delta", text: "Reasoning step 1. " };
+        yield { type: "reasoning-delta", text: "Reasoning step 2." };
+        yield { type: "text-delta", text: "Actual response." };
       }
 
       const result = await consumeModelStream(
@@ -943,8 +944,8 @@ describe("chat-stream-consumer", () => {
       expect(result.accumulatedText).toBe("Direct answer");
     });
 
-    it("flushes unclosed reasoning and text buffers on normal completion and abort", async () => {
-      // 1. Normal completion with unclosed reasoning tag buffer
+    it("flushes reasoning buffers on normal completion and abort", async () => {
+      // 1. Normal completion with reasoning-delta
       {
         const abortController = new AbortController();
         const emitted: ChatStreamEvent[] = [];
@@ -953,7 +954,7 @@ describe("chat-stream-consumer", () => {
         };
 
         async function* partialCloseStream() {
-          yield { type: "text-delta", text: "<think>Unclosed thought </th" };
+          yield { type: "reasoning-delta", text: "Thought 1" };
         }
 
         const result = await consumeModelStream(
@@ -964,10 +965,10 @@ describe("chat-stream-consumer", () => {
           [],
         );
 
-        expect(result.accumulatedReasoning).toBe("Unclosed thought </th");
+        expect(result.accumulatedReasoning).toBe("Thought 1");
       }
 
-      // 2. Aborted stream with unclosed reasoning tag buffer
+      // 2. Aborted stream with reasoning-delta
       {
         const abortController = new AbortController();
         const emitted: ChatStreamEvent[] = [];
@@ -976,7 +977,7 @@ describe("chat-stream-consumer", () => {
         };
 
         async function* abortedStream() {
-          yield { type: "text-delta", text: "<think>In-flight thought </th" };
+          yield { type: "reasoning-delta", text: "In-flight thought" };
           abortController.abort();
           yield { type: "text-delta", text: "never reached" };
         }
@@ -990,7 +991,7 @@ describe("chat-stream-consumer", () => {
         );
 
         expect(result.aborted).toBe(true);
-        expect(result.accumulatedReasoning).toBe("In-flight thought </th");
+        expect(result.accumulatedReasoning).toBe("In-flight thought");
       }
 
       // 3. Normal completion with trailing text prefix in buffer

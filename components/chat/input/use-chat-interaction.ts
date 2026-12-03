@@ -98,16 +98,14 @@ function calculateSkillTokens(
 }
 
 /**
- * Checks is send disabled.
+ * Checks whether sending is disabled.
  *
- * @param hasNoModels - Target has no models
- * @param input - Target input
- * @param attachmentsCount - Target attachments count
- * @param hasPrompts - Target has prompts
- * @param hasAssistant - Target has assistant
- * @param skillsCount - Target skills count
- * @param kbsCount - Target kbs count
- * @returns The resolved result
+ * @param hasNoModels - Whether no models are configured
+ * @param isModelsLoading - Whether models are still loading
+ * @param input - Current text input
+ * @param attachmentsCount - Number of staged attachments
+ * @param hasPrompts - Whether slash/MCP prompts are attached
+ * @returns True when sending should be disabled
  * @author Maruf Bepary
  */
 function checkIsSendDisabled(
@@ -116,19 +114,9 @@ function checkIsSendDisabled(
   input: string,
   attachmentsCount: number,
   hasPrompts: boolean,
-  hasAssistant: boolean,
-  skillsCount: number,
-  kbsCount: number,
 ): boolean {
   if (hasNoModels || isModelsLoading) return true;
-  return (
-    !input.trim() &&
-    attachmentsCount === 0 &&
-    !hasPrompts &&
-    !hasAssistant &&
-    skillsCount === 0 &&
-    kbsCount === 0
-  );
+  return !input.trim() && attachmentsCount === 0 && !hasPrompts;
 }
 
 /**
@@ -306,9 +294,6 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     input,
     attachments.attachments.length,
     prompts.promptList.length > 0,
-    Boolean(mentions.selectedAssistant),
-    selections.selectedSkills.size,
-    selections.selectedKbs.size,
   );
 
   const submit = useChatSubmit({

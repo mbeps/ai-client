@@ -106,6 +106,21 @@ describe("updateInternalToolApproval", () => {
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
+  it("rejects 'ask' for prompt-only interactive_ui tool", async () => {
+    const result = await updateInternalToolApproval({
+      toolName: "interactive_ui",
+      approval: "ask",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: ERROR_CODE.INVALID_INPUT,
+      }),
+    });
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
   it("stores an override when approval differs from catalogue default", async () => {
     mockSelectFor.mockResolvedValueOnce([
       { internalToolApprovals: JSON.stringify({ save_memory: "ask" }) },

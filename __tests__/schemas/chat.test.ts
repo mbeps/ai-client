@@ -68,6 +68,28 @@ describe("persistMessageSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts empty user content when metadata.hasAttachments is true", () => {
+    const result = persistMessageSchema.safeParse({
+      id: VALID_UUID,
+      role: "user",
+      content: "",
+      parentId: null,
+      metadata: JSON.stringify({ hasAttachments: true }),
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects empty user content when metadata is invalid JSON", () => {
+    const result = persistMessageSchema.safeParse({
+      id: VALID_UUID,
+      role: "user",
+      content: "",
+      parentId: null,
+      metadata: "{bad json",
+    });
+    expect(result.success).toBe(false);
+  });
+
   it("rejects invalid role", () => {
     const result = persistMessageSchema.safeParse({
       id: VALID_UUID,

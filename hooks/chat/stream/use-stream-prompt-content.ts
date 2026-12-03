@@ -49,6 +49,9 @@ export function buildMetadata(
   if (options.approvalMode !== undefined) {
     metadataObj.approvalMode = options.approvalMode;
   }
+  if (options.attachments && options.attachments.length > 0) {
+    metadataObj.hasAttachments = true;
+  }
   return metadataObj;
 }
 

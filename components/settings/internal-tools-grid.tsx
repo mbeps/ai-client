@@ -96,6 +96,9 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
                 category={tool.category}
                 approvalMode={resolveInternalToolApproval(tool.name, overrides)}
                 defaultApproval={tool.defaultApproval}
+                isPromptOnly={
+                  "isPromptOnly" in tool ? tool.isPromptOnly : false
+                }
                 onToggleApproval={handleToggleApproval}
                 disabled={pendingTool === tool.name}
               />

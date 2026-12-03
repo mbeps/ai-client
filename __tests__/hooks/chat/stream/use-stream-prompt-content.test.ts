@@ -74,4 +74,29 @@ describe("buildMetadata", () => {
       false,
     );
   });
+
+  it("sets hasAttachments when attachments are non-empty", () => {
+    const withAtt = buildMetadata({
+      model: "gpt-4o",
+      selectedServerIds: [],
+      selectedTools: [],
+      attachments: [
+        {
+          id: "att-1",
+          name: "doc.pdf",
+          size: 100,
+          type: "application/pdf",
+        } as never,
+      ],
+    });
+    expect(withAtt.hasAttachments).toBe(true);
+
+    const withoutAtt = buildMetadata({
+      model: "gpt-4o",
+      selectedServerIds: [],
+      selectedTools: [],
+      attachments: [],
+    });
+    expect(withoutAtt.hasAttachments).toBeUndefined();
+  });
 });

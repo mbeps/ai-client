@@ -83,6 +83,10 @@ export function parseInternalToolApprovals(
   return result;
 }
 
+const INTERNAL_TOOL_ALIASES: Readonly<Record<string, string>> = {
+  manage_memory: "save_memory",
+};
+
 /**
  * Resolves the effective permission mode for a single internal tool, checking
  * user overrides first and falling back to the catalogue default (fail-closed
@@ -96,11 +100,14 @@ export function resolveInternalToolApproval(
   toolName: string,
   overrides?: Record<string, ToolPermissionMode | undefined>,
 ): ToolPermissionMode {
-  const override = overrides?.[toolName];
+  const canonicalName = INTERNAL_TOOL_ALIASES[toolName] ?? toolName;
+  const override = overrides?.[toolName] ?? overrides?.[canonicalName];
   if (override === "ask" || override === "auto" || override === "block") {
     return override;
   }
-  return DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS.has(toolName) ? "auto" : "ask";
+  return DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS.has(canonicalName)
+    ? "auto"
+    : "ask";
 }
 
 /**
@@ -114,13 +121,7 @@ export function isInternalToolBlocked(
   toolName: string,
   overrides?: Record<string, ToolPermissionMode | undefined>,
 ): boolean {
-  if (resolveInternalToolApproval(toolName, overrides) === "block") {
-    return true;
-  }
-  return (
-    toolName === "manage_memory" &&
-    resolveInternalToolApproval("save_memory", overrides) === "block"
-  );
+  return resolveInternalToolApproval(toolName, overrides) === "block";
 }
 
 /**

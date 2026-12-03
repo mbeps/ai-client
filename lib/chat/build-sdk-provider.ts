@@ -1,5 +1,9 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { createReasoningNormalizingFetch } from "@/lib/chat/stream/reasoning-stream-parser";
+import { wrapLanguageModel } from "ai";
+import {
+  createInlineReasoningMiddleware,
+  createReasoningNormalizingFetch,
+} from "@/lib/chat/stream/reasoning-stream-parser";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import type {
@@ -57,12 +61,24 @@ export function buildSdkProvider(input: {
     baseFetch: keylessFetch,
   });
 
-  return createOpenAI({
+  const provider = createOpenAI({
     baseURL: input.baseUrl,
     apiKey:
       input.apiKey ||
       (input.requiresKey === false ? "not-required" : undefined),
     headers: input.headers,
     fetch: customFetch,
+  });
+
+  const originalChat = provider.chat.bind(provider);
+  const reasoningMiddleware = createInlineReasoningMiddleware();
+  const wrapChat = (modelId: Parameters<typeof originalChat>[0]) =>
+    wrapLanguageModel({
+      model: originalChat(modelId),
+      middleware: reasoningMiddleware,
+    });
+
+  return Object.assign(wrapChat, provider, {
+    chat: wrapChat,
   });
 }

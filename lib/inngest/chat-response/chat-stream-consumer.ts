@@ -1,9 +1,6 @@
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import {
-  createInlineReasoningParser,
-  extractReasoningFromDelta,
-} from "@/lib/chat/stream/reasoning-stream-parser";
+import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-stream-parser";
 import { toAppError } from "@/lib/error/to-app-error";
 import type { ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
 import type {
@@ -531,21 +528,12 @@ export async function consumeModelStream(
     flushDeltas,
   };
 
-  const inlineParser = createInlineReasoningParser();
   const parkedResults = new Map<string, ParkedToolOutcome>();
   const blockedCallIds = new Set<string>();
   const pendingApprovals: PendingApproval[] = [];
 
   for await (const chunk of fullStream) {
     if (abortSignal.aborted) {
-      const flushed = inlineParser.flush();
-      for (const part of flushed) {
-        if (part.type === "reasoning") {
-          await handleStreamReasoningDelta(part.text, ctx);
-        } else {
-          await handleStreamTextDelta(part.text, ctx);
-        }
-      }
       await ctx.flushDeltas();
       finalizeCompletedToolApprovals(completedTools, blockedCallIds);
       return {
@@ -557,14 +545,7 @@ export async function consumeModelStream(
     }
 
     if (chunk.type === "text-delta") {
-      const parts = inlineParser.push(chunk.text);
-      for (const part of parts) {
-        if (part.type === "reasoning") {
-          await handleStreamReasoningDelta(part.text, ctx);
-        } else {
-          await handleStreamTextDelta(part.text, ctx);
-        }
-      }
+      await handleStreamTextDelta(chunk.text, ctx);
     } else if (chunk.type === "reasoning-delta") {
       await handleStreamReasoningDelta(chunk.text, ctx);
     } else {
@@ -585,15 +566,6 @@ export async function consumeModelStream(
           approvalContext,
         );
       }
-    }
-  }
-
-  const flushed = inlineParser.flush();
-  for (const part of flushed) {
-    if (part.type === "reasoning") {
-      await handleStreamReasoningDelta(part.text, ctx);
-    } else {
-      await handleStreamTextDelta(part.text, ctx);
     }
   }
 
