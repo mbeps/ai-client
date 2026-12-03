@@ -2,6 +2,8 @@
 
 import { useRealtime } from "inngest/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { toast } from "sonner";
+import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import { getTranslationRealtimeToken } from "@/actions/workflows/get-translation-realtime-token";
 import {
   applyTranslationRealtimeEvent,
@@ -72,7 +74,7 @@ export function useTranslationRealtimeStream(
     return res.value;
   }, [activeTranslationId]);
 
-  const { messages } = useRealtime({
+  const { messages, error, connectionStatus } = useRealtime({
     channel: activeTranslationId
       ? translationChannel({ translationId: activeTranslationId })
       : undefined,
@@ -82,6 +84,54 @@ export function useTranslationRealtimeStream(
     historyLimit: null,
     apiBaseUrl,
   });
+
+  const reconcileFromDb = useCallback(async (): Promise<boolean> => {
+    if (!activeTranslationId) return false;
+    try {
+      const res = await getLatestTranslationAction();
+      if (!res.ok || !res.value || res.value.id !== activeTranslationId) {
+        return false;
+      }
+      if (res.value.status === "completed") {
+        if (res.value.translatedText) {
+          setTranslatedText(res.value.translatedText);
+        }
+        setIsLoading(false);
+        return true;
+      }
+      if (res.value.status === "failed") {
+        setIsLoading(false);
+        toast.error(res.value.errorMessage || "Translation failed");
+        return true;
+      }
+    } catch {
+      // Ignore transient reconciliation error
+    }
+    return false;
+  }, [activeTranslationId, setIsLoading, setTranslatedText]);
+
+  useEffect(() => {
+    if (!error || !isLoading) return;
+    void reconcileFromDb().then((settled) => {
+      if (!settled) {
+        setIsLoading(false);
+        toast.error(
+          error instanceof Error ? error.message : "Translation stream error",
+        );
+      }
+    });
+  }, [error, isLoading, reconcileFromDb, setIsLoading]);
+
+  useEffect(() => {
+    if (!isLoading || !activeTranslationId) return;
+    if (connectionStatus === "open") {
+      void reconcileFromDb();
+    }
+    const timer = setInterval(() => {
+      void reconcileFromDb();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [isLoading, activeTranslationId, connectionStatus, reconcileFromDb]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reset pointer on translationId change
   useEffect(() => {

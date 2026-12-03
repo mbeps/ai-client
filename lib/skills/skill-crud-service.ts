@@ -150,16 +150,6 @@ export async function updateSkillForUser(
   const resolvedAgentIds = dedupeIds(data.agentIds ?? data.assistantIds);
   await assertScopedEntityOwnership(userId, projectIds, resolvedAgentIds);
 
-  const existing = await resolveSkillRow(userId, idOrName);
-  if (!existing) return null;
-
-  if (data.name) {
-    const nameRes = await assertNameAvailable(userId, data.name, existing.id);
-    if (!nameRes.ok) {
-      throw new AppException(nameRes.error);
-    }
-  }
-
   if (data.content !== undefined) {
     assertSkillBodyWithinBudget(data.content);
   }
@@ -168,23 +158,43 @@ export async function updateSkillForUser(
     assertSkillBundleWithinBudget(data.files);
   }
 
-  const [row] = await db
-    .update(skill)
-    .set({
-      ...(data.name ? { name: data.name } : {}),
-      ...(data.displayName ? { displayName: data.displayName } : {}),
-      ...(data.description ? { description: data.description } : {}),
-      ...(data.content !== undefined ? { content: data.content } : {}),
-      ...(data.files !== undefined ? { files: data.files } : {}),
-      ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
-      ...(projectIds !== undefined ? { projectIds } : {}),
-      ...(resolvedAgentIds !== undefined ? { agentIds: resolvedAgentIds } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-    .returning();
+  return db.transaction(async (tx) => {
+    const existing = await resolveSkillRow(userId, idOrName);
+    if (!existing) return null;
 
-  return (row as SkillRow) ?? null;
+    await tx
+      .select({ id: skill.id })
+      .from(skill)
+      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
+      .for("update");
+
+    if (data.name) {
+      const nameRes = await assertNameAvailable(userId, data.name, existing.id);
+      if (!nameRes.ok) {
+        throw new AppException(nameRes.error);
+      }
+    }
+
+    const [row] = await tx
+      .update(skill)
+      .set({
+        ...(data.name ? { name: data.name } : {}),
+        ...(data.displayName ? { displayName: data.displayName } : {}),
+        ...(data.description ? { description: data.description } : {}),
+        ...(data.content !== undefined ? { content: data.content } : {}),
+        ...(data.files !== undefined ? { files: data.files } : {}),
+        ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
+        ...(projectIds !== undefined ? { projectIds } : {}),
+        ...(resolvedAgentIds !== undefined
+          ? { agentIds: resolvedAgentIds }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
+      .returning();
+
+    return (row as SkillRow) ?? null;
+  });
 }
 
 /**

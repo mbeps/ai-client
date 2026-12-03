@@ -437,11 +437,16 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
   const internalToolOverrides = parseInternalToolApprovals(
     rawInternalToolApprovals,
   );
-  const activeToolNames = resolveActiveContextToolNames({
+  const rawActiveToolNames = resolveActiveContextToolNames({
     selectedTools: props.selectedTools,
     supportsTools: props.supportsTools,
     internalToolOverrides,
   });
+  const activeToolNames = props.excludedInternalToolIds?.length
+    ? rawActiveToolNames.filter(
+        (name) => !props.excludedInternalToolIds?.includes(name),
+      )
+    : rawActiveToolNames;
   const selectedServerCount = props.supportsTools
     ? props.selectedServerIds.size
     : 0;

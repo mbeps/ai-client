@@ -26,12 +26,12 @@ export const createProjectSchema = z.object({
   name: nameField,
   description: descriptionField,
   globalPrompt: contentField.optional(),
-  tools: z.array(z.string()).optional(),
+  tools: z.array(z.string().max(255)).max(200).optional(),
   skillMode: skillModeSchema.optional(),
   skillIds: skillIdsSchema.optional(),
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
-  subagentIds: z.array(subagentTargetIdField).optional(),
+  subagentIds: z.array(subagentTargetIdField).max(20).optional(),
   knowledgebaseId: z.string().nullable().optional(),
 });
 
@@ -54,9 +54,9 @@ export const updateProjectSchema = createProjectSchema
   .partial()
   .extend({
     skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
-    skillIds: z.array(z.string()).optional(),
+    skillIds: z.array(z.string().max(100)).max(100).optional(),
     promptMode: z.enum(["all", "none", "specific"]).optional(),
-    promptIds: z.array(z.string()).optional(),
+    promptIds: z.array(z.string().max(100)).max(100).optional(),
   });
 
 /**

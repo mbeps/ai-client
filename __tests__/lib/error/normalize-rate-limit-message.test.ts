@@ -20,4 +20,22 @@ describe("normalizeRateLimitMessage", () => {
     expect(normalizeRateLimitMessage({})).toContain("rate limited by the AI provider");
     expect(normalizeRateLimitMessage({ message: undefined })).toContain("rate limited by the AI provider");
   });
+
+  it("inspects responseBody and lastError.responseBody for OpenRouter free-models-per-day", () => {
+    expect(
+      normalizeRateLimitMessage({
+        message: "Too Many Requests",
+        responseBody: '{"error":{"message":"free-models-per-day exceeded"}}',
+      }),
+    ).toContain("daily limit for free models on OpenRouter");
+
+    expect(
+      normalizeRateLimitMessage({
+        message: "Retry failed",
+        lastError: {
+          responseBody: '{"error":{"message":"free-models-per-day exceeded"}}',
+        },
+      }),
+    ).toContain("daily limit for free models on OpenRouter");
+  });
 });

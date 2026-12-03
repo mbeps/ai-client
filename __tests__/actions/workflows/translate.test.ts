@@ -38,6 +38,16 @@ vi.mock("inngest/react", () => ({
   getClientSubscriptionToken: vi.fn().mockResolvedValue("mock-trans-token"),
 }));
 
+const mockUploadObject = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockDeleteObject = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+
+vi.mock("@/lib/storage/upload-object", () => ({
+  uploadObject: mockUploadObject,
+}));
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: mockDeleteObject,
+}));
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import { getTranslationRealtimeToken } from "@/actions/workflows/get-translation-realtime-token";
@@ -196,24 +206,82 @@ describe("triggerTranslation action", () => {
     });
 
     expect(result).toEqual({ ok: true, value: { translationId: "trans-img-1" } });
-    // sourceText falls through both `||` operands to the "" literal
-    expect(dbChainable.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourceText: "",
-        attachmentName: "sign.png",
-        attachmentType: "image",
-      }),
+    expect(mockUploadObject).toHaveBeenCalledWith(
+      expect.stringMatching(/^translations\/trans-img-1\//),
+      expect.any(Buffer),
+      "image/png",
     );
-    // isImage is true, so dataUrl/mimeType are forwarded rather than undefined
+    // isImage is true, so S3 key and mimeType are forwarded instead of raw dataUrl
     expect(inngest.send).toHaveBeenCalledWith({
       name: "workflows/translate.execute",
       data: expect.objectContaining({
         isImage: true,
         sourceText: "",
-        attachmentDataUrl: "data:image/png;base64,AAA",
+        attachmentS3Key: expect.stringMatching(/^translations\/trans-img-1\//),
         attachmentMimeType: "image/png",
       }),
     });
+    const sentData = vi.mocked(inngest.send).mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    expect(sentData.attachmentDataUrl).toBeUndefined();
+  });
+
+  it("deletes uploaded S3 image if inngest.send fails", async () => {
+    dbChainable.returning.mockResolvedValueOnce([{ id: "trans-img-fail" }]);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+
+    await expect(
+      triggerTranslation({
+        sourceLanguage: "English",
+        targetLanguage: "Italian",
+        attachment: {
+          name: "sign.png",
+          type: "image",
+          mimeType: "image/png",
+          dataUrl: "data:image/png;base64,AAA",
+        },
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INTERNAL" }),
+    });
+
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      expect.stringMatching(/^translations\/trans-img-fail\//),
+    );
+  });
+
+  it("rejects image translation with empty dataUrl and formats Zod issues cleanly", async () => {
+    const res = await triggerTranslation({
+      sourceLanguage: "English",
+      targetLanguage: "Italian",
+      attachment: {
+        name: "empty.png",
+        type: "image",
+        mimeType: "image/png",
+        dataUrl: "",
+      },
+    });
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+      }),
+    });
+    if (!res.ok) {
+      expect(res.error.message).not.toContain("[");
+    }
+  });
+
+  it("accepts modelId up to 255 characters", async () => {
+    dbChainable.returning.mockResolvedValueOnce([{ id: "trans-long-model" }]);
+    const longModelId = `openrouter/${"a".repeat(200)}`;
+    const res = await triggerTranslation({
+      text: "Hello",
+      sourceLanguage: "English",
+      targetLanguage: "Italian",
+      modelId: longModelId,
+    });
+    expect(res).toEqual({ ok: true, value: { translationId: "trans-long-model" } });
   });
 });
 

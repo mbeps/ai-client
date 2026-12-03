@@ -31,9 +31,11 @@ export async function resolveDefaultChatProvider(
 
   if (settings?.defaultChatModelId) {
     try {
-      return await fetchProviderWithModel(userId, {
-        recordId: settings.defaultChatModelId,
-      });
+      return await fetchProviderWithModel(
+        userId,
+        { recordId: settings.defaultChatModelId },
+        [inArray(aiModel.modelType, ["chat", "both"])],
+      );
     } catch (err) {
       log.warn("Failed to resolve default chat model, falling back: {error}", {
         error: err instanceof Error ? err.message : String(err),

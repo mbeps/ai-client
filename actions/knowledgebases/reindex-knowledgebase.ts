@@ -49,6 +49,20 @@ export const reindexKnowledgebase = defineAction(
       });
     }
 
+    const processingDocs = await db
+      .select({ id: kbDocument.id })
+      .from(kbDocument)
+      .where(
+        and(eq(kbDocument.kbId, kbId), eq(kbDocument.status, "processing")),
+      );
+
+    if (processingDocs.length > 0) {
+      return fail({
+        code: ERROR_CODE.CONFLICT,
+        message: "Cannot reindex while documents are currently being processed",
+      });
+    }
+
     // 2. Mark as indexing and fetch docs atomically
     const docs = await db.transaction(async (tx) => {
       await tx
@@ -86,7 +100,7 @@ export const reindexKnowledgebase = defineAction(
       await db
         .update(knowledgebase)
         .set({
-          indexStatus: "ready",
+          indexStatus: kb.indexStatus ?? "ready",
           updatedAt: new Date(),
         })
         .where(eq(knowledgebase.id, kbId));

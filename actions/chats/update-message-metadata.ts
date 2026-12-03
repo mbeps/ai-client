@@ -26,6 +26,26 @@ export const updateMessageMetadata = defineAction(
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
+    if (
+      typeof messageId !== "string" ||
+      messageId.length === 0 ||
+      messageId.length > 128
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid message ID",
+      });
+    }
+    if (
+      metadata !== null &&
+      (typeof metadata !== "string" || metadata.length > 64_000)
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Metadata exceeds maximum allowed size",
+      });
+    }
+
     // Ensure the message belongs to a chat owned by the user
     const [row] = await db
       .select({

@@ -143,7 +143,9 @@ function resolveObjectErrorMessage(
   raw: Record<string, any>,
   fallback: string,
 ): string {
-  return raw.error || raw.message || fallback;
+  if (typeof raw.error === "string" && raw.error) return raw.error;
+  if (typeof raw.message === "string" && raw.message) return raw.message;
+  return fallback;
 }
 
 /**
@@ -178,6 +180,20 @@ function extractErrorInfo(
 
   if (error && typeof error === "object") {
     const raw = error as Record<string, any>;
+    const nested =
+      raw.error && typeof raw.error === "object"
+        ? (raw.error as Record<string, any>)
+        : null;
+    if (nested) {
+      return {
+        code: typeof nested.code === "string" ? nested.code : raw.code,
+        message:
+          typeof nested.message === "string" && nested.message
+            ? nested.message
+            : resolveObjectErrorMessage(raw, fallback),
+        raw: nested,
+      };
+    }
     return {
       code: raw.code,
       message: resolveObjectErrorMessage(raw, fallback),

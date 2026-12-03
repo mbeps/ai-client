@@ -67,7 +67,9 @@ export function WorkflowBuilderChat({
   );
   const { models } = useUserModels("chat");
   const selectedModel = selectedModelId
-    ? models.find((m) => m.id === selectedModelId)
+    ? models.find(
+        (m) => m.id === selectedModelId || m.modelId === selectedModelId,
+      )
     : undefined;
   const isNonToolModel = selectedModel?.capTools === false;
 
@@ -171,13 +173,13 @@ export function WorkflowBuilderChat({
     _selectedProviderId,
     approvalMode,
   ) => {
-    if (!chatId) return;
+    if (!chatId) return false;
     if (onBeforeSend) {
       const okToSend = await onBeforeSend();
-      if (!okToSend) return;
+      if (!okToSend) return false;
     }
 
-    await streamResponse(
+    return await streamResponse(
       crypto.randomUUID(),
       content,
       storeChat?.currentLeafId ?? null,

@@ -29,6 +29,7 @@ import type {
 const log = getLogger(["app", "workflows", "context"]);
 
 interface NodeContextOverride {
+  agentId?: string;
   reasoningEffort?: ReasoningEffort;
   knowledgeBaseIds?: string[];
   skillMode?: "inherit" | SkillMode;
@@ -194,7 +195,14 @@ export async function loadWorkflowContext({
   const { availableSkills, selectedSkills } = resolveContextSkills({
     skillMode,
     skillIds: effectiveSkillIds,
-    userSkills,
+    userSkills: userSkills.filter((s) => {
+      const pIds = s.projectIds ?? [];
+      const aIds = s.agentIds ?? [];
+      const isGlobal = pIds.length === 0 && aIds.length === 0;
+      if (isGlobal) return true;
+      if (!nodeOverride?.agentId) return false;
+      return aIds.includes(nodeOverride.agentId);
+    }),
   });
 
   const canvasEnabled = workflowRow.canvasConfig?.enabled ?? true;

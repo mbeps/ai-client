@@ -16,6 +16,10 @@ export const s3Client = new S3Client({
     secretAccessKey: env.S3_SECRET_KEY,
   },
   forcePathStyle: env.S3_FORCE_PATH_STYLE,
+  requestHandler: {
+    connectionTimeout: 10_000,
+    requestTimeout: 30_000,
+  },
 });
 
 /**

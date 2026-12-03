@@ -6,6 +6,11 @@ import { compileWorkflowTemplate } from "@/lib/workflows/compile-template";
 import type { HttpRequestNodeData } from "@/types/workflows/workflow";
 
 const DEFAULT_HTTP_TIMEOUT_MS = 15000;
+const MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+function stripCrlf(value: string): string {
+  return value.replace(/[\r\n]/g, "");
+}
 
 function buildCompiledHeaders(
   headers: Array<{ key: string; value: string }>,
@@ -13,12 +18,12 @@ function buildCompiledHeaders(
   idempotencyKey: string,
 ): Record<string, string> {
   const result: Record<string, string> = {
-    "Idempotency-Key": idempotencyKey,
+    "Idempotency-Key": stripCrlf(idempotencyKey),
   };
   for (const header of headers) {
-    const key = header.key.trim();
+    const key = stripCrlf(header.key).trim();
     if (!key) continue;
-    result[key] = compileWorkflowTemplate(header.value, context);
+    result[key] = stripCrlf(compileWorkflowTemplate(header.value, context));
   }
   return result;
 }
@@ -30,6 +35,7 @@ function buildCompiledHeaders(
 export async function executeHttpRequestNode(params: {
   runId: string;
   nodeId: string;
+  stepIdPrefix?: string;
   data: HttpRequestNodeData;
   context: Record<string, unknown>;
   dryRun: boolean;
@@ -39,7 +45,7 @@ export async function executeHttpRequestNode(params: {
   data: unknown;
   summary: string;
 }> {
-  const { runId, nodeId, data, context, dryRun } = params;
+  const { runId, nodeId, stepIdPrefix = "", data, context, dryRun } = params;
   const compiledUrl = compileWorkflowTemplate(data.url, context);
 
   if (dryRun && data.method !== "GET") {
@@ -57,7 +63,7 @@ export async function executeHttpRequestNode(params: {
   const headers = buildCompiledHeaders(
     data.headers,
     context,
-    `${runId}:${nodeId}`,
+    `${stepIdPrefix}${runId}:${nodeId}`,
   );
   const compiledBody =
     data.method !== "GET" && data.body
@@ -101,11 +107,27 @@ export async function executeHttpRequestNode(params: {
   const contentType = response.headers.get("content-type") ?? "";
   let parsedData: unknown = null;
   if (response.status !== 204 && response.status !== 205) {
+    const contentLength = Number(response.headers.get("content-length") ?? "0");
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_HTTP_RESPONSE_BYTES
+    ) {
+      throw new NonRetriableError("HTTP response exceeds 2 MB limit");
+    }
     const rawText = await response.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_HTTP_RESPONSE_BYTES) {
+      throw new NonRetriableError("HTTP response exceeds 2 MB limit");
+    }
     if (rawText.trim() !== "") {
-      parsedData = contentType.includes("application/json")
-        ? JSON.parse(rawText)
-        : rawText;
+      if (contentType.includes("application/json")) {
+        try {
+          parsedData = JSON.parse(rawText);
+        } catch {
+          parsedData = rawText;
+        }
+      } else {
+        parsedData = rawText;
+      }
     }
   }
 

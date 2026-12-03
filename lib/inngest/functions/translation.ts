@@ -1,5 +1,5 @@
 import { streamText } from "ai";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { PROMPTS } from "@/config/prompts";
 import { db } from "@/drizzle/db";
 import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
@@ -12,9 +12,12 @@ import {
   translationChannel,
 } from "@/lib/inngest/translation-channel";
 import { getLogger } from "@/lib/logger";
+import { deleteObject } from "@/lib/storage/delete-object";
+import { downloadObject } from "@/lib/storage/download-object";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
+const MAX_TRANSLATION_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const log = getLogger(["app", "inngest", "workflow", "translation"]);
 
@@ -32,6 +35,7 @@ interface TranslationWorkflowEventData {
   modelId?: string;
   reasoningEffort?: ReasoningEffort;
   isImage?: boolean;
+  attachmentS3Key?: string;
   attachmentDataUrl?: string;
   attachmentMimeType?: string;
 }
@@ -98,6 +102,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
       modelId,
       reasoningEffort,
       isImage,
+      attachmentS3Key,
       attachmentDataUrl,
       attachmentMimeType,
     } = event.data as TranslationWorkflowEventData;
@@ -134,8 +139,24 @@ export const executeTranslationWorkflow = inngest.createFunction(
         ? await fetchProviderWithModel(userId, { modelId })
         : await resolveDefaultChatProvider(userId);
 
+      if (isImage && !resolved.modelRow?.capVision) {
+        throw new Error(
+          "Selected model does not support vision for image translation.",
+        );
+      }
+
+      const imagePayload: Buffer | string | undefined = isImage
+        ? attachmentS3Key
+          ? await downloadObject(attachmentS3Key, {
+              maxBytes: MAX_TRANSLATION_IMAGE_BYTES,
+            })
+          : attachmentDataUrl
+        : undefined;
+
       const sourceDesc =
-        sourceLanguage === "auto" || sourceLanguage === "Auto Detect"
+        sourceLanguage === "auto" ||
+        sourceLanguage === "Detect Language" ||
+        sourceLanguage === "Auto Detect"
           ? "automatically detected language"
           : sourceLanguage;
 
@@ -156,12 +177,12 @@ export const executeTranslationWorkflow = inngest.createFunction(
             role: "user",
             content: [
               { type: "text", text: prompt },
-              ...(isImage && attachmentDataUrl
+              ...(isImage && imagePayload
                 ? [
                     {
                       type: "file" as const,
-                      data: attachmentDataUrl,
-                      mediaType: attachmentMimeType ?? "image",
+                      data: imagePayload,
+                      mediaType: attachmentMimeType || "image/png",
                     },
                   ]
                 : []),
@@ -183,7 +204,12 @@ export const executeTranslationWorkflow = inngest.createFunction(
           status: "completed",
           translatedText: finalTranslated,
         })
-        .where(eq(workflowTranslation.id, translationId));
+        .where(
+          and(
+            eq(workflowTranslation.id, translationId),
+            ne(workflowTranslation.status, "failed"),
+          ),
+        );
 
       await emit({
         type: "finish",
@@ -219,6 +245,15 @@ export const executeTranslationWorkflow = inngest.createFunction(
       });
 
       throw error;
+    } finally {
+      if (attachmentS3Key) {
+        await deleteObject(attachmentS3Key).catch((err) => {
+          log.warn("Failed to delete temporary translation S3 image", {
+            attachmentS3Key,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
     }
   },
 );

@@ -261,5 +261,29 @@ describe("useApiError hook", () => {
       }),
     );
   });
+
+  it("safely unwraps nested { ok: false, error: { code, message } } objects without TypeError", () => {
+    const { result } = renderHook(() => useApiError());
+    const nestedResultError = {
+      ok: false,
+      error: {
+        code: RATE_LIMIT_ERROR_CODE,
+        message: "OpenRouter free-models-per-day limit reached",
+      },
+    };
+    expect(result.current.handleApiError(nestedResultError)).toBe(true);
+    expect(toast.error).toHaveBeenCalled();
+
+    const unknownNested = {
+      ok: false,
+      error: {
+        code: "UNKNOWN_NESTED",
+        message: "Some unknown error",
+      },
+    };
+    expect(() =>
+      result.current.handleApiError(unknownNested, "Fallback"),
+    ).not.toThrow();
+  });
 });
 

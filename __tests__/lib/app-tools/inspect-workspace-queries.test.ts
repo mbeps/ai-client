@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockSelectQueue,
   mockReadSkillFileForUser,
+  mockGetUserSettingsByUserId,
   mockDb,
   mockLimitCalls,
 } = vi.hoisted(() => {
   const mockSelectQueue: unknown[][] = [];
   const mockLimitCalls: number[] = [];
+  const mockGetUserSettingsByUserId = vi.fn().mockResolvedValue({ memoryEnabled: true });
 
   const nextResult = () => mockSelectQueue.shift() ?? [];
 
@@ -36,10 +38,16 @@ const {
   return {
     mockSelectQueue,
     mockReadSkillFileForUser,
+    mockGetUserSettingsByUserId,
     mockDb,
     mockLimitCalls,
   };
 });
+
+vi.mock("@/lib/user/get-user-settings-by-id", () => ({
+  getUserSettingsByUserId: (...args: unknown[]) =>
+    mockGetUserSettingsByUserId(...args),
+}));
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
 vi.mock("@/lib/skills/read-skill-file", () => ({
@@ -145,6 +153,7 @@ describe("inspect-workspace-queries", () => {
             isPublic: false,
           },
         ],
+        [],
       );
 
       const models = await listWorkspaceResource(USER_ID, "models");
@@ -266,6 +275,7 @@ describe("inspect-workspace-queries", () => {
         [],
         [],
         [],
+        [],
         [{ id: UUID, name: "empty-files", displayName: "Empty", description: "D", content: "C", files: null, enabled: true }],
       );
 
@@ -301,6 +311,7 @@ describe("inspect-workspace-queries", () => {
             isPublic: false,
           },
         ],
+        [],
         [
           {
             id: UUID,
@@ -328,6 +339,37 @@ describe("inspect-workspace-queries", () => {
           url: "not-a-valid-url",
         }),
       );
+    });
+
+    it("redacts http_request headers and truncates body/url to 4000 chars in workflow details", async () => {
+      mockSelectQueue.push(
+        [{ id: UUID, name: "WF", description: null, globalContext: null, modelId: null, reasoningEffort: null, tools: [], skillMode: "dynamic", skillIds: [], knowledgeBaseIds: [], subagentIds: [], requiresFileUpload: false, canvasConfig: null, approvalConfig: null, updatedAt: new Date() }],
+        [
+          {
+            id: "node-http",
+            type: "http_request",
+            name: "Call API",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "http_request",
+              variableName: "api",
+              method: "POST",
+              url: `https://api.example.com/${"x".repeat(4500)}`,
+              headers: [{ key: "Authorization", value: "Bearer secret-token" }],
+              body: "b".repeat(4500),
+            },
+          },
+        ],
+        [],
+      );
+
+      const wf = await getWorkspaceResource(USER_ID, "workflows", UUID);
+      const httpNode = (wf as { nodes: Array<{ data: Record<string, unknown> }> }).nodes[0];
+      expect(httpNode.data.headers).toEqual([
+        { key: "Authorization", value: "[REDACTED]" },
+      ]);
+      expect((httpNode.data.body as string).length).toBeLessThanOrEqual(4003);
+      expect((httpNode.data.url as string).length).toBeLessThanOrEqual(4003);
     });
   });
 });

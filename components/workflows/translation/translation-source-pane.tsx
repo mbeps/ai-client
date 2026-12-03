@@ -70,7 +70,8 @@ export function TranslationSourcePane(props: TranslationSourcePaneProps) {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <Textarea
           value={sourceText}
-          onChange={(e) => onSourceTextChange(e.target.value)}
+          onChange={(e) => onSourceTextChange(e.target.value.slice(0, 5000))}
+          maxLength={5000}
           placeholder={placeholder}
           className="min-h-[140px] flex-1 resize-none scrollbar-thin border-0 bg-transparent p-4 text-sm leading-relaxed shadow-none focus-visible:ring-0 dark:bg-transparent"
           disabled={isExtracting}

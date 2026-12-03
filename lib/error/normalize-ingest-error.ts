@@ -40,7 +40,8 @@ function extractRawErrorMessage(error: unknown): string {
  * @param raw - Candidate raw message
  * @returns Clean inner error string
  */
-function unwrapJsonErrorString(raw: string): string {
+function unwrapJsonErrorString(raw: string, depth = 0): string {
+  if (depth >= 5) return raw.trim();
   const jsonMatch =
     raw.match(/HTTP \d+:\s*(\{.*\})/s) ?? raw.match(/^(\{.*\})$/s);
   if (!jsonMatch?.[1]) return raw.trim();
@@ -49,7 +50,7 @@ function unwrapJsonErrorString(raw: string): string {
     const parsed = JSON.parse(jsonMatch[1]);
     const extracted = parsed?.error?.message ?? parsed?.message;
     if (typeof extracted === "string" && extracted.trim()) {
-      return unwrapJsonErrorString(extracted);
+      return unwrapJsonErrorString(extracted, depth + 1);
     }
   } catch {
     // If not valid JSON, proceed with raw string

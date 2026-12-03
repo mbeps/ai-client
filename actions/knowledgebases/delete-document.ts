@@ -58,16 +58,44 @@ export const deleteDocument = defineAction(
       });
     }
 
-    await inngest.send({
-      name: "knowledgebase/document.cancel",
-      data: { documentId: validated.documentId },
-    });
+    await db
+      .delete(kbDocument)
+      .where(
+        and(
+          eq(kbDocument.id, validated.documentId),
+          eq(kbDocument.userId, session.user.id),
+        ),
+      );
 
-    await s3Client.send(
-      new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: doc.s3Key }),
-    );
+    await inngest
+      .send({
+        name: "knowledgebase/document.cancel",
+        data: { documentId: validated.documentId },
+      })
+      .catch((err) => {
+        log.warn(
+          "Failed to emit document cancel event (documentId: {documentId})",
+          {
+            documentId: validated.documentId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+      });
 
-    await db.delete(kbDocument).where(eq(kbDocument.id, validated.documentId));
+    try {
+      await s3Client.send(
+        new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: doc.s3Key }),
+      );
+    } catch (err) {
+      log.warn(
+        "Failed to delete S3 object for deleted document (documentId: {documentId}, key: {key})",
+        {
+          documentId: validated.documentId,
+          key: doc.s3Key,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    }
 
     try {
       await deletePointsByDocumentId(validated.documentId);

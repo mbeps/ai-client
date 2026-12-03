@@ -214,4 +214,28 @@ describe("evaluateIfConditionNode", () => {
     expect(hybridAnd.branch).toBe("true");
     expect(mockGenerateStructuredObject).toHaveBeenCalledTimes(1);
   });
+
+  it("returns false for gt/lt when left or right is empty string instead of Number('') === 0", () => {
+    const res = evaluateDeterministicRules(
+      [
+        { id: "r1", leftTemplate: "{{emptyVal}}", operator: "gt", rightValue: "-1" },
+        { id: "r2", leftTemplate: "-1", operator: "lt", rightValue: "" },
+      ],
+      "or",
+      { emptyVal: "" },
+    );
+    expect(res.matched).toBe(false);
+  });
+
+  it("rejects overly long or nested-quantifier regex patterns (ReDoS guard)", () => {
+    const res = evaluateDeterministicRules(
+      [
+        { id: "r1", leftTemplate: "aaaa", operator: "regex", rightValue: "(a+)+" },
+        { id: "r2", leftTemplate: "aaaa", operator: "regex", rightValue: "a".repeat(250) },
+      ],
+      "or",
+      {},
+    );
+    expect(res.matched).toBe(false);
+  });
 });

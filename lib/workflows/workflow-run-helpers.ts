@@ -179,9 +179,10 @@ async function executeAiStepNodeWrapper(params: {
     outputAttachmentIds.length > 0
       ? [outputAttachmentIds[outputAttachmentIds.length - 1]]
       : inputAttachmentIds;
-  const { attachmentRows } = workflowRow.requiresFileUpload
-    ? await buildFileContext(stageIds, userId)
-    : { attachmentRows: [] };
+  const { attachmentRows } =
+    stageIds.length > 0
+      ? await buildFileContext(stageIds, userId)
+      : { attachmentRows: [] };
 
   const wfCtx = await loadWorkflowContext({
     userId,
@@ -189,6 +190,7 @@ async function executeAiStepNodeWrapper(params: {
     nodes: allNodes,
     modelOverride: effective.modelId,
     nodeOverride: {
+      agentId: node.data.agentId ?? undefined,
       reasoningEffort: effective.reasoningEffort,
       knowledgeBaseIds: effective.knowledgeBaseIds,
       skillMode: effective.skillMode,
@@ -302,6 +304,7 @@ export async function executeSingleWorkflowNode(params: {
   dryRun: boolean;
   emit: (data: WorkflowStreamEvent) => Promise<void>;
   approvalResume?: WorkflowApprovalResume;
+  stepIdPrefix?: string;
 }): Promise<NodeStepOutcome> {
   const {
     runId,
@@ -368,6 +371,7 @@ export async function executeSingleWorkflowNode(params: {
     const httpRes = await executeHttpRequestNode({
       runId,
       nodeId: node.id,
+      stepIdPrefix: params.stepIdPrefix,
       data: node.data,
       context: contextData,
       dryRun,

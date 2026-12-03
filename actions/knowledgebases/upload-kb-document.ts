@@ -62,15 +62,16 @@ export const uploadKbDocument = defineAction(
       });
     }
 
-    const file = formData.get("file") as File | null;
+    const rawFile = formData.get("file");
     const kbId = formData.get("kbId") as string | null;
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file provided",
       });
     }
+    const file = rawFile;
     if (!kbId) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

@@ -12,6 +12,15 @@ const llmConditionResultSchema = z.object({
   reasoning: z.string(),
 });
 
+const MAX_REGEX_PATTERN_LENGTH = 200;
+const UNSAFE_NESTED_QUANTIFIER_RE = /\([^)]*[+*][^)]*\)[+*?{]/;
+
+function isSafeRegexPattern(pattern: string): boolean {
+  if (pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
+  if (UNSAFE_NESTED_QUANTIFIER_RE.test(pattern)) return false;
+  return true;
+}
+
 function evaluateSingleRule(
   rule: IfConditionRule,
   context: Record<string, unknown>,
@@ -33,6 +42,7 @@ function evaluateSingleRule(
     case "ends_with":
       return left.endsWith(right);
     case "regex": {
+      if (!isSafeRegexPattern(right)) return false;
       try {
         return new RegExp(right).test(left);
       } catch {
@@ -40,11 +50,13 @@ function evaluateSingleRule(
       }
     }
     case "gt": {
+      if (!left.trim() || !right.trim()) return false;
       const lNum = Number(left);
       const rNum = Number(right);
       return Number.isFinite(lNum) && Number.isFinite(rNum) && lNum > rNum;
     }
     case "lt": {
+      if (!left.trim() || !right.trim()) return false;
       const lNum = Number(left);
       const rNum = Number(right);
       return Number.isFinite(lNum) && Number.isFinite(rNum) && lNum < rNum;

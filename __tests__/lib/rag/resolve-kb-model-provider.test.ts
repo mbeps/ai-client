@@ -31,9 +31,11 @@ describe("resolveKbModelProvider", () => {
 
     const result = await resolveKbModelProvider("user-1", "kb-1");
     expect(result).toBe(resolved);
-    expect(fetchProviderWithModelMock).toHaveBeenCalledWith("user-1", {
-      recordId: "kb-model-id",
-    });
+    expect(fetchProviderWithModelMock).toHaveBeenCalledWith(
+      "user-1",
+      { recordId: "kb-model-id" },
+      expect.any(Array),
+    );
     expect(resolveDefaultChatProviderMock).not.toHaveBeenCalled();
   });
 
@@ -54,12 +56,18 @@ describe("resolveKbModelProvider", () => {
 
     const result = await resolveKbModelProvider("user-1", "kb-1");
     expect(result).toEqual({ modelId: "gemini-2.5-flash" });
-    expect(fetchProviderWithModelMock).toHaveBeenNthCalledWith(1, "user-1", {
-      recordId: "broken-kb-model",
-    });
-    expect(fetchProviderWithModelMock).toHaveBeenNthCalledWith(2, "user-1", {
-      recordId: "global-kb-model",
-    });
+    expect(fetchProviderWithModelMock).toHaveBeenNthCalledWith(
+      1,
+      "user-1",
+      { recordId: "broken-kb-model" },
+      expect.any(Array),
+    );
+    expect(fetchProviderWithModelMock).toHaveBeenNthCalledWith(
+      2,
+      "user-1",
+      { recordId: "global-kb-model" },
+      expect.any(Array),
+    );
     expect(resolveDefaultChatProviderMock).not.toHaveBeenCalled();
   });
 

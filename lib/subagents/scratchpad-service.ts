@@ -26,9 +26,16 @@ interface UpsertScratchpadParams {
  * @returns The resolved result
  * @author Maruf Bepary
  */
+const MAX_SCRATCHPAD_CONTENT_BYTES = 1_000_000;
+
 export async function upsertScratchpadFile(
   params: UpsertScratchpadParams,
 ): Promise<{ id: string; filePath: string; version: number }> {
+  if (
+    Buffer.byteLength(params.content, "utf8") > MAX_SCRATCHPAD_CONTENT_BYTES
+  ) {
+    throw new Error("Scratchpad file content exceeds 1 MB limit");
+  }
   const filePath = normaliseScratchpadPath(params.filePath);
 
   const [row] = await db

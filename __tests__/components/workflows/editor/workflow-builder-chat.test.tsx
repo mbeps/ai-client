@@ -69,8 +69,8 @@ vi.mock("@/lib/store/use-app-store", () => ({
 vi.mock("@/hooks/use-user-models", () => ({
   useUserModels: () => ({
     models: [
-      { id: "gpt-4o", capTools: true },
-      { id: "no-tools", capTools: false },
+      { id: "uuid-1", modelId: "gpt-4o", capTools: true },
+      { id: "uuid-2", modelId: "no-tools-slug", capTools: false },
     ],
   }),
 }));
@@ -104,26 +104,44 @@ vi.mock("@/components/chat/tool-approval-dialog", () => ({
     ) : null,
 }));
 
+let capturedOnSendResult: unknown;
+
 vi.mock("@/components/chat/chat-input", () => ({
   ChatInput: ({
     minimalMode,
     onSend,
+    onSelectionsChange,
   }: {
     minimalMode?: boolean;
+    onSelectionsChange?: (selections: { modelId: string }) => void;
     onSend: (
       content: string,
       attachments: unknown[],
       model: string,
       selectedServerIds: string[],
       selectedTools: string[],
-    ) => Promise<void> | void;
+    ) => Promise<unknown> | unknown;
   }) => (
     <div data-testid="chat-input" data-minimal={String(Boolean(minimalMode))}>
       <button
         type="button"
-        onClick={() => onSend("Add a filter node", [], "gpt-4o", [], [])}
+        onClick={async () => {
+          capturedOnSendResult = await onSend(
+            "Add a filter node",
+            [],
+            "gpt-4o",
+            [],
+            [],
+          );
+        }}
       >
         Send Mock
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelectionsChange?.({ modelId: "no-tools-slug" })}
+      >
+        Select Non-Tool Model
       </button>
     </div>
   ),
@@ -320,5 +338,38 @@ describe("WorkflowBuilderChat", () => {
 
     await screen.findByTestId("chat-input");
     expect(screen.getByTestId("tool-approval-dialog")).toBeInTheDocument();
+  });
+
+  it("shows non-tool-model banner when model is matched by modelId", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    fireEvent.click(screen.getByRole("button", { name: /select non-tool model/i }));
+
+    expect(
+      screen.getByText(/Selected model does not support tool calling/i),
+    ).toBeInTheDocument();
+  });
+
+  it("returns false from handleSend when onBeforeSend returns false or streamResponse returns false", async () => {
+    const onBeforeSend = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mockStreamResponse.mockResolvedValueOnce(false);
+
+    render(
+      <WorkflowBuilderChat
+        workflowId="wf-1"
+        isNew={false}
+        onBeforeSend={onBeforeSend}
+      />,
+    );
+
+    await screen.findByTestId("chat-input");
+    fireEvent.click(screen.getByRole("button", { name: /send mock/i }));
+    await waitFor(() => expect(onBeforeSend).toHaveBeenCalledTimes(1));
+    expect(capturedOnSendResult).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /send mock/i }));
+    await waitFor(() => expect(mockStreamResponse).toHaveBeenCalledTimes(1));
+    expect(capturedOnSendResult).toBe(false);
   });
 });

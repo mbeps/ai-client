@@ -38,6 +38,7 @@ describe("Translation panes dark mode surface parity", () => {
     const targetTextarea = screen.getByPlaceholderText("Translation...");
 
     expect(sourceTextarea).toHaveClass("bg-transparent", "dark:bg-transparent");
+    expect(sourceTextarea).toHaveAttribute("maxLength", "5000");
     expect(targetTextarea).toHaveClass("bg-transparent", "dark:bg-transparent");
   });
 });

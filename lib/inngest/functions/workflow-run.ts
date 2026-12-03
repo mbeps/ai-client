@@ -208,6 +208,7 @@ export const executeWorkflowRun = inngest.createFunction(
 
       if (eligibility === "skip") {
         skippedNodeIds.add(node.id);
+        nodeStates[node.id] = { status: "skipped" };
         const bodyIds = loopBodyMap.get(node.id);
         if (bodyIds) {
           for (const bodyId of bodyIds) {
@@ -216,7 +217,6 @@ export const executeWorkflowRun = inngest.createFunction(
           }
         }
         await step.run(`skip-node-${node.id}`, async () => {
-          nodeStates[node.id] = { status: "skipped" };
           await updateActiveWorkflowRun(runId, { nodeStates });
           await emit({ type: "workflow-node-skipped", runId, nodeId: node.id });
         });

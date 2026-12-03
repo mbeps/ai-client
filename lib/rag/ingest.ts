@@ -1,4 +1,3 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -11,7 +10,7 @@ import {
   buildFailedIngestSteps,
   createInitialIngestSteps,
 } from "@/lib/rag/ingest-steps";
-import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
+import { downloadObject } from "@/lib/storage/download-object";
 import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
 
 /**
@@ -81,10 +80,7 @@ export async function ingestDocument(
 
   try {
     // Fetch file from S3
-    const s3Res = await s3Client.send(
-      new GetObjectCommand({ Bucket: S3_BUCKET, Key: doc.s3Key }),
-    );
-    const buffer = Buffer.from(await s3Res.Body!.transformToByteArray());
+    const buffer = await downloadObject(doc.s3Key);
 
     await ingestDocumentPipeline(doc, buffer, userId, undefined, (step) => {
       activeStep = step;

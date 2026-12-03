@@ -34,6 +34,7 @@ export function registerFileUrlTool(attachments: FileUrlAttachment[]) {
         fileName: z
           .string()
           .min(1)
+          .max(255)
           .describe(
             `Exact name of the uploaded file. Available files: ${fileNames}`,
           ),

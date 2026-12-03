@@ -79,17 +79,18 @@ export const uploadAttachment = defineAction(
       });
     }
 
-    const file = formData.get("file") as File | null;
+    const rawFile = formData.get("file");
     const messageId = formData.get("messageId") as string | null;
     const clientAttachmentId = formData.get("attachmentId") as string | null;
     const extractedText = formData.get("extractedText") as string | null;
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file provided",
       });
     }
+    const file = rawFile;
     if (!messageId) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
@@ -118,6 +119,27 @@ export const uploadAttachment = defineAction(
       return fail({
         code: ERROR_CODE.FORBIDDEN,
         message: "Forbidden",
+      });
+    }
+
+    const existingAttachments = await db
+      .select({ mimeType: attachment.mimeType })
+      .from(attachment)
+      .where(eq(attachment.messageId, validatedMessageId));
+
+    if (existingAttachments.length >= 5) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Maximum 5 attachments allowed per message",
+      });
+    }
+    const existingImages = existingAttachments.filter((a) =>
+      a.mimeType?.startsWith("image/"),
+    ).length;
+    if (file.type?.startsWith("image/") && existingImages >= 3) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Maximum 3 images allowed per message",
       });
     }
 

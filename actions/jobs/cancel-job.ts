@@ -4,7 +4,10 @@ import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
-import { workflowRun } from "@/drizzle/schemas/workflow-schema";
+import {
+  workflowRun,
+  workflowTranslation,
+} from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -24,6 +27,8 @@ export interface CancelJobOptions {
   chatId?: string;
   /** Optional workflow run ID to mark failed in DB and emit cancellation. */
   workflowRunId?: string;
+  /** Optional translation ID to mark failed in DB on cancellation. */
+  translationId?: string;
 }
 
 /**
@@ -94,6 +99,31 @@ export const cancelJob = defineAction(
         name: "workflows/run.cancel",
         data: { runId: options.workflowRunId },
       });
+    }
+
+    // 2b. If this is a translation job, verify ownership via owner-scoped update
+    if (options?.translationId) {
+      const cancelledTranslations = await db
+        .update(workflowTranslation)
+        .set({
+          status: "failed",
+          errorMessage: "Cancelled by user",
+        })
+        .where(
+          and(
+            eq(workflowTranslation.id, options.translationId),
+            eq(workflowTranslation.userId, userId),
+            notInArray(workflowTranslation.status, ["completed", "failed"]),
+          ),
+        )
+        .returning({ id: workflowTranslation.id });
+
+      if (cancelledTranslations.length === 0) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Translation job not found",
+        });
+      }
     }
 
     // 3. For non-chat jobs (e.g. transform, translation, or generic Inngest runs),

@@ -3,6 +3,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
+import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -32,10 +33,13 @@ export const setDefaultChatModel = defineAction(
     const [model] = await db
       .select({ id: aiModel.id })
       .from(aiModel)
+      .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
       .where(
         and(
           eq(aiModel.id, modelId),
           eq(aiModel.userId, session.user.id),
+          eq(aiModel.isEnabled, true),
+          eq(aiProvider.isEnabled, true),
           inArray(aiModel.modelType, ["chat", "both"]),
         ),
       );

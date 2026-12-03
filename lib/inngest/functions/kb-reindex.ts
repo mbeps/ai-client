@@ -17,7 +17,7 @@ const log = getLogger(["app", "inngest", "kb", "reindex"]);
 export const reindexKbFunction = inngest.createFunction(
   {
     id: "reindex-knowledgebase",
-    singleton: { key: "event.data.kbId", mode: "skip" },
+    singleton: { key: "event.data.kbId", mode: "cancel" },
     retries: 1,
     cancelOn: [
       {

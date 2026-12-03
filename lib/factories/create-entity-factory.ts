@@ -55,10 +55,6 @@ export function createEntityFactory<TSchema, TResult>(
     async (data: TSchema): Promise<Result<TResult, CommonError>> => {
       const session = await requireSession();
 
-      if (config.beforeValidate) {
-        await config.beforeValidate(data, session.user.id);
-      }
-
       const parsed = config.schema.safeParse(data);
       if (!parsed.success) {
         const issues = parsed.error.issues.map((i) =>
@@ -72,6 +68,10 @@ export function createEntityFactory<TSchema, TResult>(
       }
 
       const validated = parsed.data;
+
+      if (config.beforeValidate) {
+        await config.beforeValidate(validated, session.user.id);
+      }
       const values = config.mapValues
         ? config.mapValues(validated, session.user.id)
         : { ...validated, userId: session.user.id };

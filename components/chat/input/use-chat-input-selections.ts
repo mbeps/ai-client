@@ -23,6 +23,7 @@ export interface ChatInputSelectionsOptions {
   initialSubagentModelId?: string;
   initialSubagentIds?: readonly string[] | string[];
   initialApprovalMode?: ApprovalMode;
+  excludedInternalToolIds?: readonly string[];
 }
 
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -41,15 +42,28 @@ function useToolSelections(
   initialServerIds?: string[],
   initialTools?: readonly string[] | string[],
   chatId?: string,
+  excludedInternalToolIds?: readonly string[],
 ) {
+  const excludedKey = excludedInternalToolIds?.join("::") ?? "";
+  const filterExcluded = useCallback(
+    (tools: readonly string[]) => {
+      if (!excludedInternalToolIds?.length) return [...tools];
+      const excluded = new Set(excludedInternalToolIds);
+      return tools.filter((t) => !excluded.has(t));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [excludedInternalToolIds?.length, excludedInternalToolIds],
+  );
+
   const persistedTools = useChatToolsStore((s) =>
     chatId ? s.toolsByChat[chatId] : undefined,
   );
 
-  const effectiveInitialTools =
+  const effectiveInitialTools = filterExcluded(
     persistedTools !== undefined
       ? persistedTools
-      : (initialTools ?? DEFAULT_ENABLED_TOOLS);
+      : (initialTools ?? DEFAULT_ENABLED_TOOLS),
+  );
   const effectiveInitialServerIds =
     persistedTools !== undefined
       ? extractServerIdsFromTools(persistedTools)
@@ -65,17 +79,19 @@ function useToolSelections(
   const selectedToolsRef = useRef(selectedTools);
   selectedToolsRef.current = selectedTools;
 
-  const toolSeedKey = initialTools
-    ? Array.from(initialTools).join("::")
-    : "__default__";
+  const toolSeedKey = `${
+    initialTools ? Array.from(initialTools).join("::") : "__default__"
+  }::${excludedKey}`;
   const lastToolSeedKey = useRef(toolSeedKey);
   useEffect(() => {
     if (lastToolSeedKey.current === toolSeedKey) return;
     lastToolSeedKey.current = toolSeedKey;
     // If user has customized tools for this chat, do not overwrite with unhydrated defaults
     if (persistedTools !== undefined) return;
-    setSelectedTools(new Set(initialTools ?? DEFAULT_ENABLED_TOOLS));
-  }, [toolSeedKey, initialTools, persistedTools]);
+    setSelectedTools(
+      new Set(filterExcluded(initialTools ?? DEFAULT_ENABLED_TOOLS)),
+    );
+  }, [toolSeedKey, initialTools, persistedTools, filterExcluded]);
 
   const serverSeedKey = (initialServerIds ?? EMPTY_STRING_ARRAY).join("::");
   const lastServerSeedKey = useRef(serverSeedKey);
@@ -388,6 +404,7 @@ export function useChatInputSelections(props: ChatInputSelectionsOptions) {
     props.initialSelectedServerIds,
     props.initialSelectedTools,
     props.chatId,
+    props.excludedInternalToolIds,
   );
   const kbs = useKnowledgebaseSelections(
     props.initialSelectedKbs,

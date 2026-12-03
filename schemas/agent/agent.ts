@@ -52,15 +52,27 @@ export const createAgentSchema = z.object({
   subagentPrompt: contentField.optional(),
   modelId: z.string().max(100).nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
-  knowledgebaseIds: z.array(idField).optional(),
-  tools: z.array(z.string()).optional(),
+  knowledgebaseIds: z.array(idField).max(20).optional(),
+  tools: z.array(z.string().max(255)).max(200).optional(),
   skillMode: skillModeSchema.optional(),
   skillIds: skillIdsSchema.optional(),
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
-  subagentIds: z.array(subagentTargetIdField).optional(),
+  subagentIds: z.array(subagentTargetIdField).max(20).optional(),
   guardrails: agentGuardrailsSchema.optional(),
-  avatar: z.string().url().max(1024).optional().nullable(),
+  avatar: z
+    .url()
+    .max(1024)
+    .refine((val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === "http:" || u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "Avatar URL must use http(s)")
+    .optional()
+    .nullable(),
 });
 
 /**
@@ -77,10 +89,10 @@ export const updateAgentSchema = createAgentSchema
   .partial()
   .extend({
     skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
-    skillIds: z.array(z.string()).optional(),
+    skillIds: z.array(z.string().max(100)).max(100).optional(),
     promptMode: z.enum(["all", "none", "specific"]).optional(),
-    promptIds: z.array(z.string()).optional(),
-    guardrails: agentGuardrailsSchema.optional(),
+    promptIds: z.array(z.string().max(100)).max(100).optional(),
+    guardrails: agentGuardrailsSchema.partial().optional(),
   });
 
 /**

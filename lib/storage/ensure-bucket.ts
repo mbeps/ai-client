@@ -3,30 +3,55 @@ import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 
 // ponytail: process-scoped cache; upgrade to distributed lock if multi-instance
 let bucketVerified = false;
+let pendingEnsure: Promise<void> | null = null;
+
+function isBucketAlreadyExistsError(err: unknown): boolean {
+  const error = err as {
+    name?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  return (
+    error?.$metadata?.httpStatusCode === 409 ||
+    error?.name === "BucketAlreadyOwnedByYou" ||
+    error?.name === "BucketAlreadyExists"
+  );
+}
 
 /**
  * Verifies S3 bucket exists, creating it if not found.
- * Called during app initialization to ensure storage is ready.
- * Gracefully handles NotFound (404) errors by creating the bucket.
- * Cached per-process to avoid repeated HEAD requests on every upload.
- *
- * @throws {Error} When bucket check fails for reasons other than missing bucket
- * @see {@link s3-client.ts} for bucket creation implementation
+ * Deduplicates concurrent cold-start calls and treats HTTP 409 bucket-exists races as success.
  */
-export async function ensureBucket() {
+export async function ensureBucket(): Promise<void> {
   if (bucketVerified) return;
-  try {
-    await s3Client.send(new HeadBucketCommand({ Bucket: S3_BUCKET }));
-  } catch (err: unknown) {
-    const error = err as {
-      name?: string;
-      $metadata?: { httpStatusCode?: number };
-    };
-    if (error.name === "NotFound" || error.$metadata?.httpStatusCode === 404) {
-      await s3Client.send(new CreateBucketCommand({ Bucket: S3_BUCKET }));
-    } else {
-      throw err;
+  if (pendingEnsure) return pendingEnsure;
+
+  pendingEnsure = (async () => {
+    try {
+      await s3Client.send(new HeadBucketCommand({ Bucket: S3_BUCKET }));
+    } catch (err: unknown) {
+      const error = err as {
+        name?: string;
+        $metadata?: { httpStatusCode?: number };
+      };
+      if (
+        error?.name === "NotFound" ||
+        error?.$metadata?.httpStatusCode === 404
+      ) {
+        try {
+          await s3Client.send(new CreateBucketCommand({ Bucket: S3_BUCKET }));
+        } catch (createErr: unknown) {
+          if (!isBucketAlreadyExistsError(createErr)) {
+            throw createErr;
+          }
+        }
+      } else {
+        throw err;
+      }
     }
-  }
-  bucketVerified = true;
+    bucketVerified = true;
+  })().finally(() => {
+    pendingEnsure = null;
+  });
+
+  return pendingEnsure;
 }

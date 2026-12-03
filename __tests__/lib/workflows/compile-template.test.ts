@@ -111,4 +111,15 @@ describe("resolveWorkflowTemplateValue edge cases", () => {
       resolveWorkflowTemplateValue("{{badJson}}", { badJson: "[not valid json]" }),
     ).toBe("[not valid json]");
   });
+
+  it("blocks prototype-pollution segments (__proto__, constructor, prototype)", () => {
+    expect(
+      compileWorkflowTemplate("{{__proto__.polluted}}|{{a.constructor.name}}|{{a.prototype}}", {
+        a: { name: "ok" },
+      }),
+    ).toBe("||");
+    expect(
+      resolveWorkflowTemplateValue("{{a.__proto__}}", { a: { b: 1 } }),
+    ).toBeUndefined();
+  });
 });

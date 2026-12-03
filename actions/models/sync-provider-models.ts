@@ -8,6 +8,7 @@ import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
@@ -40,6 +41,10 @@ export type SyncProviderModelsError =
       readonly message: string;
       readonly status?: number;
       readonly url?: string;
+    }
+  | {
+      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
+      readonly message: string;
     };
 
 /**
@@ -156,7 +161,16 @@ async function fetchProviderEndpointModels(
     }
 
     const payload = (await response.json()) as ProviderModelsResponse;
-    return payload.data ?? [];
+    if (!Array.isArray(payload?.data)) {
+      if (isRequired) {
+        throw new AppException({
+          code: ERROR_CODE.UPSTREAM_HTTP,
+          message: "Invalid /models response format from provider",
+        });
+      }
+      return [];
+    }
+    return payload.data;
   } catch (err) {
     if (err instanceof AppException) {
       throw err;
@@ -561,6 +575,9 @@ export const syncProviderModels = defineAction(
     } catch (err) {
       if (err instanceof AppException) {
         return fail(err.error as SyncProviderModelsError);
+      }
+      if (err instanceof ProviderKeyCorruptedError) {
+        return fail({ code: err.code, message: err.message });
       }
       throw err;
     }

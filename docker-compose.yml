@@ -3,7 +3,7 @@ services:
     image: postgres:17
     hostname: ${DB_HOST}
     ports:
-      - "5432:${DB_PORT}"
+      - "${DB_PORT:-5432}:5432"
     environment:
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - POSTGRES_USER=${DB_USER}
@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.0.0-alpha.47
     ports:
       - "9000:9000"
       - "9001:9001"

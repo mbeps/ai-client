@@ -19,6 +19,7 @@ import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
   SkillBundleBudgetError,
+  skillBundledFilePathSchema,
 } from "@/schemas/skill/skill-file";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -48,14 +49,15 @@ export type ImportSkillError =
 export const importSkillFile = defineAction(
   async (formData: FormData): Promise<Result<SkillRow, ImportSkillError>> => {
     const session = await requireSession();
-    const file = formData.get("file") as File | null;
+    const rawFile = formData.get("file");
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file uploaded",
       });
     }
+    const file = rawFile;
 
     if (file.size > MAX_SKILL_IMPORT_FILE_BYTES) {
       return fail({
@@ -87,6 +89,18 @@ export const importSkillFile = defineAction(
           message: "Unsupported file format. Please upload a .md or .zip file.",
         });
       }
+
+      if (!parsedSkill.content.trim()) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Skill instructions (SKILL.md) cannot be empty.",
+        });
+      }
+
+      parsedSkill.files = parsedSkill.files.map((f) => ({
+        ...f,
+        path: skillBundledFilePathSchema.parse(f.path),
+      }));
 
       assertSkillBodyWithinBudget(parsedSkill.content);
       assertSkillBundleWithinBudget(parsedSkill.files);
@@ -126,7 +140,7 @@ export const importSkillFile = defineAction(
         userId: session.user.id,
         name: finalSlug,
         displayName: parsedSkill.displayName,
-        description: parsedSkill.description,
+        description: parsedSkill.description.slice(0, 500),
         content: parsedSkill.content,
         files: parsedSkill.files,
         enabled: true,

@@ -41,6 +41,9 @@ export interface RenameEntityConfig {
 export function renameEntityFactory<TResult>(config: RenameEntityConfig) {
   const nameField = config.nameField ?? "name";
   const validateId = config.validateId !== false; // default true
+  const effectiveNameSchema =
+    config.nameSchema ??
+    z.string().trim().min(1, "Name cannot be empty").max(100);
 
   return defineAction(
     async (id: string, name: string): Promise<Result<TResult, CommonError>> => {
@@ -48,7 +51,7 @@ export function renameEntityFactory<TResult>(config: RenameEntityConfig) {
 
       let resolvedId = id;
       if (validateId) {
-        const idParsed = z.string().uuid().safeParse(id);
+        const idParsed = z.uuid().safeParse(id);
         if (!idParsed.success) {
           return fail({
             code: ERROR_CODE.INVALID_INPUT,
@@ -58,25 +61,27 @@ export function renameEntityFactory<TResult>(config: RenameEntityConfig) {
         resolvedId = idParsed.data;
       }
 
-      let resolvedName = name;
-      if (config.nameSchema) {
-        const nameParsed = config.nameSchema.safeParse(name);
-        if (!nameParsed.success) {
-          const issues = nameParsed.error.issues.map((i) =>
-            i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-          );
-          return fail({
-            code: ERROR_CODE.INVALID_INPUT,
-            message: nameParsed.error.issues[0]?.message ?? "Invalid name",
-            issues,
-          });
-        }
-        resolvedName = nameParsed.data;
+      const nameParsed = effectiveNameSchema.safeParse(name);
+      if (!nameParsed.success) {
+        const issues = nameParsed.error.issues.map((i) =>
+          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
+        );
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: nameParsed.error.issues[0]?.message ?? "Invalid name",
+          issues,
+        });
       }
+      const resolvedName = nameParsed.data;
+
+      const updateValues: Record<string, unknown> = {
+        [nameField]: resolvedName,
+        ...("updatedAt" in config.table ? { updatedAt: new Date() } : {}),
+      };
 
       const [updated] = await db
         .update(config.table)
-        .set({ [nameField]: resolvedName, updatedAt: new Date() })
+        .set(updateValues)
         .where(whereOwner(config.table, resolvedId, session.user.id))
         .returning();
 

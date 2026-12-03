@@ -1,5 +1,6 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getLogger } from "@/lib/logger";
+import { ensureBucket } from "@/lib/storage/ensure-bucket";
 import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 
 const log = getLogger(["app", "storage", "s3"]);
@@ -28,6 +29,7 @@ export async function uploadObject(
       contentType,
     },
   );
+  await ensureBucket();
   await s3Client.send(
     new PutObjectCommand({
       Bucket: S3_BUCKET,

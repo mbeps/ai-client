@@ -257,4 +257,22 @@ describe("useChatInputSelections - knowledgebase sync & mentions", () => {
     });
     expect(result.current.selections.subagentsEnabled).toBe(true);
   });
+
+  it("filters excludedInternalToolIds out of DEFAULT_ENABLED_TOOLS", () => {
+    const { result } = renderHook(() =>
+      useChatInputSelections({
+        excludedInternalToolIds: [
+          "internal:tool:manage_artifact",
+          "internal:tool:interactive_ui",
+        ],
+      }),
+    );
+
+    expect(
+      result.current.selectedTools.has("internal:tool:manage_artifact"),
+    ).toBe(false);
+    expect(
+      result.current.selectedTools.has("internal:tool:interactive_ui"),
+    ).toBe(false);
+  });
 });

@@ -56,17 +56,22 @@ describe("getPresignedUrl", () => {
     );
   });
 
-  it("passes ResponseContentDisposition when filename is provided", async () => {
+  it("passes RFC 6266 ResponseContentDisposition when filename is provided", async () => {
     await getPresignedUrl("test/key", undefined, "My Report (2026).xlsx");
     const command = mockGetSignedUrl.mock.calls[0][1];
     expect(command.input.ResponseContentDisposition).toBe(
-      'attachment; filename="My%20Report%20(2026).xlsx"',
+      `attachment; filename="My Report (2026).xlsx"; filename*=UTF-8''My%20Report%20(2026).xlsx`,
     );
   });
 
-  it("leaves ResponseContentDisposition undefined when filename is omitted", async () => {
-    await getPresignedUrl("test/key");
+  it("defaults ResponseContentDisposition to attachment and forces octet-stream for HTML/SVG", async () => {
+    await getPresignedUrl("test/evil.html");
     const command = mockGetSignedUrl.mock.calls[0][1];
-    expect(command.input.ResponseContentDisposition).toBeUndefined();
+    expect(command.input.ResponseContentDisposition).toBe("attachment");
+    expect(command.input.ResponseContentType).toBe("application/octet-stream");
+
+    await getPresignedUrl("test/icon.svg", undefined, "icon.svg");
+    const svgCmd = mockGetSignedUrl.mock.calls[1][1];
+    expect(svgCmd.input.ResponseContentType).toBe("application/octet-stream");
   });
 });

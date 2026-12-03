@@ -167,12 +167,13 @@ export function assertSkillBundleWithinBudget(files: SkillBundledFile[]): void {
 
   let total = 0;
   for (const file of files) {
-    if (file.content.length > SKILL_FILE_MAX_BYTES) {
+    const byteLength = Buffer.byteLength(file.content, "utf8");
+    if (byteLength > SKILL_FILE_MAX_BYTES) {
       throw new SkillBundleBudgetError(
         `Reference file "${file.path}" exceeds the ${SKILL_FILE_MAX_BYTES} byte per-file limit.`,
       );
     }
-    total += file.content.length;
+    total += byteLength;
   }
 
   if (total > SKILL_BUNDLE_MAX_BYTES) {
@@ -190,7 +191,7 @@ export function assertSkillBundleWithinBudget(files: SkillBundledFile[]): void {
  * @author Maruf Bepary
  */
 export function assertSkillBodyWithinBudget(content: string): void {
-  if (content.length > SKILL_BODY_MAX_BYTES) {
+  if (Buffer.byteLength(content, "utf8") > SKILL_BODY_MAX_BYTES) {
     throw new SkillBundleBudgetError(
       `SKILL.md may be at most ${SKILL_BODY_MAX_BYTES} bytes.`,
     );

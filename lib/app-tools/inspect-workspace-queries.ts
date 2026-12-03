@@ -5,7 +5,10 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
+import {
+  mcpServer,
+  userMcpServerInstall,
+} from "@/drizzle/schemas/mcp-server-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
@@ -20,6 +23,37 @@ import {
   sanitizeConnectorUrl,
 } from "@/lib/app-tools/inspect-workspace-list";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
+import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
+
+const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
+
+function truncateInspectText(value: unknown): unknown {
+  if (typeof value !== "string" || value.length <= MAX_INSPECT_HTTP_FIELD_LEN) {
+    return value;
+  }
+  return `${value.slice(0, MAX_INSPECT_HTTP_FIELD_LEN)}...`;
+}
+
+function sanitizeWorkflowNodeForInspect<
+  T extends { type: string; data: Record<string, unknown> },
+>(node: T): T {
+  if (node.type !== "http_request" || !node.data) return node;
+  const rawHeaders = Array.isArray(node.data.headers) ? node.data.headers : [];
+  const redactedHeaders = rawHeaders.map((h) =>
+    h && typeof h === "object"
+      ? { ...(h as Record<string, unknown>), value: "[REDACTED]" }
+      : h,
+  );
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      url: truncateInspectText(node.data.url),
+      body: truncateInspectText(node.data.body),
+      headers: redactedHeaders,
+    },
+  };
+}
 
 /** All workspace resource types supported by `inspect_workspace`. */
 export const INSPECTABLE_RESOURCES = [
@@ -218,10 +252,22 @@ export async function getWorkspaceResource(
         .from(workflowEdge)
         .where(eq(workflowEdge.workflowId, wfRow.id));
 
-      return { ...wfRow, nodes, edges };
+      return {
+        ...wfRow,
+        nodes: nodes.map((n) =>
+          sanitizeWorkflowNodeForInspect(
+            n as unknown as { type: string; data: Record<string, unknown> },
+          ),
+        ),
+        edges,
+      };
     }
 
     case "memories": {
+      const settings = await getUserSettingsByUserId(userId);
+      if (settings?.memoryEnabled !== true) {
+        return null;
+      }
       const [row] = await db
         .select({
           id: userMemory.id,
@@ -274,7 +320,7 @@ export async function getWorkspaceResource(
     }
 
     case "connectors": {
-      const [row] = await db
+      const [owned] = await db
         .select({
           id: mcpServer.id,
           name: mcpServer.name,
@@ -285,7 +331,31 @@ export async function getWorkspaceResource(
         })
         .from(mcpServer)
         .where(and(eq(mcpServer.id, identifier), eq(mcpServer.userId, userId)));
-      return row ? { ...row, url: sanitizeConnectorUrl(row.url) } : null;
+      if (owned) {
+        return { ...owned, url: sanitizeConnectorUrl(owned.url) };
+      }
+      const [installed] = await db
+        .select({
+          id: mcpServer.id,
+          name: mcpServer.name,
+          url: mcpServer.url,
+          enabled: userMcpServerInstall.enabled,
+          authType: mcpServer.authType,
+          isPublic: mcpServer.isPublic,
+        })
+        .from(userMcpServerInstall)
+        .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+        .where(
+          and(
+            eq(userMcpServerInstall.serverId, identifier),
+            eq(userMcpServerInstall.userId, userId),
+            eq(mcpServer.isPublic, true),
+            eq(mcpServer.enabled, true),
+          ),
+        );
+      return installed
+        ? { ...installed, url: sanitizeConnectorUrl(installed.url) }
+        : null;
     }
   }
 }

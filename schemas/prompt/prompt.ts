@@ -14,7 +14,10 @@ export const promptModeSchema = z
 /**
  * Validates the list of allowed global prompt IDs when promptMode is 'specific'.
  */
-export const promptIdsSchema = z.array(z.string()).default([]);
+export const promptIdsSchema = z
+  .array(z.string().max(100))
+  .max(100)
+  .default([]);
 
 const basePromptFields = {
   title: nameField,
@@ -27,9 +30,9 @@ const basePromptFields = {
       /^[a-zA-Z0-9._-]+$/,
       "Shortcuts can only contain letters, numbers, dots, underscores, and hyphens",
     ),
-  projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  projectIds: z.array(z.string().max(100)).max(100).default([]),
+  agentIds: z.array(z.string().max(100)).max(100).optional(),
+  assistantIds: z.array(z.string().max(100)).max(100).default([]),
 };
 
 /**
@@ -82,9 +85,9 @@ export const promptSchema = z.object({
   title: nameField,
   shortcut: z.string().min(1).max(50),
   content: z.string().min(1),
-  projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  projectIds: z.array(z.string().max(100)).max(100).default([]),
+  agentIds: z.array(z.string().max(100)).max(100).optional(),
+  assistantIds: z.array(z.string().max(100)).max(100).default([]),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

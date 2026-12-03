@@ -72,6 +72,15 @@ export const nameField = z
   .max(100, "Name must be less than 100 characters");
 
 /**
+ * Model identifier field validator (e.g. "openai/gpt-4o", OpenRouter slugs).
+ * Enforces 1-255 character limit.
+ */
+export const modelIdField = z
+  .string()
+  .min(1, "Model ID is required")
+  .max(255, "Model ID must be at most 255 characters");
+
+/**
  * Description field validator for optional free-form text.
  * Enforces max 500 characters; omitting the field is valid.
  * Used in resource creation and update forms (projects, assistants, knowledgebases, etc.).

@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -44,7 +44,8 @@ export async function fetchProviderWithModel(
     })
     .from(aiModel)
     .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
-    .where(and(...whereClause));
+    .where(and(...whereClause))
+    .orderBy(desc(aiProvider.isEnabled), desc(aiModel.isEnabled));
 
   const row = rows[0];
 

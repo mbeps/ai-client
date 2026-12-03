@@ -13,6 +13,7 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "where",
     "insert",
     "values",
@@ -48,6 +49,7 @@ describe("setDefaultKbModel action", () => {
     vi.clearAllMocks();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
+    chainable.innerJoin.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);

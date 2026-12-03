@@ -227,8 +227,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
   });
 
   it("enforces image and document size limits", async () => {
+    const pngBytes = new Uint8Array(2 * 1024 * 1024 + 1);
+    pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const fdImage = new FormData();
-    fdImage.append("file", new File([new Uint8Array(2 * 1024 * 1024 + 1)], "pic.png", { type: "image/png" }));
+    fdImage.append("file", new File([pngBytes], "pic.png", { type: "image/png" }));
     fdImage.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdImage)).toEqual({
@@ -239,8 +241,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
+    const pdfBytes = new Uint8Array(20 * 1024 * 1024 + 1);
+    pdfBytes.set([0x25, 0x50, 0x44, 0x46]);
     const fdDoc = new FormData();
-    fdDoc.append("file", new File([new Uint8Array(20 * 1024 * 1024 + 1)], "doc.pdf", { type: "application/pdf" }));
+    fdDoc.append("file", new File([pdfBytes], "doc.pdf", { type: "application/pdf" }));
     fdDoc.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdDoc)).toEqual({
@@ -251,8 +255,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
+    const zipBytes = new Uint8Array(50 * 1024 * 1024 + 1);
+    zipBytes.set([0x50, 0x4b, 0x03, 0x04]);
     const fdSheet = new FormData();
-    fdSheet.append("file", new File([new Uint8Array(50 * 1024 * 1024 + 1)], "sheet.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    fdSheet.append("file", new File([zipBytes], "sheet.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     fdSheet.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdSheet)).toEqual({
@@ -260,6 +266,37 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       error: expect.objectContaining({
         code: "FILE_TOO_LARGE",
         message: "File exceeds the 50 MB size limit.",
+      }),
+    });
+  });
+
+  it("enforces max 5 attachments and max 3 images per message", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ chatUserId: "user-1" }])
+      .mockResolvedValueOnce(Array.from({ length: 5 }, () => ({ mimeType: "text/plain" })));
+
+    expect(await uploadAttachment(makeFormData())).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 5 attachments allowed per message",
+      }),
+    });
+
+    chainable.where
+      .mockResolvedValueOnce([{ chatUserId: "user-1" }])
+      .mockResolvedValueOnce(Array.from({ length: 3 }, () => ({ mimeType: "image/png" })));
+
+    const fdImg = new FormData();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    fdImg.append("file", new File([png], "pic.png", { type: "image/png" }));
+    fdImg.append("messageId", "22222222-2222-4222-8222-222222222222");
+
+    expect(await uploadAttachment(fdImg)).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 3 images allowed per message",
       }),
     });
   });

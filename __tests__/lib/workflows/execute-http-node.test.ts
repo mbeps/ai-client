@@ -437,4 +437,69 @@ describe("executeHttpRequestNode", () => {
       expect.objectContaining({ method: "HEAD" }),
     );
   });
+
+  it("forwards stepIdPrefix into Idempotency-Key and strips CRLF from compiled headers", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("ok", { status: 200 }),
+    );
+    await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-1",
+      stepIdPrefix: "loop-1-iter-2-",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "POST",
+        url: "https://api.example.com/items",
+        headers: [{ key: "X-Injected\r\n", value: "val\r\nX-Evil: 1" }],
+      },
+      context: {},
+      dryRun: false,
+    });
+    const sentHeaders = fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(sentHeaders["Idempotency-Key"]).toBe("loop-1-iter-2-run-1:http-1");
+    expect(sentHeaders["X-Injected"]).toBe("valX-Evil: 1");
+  });
+
+  it("rejects HTTP responses exceeding 2 MB and safely falls back on malformed JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("a".repeat(2 * 1024 * 1024 + 1), { status: 200 }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/big",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(/2 MB/i);
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("{bad json", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const badJsonRes = await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-badjson",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "GET",
+        url: "https://api.example.com/badjson",
+        headers: [],
+      },
+      context: {},
+      dryRun: false,
+    });
+    expect(badJsonRes.data).toBe("{bad json");
+  });
 });

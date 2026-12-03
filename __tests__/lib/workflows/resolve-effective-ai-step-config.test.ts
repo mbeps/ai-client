@@ -195,4 +195,14 @@ describe("resolveEffectiveAiStepConfig", () => {
       agentPersonaPrompt: undefined,
     });
   });
+
+  it("preserves nodeData.reasoningEffort even when nodeData.modelId is omitted", () => {
+    const config = resolveEffectiveAiStepConfig({
+      nodeData: makeNodeData({ reasoningEffort: "high" }),
+      linkedAgent: null,
+      workflowRow: BASE_WORKFLOW,
+    });
+    expect(config.modelId).toBe("wf-model");
+    expect(config.reasoningEffort).toBe("high");
+  });
 });

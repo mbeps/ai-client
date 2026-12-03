@@ -5,6 +5,7 @@ import { db } from "@/drizzle/db";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
@@ -27,6 +28,10 @@ export type TestProviderConnectionError =
       readonly message: string;
       readonly status?: number;
       readonly url?: string;
+    }
+  | {
+      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
+      readonly message: string;
     };
 
 /**
@@ -73,7 +78,18 @@ export const testProviderConnection = defineAction(
       });
     }
 
-    const decoded = decodeProviderRecord(provider);
+    let decoded: ReturnType<typeof decodeProviderRecord>;
+    try {
+      decoded = decodeProviderRecord(provider);
+    } catch (err) {
+      if (err instanceof ProviderKeyCorruptedError) {
+        return fail({
+          code: err.code,
+          message: err.message,
+        });
+      }
+      throw err;
+    }
     const targetUrl = `${decoded.row.baseUrl.replace(/\/$/, "")}/models`;
 
     try {

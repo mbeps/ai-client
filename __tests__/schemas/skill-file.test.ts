@@ -176,4 +176,12 @@ describe("assertSkillBodyWithinBudget", () => {
       SkillBundleBudgetError,
     );
   });
+
+  it("measures UTF-8 byte length rather than UTF-16 code units", () => {
+    // Each emoji is 2 UTF-16 code units (140k < 262144) but 4 UTF-8 bytes (280k > 262144)
+    const text = "😀".repeat(70_000);
+    expect(() => assertSkillBodyWithinBudget(text)).toThrow(
+      SkillBundleBudgetError,
+    );
+  });
 });

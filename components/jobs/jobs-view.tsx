@@ -202,6 +202,10 @@ export function JobsView() {
             cancelTarget.type === "workflow"
               ? cancelTarget.entityId
               : undefined,
+          translationId:
+            cancelTarget.type === "translation"
+              ? cancelTarget.entityId
+              : undefined,
         });
 
         if (res.ok) {

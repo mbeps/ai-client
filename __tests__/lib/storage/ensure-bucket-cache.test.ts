@@ -70,4 +70,16 @@ describe("ensureBucket — module-level caching (T7.6)", () => {
     await ensureBucket();
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
+
+  it("deduplicates concurrent calls and treats 409 BucketAlreadyOwnedByYou as success", async () => {
+    mockSend
+      .mockRejectedValueOnce({ name: "NotFound", $metadata: { httpStatusCode: 404 } })
+      .mockRejectedValueOnce({
+        name: "BucketAlreadyOwnedByYou",
+        $metadata: { httpStatusCode: 409 },
+      });
+
+    await Promise.all([ensureBucket(), ensureBucket()]);
+    expect(mockSend).toHaveBeenCalledTimes(2);
+  });
 });

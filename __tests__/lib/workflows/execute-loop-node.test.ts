@@ -315,4 +315,38 @@ describe("executeLoopNode", () => {
       count: 1,
     });
   });
+
+  it("respects count mode up to 50 iterations when maxIterations is omitted", async () => {
+    const b1 = makeBodyNode("b1", "var1");
+    mockResolveNodeExecutionEligibility.mockReturnValue("run");
+    mockExecuteNodeWithGates.mockResolvedValue({
+      status: "completed",
+      activeHandles: ["next"],
+      contextEntry: "ok",
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+    });
+
+    const contextData: Record<string, unknown> = {};
+    const node = makeLoopNode();
+    node.data = {
+      kind: "loop",
+      variableName: "loopOut",
+      mode: "count",
+      count: 30,
+    };
+
+    const result = await executeLoopNode(
+      makeBaseParams({
+        node,
+        sortedNodes: [node, b1],
+        loopBodyMap: new Map([["loop-1", new Set(["b1"])]]),
+        contextData,
+      }),
+    );
+
+    expect(result.status).toBe("completed");
+    expect((contextData.loopOut as { count: number }).count).toBe(30);
+  });
 });

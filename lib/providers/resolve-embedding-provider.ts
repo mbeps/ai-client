@@ -3,7 +3,7 @@ import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
-import { resolveProviderByRecordId } from "@/lib/chat/resolve-provider-by-record-id";
+import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { getLogger } from "@/lib/logger";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
@@ -32,9 +32,10 @@ export async function resolveEmbeddingProvider(
 
   if (settings?.defaultEmbeddingModelId) {
     try {
-      return await resolveProviderByRecordId(
+      return await fetchProviderWithModel(
         userId,
-        settings.defaultEmbeddingModelId,
+        { recordId: settings.defaultEmbeddingModelId },
+        [inArray(aiModel.modelType, ["embedding", "both"])],
       );
     } catch (err) {
       log.warn(
@@ -68,5 +69,7 @@ export async function resolveEmbeddingProvider(
 
   log.warn("Falling back to first available embedding model");
 
-  return resolveProviderByRecordId(userId, fallback.id);
+  return fetchProviderWithModel(userId, { recordId: fallback.id }, [
+    inArray(aiModel.modelType, ["embedding", "both"]),
+  ]);
 }

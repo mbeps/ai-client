@@ -136,6 +136,10 @@ export function useTranslationWorkflow() {
   ]);
 
   const swapLanguages = () => {
+    if (form.sourceLangValue === "auto") return;
+    if (form.attachment?.type === "image") {
+      form.removeAttachment();
+    }
     swapLanguageState(
       form.sourceLangValue,
       form.targetLangValue,
@@ -151,6 +155,7 @@ export function useTranslationWorkflow() {
   };
 
   const handleReset = () => {
+    setIsLoading(false);
     form.handleReset();
     setActiveTranslationId(null);
   };

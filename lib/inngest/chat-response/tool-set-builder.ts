@@ -324,7 +324,10 @@ export function buildOrchestratorToolSet(
     !isInternalToolBlocked("load_skill", internalToolOverrides)
       ? registerSkillTool(userId, {
           projectId: ctx.chatRow?.projectId,
-          assistantId: ctx.chatRow?.agentId ?? ctx.chatRow?.assistantId,
+          assistantId:
+            ctx.agentRow?.id ??
+            ctx.chatRow?.agentId ??
+            ctx.chatRow?.assistantId,
         })
       : {};
 

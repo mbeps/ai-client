@@ -179,13 +179,14 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     expect(mockLoadWorkflowContext).toHaveBeenCalledWith(
       expect.objectContaining({
         modelOverride: "agent-model",
-        nodeOverride: {
+        nodeOverride: expect.objectContaining({
+          agentId: "agent-1",
           reasoningEffort: "high",
           knowledgeBaseIds: ["agent-kb"],
           skillMode: "specific",
           skillIds: ["agent-skill-1"],
           subagentIds: ["sub-agent-1"],
-        },
+        }),
       }),
     );
     expect(mockExecuteAiStepNode).toHaveBeenCalledWith(
@@ -233,13 +234,14 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     expect(mockLoadWorkflowContext).toHaveBeenCalledWith(
       expect.objectContaining({
         modelOverride: "node-model",
-        nodeOverride: {
+        nodeOverride: expect.objectContaining({
+          agentId: "agent-1",
           reasoningEffort: "medium",
           knowledgeBaseIds: ["node-kb"],
           skillMode: "none",
           skillIds: [],
           subagentIds: ["node-sub-1"],
-        },
+        }),
       }),
     );
     expect(mockExecuteAiStepNode).toHaveBeenCalledWith(

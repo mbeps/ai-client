@@ -262,7 +262,7 @@ describe("syncProviderModels action", () => {
     vi.unstubAllGlobals();
   });
 
-  it("handles non-Error thrown during optional endpoint fetch and missing payload data", async () => {
+  it("handles non-Error thrown during optional endpoint fetch", async () => {
     chainable.where
       .mockResolvedValueOnce([
         { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
@@ -273,7 +273,7 @@ describe("syncProviderModels action", () => {
       .fn()
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({}),
+        json: async () => ({ data: [] }),
       })
       .mockRejectedValueOnce("String error in optional probe");
 
@@ -694,6 +694,31 @@ describe("syncProviderModels action", () => {
       ]),
     );
 
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects non-array payload.data with UPSTREAM_HTTP instead of wiping models", async () => {
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+    ]);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: "not-an-array" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [] }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await syncProviderModels("prov-1");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
+    }
     vi.unstubAllGlobals();
   });
 });

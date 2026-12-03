@@ -244,4 +244,37 @@ describe("cancelJob Server Action", () => {
       expect(mockInngest.send).not.toHaveBeenCalled();
     });
   });
+
+  describe("Dual-Layer Abort for Translations", () => {
+    it("updates workflowTranslation status in DB to failed and calls cancelInngestRun", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([{ id: "trans-999" }]);
+      const result = await cancelJob("run-trans-123", {
+        translationId: "trans-999",
+      });
+
+      expect(mockUpdate).toHaveBeenCalled();
+      expect(mockUpdateSet).toHaveBeenCalledWith({
+        status: "failed",
+        errorMessage: "Cancelled by user",
+      });
+      expect(mockCancelInngestRun).toHaveBeenCalledWith(
+        "run-trans-123",
+        mockUser.id,
+      );
+      expect(result).toEqual({ ok: true, value: { success: true } });
+    });
+
+    it("returns NOT_FOUND and skips cancelInngestRun when translationId is not owned or already finished", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([]);
+      const result = await cancelJob("run-trans-123", {
+        translationId: "trans-missing",
+      });
+
+      expect(mockCancelInngestRun).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
+    });
+  });
 });

@@ -223,4 +223,17 @@ describe("toAppError", () => {
     expect(appError.code).toBe(ERROR_CODE.INTERNAL);
     expect(typeof appError.ref).toBe("string");
   });
+
+  it("wires normalizeRateLimitMessage into HTTP 429 APICallError", () => {
+    const rateLimitErr = new APICallError({
+      message: "Rate limit",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      requestBodyValues: {},
+      statusCode: 429,
+      responseBody: '{"error":{"message":"free-models-per-day"}}',
+    });
+    const appError = toAppError(rateLimitErr);
+    expect(appError.code).toBe(ERROR_CODE.RATE_LIMIT);
+    expect(appError.message).toContain("daily limit for free models on OpenRouter");
+  });
 });

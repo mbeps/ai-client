@@ -7,10 +7,12 @@ const log = getLogger(["app", "rag", "qdrant"]);
 
 /** In-memory cache of verified collections to avoid redundant HTTP collectionExists calls. */
 const verifiedCollections = new Set<string>();
+const bm25UnsupportedCollections = new Set<string>();
 
 /** Clears the in-memory verified collections cache and resets the Qdrant client (used in tests). */
 export function clearCollectionCache(): void {
   verifiedCollections.clear();
+  bm25UnsupportedCollections.clear();
   qdrantClient = null;
 }
 
@@ -114,16 +116,45 @@ export async function ensureQdrantCollection(
 
     const indexes: Array<{
       field_name: string;
-      field_schema: "keyword" | "text" | "integer";
+      field_schema:
+        | "keyword"
+        | "text"
+        | "integer"
+        | {
+            type: "text";
+            tokenizer: "word";
+            lowercase: true;
+            scoring: true;
+          };
     }> = [
       { field_name: "kbId", field_schema: "keyword" },
       { field_name: "documentId", field_schema: "keyword" },
-      { field_name: "content", field_schema: "text" },
+      {
+        field_name: "content",
+        field_schema: {
+          type: "text",
+          tokenizer: "word",
+          lowercase: true,
+          scoring: true,
+        },
+      },
       { field_name: "chunkIndex", field_schema: "integer" },
     ];
     for (const idx of indexes) {
       await client.createPayloadIndex(collectionName, idx);
     }
+  } else if (typeof client.createPayloadIndex === "function") {
+    await client
+      .createPayloadIndex(collectionName, {
+        field_name: "content",
+        field_schema: {
+          type: "text",
+          tokenizer: "word",
+          lowercase: true,
+          scoring: true,
+        },
+      })
+      .catch(() => {});
   }
 
   verifiedCollections.add(collectionName);
@@ -211,21 +242,38 @@ export async function searchKeywordChunks(
   if (isQdrantDisabled() || kbIds.length === 0 || !queryText.trim()) return [];
 
   const collectionName = await ensureQdrantCollection(dimensions);
-  const must: Record<string, unknown>[] = [
+  const baseMust: Record<string, unknown>[] = [
     { key: "kbId", match: { any: kbIds } },
-    { key: "content", match: { text: queryText } },
   ];
   if (documentIds?.length) {
-    must.push({ key: "documentId", match: { any: documentIds } });
+    baseMust.push({ key: "documentId", match: { any: documentIds } });
   }
 
-  const res = await getQdrantClient().query(collectionName, {
-    filter: { must },
+  const client = getQdrantClient();
+  if (!bm25UnsupportedCollections.has(collectionName)) {
+    try {
+      const res = await client.query(collectionName, {
+        query: { text: queryText },
+        using: "content",
+        filter: { must: baseMust },
+        limit,
+        with_payload: true,
+      });
+      return (res.points || []).map(pointToScoredChunk);
+    } catch {
+      bm25UnsupportedCollections.add(collectionName);
+    }
+  }
+
+  const fallbackRes = await client.query(collectionName, {
+    filter: {
+      must: [...baseMust, { key: "content", match: { text: queryText } }],
+    },
     limit,
     with_payload: true,
   });
 
-  return (res.points || []).map(pointToScoredChunk);
+  return (fallbackRes.points || []).map(pointToScoredChunk);
 }
 
 /**

@@ -87,5 +87,14 @@ describe("toggleMemoryEnabled", () => {
       value: expect.objectContaining({ memoryEnabled: true }),
     });
   });
+
+  it("rejects non-boolean input with INVALID_INPUT", async () => {
+    const result = await toggleMemoryEnabled("yes" as unknown as boolean);
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(mockDbInsert).not.toHaveBeenCalled();
+  });
 });
 

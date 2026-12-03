@@ -51,7 +51,7 @@ export function updateEntityFactory<TSchema, TResult>(
       const session = await requireSession();
 
       // Validate inputs
-      const idParsed = z.string().uuid().safeParse(id);
+      const idParsed = z.uuid().safeParse(id);
       if (!idParsed.success) {
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
@@ -81,6 +81,13 @@ export function updateEntityFactory<TSchema, TResult>(
               ([_, v]) => v !== undefined,
             ),
           );
+
+      if (Object.keys(updateValues).length === 0) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "No fields provided to update",
+        });
+      }
 
       // Ensure updatedAt is set if the table has it
       if ("updatedAt" in table) {

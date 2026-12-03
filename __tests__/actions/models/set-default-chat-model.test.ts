@@ -10,7 +10,7 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where", "insert", "values", "onConflictDoUpdate", "update", "set"]) {
+  for (const m of ["select", "from", "innerJoin", "where", "insert", "values", "onConflictDoUpdate", "update", "set"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
@@ -41,6 +41,7 @@ describe("setDefaultChatModel action", () => {
     vi.clearAllMocks();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
+    chainable.innerJoin.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);

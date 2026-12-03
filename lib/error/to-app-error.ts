@@ -5,6 +5,7 @@ import { isContentFilter } from "@/lib/error/is-content-filter";
 import { isContextWindowExceeded } from "@/lib/error/is-context-window-exceeded";
 import { isInvalidApiKey } from "@/lib/error/is-invalid-api-key";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
+import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
 import { getLogger } from "@/lib/logger";
 import type { AppError } from "@/types/error/app-error";
 
@@ -125,7 +126,7 @@ export function toAppError(error: unknown): AppError {
         message:
           apiError.statusCode === 402
             ? "Provider quota or billing limit exceeded (HTTP 402)."
-            : "Rate limit exceeded. Please wait a moment before trying again.",
+            : normalizeRateLimitMessage(error),
       };
     }
     if (

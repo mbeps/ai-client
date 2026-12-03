@@ -235,7 +235,12 @@ export function filterStepTools(params: FilterStepToolsParams): {
 
   const filteredTools = Object.fromEntries(filteredEntries);
   if (skillCatalog.length > 0) {
-    Object.assign(filteredTools, registerSkillTool(userId));
+    Object.assign(
+      filteredTools,
+      registerSkillTool(userId, {
+        assistantId: step.agentId ?? undefined,
+      }),
+    );
   }
   if (allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL)) {
     Object.assign(

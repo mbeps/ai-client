@@ -15,7 +15,7 @@ export const createMemorySchema = z.object({
  * Validates memory update payload.
  */
 export const updateMemorySchema = z.object({
-  id: z.string().uuid("Invalid memory ID"),
+  id: z.uuid("Invalid memory ID"),
   content: z
     .string()
     .trim()
@@ -28,8 +28,9 @@ export const updateMemorySchema = z.object({
  */
 export const deleteMemoriesSchema = z.object({
   ids: z
-    .array(z.string().uuid("Invalid memory ID"))
-    .min(1, "At least one memory ID is required"),
+    .array(z.uuid("Invalid memory ID"))
+    .min(1, "At least one memory ID is required")
+    .max(100, "Cannot delete more than 100 memories at once"),
 });
 
 /**

@@ -1,6 +1,7 @@
 "use server";
 
-import { eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -21,6 +22,7 @@ const log = getLogger(["app", "actions", "attachments"]);
  */
 export type CloneAttachmentResult = {
   id: string;
+  sourceId?: string;
   key: string;
   name: string;
   mimeType: string;
@@ -47,87 +49,109 @@ export const cloneAttachmentsBatch = defineAction(
   ): Promise<Result<CloneAttachmentResult[], CommonError>> => {
     if (sourceAttachmentIds.length === 0) return ok([]);
 
-    const session = await requireSession();
-    const userId = session.user.id;
-
-    // 1. Verify source attachments exist and are owned by user
-    const sources = await db
-      .select({
-        key: attachment.key,
-        name: attachment.name,
-        mimeType: attachment.mimeType,
-        size: attachment.size,
-        extractedText: attachment.extractedText,
-        ownerId: attachment.userId,
-      })
-      .from(attachment)
-      .where(inArray(attachment.id, sourceAttachmentIds));
-
-    if (sources.length !== sourceAttachmentIds.length) {
+    const parsedIds = z
+      .array(z.string().min(1).max(128))
+      .max(20)
+      .safeParse(sourceAttachmentIds);
+    const parsedTarget = z.string().min(1).max(128).safeParse(targetMessageId);
+    if (!parsedIds.success || !parsedTarget.success) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "One or more source attachments not found",
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid attachment or message ID",
       });
     }
 
-    for (const source of sources) {
-      if (source.ownerId !== userId) {
+    const session = await requireSession();
+    const userId = session.user.id;
+
+    return db.transaction(async (tx) => {
+      // 1. Verify source attachments exist and are owned by user (locked FOR SHARE)
+      const sources = await tx
+        .select({
+          id: attachment.id,
+          key: attachment.key,
+          name: attachment.name,
+          mimeType: attachment.mimeType,
+          size: attachment.size,
+          extractedText: attachment.extractedText,
+          ownerId: attachment.userId,
+        })
+        .from(attachment)
+        .where(inArray(attachment.id, parsedIds.data))
+        .orderBy(asc(attachment.id))
+        .for("share");
+
+      if (sources.length !== parsedIds.data.length) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "One or more source attachments not found",
+        });
+      }
+
+      for (const source of sources) {
+        if (source.ownerId !== userId) {
+          return fail({
+            code: ERROR_CODE.FORBIDDEN,
+            message: "Forbidden",
+          });
+        }
+      }
+
+      // 2. Verify target message exists and is owned by user
+      const [target] = await tx
+        .select({ chatUserId: chat.userId })
+        .from(message)
+        .innerJoin(chat, eq(message.chatId, chat.id))
+        .where(eq(message.id, parsedTarget.data));
+
+      if (!target) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Target message not found",
+        });
+      }
+      if (target.chatUserId !== userId) {
         return fail({
           code: ERROR_CODE.FORBIDDEN,
           message: "Forbidden",
         });
       }
-    }
 
-    // 2. Verify target message exists and is owned by user
-    const [target] = await db
-      .select({ chatUserId: chat.userId })
-      .from(message)
-      .innerJoin(chat, eq(message.chatId, chat.id))
-      .where(eq(message.id, targetMessageId));
+      // 3. Insert clones in batch
+      const values = sources.map((source) => ({
+        id: crypto.randomUUID(),
+        messageId: parsedTarget.data,
+        userId,
+        name: source.name,
+        mimeType: source.mimeType,
+        size: source.size,
+        key: source.key,
+        extractedText: source.extractedText,
+      }));
 
-    if (!target) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Target message not found",
+      const rows = await tx.insert(attachment).values(values).returning({
+        id: attachment.id,
+        key: attachment.key,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+        extractedText: attachment.extractedText,
       });
-    }
-    if (target.chatUserId !== userId) {
-      return fail({
-        code: ERROR_CODE.FORBIDDEN,
-        message: "Forbidden",
-      });
-    }
 
-    // 3. Insert clones in batch
-    const values = sources.map((source) => ({
-      id: crypto.randomUUID(),
-      messageId: targetMessageId,
-      userId,
-      name: source.name,
-      mimeType: source.mimeType,
-      size: source.size,
-      key: source.key,
-      extractedText: source.extractedText,
-    }));
+      log.info(
+        "Batch cloned {count} attachments for message (messageId: {messageId})",
+        {
+          count: rows.length,
+          messageId: parsedTarget.data,
+        },
+      );
 
-    const rows = await db.insert(attachment).values(values).returning({
-      id: attachment.id,
-      key: attachment.key,
-      name: attachment.name,
-      mimeType: attachment.mimeType,
-      size: attachment.size,
-      extractedText: attachment.extractedText,
+      return ok(
+        rows.map((row, idx) => ({
+          ...row,
+          sourceId: sources[idx]?.id,
+        })),
+      );
     });
-
-    log.info(
-      "Batch cloned {count} attachments for message (messageId: {messageId})",
-      {
-        count: rows.length,
-        messageId: targetMessageId,
-      },
-    );
-
-    return ok(rows);
   },
 );

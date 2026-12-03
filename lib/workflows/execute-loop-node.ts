@@ -132,9 +132,13 @@ export async function executeLoopNode(params: {
   }
 
   const items = itemsResult.items;
+  const defaultLimit =
+    loopData.mode === "count"
+      ? MAX_LOOP_ITERATIONS
+      : DEFAULT_MAX_LOOP_ITERATIONS;
   const maxIter = Math.min(
     MAX_LOOP_ITERATIONS,
-    Math.max(1, loopData.maxIterations ?? DEFAULT_MAX_LOOP_ITERATIONS),
+    Math.max(1, loopData.maxIterations ?? defaultLimit),
   );
   const truncated = items.length > maxIter;
   const slicedItems = items.slice(0, maxIter);
@@ -251,17 +255,16 @@ export async function executeLoopNode(params: {
     items: slicedItems,
     count: slicedItems.length,
   };
-  nodeStates[node.id] = {
-    status: "completed",
-    loopSummary: {
-      totalItems: items.length,
-      iterations: slicedItems.length,
-      truncated,
-    },
-    completedAt: new Date().toISOString(),
-  };
-
   await step.run(`checkpoint-node-${node.id}`, async () => {
+    nodeStates[node.id] = {
+      status: "completed",
+      loopSummary: {
+        totalItems: items.length,
+        iterations: slicedItems.length,
+        truncated,
+      },
+      completedAt: new Date().toISOString(),
+    };
     await updateActiveWorkflowRun(runId, {
       currentNodeId: node.id,
       nodeStates,

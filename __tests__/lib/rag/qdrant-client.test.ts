@@ -89,7 +89,12 @@ describe("qdrant-client", () => {
       });
       expect(mockQdrantClient.createPayloadIndex).toHaveBeenCalledWith("kb_chunks_1024", {
         field_name: "content",
-        field_schema: "text",
+        field_schema: {
+          type: "text",
+          tokenizer: "word",
+          lowercase: true,
+          scoring: true,
+        },
       });
       expect(mockQdrantClient.createPayloadIndex).toHaveBeenCalledWith("kb_chunks_1024", {
         field_name: "chunkIndex",
@@ -97,14 +102,25 @@ describe("qdrant-client", () => {
       });
     });
 
-    it("skips creation when collection already exists", async () => {
+    it("upgrades content index with scoring: true when collection already exists", async () => {
       mockQdrantClient.collectionExists.mockResolvedValue({ exists: true });
 
       const name = await ensureQdrantCollection(1536);
 
       expect(name).toBe("kb_chunks_1536");
       expect(mockQdrantClient.createCollection).not.toHaveBeenCalled();
-      expect(mockQdrantClient.createPayloadIndex).not.toHaveBeenCalled();
+      expect(mockQdrantClient.createPayloadIndex).toHaveBeenCalledWith(
+        "kb_chunks_1536",
+        {
+          field_name: "content",
+          field_schema: {
+            type: "text",
+            tokenizer: "word",
+            lowercase: true,
+            scoring: true,
+          },
+        },
+      );
     });
 
     it("handles boolean return from collectionExists", async () => {
@@ -297,15 +313,13 @@ describe("qdrant-client", () => {
       expect(res).toHaveLength(1);
       expect(res[0].content).toBe("Keyword match content");
       expect(mockQdrantClient.query).toHaveBeenCalledWith("kb_chunks_1024", {
+        query: { text: "query text" },
+        using: "content",
         filter: {
           must: [
             {
               key: "kbId",
               match: { any: ["kb-2"] },
-            },
-            {
-              key: "content",
-              match: { text: "query text" },
             },
           ],
         },
@@ -329,10 +343,11 @@ describe("qdrant-client", () => {
       await searchKeywordChunks(1024, "query text", ["kb-2"], 5, ["doc-2"]);
 
       expect(mockQdrantClient.query).toHaveBeenCalledWith("kb_chunks_1024", {
+        query: { text: "query text" },
+        using: "content",
         filter: {
           must: [
             { key: "kbId", match: { any: ["kb-2"] } },
-            { key: "content", match: { text: "query text" } },
             { key: "documentId", match: { any: ["doc-2"] } },
           ],
         },

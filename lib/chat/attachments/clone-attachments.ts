@@ -38,7 +38,10 @@ export async function cloneAttachments(
     const results = res.value;
 
     return results.map((result) => {
-      const original = attachmentsToClone.find((a) => a.key === result.key);
+      const original =
+        (result.sourceId
+          ? attachmentsToClone.find((a) => a.id === result.sourceId)
+          : undefined) ?? attachmentsToClone.find((a) => a.key === result.key);
       return {
         ...original!,
         id: result.id,

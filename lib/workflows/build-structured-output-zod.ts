@@ -1,3 +1,4 @@
+import { NonRetriableError } from "inngest";
 import { z } from "zod";
 import type {
   StructuredOutputField,
@@ -63,6 +64,11 @@ function buildFieldZodType(field: StructuredOutputField): z.ZodTypeAny {
 export function buildZodSchemaFromOutputFields(
   fields: StructuredOutputField[],
 ): z.ZodObject<Record<string, z.ZodTypeAny>> {
+  if (fields.length === 0) {
+    throw new NonRetriableError(
+      "Structured output requires at least one field",
+    );
+  }
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const field of fields) {
     shape[field.name] = buildFieldZodType(field);

@@ -52,7 +52,8 @@ function resolveModelAndEffort(
   }
   return {
     modelId: workflowRow.modelId ?? null,
-    reasoningEffort: workflowRow.reasoningEffort ?? undefined,
+    reasoningEffort:
+      nodeData.reasoningEffort ?? workflowRow.reasoningEffort ?? undefined,
   };
 }
 

@@ -271,5 +271,15 @@ describe("agent-service", () => {
         error: expect.objectContaining({ code: ERROR_CODE.NOT_FOUND }),
       });
     });
+
+    it("rejects non-http(s) avatar URLs", async () => {
+      const res = await updateAgentForUser(USER_ID, AGENT_ID, {
+        avatar: "javascript:alert(1)",
+      });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+      });
+    });
   });
 });

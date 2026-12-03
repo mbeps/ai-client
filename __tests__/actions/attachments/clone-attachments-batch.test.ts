@@ -10,7 +10,7 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "innerJoin", "where", "insert", "values", "returning"]) {
+  for (const m of ["select", "from", "innerJoin", "where", "orderBy", "for", "insert", "values", "returning", "transaction"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
@@ -42,9 +42,12 @@ describe("cloneAttachmentsBatch action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.innerJoin.mockReturnValue(chainable);
+    chainable.orderBy.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => cb(chainable));
   });
 
   it("returns early when given an empty input array", async () => {
@@ -54,7 +57,8 @@ describe("cloneAttachmentsBatch action", () => {
   });
 
   it("throws error when source attachments do not exist or count mismatch", async () => {
-    chainable.where.mockResolvedValueOnce([]); // sources length 0 vs 1
+    chainable.where.mockReturnValueOnce(chainable);
+    chainable.for.mockResolvedValueOnce([]); // sources length 0 vs 1
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -67,7 +71,8 @@ describe("cloneAttachmentsBatch action", () => {
   });
 
   it("throws Forbidden error when source attachment owner does not match session user", async () => {
-    chainable.where.mockResolvedValueOnce([
+    chainable.where.mockReturnValueOnce(chainable);
+    chainable.for.mockResolvedValueOnce([
       {
         key: "file.txt",
         name: "file.txt",
@@ -89,18 +94,17 @@ describe("cloneAttachmentsBatch action", () => {
   });
 
   it("throws error when target message is not found", async () => {
-    chainable.where
-      .mockResolvedValueOnce([
-        {
-          key: "file.txt",
-          name: "file.txt",
-          mimeType: "text/plain",
-          size: 100,
-          extractedText: "hello",
-          ownerId: "user-1",
-        },
-      ])
-      .mockResolvedValueOnce([]); // target message not found
+    chainable.where.mockReturnValueOnce(chainable).mockResolvedValueOnce([]); // target message not found
+    chainable.for.mockResolvedValueOnce([
+      {
+        key: "file.txt",
+        name: "file.txt",
+        mimeType: "text/plain",
+        size: 100,
+        extractedText: "hello",
+        ownerId: "user-1",
+      },
+    ]);
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -114,17 +118,18 @@ describe("cloneAttachmentsBatch action", () => {
 
   it("throws Forbidden error when target chat owner does not match session user", async () => {
     chainable.where
-      .mockResolvedValueOnce([
-        {
-          key: "file.txt",
-          name: "file.txt",
-          mimeType: "text/plain",
-          size: 100,
-          extractedText: "hello",
-          ownerId: "user-1",
-        },
-      ])
+      .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ chatUserId: "other-user" }]);
+    chainable.for.mockResolvedValueOnce([
+      {
+        key: "file.txt",
+        name: "file.txt",
+        mimeType: "text/plain",
+        size: 100,
+        extractedText: "hello",
+        ownerId: "user-1",
+      },
+    ]);
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -147,17 +152,18 @@ describe("cloneAttachmentsBatch action", () => {
     };
 
     chainable.where
-      .mockResolvedValueOnce([
-        {
-          key: "file.txt",
-          name: "file.txt",
-          mimeType: "text/plain",
-          size: 100,
-          extractedText: "hello",
-          ownerId: "user-1",
-        },
-      ])
+      .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+    chainable.for.mockResolvedValueOnce([
+      {
+        key: "file.txt",
+        name: "file.txt",
+        mimeType: "text/plain",
+        size: 100,
+        extractedText: "hello",
+        ownerId: "user-1",
+      },
+    ]);
 
     chainable.returning.mockResolvedValueOnce([clonedRow]);
 

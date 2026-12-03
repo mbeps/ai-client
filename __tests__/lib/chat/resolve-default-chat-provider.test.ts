@@ -25,9 +25,11 @@ describe("resolveDefaultChatProvider", () => {
 
     const result = await resolveDefaultChatProvider("user-1");
     expect(result).toBe(resolved);
-    expect(fetchProviderWithModelMock).toHaveBeenCalledWith("user-1", {
-      recordId: "model-uuid",
-    });
+    expect(fetchProviderWithModelMock).toHaveBeenCalledWith(
+      "user-1",
+      { recordId: "model-uuid" },
+      expect.any(Array),
+    );
   });
 
   it("falls back to first available chat model when default resolution fails", async () => {

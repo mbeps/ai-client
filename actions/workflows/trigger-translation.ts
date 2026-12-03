@@ -10,9 +10,32 @@ import { inngest } from "@/lib/inngest/client";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { deleteObject } from "@/lib/storage/delete-object";
+import { uploadObject } from "@/lib/storage/upload-object";
+import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { translateRequestSchema } from "@/schemas/workflows/workflows";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+/**
+ * Decodes a base64 data URL into a Buffer and MIME type for S3 storage.
+ */
+function decodeImageDataUrl(
+  dataUrl: string,
+  fallbackMimeType: string,
+): { buffer: Buffer; mimeType: string } {
+  const match = /^data:([^;,]+);base64,(.+)$/i.exec(dataUrl.trim());
+  if (match) {
+    return {
+      mimeType: match[1] || fallbackMimeType,
+      buffer: Buffer.from(match[2], "base64"),
+    };
+  }
+  return {
+    mimeType: fallbackMimeType,
+    buffer: Buffer.from(dataUrl, "base64"),
+  };
+}
 
 /**
  * Server action to initiate an asynchronous background translation via Inngest.
@@ -43,10 +66,11 @@ export const triggerTranslation = defineAction(
 
     const parsed = translateRequestSchema.safeParse(input);
     if (!parsed.success) {
+      const issues = parsed.error.issues.map((i) => i.message);
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
-        message: `Invalid translation request: ${parsed.error.message}`,
-        issues: parsed.error.issues.map((i) => i.message),
+        message: `Invalid translation request: ${issues.join("; ")}`,
+        issues,
       });
     }
 
@@ -77,21 +101,40 @@ export const triggerTranslation = defineAction(
       })
       .returning();
 
-    await inngest.send({
-      name: "workflows/translate.execute",
-      data: {
-        translationId: row.id,
-        userId: session.user.id,
-        sourceLanguage,
-        targetLanguage,
-        sourceText,
-        modelId: modelId || undefined,
-        reasoningEffort,
-        isImage,
-        attachmentDataUrl: isImage ? attachment?.dataUrl : undefined,
-        attachmentMimeType: isImage ? attachment?.mimeType : undefined,
-      },
-    });
+    let attachmentS3Key: string | undefined;
+    let attachmentMimeType: string | undefined;
+    if (isImage && attachment?.dataUrl) {
+      const decoded = decodeImageDataUrl(
+        attachment.dataUrl,
+        attachment.mimeType || "image/png",
+      );
+      attachmentMimeType = decoded.mimeType;
+      attachmentS3Key = `translations/${row.id}/${sanitiseFilename(attachment.name)}`;
+      await uploadObject(attachmentS3Key, decoded.buffer, decoded.mimeType);
+    }
+
+    try {
+      await inngest.send({
+        name: "workflows/translate.execute",
+        data: {
+          translationId: row.id,
+          userId: session.user.id,
+          sourceLanguage,
+          targetLanguage,
+          sourceText,
+          modelId: modelId || undefined,
+          reasoningEffort,
+          isImage,
+          attachmentS3Key,
+          attachmentMimeType,
+        },
+      });
+    } catch (error) {
+      if (attachmentS3Key) {
+        await deleteObject(attachmentS3Key).catch(() => {});
+      }
+      throw error;
+    }
 
     return ok({ translationId: row.id });
   },

@@ -13,6 +13,8 @@ vi.mock("@/drizzle/db", () => ({ db: chainable }));
 const mockResolveProvider = vi.hoisted(() => vi.fn());
 const mockFetchProviderWithModel = vi.hoisted(() => vi.fn());
 const mockStreamText = vi.hoisted(() => vi.fn());
+const mockDownloadObject = vi.hoisted(() => vi.fn());
+const mockDeleteObject = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/chat/resolve-default-chat-provider", () => ({
   resolveDefaultChatProvider: mockResolveProvider,
@@ -20,6 +22,14 @@ vi.mock("@/lib/chat/resolve-default-chat-provider", () => ({
 
 vi.mock("@/lib/chat/fetch-provider-with-model", () => ({
   fetchProviderWithModel: mockFetchProviderWithModel,
+}));
+
+vi.mock("@/lib/storage/download-object", () => ({
+  downloadObject: mockDownloadObject,
+}));
+
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: mockDeleteObject,
 }));
 
 vi.mock("ai", () => ({
@@ -36,12 +46,17 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     mockResolveProvider.mockResolvedValue({
       modelId: "gpt-4o",
       sdkProvider: { chat: () => () => {} },
+      modelRow: { capVision: true },
     });
 
     mockFetchProviderWithModel.mockResolvedValue({
       modelId: "custom-model",
       sdkProvider: { chat: () => () => {} },
+      modelRow: { capVision: true },
     });
+
+    mockDownloadObject.mockResolvedValue(Buffer.from("fake-image-bytes"));
+    mockDeleteObject.mockResolvedValue(undefined);
 
     mockStreamText.mockReturnValue({
       textStream: (async function* () {
@@ -245,7 +260,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
               expect.objectContaining({
                 type: "file",
                 data: "data:image/png;base64,456",
-                mediaType: "image",
+                mediaType: "image/png",
               }),
             ]),
           }),
@@ -385,6 +400,78 @@ describe("executeTranslationWorkflow Inngest Function", () => {
       translationId: "trans-resilient-str",
       translatedText: "Ciao mondo!",
     });
+  });
+
+  it("treats 'Detect Language' as automatically detected language and preserves vision user notes", async () => {
+    const fn = (executeTranslationWorkflow as any).fn;
+
+    await fn({
+      event: {
+        data: {
+          translationId: "trans-s3-img",
+          userId: "user-1",
+          sourceLanguage: "Detect Language",
+          targetLanguage: "French",
+          sourceText: "Keep table formatting",
+          isImage: true,
+          attachmentS3Key: "translations/trans-s3-img/sign.png",
+        },
+      },
+    });
+
+    expect(mockDownloadObject).toHaveBeenCalledWith(
+      "translations/trans-s3-img/sign.png",
+      expect.any(Object),
+    );
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      "translations/trans-s3-img/sign.png",
+    );
+
+    const streamCall = mockStreamText.mock.calls[0]?.[0];
+    const parts = streamCall?.messages?.[0]?.content as Array<{
+      type: string;
+      text?: string;
+      mediaType?: string;
+    }>;
+    expect(parts[0]?.text).toContain("automatically detected language");
+    expect(parts[0]?.text).toContain("Keep table formatting");
+    expect(parts[1]).toEqual(
+      expect.objectContaining({
+        type: "file",
+        mediaType: "image/png",
+      }),
+    );
+  });
+
+  it("throws when model does not support vision for image translation and still deletes S3 key", async () => {
+    mockResolveProvider.mockResolvedValueOnce({
+      modelId: "text-only",
+      sdkProvider: { chat: () => () => {} },
+      modelRow: { capVision: false },
+    });
+
+    const fn = (executeTranslationWorkflow as any).fn;
+
+    await expect(
+      fn({
+        event: {
+          data: {
+            translationId: "trans-no-vision",
+            userId: "user-1",
+            sourceLanguage: "English",
+            targetLanguage: "French",
+            sourceText: "",
+            isImage: true,
+            attachmentS3Key: "translations/trans-no-vision/img.png",
+            attachmentMimeType: "image/jpeg",
+          },
+        },
+      }),
+    ).rejects.toThrow(/vision/i);
+
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      "translations/trans-no-vision/img.png",
+    );
   });
 });
 
