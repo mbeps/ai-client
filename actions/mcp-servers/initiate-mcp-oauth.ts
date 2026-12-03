@@ -4,6 +4,7 @@ import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -103,6 +104,9 @@ export const initiateMcpOAuth = defineAction(
         ref,
       });
     } catch (error) {
+      if (error instanceof AppException) {
+        return fail(error.error);
+      }
       const ref = crypto.randomUUID().slice(0, 8);
       log.error("Failed to initiate MCP OAuth flow (ref: {ref}): {error}", {
         ref,

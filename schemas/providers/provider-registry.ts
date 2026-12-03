@@ -69,12 +69,40 @@ export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
  */
 export const modelOptionsSchema = z.record(z.string(), z.unknown());
 
+const providerBaseUrlSchema = z
+  .string()
+  .url("Invalid provider URL")
+  .max(1024)
+  .refine((val) => {
+    try {
+      const u = new URL(val);
+      return (
+        (u.protocol === "http:" || u.protocol === "https:") &&
+        !u.username &&
+        !u.password
+      );
+    } catch {
+      return false;
+    }
+  }, "Provider URL must use http(s) without credentials");
+
 /**
  * Validates custom HTTP headers as key-value pairs for provider endpoints.
+ * Rejects CRLF characters to prevent header injection.
  *
  * @author Maruf Bepary
  */
-const providerHeadersSchema = z.record(z.string(), z.string());
+const providerHeadersSchema = z.record(
+  z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((k) => !/[\r\n:]/.test(k), "Invalid header name"),
+  z
+    .string()
+    .max(4096)
+    .refine((v) => !/[\r\n]/.test(v), "Header value must not contain newlines"),
+);
 
 /**
  * Validates creation of a new OpenAI-compatible AI provider.
@@ -87,7 +115,7 @@ const providerHeadersSchema = z.record(z.string(), z.string());
  */
 export const createProviderSchema = z.object({
   name: nameField,
-  baseUrl: z.string().url("Invalid provider URL").max(1024),
+  baseUrl: providerBaseUrlSchema,
   apiKey: z.string().max(4096).optional().nullable(),
   headers: providerHeadersSchema.optional(),
   isEnabled: z.boolean().optional(),
@@ -204,7 +232,7 @@ const registryModelSchema = z.object({
  */
 const registryProviderSchema = z.object({
   name: z.string().min(1).max(100),
-  baseUrl: z.string().url().max(1024),
+  baseUrl: providerBaseUrlSchema,
   requiresKey: z.boolean(),
   apiKey: z.string().nullable().optional(),
   headers: providerHeadersSchema.optional(),

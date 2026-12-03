@@ -9,6 +9,7 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -97,6 +98,13 @@ export const importProviderRegistry = defineAction(
               (c) =>
                 !touchedProviderIds.has(c.id) && !incomingNames.has(c.name),
             );
+          }
+
+          if (await isBlockedUrl(incomingProvider.baseUrl)) {
+            return fail({
+              code: ERROR_CODE.FORBIDDEN,
+              message: `Provider URL "${incomingProvider.baseUrl}" is blocked by SSRF protection`,
+            });
           }
 
           const encrypted = toEncryptedProviderValues({

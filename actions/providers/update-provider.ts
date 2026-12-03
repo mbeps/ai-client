@@ -6,6 +6,7 @@ import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
@@ -37,6 +38,13 @@ export const updateProvider = defineAction(
   ): Promise<Result<AiProviderRow, CommonError>> => {
     const session = await requireSession();
     const parsed = updateProviderSchema.parse(input);
+
+    if (parsed.baseUrl !== undefined && (await isBlockedUrl(parsed.baseUrl))) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Provider URL is blocked by SSRF protection",
+      });
+    }
 
     const [existing] = await db
       .select()

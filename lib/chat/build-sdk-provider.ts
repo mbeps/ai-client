@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createReasoningNormalizingFetch } from "@/lib/chat/stream/reasoning-stream-parser";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
+import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
@@ -34,16 +35,33 @@ export function buildSdkProvider(input: {
     );
   }
 
+  const isKeyless = input.requiresKey === false && !input.apiKey;
+  const baseFetch = input.fetch ?? fetchWithSsrfGuard;
+  const keylessFetch: typeof fetch = isKeyless
+    ? async (reqInput, reqInit) => {
+        const headers = new Headers(
+          reqInit?.headers ??
+            (reqInput instanceof Request ? reqInput.headers : undefined),
+        );
+        if (headers.get("authorization") === "Bearer not-required") {
+          headers.delete("authorization");
+        }
+        return baseFetch(reqInput, { ...reqInit, headers });
+      }
+    : baseFetch;
+
   const customFetch = createReasoningNormalizingFetch({
     reasoningEffortFormat: input.reasoningEffortFormat,
     reasoningEffort: input.reasoningEffort,
     modelOptions: input.modelOptions,
-    baseFetch: input.fetch,
+    baseFetch: keylessFetch,
   });
 
   return createOpenAI({
     baseURL: input.baseUrl,
-    apiKey: input.apiKey ?? undefined,
+    apiKey:
+      input.apiKey ||
+      (input.requiresKey === false ? "not-required" : undefined),
     headers: input.headers,
     fetch: customFetch,
   });

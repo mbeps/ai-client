@@ -226,8 +226,8 @@ describe("getAttachmentArtifact action", () => {
     const result = (res as any).value;
 
     expect(result.type).toBe("markdown");
-    expect(result.content).toBe(
-      "![icon.svg](data:image/svg+xml;base64,PHN2Zy8+)",
+    expect(result.content).toContain(
+      "Binary preview is not supported for this file type (SVG)",
     );
   });
 

@@ -1,5 +1,7 @@
-import { MIME_BY_EXT } from "@/config/attachments";
 import { getExtension } from "@/lib/attachments/get-extension";
+
+const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const TEXT_ALLOWLIST = new Set(["text/plain", "text/markdown", "text/csv"]);
 
 /** Magic-byte signatures for the app's allowed binary types. */
 const SIGNATURES: Array<{ bytes: number[]; offset: number; mime: string }> = [
@@ -58,19 +60,19 @@ export async function resolveMimeType(file: File): Promise<string> {
   const sniffed = sniffMime(head);
   if (sniffed) return sniffed;
 
-  const lowerName = file.name.toLowerCase();
-  if (lowerName.endsWith(".md")) return "text/markdown";
-
   const ext = getExtension(file.name);
-  const mapped = MIME_BY_EXT[ext];
-  if (mapped) return mapped;
-
-  if (ext === ".txt") return "text/plain";
-
-  if (ext && file.type === "text/plain") {
-    return "";
+  if (ext === ".xls" && OLE2_MAGIC.every((b, i) => head[i] === b)) {
+    return "application/vnd.ms-excel";
   }
 
-  if (file.type) return file.type;
+  if (ext === ".md") return "text/markdown";
+  if (ext === ".csv") return "text/csv";
+  if (ext === ".txt") return "text/plain";
+
+  const baseType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (ext === "" && TEXT_ALLOWLIST.has(baseType)) {
+    return baseType;
+  }
+
   return "";
 }

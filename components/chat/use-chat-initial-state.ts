@@ -50,7 +50,7 @@ function resolveInitialModelId(
   const projectModel = (currentProject as any)?.defaultChatModelId;
   if (projectModel) return projectModel;
 
-  const assistantModel = (currentAssistant as any)?.defaultChatModelId;
+  const assistantModel = currentAssistant?.modelId;
   if (assistantModel) return assistantModel;
 
   return userSettings?.defaultChatModelId || undefined;

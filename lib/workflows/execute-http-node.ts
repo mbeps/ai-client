@@ -1,77 +1,11 @@
 import { NonRetriableError } from "inngest";
+import { AppException } from "@/lib/error/app-exception";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import { compileWorkflowTemplate } from "@/lib/workflows/compile-template";
 import type { HttpRequestNodeData } from "@/types/workflows/workflow";
 
-const MAX_REDIRECT_HOPS = 5;
 const DEFAULT_HTTP_TIMEOUT_MS = 15000;
-
-async function fetchWithSsrfRedirectGuard(
-  initialUrl: string,
-  init: RequestInit,
-): Promise<Response> {
-  let currentUrl = initialUrl;
-  let currentMethod = init.method ?? "GET";
-  let currentHeaders: Record<string, string> = {
-    ...(init.headers as Record<string, string> | undefined),
-  };
-  let currentBody = init.body;
-  const initialOrigin = new URL(initialUrl).origin;
-
-  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    if (hop > 0 && (await isBlockedUrl(currentUrl))) {
-      throw new NonRetriableError("Blocked URL: SSRF protection");
-    }
-
-    const response = await fetch(currentUrl, {
-      ...init,
-      method: currentMethod,
-      headers: currentHeaders,
-      body: currentBody,
-      redirect: "manual",
-    });
-
-    if (
-      response.status >= 300 &&
-      response.status < 400 &&
-      response.headers.get("location")
-    ) {
-      const prevParsed = new URL(currentUrl);
-      const nextParsed = new URL(response.headers.get("location")!, currentUrl);
-
-      if (prevParsed.protocol === "https:" && nextParsed.protocol === "http:") {
-        throw new NonRetriableError(
-          "Blocked URL: HTTPS to HTTP redirect downgrade",
-        );
-      }
-
-      if (
-        nextParsed.origin !== initialOrigin ||
-        nextParsed.origin !== prevParsed.origin
-      ) {
-        currentHeaders = {};
-        currentBody = undefined;
-      }
-
-      const shouldConvertToGet =
-        response.status === 303
-          ? currentMethod !== "GET" && currentMethod !== "HEAD"
-          : (response.status === 301 || response.status === 302) &&
-            currentMethod === "POST";
-      if (shouldConvertToGet) {
-        currentMethod = "GET";
-        currentBody = undefined;
-      }
-
-      currentUrl = nextParsed.toString();
-      continue;
-    }
-
-    return response;
-  }
-
-  throw new NonRetriableError("Too many HTTP redirects");
-}
 
 function buildCompiledHeaders(
   headers: Array<{ key: string; value: string }>,
@@ -108,11 +42,10 @@ export async function executeHttpRequestNode(params: {
   const { runId, nodeId, data, context, dryRun } = params;
   const compiledUrl = compileWorkflowTemplate(data.url, context);
 
-  if (await isBlockedUrl(compiledUrl)) {
-    throw new NonRetriableError("Blocked URL: SSRF protection");
-  }
-
   if (dryRun && data.method !== "GET") {
+    if (await isBlockedUrl(compiledUrl)) {
+      throw new NonRetriableError("Blocked URL: SSRF protection");
+    }
     return {
       status: 200,
       statusText: "DRY_RUN",
@@ -131,12 +64,27 @@ export async function executeHttpRequestNode(params: {
       ? compileWorkflowTemplate(data.body, context)
       : undefined;
 
-  const response = await fetchWithSsrfRedirectGuard(compiledUrl, {
-    method: data.method,
-    headers,
-    body: compiledBody,
-    signal: AbortSignal.timeout(data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS),
-  });
+  let response: Response;
+  try {
+    response = await fetchWithSsrfGuard(
+      compiledUrl,
+      {
+        method: data.method ?? "GET",
+        headers,
+        body: compiledBody,
+        signal: AbortSignal.timeout(data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS),
+      },
+      { stripAllHeadersOnCrossOrigin: true },
+    );
+  } catch (error) {
+    if (error instanceof AppException) {
+      if (error.message.includes("blocked/internal")) {
+        throw new NonRetriableError("Blocked URL: SSRF protection");
+      }
+      throw new NonRetriableError(error.message);
+    }
+    throw error;
+  }
 
   if (response.status >= 400) {
     const isRetriable =

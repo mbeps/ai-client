@@ -4,6 +4,7 @@ import * as xlsx from "xlsx";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 import { getExtension } from "@/lib/attachments/get-extension";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -24,9 +25,17 @@ const SPREADSHEET_EXTS = new Set([
 
 const HTML_EXTS = new Set([".html", ".htm"]);
 
-const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 
-const BINARY_EXTS = new Set([".pdf", ".zip", ".tar", ".gz", ".bin", ".exe"]);
+const BINARY_EXTS = new Set([
+  ".pdf",
+  ".zip",
+  ".tar",
+  ".gz",
+  ".bin",
+  ".exe",
+  ".svg",
+]);
 
 const CODE_OR_JSON_EXTS = new Set([
   ".json",
@@ -64,12 +73,22 @@ function isSpreadsheetFile(ext: string, mime: string): boolean {
  * @author Maruf Bepary
  */
 function parseSpreadsheetContent(buffer: Buffer): string {
-  const wb = xlsx.read(buffer, { type: "buffer" });
-  const sheets: ArtifactSheet[] = wb.SheetNames.map((name) => {
+  const wb = xlsx.read(buffer, {
+    type: "buffer",
+    sheetRows: 500,
+    cellFormula: false,
+    cellHTML: false,
+  });
+  const sheets: ArtifactSheet[] = wb.SheetNames.slice(0, 20).map((name) => {
     const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
       header: 1,
-    }) as any[][];
-    return { name, data: rawData.slice(0, 500) };
+    }) as ArtifactSheet["data"];
+    return {
+      name,
+      data: rawData
+        .slice(0, 500)
+        .map((row) => (Array.isArray(row) ? row.slice(0, 100) : [])),
+    };
   });
 
   return JSON.stringify({ sheets });
@@ -123,8 +142,8 @@ function resolveImageMime(ext: string, mime: string): string {
   if (mime.startsWith("image/")) {
     return mime;
   }
-  if (ext === ".svg") {
-    return "image/svg+xml";
+  if (ext === ".jpg") {
+    return "image/jpeg";
   }
   return `image/${ext.replace(".", "")}`;
 }
@@ -146,7 +165,8 @@ function formatImageArtifactContent(
   buffer: Buffer,
 ): string {
   const effectiveMime = resolveImageMime(ext, mime);
-  return `![${name}](data:${effectiveMime};base64,${buffer.toString("base64")})`;
+  const safeAlt = name.replace(/[[\]\\]/g, "\\$&");
+  return `![${safeAlt}](data:${effectiveMime};base64,${buffer.toString("base64")})`;
 }
 
 /**
@@ -224,7 +244,9 @@ export const getAttachmentArtifact = defineAction(
     try {
       const { attachment: row } = await requireUserAttachment(id);
 
-      const buffer = await downloadObject(row.key);
+      const buffer = await downloadObject(row.key, {
+        maxBytes: 10 * 1024 * 1024,
+      });
       const ext = getExtension(row.name);
       const mime = (row.mimeType || "").toLowerCase();
 
@@ -282,6 +304,12 @@ export const getAttachmentArtifact = defineAction(
     } catch (err) {
       if (err instanceof AppException) {
         return fail(err.error);
+      }
+      if ((err as { name?: string } | null)?.name === "NoSuchKey") {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Attachment file not found",
+        });
       }
       throw err;
     }

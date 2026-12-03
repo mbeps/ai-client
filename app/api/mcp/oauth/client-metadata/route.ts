@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { env } from "@/config/env";
 
 /**
  * Public endpoint serving Client ID Metadata Document (CIMD / RFC 7591).
@@ -8,8 +9,8 @@ import { NextResponse } from "next/server";
  * @author Maruf Bepary
  */
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const baseUrl = process.env.BETTER_AUTH_URL || `${url.protocol}//${url.host}`;
+  const _url = new URL(req.url);
+  const baseUrl = env.BETTER_AUTH_URL;
   const redirectUri = new URL("/api/mcp/oauth/callback", baseUrl).toString();
   const clientUri = new URL(
     "/api/mcp/oauth/client-metadata",

@@ -112,6 +112,6 @@ describe("resolveMimeType — magic-byte sniffing (T9.8)", () => {
     const file = new File([enc.encode("{}")], "config.custom", {
       type: "application/json",
     });
-    expect(await resolveMimeType(file)).toBe("application/json");
+    expect(await resolveMimeType(file)).toBe("");
   });
 });

@@ -1,6 +1,7 @@
 import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { auth } from "@/lib/auth/auth";
 import { getLogger } from "@/lib/logger";
@@ -24,7 +25,7 @@ const log = getLogger(["app", "api", "mcp", "oauth", "callback"]);
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const baseUrl = process.env.BETTER_AUTH_URL || `${url.protocol}//${url.host}`;
+  const baseUrl = env.BETTER_AUTH_URL;
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {

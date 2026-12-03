@@ -6,6 +6,7 @@ import type {
   OAuthTokens,
 } from "@ai-sdk/mcp";
 import crypto from "crypto";
+import { env } from "@/config/env";
 import {
   deleteMcpOAuthCredential,
   getMcpOAuthCredential,
@@ -43,12 +44,12 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   get redirectUrl(): string | URL {
-    const baseUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const baseUrl = env.BETTER_AUTH_URL;
     return new URL("/api/mcp/oauth/callback", baseUrl).toString();
   }
 
   get clientMetadata(): OAuthClientMetadata {
-    const baseUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const baseUrl = env.BETTER_AUTH_URL;
     const redirectUri = new URL("/api/mcp/oauth/callback", baseUrl).toString();
     const clientUri = new URL(
       "/api/mcp/oauth/client-metadata",
