@@ -98,33 +98,40 @@ describe("download-file utility", () => {
     });
 
     it("fetches resource as blob and triggers anchor download on success", async () => {
-      const mockBlob = new Blob(["sample content"], { type: "text/csv" });
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: true,
-        blob: vi.fn().mockResolvedValue(mockBlob),
-      });
-      vi.stubGlobal("fetch", mockFetch);
+      vi.useFakeTimers();
+      try {
+        const mockBlob = new Blob(["sample content"], { type: "text/csv" });
+        const mockFetch = vi.fn().mockResolvedValue({
+          ok: true,
+          blob: vi.fn().mockResolvedValue(mockBlob),
+        });
+        vi.stubGlobal("fetch", mockFetch);
 
-      const createObjectUrlSpy = vi
-        .spyOn(window.URL, "createObjectURL")
-        .mockReturnValue("blob:download-blob-123");
-      const revokeObjectUrlSpy = vi
-        .spyOn(window.URL, "revokeObjectURL")
-        .mockImplementation(() => {});
-      const appendSpy = vi.spyOn(document.body, "appendChild");
+        const createObjectUrlSpy = vi
+          .spyOn(window.URL, "createObjectURL")
+          .mockReturnValue("blob:download-blob-123");
+        const revokeObjectUrlSpy = vi
+          .spyOn(window.URL, "revokeObjectURL")
+          .mockImplementation(() => {});
+        const appendSpy = vi.spyOn(document.body, "appendChild");
 
-      await downloadFile("https://example.com/data.csv", "custom.csv");
+        await downloadFile("https://example.com/data.csv", "custom.csv");
 
-      expect(mockFetch).toHaveBeenCalledWith("https://example.com/data.csv", {
-        method: "GET",
-        mode: "cors",
-        credentials: "omit",
-      });
-      expect(createObjectUrlSpy).toHaveBeenCalledWith(mockBlob);
-      expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:download-blob-123");
-      const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
-      expect(anchor.href).toBe("blob:download-blob-123");
-      expect(anchor.download).toBe("custom.csv");
+        expect(mockFetch).toHaveBeenCalledWith("https://example.com/data.csv", {
+          method: "GET",
+          mode: "cors",
+          credentials: "omit",
+        });
+        expect(createObjectUrlSpy).toHaveBeenCalledWith(mockBlob);
+        expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+        vi.runAllTimers();
+        expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:download-blob-123");
+        const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
+        expect(anchor.href).toBe("blob:download-blob-123");
+        expect(anchor.download).toBe("custom.csv");
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("infers filename from URL when filename parameter is omitted", async () => {
@@ -227,6 +234,34 @@ describe("download-file utility", () => {
       ).rejects.toThrow();
 
       expect(appendSpy).not.toHaveBeenCalled();
+    });
+
+    it("guards decodeURIComponent against malformed percent-encoding in extractFilenameFromUrl", async () => {
+      const { extractFilenameFromUrl } = await import("@/lib/utils/download-file");
+      expect(extractFilenameFromUrl("https://example.com/files/bad%ZZname.txt")).toBe(
+        "bad%ZZname.txt",
+      );
+    });
+
+    it("defers revokeObjectURL after triggering blob download", async () => {
+      vi.useFakeTimers();
+      try {
+        const blob = new Blob(["hi"], { type: "text/plain" });
+        vi.stubGlobal(
+          "fetch",
+          vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }),
+        );
+        const revokeSpy = vi.fn();
+        vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:http://localhost/1");
+        vi.spyOn(window.URL, "revokeObjectURL").mockImplementation(revokeSpy);
+
+        await downloadFile("https://example.com/hi.txt", "hi.txt");
+        expect(revokeSpy).not.toHaveBeenCalled();
+        vi.runAllTimers();
+        expect(revokeSpy).toHaveBeenCalledWith("blob:http://localhost/1");
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

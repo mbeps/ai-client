@@ -30,7 +30,8 @@ export const listWorkflowRuns = defineAction(
           eq(workflowRun.userId, session.user.id),
         ),
       )
-      .orderBy(desc(workflowRun.createdAt));
+      .orderBy(desc(workflowRun.createdAt))
+      .limit(100);
 
     return ok(rows);
   },

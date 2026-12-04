@@ -61,6 +61,11 @@ vi.mock("@/lib/encryption/encrypt", () => ({
   encrypt: vi.fn().mockImplementation((val: string) => `enc-${val}`),
 }));
 
+const isBlockedUrlMock = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
+  isBlockedUrl: isBlockedUrlMock,
+}));
+
 vi.mock("@/lib/logger", () => ({
   getLogger: () => ({
     info: vi.fn(),
@@ -76,6 +81,7 @@ import { importProviderRegistry } from "@/actions/providers/import-registry";
 describe("importProviderRegistry action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isBlockedUrlMock.mockResolvedValue(false);
     selectWhereMock.mockResolvedValue([]);
     updateReturningMock.mockResolvedValue([
       { id: "prov-1", apiKey: "existing-enc-key" },
@@ -89,14 +95,9 @@ describe("importProviderRegistry action", () => {
   });
 
   it("imports new providers and models when none exist", async () => {
-    // 1st select: provider check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // insert provider returning
+    // 1st select: all existing providers; 2nd select: all existing models
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([{ id: "prov-new-1" }]);
-    // 2nd select: model-1 check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // 3rd select: model-2 check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -160,14 +161,13 @@ describe("importProviderRegistry action", () => {
   });
 
   it("updates existing provider and creates new models", async () => {
-    // 1st select: provider check -> found existing provider
-    selectWhereMock.mockResolvedValueOnce([
-      { id: "prov-exist-1", apiKey: "old-key", name: "Anthropic" },
-    ]);
-    // update provider returning
+    // 1st select: all existing providers; 2nd select: all existing models
+    selectWhereMock
+      .mockResolvedValueOnce([
+        { id: "prov-exist-1", apiKey: "old-key", name: "Anthropic" },
+      ])
+      .mockResolvedValueOnce([]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-exist-1" }]);
-    // 2nd select: model check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -212,14 +212,12 @@ describe("importProviderRegistry action", () => {
   });
 
   it("updates existing provider when apiKey is null, preserving existing apiKey", async () => {
-    // 1st select: provider check -> found
-    selectWhereMock.mockResolvedValueOnce([
-      { id: "prov-exist-2", apiKey: "preserve-key", name: "Ollama" },
-    ]);
-    // update provider returning
+    selectWhereMock
+      .mockResolvedValueOnce([
+        { id: "prov-exist-2", apiKey: "preserve-key", name: "Ollama" },
+      ])
+      .mockResolvedValueOnce([]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-exist-2" }]);
-    // 2nd select: model check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -263,14 +261,12 @@ describe("importProviderRegistry action", () => {
   });
 
   it("updates existing provider with isEnabled explicitly false and model with isEnabled false", async () => {
-    // 1st select: provider check -> found
-    selectWhereMock.mockResolvedValueOnce([
-      { id: "prov-exist-3", apiKey: "exist-key", name: "Custom" },
-    ]);
-    // update provider returning
+    selectWhereMock
+      .mockResolvedValueOnce([
+        { id: "prov-exist-3", apiKey: "exist-key", name: "Custom" },
+      ])
+      .mockResolvedValueOnce([]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-exist-3" }]);
-    // 2nd select: model check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -316,14 +312,10 @@ describe("importProviderRegistry action", () => {
   });
 
   it("creates a new provider with isEnabled explicitly false and custom headers", async () => {
-    // 1st select: provider check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // insert provider returning
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([
       { id: "prov-disabled", name: "DisabledProvider" },
     ]);
-    // 2nd select: model check -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -474,13 +466,12 @@ describe("importProviderRegistry action", () => {
   });
 
   it("throws ModelDuplicateImportError if duplicate models exist for a provider", async () => {
-    // 1st select: provider check -> found
-    selectWhereMock.mockResolvedValueOnce([
-      { id: "prov-1", apiKey: "enc-key", name: "OpenAI" },
-    ]);
+    selectWhereMock
+      .mockResolvedValueOnce([
+        { id: "prov-1", apiKey: "enc-key", name: "OpenAI" },
+      ])
+      .mockResolvedValueOnce([{ providerId: "prov-1", modelId: "gpt-4o" }]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-1" }]);
-    // 2nd select: model-1 check -> found (duplicate)
-    selectWhereMock.mockResolvedValueOnce([{ id: "model-1" }]);
 
     const payload = {
       version: "1" as const,
@@ -519,9 +510,8 @@ describe("importProviderRegistry action", () => {
   });
 
   it("executes the entire import inside a db transaction", async () => {
-    selectWhereMock.mockResolvedValueOnce([]);
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([{ id: "prov-1" }]);
-    selectWhereMock.mockResolvedValueOnce([]);
 
     const payload = {
       version: "1" as const,
@@ -554,17 +544,18 @@ describe("importProviderRegistry action", () => {
       }),
     })) as any;
 
-    // 1st select by (userId, name) -> matches existing provider with old baseUrl & existing encrypted headers
-    selectWhereMock.mockResolvedValueOnce([
-      {
-        id: "prov-exist-1",
-        userId: "user-1",
-        name: "CustomAI",
-        baseUrl: "https://old.custom.com/v1",
-        apiKey: "old-key",
-        headers: "enc-existing-headers",
-      },
-    ]);
+    selectWhereMock
+      .mockResolvedValueOnce([
+        {
+          id: "prov-exist-1",
+          userId: "user-1",
+          name: "CustomAI",
+          baseUrl: "https://old.custom.com/v1",
+          apiKey: "old-key",
+          headers: "enc-existing-headers",
+        },
+      ])
+      .mockResolvedValueOnce([]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-exist-1" }]);
 
     const payload = {
@@ -602,19 +593,18 @@ describe("importProviderRegistry action", () => {
       }),
     })) as any;
 
-    // 1st select by (userId, name) -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // 2nd select by (userId, baseUrl) -> found
-    selectWhereMock.mockResolvedValueOnce([
-      {
-        id: "prov-exist-2",
-        userId: "user-1",
-        name: "OldName",
-        baseUrl: "https://api.sameurl.com/v1",
-        apiKey: "old-key",
-        headers: "enc-headers",
-      },
-    ]);
+    selectWhereMock
+      .mockResolvedValueOnce([
+        {
+          id: "prov-exist-2",
+          userId: "user-1",
+          name: "OldName",
+          baseUrl: "https://api.sameurl.com/v1",
+          apiKey: "old-key",
+          headers: "enc-headers",
+        },
+      ])
+      .mockResolvedValueOnce([]);
     updateReturningMock.mockResolvedValueOnce([{ id: "prov-exist-2" }]);
 
     const payload = {
@@ -638,24 +628,8 @@ describe("importProviderRegistry action", () => {
   });
 
   it("does not overwrite an earlier provider in the same batch when two providers share a baseUrl", async () => {
-    // Provider 1 ("Ollama A"):
-    // 1st select by (userId, name="Ollama A") -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // 2nd select by (userId, baseUrl) -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([
-      {
-        id: "prov-ollama-a",
-        name: "Ollama A",
-        baseUrl: "http://localhost:11434/v1",
-      },
-    ]);
-
-    // Provider 2 ("Ollama B"):
-    // 3rd select by (userId, name="Ollama B") -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // 4th select by (userId, baseUrl) -> returns the just-inserted "Ollama A"
-    selectWhereMock.mockResolvedValueOnce([
       {
         id: "prov-ollama-a",
         name: "Ollama A",
@@ -700,12 +674,8 @@ describe("importProviderRegistry action", () => {
     // Provider 1 inserts but the returning array is empty, so `provider?.id` is
     // undefined and the id is never added to touchedProviderIds. Provider 2 then
     // shares the same baseUrl and must still be created as a new provider.
-    selectWhereMock.mockResolvedValueOnce([]);
-    selectWhereMock.mockResolvedValueOnce([]);
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([]);
-
-    selectWhereMock.mockResolvedValueOnce([]);
-    selectWhereMock.mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([{ id: "prov-b" }]);
 
     const payload = {
@@ -740,31 +710,19 @@ describe("importProviderRegistry action", () => {
   });
 
   it("does not match by baseUrl if the candidate DB provider name is claimed by another incoming provider", async () => {
-    // When processing "Ollama A":
-    // 1st select by (userId, name="Ollama A") -> not found
-    selectWhereMock.mockResolvedValueOnce([]);
-    // 2nd select by (userId, baseUrl) -> returns DB row "Ollama B"
-    selectWhereMock.mockResolvedValueOnce([
-      {
-        id: "prov-ollama-b",
-        name: "Ollama B",
-        baseUrl: "http://localhost:11434/v1",
-      },
-    ]);
+    selectWhereMock
+      .mockResolvedValueOnce([
+        {
+          id: "prov-ollama-b",
+          name: "Ollama B",
+          baseUrl: "http://localhost:11434/v1",
+        },
+      ])
+      .mockResolvedValueOnce([]);
     insertReturningMock.mockResolvedValueOnce([
       {
         id: "prov-ollama-a",
         name: "Ollama A",
-        baseUrl: "http://localhost:11434/v1",
-      },
-    ]);
-
-    // When processing "Ollama B":
-    // 3rd select by (userId, name="Ollama B") -> finds "Ollama B"
-    selectWhereMock.mockResolvedValueOnce([
-      {
-        id: "prov-ollama-b",
-        name: "Ollama B",
         baseUrl: "http://localhost:11434/v1",
       },
     ]);
@@ -815,5 +773,28 @@ describe("importProviderRegistry action", () => {
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error.code).toBe("INTERNAL");
+  });
+
+  it("rejects SSRF-blocked provider URLs with FORBIDDEN before mutating DB", async () => {
+    isBlockedUrlMock.mockResolvedValueOnce(true);
+
+    const payload = {
+      version: "1" as const,
+      exportedAt: new Date().toISOString(),
+      providers: [
+        {
+          name: "Internal",
+          baseUrl: "http://169.254.169.254/latest",
+          requiresKey: false,
+          models: [],
+        },
+      ],
+    };
+
+    const res = await importProviderRegistry(payload);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+    expect(transactionMock).not.toHaveBeenCalled();
   });
 });

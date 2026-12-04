@@ -761,6 +761,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       );
 
       expect(resolveJobType("chat/response.generate")).toBe("chat");
+      expect(resolveJobType("chat/approval.respond")).toBe("chat");
       expect(resolveJobType("workflows/execute.run")).toBe("workflow");
       expect(resolveJobType("workflows/translate.execute")).toBe("translation");
       expect(resolveJobType("knowledgebase/document.ingest")).toBe("kb-ingest");

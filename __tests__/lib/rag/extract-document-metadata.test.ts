@@ -576,4 +576,33 @@ describe("buildDeterministicToc", () => {
       },
     ]);
   });
+
+  it("supplements truncated LLM TOC with deterministicToc tail entries", async () => {
+    resolveKbModelProviderMock.mockResolvedValueOnce({
+      sdkProvider: { chat: () => ({ id: "m" }) },
+      modelId: "m",
+    });
+    generateTextMock.mockResolvedValueOnce({
+      output: {
+        documentType: "technical_spec",
+        summary: "Long spec",
+        keyEntities: ["API"],
+        tableOfContents: [
+          { title: "Intro", chunkStartIndex: 0, chunkEndIndex: 2 },
+        ],
+      },
+    });
+
+    const chunks = Array.from({ length: 10 }, (_, i) =>
+      i === 6 ? "## Late Section\nDetails" : `Chunk ${i} content`,
+    );
+    const meta = await extractDocumentMetadata({
+      documentName: "spec.md",
+      chunks,
+      userId: "u-1",
+    });
+
+    expect(meta.tableOfContents.length).toBeGreaterThan(1);
+    expect(meta.tableOfContents.some((e) => e.chunkEndIndex === 9)).toBe(true);
+  });
 });

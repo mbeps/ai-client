@@ -50,6 +50,12 @@ vi.mock("@/lib/chat/resolve-provider", () => ({
   resolveProvider: (...args: unknown[]) => mockResolveProvider(...args),
 }));
 
+const mockResolveDefaultChatProvider = vi.fn();
+vi.mock("@/lib/chat/resolve-default-chat-provider", () => ({
+  resolveDefaultChatProvider: (...args: unknown[]) =>
+    mockResolveDefaultChatProvider(...args),
+}));
+
 const baseWorkflowRow = {
   id: "wf-1",
   name: "Test Workflow",
@@ -607,15 +613,11 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     );
   });
 
-  it("closes workflow context via mcpCleanup when resolving default chat model for filter node", async () => {
-    const mockMcpCleanup = vi.fn().mockResolvedValue(undefined);
+  it("resolves default chat model via resolveDefaultChatProvider without loadWorkflowContext", async () => {
     const mockChat = vi.fn(() => ({ id: "chat-model" }));
-    mockLoadWorkflowContext.mockResolvedValueOnce({
-      resolvedProvider: {
-        sdkProvider: { chat: mockChat },
-        modelId: "default-model",
-      },
-      mcpCleanup: mockMcpCleanup,
+    mockResolveDefaultChatProvider.mockResolvedValueOnce({
+      sdkProvider: { chat: mockChat },
+      modelId: "default-model",
     });
     mockExecuteFilterNode.mockResolvedValueOnce({
       status: "completed",
@@ -655,7 +657,8 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     });
 
     expect(outcome.status).toBe("completed");
-    expect(mockMcpCleanup).toHaveBeenCalledTimes(1);
+    expect(mockLoadWorkflowContext).not.toHaveBeenCalled();
+    expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith("user-1");
     expect(mockChat).toHaveBeenCalledWith("default-model");
   });
 });

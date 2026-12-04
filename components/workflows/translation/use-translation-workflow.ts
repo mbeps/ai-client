@@ -173,6 +173,10 @@ export function useTranslationWorkflow() {
     form.setIsExtracting(true);
     try {
       const processed = await processAttachment(file, []);
+      if (processed.type === "spreadsheet") {
+        toast.error("Spreadsheets are not supported for translation.");
+        return;
+      }
       form.setAttachment(processed);
       handleProcessedAttachment(processed, form.setSourceText);
     } catch (error) {

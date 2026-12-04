@@ -131,5 +131,44 @@ describe("getScratchpadFilesAction", () => {
     const result = await getScratchpadFilesAction("chat-1", "streaming");
     expect(result).toEqual({ ok: true, value: [] });
   });
+
+  it("supports summaryOnly option to omit content for badge counts", async () => {
+    vi.mocked(requireSession).mockResolvedValueOnce({
+      user: { id: "user-1" },
+    } as any);
+    const mockLimit = vi.fn().mockResolvedValueOnce([{ id: "chat-1" }]);
+    const mockWhereChat = vi.fn().mockReturnValue({ limit: mockLimit });
+    const mockFromChat = vi.fn().mockReturnValue({ where: mockWhereChat });
+
+    const now = new Date();
+    const mockSummaryRow = {
+      id: "f-1",
+      filePath: "notes.md",
+      writtenByRole: "worker",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const mockOrderBy = vi.fn().mockResolvedValueOnce([mockSummaryRow]);
+    const mockWhereFiles = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockFromFiles = vi.fn().mockReturnValue({ where: mockWhereFiles });
+
+    vi.mocked(db.select)
+      .mockReturnValueOnce({ from: mockFromChat } as any)
+      .mockReturnValueOnce({ from: mockFromFiles } as any);
+
+    const result = await getScratchpadFilesAction("chat-1", "msg-1", {
+      summaryOnly: true,
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: [{ ...mockSummaryRow, content: "" }],
+    });
+    expect(db.select).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({
+        content: expect.anything(),
+      }),
+    );
+  });
 });
 

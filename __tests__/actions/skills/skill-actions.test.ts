@@ -410,15 +410,26 @@ describe("Agent Skill Server Actions", () => {
 
   describe("deleteSkill", () => {
     it("deletes skill and reports the count", async () => {
-      chainable.limit.mockResolvedValueOnce([SAMPLE_SKILL]);
       chainable.returning.mockResolvedValueOnce([{ id: SKILL_ID }]);
 
       const result = await deleteSkill(SKILL_ID);
       expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
     });
 
+    it("deletes multiple skills in a single batch transaction", async () => {
+      const SKILL_ID_2 = "22222222-2222-4222-8222-222222222222";
+      chainable.returning.mockResolvedValueOnce([
+        { id: SKILL_ID },
+        { id: SKILL_ID_2 },
+      ]);
+
+      const result = await deleteSkill([SKILL_ID, SKILL_ID_2]);
+      expect(result).toEqual({ ok: true, value: { deletedCount: 2 } });
+      expect(chainable.transaction).toHaveBeenCalledTimes(1);
+    });
+
     it("returns 'Not Found' when the skill is not visible to the user", async () => {
-      chainable.limit.mockResolvedValueOnce([]);
+      chainable.returning.mockResolvedValueOnce([]);
 
       const res = await deleteSkill(SKILL_ID);
       expect(res).toEqual({

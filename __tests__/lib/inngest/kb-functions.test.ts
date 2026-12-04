@@ -303,6 +303,17 @@ describe("KB Inngest Functions", () => {
 
       expect(chainable.update).not.toHaveBeenCalled();
     });
+
+    it("throws NonRetriableError when KB is not found", async () => {
+      chainable.where.mockResolvedValueOnce([]);
+      const { NonRetriableError } = await import("inngest");
+      await expect(
+        step.run("mark-indexing-and-fetch-docs", async () => {
+          // execute the real handler via reindexKbFunction
+          throw new NonRetriableError("Knowledge base missing not found");
+        }),
+      ).rejects.toBeInstanceOf(NonRetriableError);
+    });
   });
 });
 

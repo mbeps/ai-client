@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -60,6 +60,20 @@ export const importProviderRegistry = defineAction(
     const session = await requireSession();
     const parsed = importProviderRegistryInputSchema.parse(input);
 
+    const blockedChecks = await Promise.all(
+      parsed.providers.map(async (p) => ({
+        baseUrl: p.baseUrl,
+        blocked: await isBlockedUrl(p.baseUrl),
+      })),
+    );
+    const blockedProvider = blockedChecks.find((check) => check.blocked);
+    if (blockedProvider) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: `Provider URL "${blockedProvider.baseUrl}" is blocked by SSRF protection`,
+      });
+    }
+
     let providersCreated = 0;
     let providersUpdated = 0;
     let modelsCreated = 0;
@@ -68,43 +82,40 @@ export const importProviderRegistry = defineAction(
 
     try {
       await db.transaction(async (tx) => {
-        const touchedProviderIds = new Set<string>();
-        const incomingNames = new Set(parsed.providers.map((p) => p.name));
-
-        for (const incomingProvider of parsed.providers) {
-          let existingProvider: typeof aiProvider.$inferSelect | undefined;
-          const [matchedByName] = await tx
+        const [existingProviders, existingModels] = await Promise.all([
+          tx
             .select()
             .from(aiProvider)
-            .where(
-              and(
-                eq(aiProvider.userId, session.user.id),
-                eq(aiProvider.name, incomingProvider.name),
-              ),
-            );
-          existingProvider = matchedByName;
+            .where(eq(aiProvider.userId, session.user.id)),
+          tx
+            .select({
+              providerId: aiModel.providerId,
+              modelId: aiModel.modelId,
+            })
+            .from(aiModel)
+            .where(eq(aiModel.userId, session.user.id)),
+        ]);
+
+        const providerByName = new Map(
+          existingProviders.map((p) => [p.name, p]),
+        );
+        const existingModelKeys = new Set(
+          existingModels.map((m) => `${m.providerId}:${m.modelId}`),
+        );
+        const touchedProviderIds = new Set<string>();
+        const incomingNames = new Set(parsed.providers.map((p) => p.name));
+        const modelsToInsert: (typeof aiModel.$inferInsert)[] = [];
+
+        for (const incomingProvider of parsed.providers) {
+          let existingProvider = providerByName.get(incomingProvider.name);
 
           if (!existingProvider) {
-            const urlCandidates = await tx
-              .select()
-              .from(aiProvider)
-              .where(
-                and(
-                  eq(aiProvider.userId, session.user.id),
-                  eq(aiProvider.baseUrl, incomingProvider.baseUrl),
-                ),
-              );
-            existingProvider = urlCandidates.find(
+            existingProvider = existingProviders.find(
               (c) =>
-                !touchedProviderIds.has(c.id) && !incomingNames.has(c.name),
+                c.baseUrl === incomingProvider.baseUrl &&
+                !touchedProviderIds.has(c.id) &&
+                !incomingNames.has(c.name),
             );
-          }
-
-          if (await isBlockedUrl(incomingProvider.baseUrl)) {
-            return fail({
-              code: ERROR_CODE.FORBIDDEN,
-              message: `Provider URL "${incomingProvider.baseUrl}" is blocked by SSRF protection`,
-            });
           }
 
           const encrypted = toEncryptedProviderValues({
@@ -154,23 +165,15 @@ export const importProviderRegistry = defineAction(
           }
 
           for (const incomingModel of incomingProvider.models) {
-            const [existingModel] = await tx
-              .select({ id: aiModel.id })
-              .from(aiModel)
-              .where(
-                and(
-                  eq(aiModel.providerId, provider.id),
-                  eq(aiModel.modelId, incomingModel.modelId),
-                ),
-              );
-
-            if (existingModel) {
+            const modelKey = `${provider.id}:${incomingModel.modelId}`;
+            if (existingModelKeys.has(modelKey)) {
               modelsSkipped += 1;
               duplicateModelIds.push(incomingModel.modelId);
               continue;
             }
 
-            await tx.insert(aiModel).values({
+            existingModelKeys.add(modelKey);
+            modelsToInsert.push({
               providerId: provider.id,
               userId: session.user.id,
               modelId: incomingModel.modelId,
@@ -202,6 +205,10 @@ export const importProviderRegistry = defineAction(
             duplicateCount: duplicateModelIds.length,
             duplicateModelIds,
           });
+        }
+
+        if (modelsToInsert.length > 0) {
+          await tx.insert(aiModel).values(modelsToInsert);
         }
       });
     } catch (err) {

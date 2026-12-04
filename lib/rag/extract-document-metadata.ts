@@ -261,12 +261,28 @@ export async function extractDocumentMetadata({
       data.tableOfContents,
       chunks.length,
     );
+    let finalToc: KbTocEntry[];
+    if (sanitizedToc.length === 0) {
+      finalToc = deterministicToc;
+    } else {
+      const maxCoveredEnd = sanitizedToc.reduce(
+        (max, entry) => Math.max(max, entry.chunkEndIndex),
+        0,
+      );
+      if (maxCoveredEnd < chunks.length - 1) {
+        const tailEntries = deterministicToc.filter(
+          (entry) => entry.chunkEndIndex > maxCoveredEnd,
+        );
+        finalToc = [...sanitizedToc, ...tailEntries];
+      } else {
+        finalToc = sanitizedToc;
+      }
+    }
     return {
       documentType: data.documentType,
       summary: data.summary.trim() || deterministicSummary,
       keyEntities: data.keyEntities.map((e) => e.trim()).filter(Boolean),
-      tableOfContents:
-        sanitizedToc.length > 0 ? sanitizedToc : deterministicToc,
+      tableOfContents: finalToc,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

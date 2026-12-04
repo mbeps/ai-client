@@ -928,4 +928,77 @@ describe("runKbSubagent", () => {
     expect(mockGenerateText).not.toHaveBeenCalled();
     expect(result).toEqual({ results: [], relatedDocuments: [] });
   });
+
+  it("rethrows AbortError from generateText when abortSignal is aborted", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-1",
+          name: "D",
+          documentType: "general",
+          summary: "S",
+          keyEntities: [],
+          chunkCount: 10,
+          tokenCount: 1000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
+    mockHybridSearch.mockResolvedValueOnce([]);
+    const controller = new AbortController();
+    controller.abort();
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    mockGenerateText.mockRejectedValueOnce(abortErr);
+
+    await expect(
+      runKbSubagent({
+        query: "abort test",
+        targetKbIds: ["kb-1"],
+        userId: "user-1",
+        model: { modelId: "test-model" },
+        abortSignal: controller.signal,
+      }),
+    ).rejects.toThrow("Aborted");
+  });
+
+  it("rejects negative chunk slice where chunkEndIndex < chunkStartIndex", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-1",
+          name: "D",
+          documentType: "general",
+          summary: "S",
+          keyEntities: [],
+          chunkCount: 10,
+          tokenCount: 1000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
+    mockHybridSearch.mockResolvedValueOnce([]);
+    mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
+      const readRes = await tools.read_kb_document.execute({
+        documentId: "doc-1",
+        chunkStartIndex: 5,
+        chunkEndIndex: 2,
+      });
+      expect(readRes.safeToRead).toBe(false);
+      expect(readRes.error).toContain("chunkEndIndex");
+      return { text: "Handled invalid slice." };
+    });
+
+    const res = await runKbSubagent({
+      query: "negative slice",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: { modelId: "test-model" },
+    });
+    expect(res.answer).toBe("Handled invalid slice.");
+  });
 });

@@ -20,6 +20,7 @@ import { useShallow } from "zustand/react/shallow";
 import { listChats } from "@/actions/chats/list-chats";
 import { ChatOptions } from "@/components/chat/chat-options";
 import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +52,6 @@ import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
 import { cn } from "@/lib/utils";
-import { Badge } from "../ui/badge";
 
 /**
  * Main application sidebar for authenticated routes.
@@ -92,9 +92,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       });
   }, []);
 
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+
   const handleNewChat = () => {
     useChatToolsStore.getState().resetDraftChat();
-    if (isMobile) setOpenMobile(false);
+    closeMobileSidebar();
   };
 
   return (
@@ -114,8 +118,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Search">
-              <Link href={ROUTES.SEARCH.path}>
+            <SidebarMenuButton
+              asChild
+              tooltip="Search"
+              isActive={pathname === ROUTES.SEARCH.path}
+            >
+              <Link href={ROUTES.SEARCH.path} onClick={closeMobileSidebar}>
                 <Search className="h-4 w-4" />
                 Search
               </Link>
@@ -129,24 +137,39 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip="Projects">
-                <Link href={ROUTES.PROJECTS.path}>
+              <SidebarMenuButton
+                asChild
+                tooltip="Projects"
+                isActive={pathname.startsWith(ROUTES.PROJECTS.path)}
+              >
+                <Link href={ROUTES.PROJECTS.path} onClick={closeMobileSidebar}>
                   <FolderOpen className="h-4 w-4" />
                   <span>Projects</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip="Agents">
-                <Link href={ROUTES.AGENTS.path}>
+              <SidebarMenuButton
+                asChild
+                tooltip="Agents"
+                isActive={pathname.startsWith(ROUTES.AGENTS.path)}
+              >
+                <Link href={ROUTES.AGENTS.path} onClick={closeMobileSidebar}>
                   <Bot className="h-4 w-4" />
                   <span>Agents</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip="Knowledgebases">
-                <Link href={ROUTES.KNOWLEDGEBASES.path}>
+              <SidebarMenuButton
+                asChild
+                tooltip="Knowledgebases"
+                isActive={pathname.startsWith(ROUTES.KNOWLEDGEBASES.path)}
+              >
+                <Link
+                  href={ROUTES.KNOWLEDGEBASES.path}
+                  onClick={closeMobileSidebar}
+                >
                   <Database className="h-4 w-4" />
                   <span>Knowledgebases</span>
                 </Link>
@@ -178,9 +201,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <Link
                       href={ROUTES.WORKFLOWS.TRANSLATION.path}
                       className="cursor-pointer"
-                      onClick={() => {
-                        if (isMobile) setOpenMobile(false);
-                      }}
+                      onClick={closeMobileSidebar}
                     >
                       <Languages className="mr-2 h-4 w-4 text-blue-500" />
                       <span>{ROUTES.WORKFLOWS.TRANSLATION.name}</span>
@@ -190,9 +211,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <Link
                       href={ROUTES.WORKFLOWS.AUTOMATIONS.path}
                       className="cursor-pointer"
-                      onClick={() => {
-                        if (isMobile) setOpenMobile(false);
-                      }}
+                      onClick={closeMobileSidebar}
                     >
                       <Workflow className="mr-2 h-4 w-4 text-amber-500" />
                       <span>{ROUTES.WORKFLOWS.AUTOMATIONS.name}</span>
@@ -208,8 +227,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </DropdownMenu>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip="Running Jobs">
-                <Link href={ROUTES.JOBS.path}>
+              <SidebarMenuButton
+                asChild
+                tooltip="Running Jobs"
+                isActive={pathname.startsWith(ROUTES.JOBS.path)}
+              >
+                <Link href={ROUTES.JOBS.path} onClick={closeMobileSidebar}>
                   <Activity className="h-4 w-4" />
                   <span>Running Jobs</span>
                 </Link>
@@ -226,6 +249,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <Link
               href={ROUTES.CHATS.path}
               className="hover:text-primary flex w-full cursor-pointer items-center"
+              onClick={closeMobileSidebar}
             >
               Recent Chats
             </Link>
@@ -251,23 +275,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           {!isChatsCollapsed && (
             <SidebarMenu>
               {recentChats.map((chat) => {
-                const href = chat.projectId
-                  ? ROUTES.PROJECTS.chat(chat.projectId, chat.id)
+                const href = chat.agentId
+                  ? ROUTES.AGENTS.chat(chat.agentId, chat.id)
                   : ROUTES.CHATS.detail(chat.id);
+                const isChatActive = pathname === href;
                 return (
                   <SidebarMenuItem key={chat.id}>
                     <SidebarMenuButton
                       asChild
                       tooltip={chat.title}
-                      isActive={pathname === href}
+                      isActive={isChatActive}
                     >
-                      <Link href={href}>
+                      <Link href={href} onClick={closeMobileSidebar}>
                         <MessageSquare className="h-4 w-4" />
                         <span className="truncate">{chat.title}</span>
                       </Link>
                     </SidebarMenuButton>
                     <ChatOptions
                       chat={chat}
+                      redirectPath={isChatActive ? ROUTES.CHATS.path : ""}
                       trigger={
                         <SidebarMenuAction className="lg:opacity-0 lg:group-hover/menu-item:opacity-100">
                           <MoreHorizontal className="h-4 w-4" />
@@ -284,7 +310,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   tooltip="See all"
                   isActive={pathname === ROUTES.CHATS.path}
                 >
-                  <Link href={ROUTES.CHATS.path}>
+                  <Link href={ROUTES.CHATS.path} onClick={closeMobileSidebar}>
                     <MoreHorizontal className="h-4 w-4" />
                     <span>See all</span>
                   </Link>

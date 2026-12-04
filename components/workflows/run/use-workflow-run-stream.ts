@@ -189,7 +189,7 @@ export function useWorkflowRunStream({
     autoStartAttemptedRef.current = false;
     setStreamError(null);
     setStreamError(null);
-  }, [runId]);
+  }, []);
 
   const startRun = useCallback((targetRunId: string) => {
     if (hasStartedRef.current) return;

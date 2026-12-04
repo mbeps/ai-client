@@ -27,34 +27,67 @@ export const listMcpServers = defineAction(
   async (): Promise<Result<McpServerRow[], CommonError>> => {
     const session = await requireSession();
 
-    // 0. Fetch user's active OAuth credentials to set oauthConnected status
-    let connectedServerIds = new Set<string>();
-    try {
-      const rawCreds = await db
-        .select({
-          serverId: mcpOAuthCredential.serverId,
-          accessToken: mcpOAuthCredential.accessToken,
-        })
-        .from(mcpOAuthCredential)
-        .where(eq(mcpOAuthCredential.userId, session.user.id));
+    // Fetch OAuth credentials, personal servers, and installed public servers in parallel
+    const [connectedServerIds, personalRows, installedRows] = await Promise.all(
+      [
+        (async () => {
+          try {
+            const rawCreds = await db
+              .select({
+                serverId: mcpOAuthCredential.serverId,
+                accessToken: mcpOAuthCredential.accessToken,
+              })
+              .from(mcpOAuthCredential)
+              .where(eq(mcpOAuthCredential.userId, session.user.id));
 
-      if (Array.isArray(rawCreds)) {
-        connectedServerIds = new Set(
-          rawCreds
-            .filter((c: any) => Boolean(c?.accessToken))
-            .map((c: any) => c.serverId),
-        );
-      }
-    } catch {
-      // Safe fallback when mock DB harness in tests doesn't support separate query
-    }
-
-    // 1. Fetch personal servers owned by user
-    const personalRows = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.userId, session.user.id))
-      .orderBy(desc(mcpServer.updatedAt));
+            if (Array.isArray(rawCreds)) {
+              return new Set(
+                rawCreds
+                  .filter((c: any) => Boolean(c?.accessToken))
+                  .map((c: any) => c.serverId),
+              );
+            }
+          } catch {
+            // Safe fallback when mock DB harness in tests doesn't support separate query
+          }
+          return new Set<string>();
+        })(),
+        db
+          .select()
+          .from(mcpServer)
+          .where(eq(mcpServer.userId, session.user.id))
+          .orderBy(desc(mcpServer.updatedAt)),
+        db
+          .select({
+            id: mcpServer.id,
+            userId: mcpServer.userId,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            headers: userMcpServerInstall.headers,
+            enabled: userMcpServerInstall.enabled,
+            isPublic: mcpServer.isPublic,
+            authType: mcpServer.authType,
+            oauthClientId: userMcpServerInstall.oauthClientId,
+            oauthClientSecret: userMcpServerInstall.oauthClientSecret,
+            oauthScope: mcpServer.oauthScope,
+            autoApprovedTools: userMcpServerInstall.autoApprovedTools,
+            blockedTools: userMcpServerInstall.blockedTools,
+            createdAt: userMcpServerInstall.createdAt,
+            updatedAt: userMcpServerInstall.updatedAt,
+            installId: userMcpServerInstall.id,
+          })
+          .from(userMcpServerInstall)
+          .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+          .where(
+            and(
+              eq(userMcpServerInstall.userId, session.user.id),
+              eq(mcpServer.isPublic, true),
+              eq(mcpServer.enabled, true),
+            ),
+          )
+          .orderBy(desc(userMcpServerInstall.updatedAt)),
+      ],
+    );
 
     const personal: McpServerRow[] = personalRows.map((r) => ({
       ...r,
@@ -63,37 +96,6 @@ export const listMcpServers = defineAction(
       oauthConnected: connectedServerIds.has(r.id),
       isInstalled: false,
     }));
-
-    // 2. Fetch public servers installed by user
-    const installedRows = await db
-      .select({
-        id: mcpServer.id,
-        userId: mcpServer.userId,
-        name: mcpServer.name,
-        url: mcpServer.url,
-        headers: userMcpServerInstall.headers,
-        enabled: userMcpServerInstall.enabled,
-        isPublic: mcpServer.isPublic,
-        authType: mcpServer.authType,
-        oauthClientId: userMcpServerInstall.oauthClientId,
-        oauthClientSecret: userMcpServerInstall.oauthClientSecret,
-        oauthScope: mcpServer.oauthScope,
-        autoApprovedTools: userMcpServerInstall.autoApprovedTools,
-        blockedTools: userMcpServerInstall.blockedTools,
-        createdAt: userMcpServerInstall.createdAt,
-        updatedAt: userMcpServerInstall.updatedAt,
-        installId: userMcpServerInstall.id,
-      })
-      .from(userMcpServerInstall)
-      .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          eq(mcpServer.isPublic, true),
-          eq(mcpServer.enabled, true),
-        ),
-      )
-      .orderBy(desc(userMcpServerInstall.updatedAt));
 
     const installed: McpServerRow[] = installedRows.map((r) => ({
       id: r.id,

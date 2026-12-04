@@ -24,7 +24,8 @@ export const listMemories = defineAction(
       .select()
       .from(userMemory)
       .where(eq(userMemory.userId, session.user.id))
-      .orderBy(desc(userMemory.updatedAt));
+      .orderBy(desc(userMemory.updatedAt))
+      .limit(500);
 
     return ok(
       rows.map((row) => ({

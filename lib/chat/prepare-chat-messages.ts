@@ -16,6 +16,7 @@ const log = getLogger(["app", "chat", "messages"]);
 interface MessageOrchestrationOptions {
   history: ThreadMessage[];
   maxContextTokens?: number;
+  preAssembledMessages?: ModelMessage[];
 }
 
 /**
@@ -133,37 +134,36 @@ function trimToTokenBudget(
   messages: ModelMessage[],
   maxContextTokens: number,
 ): ModelMessage[] {
-  let currentMessages = messages;
-  let currentTokens = currentMessages.reduce(
-    (sum, m) => sum + estimateModelMessageTokens(m),
-    0,
-  );
+  const tokenCounts = messages.map(estimateModelMessageTokens);
+  let currentTokens = tokenCounts.reduce((sum, count) => sum + count, 0);
+  let startIdx = 0;
 
   while (currentTokens > maxContextTokens) {
-    const nextUserIdx = currentMessages.findIndex(
-      (m, idx) => idx > 0 && m.role === "user",
+    const nextUserIdx = messages.findIndex(
+      (m, idx) => idx > startIdx && m.role === "user",
     );
     if (nextUserIdx === -1) break;
 
-    currentMessages = currentMessages.slice(nextUserIdx);
-    currentTokens = currentMessages.reduce(
-      (sum, m) => sum + estimateModelMessageTokens(m),
-      0,
-    );
+    for (let i = startIdx; i < nextUserIdx; i++) {
+      currentTokens -= tokenCounts[i];
+    }
+    startIdx = nextUserIdx;
   }
 
-  if (currentMessages.length < messages.length) {
+  const keptMessages = startIdx > 0 ? messages.slice(startIdx) : messages;
+
+  if (keptMessages.length < messages.length) {
     log.warn(
       "Chat history budget-trimmed from {originalCount} to {keptCount} turns for context budget {maxContextTokens}",
       {
         originalCount: messages.length,
-        keptCount: currentMessages.length,
+        keptCount: keptMessages.length,
         maxContextTokens,
       },
     );
   }
 
-  return currentMessages;
+  return keptMessages;
 }
 
 /**
@@ -176,10 +176,13 @@ function trimToTokenBudget(
 export function prepareChatMessages(
   options: MessageOrchestrationOptions,
 ): ModelMessage[] {
-  const { history, maxContextTokens } = options;
+  const { history, maxContextTokens, preAssembledMessages } = options;
 
-  const { activeMessages } = sliceThreadFromLatestCompaction(history);
-  const processedMessages = assembleModelMessages(activeMessages);
+  const processedMessages =
+    preAssembledMessages ??
+    assembleModelMessages(
+      sliceThreadFromLatestCompaction(history).activeMessages,
+    );
 
   const limit = Math.max(1, env.CHAT_MAX_HISTORY_TURNS);
   const isTruncated = processedMessages.length > limit;

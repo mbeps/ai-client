@@ -167,6 +167,7 @@ describe("SubagentTraceStep", () => {
       expect(mockGetScratchpadFilesAction).toHaveBeenCalledWith(
         "chat-456",
         "msg-123",
+        { summaryOnly: true },
       );
     });
     expect(screen.queryByRole("button", { name: /Scratchpad/i })).toBeNull();

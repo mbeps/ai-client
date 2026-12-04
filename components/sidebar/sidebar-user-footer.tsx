@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import type * as React from "react";
 import { FaGithub } from "react-icons/fa6";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -63,9 +64,13 @@ export function SidebarUserFooter(
   const { theme, setTheme } = useTheme();
 
   const handleSignOut = async () => {
-    await authClient.signOut();
-    resetClientState();
-    router.push(ROUTES.AUTH.LOGIN.path);
+    try {
+      await authClient.signOut();
+      resetClientState();
+      router.replace(ROUTES.AUTH.LOGIN.path);
+    } catch {
+      toast.error("Failed to sign out");
+    }
   };
 
   return (
@@ -99,7 +104,7 @@ export function SidebarUserFooter(
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
+              className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
               side={isMobile ? "bottom" : "right"}
               align="end"
               sideOffset={4}

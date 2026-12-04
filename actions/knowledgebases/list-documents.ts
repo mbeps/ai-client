@@ -46,19 +46,21 @@ export const listDocuments = defineAction(
       });
     }
 
-    const docs = await db
-      .select()
-      .from(kbDocument)
-      .where(eq(kbDocument.kbId, kbId))
-      .orderBy(desc(kbDocument.createdAt));
-
-    const relations = await db
-      .select({
-        sourceDocId: kbDocumentRelation.sourceDocId,
-        targetDocId: kbDocumentRelation.targetDocId,
-      })
-      .from(kbDocumentRelation)
-      .where(eq(kbDocumentRelation.kbId, kbId));
+    const [docs, relations] = await Promise.all([
+      db
+        .select()
+        .from(kbDocument)
+        .where(eq(kbDocument.kbId, kbId))
+        .orderBy(desc(kbDocument.createdAt))
+        .limit(500),
+      db
+        .select({
+          sourceDocId: kbDocumentRelation.sourceDocId,
+          targetDocId: kbDocumentRelation.targetDocId,
+        })
+        .from(kbDocumentRelation)
+        .where(eq(kbDocumentRelation.kbId, kbId)),
+    ]);
 
     const relationCounts = new Map<string, number>();
     for (const rel of relations) {

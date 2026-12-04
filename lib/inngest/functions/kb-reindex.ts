@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -48,7 +49,7 @@ export const reindexKbFunction = inngest.createFunction(
           and(eq(knowledgebase.id, kbId), eq(knowledgebase.userId, userId)),
         );
 
-      if (!kb) throw new Error(`Knowledge base ${kbId} not found`);
+      if (!kb) throw new NonRetriableError(`Knowledge base ${kbId} not found`);
 
       await db
         .update(knowledgebase)

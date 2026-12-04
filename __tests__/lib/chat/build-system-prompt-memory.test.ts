@@ -11,8 +11,25 @@ describe("buildSystemPrompt Memory Integration", () => {
     });
 
     expect(prompt).toContain("## User Memory");
+    expect(prompt).toContain("<user_memories>");
+    expect(prompt).toContain("</user_memories>");
     expect(prompt).toContain("- User prefers TypeScript over JavaScript");
     expect(prompt).toContain("- Keep responses concise and direct");
+    expect(prompt).not.toContain("save_memory");
+  });
+
+  it("includes save_memory directive only when canSaveMemory is true", () => {
+    const withSave = buildSystemPrompt(null, null, null, false, {
+      userMemories: ["User likes dark mode"],
+      canSaveMemory: true,
+    });
+    expect(withSave).toContain("save_memory");
+
+    const withoutSave = buildSystemPrompt(null, null, null, false, {
+      userMemories: ["User likes dark mode"],
+      canSaveMemory: false,
+    });
+    expect(withoutSave).not.toContain("save_memory");
   });
 
   it("omits memory section when userMemories is empty or undefined", () => {

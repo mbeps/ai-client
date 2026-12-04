@@ -1,8 +1,8 @@
-"use client";
-
+import { cookies } from "next/headers";
 import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 import { EntityOptions } from "@/components/shared/entity-options";
 import { AppSidebar } from "@/components/sidebar/app-sidebar";
+import { UI_CONFIG } from "@/config/ui";
 
 /**
  * Authentication-guarded layout for all protected main app routes.
@@ -14,15 +14,20 @@ import { AppSidebar } from "@/components/sidebar/app-sidebar";
  * @author Maruf Bepary
  * @see {@link AuthenticatedLayout} for session validation and auth guards.
  */
-export default function MainLayout({
+export default async function MainLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const cookieStore = await cookies();
+  const defaultSidebarOpen =
+    cookieStore.get(UI_CONFIG.SIDEBAR.COOKIE_NAME)?.value !== "false";
+
   return (
     <AuthenticatedLayout
       sidebar={<AppSidebar />}
       headerExtra={<EntityOptions />}
+      defaultSidebarOpen={defaultSidebarOpen}
     >
       {children}
     </AuthenticatedLayout>

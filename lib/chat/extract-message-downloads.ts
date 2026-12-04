@@ -206,7 +206,7 @@ export function extractMessageDownloads(
     const filenameFromUrl = extractFilenameFromUrl(url);
     const trimmedTitle = rawTitle?.trim();
     let title: string;
-    if (trimmedTitle && !/^download|link|here|file$/i.test(trimmedTitle)) {
+    if (trimmedTitle && !/^(?:download|link|here|file)$/i.test(trimmedTitle)) {
       title = trimmedTitle;
     } else if (url.startsWith("data:")) {
       title = trimmedTitle || "download";

@@ -5,7 +5,8 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
-const mockOrderBy = vi.hoisted(() => vi.fn());
+const mockLimit = vi.hoisted(() => vi.fn());
+const mockOrderBy = vi.hoisted(() => vi.fn(() => ({ limit: mockLimit })));
 const mockWhere = vi.hoisted(() => vi.fn(() => ({ orderBy: mockOrderBy })));
 const mockFrom = vi.hoisted(() => vi.fn(() => ({ where: mockWhere })));
 const mockSelect = vi.hoisted(() => vi.fn(() => ({ from: mockFrom })));
@@ -26,7 +27,7 @@ describe("listChats", () => {
     const rows = [
       { id: "chat-1", title: "General", userId: "user-1", workflowId: null },
     ];
-    mockOrderBy.mockResolvedValueOnce(rows);
+    mockLimit.mockResolvedValueOnce(rows);
 
     const result = await listChats();
 
@@ -44,7 +45,7 @@ describe("listChats", () => {
       { id: "chat-1", title: "General", userId: "user-1", workflowId: null },
       { id: "chat-2", title: "Builder: Flow", userId: "user-1", workflowId: "wf-1" },
     ];
-    mockOrderBy.mockResolvedValueOnce(rows);
+    mockLimit.mockResolvedValueOnce(rows);
 
     const result = await listChats({ includeWorkflowChats: true });
 

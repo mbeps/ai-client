@@ -5,7 +5,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { deleteSkillForUser } from "@/lib/skills/skill-crud-service";
+import { deleteSkillsForUser } from "@/lib/skills/skill-crud-service";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -27,13 +27,7 @@ export const deleteSkill = defineAction(
       return ok({ deletedCount: 0 });
     }
 
-    const counts = await Promise.all(
-      ids.map((id) => deleteSkillForUser(session.user.id, id)),
-    );
-    const deletedCount = counts.reduce(
-      (sum, result) => sum + result.deletedCount,
-      0,
-    );
+    const { deletedCount } = await deleteSkillsForUser(session.user.id, ids);
 
     if (deletedCount === 0) {
       return fail({

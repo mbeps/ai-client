@@ -8,11 +8,15 @@ const log = getLogger(["app", "rag", "qdrant"]);
 /** In-memory cache of verified collections to avoid redundant HTTP collectionExists calls. */
 const verifiedCollections = new Set<string>();
 const bm25UnsupportedCollections = new Set<string>();
+const pendingCollectionEnsures = new Map<string, Promise<string>>();
+
+const QDRANT_UPSERT_BATCH_SIZE = 150;
 
 /** Clears the in-memory verified collections cache and resets the Qdrant client (used in tests). */
 export function clearCollectionCache(): void {
   verifiedCollections.clear();
   bm25UnsupportedCollections.clear();
+  pendingCollectionEnsures.clear();
   qdrantClient = null;
 }
 
@@ -97,68 +101,88 @@ export async function ensureQdrantCollection(
     return collectionName;
   }
 
-  const client = getQdrantClient();
-  const existsRes = await client.collectionExists(collectionName);
-  const exists = typeof existsRes === "boolean" ? existsRes : existsRes?.exists;
-
-  if (!exists) {
-    log.info("Creating Qdrant collection {collection} (dimensions: {dim})", {
-      collection: collectionName,
-      dim: dimensions,
-    });
-
-    await client.createCollection(collectionName, {
-      vectors: {
-        size: dimensions,
-        distance: "Cosine",
-      },
-    });
-
-    const indexes: Array<{
-      field_name: string;
-      field_schema:
-        | "keyword"
-        | "text"
-        | "integer"
-        | {
-            type: "text";
-            tokenizer: "word";
-            lowercase: true;
-            scoring: true;
-          };
-    }> = [
-      { field_name: "kbId", field_schema: "keyword" },
-      { field_name: "documentId", field_schema: "keyword" },
-      {
-        field_name: "content",
-        field_schema: {
-          type: "text",
-          tokenizer: "word",
-          lowercase: true,
-          scoring: true,
-        },
-      },
-      { field_name: "chunkIndex", field_schema: "integer" },
-    ];
-    for (const idx of indexes) {
-      await client.createPayloadIndex(collectionName, idx);
-    }
-  } else if (typeof client.createPayloadIndex === "function") {
-    await client
-      .createPayloadIndex(collectionName, {
-        field_name: "content",
-        field_schema: {
-          type: "text",
-          tokenizer: "word",
-          lowercase: true,
-          scoring: true,
-        },
-      })
-      .catch(() => {});
+  const inflight = pendingCollectionEnsures.get(collectionName);
+  if (inflight) {
+    return inflight;
   }
 
-  verifiedCollections.add(collectionName);
-  return collectionName;
+  const ensurePromise = (async () => {
+    const client = getQdrantClient();
+    const existsRes = await client.collectionExists(collectionName);
+    const exists =
+      typeof existsRes === "boolean" ? existsRes : existsRes?.exists;
+
+    if (!exists) {
+      log.info("Creating Qdrant collection {collection} (dimensions: {dim})", {
+        collection: collectionName,
+        dim: dimensions,
+      });
+
+      try {
+        await client.createCollection(collectionName, {
+          vectors: {
+            size: dimensions,
+            distance: "Cosine",
+          },
+        });
+      } catch (err) {
+        const status = (err as { status?: number } | null)?.status;
+        if (status !== 409) {
+          throw err;
+        }
+      }
+
+      const indexes: Array<{
+        field_name: string;
+        field_schema:
+          | "keyword"
+          | "text"
+          | "integer"
+          | {
+              type: "text";
+              tokenizer: "word";
+              lowercase: true;
+              scoring: true;
+            };
+      }> = [
+        { field_name: "kbId", field_schema: "keyword" },
+        { field_name: "documentId", field_schema: "keyword" },
+        {
+          field_name: "content",
+          field_schema: {
+            type: "text",
+            tokenizer: "word",
+            lowercase: true,
+            scoring: true,
+          },
+        },
+        { field_name: "chunkIndex", field_schema: "integer" },
+      ];
+      for (const idx of indexes) {
+        await client.createPayloadIndex(collectionName, idx);
+      }
+    } else {
+      await client
+        .createPayloadIndex(collectionName, {
+          field_name: "content",
+          field_schema: {
+            type: "text",
+            tokenizer: "word",
+            lowercase: true,
+            scoring: true,
+          },
+        })
+        .catch(() => {});
+    }
+
+    verifiedCollections.add(collectionName);
+    return collectionName;
+  })().finally(() => {
+    pendingCollectionEnsures.delete(collectionName);
+  });
+
+  pendingCollectionEnsures.set(collectionName, ensurePromise);
+  return ensurePromise;
 }
 
 /**
@@ -178,7 +202,11 @@ export async function upsertChunkPoints(
   if (isQdrantDisabled() || points.length === 0) return;
 
   const collectionName = await ensureQdrantCollection(dimensions);
-  await getQdrantClient().upsert(collectionName, { wait: true, points });
+  const client = getQdrantClient();
+  for (let i = 0; i < points.length; i += QDRANT_UPSERT_BATCH_SIZE) {
+    const batch = points.slice(i, i + QDRANT_UPSERT_BATCH_SIZE);
+    await client.upsert(collectionName, { wait: true, points: batch });
+  }
   log.debug("Upserted {count} points into Qdrant {collection}", {
     count: points.length,
     collection: collectionName,
@@ -298,26 +326,40 @@ export async function getDocumentChunksByRange(
   const collectionsRes = await client.getCollections();
   const chunks: ScoredChunk[] = [];
 
+  const must: Record<string, unknown>[] = [
+    { key: "documentId", match: { value: documentId } },
+    { key: "kbId", match: { any: kbIds } },
+  ];
+  if (startIndex !== undefined || endIndex !== undefined) {
+    must.push({
+      key: "chunkIndex",
+      range: {
+        ...(startIndex !== undefined ? { gte: startIndex } : {}),
+        ...(endIndex !== undefined ? { lte: endIndex } : {}),
+      },
+    });
+  }
+
   for (const col of collectionsRes.collections) {
     if (!col.name.startsWith("kb_chunks_")) continue;
 
-    const res = await client.scroll(col.name, {
-      filter: {
-        must: [
-          { key: "documentId", match: { value: documentId } },
-          { key: "kbId", match: { any: kbIds } },
-        ],
-      },
-      limit: 1000,
-      with_payload: true,
-    });
+    let offset: string | number | Record<string, unknown> | null | undefined;
+    do {
+      const res = await client.scroll(col.name, {
+        filter: { must },
+        limit: 250,
+        ...(offset !== undefined ? { offset } : {}),
+        with_payload: true,
+      });
 
-    for (const point of res.points || []) {
-      const chunk = pointToScoredChunk(point);
-      if (startIndex !== undefined && chunk.chunkIndex < startIndex) continue;
-      if (endIndex !== undefined && chunk.chunkIndex > endIndex) continue;
-      chunks.push(chunk);
-    }
+      for (const point of res.points || []) {
+        const chunk = pointToScoredChunk(point);
+        if (startIndex !== undefined && chunk.chunkIndex < startIndex) continue;
+        if (endIndex !== undefined && chunk.chunkIndex > endIndex) continue;
+        chunks.push(chunk);
+      }
+      offset = res.next_page_offset;
+    } while (offset !== null && offset !== undefined);
   }
 
   return chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
@@ -335,14 +377,17 @@ export async function deletePointsByDocumentId(
 
   const client = getQdrantClient();
   const collectionsRes = await client.getCollections();
-  for (const col of collectionsRes.collections) {
-    if (col.name.startsWith("kb_chunks_")) {
-      await client.delete(col.name, {
+  const targetCols = collectionsRes.collections.filter((col) =>
+    col.name.startsWith("kb_chunks_"),
+  );
+  await Promise.all(
+    targetCols.map((col) =>
+      client.delete(col.name, {
         wait: true,
         filter: { must: [{ key: "documentId", match: { value: documentId } }] },
-      });
-    }
-  }
+      }),
+    ),
+  );
 }
 
 /**
@@ -355,12 +400,15 @@ export async function deletePointsByKbIds(kbIds: string[]): Promise<void> {
 
   const client = getQdrantClient();
   const collectionsRes = await client.getCollections();
-  for (const col of collectionsRes.collections) {
-    if (col.name.startsWith("kb_chunks_")) {
-      await client.delete(col.name, {
+  const targetCols = collectionsRes.collections.filter((col) =>
+    col.name.startsWith("kb_chunks_"),
+  );
+  await Promise.all(
+    targetCols.map((col) =>
+      client.delete(col.name, {
         wait: true,
         filter: { must: [{ key: "kbId", match: { any: kbIds } }] },
-      });
-    }
-  }
+      }),
+    ),
+  );
 }

@@ -111,7 +111,9 @@ describe("listDocuments", () => {
     mockDbSelect.mockReturnValueOnce({
       from: vi.fn().mockReturnValueOnce({
         where: vi.fn().mockReturnValueOnce({
-          orderBy: vi.fn().mockResolvedValueOnce(mockDocs),
+          orderBy: vi.fn().mockReturnValueOnce({
+            limit: vi.fn().mockResolvedValueOnce(mockDocs),
+          }),
         }),
       }),
     });
@@ -165,7 +167,9 @@ describe("listDocuments", () => {
     mockDbSelect.mockReturnValueOnce({
       from: vi.fn().mockReturnValueOnce({
         where: vi.fn().mockReturnValueOnce({
-          orderBy: vi.fn().mockResolvedValueOnce(mockDocs),
+          orderBy: vi.fn().mockReturnValueOnce({
+            limit: vi.fn().mockResolvedValueOnce(mockDocs),
+          }),
         }),
       }),
     });

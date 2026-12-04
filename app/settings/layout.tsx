@@ -1,7 +1,7 @@
-"use client";
-
+import { cookies } from "next/headers";
 import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 import { SettingsSidebar } from "@/components/sidebar/settings-sidebar";
+import { UI_CONFIG } from "@/config/ui";
 
 /**
  * Authentication-guarded layout for all app settings routes.
@@ -14,13 +14,20 @@ import { SettingsSidebar } from "@/components/sidebar/settings-sidebar";
  * @author Maruf Bepary
  * @see AuthenticatedLayout for session validation and auth guards.
  */
-export default function SettingsLayout({
+export default async function SettingsLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const cookieStore = await cookies();
+  const defaultSidebarOpen =
+    cookieStore.get(UI_CONFIG.SIDEBAR.COOKIE_NAME)?.value !== "false";
+
   return (
-    <AuthenticatedLayout sidebar={<SettingsSidebar />}>
+    <AuthenticatedLayout
+      sidebar={<SettingsSidebar />}
+      defaultSidebarOpen={defaultSidebarOpen}
+    >
       {children}
     </AuthenticatedLayout>
   );

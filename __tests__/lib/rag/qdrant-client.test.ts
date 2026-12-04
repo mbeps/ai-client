@@ -431,9 +431,10 @@ describe("qdrant-client", () => {
           must: [
             { key: "documentId", match: { value: "doc-1" } },
             { key: "kbId", match: { any: ["kb-1"] } },
+            { key: "chunkIndex", range: { gte: 1, lte: 3 } },
           ],
         },
-        limit: 1000,
+        limit: 250,
         with_payload: true,
       });
 
@@ -564,6 +565,104 @@ describe("qdrant-client", () => {
         url: "http://localhost:6333",
         apiKey: "my-api-key",
       });
+    });
+
+    it("batches upsertChunkPoints in chunks of 150", async () => {
+      mockQdrantClient.collectionExists.mockResolvedValue(true);
+      const points = Array.from({ length: 200 }, (_, i) => ({
+        id: `pt-${i}`,
+        vector: [0.1],
+        payload: {
+          content: `c-${i}`,
+          kbId: "kb-1",
+          documentId: "doc-1",
+          chunkIndex: i,
+          tokenCount: 5,
+          documentName: "doc.md",
+          kbName: "KB",
+          s3Key: "k",
+        },
+      }));
+
+      await upsertChunkPoints(1024, points);
+      expect(mockQdrantClient.upsert).toHaveBeenCalledTimes(2);
+      expect(mockQdrantClient.upsert.mock.calls[0][1].points).toHaveLength(150);
+      expect(mockQdrantClient.upsert.mock.calls[1][1].points).toHaveLength(50);
+    });
+
+    it("deduplicates concurrent ensureQdrantCollection calls and ignores 409 on createCollection", async () => {
+      mockQdrantClient.collectionExists.mockResolvedValue(false);
+      mockQdrantClient.createCollection.mockRejectedValueOnce(
+        Object.assign(new Error("Already exists"), { status: 409 }),
+      );
+
+      const [c1, c2] = await Promise.all([
+        ensureQdrantCollection(1024),
+        ensureQdrantCollection(1024),
+      ]);
+      expect(c1).toBe("kb_chunks_1024");
+      expect(c2).toBe("kb_chunks_1024");
+      expect(mockQdrantClient.collectionExists).toHaveBeenCalledTimes(1);
+    });
+
+    it("pushes chunkIndex range filter and paginates next_page_offset in getDocumentChunksByRange", async () => {
+      mockQdrantClient.getCollections.mockResolvedValueOnce({
+        collections: [{ name: "kb_chunks_1024" }],
+      });
+      mockQdrantClient.scroll
+        .mockResolvedValueOnce({
+          points: [{ id: "1", payload: { chunkIndex: 1, content: "a" } }],
+          next_page_offset: "offset-2",
+        })
+        .mockResolvedValueOnce({
+          points: [{ id: "2", payload: { chunkIndex: 2, content: "b" } }],
+          next_page_offset: null,
+        });
+
+      const chunks = await getDocumentChunksByRange("doc-1", ["kb-1"], 1, 2);
+      expect(chunks.map((c) => c.chunkIndex)).toEqual([1, 2]);
+      expect(mockQdrantClient.scroll).toHaveBeenCalledTimes(2);
+      expect(mockQdrantClient.scroll.mock.calls[0][1].filter.must).toContainEqual({
+        key: "chunkIndex",
+        range: { gte: 1, lte: 2 },
+      });
+    });
+
+    it("rethrows non-409 createCollection errors and falls back on BM25 failure", async () => {
+      mockQdrantClient.collectionExists.mockResolvedValueOnce(false);
+      mockQdrantClient.createCollection.mockRejectedValueOnce(
+        Object.assign(new Error("Internal Qdrant error"), { status: 500 }),
+      );
+      await expect(ensureQdrantCollection(2048)).rejects.toThrow("Internal Qdrant error");
+
+      clearCollectionCache();
+      mockQdrantClient.collectionExists.mockResolvedValue(true);
+      mockQdrantClient.query
+        .mockRejectedValueOnce(new Error("BM25 unsupported"))
+        .mockResolvedValueOnce({ points: [{ id: "1", payload: { content: "hit" } }] })
+        .mockResolvedValueOnce({ points: [{ id: "2", payload: { content: "hit2" } }] });
+
+      const first = await searchKeywordChunks(1024, "hit", ["kb-1"], 5);
+      expect(first).toHaveLength(1);
+      const second = await searchKeywordChunks(1024, "hit", ["kb-1"], 5);
+      expect(second).toHaveLength(1);
+
+      // Cover createPayloadIndex failure on existing collection & undefined fallbackRes.points
+      clearCollectionCache();
+      mockQdrantClient.collectionExists.mockResolvedValueOnce(true);
+      mockQdrantClient.createPayloadIndex.mockRejectedValueOnce(new Error("idx err"));
+      mockQdrantClient.query
+        .mockRejectedValueOnce(new Error("BM25 unsupported"))
+        .mockResolvedValueOnce({ points: undefined });
+      expect(await searchKeywordChunks(1024, "hit", ["kb-1"], 5)).toEqual([]);
+
+      // Cover startIndex-only and endIndex-only range filters
+      mockQdrantClient.getCollections.mockResolvedValue({
+        collections: [{ name: "kb_chunks_1024" }],
+      });
+      mockQdrantClient.scroll.mockResolvedValue({ points: [], next_page_offset: null });
+      await getDocumentChunksByRange("doc-1", ["kb-1"], 1, undefined);
+      await getDocumentChunksByRange("doc-1", ["kb-1"], undefined, 5);
     });
   });
 });

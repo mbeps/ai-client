@@ -4,11 +4,19 @@ import { Settings } from "lucide-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushMock = vi.fn();
+const replaceMock = vi.fn();
 const signOutMock = vi.fn().mockResolvedValue({});
 const resetClientStateMock = vi.fn();
+const toastErrorMock = vi.fn();
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: (...args: unknown[]) => toastErrorMock(...args),
+  },
+}));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
   usePathname: () => "/settings/app",
 }));
 
@@ -56,6 +64,25 @@ describe("NavSidebarShell", () => {
     await user.click(screen.getByRole("button", { name: /Log out/i }));
     expect(signOutMock).toHaveBeenCalledTimes(1);
     expect(resetClientStateMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith("/auth/login");
+    expect(replaceMock).toHaveBeenCalledWith("/auth/login");
+  });
+
+  it("shows error toast and does not redirect when signOut fails", async () => {
+    signOutMock.mockRejectedValueOnce(new Error("network"));
+    const user = userEvent.setup();
+    render(
+      <SidebarProvider>
+        <NavSidebarShell
+          navigation={[
+            { name: "General", href: "/settings/app", icon: Settings },
+          ]}
+          headerContent={<div>Settings Header</div>}
+        />
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Log out/i }));
+    expect(toastErrorMock).toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

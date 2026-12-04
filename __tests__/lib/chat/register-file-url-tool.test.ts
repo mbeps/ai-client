@@ -78,4 +78,19 @@ describe("registerFileUrlTool", () => {
     expect(result).toEqual({ error: "File not found" });
     expect(mockGetPresignedUrl).not.toHaveBeenCalled();
   });
+
+  it("resolves the most recent attachment via findLast when duplicate names exist", async () => {
+    mockGetPresignedUrl.mockResolvedValue("https://example.com/latest");
+    const tools = registerFileUrlTool([
+      { name: "report.csv", key: "u/old-report.csv" },
+      { name: "report.csv", key: "u/new-report.csv" },
+    ]);
+
+    const result = await (tools.get_file_url as any).execute({
+      fileName: "report.csv",
+    });
+
+    expect(mockGetPresignedUrl).toHaveBeenCalledWith("u/new-report.csv");
+    expect(result).toEqual({ url: "https://example.com/latest" });
+  });
 });

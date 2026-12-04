@@ -6,11 +6,10 @@
  * @author Maruf Bepary
  */
 export function normaliseScratchpadPath(rawPath: string): string {
-  const cleaned = rawPath
+  const segments = rawPath
     .trim()
     .replace(/\\/g, "/")
-    .replace(/\.\.+/g, "")
-    .replace(/\/+/g, "/")
-    .replace(/^\/+/, "");
-  return cleaned || "note.txt";
+    .split("/")
+    .filter((seg) => seg !== "" && seg !== "." && seg !== "..");
+  return segments.join("/") || "note.txt";
 }

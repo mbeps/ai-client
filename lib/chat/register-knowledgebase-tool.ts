@@ -56,7 +56,7 @@ export function registerKnowledgebaseTool(
     search_knowledge_base: tool({
       description: PROMPTS.TOOLS.SEARCH_KNOWLEDGE_BASE.DESCRIPTION,
       inputSchema: searchKnowledgeBaseSchema,
-      execute: async (args) => {
+      execute: async (args, options) => {
         const { query } = args;
         const normalizedQuery = (query || "").trim();
 
@@ -107,6 +107,7 @@ export function registerKnowledgebaseTool(
           userId,
           model: subagentConfig?.model,
           contextWindow: subagentConfig?.contextWindow,
+          abortSignal: options?.abortSignal,
         });
 
         if (subagentResult.results.length === 0 && !subagentResult.answer) {

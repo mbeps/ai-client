@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -61,7 +62,7 @@ export async function ingestDocument(
     .from(kbDocument)
     .where(eq(kbDocument.id, documentId));
 
-  if (!doc) throw new Error(`Document not found: ${documentId}`);
+  if (!doc) throw new NonRetriableError(`Document not found: ${documentId}`);
 
   // Mark as processing
   let activeStep: KbIngestStepId = "extracting";

@@ -291,6 +291,30 @@ describe("registerScratchpadTools", () => {
         error: "Failed to read scratchpad file",
       });
     });
+
+    it("enforces 15,000-char cap even when startLine is provided", async () => {
+      vi.mocked(readScratchpadFile).mockResolvedValueOnce({
+        id: "file-long",
+        chatId: context.chatId,
+        messageId: context.messageId,
+        filePath: "huge.txt",
+        content: "A".repeat(20_000),
+        writtenByRole: "worker",
+        version: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const tools = registerScratchpadTools(context);
+      const result = await tools.scratchpad_read.execute(
+        { filePath: "huge.txt", startLine: 1, lineCount: 10 },
+        { messages: [], toolCallId: "call-cap" } as any,
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.content).toContain("truncated at 15,000 characters");
+      expect(result.content.length).toBeLessThan(15_300);
+    });
   });
 
   describe("scratchpad_list", () => {

@@ -98,7 +98,9 @@ describe("Workflow Run Server Actions", () => {
     mockGetSubscriptionToken.mockResolvedValue({ token: "rt-token" });
     mockSelectLimit.mockResolvedValue([{ id: WF_ID, userId: "user-1" }]);
     mockSelectWhere.mockResolvedValue([{ id: RUN_ID, workflowId: WF_ID, userId: "user-1" }]);
-    mockSelectOrderBy.mockResolvedValue([]);
+    mockSelectOrderBy.mockImplementation(() => ({
+      limit: mockSelectLimit,
+    }));
     mockInsertReturning.mockResolvedValue([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -337,7 +339,7 @@ describe("Workflow Run Server Actions", () => {
     const miss = await getWorkflowRun(RUN_ID);
     expect(miss.ok).toBe(false);
 
-    mockSelectOrderBy.mockResolvedValueOnce([{ id: RUN_ID }]);
+    mockSelectLimit.mockResolvedValueOnce([{ id: RUN_ID }]);
     const listed = await listWorkflowRuns(WF_ID);
     expect(listed.ok).toBe(true);
 

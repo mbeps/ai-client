@@ -25,6 +25,8 @@ describe("scratchpad-service", () => {
     it("strips leading slashes and prevents directory traversal", () => {
       expect(normaliseScratchpadPath("/notes/doc.md")).toBe("notes/doc.md");
       expect(normaliseScratchpadPath("../../secret.env")).toBe("secret.env");
+      expect(normaliseScratchpadPath("a/../b/..file.md")).toBe("a/b/..file.md");
+      expect(normaliseScratchpadPath("./notes/./sub.md")).toBe("notes/sub.md");
       expect(normaliseScratchpadPath("")).toBe("note.txt");
     });
   });

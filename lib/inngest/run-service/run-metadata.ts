@@ -91,6 +91,7 @@ export function resolveInngestHeaders(): Record<string, string> {
 export function resolveJobType(eventName?: string | null): JobType {
   switch (eventName) {
     case "chat/response.generate":
+    case "chat/approval.respond":
       return "chat";
     case "workflows/execute.run":
       return "workflow";

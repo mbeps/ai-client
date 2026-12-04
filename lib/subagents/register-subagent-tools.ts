@@ -126,8 +126,10 @@ export function registerScratchpadTools(context: ScratchpadToolContext) {
           const count = lineCount ?? 200;
           const slice = allLines.slice(startIdx, startIdx + count);
           content = slice.join("\n");
-        } else if (content.length > 15000) {
-          // Guardrail against massive context dumps without pagination
+        }
+
+        if (content.length > 15000) {
+          // Guardrail against massive context dumps even when line-paginated
           content =
             content.slice(0, 15000) +
             `\n\n[... File truncated at 15,000 characters. Total lines: ${totalLines}. Specify startLine and lineCount to read specific sections.]`;

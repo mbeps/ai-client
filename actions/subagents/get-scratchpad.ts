@@ -35,6 +35,7 @@ export const getScratchpadFilesAction = defineAction(
   async (
     chatIdOrMessageId: string,
     messageId?: string,
+    options?: { summaryOnly?: boolean },
   ): Promise<Result<ScratchpadFile[], CommonError>> => {
     const session = await requireSession();
     const userId = session.user.id;
@@ -94,21 +95,32 @@ export const getScratchpadFilesAction = defineAction(
       eq(subagentScratchpad.messageId, effectiveMessageId),
     );
 
-    // Fetch full details of scratchpad files for the viewer
-    const files = await db
-      .select({
-        id: subagentScratchpad.id,
-        filePath: subagentScratchpad.filePath,
-        content: subagentScratchpad.content,
-        writtenByRole: subagentScratchpad.writtenByRole,
-        version: subagentScratchpad.version,
-        createdAt: subagentScratchpad.createdAt,
-        updatedAt: subagentScratchpad.updatedAt,
-      })
-      .from(subagentScratchpad)
-      .where(whereClause)
-      .orderBy(subagentScratchpad.filePath);
+    const baseFields = {
+      id: subagentScratchpad.id,
+      filePath: subagentScratchpad.filePath,
+      writtenByRole: subagentScratchpad.writtenByRole,
+      version: subagentScratchpad.version,
+      createdAt: subagentScratchpad.createdAt,
+      updatedAt: subagentScratchpad.updatedAt,
+    };
 
-    return ok(files);
+    const rows = options?.summaryOnly
+      ? (
+          await db
+            .select(baseFields)
+            .from(subagentScratchpad)
+            .where(whereClause)
+            .orderBy(subagentScratchpad.filePath)
+        ).map((r) => ({ ...r, content: "" }))
+      : await db
+          .select({
+            ...baseFields,
+            content: subagentScratchpad.content,
+          })
+          .from(subagentScratchpad)
+          .where(whereClause)
+          .orderBy(subagentScratchpad.filePath);
+
+    return ok(rows);
   },
 );

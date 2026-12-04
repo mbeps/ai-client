@@ -6,10 +6,19 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
+    replace: mockReplace,
   }),
+}));
+
+const mockToastError = vi.fn();
+vi.mock("sonner", () => ({
+  toast: {
+    error: (...args: unknown[]) => mockToastError(...args),
+  },
 }));
 
 const mockSignOut = vi.fn().mockResolvedValue({ success: true });
@@ -210,5 +219,31 @@ describe("SidebarUserFooter", () => {
     await user.click(await screen.findByRole("menuitem", { name: /theme/i }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /system/i }));
     await waitFor(() => expect(mockSetTheme).toHaveBeenCalledWith("system"));
+  });
+
+  it("signs out with router.replace and shows toast on error", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidebarProvider>
+        <SidebarUserFooter />
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button"));
+    const logoutItem = await screen.findByRole("menuitem", { name: /log out/i });
+    await user.click(logoutItem);
+
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(mockResetClientState).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith(ROUTES.AUTH.LOGIN.path);
+
+    mockSignOut.mockRejectedValueOnce(new Error("network"));
+    mockReplace.mockClear();
+    await user.click(screen.getByRole("button"));
+    const logoutItem2 = await screen.findByRole("menuitem", { name: /log out/i });
+    await user.click(logoutItem2);
+
+    expect(mockToastError).toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

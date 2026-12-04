@@ -21,7 +21,8 @@ export const listWorkflows = defineAction(
       .select()
       .from(workflow)
       .where(eq(workflow.userId, session.user.id))
-      .orderBy(desc(workflow.updatedAt));
+      .orderBy(desc(workflow.updatedAt))
+      .limit(200);
 
     if (rows.length === 0) {
       return ok([]);

@@ -275,7 +275,19 @@ export function ScratchpadViewerModal({
                   </Button>
                 </div>
                 <div className="bg-background flex-1 overflow-auto p-6">
-                  <MarkdownRenderer content={activeFile.content} />
+                  {activeFile.content.length > 100_000 ? (
+                    <>
+                      <div className="bg-muted/50 text-muted-foreground mb-3 rounded-md border px-3 py-2 text-xs">
+                        Preview truncated at 100,000 characters (full content
+                        available via Copy).
+                      </div>
+                      <pre className="font-mono text-xs break-words whitespace-pre-wrap">
+                        {activeFile.content.slice(0, 100_000)}
+                      </pre>
+                    </>
+                  ) : (
+                    <MarkdownRenderer content={activeFile.content} />
+                  )}
                 </div>
               </>
             ) : (

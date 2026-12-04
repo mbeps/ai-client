@@ -90,6 +90,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
   {
     id: "execute-translation-workflow",
     retries: 0,
+    concurrency: { limit: 1, key: "event.data.translationId" },
     triggers: [{ event: "workflows/translate.execute" }],
   },
   async ({ event }) => {

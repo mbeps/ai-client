@@ -6,6 +6,7 @@ import {
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
+import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
@@ -86,29 +87,16 @@ async function resolveNodeChatModel(params: {
   workflowRow: WorkflowRunExecutionRow;
   allNodes: WorkflowNode[];
 }) {
-  const { userId, nodeModelId, nodeReasoningEffort, workflowRow, allNodes } =
-    params;
+  const { userId, nodeModelId, nodeReasoningEffort, workflowRow } = params;
   const targetModelId = nodeModelId || workflowRow.modelId;
   const targetEffort =
     (nodeModelId ? nodeReasoningEffort : workflowRow.reasoningEffort) ??
     undefined;
-  let resolved: Awaited<ReturnType<typeof resolveProvider>> | null;
-  if (targetModelId) {
-    resolved = await resolveProvider(userId, targetModelId, targetEffort).catch(
-      () => null,
-    );
-  } else {
-    const wfCtx = await loadWorkflowContext({
-      userId,
-      workflowRow,
-      nodes: allNodes,
-    });
-    try {
-      resolved = wfCtx.resolvedProvider;
-    } finally {
-      await wfCtx.mcpCleanup();
-    }
-  }
+  const resolved = targetModelId
+    ? await resolveProvider(userId, targetModelId, targetEffort).catch(
+        () => null,
+      )
+    : await resolveDefaultChatProvider(userId).catch(() => null);
   if (resolved?.sdkProvider?.chat && resolved.modelId) {
     return resolved.sdkProvider.chat(resolved.modelId);
   }

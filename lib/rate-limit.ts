@@ -5,6 +5,23 @@
 export const windows = new Map<string, number[]>();
 
 const WINDOW_MS = 60_000;
+const MAX_KEYS = 10_000;
+
+function sweepRateLimitWindows(now: number): void {
+  for (const [entryKey, entryTimestamps] of windows) {
+    const active = entryTimestamps.filter((t) => now - t < WINDOW_MS);
+    if (active.length === 0) {
+      windows.delete(entryKey);
+    } else if (active.length !== entryTimestamps.length) {
+      windows.set(entryKey, active);
+    }
+  }
+
+  for (const key of windows.keys()) {
+    if (windows.size < MAX_KEYS) break;
+    windows.delete(key);
+  }
+}
 
 /**
  * In-memory sliding-window rate limiter keyed by arbitrary string.
@@ -18,6 +35,9 @@ export function checkRateLimit(
   limitPerMinute: number,
 ): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
+  if (!windows.has(key) && windows.size >= MAX_KEYS) {
+    sweepRateLimitWindows(now);
+  }
   const timestamps = (windows.get(key) ?? []).filter(
     (t) => now - t < WINDOW_MS,
   );

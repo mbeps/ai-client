@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -9,14 +9,17 @@ import {
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { McpAuthType } from "@/schemas/providers/mcp-server";
 import type { CommonError } from "@/types/error/common-error";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Result } from "@/types/result";
 
+const PUBLIC_MCP_SERVER_LIMIT = 200;
+
 /**
- * Fetches all publically shared MCP servers that are enabled.
+ * Fetches publicly shared MCP servers that are enabled (capped at 200, newest first).
  * Excludes servers owned by the current user.
- * Strips sensitive credentials (headers).
+ * Strips sensitive credentials (headers, oauthClientId, oauthClientSecret).
  *
  * @returns Result containing array of PublicMcpServer configurations.
  * @author Maruf Bepary
@@ -32,8 +35,12 @@ export const listPublicMcpServers = defineAction(
           userId: mcpServer.userId,
           name: mcpServer.name,
           url: mcpServer.url,
+          authType: mcpServer.authType,
+          oauthScope: mcpServer.oauthScope,
           enabled: mcpServer.enabled,
           isPublic: mcpServer.isPublic,
+          autoApprovedTools: mcpServer.autoApprovedTools,
+          blockedTools: mcpServer.blockedTools,
           createdAt: mcpServer.createdAt,
           updatedAt: mcpServer.updatedAt,
         })
@@ -44,7 +51,9 @@ export const listPublicMcpServers = defineAction(
             eq(mcpServer.enabled, true),
             ne(mcpServer.userId, session.user.id),
           ),
-        ),
+        )
+        .orderBy(desc(mcpServer.updatedAt))
+        .limit(PUBLIC_MCP_SERVER_LIMIT),
       db
         .select({
           id: userMcpServerInstall.id,
@@ -56,12 +65,22 @@ export const listPublicMcpServers = defineAction(
 
     const installMap = new Map(installs.map((i) => [i.serverId, i.id]));
 
-    const mapped = rows.map((row) => ({
-      ...row,
-      isPublic: true as const,
+    const mapped: PublicMcpServer[] = rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      name: row.name,
+      url: row.url,
+      authType: row.authType as McpAuthType,
+      oauthScope: row.oauthScope ?? undefined,
+      enabled: row.enabled,
+      isPublic: true,
+      autoApprovedTools: row.autoApprovedTools,
+      blockedTools: row.blockedTools,
       isInstalled: installMap.has(row.id),
       installId: installMap.get(row.id),
-    })) as unknown as PublicMcpServer[];
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
 
     return ok(mapped);
   },

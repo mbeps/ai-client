@@ -110,4 +110,29 @@ describe("ScratchpadViewerModal", () => {
     expect(getScratchpadFilesAction).not.toHaveBeenCalled();
     expect(screen.getByText("No scratchpad files recorded for this turn.")).toBeDefined();
   });
+
+  it("caps rendered preview at 100,000 chars and shows truncation notice for huge files", async () => {
+    vi.mocked(getScratchpadFilesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "f-huge",
+          filePath: "huge.md",
+          content: "X".repeat(120_000),
+          writtenByRole: "worker",
+          version: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    render(
+      <ScratchpadViewerModal chatId="chat-1" messageId="msg-huge" open={true} />,
+    );
+
+    expect(
+      await screen.findByText(/Preview truncated at 100,000 characters/i),
+    ).toBeDefined();
+  });
 });

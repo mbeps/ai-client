@@ -1,4 +1,4 @@
-import { and, eq, lt, ne, or } from "drizzle-orm";
+import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
@@ -231,7 +231,14 @@ export async function generateDocumentRelations({
   onError,
 }: GenerateDocumentRelationsParams): Promise<number> {
   try {
-    const startedAt = new Date();
+    const nowResult =
+      typeof db.execute === "function"
+        ? await db.execute(sql`SELECT now() AS now`)
+        : undefined;
+    const rawNow = (
+      nowResult as { rows?: Array<{ now?: Date | string }> } | undefined
+    )?.rows?.[0]?.now;
+    const startedAt = rawNow ? new Date(rawNow) : new Date();
     const existingDocs = await db
       .select({
         id: kbDocument.id,

@@ -8,6 +8,8 @@ import {
 } from "@/drizzle/schemas/mcp-server-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
+import { registerArtifactTool } from "@/lib/chat/register-artifact-tool";
+import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerMcpTools } from "@/lib/chat/register-mcp-tools";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
@@ -235,16 +237,26 @@ export async function loadWorkflowContext({
     toolServerIdMap,
     toolRawNameMap,
     mcpCleanup,
-  } = await registerMcpTools(
-    allServers as any,
-    undefined,
-    effectiveArtifactToolSelected,
-    hasKbIds ? kbIds![0] : null,
-    hasKbIds,
-    userId,
-    hasKbIds ? kbIds : undefined,
-    ...(kbSubagentConfig ? [kbSubagentConfig] : []),
-  );
+  } = await registerMcpTools(allServers as any);
+
+  if (effectiveArtifactToolSelected) {
+    Object.assign(mcpTools, registerArtifactTool());
+    toolSourceMap.manage_artifact = "Internal";
+  }
+
+  if (hasKbIds && kbIds) {
+    Object.assign(
+      mcpTools,
+      registerKnowledgebaseTool(
+        kbIds,
+        true,
+        userId,
+        undefined,
+        kbSubagentConfig,
+      ),
+    );
+    toolSourceMap.search_knowledge_base = "System";
+  }
 
   const effectiveSubagentIds =
     nodeOverride?.subagentIds && nodeOverride.subagentIds.length > 0

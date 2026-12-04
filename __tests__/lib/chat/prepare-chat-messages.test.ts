@@ -349,4 +349,16 @@ describe("prepareChatMessages — history truncation (T4A.3)", () => {
       expect(estimateModelMessageTokens(msg)).toBeGreaterThan(100);
     });
   });
+
+  it("reuses preAssembledMessages when provided", () => {
+    const preAssembled: any = [
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: "Hi there" },
+    ];
+    const result = prepareChatMessages({
+      history: [],
+      preAssembledMessages: preAssembled,
+    });
+    expect(result).toEqual(preAssembled);
+  });
 });

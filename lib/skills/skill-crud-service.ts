@@ -203,6 +203,49 @@ export async function updateSkillForUser(
   });
 }
 
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function unbindSkillRefs(
+  tx: DbTx,
+  userId: string,
+  deletedIds: string[],
+): Promise<void> {
+  await Promise.all([
+    tx
+      .update(agent)
+      .set({ skillIds: removeIdsFromArraySql(agent.skillIds, deletedIds) })
+      .where(
+        and(
+          eq(agent.userId, userId),
+          arrayOverlapsSql(agent.skillIds, deletedIds),
+        ),
+      ),
+    tx
+      .update(project)
+      .set({
+        skillIds: removeIdsFromArraySql(project.skillIds, deletedIds),
+      })
+      .where(
+        and(
+          eq(project.userId, userId),
+          arrayOverlapsSql(project.skillIds, deletedIds),
+        ),
+      ),
+    tx
+      .update(workflow)
+      .set({
+        skillIds: removeIdsFromArraySql(workflow.skillIds, deletedIds),
+      })
+      .where(
+        and(
+          eq(workflow.userId, userId),
+          arrayOverlapsSql(workflow.skillIds, deletedIds),
+        ),
+      ),
+    unbindWorkflowNodeJsonArray(tx, userId, "skillIds", deletedIds),
+  ]);
+}
+
 /**
  * Deletes a skill owned by the user and reports how many rows went.
  *
@@ -228,41 +271,44 @@ export async function deleteSkillForUser(
       return { deletedCount: 0 };
     }
 
-    const deletedIds = deleted.map((r) => r.id);
-    await Promise.all([
-      tx
-        .update(agent)
-        .set({ skillIds: removeIdsFromArraySql(agent.skillIds, deletedIds) })
-        .where(
-          and(
-            eq(agent.userId, userId),
-            arrayOverlapsSql(agent.skillIds, deletedIds),
-          ),
-        ),
-      tx
-        .update(project)
-        .set({
-          skillIds: removeIdsFromArraySql(project.skillIds, deletedIds),
-        })
-        .where(
-          and(
-            eq(project.userId, userId),
-            arrayOverlapsSql(project.skillIds, deletedIds),
-          ),
-        ),
-      tx
-        .update(workflow)
-        .set({
-          skillIds: removeIdsFromArraySql(workflow.skillIds, deletedIds),
-        })
-        .where(
-          and(
-            eq(workflow.userId, userId),
-            arrayOverlapsSql(workflow.skillIds, deletedIds),
-          ),
-        ),
-      unbindWorkflowNodeJsonArray(tx, userId, "skillIds", deletedIds),
-    ]);
+    await unbindSkillRefs(
+      tx,
+      userId,
+      deleted.map((r) => r.id),
+    );
+
+    return { deletedCount: deleted.length };
+  });
+}
+
+/**
+ * Batch-deletes multiple skills by UUID owned by the user in a single transaction.
+ *
+ * @param userId - User identifier
+ * @param ids - Skill UUIDs to delete
+ * @returns The deleted row count
+ */
+export async function deleteSkillsForUser(
+  userId: string,
+  ids: string[],
+): Promise<{ deletedCount: number }> {
+  if (ids.length === 0) return { deletedCount: 0 };
+
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(skill)
+      .where(whereOwner(skill, ids, userId))
+      .returning({ id: skill.id });
+
+    if (deleted.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    await unbindSkillRefs(
+      tx,
+      userId,
+      deleted.map((r) => r.id),
+    );
 
     return { deletedCount: deleted.length };
   });

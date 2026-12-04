@@ -359,4 +359,24 @@ describe("registerKnowledgebaseTool", () => {
         "No results found for 'nothing'. Try using different keywords or broader search terms.",
     });
   });
+
+  it("forwards abortSignal from execute options to runKbSubagent", async () => {
+    const controller = new AbortController();
+    mockRunKbSubagent.mockResolvedValueOnce({
+      results: [],
+      answer: "Found nothing",
+    });
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    await (tools.search_knowledge_base as any).execute(
+      { query: "architecture" },
+      { abortSignal: controller.signal },
+    );
+
+    expect(mockRunKbSubagent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+      }),
+    );
+  });
 });

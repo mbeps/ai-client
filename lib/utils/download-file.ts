@@ -1,3 +1,11 @@
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /**
  * Extracts a filename from a URL string, stripping query parameters and hash fragments.
  *
@@ -14,13 +22,13 @@ export function extractFilenameFromUrl(
     const pathname = parsed.pathname;
     const lastSegment = pathname.substring(pathname.lastIndexOf("/") + 1);
     if (lastSegment) {
-      return decodeURIComponent(lastSegment);
+      return safeDecodeSegment(lastSegment);
     }
   } catch {
     // If URL parsing fails, extract from raw string
     const match = url.match(/\/([^/?#]+)(?:[?#]|$)/);
     if (match?.[1]) {
-      return decodeURIComponent(match[1]);
+      return safeDecodeSegment(match[1]);
     }
   }
   return fallback;
@@ -63,7 +71,7 @@ export async function downloadFile(
     const blob = await response.blob();
     const objectUrl = window.URL.createObjectURL(blob);
     triggerAnchorDownload(objectUrl, targetFilename);
-    window.URL.revokeObjectURL(objectUrl);
+    setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
   } catch (error) {
     // Fallback for CORS restricted origins (e.g., direct S3/MinIO signed URLs without CORS)
     const isStorageOrLocal =

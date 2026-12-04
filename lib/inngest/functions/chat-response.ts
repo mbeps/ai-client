@@ -720,10 +720,15 @@ export const generateChatResponse = inngest.createFunction(
         : 0;
 
       let effectiveHistory = activeMessages;
+      let preAssembledMessages:
+        | ReturnType<typeof assembleModelMessages>
+        | undefined;
       if (maxContextTokens !== undefined && activeMessages.length > 2) {
-        const estimatedHistoryTokens = assembleModelMessages(
-          activeMessages,
-        ).reduce((sum, m) => sum + estimateModelMessageTokens(m), 0);
+        const assembled = assembleModelMessages(activeMessages);
+        const estimatedHistoryTokens = assembled.reduce(
+          (sum, m) => sum + estimateModelMessageTokens(m),
+          0,
+        );
 
         if (estimatedHistoryTokens + summaryTokens > maxContextTokens) {
           try {
@@ -746,7 +751,10 @@ export const generateChatResponse = inngest.createFunction(
                 error: err instanceof Error ? err.message : String(err),
               },
             );
+            preAssembledMessages = assembled;
           }
+        } else {
+          preAssembledMessages = assembled;
         }
       }
 
@@ -761,6 +769,7 @@ export const generateChatResponse = inngest.createFunction(
       const preparedMessages = prepareChatMessages({
         history: effectiveHistory,
         maxContextTokens: historyTokenBudget,
+        preAssembledMessages,
       });
       const priorCompletedTools = isApprovalResume
         ? accumulator.completedTools.filter(
@@ -961,6 +970,10 @@ export const generateChatResponse = inngest.createFunction(
               supportsTools: isToolCallingModel,
               userContext: { name: userName, email: userEmail },
               userMemories: ctx.userMemories,
+              canSaveMemory: Boolean(
+                allTools &&
+                  ("save_memory" in allTools || "manage_memory" in allTools),
+              ),
               isSubagentDelegationEnabled,
               availableSubagents: ctx.linkedSubagents,
               canvasArtifacts,

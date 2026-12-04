@@ -18,9 +18,11 @@ import type { Chat } from "@/types/chat/chat";
 export function ChatOptions({
   chat,
   trigger,
+  redirectPath = ROUTES.CHATS.path,
 }: {
   chat: Chat;
   trigger?: React.ReactNode;
+  redirectPath?: string;
 }) {
   const [showMove, setShowMove] = useState(false);
 
@@ -41,7 +43,7 @@ export function ChatOptions({
     type: "Chat",
     onRename: (id, name) => renameChatDb(id, name),
     onDelete: (id) => deleteChatDb(id),
-    redirectPath: ROUTES.CHATS.path,
+    redirectPath,
   });
 
   const items = [

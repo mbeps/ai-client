@@ -20,6 +20,7 @@ interface AuthenticatedLayoutProps {
   headerExtra?: React.ReactNode;
   contentClassName?: string;
   showBreadcrumbs?: boolean;
+  defaultSidebarOpen?: boolean;
 }
 
 /**
@@ -38,6 +39,7 @@ export function AuthenticatedLayout({
   headerExtra,
   contentClassName,
   showBreadcrumbs = true,
+  defaultSidebarOpen = true,
 }: AuthenticatedLayoutProps) {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
@@ -56,7 +58,7 @@ export function AuthenticatedLayout({
       lastUserIdRef.current = currentUserId;
     } else {
       lastUserIdRef.current = null;
-      router.push(ROUTES.AUTH.LOGIN.path);
+      router.replace(ROUTES.AUTH.LOGIN.path);
     }
   }, [session, isPending, router]);
 
@@ -66,7 +68,10 @@ export function AuthenticatedLayout({
 
   return (
     <div className="h-dvh w-full overflow-hidden">
-      <SidebarProvider className="h-full min-h-0">
+      <SidebarProvider
+        className="h-full min-h-0"
+        defaultOpen={defaultSidebarOpen}
+      >
         {sidebar}
         <main className="bg-background relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <header className="bg-background flex h-14 items-center gap-4 border-b px-4 lg:h-[60px]">

@@ -133,16 +133,9 @@ describe("loadWorkflowContext", () => {
 
     expect(ctx.allServers).toHaveLength(2);
     expect(ctx.kbContext).toContain("KB snippet");
-    expect(mockRegisterMcpTools).toHaveBeenCalledWith(
-      expect.anything(),
-      undefined,
-      true,
-      "kb-1",
-      true,
-      "u1",
-      ["kb-1"],
-      expect.anything(),
-    );
+    expect(mockRegisterMcpTools).toHaveBeenCalledWith(expect.anything());
+    expect(ctx.mcpTools.manage_artifact).toBeDefined();
+    expect(ctx.mcpTools.search_knowledge_base).toBeDefined();
   });
 
   it("covers file_read RAG mode (owned docs, empty owned, empty docs), vector fallbacks, and skillMode none", async () => {

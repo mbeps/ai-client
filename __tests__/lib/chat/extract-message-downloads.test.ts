@@ -1280,4 +1280,17 @@ describe("extractMessageDownloads", () => {
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("final.xlsx");
   });
+
+  it("preserves titles containing 'link' or 'file' as substrings rather than exact generic words", () => {
+    const items = extractMessageDownloads({
+      id: "msg-substr",
+      role: "assistant",
+      content:
+        "See [linked_report.pdf](http://localhost:9000/ai-client-uploads/abc.pdf) and [link](http://localhost:9000/ai-client-uploads/def.pdf)",
+    });
+
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toBe("linked_report.pdf");
+    expect(items[1].title).toBe("def.pdf");
+  });
 });

@@ -213,8 +213,8 @@ function SubagentTraceDetails({
     }
     let cancelled = false;
     const load = chatId
-      ? getScratchpadFilesAction(chatId, messageId)
-      : getScratchpadFilesAction(messageId);
+      ? getScratchpadFilesAction(chatId, messageId, { summaryOnly: true })
+      : getScratchpadFilesAction(messageId, undefined, { summaryOnly: true });
     load
       .then((res) => {
         if (!cancelled && res.ok) {

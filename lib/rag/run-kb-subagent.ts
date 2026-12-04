@@ -337,6 +337,7 @@ export async function runKbSubagent(
         and(
           eq(kbDocument.id, documentId),
           inArray(kbDocument.kbId, effectiveKbIds),
+          eq(kbDocument.status, "ready"),
         ),
       );
     return foundDoc ?? null;
@@ -392,6 +393,18 @@ export async function runKbSubagent(
         chunkEndIndex: z.number().int().min(0).optional(),
       }),
       execute: async (args) => {
+        if (
+          args.chunkStartIndex !== undefined &&
+          args.chunkEndIndex !== undefined &&
+          args.chunkEndIndex < args.chunkStartIndex
+        ) {
+          return {
+            safeToRead: false,
+            error:
+              "chunkEndIndex must be greater than or equal to chunkStartIndex.",
+          };
+        }
+
         let docNode = docNodeMap.get(args.documentId);
 
         if (!docNode) {
@@ -466,10 +479,14 @@ export async function runKbSubagent(
           };
         }
 
+        // Pre-reserve budget before async chunk reads to prevent concurrent calls from overrunning contextWindow
+        usedTokens += budgetCheck.estimatedSliceTokens;
+
         let chunks: ScoredChunk[];
         if (isFileReadMode) {
           const meta = await ensureS3Meta(args.documentId);
           if (!meta) {
+            usedTokens -= budgetCheck.estimatedSliceTokens;
             return { safeToRead: false, error: "Document not found." };
           }
           chunks = await readS3DocumentChunksByRange({
@@ -505,8 +522,6 @@ export async function runKbSubagent(
             }
           }
         }
-
-        usedTokens += budgetCheck.estimatedSliceTokens;
 
         for (const chunk of chunks) {
           addCitation({
@@ -581,6 +596,12 @@ export async function runKbSubagent(
       relatedDocuments: Array.from(relatedDocMap.values()),
     };
   } catch (err) {
+    if (
+      abortSignal?.aborted ||
+      (err instanceof Error && err.name === "AbortError")
+    ) {
+      throw err;
+    }
     log.warn(
       "KB subagent generateText failed, falling back to collected hits: {err}",
       { err: String(err) },

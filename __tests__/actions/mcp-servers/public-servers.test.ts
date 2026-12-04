@@ -373,8 +373,12 @@ describe("listPublicMcpServers", () => {
       userId: "author-1",
       name: "Public Tool 1",
       url: "https://tool1.com",
+      authType: "none",
+      oauthScope: null,
       enabled: true,
       isPublic: true,
+      autoApprovedTools: [],
+      blockedTools: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -383,34 +387,50 @@ describe("listPublicMcpServers", () => {
       userId: "author-2",
       name: "Public Tool 2",
       url: "https://tool2.com",
+      authType: "oauth",
+      oauthScope: "read",
       enabled: true,
       isPublic: true,
+      autoApprovedTools: ["search"],
+      blockedTools: ["delete"],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
     chainable.where
-      .mockImplementationOnce(() => Promise.resolve([publicServer1, publicServer2]))
+      .mockImplementationOnce(() => chainable)
       .mockImplementationOnce(() => Promise.resolve([{ id: "inst-1", serverId: "pub-1" }]));
+    chainable.orderBy.mockImplementationOnce(() => chainable);
+    chainable.limit.mockResolvedValueOnce([publicServer1, publicServer2]);
 
     const res = await listPublicMcpServers();
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const result = res.value;
 
+    expect(chainable.orderBy).toHaveBeenCalledTimes(1);
+    expect(chainable.limit).toHaveBeenCalledWith(200);
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({
       id: "pub-1",
+      authType: "none",
       isInstalled: true,
       installId: "inst-1",
       isPublic: true,
     });
     expect(result[1]).toMatchObject({
       id: "pub-2",
+      authType: "oauth",
+      oauthScope: "read",
+      autoApprovedTools: ["search"],
+      blockedTools: ["delete"],
       isInstalled: false,
       installId: undefined,
       isPublic: true,
     });
+    expect("oauthClientId" in result[0]).toBe(false);
+    expect("oauthClientSecret" in result[0]).toBe(false);
+    expect("headers" in result[0]).toBe(false);
   });
 });
 

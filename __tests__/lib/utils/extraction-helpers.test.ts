@@ -36,8 +36,6 @@ describe("extractDocumentContent", () => {
   });
 
   it("extracts PDF content successfully", async () => {
-    const mockProxy = {};
-    vi.mocked(getDocumentProxy).mockResolvedValue(mockProxy as any);
     vi.mocked(extractText).mockResolvedValue({
       text: "Extracted PDF content",
       totalPages: 1,
@@ -46,11 +44,11 @@ describe("extractDocumentContent", () => {
     const data = new Uint8Array([1, 2, 3]);
     const result = await extractDocumentContent(data, "application/pdf", 100);
     expect(result).toBe("Extracted PDF content");
-    expect(getDocumentProxy).toHaveBeenCalledWith(data);
+    expect(extractText).toHaveBeenCalledWith(data, { mergePages: true });
   });
 
   it("throws formatted error when PDF extraction fails", async () => {
-    vi.mocked(getDocumentProxy).mockRejectedValue(new Error("Corrupt PDF file"));
+    vi.mocked(extractText).mockRejectedValue(new Error("Corrupt PDF file"));
 
     const data = new Uint8Array([1, 2, 3]);
     await expect(
@@ -59,7 +57,7 @@ describe("extractDocumentContent", () => {
   });
 
   it("throws when PDF extraction throws a non-Error object", async () => {
-    vi.mocked(getDocumentProxy).mockRejectedValue("string error");
+    vi.mocked(extractText).mockRejectedValue("string error");
 
     const data = new Uint8Array([1, 2, 3]);
     await expect(
@@ -95,6 +93,41 @@ describe("extractDocumentContent", () => {
 
     const resultNaN = await extractDocumentContent(data, "text/plain", Number.NaN);
     expect(resultNaN).toBe("Hello default limit");
+  });
+
+  it("strips NUL bytes from extracted text and decodes UTF-16 LE/BE BOMs", async () => {
+    const textWithNul = new TextEncoder().encode("abc\u0000def");
+    expect(await extractDocumentContent(textWithNul, "text/plain", 100)).toBe("abcdef");
+
+    // UTF-16 LE BOM: 0xFF 0xFE + "Hi"
+    const utf16Le = new Uint8Array([0xff, 0xfe, 0x48, 0x00, 0x69, 0x00]);
+    expect(await extractDocumentContent(utf16Le, "text/plain", 100)).toBe("Hi");
+
+    // UTF-16 BE BOM: 0xFE 0xFF + "Hi"
+    const utf16Be = new Uint8Array([0xfe, 0xff, 0x00, 0x48, 0x00, 0x69]);
+    expect(await extractDocumentContent(utf16Be, "text/plain", 100)).toBe("Hi");
+  });
+
+  it("rejects invalid UTF-8 bytes in unknown MIME fallback via fatal: true", async () => {
+    const invalidUtf8 = new Uint8Array([0xff, 0xfe, 0xfd]);
+    await expect(
+      extractDocumentContent(invalidUtf8, "application/octet-stream", 100),
+    ).rejects.toThrow("Unsupported or unreadable MIME type: application/octet-stream");
+  });
+
+  it("passes buffer directly to unpdf extractText without getDocumentProxy", async () => {
+    vi.mocked(getDocumentProxy).mockClear();
+    vi.mocked(extractText).mockResolvedValueOnce({
+      text: "Direct PDF\u0000 text",
+      totalPages: 1,
+    } as any);
+
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const result = await extractDocumentContent(pdfBytes, "application/pdf", 100);
+
+    expect(getDocumentProxy).not.toHaveBeenCalled();
+    expect(extractText).toHaveBeenCalledWith(pdfBytes, { mergePages: true });
+    expect(result).toBe("Direct PDF text");
   });
 });
 

@@ -26,6 +26,7 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "leftJoin",
     "limit",
     "insert",
@@ -48,6 +49,7 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "leftJoin",
     "insert",
     "values",
@@ -134,6 +136,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   chainable.select.mockReturnValue(chainable);
   chainable.from.mockReturnValue(chainable);
+  chainable.innerJoin.mockReturnValue(chainable);
   chainable.leftJoin.mockReturnValue(chainable);
   chainable.limit.mockReturnValue(chainable);
   chainable.insert.mockReturnValue(chainable);
@@ -412,11 +415,12 @@ describe("listAgents", () => {
       AGENT_ROW,
       { ...AGENT_ROW, id: SUBAGENT_ID, name: "Leaf" },
     ]);
-    // 2 additional select().from().where() calls for project and workflow
+    // 3 additional select().from().where() calls for project, workflow, and workflowNode
     chainable.where
       .mockImplementationOnce(() => chainable) // first query: agent (chains to orderBy)
       .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]) // project
-      .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]); // workflow
+      .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]) // workflow
+      .mockResolvedValueOnce([]); // workflowNode
 
     const res = await listAgents();
     expect(res.ok).toBe(true);
@@ -434,12 +438,34 @@ describe("listAgents", () => {
     chainable.where
       .mockImplementationOnce(() => chainable)
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
 
     const res = await listAgents();
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.value[1].usedByCount).toBe(1);
+    }
+  });
+
+  it("counts references from workflow_node data.agentId and data.subagentIds", async () => {
+    const leafAgent = { ...AGENT_ROW, id: SUBAGENT_ID, name: "Leaf" };
+    chainable.orderBy.mockResolvedValueOnce([AGENT_ROW, leafAgent]);
+    chainable.where
+      .mockImplementationOnce(() => chainable)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { data: { agentId: AGENT_ID, subagentIds: [SUBAGENT_ID] } },
+        { data: { agentId: "", subagentIds: [SUBAGENT_ID, ""] } },
+        { data: null },
+      ]);
+
+    const res = await listAgents();
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value[0].usedByCount).toBe(1);
+      expect(res.value[1].usedByCount).toBe(2);
     }
   });
 });
