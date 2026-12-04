@@ -72,8 +72,10 @@ export function SkillCard({ skill }: SkillCardProps) {
       }
       await loadSkills();
       toast.success(checked ? "Skill enabled" : "Skill disabled");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update skill",
+      );
     } finally {
       setIsToggling(false);
     }
@@ -89,8 +91,10 @@ export function SkillCard({ skill }: SkillCardProps) {
       }
       await loadSkills();
       toast.success("Skill deleted");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete skill",
+      );
     } finally {
       setIsDeleting(false);
     }

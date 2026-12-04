@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { parseInternalToolApprovals } from "@/config/tool-approval";
 import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { UserModelOption } from "@/hooks/use-user-models";
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
@@ -270,7 +271,17 @@ interface ChatInputActionButtonsProps {
   subagentsEnabled: boolean;
   onOpenSubagents: () => void;
   thread: Message[];
-  selectedModelObj: any;
+  selectedModelObj:
+    | UserModelOption
+    | {
+        contextWindow?: number | null;
+        supportsReasoningEffort?: boolean;
+        reasoningEffortFormat?: string | null;
+        capTools?: boolean | null;
+        capReasoning?: boolean | null;
+      }
+    | null
+    | undefined;
   input: string;
   attachments: Attachment[];
   systemPrompt?: string;
@@ -308,7 +319,9 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
       )}
       <ContextUsagePill
         thread={props.thread}
-        selectedModel={props.selectedModelObj ?? undefined}
+        selectedModel={
+          (props.selectedModelObj as UserModelOption | null) ?? undefined
+        }
         input={props.input}
         draftAttachments={props.attachments}
         systemPrompt={props.systemPrompt}
@@ -376,7 +389,17 @@ export interface ChatInputToolbarProps {
   modelId: string;
   setModelId: (id: string) => void;
   thread: Message[];
-  selectedModelObj: any;
+  selectedModelObj:
+    | UserModelOption
+    | {
+        contextWindow?: number | null;
+        supportsReasoningEffort?: boolean;
+        reasoningEffortFormat?: string | null;
+        capTools?: boolean | null;
+        capReasoning?: boolean | null;
+      }
+    | null
+    | undefined;
   input: string;
   attachments: Attachment[];
   systemPrompt?: string;

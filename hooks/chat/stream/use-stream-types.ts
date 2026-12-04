@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -161,7 +162,7 @@ export interface StreamResponseExecutionParams {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
-  addMessage: (chatId: string, message: any) => void;
+  addMessage: (chatId: string, message: AddMessageParams) => void;
   updateMessageAttachments: (
     chatId: string,
     messageId: string,

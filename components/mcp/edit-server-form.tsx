@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { disconnectMcpOAuth } from "@/actions/mcp-servers/disconnect-mcp-oauth";
 import { initiateMcpOAuth } from "@/actions/mcp-servers/initiate-mcp-oauth";
@@ -65,7 +65,9 @@ export function EditServerForm({ server }: EditServerFormProps) {
   };
 
   const form = useForm<UpdateMcpServer>({
-    resolver: zodResolver(updateMcpServerSchema) as any,
+    resolver: zodResolver(
+      updateMcpServerSchema as unknown as Parameters<typeof zodResolver>[0],
+    ) as unknown as Resolver<UpdateMcpServer>,
     defaultValues,
   });
 

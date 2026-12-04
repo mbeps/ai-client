@@ -42,10 +42,11 @@ export const updateMcpServer = defineAction(
     if (parsed.authType === "none") {
       updateFields.headers = null;
     } else if (parsed.headers === "") {
-      delete (updateFields as any).headers;
+      delete (updateFields as { headers?: unknown }).headers;
     }
     if (parsed.oauthClientSecret === "") {
-      delete (updateFields as any).oauthClientSecret;
+      delete (updateFields as { oauthClientSecret?: unknown })
+        .oauthClientSecret;
     }
 
     const [updated] = await db

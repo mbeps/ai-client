@@ -47,7 +47,9 @@ function resolveInitialModelId(
   const fromThread = getThreadLastModelId(thread);
   if (fromThread) return fromThread;
 
-  const projectModel = (currentProject as any)?.defaultChatModelId;
+  const projectModel = (
+    currentProject as { defaultChatModelId?: string } | undefined
+  )?.defaultChatModelId;
   if (projectModel) return projectModel;
 
   const assistantModel = currentAssistant?.modelId;

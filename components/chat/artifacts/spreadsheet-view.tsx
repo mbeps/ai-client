@@ -215,7 +215,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     if (activeSheet.data.length === 0) return { headers: [], rows: [] };
 
     if (isAOA) {
-      const headerRow = (activeSheet.data[0] as any[]) || [];
+      const headerRow = (activeSheet.data[0] as unknown[]) || [];
       const dataRows = activeSheet.data.slice(1);
 
       // Determine max columns across header row and all data rows
@@ -241,7 +241,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
       }
 
       const rows = dataRows.map((row) => {
-        const obj: Record<string, any> = {};
+        const obj: Record<string, unknown> = {};
         for (let i = 0; i < colCount; i++) {
           obj[`col_${i}`] = Array.isArray(row) ? row[i] : undefined;
         }
@@ -252,7 +252,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     } else {
       // Array of Objects
       const keySet = new Set<string>();
-      activeSheet.data.forEach((row: any) => {
+      activeSheet.data.forEach((row: unknown) => {
         if (row && typeof row === "object") {
           Object.keys(row).forEach((key) => {
             keySet.add(key);
@@ -271,10 +271,14 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
         };
       });
 
-      const rows = activeSheet.data.map((row: any) => {
-        const obj: Record<string, any> = {};
+      const rows = activeSheet.data.map((row: unknown) => {
+        const obj: Record<string, unknown> = {};
+        const rec =
+          row && typeof row === "object"
+            ? (row as Record<string, unknown>)
+            : null;
         headers.forEach((h) => {
-          obj[h.id] = row && typeof row === "object" ? row[h.key] : undefined;
+          obj[h.id] = rec ? rec[h.key] : undefined;
         });
         return obj;
       });
@@ -283,7 +287,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     }
   }, [activeSheet, isAOA]);
 
-  const columnHelper = createColumnHelper<any>();
+  const columnHelper = createColumnHelper<Record<string, unknown>>();
   const columns = useMemo(() => {
     return [
       columnHelper.display({

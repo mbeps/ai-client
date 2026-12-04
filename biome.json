@@ -96,7 +96,10 @@
     "rules": {
       "preset": "recommended",
       "a11y": {
-        "preset": "none"
+        "preset": "none",
+        "useButtonType": "warn",
+        "useKeyWithClickEvents": "warn",
+        "noStaticElementInteractions": "warn"
       },
       "complexity": {
         "noForEach": "off",
@@ -114,7 +117,7 @@
       "suspicious": {
         "noArrayIndexKey": "off",
         "noDocumentCookie": "off",
-        "noExplicitAny": "off",
+        "noExplicitAny": "error",
         "noImplicitAnyLet": "off",
         "noPrototypeBuiltins": "off"
       },
@@ -125,29 +128,6 @@
       }
     }
   },
-  "overrides": [
-    {
-      "includes": [
-        "**/*.test.{ts,tsx}",
-        "**/*.spec.{ts,tsx}",
-        "__tests__/**/*"
-      ],
-      "linter": {
-        "rules": {
-          "performance": {
-            "noImgElement": "off"
-          },
-          "suspicious": {
-            "noExplicitAny": "off",
-            "noThenProperty": "off"
-          },
-          "style": {
-            "noNonNullAssertion": "off"
-          }
-        }
-      }
-    }
-  ],
   "tailwind": {
     "attributes": ["class", "className", "classList", "tw"],
     "mergeFunctions": ["clsx", "twMerge", "cn"],

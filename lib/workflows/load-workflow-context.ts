@@ -237,7 +237,9 @@ export async function loadWorkflowContext({
     toolServerIdMap,
     toolRawNameMap,
     mcpCleanup,
-  } = await registerMcpTools(allServers as any);
+  } = await registerMcpTools(
+    allServers as Parameters<typeof registerMcpTools>[0],
+  );
 
   if (effectiveArtifactToolSelected) {
     Object.assign(mcpTools, registerArtifactTool());

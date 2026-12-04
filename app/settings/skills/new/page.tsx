@@ -101,8 +101,10 @@ export default function NewSkillPage() {
       );
       await loadSkills();
       router.push(ROUTES.SETTINGS.SKILLS.path);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to import skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to import skill",
+      );
     } finally {
       setIsUploading(false);
     }

@@ -124,7 +124,7 @@ describe("buildOrchestratorToolSet", () => {
     buildOrchestratorToolSet({
       ...baseParams,
       ctx: {
-        activeKbId: "kb-single",
+        activeKbIds: ["kb-single"],
         kbIsReady: true,
         availableSkills: [],
       },

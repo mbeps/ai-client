@@ -6,6 +6,7 @@ import { formatSubagentManifest } from "@/lib/subagents/format-subagent-manifest
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Skill, SkillSummary } from "@/types/skill/skill";
+import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
  * Optional layers composed into the system prompt on top of the three
@@ -14,7 +15,7 @@ import type { Skill, SkillSummary } from "@/types/skill/skill";
 export interface SystemPromptOptions {
   attachmentNames?: string[];
   availableSkills?: SkillSummary[];
-  selectedSkills?: Skill[] | any[];
+  selectedSkills?: Array<Skill | SkillRow>;
   supportsTools?: boolean;
   userContext?: { name?: string | null; email?: string | null };
   userMemories?: string[];

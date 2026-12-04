@@ -6,19 +6,15 @@ import { logger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
+import type { ToolCallState } from "@/types/tool/tool-call";
 
-/**
- * Parses artifact result payload.
- *
- * @param raw - Raw input data to process
- * @returns The resolved result
- * @author Maruf Bepary
- */
+type MutableToolResult = { result?: unknown };
+
 function parseArtifactResultPayload(raw: unknown): {
-  parsed: any;
+  parsed: { artifact?: { id?: string; content?: string } } | null;
   isString: boolean;
 } {
-  let parsed = raw;
+  let parsed: unknown = raw;
   let isString = false;
   if (typeof raw === "string") {
     try {
@@ -28,18 +24,20 @@ function parseArtifactResultPayload(raw: unknown): {
       return { parsed: null, isString: false };
     }
   }
-  return { parsed, isString };
+  return {
+    parsed:
+      parsed && typeof parsed === "object"
+        ? (parsed as { artifact?: { id?: string; content?: string } })
+        : null,
+    isString,
+  };
 }
 
-/**
- * Writes updated artifact content back into a tool result payload in-place, preserving string or object formatting.
- *
- * @param tr - Mutable tool result entry containing result or output fields
- * @param parsed - Updated parsed payload object containing the artifact
- * @param isString - Whether the original tool result was serialized as a JSON string
- * @author Maruf Bepary
- */
-function applyArtifactContent(tr: any, parsed: any, isString: boolean): void {
+function applyArtifactContent(
+  tr: MutableToolResult,
+  parsed: { artifact?: { id?: string; content?: string } },
+  isString: boolean,
+): void {
   if (isString) {
     tr.result = JSON.stringify(parsed);
   } else {
@@ -47,17 +45,8 @@ function applyArtifactContent(tr: any, parsed: any, isString: boolean): void {
   }
 }
 
-/**
- * Searches a tool result for an artifact matching the given ID and mutates its content in-place.
- *
- * @param tr - Mutable tool result entry containing result or output fields
- * @param artifactId - Unique identifier of the artifact to locate and update
- * @param newContent - Replacement body content for the artifact
- * @returns True if a matching artifact was found and updated, otherwise false
- * @author Maruf Bepary
- */
 function updateToolResultArtifact(
-  tr: any,
+  tr: MutableToolResult,
   artifactId: string,
   newContent: string,
 ): boolean {
@@ -65,7 +54,9 @@ function updateToolResultArtifact(
   const { parsed, isString } = parseArtifactResultPayload(raw);
   if (!parsed || typeof parsed !== "object") return false;
 
-  const target = parsed.artifact || parsed;
+  const target = (parsed.artifact || parsed) as
+    | { id?: string; content?: string }
+    | undefined;
   if (!target || target.id !== artifactId) return false;
 
   target.content = newContent;
@@ -163,7 +154,7 @@ const EMPTY_ARTIFACTS: ArtifactData[] = [];
  * @author Maruf Bepary
  */
 function collectStreamingArtifacts(
-  activeToolCalls: any[] | undefined,
+  activeToolCalls: ToolCallState[] | undefined,
   streamingContent: string | null,
   persistedSeenIds: Set<string>,
   startIndex: number,
@@ -331,7 +322,7 @@ export function useChatArtifactPanel(
   chatId: string,
   chat: Chat | undefined,
   thread: Message[],
-  activeToolCalls: any[],
+  activeToolCalls: ToolCallState[],
   streamingContent: string | null,
   updateMessageMetadataDb: (
     chatId: string,

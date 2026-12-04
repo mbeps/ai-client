@@ -49,7 +49,9 @@ export function mcpServerRowToConfig(
     name: row.name,
     url: row.url,
     headers: decryptHeaders(row.headers),
-    authType: (row.authType as any) ?? (row.headers ? "headers" : "none"),
+    authType:
+      (row.authType as McpServerConfig["authType"]) ??
+      (row.headers ? "headers" : "none"),
     oauthClientId: row.oauthClientId ?? null,
     oauthClientSecret: decryptSecret(row.oauthClientSecret),
     oauthScope: row.oauthScope ?? null,

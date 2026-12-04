@@ -78,10 +78,11 @@ const baseObject = z.object({
  *
  * @author Maruf Bepary
  */
-const mcpServerBaseSchema = z.preprocess((val: any) => {
+const mcpServerBaseSchema = z.preprocess((val: unknown) => {
   if (val && typeof val === "object") {
-    if (!val.authType && val.headers && val.headers !== "") {
-      return { ...val, authType: "headers" };
+    const obj = val as { authType?: unknown; headers?: unknown };
+    if (!obj.authType && obj.headers && obj.headers !== "") {
+      return { ...obj, authType: "headers" };
     }
   }
   return val;

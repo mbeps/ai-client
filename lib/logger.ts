@@ -59,13 +59,14 @@ const consoleFormatter = getAnsiColorFormatter({
 export function configureLoggingSync(): void {
   if (initialized) return;
 
+  const envRecord = env as unknown as Record<string, unknown>;
   const isTest =
     typeof process !== "undefined" &&
-    ((env as any)?.NODE_ENV === "test" || Boolean((env as any)?.VITEST));
+    (envRecord?.NODE_ENV === "test" || Boolean(envRecord?.VITEST));
 
   const logLevel =
-    typeof process !== "undefined" && (env as any)?.LOG_LEVEL
-      ? ((env as any).LOG_LEVEL as LogLevel)
+    typeof process !== "undefined" && typeof envRecord?.LOG_LEVEL === "string"
+      ? (envRecord.LOG_LEVEL as LogLevel)
       : "info";
 
   try {
@@ -100,12 +101,12 @@ export function configureLoggingSync(): void {
 
   // Route AI SDK warnings through LogTape instead of unformatted process.emitWarning
   const aiWarningLog = getLogTapeLogger(["app", "ai", "warnings"]);
-  (globalThis as any).AI_SDK_LOG_WARNINGS = ({
+  (globalThis as unknown as Record<string, unknown>).AI_SDK_LOG_WARNINGS = ({
     warnings,
     provider,
     model,
   }: {
-    warnings: any[];
+    warnings: Array<{ type?: string; [key: string]: unknown }>;
     provider?: string;
     model?: string;
   }) => {
@@ -166,19 +167,34 @@ export function getLogger(
  * Preserves legacy callsites while core modules migrate to domain-scoped getLogger.
  */
 export const logger = {
-  debug: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
+  debug: (
+    msg: string,
+    ctx?: Record<string, unknown>,
+    _userId?: string,
+    _traceId?: string,
+  ) => {
     getLogger(["app"]).debug(msg, ctx ?? {});
   },
-  info: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
+  info: (
+    msg: string,
+    ctx?: Record<string, unknown>,
+    _userId?: string,
+    _traceId?: string,
+  ) => {
     getLogger(["app"]).info(msg, ctx ?? {});
   },
-  warn: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
+  warn: (
+    msg: string,
+    ctx?: Record<string, unknown>,
+    _userId?: string,
+    _traceId?: string,
+  ) => {
     getLogger(["app"]).warn(msg, ctx ?? {});
   },
   error: (
     msg: string,
-    err?: any,
-    ctx?: any,
+    err?: unknown,
+    ctx?: Record<string, unknown>,
     _userId?: string,
     _traceId?: string,
   ) => {
@@ -192,7 +208,7 @@ export const logger = {
   },
   audit: (
     action: string,
-    metadata: { userId: string; [key: string]: any },
+    metadata: { userId: string; [key: string]: unknown },
     _traceId?: string,
   ) => {
     getLogger(["app", "audit"]).info("Audit: {action}", {

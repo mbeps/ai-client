@@ -89,15 +89,22 @@ export function registerArtifactTool() {
           };
         }
       },
-      toModelOutput: ({ output }: { output: any }) => {
-        const title = output?.artifact?.title || "Artifact";
-        const type = output?.artifact?.type || "document";
-        const success = output?.success ?? true;
+      toModelOutput: ({ output }: { output: unknown }) => {
+        const out = output as
+          | {
+              success?: boolean;
+              message?: string;
+              artifact?: { title?: string; type?: string };
+            }
+          | undefined;
+        const title = out?.artifact?.title || "Artifact";
+        const type = out?.artifact?.type || "document";
+        const success = out?.success ?? true;
         return {
           type: "text",
           value: success
             ? `Artifact "${title}" (${type}) created successfully and presented to the user on canvas.`
-            : `Failed to create artifact: ${output?.message || "Unknown error"}`,
+            : `Failed to create artifact: ${out?.message || "Unknown error"}`,
         };
       },
     }),

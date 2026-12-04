@@ -297,4 +297,17 @@ describe("exploreKbGraph", () => {
     expect(result.documents.map((d) => d.id)).toEqual(["doc-1"]);
     expect(result.relations).toHaveLength(0);
   });
+
+  it("handles isolated startDocId with no relations", async () => {
+    setupDbMocks(mockDocs, []);
+
+    const result = await exploreKbGraph({
+      kbIds: ["kb-1"],
+      startDocId: "doc-1",
+      depth: 1,
+    });
+
+    expect(result.documents.map((d) => d.id)).toEqual(["doc-1"]);
+    expect(result.relations).toHaveLength(0);
+  });
 });

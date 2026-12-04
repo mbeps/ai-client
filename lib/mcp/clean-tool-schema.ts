@@ -69,7 +69,10 @@ export function cleanToolSchema<T>(toolDef: T): T {
     return toolDef;
   }
 
-  const def = toolDef as Record<string, any>;
+  const def = toolDef as {
+    inputSchema?: { jsonSchema?: unknown };
+    parameters?: { jsonSchema?: unknown };
+  };
 
   if (def.inputSchema) {
     const target = def.inputSchema.jsonSchema ?? def.inputSchema;

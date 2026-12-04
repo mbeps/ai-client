@@ -1,3 +1,5 @@
+import { formatActiveSkill } from "@/lib/skills/format-active-skill";
+import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
 import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
@@ -75,4 +77,32 @@ export function resolveContextSkills({
     }));
 
   return { availableSkills, selectedSkills };
+}
+
+/**
+ * Formats preloaded skill instructions and (optionally) the `load_skill` catalog
+ * into prompt sections for leaf subagents and execution contexts.
+ *
+ * @param args - Skill config, user skills, and optional `includeCatalog` flag
+ * @returns Array of formatted markdown prompt sections
+ * @author Maruf Bepary
+ */
+export function resolveSkillPromptSections({
+  skillMode,
+  skillIds,
+  userSkills,
+  chatSkillIds,
+  includeCatalog = false,
+}: ResolveContextSkillsArgs & { includeCatalog?: boolean }): string[] {
+  const { availableSkills, selectedSkills } = resolveContextSkills({
+    skillMode,
+    skillIds,
+    userSkills,
+    chatSkillIds,
+  });
+  const sections = selectedSkills.map((skill) => formatActiveSkill(skill));
+  if (includeCatalog && availableSkills.length > 0) {
+    sections.push(formatSkillCatalog(availableSkills));
+  }
+  return sections;
 }

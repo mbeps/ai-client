@@ -197,7 +197,7 @@ export async function generateStructuredObject<T extends z.ZodTypeAny>({
         name: schemaName,
         description: schemaDescription,
       }),
-      system,
+      instructions: system,
       prompt,
       temperature,
     });
@@ -217,7 +217,7 @@ export async function generateStructuredObject<T extends z.ZodTypeAny>({
       const jsonSchema = z.toJSONSchema(schema);
       const fallback = await generateText({
         model,
-        system: `${system}\n\nRespond with ONLY valid JSON matching this JSON Schema (no markdown fences or commentary):\n${JSON.stringify(jsonSchema)}`,
+        instructions: `${system}\n\nRespond with ONLY valid JSON matching this JSON Schema (no markdown fences or commentary):\n${JSON.stringify(jsonSchema)}`,
         prompt,
         temperature,
       });

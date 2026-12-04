@@ -1,4 +1,4 @@
-import { generateText, isStepCount, type ModelMessage } from "ai";
+import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
@@ -59,8 +59,8 @@ export interface ExecuteAiStepNodeParams {
   };
   context: Record<string, unknown>;
   resolvedProvider: ResolvedProvider;
-  allServers: any[];
-  runMcpTools: Record<string, any>;
+  allServers: Array<{ id: string; name: string }>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;

@@ -85,7 +85,8 @@ export function toAppError(error: unknown): AppError {
   }
 
   // Postgres unique constraint violation (code 23505) directly or wrapped in cause
-  const code = (error as any)?.code ?? (error as any)?.cause?.code;
+  const errObj = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  const code = errObj?.code ?? errObj?.cause?.code;
   if (code === "23505") {
     return {
       code: ERROR_CODE.CONFLICT,

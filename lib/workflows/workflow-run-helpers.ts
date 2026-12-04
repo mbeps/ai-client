@@ -31,7 +31,10 @@ import {
 /** Minimal durable Inngest `step` contract required by workflow execution helpers. */
 export interface WorkflowStepTools {
   run: <T>(id: string, fn: () => Promise<T>) => Promise<T>;
-  waitForEvent: (id: string, opts: unknown) => Promise<any>;
+  waitForEvent: (
+    id: string,
+    opts: unknown,
+  ) => Promise<{ data?: Record<string, unknown> } | null>;
 }
 
 /** Projection of persisted workflow settings needed by node executors. */

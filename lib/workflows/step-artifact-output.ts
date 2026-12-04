@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
@@ -67,7 +68,7 @@ export interface HandleStepArtifactOutputParams {
   activeWorkbookFilePath: string | null;
   currentOutputAttachmentIds: string[];
   currentAttachmentRows: AttachmentRow[];
-  runMcpTools: Record<string, any>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   stepServerNames: Set<string>;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;

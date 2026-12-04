@@ -6,7 +6,14 @@
  * @author Maruf Bepary
  */
 export function normalizeRateLimitMessage(error: unknown): string {
-  const err = error as any;
+  const err = error as
+    | {
+        message?: unknown;
+        responseBody?: unknown;
+        lastError?: { message?: unknown; responseBody?: unknown };
+      }
+    | null
+    | undefined;
   const candidates = [
     err?.message,
     err?.responseBody,

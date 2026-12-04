@@ -32,7 +32,7 @@ export const getMcpPrompt = defineAction(
     serverId: string,
     promptName: string,
     args?: Record<string, string>,
-  ): Promise<Result<any, CommonError>> => {
+  ): Promise<Result<unknown, CommonError>> => {
     const session = await requireSession();
 
     const resolved = await resolveEffectiveMcpServerRow(

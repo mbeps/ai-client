@@ -4,6 +4,7 @@ import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { logger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -92,7 +93,7 @@ function resolveUserMessageIdForStop(
  */
 export async function executeStopStream(
   chatId: string,
-  addMessage: (chatId: string, msg: any) => void,
+  addMessage: (chatId: string, msg: AddMessageParams) => void,
   resetStreamingState: () => void,
   refs: StreamRefsObject,
 ) {

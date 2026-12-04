@@ -37,11 +37,22 @@ function canonicalizeUrl(url: string, rawTitle?: string): string {
   }
 }
 
-function resolveMcpServerName(tr: any, raw: any): string | undefined {
+function resolveMcpServerName(
+  tr: { serverName?: unknown },
+  raw: unknown,
+): string | undefined {
+  const rawRec = raw as
+    | {
+        _meta?: Record<string, { name?: string }>;
+        structuredContent?: { _meta?: Record<string, { name?: string }> };
+      }
+    | null
+    | undefined;
   return (
-    tr?.serverName ||
-    raw?._meta?.["io.modelcontextprotocol/serverInfo"]?.name ||
-    raw?.structuredContent?._meta?.["io.modelcontextprotocol/serverInfo"]?.name
+    (typeof tr?.serverName === "string" ? tr.serverName : undefined) ||
+    rawRec?._meta?.["io.modelcontextprotocol/serverInfo"]?.name ||
+    rawRec?.structuredContent?._meta?.["io.modelcontextprotocol/serverInfo"]
+      ?.name
   );
 }
 
@@ -105,8 +116,8 @@ function extractDownloadsFromPersistedMetadata(
     const trRec = tr as Record<string, unknown>;
     const toolName =
       (typeof trRec.toolName === "string" && trRec.toolName) || "tool";
-    const matchingCall = toolCallsList.find(
-      (c: any) => c?.toolCallId === trRec.toolCallId,
+    const matchingCall = (toolCallsList as Array<Record<string, unknown>>).find(
+      (c) => c?.toolCallId === trRec.toolCallId,
     );
     const serverName = resolveMcpServerName(trRec, trRec.result);
     processToolOutput(

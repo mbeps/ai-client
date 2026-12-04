@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
@@ -131,10 +131,12 @@ type ProjectPageTabsProps = {
   tab: string;
   onTabChange: (tab: string) => void;
   projectChats: ReturnType<typeof useProjectChats>;
-  normalizedKnowledgebases: any[];
+  normalizedKnowledgebases: ComponentProps<
+    typeof ProjectKnowledgebaseTab
+  >["knowledgebases"];
   editor: ReturnType<typeof useProjectEditor>;
-  mcpServers: any[];
-  skills: any[];
+  mcpServers: ComponentProps<typeof ToolsConfigTab>["mcpServers"];
+  skills: ComponentProps<typeof SkillsConfigTab>["skills"];
   deletion: ReturnType<typeof useProjectDeletion>;
 };
 

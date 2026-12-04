@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { getLogger } from "@/lib/logger";
 import type { McpConnection } from "@/types/mcp/mcp-connection";
@@ -31,14 +32,22 @@ export async function connectServer(
       `list tools from ${server.name}`,
     );
 
-    const boundedTools: Record<string, any> = {};
+    const boundedTools: ToolSet = {};
     for (const [toolName, rawToolDef] of Object.entries(rawTools)) {
-      const toolDef = cleanToolSchema(rawToolDef);
+      const toolDef = cleanToolSchema(rawToolDef) as ToolSet[string] & {
+        execute?: (
+          args: unknown,
+          options?: { abortSignal?: AbortSignal },
+        ) => unknown;
+      };
       if (typeof toolDef?.execute === "function") {
         const originalExecute = toolDef.execute.bind(toolDef);
         boundedTools[toolName] = {
           ...toolDef,
-          execute: async (args: any, options?: any) => {
+          execute: (async (
+            args: unknown,
+            options?: { abortSignal?: AbortSignal },
+          ) => {
             const timeoutSignal = AbortSignal.timeout(
               MCP_SETTINGS.MCP_TOOL_CALL_TIMEOUT_MS,
             );
@@ -54,8 +63,9 @@ export async function connectServer(
 
             if (
               executionResult != null &&
-              typeof (executionResult as any)[Symbol.asyncIterator] ===
-                "function"
+              typeof (executionResult as AsyncIterable<unknown>)[
+                Symbol.asyncIterator
+              ] === "function"
             ) {
               return executionResult;
             }
@@ -65,7 +75,7 @@ export async function connectServer(
               MCP_SETTINGS.MCP_TOOL_CALL_TIMEOUT_MS,
               `call tool "${toolName}" on "${server.name}"`,
             );
-          },
+          }) as ToolSet[string]["execute"],
         };
       } else {
         boundedTools[toolName] = toolDef;

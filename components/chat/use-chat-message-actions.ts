@@ -7,6 +7,7 @@ import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { Chat } from "@/types/chat/chat";
 import type { ApprovalMode } from "@/types/tool/approval";
+import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
  * Performs scroll element to bottom.
@@ -356,7 +357,9 @@ export function useInitialChatAutoSend(
  * @returns The resolved result
  * @author Maruf Bepary
  */
-export function extractActiveStreamingCitations(activeToolCalls: any[]) {
+export function extractActiveStreamingCitations(
+  activeToolCalls: ToolCallState[],
+) {
   if (activeToolCalls.length === 0) return [];
   const completedSearchToolResults = activeToolCalls
     .filter(

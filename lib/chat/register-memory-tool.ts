@@ -1,4 +1,4 @@
-import { tool } from "ai";
+import { type ToolSet, tool } from "ai";
 import { PROMPTS } from "@/config/prompts";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { saveMemoryForUser } from "@/lib/memory/save-memory-for-user";
@@ -15,7 +15,7 @@ import { saveMemoryToolSchema } from "@/schemas/memory/memory";
 export function registerMemoryTool(
   userId: string,
   selectedTools?: string[],
-): Record<string, any> {
+): ToolSet {
   const isGated =
     selectedTools === undefined ||
     selectedTools.includes(INTERNAL_TOOL_IDS.MANAGE_MEMORY) ||

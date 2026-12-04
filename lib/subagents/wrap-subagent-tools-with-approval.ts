@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
@@ -55,7 +56,7 @@ async function runWithAssistantApprovalLock<T>(
  * approval gating.
  */
 export interface WrapSubagentToolsWithApprovalParams {
-  workerTools: Record<string, any>;
+  workerTools: ToolSet;
   toolApprovalMap: ToolApprovalMap;
   subagentId: string;
   subagentName: string;
@@ -85,7 +86,7 @@ export interface WrapSubagentToolsWithApprovalParams {
  */
 export function wrapSubagentToolsWithApproval(
   params: WrapSubagentToolsWithApprovalParams,
-): Record<string, any> {
+): ToolSet {
   const {
     workerTools,
     toolApprovalMap,
@@ -179,7 +180,7 @@ export function wrapSubagentToolsWithApproval(
     }
   };
 
-  const wrapped: Record<string, any> = {};
+  const wrapped: ToolSet = {};
 
   for (const [toolName, toolDef] of Object.entries(workerTools)) {
     if (toolApprovalMap[toolName] !== "user-approval") {
@@ -190,7 +191,10 @@ export function wrapSubagentToolsWithApproval(
     const originalExecute = toolDef?.execute;
     wrapped[toolName] = {
       ...toolDef,
-      execute: (args: unknown, execOptions: Record<string, unknown> = {}) => {
+      execute: (async (
+        args: unknown,
+        execOptions: Record<string, unknown> = {},
+      ) => {
         const toolCallId =
           typeof execOptions.toolCallId === "string" && execOptions.toolCallId
             ? execOptions.toolCallId
@@ -215,7 +219,10 @@ export function wrapSubagentToolsWithApproval(
               if (typeof originalExecute !== "function") {
                 return { error: "Tool has no execute handler" };
               }
-              return originalExecute(args, execOptions);
+              return (originalExecute as (a: unknown, o: unknown) => unknown)(
+                args,
+                execOptions,
+              );
             },
             resolve,
             reject,
@@ -228,7 +235,7 @@ export function wrapSubagentToolsWithApproval(
             });
           }
         });
-      },
+      }) as unknown as ToolSet[string]["execute"],
     };
   }
 

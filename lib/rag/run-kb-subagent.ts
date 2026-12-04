@@ -1,4 +1,10 @@
-import { generateText, isStepCount, tool } from "ai";
+import {
+  generateText,
+  isStepCount,
+  type LanguageModel,
+  type ToolSet,
+  tool,
+} from "ai";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { env } from "@/config/env";
@@ -50,7 +56,7 @@ export interface RunKbSubagentParams {
   /** Authenticated user identifier for credential and provider lookup. */
   userId: string;
   /** Language model instance to drive the internal subagent tool loop (e.g. worker model or orchestrator fallback). */
-  model?: any;
+  model?: LanguageModel;
   /** Total token context window of the executing model for budget guarding (defaults to 16,384). */
   contextWindow?: number;
   /** Optional cancellation signal to terminate subagent execution. */
@@ -142,9 +148,20 @@ function buildWindowTocFallback(chunkCount: number): KbTocEntry[] {
   return entries;
 }
 
+interface InitialKbHit {
+  documentId: string;
+  documentName: string;
+  s3Key: string;
+  score?: number;
+  relevanceScore?: number;
+  content: string;
+  kbId?: string;
+  kbName?: string;
+}
+
 function buildKbSubagentPrompt(
   query: string,
-  initialHits: any[],
+  initialHits: InitialKbHit[],
   graph: ExploreKbGraphResult,
 ): string {
   const catalogSummary = graph.documents
@@ -186,7 +203,10 @@ async function prefetchKbContext(
   targetKbIds: string[],
   query: string,
   userId: string,
-): Promise<{ initialHits: any[]; initialGraph: ExploreKbGraphResult }> {
+): Promise<{
+  initialHits: InitialKbHit[];
+  initialGraph: ExploreKbGraphResult;
+}> {
   const safeExplore = (exploreQuery?: string) =>
     exploreKbGraph({
       kbIds: targetKbIds,
@@ -361,7 +381,7 @@ export async function runKbSubagent(
     return meta;
   };
 
-  const internalTools: Record<string, any> = {
+  const internalTools: ToolSet = {
     explore_kb_graph: tool({
       description:
         "Traverse or search document relationship edges in the knowledge base graph.",
@@ -581,7 +601,7 @@ export async function runKbSubagent(
   try {
     const result = await generateText({
       model,
-      system: isFileReadMode
+      instructions: isFileReadMode
         ? KB_SUBAGENT_FILE_READ_PROMPT
         : KB_SUBAGENT_HYBRID_PROMPT,
       prompt: buildKbSubagentPrompt(query, initialHits, initialGraph),

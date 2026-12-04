@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveContextSkills } from "@/lib/skills/resolve-context-skills";
+import {
+  resolveContextSkills,
+  resolveSkillPromptSections,
+} from "@/lib/skills/resolve-context-skills";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 const skillOne = {
@@ -209,6 +212,43 @@ describe("resolveContextSkills", () => {
       });
 
       expect(result).toEqual({ availableSkills: [], selectedSkills: [] });
+    });
+  });
+
+  describe("resolveSkillPromptSections", () => {
+    it("formats preloaded skills and omits catalog when includeCatalog is false", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "specific",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne, skillTwo],
+      });
+
+      expect(sections).toHaveLength(1);
+      expect(sections[0]).toContain("Skill One");
+      expect(sections[0]).toContain("One body");
+    });
+
+    it("appends available skills catalog when includeCatalog is true", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "specific",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne, skillTwo],
+        includeCatalog: true,
+      });
+
+      expect(sections).toHaveLength(2);
+      expect(sections[1]).toContain("skill-two");
+    });
+
+    it("returns empty array when skillMode is none", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "none",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne],
+        includeCatalog: true,
+      });
+
+      expect(sections).toEqual([]);
     });
   });
 });

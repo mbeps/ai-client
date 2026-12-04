@@ -77,8 +77,11 @@ function renderToolContent(tool: DiscoveredTool) {
             </h4>
             <div className="grid gap-2">
               {Object.entries(
-                (tool.inputSchema.properties as Record<string, any>) || {},
-              ).map(([propName, prop]: [string, any]) => (
+                (tool.inputSchema.properties as Record<
+                  string,
+                  { type?: string; description?: string }
+                >) || {},
+              ).map(([propName, prop]) => (
                 <div
                   key={propName}
                   className="border-border/50 bg-muted/50 flex flex-col gap-1 rounded-md border p-2"

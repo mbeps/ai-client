@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import * as xlsx from "xlsx";
 import { getLogger } from "@/lib/logger";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
@@ -41,7 +42,7 @@ function isStepToolExecutable(
   name: string,
   runToolSourceMap: Record<string, string>,
   stepServerNames: Set<string>,
-  runMcpTools: Record<string, any>,
+  runMcpTools: ToolSet,
 ): boolean {
   const src = runToolSourceMap[name];
   return Boolean(
@@ -54,7 +55,7 @@ function isStepToolExecutable(
 function resolveStepDownloadToolName(
   runToolSourceMap: Record<string, string>,
   stepServerNames: Set<string>,
-  runMcpTools: Record<string, any>,
+  runMcpTools: ToolSet,
 ): string | null {
   const preferred = [
     "download_file",
@@ -95,7 +96,7 @@ export interface ApplyDownloadFallbackParams {
   userId: string;
   runId: string;
   defaultFilename: string;
-  runMcpTools: Record<string, any>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   stepServerNames: Set<string>;
   currentOutputIds: string[];
@@ -132,7 +133,7 @@ export async function applyDownloadFallbackIfMutated(
   );
   if (!downloadToolName) return null;
 
-  const downloadTool = params.runMcpTools[downloadToolName] as {
+  const downloadTool = params.runMcpTools[downloadToolName] as unknown as {
     execute: (args: Record<string, string>) => Promise<unknown>;
   };
 

@@ -86,7 +86,7 @@ export function ActiveSelectionChips({
           )}
           {prompt.isMcp ? (
             <span className="max-w-[160px] truncate">
-              /{(prompt as any).title}
+              /{(prompt as { title?: string }).title}
             </span>
           ) : (
             <Link
@@ -94,7 +94,9 @@ export function ActiveSelectionChips({
               className="max-w-[160px] truncate hover:underline"
               target="_blank"
             >
-              /{(prompt as any).shortcut || (prompt as any).title}
+              /
+              {(prompt as { shortcut?: string; title?: string }).shortcut ||
+                (prompt as { title?: string }).title}
             </Link>
           )}
           <button

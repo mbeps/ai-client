@@ -160,7 +160,7 @@ export async function compactChatThread(params: {
   for (const chunkTranscript of chunks) {
     const { text } = await generateText({
       model: resolved.sdkProvider.chat(resolved.modelId),
-      system: PROMPTS.COMPACTION.SYSTEM,
+      instructions: PROMPTS.COMPACTION.SYSTEM,
       prompt: PROMPTS.COMPACTION.PROMPT(chunkTranscript, runningSummary),
     });
 

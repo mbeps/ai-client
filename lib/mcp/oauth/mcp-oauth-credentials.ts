@@ -4,7 +4,10 @@ import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
 import { decrypt } from "@/lib/encryption/decrypt";
 import { encrypt } from "@/lib/encryption/encrypt";
 
-type Database = any;
+type Database = Pick<
+  typeof defaultDb,
+  "select" | "insert" | "update" | "delete" | "transaction" | "query"
+>;
 
 /**
  * Safely decrypts a string if it matches ciphertext format; falls back gracefully.
@@ -21,8 +24,8 @@ function safeDecrypt(val?: string | null): string | null {
 /**
  * Safely decrypts and parses JSON object.
  */
-function safeDecryptJson<T = any>(
-  val?: string | null | Record<string, any>,
+function safeDecryptJson<T = Record<string, unknown>>(
+  val?: string | null | Record<string, unknown>,
 ): T | null {
   if (!val) return null;
   if (typeof val === "object") return val as unknown as T;
@@ -44,8 +47,8 @@ export type DecryptedMcpOAuthCredential = {
   tokenType: string | null;
   scope: string | null;
   accessTokenExpiresAt: Date | null;
-  clientInformation: Record<string, any> | null;
-  authorizationServerInfo: Record<string, any> | null;
+  clientInformation: Record<string, unknown> | null;
+  authorizationServerInfo: Record<string, unknown> | null;
   codeVerifier: string | null;
   oauthState: string | null;
   stateExpiresAt: Date | null;
@@ -164,8 +167,8 @@ export type SaveMcpOAuthCredentialInput = {
   tokenType?: string | null;
   scope?: string | null;
   accessTokenExpiresAt?: Date | null;
-  clientInformation?: Record<string, any> | null;
-  authorizationServerInfo?: Record<string, any> | null;
+  clientInformation?: Record<string, unknown> | null;
+  authorizationServerInfo?: object | null;
   codeVerifier?: string | null;
   oauthState?: string | null;
   stateExpiresAt?: Date | null;
@@ -181,13 +184,14 @@ export async function saveMcpOAuthCredential(
   db: Database = defaultDb,
   input: SaveMcpOAuthCredentialInput,
 ): Promise<void> {
-  const valuesToInsert: Record<string, any> = {
+  const valuesToInsert: typeof mcpOAuthCredential.$inferInsert = {
+    id: crypto.randomUUID(),
     userId: input.userId,
     serverId: input.serverId,
     updatedAt: new Date(),
   };
 
-  const setUpdate: Record<string, any> = {
+  const setUpdate: Partial<typeof mcpOAuthCredential.$inferInsert> = {
     updatedAt: new Date(),
   };
 

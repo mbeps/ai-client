@@ -35,7 +35,7 @@ export async function retrieveRelevantMemories(
     .select({ content: userMemory.content })
     .from(userMemory)
     .where(eq(userMemory.userId, userId))
-    .orderBy(desc(userMemory.updatedAt))
+    .orderBy(desc(userMemory.updatedAt), desc(userMemory.id))
     .limit(limit);
 
   return rows.map((r) => r.content);

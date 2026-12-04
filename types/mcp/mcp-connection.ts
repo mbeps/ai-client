@@ -1,3 +1,5 @@
+import type { ToolSet } from "ai";
+
 /**
  * Represents an active connection to an MCP server with its tools.
  * Includes methods for closing the connection and accessing available tools.
@@ -12,7 +14,7 @@ export type McpConnection = {
   serverName: string;
 
   /** Mapping of tool names to tool definitions available from this server. */
-  tools: Record<string, any>;
+  tools: ToolSet;
 
   /** Method to gracefully close the connection. */
   close: () => Promise<void>;

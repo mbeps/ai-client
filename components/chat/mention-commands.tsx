@@ -155,13 +155,17 @@ export function MentionCommands({
                   >
                     <div className="flex w-full items-center justify-between overflow-hidden">
                       <span className="truncate font-medium">
-                        {isMcp ? (item as any).name : (item as any).title}
+                        {isMcp
+                          ? (item as { name?: string }).name
+                          : (item as { title?: string }).title}
                       </span>
                       {!isMcp && (
                         <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded px-1.5 py-0.5 text-[10px] uppercase">
-                          {(item as any).shortcut.startsWith("/")
-                            ? (item as any).shortcut
-                            : `/${(item as any).shortcut}`}
+                          {(item as { shortcut: string }).shortcut.startsWith(
+                            "/",
+                          )
+                            ? (item as { shortcut: string }).shortcut
+                            : `/${(item as { shortcut: string }).shortcut}`}
                         </span>
                       )}
                       {isMcp && (
@@ -169,7 +173,7 @@ export function MentionCommands({
                           variant="outline"
                           className="ml-2 h-4 max-w-[100px] truncate px-1 py-0 text-[10px] font-normal"
                         >
-                          {(item as any).sourceServer}
+                          {(item as { sourceServer?: string }).sourceServer}
                         </Badge>
                       )}
                     </div>

@@ -20,7 +20,7 @@ export default async function AgentChatPage({
   }
 
   const chat = buildChatFromRows(res.value);
-  const chatAgentId = chat.agentId ?? chat.assistantId;
+  const chatAgentId = chat.agentId;
 
   if (chatAgentId !== id) {
     redirect(ROUTES.CHATS.detail(chatId));

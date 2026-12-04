@@ -70,7 +70,7 @@ describe("loadChatContext KB ownership", () => {
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("kb-1");
+    expect(ctx.activeKbIds).toEqual(["kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
   });
 
@@ -214,7 +214,7 @@ describe("loadChatContext KB ownership", () => {
 
     expect(ctx.projectRow?.globalPrompt).toBe("Project Instructions");
     expect(ctx.projectRow?.knowledgebaseId).toBe("proj-kb");
-    expect(ctx.activeKbId).toBe("proj-kb");
+    expect(ctx.activeKbIds).toEqual(["proj-kb"]);
     expect(ctx.kbIsReady).toBe(true);
     expect(ctx.agentRow?.prompt).toBe("Assistant Prompt");
     expect(ctx.servers).toHaveLength(1);
@@ -246,7 +246,7 @@ describe("loadChatContext KB ownership", () => {
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("proj-kb-1");
+    expect(ctx.activeKbIds).toEqual(["proj-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
     expect(ctx.projectRow?.knowledgebaseId).toBe("proj-kb-1");
   });
@@ -270,7 +270,7 @@ describe("loadChatContext KB ownership", () => {
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("chat-kb-1");
+    expect(ctx.activeKbIds).toEqual(["chat-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
   });
 
@@ -295,7 +295,6 @@ describe("loadChatContext KB ownership", () => {
       "override-kb-1",
     ]);
 
-    expect(ctx.activeKbId).toBe("override-kb-1");
     expect(ctx.activeKbIds).toEqual(["override-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
   });
@@ -327,7 +326,6 @@ describe("loadChatContext KB ownership", () => {
     ]);
 
     expect(ctx.activeKbIds).toEqual(["kb-1"]);
-    expect(ctx.activeKbId).toBe("kb-1");
     expect(ctx.kbIsReady).toBe(true);
   });
 

@@ -43,8 +43,10 @@ export const listMcpServers = defineAction(
             if (Array.isArray(rawCreds)) {
               return new Set(
                 rawCreds
-                  .filter((c: any) => Boolean(c?.accessToken))
-                  .map((c: any) => c.serverId),
+                  .filter((c: { accessToken?: string | null }) =>
+                    Boolean(c?.accessToken),
+                  )
+                  .map((c: { serverId: string }) => c.serverId),
               );
             }
           } catch {
@@ -105,7 +107,7 @@ export const listMcpServers = defineAction(
       headers: r.headers ? "[REDACTED]" : null,
       enabled: r.enabled,
       isPublic: false, // Subscriber cannot publish someone else's public tool
-      authType: (r.authType as any) ?? "none",
+      authType: (r.authType as "headers" | "oauth" | "none") ?? "none",
       oauthClientId: r.oauthClientId ?? null,
       oauthClientSecret: r.oauthClientSecret ? "[REDACTED]" : null,
       oauthScope: r.oauthScope ?? null,

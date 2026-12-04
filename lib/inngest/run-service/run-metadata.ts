@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { ROUTES } from "@/config/routes";
 import type { JobStatus, JobType } from "@/types/jobs";
 
 /**
@@ -130,16 +131,18 @@ export function firstNonEmpty<T>(
  * @author Maruf Bepary
  */
 export function extractInlinePayloadData(
-  run: Record<string, any>,
-): Record<string, any> | undefined {
-  if (run.trigger?.data && typeof run.trigger.data === "object") {
-    return run.trigger.data;
+  run: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const trigger = run.trigger as { data?: unknown } | undefined;
+  if (trigger?.data && typeof trigger.data === "object") {
+    return trigger.data as Record<string, unknown>;
   }
-  if (run.event?.data && typeof run.event.data === "object") {
-    return run.event.data;
+  const event = run.event as { data?: unknown } | undefined;
+  if (event?.data && typeof event.data === "object") {
+    return event.data as Record<string, unknown>;
   }
   if (run.data && typeof run.data === "object") {
-    return run.data;
+    return run.data as Record<string, unknown>;
   }
   return undefined;
 }
@@ -152,12 +155,14 @@ export function extractInlinePayloadData(
  * @author Maruf Bepary
  */
 export function extractTriggerEventId(
-  run: Record<string, any>,
+  run: Record<string, unknown>,
 ): string | undefined {
-  if (Array.isArray(run.trigger?.eventIds) && run.trigger.eventIds.length > 0) {
-    return run.trigger.eventIds[0];
+  const trigger = run.trigger as { eventIds?: unknown } | undefined;
+  if (Array.isArray(trigger?.eventIds) && trigger.eventIds.length > 0) {
+    return String(trigger.eventIds[0]);
   }
-  return run.event_id ?? run.eventId ?? undefined;
+  const eventId = run.event_id ?? run.eventId;
+  return typeof eventId === "string" ? eventId : undefined;
 }
 
 /**
@@ -166,7 +171,7 @@ export function extractTriggerEventId(
  * @author Maruf Bepary
  */
 export interface NormalizedRun {
-  payloadData?: Record<string, any>;
+  payloadData?: Record<string, unknown>;
   eventName: string;
   functionName: string;
   functionId: string;
@@ -189,38 +194,38 @@ export interface NormalizedRun {
  * @author Maruf Bepary
  */
 export function normalizeRunFields(
-  run: Record<string, any>,
-  fallbackPayloadData?: Record<string, any>,
+  run: Record<string, unknown>,
+  fallbackPayloadData?: Record<string, unknown>,
   fallbackEventName?: string,
 ): NormalizedRun {
+  const fn = run.function as
+    | { slug?: string; id?: string; name?: string }
+    | undefined;
+  const trigger = run.trigger as
+    | { eventName?: string; name?: string }
+    | undefined;
+  const r = run as Record<string, string | undefined>;
   const functionId =
-    firstNonEmpty<string>(
-      run.function?.slug,
-      run.function?.id,
-      run.function_id,
-      run.functionId,
-    ) ?? "";
+    firstNonEmpty<string>(fn?.slug, fn?.id, r.function_id, r.functionId) ?? "";
   const functionName =
     firstNonEmpty<string>(
-      run.function?.name,
-      run.function_name,
-      run.functionName,
+      fn?.name,
+      r.function_name,
+      r.functionName,
       functionId,
     ) ?? "";
   const eventName =
     firstNonEmpty<string>(
-      run.trigger?.eventName,
-      run.event_name,
-      run.eventName,
-      run.trigger?.name,
+      trigger?.eventName,
+      r.event_name,
+      r.eventName,
+      trigger?.name,
       fallbackEventName,
     ) ?? "";
   const queuedAt =
-    firstNonEmpty<string>(run.queued_at, run.queuedAt) ??
-    new Date().toISOString();
-  const startedAt =
-    firstNonEmpty<string>(run.started_at, run.startedAt) ?? null;
-  const endedAt = firstNonEmpty<string>(run.ended_at, run.endedAt) ?? null;
+    firstNonEmpty<string>(r.queued_at, r.queuedAt) ?? new Date().toISOString();
+  const startedAt = firstNonEmpty<string>(r.started_at, r.startedAt) ?? null;
+  const endedAt = firstNonEmpty<string>(r.ended_at, r.endedAt) ?? null;
 
   return {
     payloadData: extractInlinePayloadData(run) ?? fallbackPayloadData,
@@ -251,7 +256,7 @@ const ENTITY_ID_KEYS = [
  * @author Maruf Bepary
  */
 function extractPayloadEntityId(
-  payloadData?: Record<string, any>,
+  payloadData?: Record<string, unknown>,
 ): string | undefined {
   if (!payloadData) return undefined;
   for (const key of ENTITY_ID_KEYS) {
@@ -271,16 +276,19 @@ function extractPayloadEntityId(
  * @author Maruf Bepary
  */
 function resolveWorkflowUrl(
-  payloadData?: Record<string, any>,
+  payloadData?: Record<string, unknown>,
   entityId?: string,
 ): string {
   if (payloadData?.workflowId && entityId) {
-    return `/workflows/${payloadData.workflowId}/${entityId}`;
+    return ROUTES.WORKFLOWS.AUTOMATIONS.runs(
+      String(payloadData.workflowId),
+      entityId,
+    );
   }
   if (entityId) {
-    return `/workflows?runId=${entityId}`;
+    return `${ROUTES.WORKFLOWS.AUTOMATIONS.path}?runId=${entityId}`;
   }
-  return "/workflows";
+  return ROUTES.WORKFLOWS.AUTOMATIONS.path;
 }
 
 /**
@@ -300,7 +308,7 @@ type MetadataResult = {
  * @author Maruf Bepary
  */
 type MetadataBuilder = (
-  payloadData: Record<string, any> | undefined,
+  payloadData: Record<string, unknown> | undefined,
   entityId: string | undefined,
   fallbackTitle: string,
 ) => MetadataResult;
@@ -309,7 +317,7 @@ const JOB_METADATA_BUILDERS: Record<JobType, MetadataBuilder> = {
   chat: (payloadData, entityId) => ({
     title: "Chat Response",
     subtitle: payloadData?.model ? `Model: ${payloadData.model}` : undefined,
-    url: entityId ? `/chats/${entityId}` : undefined,
+    url: entityId ? ROUTES.CHATS.detail(entityId) : undefined,
   }),
   workflow: (payloadData, entityId) => ({
     title: "DAG Workflow",
@@ -324,7 +332,7 @@ const JOB_METADATA_BUILDERS: Record<JobType, MetadataBuilder> = {
       payloadData?.sourceLanguage && payloadData?.targetLanguage
         ? `${payloadData.sourceLanguage} → ${payloadData.targetLanguage}`
         : undefined,
-    url: "/translation",
+    url: ROUTES.WORKFLOWS.TRANSLATION.path,
   }),
   "kb-ingest": (payloadData, entityId) => ({
     title: "Document Ingestion",
@@ -333,7 +341,7 @@ const JOB_METADATA_BUILDERS: Record<JobType, MetadataBuilder> = {
       : entityId
         ? `Document ${entityId}`
         : undefined,
-    url: "/knowledgebases",
+    url: ROUTES.KNOWLEDGEBASES.path,
   }),
   "kb-reindex": (payloadData, entityId) => ({
     title: "Knowledge Base Reindex",
@@ -342,7 +350,9 @@ const JOB_METADATA_BUILDERS: Record<JobType, MetadataBuilder> = {
       : entityId
         ? `KB ${entityId}`
         : undefined,
-    url: entityId ? `/knowledgebases/${entityId}` : "/knowledgebases",
+    url: entityId
+      ? ROUTES.KNOWLEDGEBASES.detail(entityId)
+      : ROUTES.KNOWLEDGEBASES.path,
   }),
   other: (_payloadData, _entityId, fallbackTitle) => ({
     title: fallbackTitle,
@@ -363,7 +373,7 @@ export function resolveJobMetadata(
   jobType: JobType,
   eventName: string,
   functionName: string,
-  payloadData?: Record<string, any>,
+  payloadData?: Record<string, unknown>,
 ): {
   title: string;
   subtitle?: string;
@@ -411,10 +421,12 @@ export function computeDurationMs(
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function parseObjectError(obj: Record<string, any>): string | undefined {
+function parseObjectError(obj: Record<string, unknown>): string | undefined {
   if (obj.error) {
     if (typeof obj.error === "string") return obj.error;
-    return obj.error?.message || JSON.stringify(obj.error);
+    return (
+      (obj.error as { message?: string }).message || JSON.stringify(obj.error)
+    );
   }
   if (obj.message) {
     return String(obj.message);
@@ -438,7 +450,7 @@ export function extractErrorMessage(
   if (!output) return "Job execution failed";
   if (typeof output === "string") return output;
   if (typeof output === "object") {
-    const parsed = parseObjectError(output as Record<string, any>);
+    const parsed = parseObjectError(output as Record<string, unknown>);
     if (parsed) return parsed;
   }
   return "Job execution failed";
@@ -455,7 +467,7 @@ export function extractErrorMessage(
  * @author Maruf Bepary
  */
 export function isMismatchedUser(
-  payloadData?: Record<string, any> | null,
+  payloadData?: Record<string, unknown> | null,
   userId?: string,
 ): boolean {
   if (!userId) return false;

@@ -171,7 +171,7 @@ export function SearchClient({
       extraFilters={
         <Select
           value={filterType}
-          onValueChange={(val: any) => setFilterType(val)}
+          onValueChange={(val: typeof filterType) => setFilterType(val)}
         >
           <SelectTrigger className="w-full md:w-[180px]">
             <SelectValue placeholder="Filter by type" />

@@ -9,7 +9,6 @@ const STORAGE_URL_SUBSTRINGS = [
   "/attachments/",
   "/outputs/",
   "/workflow-outputs/",
-  "/transforms/",
   "X-Amz-Signature",
   "X-Amz-Credential",
   ":9000/",
@@ -162,10 +161,22 @@ function extractPathFromRecord(payload: unknown): string | undefined {
  * @author Maruf Bepary
  */
 export function collectUnmodifiedStagedPaths(
-  toolCalls: any[],
-  toolResults: any[],
+  toolCalls: Array<{
+    toolCallId?: string;
+    toolName?: string;
+    args?: unknown;
+    serverName?: string;
+  }>,
+  toolResults: Array<{
+    toolCallId?: string;
+    result?: unknown;
+    serverName?: string;
+  }>,
 ): Set<string> {
-  const resultByCallId = new Map<string, any>();
+  const resultByCallId = new Map<
+    string,
+    { toolCallId?: string; result?: unknown; serverName?: string }
+  >();
   for (const tr of toolResults) {
     if (tr && typeof tr === "object" && typeof tr.toolCallId === "string") {
       resultByCallId.set(tr.toolCallId, tr);
@@ -184,7 +195,7 @@ export function collectUnmodifiedStagedPaths(
     if (!tc || typeof tc !== "object" || typeof tc.toolName !== "string") {
       continue;
     }
-    const tr = resultByCallId.get(tc.toolCallId);
+    const tr = tc.toolCallId ? resultByCallId.get(tc.toolCallId) : undefined;
     if (tr && isToolErrorResult(tr.result)) continue;
 
     const serverName: string | undefined = tr?.serverName ?? tc.serverName;

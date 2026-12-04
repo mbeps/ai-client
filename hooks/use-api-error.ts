@@ -13,7 +13,7 @@ import { isApiKeyError } from "@/lib/error/is-api-key-error";
 interface ExtractedErrorInfo {
   code?: string;
   message: string;
-  raw: Record<string, any> | null;
+  raw: Record<string, unknown> | null;
 }
 
 /**
@@ -35,7 +35,7 @@ interface StaticToastConfig {
 type DynamicToastHandler = (
   router: { push: (href: string) => void },
   message: string,
-  raw: Record<string, any> | null,
+  raw: Record<string, unknown> | null,
 ) => void;
 
 const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
@@ -131,7 +131,7 @@ const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
  * @author Maruf Bepary
  */
 function resolveObjectErrorMessage(
-  raw: Record<string, any>,
+  raw: Record<string, unknown>,
   fallback: string,
 ): string {
   if (typeof raw.error === "string" && raw.error) return raw.error;
@@ -154,10 +154,15 @@ function extractErrorInfo(
   const fallback = fallbackMessage ?? "An error occurred";
 
   if (error instanceof Error) {
-    const raw = error as any;
-    const code = raw.code ?? raw.error?.code;
-    const errorPayload =
-      raw.error && typeof raw.error === "object" ? raw.error : raw;
+    const raw = error as unknown as Record<string, unknown>;
+    const nestedErr =
+      raw.error && typeof raw.error === "object"
+        ? (raw.error as Record<string, unknown>)
+        : null;
+    const code =
+      (typeof raw.code === "string" ? raw.code : undefined) ??
+      (typeof nestedErr?.code === "string" ? nestedErr.code : undefined);
+    const errorPayload = nestedErr ?? raw;
     return {
       code,
       message: error.message,
@@ -170,14 +175,15 @@ function extractErrorInfo(
   }
 
   if (error && typeof error === "object") {
-    const raw = error as Record<string, any>;
+    const raw = error as Record<string, unknown>;
     const nested =
       raw.error && typeof raw.error === "object"
-        ? (raw.error as Record<string, any>)
+        ? (raw.error as Record<string, unknown>)
         : null;
+    const rawCode = typeof raw.code === "string" ? raw.code : undefined;
     if (nested) {
       return {
-        code: typeof nested.code === "string" ? nested.code : raw.code,
+        code: typeof nested.code === "string" ? nested.code : rawCode,
         message:
           typeof nested.message === "string" && nested.message
             ? nested.message
@@ -186,7 +192,7 @@ function extractErrorInfo(
       };
     }
     return {
-      code: raw.code,
+      code: rawCode,
       message: resolveObjectErrorMessage(raw, fallback),
       raw,
     };
@@ -208,7 +214,7 @@ function extractErrorInfo(
 function handleDynamicCodeToast(
   code: string,
   message: string,
-  raw: Record<string, any> | null,
+  raw: Record<string, unknown> | null,
   router: { push: (href: string) => void },
 ): boolean {
   const handler = DYNAMIC_CODE_HANDLERS[code];

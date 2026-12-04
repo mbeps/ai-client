@@ -2,6 +2,7 @@ import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { env } from "@/config/env";
+import { ROUTES } from "@/config/routes";
 import { db } from "@/drizzle/db";
 import { auth } from "@/lib/auth/auth";
 import { getLogger } from "@/lib/logger";
@@ -40,7 +41,10 @@ export async function GET(req: Request) {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session) {
       return NextResponse.redirect(
-        new URL("/settings/connectors?error=unauthorized", baseUrl),
+        new URL(
+          `${ROUTES.SETTINGS.CONNECTORS.path}?error=unauthorized`,
+          baseUrl,
+        ),
       );
     }
 
@@ -56,7 +60,7 @@ export async function GET(req: Request) {
       });
       return NextResponse.redirect(
         new URL(
-          `/settings/connectors?error=oauth_rejected&error_description=${encodeURIComponent(
+          `${ROUTES.SETTINGS.CONNECTORS.path}?error=oauth_rejected&error_description=${encodeURIComponent(
             safeDescription,
           )}`,
           baseUrl,
@@ -70,7 +74,10 @@ export async function GET(req: Request) {
 
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL("/settings/connectors?error=missing_params", baseUrl),
+        new URL(
+          `${ROUTES.SETTINGS.CONNECTORS.path}?error=missing_params`,
+          baseUrl,
+        ),
       );
     }
 
@@ -78,7 +85,10 @@ export async function GET(req: Request) {
     if (!credential) {
       log.warn("OAuth callback received with invalid or expired state");
       return NextResponse.redirect(
-        new URL("/settings/connectors?error=invalid_or_expired_state", baseUrl),
+        new URL(
+          `${ROUTES.SETTINGS.CONNECTORS.path}?error=invalid_or_expired_state`,
+          baseUrl,
+        ),
       );
     }
 
@@ -88,7 +98,7 @@ export async function GET(req: Request) {
         { expected: credential.userId, actual: session.user.id },
       );
       return NextResponse.redirect(
-        new URL("/settings/connectors?error=forbidden", baseUrl),
+        new URL(`${ROUTES.SETTINGS.CONNECTORS.path}?error=forbidden`, baseUrl),
       );
     }
 
@@ -105,8 +115,8 @@ export async function GET(req: Request) {
       return NextResponse.redirect(
         new URL(
           resolved.reason === "disabled"
-            ? "/settings/connectors?error=server_disabled"
-            : "/settings/connectors?error=server_not_found",
+            ? `${ROUTES.SETTINGS.CONNECTORS.path}?error=server_disabled`
+            : `${ROUTES.SETTINGS.CONNECTORS.path}?error=server_not_found`,
           baseUrl,
         ),
       );
@@ -137,7 +147,7 @@ export async function GET(req: Request) {
 
       return NextResponse.redirect(
         new URL(
-          `/settings/connectors/${serverRow.id}?oauth=connected`,
+          `${ROUTES.SETTINGS.CONNECTORS.detail(serverRow.id)}?oauth=connected`,
           baseUrl,
         ),
       );
@@ -151,7 +161,7 @@ export async function GET(req: Request) {
 
       return NextResponse.redirect(
         new URL(
-          `/settings/connectors/${serverRow.id}?error=oauth_exchange_failed&ref=${ref}`,
+          `${ROUTES.SETTINGS.CONNECTORS.detail(serverRow.id)}?error=oauth_exchange_failed&ref=${ref}`,
           baseUrl,
         ),
       );
@@ -170,7 +180,7 @@ export async function GET(req: Request) {
     });
     return NextResponse.redirect(
       new URL(
-        `/settings/connectors?error=oauth_callback_failed&ref=${ref}`,
+        `${ROUTES.SETTINGS.CONNECTORS.path}?error=oauth_callback_failed&ref=${ref}`,
         baseUrl,
       ),
     );

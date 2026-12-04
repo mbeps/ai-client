@@ -104,7 +104,9 @@ export function useWorkflowRunArtifacts({
           [targetAttachmentId!]: formatted,
         }));
       } catch (err) {
-        logger.warn("Failed to load workflow artifact", err);
+        logger.warn("Failed to load workflow artifact", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       } finally {
         if (active) setIsLoadingArtifact(false);
       }

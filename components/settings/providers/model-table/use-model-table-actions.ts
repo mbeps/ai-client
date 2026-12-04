@@ -77,8 +77,11 @@ export function useModelTableActions(
     setBusyModelId(modelId);
     try {
       const res = await action();
-      if (res && typeof res === "object" && "ok" in res && !(res as any).ok) {
-        toast.error((res as any).error.message || "Model action failed");
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        toast.error(
+          (res as { error?: { message?: string } }).error?.message ||
+            "Model action failed",
+        );
         return;
       }
       invalidateProviderRegistryCache();

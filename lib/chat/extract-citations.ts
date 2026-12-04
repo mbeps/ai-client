@@ -25,9 +25,9 @@ export function extractCitations(toolResults: ToolResult[]): Citation[] {
       if (
         data &&
         typeof data === "object" &&
-        Array.isArray((data as any).results)
+        Array.isArray((data as { results?: unknown }).results)
       ) {
-        citations.push(...(data as any).results);
+        citations.push(...(data as { results: Citation[] }).results);
       }
     }
   }

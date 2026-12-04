@@ -32,6 +32,24 @@ describe("Encryption / Decryption", () => {
     expect(() => decrypt("invalid-hash")).toThrow(
       "Invalid encrypted text format",
     );
+    expect(() =>
+      decrypt(`${"a".repeat(24)}:${"b".repeat(32)}:aa:bb`),
+    ).toThrow("Invalid encrypted text format");
+    expect(() =>
+      decrypt(`${"a".repeat(22)}:${"b".repeat(32)}:aa`),
+    ).toThrow("Invalid encrypted text format");
+    expect(() =>
+      decrypt(`${"g".repeat(24)}:${"b".repeat(32)}:aa`),
+    ).toThrow("Invalid encrypted text format");
+    expect(() =>
+      decrypt(`${"a".repeat(24)}:${"b".repeat(30)}:aa`),
+    ).toThrow("Invalid encrypted text format");
+    expect(() =>
+      decrypt(`${"a".repeat(24)}:${"b".repeat(32)}:abc`),
+    ).toThrow("Invalid encrypted text format");
+    expect(() =>
+      decrypt(`${"a".repeat(24)}:${"b".repeat(32)}:zzzz`),
+    ).toThrow("Invalid encrypted text format");
   });
 
   it("throws on tampered or invalid decryption", () => {

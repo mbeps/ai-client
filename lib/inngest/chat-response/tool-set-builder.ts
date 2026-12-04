@@ -1,3 +1,4 @@
+import type { LanguageModel, ToolSet } from "ai";
 import { env } from "@/config/env";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
@@ -14,24 +15,27 @@ import { resolveProvider } from "@/lib/chat/resolve-provider";
 import type {
   BuildOrchestratorToolSetParams,
   OrchestratorToolSetResult,
+  ResolvedChatProvider,
 } from "@/lib/inngest/chat-response/chat-response-types";
+import { resolveSkillPromptSections } from "@/lib/skills/resolve-context-skills";
 import {
   createSubagentDispatchTool,
   filterToolsForAgent,
 } from "@/lib/subagents/create-subagent-dispatch-tool";
 import { registerScratchpadTools } from "@/lib/subagents/register-subagent-tools";
 import type { Agent } from "@/types/agent/agent";
+import type { SkillRow } from "@/types/skill/skill-row";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
 /**
  * Filters out any internal tools explicitly marked `"block"` in user overrides.
  */
 function filterBlockedInternalTools(
-  tools: Record<string, any>,
+  tools: ToolSet,
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>,
-): Record<string, any> {
+): ToolSet {
   if (!internalToolOverrides) return tools;
-  const filtered: Record<string, any> = {};
+  const filtered: ToolSet = {};
   for (const [name, toolDef] of Object.entries(tools)) {
     if (!isInternalToolBlocked(name, internalToolOverrides)) {
       filtered[name] = toolDef;
@@ -40,22 +44,8 @@ function filterBlockedInternalTools(
   return filtered;
 }
 
-/**
- * Determines active target knowledge base IDs from context.
- * Normalizes both single `activeKbId` and multi-selection `activeKbIds` into an array.
- *
- * @param ctx - Context object containing active knowledge base IDs
- * @returns Array of target knowledge base UUIDs
- * @author Maruf Bepary
- */
-function resolveTargetKbIds(ctx: {
-  activeKbIds?: string[];
-  activeKbId?: string | null;
-}): string[] {
-  if (ctx.activeKbIds && ctx.activeKbIds.length > 0) {
-    return ctx.activeKbIds;
-  }
-  return ctx.activeKbId ? [ctx.activeKbId] : [];
+function resolveTargetKbIds(ctx: { activeKbIds?: string[] }): string[] {
+  return ctx.activeKbIds ?? [];
 }
 
 /**
@@ -113,13 +103,13 @@ function buildScratchpadTools(
   enabled: boolean,
   chatId: string,
   messageId: string,
-): Record<string, any> {
+): ToolSet {
   if (!enabled) return {};
   return registerScratchpadTools({
     chatId,
     messageId,
     workerRole: "orchestrator",
-  });
+  }) as ToolSet;
 }
 
 /**
@@ -132,26 +122,24 @@ function buildScratchpadTools(
  */
 function buildSubagentDispatchTools(params: {
   isSubagentDelegationEnabled: boolean;
-  orchestratorActiveTools: Record<string, any>;
-  isolatedToolPool: Record<string, any>;
-  resolved: any;
+  orchestratorActiveTools: ToolSet;
+  isolatedToolPool: ToolSet;
+  resolved: ResolvedChatProvider;
   resolvedModelId: string;
-  workerResolved: any;
+  workerResolved: ResolvedChatProvider | null;
   userId: string;
   projectId?: string | null;
   hasAvailableSkills: boolean;
-  kbSubagentModel: any;
+  userSkills?: SkillRow[];
+  kbSubagentModel: LanguageModel;
   kbSubagentContextWindow?: number;
   scratchpadContext?: { chatId: string; messageId: string };
   allowedSubagents?: BuildOrchestratorToolSetParams["ctx"]["linkedSubagents"];
   toolServerIdMap?: Record<string, string>;
   toolSourceMap?: Record<string, string>;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
-  wrapSubagentTools?: (
-    workerTools: Record<string, any>,
-    targetAgent: Agent,
-  ) => Record<string, any>;
-}): Record<string, any> {
+  wrapSubagentTools?: (workerTools: ToolSet, targetAgent: Agent) => ToolSet;
+}): ToolSet {
   if (!params.isSubagentDelegationEnabled) {
     return {};
   }
@@ -173,7 +161,8 @@ function buildSubagentDispatchTools(params: {
         const targetResolved = await resolveProvider(
           params.userId,
           modelId,
-          (reasoningEffort as any) ?? undefined,
+          (reasoningEffort as Parameters<typeof resolveProvider>[2]) ??
+            undefined,
         ).catch(() => null);
         return targetResolved
           ? targetResolved.sdkProvider.chat(targetResolved.modelId)
@@ -212,6 +201,16 @@ function buildSubagentDispatchTools(params: {
             }),
       wrapSubagentTools: params.wrapSubagentTools,
       internalToolOverrides: params.internalToolOverrides,
+      resolveSkillPromptSections: (targetAgent) =>
+        resolveSkillPromptSections({
+          skillMode: targetAgent.skillMode,
+          skillIds: targetAgent.skillIds,
+          userSkills: params.userSkills ?? [],
+          includeCatalog: !isInternalToolBlocked(
+            "load_skill",
+            params.internalToolOverrides,
+          ),
+        }),
     }),
   };
 }
@@ -288,7 +287,10 @@ export function buildOrchestratorToolSet(
     ? workerResolved.sdkProvider.chat(workerResolved.modelId)
     : resolved.sdkProvider.chat(resolvedModelId);
   const kbSubagentContextWindow =
-    workerResolved?.contextWindow ?? resolved.contextWindow;
+    workerResolved?.contextWindow ??
+    workerResolved?.modelRow?.contextWindow ??
+    resolved.contextWindow ??
+    resolved.modelRow?.contextWindow;
 
   const kbTools = isInternalToolBlocked(
     "search_knowledge_base",
@@ -324,10 +326,7 @@ export function buildOrchestratorToolSet(
     !isInternalToolBlocked("load_skill", internalToolOverrides)
       ? registerSkillTool(userId, {
           projectId: ctx.chatRow?.projectId,
-          assistantId:
-            ctx.agentRow?.id ??
-            ctx.chatRow?.agentId ??
-            ctx.chatRow?.assistantId,
+          assistantId: ctx.agentRow?.id ?? ctx.chatRow?.agentId,
         })
       : {};
 
@@ -359,7 +358,7 @@ export function buildOrchestratorToolSet(
       ? registerFileUrlTool(fileAttachments)
       : {};
 
-  const orchestratorActiveTools: Record<string, any> = Object.assign(
+  const orchestratorActiveTools: ToolSet = Object.assign(
     {},
     mcpTools,
     artifactTools,
@@ -376,7 +375,7 @@ export function buildOrchestratorToolSet(
     !isInternalToolBlocked("save_memory", internalToolOverrides)
       ? registerMemoryTool(userId)
       : {};
-  const isolatedToolPool: Record<string, any> = Object.assign(
+  const isolatedToolPool: ToolSet = Object.assign(
     {},
     params.subagentMcpTools ?? mcpTools,
     isolatedMemoryTools,
@@ -393,6 +392,7 @@ export function buildOrchestratorToolSet(
     userId,
     projectId: ctx.chatRow?.projectId,
     hasAvailableSkills: ctx.availableSkills.length > 0,
+    userSkills: ctx.userSkills,
     kbSubagentModel,
     kbSubagentContextWindow,
     scratchpadContext: {

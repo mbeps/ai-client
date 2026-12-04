@@ -75,8 +75,11 @@ export function ProviderList({
     setBusyProviderId(providerId);
     try {
       const res = await action();
-      if (res && typeof res === "object" && "ok" in res && !(res as any).ok) {
-        handleApiError((res as any).error, "Provider action failed");
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        handleApiError(
+          (res as { error?: unknown }).error,
+          "Provider action failed",
+        );
         return;
       }
       invalidateProviderRegistryCache();

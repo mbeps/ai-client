@@ -1,3 +1,4 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -17,7 +18,7 @@ const log = getLogger(["app", "actions", "factory"]);
  */
 export interface RenameEntityConfig {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /** Column name for the display-name field — defaults to `"name"`. */
   nameField?: string;
   /**

@@ -59,8 +59,10 @@ export function PromptCard({ prompt }: PromptCardProps) {
       await deletePrompt(prompt.id);
       await loadPrompts();
       toast.success("Prompt deleted");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete prompt");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete prompt",
+      );
     } finally {
       setIsDeleting(false);
     }

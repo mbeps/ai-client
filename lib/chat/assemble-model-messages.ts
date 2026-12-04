@@ -121,6 +121,21 @@ function assembleUserMessageWithAttachments(m: HistoryMessage): ModelMessage {
   } as ModelMessage;
 }
 
+type StoredToolCall = { toolCallId: string; toolName: string; args?: unknown };
+type StoredToolResult = { toolCallId: string; result?: unknown };
+type ToolCallPart = {
+  type: "tool-call";
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+};
+type ToolResultPart = {
+  type: "tool-result";
+  toolCallId: string;
+  toolName: string;
+  output: { type: "text"; value: string } | { type: "json"; value: unknown };
+};
+
 /**
  * Normalizes tool call args/input from string or object.
  *
@@ -128,7 +143,7 @@ function assembleUserMessageWithAttachments(m: HistoryMessage): ModelMessage {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function parseToolCallInput(tc: any): unknown {
+function parseToolCallInput(tc: StoredToolCall): unknown {
   let parsedInput = tc.args;
   if (typeof parsedInput === "string") {
     try {
@@ -199,7 +214,10 @@ function truncateLargeOutput(
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function formatGenericToolResult(tc: any, raw: unknown): any {
+function formatGenericToolResult(
+  tc: StoredToolCall,
+  raw: unknown,
+): ToolResultPart {
   const { outputValue, isJson } = parseRawOutput(raw);
   const truncatedText = truncateLargeOutput(outputValue, isJson, raw);
 
@@ -229,7 +247,7 @@ function formatGenericToolResult(tc: any, raw: unknown): any {
  * @returns Extracted payload or a fallback error object if empty
  * @author Maruf Bepary
  */
-function resolveRawToolResult(tr: any): unknown {
+function resolveRawToolResult(tr: StoredToolResult | undefined): unknown {
   if (!tr) return { error: "Tool execution did not return a result" };
   if (tr.result !== undefined) return tr.result;
   return { error: "Tool execution did not return a result" };
@@ -243,7 +261,10 @@ function resolveRawToolResult(tr: any): unknown {
  * @returns AI SDK compliant tool-result part
  * @author Maruf Bepary
  */
-function formatSubagentResult(tc: any, raw: unknown): any {
+function formatSubagentResult(
+  tc: StoredToolCall,
+  raw: unknown,
+): ToolResultPart {
   const summary = sanitizeSubagentOutput(raw, 8000);
   return {
     type: "tool-result",
@@ -261,8 +282,12 @@ function formatSubagentResult(tc: any, raw: unknown): any {
  * @returns AI SDK compliant tool-result part
  * @author Maruf Bepary
  */
-function formatArtifactResult(tc: any, raw: unknown): any {
-  const art = (raw as any)?.artifact;
+function formatArtifactResult(
+  tc: StoredToolCall,
+  raw: unknown,
+): ToolResultPart {
+  const art = (raw as { artifact?: { title?: string; type?: string } } | null)
+    ?.artifact;
   const title = art?.title || "Artifact";
   const type = art?.type || "document";
   return {
@@ -284,8 +309,11 @@ function formatArtifactResult(tc: any, raw: unknown): any {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function formatToolResultPart(tc: any, toolResultsList: any[]): any {
-  const tr = toolResultsList.find((r: any) => r.toolCallId === tc.toolCallId);
+function formatToolResultPart(
+  tc: StoredToolCall,
+  toolResultsList: StoredToolResult[],
+): ToolResultPart {
+  const tr = toolResultsList.find((r) => r.toolCallId === tc.toolCallId);
   const raw = resolveRawToolResult(tr);
 
   if (tc.toolName === "delegate_task") {
@@ -320,8 +348,10 @@ function buildAssistantTextPart(content: unknown): TextPart | null {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function buildAssistantToolCallParts(toolCalls: any[]): any[] {
-  const parts: any[] = [];
+function buildAssistantToolCallParts(
+  toolCalls: StoredToolCall[],
+): ToolCallPart[] {
+  const parts: ToolCallPart[] = [];
   for (const tc of toolCalls) {
     const parsedInput = parseToolCallInput(tc);
     parts.push({
@@ -358,10 +388,10 @@ function assembleAssistantToolMessages(
     const callParts = buildAssistantToolCallParts(meta.toolCalls);
     const content = textPart ? [textPart, ...callParts] : callParts;
 
-    const toolResultsList = Array.isArray(meta.toolResults)
+    const toolResultsList: StoredToolResult[] = Array.isArray(meta.toolResults)
       ? meta.toolResults
       : [];
-    const resultParts = meta.toolCalls.map((tc: any) =>
+    const resultParts = (meta.toolCalls as StoredToolCall[]).map((tc) =>
       formatToolResultPart(tc, toolResultsList),
     );
 
@@ -408,6 +438,6 @@ export function assembleModelMessages(
       return assistantToolMsgs;
     }
 
-    return [{ role: m.role as any, content: m.content as any }];
+    return [{ role: m.role, content: m.content } as ModelMessage];
   });
 }

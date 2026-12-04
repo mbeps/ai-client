@@ -289,9 +289,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         ? res.ok
           ? res.value
           : null
-        : (res as any);
+        : (res as Awaited<ReturnType<typeof createChat>> extends {
+            ok: true;
+            value: infer V;
+          }
+            ? V
+            : never);
     if (!row) {
-      throw new Error((res as any)?.error?.message ?? "Failed to create chat");
+      throw new Error(
+        (res as { error?: { message?: string } } | null)?.error?.message ??
+          "Failed to create chat",
+      );
     }
     const newChat = buildNewChatFromRow(row);
     set((state) => ({ chats: { ...state.chats, [row.id]: newChat } }));

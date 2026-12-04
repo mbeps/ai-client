@@ -31,13 +31,19 @@ export async function resolveMcpPrompt(
     "ok" in mcpPromptResult
       ? mcpPromptResult.value
       : mcpPromptResult;
-  if (!promptData || !(promptData as any).messages) {
+  type McpPromptPayload = {
+    messages?: Array<{
+      content?: string | { type?: string; text?: string };
+    }>;
+  };
+  const messages = (promptData as McpPromptPayload | null)?.messages;
+  if (!messages) {
     return "";
   }
-  const mcpContent = (promptData as any).messages
-    .map((m: any) => {
+  const mcpContent = messages
+    .map((m) => {
       if (typeof m.content === "string") return m.content;
-      if (m.content?.type === "text") return m.content.text;
+      if (m.content?.type === "text") return m.content.text ?? "";
       if (m.content?.text) return m.content.text;
       return "";
     })

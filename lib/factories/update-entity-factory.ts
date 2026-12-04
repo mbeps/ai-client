@@ -1,3 +1,4 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -19,7 +20,7 @@ const log = getLogger(["app", "actions", "factory"]);
  */
 export interface UpdateEntityConfig<TSchema, _TResult> {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /** Zod schema for validating the input payload (id is handled internally). */
   schema: z.ZodType<TSchema>;
   /**
@@ -77,7 +78,7 @@ export function updateEntityFactory<TSchema, TResult>(
       const updateValues: Record<string, unknown> = mapValues
         ? mapValues(validatedData)
         : Object.fromEntries(
-            Object.entries(validatedData as any).filter(
+            Object.entries(validatedData as Record<string, unknown>).filter(
               ([_, v]) => v !== undefined,
             ),
           );

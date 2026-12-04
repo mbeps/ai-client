@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 
 /**
  * Common ownership check helper for Drizzle queries.
@@ -10,7 +11,7 @@ import { and, eq, inArray } from "drizzle-orm";
  * @returns An 'and' expression for ownership validation
  */
 export function whereOwner(
-  table: any,
+  table: { id: PgColumn; userId: PgColumn },
   idOrIds: string | string[],
   userId: string,
 ) {

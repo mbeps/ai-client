@@ -8,7 +8,15 @@ import { matchesErrorPatterns } from "@/lib/error/matches-error-patterns";
  * @author Maruf Bepary
  */
 export function isInvalidApiKey(error: unknown): boolean {
-  const err = error as any;
+  const err = error as
+    | {
+        statusCode?: number;
+        status?: number;
+        lastError?: { statusCode?: number };
+        response?: { status?: number };
+      }
+    | null
+    | undefined;
   if (
     err?.statusCode === 401 ||
     err?.status === 401 ||

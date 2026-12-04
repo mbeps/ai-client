@@ -7,7 +7,6 @@
  * @property {number} relevanceScore - Semantic similarity score (0-1 range), higher = more relevant
  * @property {string} documentId - Unique identifier of the document in the knowledge base
  * @property {string} documentName - Human-readable name of the document for display
- * @property {string} s3Key - S3 object key for storage/retrieval of the original document file
  *
  * @author Maruf Bepary
  */
@@ -16,5 +15,4 @@ export type Citation = {
   relevanceScore: number;
   documentId: string;
   documentName: string;
-  s3Key: string;
 };

@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import { getLogger } from "@/lib/logger";
 import { getMcpTools } from "@/lib/mcp/get-mcp-tools";
@@ -27,7 +28,7 @@ export async function registerMcpTools(
   scopedServers: McpServerParam[],
   selectedTools?: string[],
 ): Promise<{
-  mcpTools: Record<string, any>;
+  mcpTools: ToolSet;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
   toolRawNameMap: Record<string, string>;

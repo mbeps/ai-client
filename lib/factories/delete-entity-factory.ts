@@ -1,3 +1,4 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -16,9 +17,11 @@ const log = getLogger(["app", "actions", "factory"]);
 /**
  * Configuration for creating a Server Action that deletes an owned row.
  */
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export interface DeleteEntityConfig {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /**
    * When provided, the related records on `unbind.table` will have
    * `unbind.field` set to `null` **before** the row is deleted, all inside a
@@ -26,15 +29,19 @@ export interface DeleteEntityConfig {
    */
   unbind?: {
     /** The related table to unbind from (e.g. `chat`). */
-    table: any;
+    table: PgTable;
     /** The foreign-key column on the related table to clear (e.g. `chat.projectId`). */
-    field: any;
+    field: string | PgColumn;
   };
   /**
    * Optional transactional hook invoked inside the delete transaction
    * with the verified deleted/owned entity IDs (for array unbinds).
    */
-  onDeleteTx?: (tx: any, userId: string, ids: string[]) => Promise<void>;
+  onDeleteTx?: (
+    tx: DbTransaction,
+    userId: string,
+    ids: string[],
+  ) => Promise<void>;
   /**
    * Optional hook to run after the deletion is successful.
    * Receives the user ID and the IDs of the deleted entities.
@@ -72,10 +79,10 @@ async function executeDelete(
 
   if (config.onDeleteTx) {
     return await db.transaction(async (tx) => {
-      const deleted: Array<{ id: string }> = await tx
+      const deleted = (await tx
         .delete(config.table)
         .where(whereOwner(config.table, ids, userId))
-        .returning({ id: config.table.id });
+        .returning({ id: config.table.id })) as Array<{ id: string }>;
 
       if (deleted.length === 0) {
         return [];
@@ -90,10 +97,10 @@ async function executeDelete(
     });
   }
 
-  return await db
+  return (await db
     .delete(config.table)
     .where(whereOwner(config.table, ids, userId))
-    .returning({ id: config.table.id });
+    .returning({ id: config.table.id })) as Array<{ id: string }>;
 }
 
 /**

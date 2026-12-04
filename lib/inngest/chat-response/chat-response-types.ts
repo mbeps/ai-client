@@ -1,13 +1,20 @@
-import type { ModelMessage } from "ai";
+import type { ModelMessage, ToolSet } from "ai";
+import type { resolveProvider } from "@/lib/chat/resolve-provider";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
+import type { SkillSummary } from "@/types/skill/skill";
+import type { SkillRow } from "@/types/skill/skill-row";
 import type {
   PendingApproval,
   ToolApprovalMap,
   ToolPermissionMode,
 } from "@/types/tool/approval";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
+
+export type ResolvedChatProvider = Awaited<
+  ReturnType<typeof resolveProvider>
+> & { contextWindow?: number };
 
 export type { CompletedToolRecord };
 
@@ -21,8 +28,8 @@ export interface BuildOrchestratorToolSetParams {
   chatId: string;
   assistantMessageId: string;
   isToolCallingModel: boolean;
-  mcpTools: Record<string, any>;
-  subagentMcpTools?: Record<string, any>;
+  mcpTools: ToolSet;
+  subagentMcpTools?: ToolSet;
   toolSourceMap?: Record<string, string>;
   toolServerIdMap?: Record<string, string>;
   selectedTools?: string[];
@@ -31,7 +38,6 @@ export interface BuildOrchestratorToolSetParams {
       id: string;
       projectId?: string | null;
       agentId?: string | null;
-      assistantId?: string | null;
       knowledgebaseId?: string | null;
       workflowId?: string | null;
     };
@@ -43,23 +49,20 @@ export interface BuildOrchestratorToolSetParams {
       subagentIds?: string[];
     } | null;
     activeKbIds?: string[];
-    activeKbId?: string | null;
     kbIsReady?: boolean;
-    availableSkills: any[];
+    availableSkills: SkillSummary[];
+    userSkills?: SkillRow[];
     linkedSubagents?: Agent[];
   };
   fileAttachments: Array<{ name: string; key: string; type?: string }>;
   isMemoryEnabled: boolean;
   subagentsEnabled?: boolean;
-  resolved: any;
+  resolved: ResolvedChatProvider;
   resolvedModelId: string;
-  workerResolved: any;
+  workerResolved: ResolvedChatProvider | null;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
   preUnlockedToolNames?: ReadonlySet<string>;
-  wrapSubagentTools?: (
-    workerTools: Record<string, any>,
-    targetAgent: Agent,
-  ) => Record<string, any>;
+  wrapSubagentTools?: (workerTools: ToolSet, targetAgent: Agent) => ToolSet;
 }
 
 /**
@@ -68,13 +71,13 @@ export interface BuildOrchestratorToolSetParams {
  * @author Maruf Bepary
  */
 export interface OrchestratorToolSetResult {
-  orchestratorActiveTools: Record<string, any>;
-  subagentDispatchTools: Record<string, any>;
-  allTools?: Record<string, any>;
+  orchestratorActiveTools: ToolSet;
+  subagentDispatchTools: ToolSet;
+  allTools?: ToolSet;
   hasAnyTools: boolean;
   hasKbTool: boolean;
   hasArtifactTool: boolean;
-  artifactTools: Record<string, any>;
+  artifactTools: ToolSet;
   isSubagentDelegationEnabled: boolean;
 }
 
@@ -88,8 +91,8 @@ export interface SynthesisFallbackParams {
   finalMessages: ModelMessage[];
   completedTools: CompletedToolRecord[];
   hasArtifactTool: boolean;
-  artifactTools: Record<string, any>;
-  resolved: any;
+  artifactTools: ToolSet;
+  resolved: ResolvedChatProvider;
   resolvedModelId: string;
   abortController: AbortController;
   systemPrompt: string;

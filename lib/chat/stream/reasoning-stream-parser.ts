@@ -228,7 +228,10 @@ export function extractReasoningFromDelta(delta: unknown): string | null {
 
   if (Array.isArray(d.reasoning_details)) {
     const texts = d.reasoning_details
-      .map((item: any) => item?.text ?? item?.summary ?? "")
+      .map((item: unknown) => {
+        const entry = item as { text?: string; summary?: string } | null;
+        return entry?.text ?? entry?.summary ?? "";
+      })
       .filter((str: string) => typeof str === "string" && str.length > 0);
     if (texts.length > 0) {
       return texts.join("\n");

@@ -1,5 +1,6 @@
 import { fenceBlock } from "@/lib/skills/fence-block";
 import type { Skill, SkillBundledFile } from "@/types/skill/skill";
+import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
  * Formats a pre-injected skill, including its bundled reference files.
@@ -8,7 +9,7 @@ import type { Skill, SkillBundledFile } from "@/types/skill/skill";
  * @returns The skill instructions as a system prompt section
  * @author Maruf Bepary
  */
-export function formatActiveSkill(skill: Skill | any): string {
+export function formatActiveSkill(skill: Skill | SkillRow): string {
   const files = skill.files as SkillBundledFile[];
   if (!files || files.length === 0) {
     return `## Active Skill: ${skill.displayName} (${skill.name})\n${skill.content}`;

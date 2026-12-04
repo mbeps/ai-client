@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
@@ -80,7 +81,7 @@ export function resolveStepCanvasPolicy(
  */
 export function assertStepModelCapabilities(
   resolvedProvider: ResolvedProvider,
-  filteredTools: Record<string, any>,
+  filteredTools: ToolSet,
   currentAttachmentRows: AttachmentRow[],
 ): void {
   const capTools = resolvedProvider.modelRow?.capTools ?? true;
@@ -90,7 +91,9 @@ export function assertStepModelCapabilities(
 
   const capVision = resolvedProvider.modelRow?.capVision ?? true;
   const hasImageAttachments = currentAttachmentRows.some(
-    (a) => a.mimeType?.startsWith("image/") || (a as any).type === "image",
+    (a) =>
+      a.mimeType?.startsWith("image/") ||
+      (a as { type?: string }).type === "image",
   );
   if (!hasImageAttachments) return;
 
@@ -100,19 +103,21 @@ export function assertStepModelCapabilities(
       attachments: currentAttachmentRows.map((a) => ({
         id: a.id,
         name: a.name,
-        mimeType: a.mimeType,
-        type: a.mimeType?.startsWith("image/") ? "image" : (a as any).type,
+        mimeType: a.mimeType ?? undefined,
+        type: a.mimeType?.startsWith("image/")
+          ? "image"
+          : (a as { type?: string }).type,
       })),
     },
   ];
-  if (!checkVisionSupport(stepMessages as any, !!capVision)) {
+  if (!checkVisionSupport(stepMessages, !!capVision)) {
     throw new VisionNotSupportedError();
   }
 }
 
 function resolveStepServerNames(
   step: AiStepNodeData,
-  allServers: any[],
+  allServers: Array<{ id: string; name: string }>,
 ): Set<string> {
   const stepServers =
     step.mcpServerIds.length > 0
@@ -160,8 +165,8 @@ export interface FilterStepToolsParams {
     requiresFileUpload: boolean;
     canvasConfig: WorkflowCanvasConfig;
   };
-  allServers: any[];
-  runMcpTools: Record<string, any>;
+  allServers: Array<{ id: string; name: string }>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
@@ -179,7 +184,7 @@ export interface FilterStepToolsParams {
  * dry-run protections, skills, subagents, and active staged workbooks.
  */
 export function filterStepTools(params: FilterStepToolsParams): {
-  filteredTools: Record<string, any>;
+  filteredTools: ToolSet;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
   toolRawNameMap: Record<string, string>;
@@ -269,7 +274,8 @@ export function filterStepTools(params: FilterStepToolsParams): {
         const targetResolved = await resolveProvider(
           userId,
           modelId,
-          (reasoningEffort as any) ?? undefined,
+          (reasoningEffort as Parameters<typeof resolveProvider>[2]) ??
+            undefined,
         ).catch(() => null);
         return targetResolved
           ? targetResolved.sdkProvider.chat(targetResolved.modelId)

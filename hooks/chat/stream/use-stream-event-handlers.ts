@@ -28,6 +28,7 @@ import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { logger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
 import type { ToolResult } from "@/types/chat/tool-result";
 import type { ToolCallState } from "@/types/tool/tool-call";
@@ -179,7 +180,7 @@ function executeStandardFinish(params: {
   activeToolCalls: ToolCallState[];
   assistantId: string | null;
   pending: PendingRefState;
-  addMessage: (chatId: string, msg: any) => void;
+  addMessage: (chatId: string, msg: AddMessageParams) => void;
   onDone?: (
     content: string,
     toolResults?: readonly (ToolCallState | ToolResult)[],
@@ -235,7 +236,7 @@ export function useStreamEventHandlers(params: {
     ) => void;
   };
   upsertChat: (chat: Chat) => void;
-  addMessage: (chatId: string, msg: any) => void;
+  addMessage: (chatId: string, msg: AddMessageParams) => void;
   handleApiError: (err: unknown) => boolean;
   resetStreamingState: () => void;
   streamRefs: StreamRefsObject;

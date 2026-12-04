@@ -82,19 +82,45 @@ export interface StreamApprovalContext {
   maxRounds?: number;
 }
 
+export interface StreamChunk {
+  type: string;
+  text?: string;
+  id?: string;
+  toolCallId?: string;
+  toolName?: string;
+  input?: unknown;
+  args?: unknown;
+  output?: unknown;
+  result?: unknown;
+  error?: unknown;
+  approvalId?: string;
+  isAutomatic?: boolean;
+  reason?: unknown;
+  signature?: unknown;
+  preliminary?: boolean;
+  toolCall?: {
+    toolCallId: string;
+    toolName: string;
+    input?: unknown;
+    args?: unknown;
+  };
+}
+
 async function handleToolCallChunk(
-  chunk: any,
+  chunk: StreamChunk,
   completedTools: CompletedToolRecord[],
   toolSourceMap: Record<string, string>,
   emit: (data: ChatStreamEvent) => Promise<void>,
   linkedSubagents?: readonly Agent[],
   parkedResults?: Map<string, ParkedToolOutcome>,
 ): Promise<void> {
-  const serverName = toolSourceMap[chunk.toolName];
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
+  const serverName = toolSourceMap[toolName];
   let args = chunk.input;
   const isSubagent =
-    chunk.toolName === "delegate_task" ||
-    chunk.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+    toolName === "delegate_task" ||
+    toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
   if (isSubagent && chunk.input && typeof chunk.input === "object") {
     const rawInput = chunk.input as Record<string, unknown>;
     const targetAgent = resolveTargetAgent(
@@ -110,20 +136,18 @@ async function handleToolCallChunk(
       };
     }
   }
-  const parked = parkedResults?.get(chunk.toolCallId);
+  const parked = parkedResults?.get(toolCallId);
   if (parked) {
-    parkedResults?.delete(chunk.toolCallId);
+    parkedResults?.delete(toolCallId);
   }
-  const existing = completedTools.find(
-    (t) => t.toolCallId === chunk.toolCallId,
-  );
+  const existing = completedTools.find((t) => t.toolCallId === toolCallId);
   if (existing) {
     existing.args = args;
     if (serverName) existing.serverName = serverName;
   } else {
     completedTools.push({
-      toolCallId: chunk.toolCallId,
-      toolName: chunk.toolName,
+      toolCallId,
+      toolName,
       args,
       serverName,
       ...(parked !== undefined ? { result: parked.result } : {}),
@@ -131,8 +155,8 @@ async function handleToolCallChunk(
   }
   await emit({
     type: "tool-call",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     args,
     serverName,
   });
@@ -204,29 +228,31 @@ function boundSubagentResultForPersistence(rawResult: unknown): unknown {
  * @author Maruf Bepary
  */
 async function handleToolResultChunk(
-  chunk: any,
+  chunk: StreamChunk,
   completedTools: CompletedToolRecord[],
   toolSourceMap: Record<string, string>,
   emit: (data: ChatStreamEvent) => Promise<void>,
   parkedResults?: Map<string, ParkedToolOutcome>,
 ): Promise<void> {
   const isPreliminary = Boolean(chunk.preliminary);
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
   const rawResult = chunk.output;
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
+  const tc = completedTools.find((t) => t.toolCallId === toolCallId);
   const isSubagent =
-    chunk.toolName === "delegate_task" ||
-    chunk.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+    toolName === "delegate_task" ||
+    toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
   const finalResult = isSubagent
     ? boundSubagentResultForPersistence(rawResult)
     : rawResult;
 
-  const serverName = tc?.serverName ?? toolSourceMap[chunk.toolName];
+  const serverName = tc?.serverName ?? toolSourceMap[toolName];
   if (!isPreliminary) {
     if (tc) {
       tc.result = finalResult;
     } else {
-      parkedResults?.set(chunk.toolCallId, {
-        toolName: chunk.toolName,
+      parkedResults?.set(toolCallId, {
+        toolName,
         result: finalResult,
         serverName,
       });
@@ -234,8 +260,8 @@ async function handleToolResultChunk(
   }
   await emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     result: isPreliminary ? rawResult : finalResult,
     serverName,
     preliminary: isPreliminary,
@@ -253,21 +279,23 @@ async function handleToolResultChunk(
  * @author Maruf Bepary
  */
 async function handleToolErrorChunk(
-  chunk: any,
+  chunk: StreamChunk,
   completedTools: CompletedToolRecord[],
   toolSourceMap: Record<string, string>,
   emit: (data: ChatStreamEvent) => Promise<void>,
 ): Promise<void> {
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
+  const tc = completedTools.find((t) => t.toolCallId === toolCallId);
   const errorResult = { error: formatToolErrorMessage(chunk.error) };
   if (tc) {
     tc.result = errorResult;
   }
-  const serverName = tc?.serverName ?? toolSourceMap[chunk.toolName];
+  const serverName = tc?.serverName ?? toolSourceMap[toolName];
   await emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     result: errorResult,
     serverName,
   });
@@ -288,21 +316,22 @@ export const DELTA_COALESCE_INTERVAL_MS = 40;
  * @author Maruf Bepary
  */
 async function handleToolOutputDeniedChunk(
-  chunk: any,
+  chunk: StreamChunk,
   completedTools: CompletedToolRecord[],
   toolSourceMap: Record<string, string>,
   emit: (data: ChatStreamEvent) => Promise<void>,
   parkedResults: Map<string, ParkedToolOutcome>,
 ): Promise<void> {
+  const toolCallId = chunk.toolCallId ?? "";
   const deniedResult = { error: "Denied by user" };
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
+  const tc = completedTools.find((t) => t.toolCallId === toolCallId);
   const toolName = chunk.toolName ?? tc?.toolName ?? "tool";
   const serverName = tc?.serverName ?? toolSourceMap[toolName];
 
   if (tc) {
     tc.result = deniedResult;
   } else {
-    parkedResults.set(chunk.toolCallId, {
+    parkedResults.set(toolCallId, {
       toolName,
       result: deniedResult,
       serverName,
@@ -311,7 +340,7 @@ async function handleToolOutputDeniedChunk(
 
   await emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
+    toolCallId,
     toolName,
     result: deniedResult,
     serverName,
@@ -319,7 +348,7 @@ async function handleToolOutputDeniedChunk(
 }
 
 async function handleToolApprovalRequestChunk(
-  chunk: any,
+  chunk: StreamChunk,
   toolSourceMap: Record<string, string>,
   blockedCallIds: Set<string>,
   pendingApprovals: PendingApproval[],
@@ -330,8 +359,9 @@ async function handleToolApprovalRequestChunk(
     return;
   }
 
-  const toolCallId: string = chunk.toolCall?.toolCallId ?? chunk.toolCallId;
-  const toolName: string = chunk.toolCall?.toolName ?? chunk.toolName;
+  const toolCallId: string =
+    chunk.toolCall?.toolCallId ?? chunk.toolCallId ?? "";
+  const toolName: string = chunk.toolCall?.toolName ?? chunk.toolName ?? "";
   const args = chunk.toolCall?.input ?? chunk.args;
 
   blockedCallIds.add(toolCallId);
@@ -350,7 +380,7 @@ async function handleToolApprovalRequestChunk(
   }
 
   const approval: PendingApproval = {
-    approvalId: chunk.approvalId,
+    approvalId: chunk.approvalId ?? "",
     toolCallId,
     toolName,
     serverName: toolSourceMap[toolName],
@@ -364,7 +394,7 @@ async function handleToolApprovalRequestChunk(
 }
 
 async function handleNonDeltaChunk(
-  chunk: any,
+  chunk: StreamChunk,
   completedTools: CompletedToolRecord[],
   toolSourceMap: Record<string, string>,
   emit: (data: ChatStreamEvent) => Promise<void>,
@@ -496,7 +526,7 @@ function finalizeCompletedToolApprovals(
 }
 
 export async function consumeModelStream(
-  fullStream: AsyncIterable<any>,
+  fullStream: AsyncIterable<StreamChunk>,
   abortSignal: AbortSignal,
   emit: (data: ChatStreamEvent) => Promise<void>,
   toolSourceMap: Record<string, string>,
@@ -554,9 +584,9 @@ export async function consumeModelStream(
     }
 
     if (chunk.type === "text-delta") {
-      await handleStreamTextDelta(chunk.text, ctx);
+      await handleStreamTextDelta(chunk.text ?? "", ctx);
     } else if (chunk.type === "reasoning-delta") {
-      await handleStreamReasoningDelta(chunk.text, ctx);
+      await handleStreamReasoningDelta(chunk.text ?? "", ctx);
     } else {
       const directReasoning = extractReasoningFromDelta(chunk);
       if (directReasoning) {

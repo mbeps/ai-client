@@ -1,4 +1,4 @@
-import { tool } from "ai";
+import { type LanguageModel, type ToolSet, tool } from "ai";
 import { env } from "@/config/env";
 import { PROMPTS } from "@/config/prompts";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
@@ -14,7 +14,7 @@ import { searchKnowledgeBaseSchema } from "@/schemas/chat/chat";
  */
 export interface KnowledgebaseSubagentConfig {
   /** Language model instance used to power the internal subagent tool loop. */
-  model?: any;
+  model?: LanguageModel;
   /** Maximum token context window of the model for context budget enforcement. */
   contextWindow?: number;
 }
@@ -43,7 +43,7 @@ export function registerKnowledgebaseTool(
   userId: string,
   _selectedTools?: string[],
   subagentConfig?: KnowledgebaseSubagentConfig,
-): Record<string, any> {
+): ToolSet {
   // search_knowledge_base is an automatic capability when KBs are attached and ready,
   // not a user-toggled tool in selectedTools (which only carries MCP/canvas/memory).
   const isGated = targetKbIds.length > 0 && kbIsReady;
@@ -130,7 +130,22 @@ export function registerKnowledgebaseTool(
             : {}),
         };
       },
-      toModelOutput: ({ output }: { output: any }) => {
+      toModelOutput: ({
+        output,
+      }: {
+        output: {
+          success?: boolean;
+          error?: string;
+          message?: string;
+          answer?: string;
+          results?: Array<{ documentName?: string; content?: string }>;
+          relatedDocuments?: Array<{
+            sourceDocName?: string;
+            relationType?: string;
+            targetDocName?: string;
+          }>;
+        };
+      }) => {
         if (!output?.success) {
           return {
             type: "text",
@@ -156,7 +171,7 @@ export function registerKnowledgebaseTool(
           if (output.relatedDocuments && output.relatedDocuments.length > 0) {
             text += `\nDOCUMENT RELATIONSHIPS:\n${output.relatedDocuments
               .map(
-                (r: any) =>
+                (r) =>
                   `- "${r.sourceDocName}" ${r.relationType} "${r.targetDocName}"`,
               )
               .join("\n")}\n`;
@@ -164,7 +179,7 @@ export function registerKnowledgebaseTool(
 
           if (output.results && output.results.length > 0) {
             text += `\nSOURCES:\n${output.results
-              .map((r: any) => `- "${r.documentName}"`)
+              .map((r) => `- "${r.documentName}"`)
               .join("\n")}`;
           }
 
@@ -176,9 +191,9 @@ export function registerKnowledgebaseTool(
 
         return {
           type: "text",
-          value: output.results
+          value: (output.results ?? [])
             .map(
-              (r: any, i: number) =>
+              (r, i: number) =>
                 `[Source ${i + 1}: ${r.documentName}]\n${r.content}`,
             )
             .join("\n\n"),

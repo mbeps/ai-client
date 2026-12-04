@@ -1,3 +1,4 @@
+import type { LanguageModelUsage, ToolSet } from "ai";
 import { hasExistingAssistantMessage } from "@/lib/chat/has-existing-assistant-message";
 import {
   persistAssistantResponse,
@@ -25,10 +26,10 @@ export interface CompleteAssistantResponseParams {
   accumulatedReasoning: string;
   resolvedModelId: string;
   completedTools: CompletedToolRecord[];
-  allTools?: Record<string, any>;
+  allTools?: ToolSet;
   toolSourceMap: Record<string, string>;
   safeFinishReason: Promise<string>;
-  safeUsage: Promise<any>;
+  safeUsage: Promise<LanguageModelUsage | undefined>;
   abortSignal: AbortSignal;
   emit: (data: ChatStreamEvent) => Promise<void>;
   isUpdate?: boolean;

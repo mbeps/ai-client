@@ -30,7 +30,7 @@ export function checkVisionSupport(
       dataUrl?: string;
       name: string;
       mimeType?: string;
-      extractedText?: string;
+      extractedText?: string | null;
       key?: string;
     }>;
   }>,

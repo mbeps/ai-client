@@ -50,7 +50,7 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
   const allChats = storeChatValues.length > 0 ? storeChatValues : initialChats;
 
   const customFilterFn = (chat: Chat) => {
-    const resolvedAgentId = chat.agentId ?? chat.assistantId;
+    const resolvedAgentId = chat.agentId;
     if (filter === "project" && !chat.projectId) return false;
     if (filter === "agent" && !resolvedAgentId) return false;
     if (filter === "workflow" && !chat.workflowId) return false;

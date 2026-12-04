@@ -1,3 +1,4 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -16,9 +17,12 @@ const log = getLogger(["app", "actions", "factory"]);
  *
  * @template TSchema - Zod inference type for the input schema.
  */
-export interface CreateEntityConfig<TSchema, TResult = any> {
+export interface CreateEntityConfig<
+  TSchema,
+  TResult = Record<string, unknown>,
+> {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /** Zod schema for validating the input payload. */
   schema: z.ZodType<TSchema>;
   /**
@@ -35,7 +39,7 @@ export interface CreateEntityConfig<TSchema, TResult = any> {
   /** Optional label for audit-logging (e.g. "Project"). Suppressed when omitted. */
   auditName?: string;
   /** Optional function that returns extra context for the audit entry. */
-  auditData?: (row: any) => Record<string, unknown>;
+  auditData?: (row: TResult) => Record<string, unknown>;
   /** Optional post-insert transform (e.g. redacting sensitive fields before returning). */
   transformResult?: (row: TResult) => TResult;
 }
@@ -85,7 +89,7 @@ export function createEntityFactory<TSchema, TResult>(
       if (config.auditName) {
         log.info("Created {entity} (id: {id})", {
           entity: config.auditName,
-          id: (row as any)?.id,
+          id: (row as { id?: string } | undefined)?.id,
           userId: session.user.id,
           ...(config.auditData?.(row) ?? {}),
         });

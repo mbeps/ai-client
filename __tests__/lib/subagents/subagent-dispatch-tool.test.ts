@@ -1461,6 +1461,41 @@ describe("subagent-dispatch-tool", () => {
           }
         }).rejects.toThrow("Aborted");
       });
+
+      it("injects preloaded skill sections from resolveSkillPromptSections into subagent instructions", async () => {
+        let capturedInstructions = "";
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (
+          this: any,
+          config: any,
+        ) {
+          capturedInstructions = config.instructions;
+          this.stream = vi.fn().mockResolvedValue({
+            stream: (async function* () {
+              yield { type: "text-delta", id: "1", delta: "STATUS: DONE" };
+            })(),
+            totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+            finishReason: Promise.resolve("stop"),
+            steps: Promise.resolve([]),
+            responseMessages: Promise.resolve([]),
+          });
+        });
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+          resolveSkillPromptSections: () => ["[SKILL: sql-expert]\nUse CTEs."],
+        });
+
+        for await (const _ of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Write query" },
+          {} as any,
+        )) {
+          // exhaust
+        }
+
+        expect(capturedInstructions).toContain("[PRELOADED SKILLS]");
+        expect(capturedInstructions).toContain("[SKILL: sql-expert]\nUse CTEs.");
+      });
     });
   });
 });

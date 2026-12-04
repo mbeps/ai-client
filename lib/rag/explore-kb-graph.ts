@@ -142,6 +142,15 @@ export async function exploreKbGraph(
       return { documents: [], relations: [] };
     }
 
+    const adjacency = new Map<string, typeof rawRelations>();
+    for (const rel of rawRelations) {
+      for (const id of [rel.sourceDocId, rel.targetDocId]) {
+        const list = adjacency.get(id) ?? [];
+        list.push(rel);
+        adjacency.set(id, list);
+      }
+    }
+
     const maxDepth = Math.min(Math.max(depth, 1), 3);
     const visitedDocIds = new Set<string>([startDocId]);
     const queue: Array<{ docId: string; currentDepth: number }> = [
@@ -149,27 +158,23 @@ export async function exploreKbGraph(
     ];
     const visitedRelations = new Set<(typeof rawRelations)[0]>();
 
-    while (queue.length > 0) {
-      const current = queue.shift();
-      if (!current || current.currentDepth >= maxDepth) {
+    for (let head = 0; head < queue.length; head++) {
+      const current = queue[head];
+      if (current.currentDepth >= maxDepth) {
         continue;
       }
 
-      for (const rel of rawRelations) {
-        const isSource = rel.sourceDocId === current.docId;
-        const isTarget = rel.targetDocId === current.docId;
-
-        if (isSource || isTarget) {
-          const neighborId = isSource ? rel.targetDocId : rel.sourceDocId;
-          if (docMap.has(neighborId)) {
-            visitedRelations.add(rel);
-            if (!visitedDocIds.has(neighborId)) {
-              visitedDocIds.add(neighborId);
-              queue.push({
-                docId: neighborId,
-                currentDepth: current.currentDepth + 1,
-              });
-            }
+      for (const rel of adjacency.get(current.docId) ?? []) {
+        const neighborId =
+          rel.sourceDocId === current.docId ? rel.targetDocId : rel.sourceDocId;
+        if (docMap.has(neighborId)) {
+          visitedRelations.add(rel);
+          if (!visitedDocIds.has(neighborId)) {
+            visitedDocIds.add(neighborId);
+            queue.push({
+              docId: neighborId,
+              currentDepth: current.currentDepth + 1,
+            });
           }
         }
       }

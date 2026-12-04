@@ -1,4 +1,4 @@
-import type { ModelMessage } from "ai";
+import type { ModelMessage, ToolSet } from "ai";
 import { buildToolApproval } from "@/config/tool-approval";
 import type {
   ApprovalDecision,
@@ -68,21 +68,23 @@ export function resolveWorkflowToolApprovalMap(
  * any generated artifact is normalized to the required `ArtifactCanvasType`.
  */
 export function applyCanvasToolEnforcement(
-  tools: Record<string, any>,
+  tools: ToolSet,
   enforcedType: ArtifactCanvasType | null,
-): Record<string, any> {
-  if (!enforcedType || !tools.manage_artifact?.execute) {
+): ToolSet {
+  const manageArtifact = tools.manage_artifact as
+    | { execute?: (args: Record<string, unknown>, opts?: unknown) => unknown }
+    | undefined;
+  if (!enforcedType || !manageArtifact?.execute) {
     return tools;
   }
 
-  const original = tools.manage_artifact;
   return {
     ...tools,
     manage_artifact: {
-      ...original,
+      ...manageArtifact,
       execute: async (args: Record<string, unknown>, opts?: unknown) =>
-        original.execute({ ...args, type: enforcedType }, opts),
-    },
+        manageArtifact.execute!({ ...args, type: enforcedType }, opts),
+    } as ToolSet[string],
   };
 }
 

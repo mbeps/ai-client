@@ -98,8 +98,7 @@ export async function persistAssistantResponse(
     const isFkViolation =
       code === "23503" ||
       messageText.includes("foreign key constraint") ||
-      messageText.includes("message_chat_id_chat_id_fk") ||
-      messageText.includes("message_parent_id_message_id_fk");
+      messageText.includes("message_chat_id_chat_id_fk");
 
     if (isFkViolation) {
       log.info(

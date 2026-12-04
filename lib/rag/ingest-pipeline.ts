@@ -164,8 +164,7 @@ export async function ingestDocumentPipeline(
     const error = new RagExtractionEmptyError(
       `Document "${doc.name}" contains no readable text.`,
     );
-    (error as any).documentName = doc.name;
-    (error as any).mimeType = doc.mimeType;
+    Object.assign(error, { documentName: doc.name, mimeType: doc.mimeType });
     throw error;
   }
 

@@ -106,9 +106,7 @@ export default function AgentDetailPage() {
   const filteredChats = useMemo(() => {
     const q = searchQuery.toLowerCase();
     const list = Object.values(chats).filter(
-      (c) =>
-        (c.agentId ?? c.assistantId) === agentId &&
-        c.title.toLowerCase().includes(q),
+      (c) => c.agentId === agentId && c.title.toLowerCase().includes(q),
     );
     return sortByUpdatedAt(list);
   }, [chats, agentId, searchQuery]);

@@ -49,7 +49,6 @@ type ChatContext = {
     knowledgebaseId: string | null;
     subagentIds: string[];
   } | null;
-  activeKbId: string | null;
   activeKbIds: string[];
   kbIsReady: boolean;
   agentRow: LoadedAgentSummary | null;
@@ -59,6 +58,7 @@ type ChatContext = {
   subagentServers: McpServerConfig[];
   availableSkills: SkillSummary[];
   selectedSkills: SkillRow[];
+  userSkills?: SkillRow[];
   userMemories: string[];
   linkedSubagents: Agent[];
 };
@@ -148,10 +148,7 @@ export async function loadChatContext(
   const chatRow = {
     id: row.id,
     projectId: row.projectId,
-    agentId:
-      row.agentId ??
-      ((row as Record<string, unknown>).assistantId as string | null) ??
-      null,
+    agentId: row.agentId ?? null,
     knowledgebaseId: row.knowledgebaseId,
     workflowId: row.workflowId ?? null,
   };
@@ -169,7 +166,6 @@ export async function loadChatContext(
     return {
       chatRow,
       projectRow: null,
-      activeKbId: null,
       activeKbIds: [],
       kbIsReady: false,
       agentRow: null,
@@ -344,7 +340,6 @@ export async function loadChatContext(
     .filter((k) => k.indexStatus === "ready")
     .map((k, idx) => k.id ?? allCandidateKbIds[idx])
     .filter(Boolean);
-  const activeKbId = activeKbIds[0] ?? null;
   const kbIsReady = activeKbIds.length > 0;
 
   const filteredServers =
@@ -372,7 +367,6 @@ export async function loadChatContext(
   return {
     chatRow,
     projectRow,
-    activeKbId,
     activeKbIds,
     kbIsReady,
     agentRow,
@@ -382,6 +376,7 @@ export async function loadChatContext(
     subagentServers,
     availableSkills,
     selectedSkills,
+    userSkills,
     userMemories,
     linkedSubagents,
   };

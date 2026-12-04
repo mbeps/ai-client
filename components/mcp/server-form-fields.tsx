@@ -9,7 +9,13 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
+import type {
+  Control,
+  FieldValues,
+  Path,
+  PathValue,
+  UseFormReturn,
+} from "react-hook-form";
 import {
   type HeaderPair,
   HeaderPairsEditor,
@@ -199,7 +205,7 @@ export function ServerFormFields<T extends FieldValues>({
 }: ServerFormFieldsProps<T>) {
   const inputClass = styled ? "bg-background font-mono" : undefined;
 
-  const control = form.control as any;
+  const control = form.control as unknown as Control<FieldValues>;
   const authTypeValue =
     (form.watch("authType" as Path<T>) as string | undefined) ?? "none";
 
@@ -218,7 +224,7 @@ export function ServerFormFields<T extends FieldValues>({
     nextPairs: HeaderPair[],
   ) {
     const serialized = serializeHeaders(nextKey, nextName, nextPairs);
-    form.setValue("headers" as Path<T>, serialized as any, {
+    form.setValue("headers" as Path<T>, serialized as PathValue<T, Path<T>>, {
       shouldDirty: true,
       shouldValidate: true,
     });
@@ -302,9 +308,13 @@ export function ServerFormFields<T extends FieldValues>({
                 onValueChange={(val) => {
                   field.onChange(val);
                   if (val === "none") {
-                    form.setValue("headers" as Path<T>, "" as any, {
-                      shouldDirty: true,
-                    });
+                    form.setValue(
+                      "headers" as Path<T>,
+                      "" as PathValue<T, Path<T>>,
+                      {
+                        shouldDirty: true,
+                      },
+                    );
                     setApiKey("");
                     setHeaderPairs([]);
                   }

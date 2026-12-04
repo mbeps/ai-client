@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { DEFERRED_APP_TOOL_NAMES, INTERNAL_TOOL_IDS } from "@/config/tools";
 
 /**
@@ -10,9 +11,7 @@ import { DEFERRED_APP_TOOL_NAMES, INTERNAL_TOOL_IDS } from "@/config/tools";
  * @returns The resolved result
  * @author Maruf Bepary
  */
-export function getSubagentTools(
-  availableTools: Record<string, any>,
-): Record<string, any> {
+export function getSubagentTools(availableTools: ToolSet): ToolSet {
   const forbidden = new Set<string>([
     "delegate_task",
     INTERNAL_TOOL_IDS.DELEGATE_TASK,
@@ -29,7 +28,7 @@ export function getSubagentTools(
     ...DEFERRED_APP_TOOL_NAMES,
   ]);
 
-  const sanitized: Record<string, any> = {};
+  const sanitized: ToolSet = {};
   for (const [name, toolInstance] of Object.entries(availableTools)) {
     if (!forbidden.has(name)) {
       sanitized[name] = toolInstance;

@@ -126,13 +126,17 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
           setSvg(svgCode);
           setError("");
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (typeof document !== "undefined") {
           document.getElementById(id)?.remove();
           document.getElementById(`d${id}`)?.remove();
         }
         if (!isCancelled) {
-          const rawMsg = e?.message || "Failed to render mermaid chart";
+          const rawMsg =
+            (e instanceof Error
+              ? e.message
+              : (e as { message?: string } | null)?.message) ||
+            "Failed to render mermaid chart";
           // Strip verbose version boilerplate from mermaid error
           const cleanedMsg = rawMsg
             .replace(
@@ -243,11 +247,13 @@ const MarkdownStreamingContext = createContext<MarkdownStreamingContextValue>({
   trailingUnclosedFence: null,
 });
 
-function MarkdownPre({ node, children }: any) {
+const MarkdownPre: Components["pre"] = ({ node, children }) => {
   const { isStreaming, trailingUnclosedFence } = useContext(
     MarkdownStreamingContext,
   );
-  const codeEl = Array.isArray(children) ? children[0] : children;
+  const codeEl = (Array.isArray(children) ? children[0] : children) as
+    | { props?: { className?: string; children?: unknown } }
+    | undefined;
   const cls: string = codeEl?.props?.className ?? "";
   const rawCode = String(codeEl?.props?.children ?? "").replace(/\n$/, "");
 
@@ -273,14 +279,12 @@ function MarkdownPre({ node, children }: any) {
   const language = match ? match[1] : undefined;
 
   return <CodeBlock language={language} value={rawCode} />;
-}
+};
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath];
-const REHYPE_PLUGINS: any[] = [
-  rehypeRaw,
-  [rehypeSanitize, sanitizeSchema],
-  rehypeKatex,
-];
+const REHYPE_PLUGINS: React.ComponentProps<
+  typeof ReactMarkdown
+>["rehypePlugins"] = [rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex];
 
 // Defined at module scope so React-Markdown keeps stable element identities across renders.
 const MARKDOWN_COMPONENTS: Components = {
@@ -360,7 +364,7 @@ const MARKDOWN_COMPONENTS: Components = {
   del: ({ node: _node, ...props }) => (
     <del className="text-muted-foreground line-through" {...props} />
   ),
-  input: ({ node: _node, type, checked, ...props }: any) => {
+  input: ({ node: _node, type, checked, ...props }) => {
     if (type === "checkbox") {
       return (
         <Checkbox
@@ -373,7 +377,7 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     return <input type={type} {...props} />;
   },
-  code({ node: _node, className: codeCls, children, ...props }: any) {
+  code({ node: _node, className: codeCls, children, ...props }) {
     return (
       <code
         className={cn(
@@ -416,7 +420,7 @@ const MARKDOWN_COMPONENTS: Components = {
       {...props}
     />
   ),
-  a: ({ node: _node, href, ...props }: any) => {
+  a: ({ node: _node, href, ...props }) => {
     const isDownloadable = Boolean(
       href &&
         /\.(xlsx|xls|xlsm|csv|tsv|pdf|docx|zip|tar\.gz|gz|parquet|json)$/i.test(

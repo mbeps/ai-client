@@ -95,7 +95,7 @@ describe("generateStructuredObject", () => {
     expect(generateTextMock).toHaveBeenCalledWith({
       model,
       output: expect.objectContaining({ type: "object" }),
-      system: "Return structured data.",
+      instructions: "Return structured data.",
       prompt: "Analyze doc.",
       temperature: 0,
     });
@@ -334,7 +334,7 @@ describe("generateStructuredObject", () => {
     expect(result).toEqual({ title: "RecoveredFallback", count: 7 });
     expect(generateTextMock).toHaveBeenCalledTimes(2);
     expect(generateTextMock.mock.calls[1][0]).not.toHaveProperty("output");
-    expect(generateTextMock.mock.calls[1][0].system).toContain("JSON Schema");
+    expect(generateTextMock.mock.calls[1][0].instructions).toContain("JSON Schema");
   });
 
   it("recovers JSON after dangling </think> closing tag, trailing commas, and leading narrative braces", async () => {

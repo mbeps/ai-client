@@ -7,6 +7,7 @@ import type {
 } from "@ai-sdk/mcp";
 import crypto from "crypto";
 import { env } from "@/config/env";
+import type { db as defaultDb } from "@/drizzle/db";
 import {
   deleteMcpOAuthCredential,
   getMcpOAuthCredential,
@@ -19,7 +20,7 @@ import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 export type McpOAuthProviderOptions = {
   server: McpServerConfig;
   userId?: string;
-  db?: any;
+  db?: typeof defaultDb;
   onRedirect?: (authorizationUrl: URL) => void;
   initialStoredState?: string;
 };
@@ -34,7 +35,7 @@ export type McpOAuthProviderOptions = {
 export class McpOAuthProvider implements OAuthClientProvider {
   public readonly server: McpServerConfig;
   public readonly userId?: string;
-  public readonly db?: any;
+  public readonly db?: typeof defaultDb;
   public readonly onRedirect?: (authorizationUrl: URL) => void;
   public readonly initialStoredState?: string;
   public lastAuthorizationUrl?: URL;

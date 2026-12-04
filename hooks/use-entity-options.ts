@@ -13,8 +13,8 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 interface UseEntityOptionsProps {
   id: string;
   type: string;
-  onRename?: (id: string, newName: string) => Promise<any>;
-  onDelete?: (id: string) => Promise<any>;
+  onRename?: (id: string, newName: string) => Promise<unknown>;
+  onDelete?: (id: string) => Promise<unknown>;
   redirectPath?: string;
   useRouterRefresh?: boolean;
   onAfterMutation?: () => void;
@@ -87,7 +87,7 @@ export function useEntityOptions({
       const res = await onDelete(id);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as any).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ??
             `Failed to delete ${type.toLowerCase()}`,
         );
         return;

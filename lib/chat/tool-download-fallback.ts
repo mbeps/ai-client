@@ -1,5 +1,7 @@
+import type { ToolSet } from "ai";
 import { randomUUID } from "crypto";
 import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
+import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { getLogger } from "@/lib/logger";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
@@ -13,9 +15,9 @@ const log = getLogger(["app", "chat", "download-fallback"]);
  */
 interface ExecuteToolDownloadFallbackParams {
   completedTools: CompletedToolRecord[];
-  activeTools: Record<string, any>;
+  activeTools: ToolSet;
   toolSourceMap: Record<string, string>;
-  emit?: (event: any) => Promise<unknown> | undefined;
+  emit?: (event: ChatStreamEvent) => Promise<unknown> | undefined;
   abortSignal?: AbortSignal;
   toolApproval?: Record<string, unknown>;
 }
@@ -357,7 +359,7 @@ function isFileAlreadyDownloaded(
  */
 function findDownloadToolName(
   serverName: string,
-  activeTools: Record<string, any>,
+  activeTools: ToolSet,
   toolSourceMap: Record<string, string>,
 ): string | null {
   const serverTools = Object.keys(activeTools).filter(
@@ -413,16 +415,27 @@ function findMatchingSchemaKey(schemaObj: unknown): string | null {
  * @author Maruf Bepary
  */
 function buildDownloadToolArgs(
-  tool: any,
+  tool: unknown,
   filePath: string,
   preferredKey?: string,
 ): Record<string, string> {
+  const t = tool as
+    | {
+        inputSchema?: {
+          shape?: unknown;
+          properties?: unknown;
+          jsonSchema?: { properties?: unknown };
+        };
+        parameters?: { shape?: unknown; properties?: unknown };
+      }
+    | null
+    | undefined;
   const schemaKey =
-    findMatchingSchemaKey(tool?.inputSchema?.shape) ??
-    findMatchingSchemaKey(tool?.inputSchema?.jsonSchema?.properties) ??
-    findMatchingSchemaKey(tool?.inputSchema?.properties) ??
-    findMatchingSchemaKey(tool?.parameters?.shape) ??
-    findMatchingSchemaKey(tool?.parameters?.properties);
+    findMatchingSchemaKey(t?.inputSchema?.shape) ??
+    findMatchingSchemaKey(t?.inputSchema?.jsonSchema?.properties) ??
+    findMatchingSchemaKey(t?.inputSchema?.properties) ??
+    findMatchingSchemaKey(t?.parameters?.shape) ??
+    findMatchingSchemaKey(t?.parameters?.properties);
 
   if (schemaKey) {
     return { [schemaKey]: filePath };
@@ -510,9 +523,9 @@ interface FallbackDownloadContext {
   filePath: string;
   serverName: string;
   argKey?: string;
-  activeTools: Record<string, any>;
+  activeTools: ToolSet;
   toolSourceMap: Record<string, string>;
-  emit?: (event: any) => Promise<unknown> | undefined;
+  emit?: (event: ChatStreamEvent) => Promise<unknown> | undefined;
   abortSignal?: AbortSignal;
   toolApproval?: Record<string, unknown>;
 }
@@ -573,7 +586,15 @@ async function executeSingleFallbackDownload(
       { filePath, downloadToolName, serverName },
     );
 
-    const downloadResult = await downloadTool.execute(toolArgs, {
+    const executeFn = downloadTool.execute as unknown as (
+      args: Record<string, string>,
+      opts: {
+        toolCallId: string;
+        messages: never[];
+        abortSignal?: AbortSignal;
+      },
+    ) => Promise<unknown>;
+    const downloadResult = await executeFn(toolArgs, {
       toolCallId: fallbackToolCallId,
       messages: [],
       abortSignal,

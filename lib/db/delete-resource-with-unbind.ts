@@ -1,4 +1,5 @@
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/drizzle/db";
 import { whereOwner } from "@/lib/db/where-owner";
 
@@ -49,7 +50,9 @@ function searchTableForField(tableObj: unknown, field: unknown): string | null {
   }
 
   try {
-    const cols = getTableColumns(tableObj as any);
+    const cols = getTableColumns(
+      tableObj as unknown as Parameters<typeof getTableColumns>[0],
+    );
     if (cols && typeof cols === "object") {
       return findMatchingColumnKey(cols as Record<string, unknown>, field);
     }
@@ -68,7 +71,7 @@ function searchTableForField(tableObj: unknown, field: unknown): string | null {
  * @param field - The field property name or Drizzle column object
  * @returns The property key name to pass to Drizzle `.set()`
  */
-export function resolveFieldKey(table: any, field: any): string {
+export function resolveFieldKey(table: unknown, field: unknown): string {
   if (typeof field === "string") {
     return field;
   }
@@ -78,14 +81,19 @@ export function resolveFieldKey(table: any, field: any): string {
     return tableMatch;
   }
 
-  if (field && typeof field === "object" && field.table) {
+  if (field && typeof field === "object" && "table" in field && field.table) {
     const fieldTableMatch = searchTableForField(field.table, field);
     if (fieldTableMatch) {
       return fieldTableMatch;
     }
   }
 
-  if (field && typeof field === "object" && "name" in field) {
+  if (
+    field &&
+    typeof field === "object" &&
+    "name" in field &&
+    typeof field.name === "string"
+  ) {
     return field.name;
   }
 
@@ -100,25 +108,34 @@ export function resolveFieldKey(table: any, field: any): string {
  * @param userId - The ID of the user
  * @param unbindOptions - Configuration for the unbind step (table and field to clear)
  */
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type OwnedPgTable = PgTable & { id: PgColumn; userId: PgColumn };
+
 export async function deleteResourceWithUnbind(
-  resourceTable: any,
+  resourceTable: OwnedPgTable,
   idOrIds: string | string[],
   userId: string,
-  unbindOptions: { table: any; field: any },
-  onBeforeDelete?: (tx: any, ownedIds: string[]) => Promise<void>,
+  unbindOptions: {
+    table: PgTable & { userId?: PgColumn };
+    field: string | PgColumn;
+  },
+  onBeforeDelete?: (tx: DbTransaction, ownedIds: string[]) => Promise<void>,
 ) {
   const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
   const fieldKey = resolveFieldKey(unbindOptions.table, unbindOptions.field);
-  const unbindColumn =
+  const unbindColumn = (
     typeof unbindOptions.field === "string"
-      ? (unbindOptions.table?.[unbindOptions.field] ?? unbindOptions.field)
-      : unbindOptions.field;
+      ? ((unbindOptions.table as unknown as Record<string, unknown>)?.[
+          unbindOptions.field
+        ] ?? unbindOptions.field)
+      : unbindOptions.field
+  ) as PgColumn;
 
   return await db.transaction(async (tx) => {
-    const ownedRows: Array<{ id: string }> = await tx
+    const ownedRows = (await tx
       .select({ id: resourceTable.id })
       .from(resourceTable)
-      .where(whereOwner(resourceTable, ids, userId));
+      .where(whereOwner(resourceTable, ids, userId))) as Array<{ id: string }>;
 
     const ownedIds = ownedRows.map((r) => r.id);
     if (ownedIds.length === 0) {
@@ -142,9 +159,9 @@ export async function deleteResourceWithUnbind(
       await onBeforeDelete(tx, ownedIds);
     }
 
-    return await tx
+    return (await tx
       .delete(resourceTable)
       .where(whereOwner(resourceTable, ownedIds, userId))
-      .returning({ id: resourceTable.id });
+      .returning({ id: resourceTable.id })) as Array<{ id: string }>;
   });
 }

@@ -16,6 +16,7 @@ import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
 import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
+import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 import {
@@ -36,7 +37,7 @@ import {
 const createEntityLoader = <K extends keyof AppState, R>(
   set: (state: Partial<AppState>) => void,
   key: K,
-  listAction: () => Promise<R[] | Result<R[], any>>,
+  listAction: () => Promise<R[] | Result<R[], AppError>>,
   mapper: (row: R) => AppState[K] extends (infer T)[] ? T : never,
 ) => {
   return async () => {
@@ -135,7 +136,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         set({ mcpPrompts: res.value, loadError: null });
         return;
       }
-      set({ mcpPrompts: res as any, loadError: null });
+      set({ mcpPrompts: res as AppState["mcpPrompts"], loadError: null });
     } catch {
       set({ loadError: "Failed to load mcpPrompts" });
     }
@@ -347,7 +348,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     displayName: row.displayName,
     description: row.description,
     content: row.content,
-    files: (row.files as any) ?? [],
+    files: (row.files as AppState["skills"][number]["files"]) ?? [],
     enabled: row.enabled,
     projectIds: row.projectIds ?? [],
     agentIds: row.agentIds ?? [],
@@ -365,7 +366,8 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       userId: r.userId,
       name: r.name,
       url: r.url,
-      authType: (r.authType as any) ?? "none",
+      authType:
+        (r.authType as AppState["mcpServers"][number]["authType"]) ?? "none",
       headers: r.headers ?? undefined,
       oauthClientId: r.oauthClientId ?? undefined,
       oauthClientSecret: r.oauthClientSecret ?? undefined,
@@ -391,7 +393,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         ...r,
         createdAt: new Date(r.createdAt),
         updatedAt: new Date(r.updatedAt),
-      }) as any,
+      }) as AppState["publicMcpServers"][number],
   ),
 
   loadMemories: createEntityLoader(set, "memories", listMemories, (row) => ({

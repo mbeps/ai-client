@@ -1,4 +1,4 @@
-import { isStepCount, type ModelMessage } from "ai";
+import { isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
 import {
   ChatNotFoundError,
@@ -14,6 +14,7 @@ import { toAppError } from "@/lib/error/to-app-error";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
+import type { ResolvedChatProvider } from "@/lib/inngest/chat-response/chat-response-types";
 import { getLogger } from "@/lib/logger";
 import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
@@ -71,7 +72,7 @@ export function validateModelCapabilities(params: {
   isToolCallingModel: boolean;
   hasExternalMcpTools: boolean;
   selectedTools?: string[];
-  thread: any[];
+  thread: Parameters<typeof checkVisionSupport>[0];
   capVision?: boolean;
 }): void {
   const {
@@ -110,11 +111,15 @@ export function validateModelCapabilities(params: {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-export function extractFileAttachments(thread: any[]) {
+export function extractFileAttachments(
+  thread: Array<{
+    attachments?: Array<{ name: string; key: string; type?: string }>;
+  }>,
+) {
   return thread
     .flatMap((m) => m.attachments ?? [])
-    .map((a: any) => ({ name: a.name, key: a.key, type: a.type }))
-    .filter((a: any) => a.key);
+    .map((a) => ({ name: a.name, key: a.key, type: a.type }))
+    .filter((a) => a.key);
 }
 
 /**
@@ -219,12 +224,12 @@ export function resolveOrchestratorMaxSteps(
  * @author Maruf Bepary
  */
 export function buildStreamExecutionConfig(params: {
-  resolved: any;
+  resolved: ResolvedChatProvider;
   resolvedModelId: string;
   abortSignal: AbortSignal;
   systemPrompt: string;
   finalMessages: ModelMessage[];
-  allTools?: Record<string, any>;
+  allTools?: ToolSet;
   hasAnyTools: boolean;
   maxSteps: number;
   reasoningEffort?: ReasoningEffort;

@@ -37,9 +37,9 @@ async function fetchEventPayload(
   signal: AbortSignal,
   cache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   >,
-): Promise<{ data?: Record<string, any>; name?: string } | null> {
+): Promise<{ data?: Record<string, unknown>; name?: string } | null> {
   const cached = cache.get(eventId);
   if (cached) return cached;
 
@@ -82,15 +82,18 @@ async function fetchEventPayload(
  * @author Maruf Bepary
  */
 export async function resolveRunEventData(
-  run: Record<string, any>,
+  run: Record<string, unknown>,
   baseUrl: string,
   headers: Record<string, string>,
   signal: AbortSignal,
   eventCache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   > = new Map(),
-): Promise<{ payloadData?: Record<string, any>; eventNameFallback?: string }> {
+): Promise<{
+  payloadData?: Record<string, unknown>;
+  eventNameFallback?: string;
+}> {
   let payloadData = extractInlinePayloadData(run);
   let eventNameFallback: string | undefined;
 
@@ -156,14 +159,14 @@ function buildRunsUrl(
  * @author Maruf Bepary
  */
 async function buildJobItem(
-  run: Record<string, any>,
+  run: Record<string, unknown>,
   baseUrl: string,
   userId: string,
   headers: Record<string, string>,
   signal: AbortSignal,
   eventCache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   >,
 ): Promise<JobItem | null> {
   const { payloadData, eventNameFallback } = await resolveRunEventData(
@@ -189,7 +192,7 @@ async function buildJobItem(
   );
 
   return {
-    id: run.id,
+    id: String(run.id ?? ""),
     functionId: norm.functionId,
     functionName: norm.functionName,
     eventName: norm.eventName,
@@ -245,10 +248,12 @@ export async function fetchUserInngestRuns(
     }
 
     const body = await res.json();
-    const runs: any[] = Array.isArray(body?.data) ? body.data : [];
+    const runs: Array<Record<string, unknown>> = Array.isArray(body?.data)
+      ? body.data
+      : [];
     const eventCache = new Map<
       string,
-      Promise<{ data?: Record<string, any>; name?: string } | null>
+      Promise<{ data?: Record<string, unknown>; name?: string } | null>
     >();
 
     const jobResults = await Promise.all(

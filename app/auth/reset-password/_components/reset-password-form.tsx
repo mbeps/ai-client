@@ -27,7 +27,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
 import {
-  type ResetPasswordForm,
+  type ResetPasswordForm as ResetPasswordFormValues,
   resetPasswordSchema,
 } from "@/schemas/auth/reset-password";
 
@@ -39,13 +39,13 @@ import {
  * @author Maruf Bepary
  * @see ForgotPassword for the form that initiates the password reset email flow
  */
-export default function ResetPasswordClient() {
+export function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const error = searchParams.get("error");
 
-  const form = useForm<ResetPasswordForm>({
+  const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: {
       password: "",
@@ -54,7 +54,7 @@ export default function ResetPasswordClient() {
 
   const { isSubmitting } = form.formState;
 
-  async function handleResetPassword(data: ResetPasswordForm) {
+  async function handleResetPassword(data: ResetPasswordFormValues) {
     if (token == null) return;
 
     await authClient.resetPassword(

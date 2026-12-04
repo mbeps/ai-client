@@ -21,7 +21,20 @@ export interface StepTurnOutputs {
  * Emits realtime tool events and aggregates artifact/spreadsheet side effects for an AI step.
  */
 export async function collectStepTurnOutputs(params: {
-  steps: any[];
+  steps: Array<{
+    toolCalls?: Array<{
+      toolCallId: string;
+      toolName: string;
+      input?: unknown;
+      args?: unknown;
+    }>;
+    toolResults?: Array<{
+      toolCallId: string;
+      toolName: string;
+      output?: unknown;
+      result?: unknown;
+    }>;
+  }>;
   resumedResults: Array<{
     toolCallId: string;
     toolName: string;
