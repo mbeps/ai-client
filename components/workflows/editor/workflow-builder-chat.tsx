@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getChat } from "@/actions/chats/get-chat";
 import {
   createWorkflowChat,
@@ -26,12 +26,37 @@ import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useApiError } from "@/hooks/use-api-error";
 import { useUserModels } from "@/hooks/use-user-models";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
   INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
   INTERNAL_TOOL_IDS.INTERACTIVE_UI,
 ] as const;
+
+function hasSuccessfulWorkflowMutation(
+  toolResults?: readonly {
+    toolName?: string;
+    result?: unknown;
+    status?: string;
+  }[],
+): boolean {
+  if (!Array.isArray(toolResults)) return false;
+  return toolResults.some((item) => {
+    if (item.toolName !== "manage_workflow") return false;
+    if (item.status === "error") return false;
+    const res = item.result;
+    if (
+      res &&
+      typeof res === "object" &&
+      "error" in res &&
+      (res as { error?: unknown }).error
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
 
 /** Props for {@link WorkflowBuilderChat}. */
 export interface WorkflowBuilderChatProps {
@@ -130,8 +155,10 @@ export function WorkflowBuilderChat({
     streamResponse,
     stopStream,
   } = useStreamResponse(chatId ?? "", {
-    onDone: () => {
-      void onWorkflowMutated?.();
+    onDone: (_content, toolResults) => {
+      if (hasSuccessfulWorkflowMutation(toolResults)) {
+        void onWorkflowMutated?.();
+      }
     },
   });
 
@@ -167,9 +194,9 @@ export function WorkflowBuilderChat({
     selectedKnowledgebases,
     selectedSkillIds,
     subagentsEnabled,
-    canvasMode,
+    subagentModelId,
     reasoningEffort,
-    _selectedProviderId,
+    subagentIds,
     approvalMode,
   ) => {
     if (!chatId) return false;
@@ -191,9 +218,9 @@ export function WorkflowBuilderChat({
       selectedKnowledgebases,
       selectedSkillIds,
       subagentsEnabled,
-      canvasMode,
+      subagentModelId,
       reasoningEffort,
-      [],
+      subagentIds,
       approvalMode,
     );
   };
@@ -209,6 +236,24 @@ export function WorkflowBuilderChat({
       setIsCreatingDraft(false);
     }
   };
+
+  const thread = useMemo(
+    () => resolveThread(storeChat?.messages, storeChat?.currentLeafId),
+    [storeChat?.messages, storeChat?.currentLeafId],
+  );
+
+  const parkedPending = useMemo(() => {
+    for (let i = thread.length - 1; i >= 0; i--) {
+      const msg = thread[i];
+      if (msg.role !== "assistant") continue;
+      const meta = parseMessageMetadata(msg.metadata);
+      if (meta.pendingApprovals.length > 0) {
+        return { messageId: msg.id, approvals: meta.pendingApprovals };
+      }
+      break;
+    }
+    return null;
+  }, [thread]);
 
   if (isNew) {
     return (
@@ -245,7 +290,14 @@ export function WorkflowBuilderChat({
     );
   }
 
-  const thread = resolveThread(storeChat?.messages, storeChat?.currentLeafId);
+  const effectivePendingApprovals =
+    pendingApprovals.length > 0
+      ? pendingApprovals
+      : (parkedPending?.approvals ?? []);
+  const effectiveApprovalMessageId =
+    pendingApprovals.length > 0
+      ? (assistantMessageId ?? parkedPending?.messageId ?? null)
+      : (parkedPending?.messageId ?? null);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -288,16 +340,7 @@ export function WorkflowBuilderChat({
       />
 
       <ScrollArea className="min-h-0 flex-1 px-3 py-2">
-        {storeChat && (
-          <MessageThread
-            thread={thread}
-            chat={storeChat}
-            onEdit={() => {}}
-            onDelete={() => {}}
-            onRegenerate={() => {}}
-            onNavigateBranch={() => {}}
-          />
-        )}
+        {storeChat && <MessageThread thread={thread} chat={storeChat} />}
         <StreamingSection
           isLoading={isStreaming}
           streamingContent={streamingContent}
@@ -311,10 +354,10 @@ export function WorkflowBuilderChat({
       </ScrollArea>
 
       <ToolApprovalDialog
-        pendingApprovals={pendingApprovals}
+        pendingApprovals={effectivePendingApprovals}
         onSubmit={(decisions) => {
-          if (assistantMessageId) {
-            void submitToolApprovals(assistantMessageId, decisions);
+          if (effectiveApprovalMessageId) {
+            void submitToolApprovals(effectiveApprovalMessageId, decisions);
           }
         }}
         disabled={Boolean(approvalsDisabled)}

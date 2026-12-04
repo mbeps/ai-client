@@ -22,7 +22,7 @@ interface MessageThreadProps {
   /** The full chat record (for message lookups and assistant ID). */
   chat: Chat;
   /** Callback to edit a message (creates a new branch). */
-  onEdit: (
+  onEdit?: (
     id: string,
     newContent: string,
     attachments: Attachment[],
@@ -39,11 +39,11 @@ interface MessageThreadProps {
     subagentIds?: string[],
   ) => void;
   /** Callback to delete a message. */
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   /** Callback to regenerate an assistant response. */
-  onRegenerate: (id: string) => void;
+  onRegenerate?: (id: string) => void;
   /** Callback to navigate to a sibling branch by message ID. */
-  onNavigateBranch: (messageId: string) => void;
+  onNavigateBranch?: (messageId: string) => void;
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
   /** Active artifact id if canvas is currently open. */
@@ -83,7 +83,7 @@ export const MessageThread = memo(function MessageThread({
 
   const handleNavigateBranch = useCallback(
     (siblingId: string) => {
-      onNavigateBranch(siblingId);
+      onNavigateBranch?.(siblingId);
     },
     [onNavigateBranch],
   );
@@ -141,7 +141,9 @@ export const MessageThread = memo(function MessageThread({
             onRegenerate={onRegenerate}
             siblings={siblings}
             currentSiblingIndex={currentIndex}
-            onNavigateBranch={handleNavigateBranch}
+            onNavigateBranch={
+              onNavigateBranch ? handleNavigateBranch : undefined
+            }
             reasoning={msg.reasoning}
             isStreamingReasoning={false}
             onToggleArtifact={onToggleArtifact}

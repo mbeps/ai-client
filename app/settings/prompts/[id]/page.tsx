@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Command, FileText, Globe, Settings, Shield } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { deletePrompt } from "@/actions/prompts/delete-prompt";
@@ -75,9 +75,14 @@ export default function PromptDetailPage() {
     },
   });
 
-  // Sync form state when prompt is available or changes
+  const syncedPromptIdRef = useRef<string | undefined>(undefined);
+
+  // Sync form state when prompt is available or changes, without clobbering unsaved edits
   useEffect(() => {
-    if (prompt) {
+    if (!prompt) return;
+    const isDifferentPrompt = syncedPromptIdRef.current !== prompt.id;
+    if (isDifferentPrompt || !form.formState.isDirty) {
+      syncedPromptIdRef.current = prompt.id;
       form.reset({
         title: prompt.title,
         shortcut: prompt.shortcut,

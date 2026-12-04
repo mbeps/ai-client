@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SkillDirectoryModals } from "@/components/skill/skill-directory-modals";
 import { SkillDirectoryTreeItem } from "@/components/skill/skill-directory-tree-item";
 import { buildSkillTree } from "@/lib/skills/build-skill-tree";
@@ -20,10 +20,12 @@ export interface SkillDirectoryProps {
   onDeleteFile: (path: string) => void;
   onRenameFolder: (oldPrefix: string, newPrefix: string) => void;
   onDeleteFolder: (folderPath: string) => void;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
   emptyFolders?: string[];
   externalMoveFile?: string | null;
   onClearExternalMoveFile?: () => void;
+  externalRenameFile?: string | null;
+  onClearExternalRenameFile?: () => void;
 }
 
 /**
@@ -55,6 +57,8 @@ export function SkillDirectoryShell({
   emptyFolders = [],
   externalMoveFile,
   onClearExternalMoveFile,
+  externalRenameFile,
+  onClearExternalRenameFile,
   treeClassName,
   children,
 }: SkillDirectoryShellProps) {
@@ -76,15 +80,19 @@ export function SkillDirectoryShell({
   const [moveFileDialogOpen, setMoveFileDialogOpen] = useState(false);
   const [fileToMove, setFileToMove] = useState("");
 
-  if (
-    externalMoveFile &&
-    !moveFileDialogOpen &&
-    externalMoveFile !== fileToMove
-  ) {
+  useEffect(() => {
+    if (!externalMoveFile) return;
     setFileToMove(externalMoveFile);
     setMoveFileDialogOpen(true);
     onClearExternalMoveFile?.();
-  }
+  }, [externalMoveFile, onClearExternalMoveFile]);
+
+  useEffect(() => {
+    if (!externalRenameFile) return;
+    setFileToRename(externalRenameFile);
+    setRenameFileDialogOpen(true);
+    onClearExternalRenameFile?.();
+  }, [externalRenameFile, onClearExternalRenameFile]);
 
   const tree = useMemo(
     () => buildSkillTree(files, emptyFolders),

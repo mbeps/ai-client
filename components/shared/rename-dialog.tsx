@@ -48,7 +48,7 @@ export function RenameDialog({
   isOpen: boolean;
   onClose: () => void;
   initialValue: string;
-  onConfirm: (newName: string) => Promise<void>;
+  onConfirm: (newName: string) => Promise<boolean | undefined>;
   title?: string;
   label?: string;
 }) {
@@ -81,8 +81,10 @@ export function RenameDialog({
 
     setLoading(true);
     try {
-      await onConfirm(data.name);
-      onClose();
+      const ok = await onConfirm(data.name);
+      if (ok !== false) {
+        onClose();
+      }
     } catch (error) {
       logger.error("Rename failed", error);
     } finally {
@@ -91,7 +93,12 @@ export function RenameDialog({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !loading) onClose();
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

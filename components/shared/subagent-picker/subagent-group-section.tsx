@@ -109,14 +109,18 @@ export function SubagentGroupSection({
     >
       <div
         className={cn(
-          "flex shrink-0 cursor-pointer items-center justify-between p-3 transition-colors",
+          "flex shrink-0 items-center justify-between transition-colors",
           group.isBuiltIn
             ? "bg-primary/5 hover:bg-primary/10"
             : "bg-muted/30 hover:bg-muted/50",
         )}
-        onClick={() => onToggleExpand(group.id)}
       >
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => onToggleExpand(group.id)}
+          className="flex flex-1 cursor-pointer items-center gap-3 p-3 text-left"
+        >
           {isExpanded ? (
             <ChevronDown
               className={cn("h-4 w-4", group.isBuiltIn && "text-primary")}
@@ -139,8 +143,8 @@ export function SubagentGroupSection({
               {selectedInGroup} selected
             </Badge>
           )}
-        </div>
-        <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
+        </button>
+        <div className="flex items-center pr-3">
           <Checkbox
             checked={isAllInGroupSelected}
             disabled={disabled || group.items.length === 0}

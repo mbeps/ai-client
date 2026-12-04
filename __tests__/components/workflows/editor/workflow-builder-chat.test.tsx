@@ -13,8 +13,20 @@ const mockHandleDeny = vi.fn();
 const mockHandleDisableApprovals = vi.fn();
 const mockUpsertChat = vi.fn();
 
-let capturedOnDone: ((content: string) => void) | undefined;
+let capturedOnDone:
+  | ((
+      content: string,
+      toolResults?: Array<{
+        toolName?: string;
+        result?: unknown;
+        status?: string;
+      }>,
+    ) => void)
+  | undefined;
 let mockPendingApprovals: unknown[] = [];
+let mockStoreChatMessages: Record<string, unknown> = {};
+let mockStoreChatCurrentLeafId: string | null = null;
+let capturedMessageThreadProps: Record<string, unknown> | undefined;
 
 vi.mock("@/actions/workflows/get-or-create-workflow-chat", () => ({
   getOrCreateWorkflowChat: (...args: unknown[]) =>
@@ -30,7 +42,16 @@ vi.mock("@/actions/chats/get-chat", () => ({
 vi.mock("@/hooks/chat/use-stream-response", () => ({
   useStreamResponse: (
     _chatId: string,
-    options?: { onDone?: (content: string) => void },
+    options?: {
+      onDone?: (
+        content: string,
+        toolResults?: Array<{
+          toolName?: string;
+          result?: unknown;
+          status?: string;
+        }>,
+      ) => void;
+    },
   ) => {
     capturedOnDone = options?.onDone;
     return {
@@ -70,8 +91,8 @@ vi.mock("@/lib/store/use-app-store", () => ({
                 ? {
                     id: prop,
                     title: "Builder: Test",
-                    messages: {},
-                    currentLeafId: null,
+                    messages: mockStoreChatMessages,
+                    currentLeafId: mockStoreChatCurrentLeafId,
                   }
                 : undefined,
           },
@@ -95,9 +116,12 @@ vi.mock("@/hooks/use-user-models", () => ({
 }));
 
 vi.mock("@/components/chat/message-thread", () => ({
-  MessageThread: ({ chat }: { chat: { id: string } }) => (
-    <div data-testid="message-thread" data-chat-id={chat.id} />
-  ),
+  MessageThread: (props: Record<string, unknown> & { chat: { id: string } }) => {
+    capturedMessageThreadProps = props;
+    return (
+      <div data-testid="message-thread" data-chat-id={props.chat.id} />
+    );
+  },
 }));
 
 vi.mock("@/components/chat/streaming-section", () => ({
@@ -163,6 +187,9 @@ describe("WorkflowBuilderChat", () => {
     vi.clearAllMocks();
     capturedOnDone = undefined;
     mockPendingApprovals = [];
+    mockStoreChatMessages = {};
+    mockStoreChatCurrentLeafId = null;
+    capturedMessageThreadProps = undefined;
     mockGetOrCreateWorkflowChat.mockResolvedValue({
       ok: true,
       value: { id: "chat-wf-1", title: "Builder: Test", workflowId: "wf-1" },
@@ -278,7 +305,7 @@ describe("WorkflowBuilderChat", () => {
     });
   });
 
-  it("calls onWorkflowMutated when onDone fires after manage_workflow", async () => {
+  it("calls onWorkflowMutated only when onDone reports a successful manage_workflow tool result", async () => {
     const onWorkflowMutated = vi.fn();
     render(
       <WorkflowBuilderChat
@@ -290,8 +317,64 @@ describe("WorkflowBuilderChat", () => {
 
     await screen.findByTestId("chat-input");
     capturedOnDone?.("Done");
+    capturedOnDone?.("Done", [
+      { toolName: "manage_workflow", status: "complete", result: { error: "Failed" } },
+    ]);
+    capturedOnDone?.("Done", [
+      { toolName: "other_tool", status: "complete", result: { ok: true } },
+    ]);
+    expect(onWorkflowMutated).not.toHaveBeenCalled();
 
+    capturedOnDone?.("Done", [
+      { toolName: "manage_workflow", status: "complete", result: { ok: true } },
+    ]);
     expect(onWorkflowMutated).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers parked pending approvals from persisted thread metadata on reload", async () => {
+    mockStoreChatMessages = {
+      "u-1": {
+        id: "u-1",
+        role: "user",
+        content: "Add node",
+        parentId: null,
+        childrenIds: ["a-1"],
+      },
+      "a-1": {
+        id: "a-1",
+        role: "assistant",
+        content: "",
+        parentId: "u-1",
+        childrenIds: [],
+        metadata: JSON.stringify({
+          pendingApprovals: [
+            {
+              approvalId: "app-reloaded",
+              toolCallId: "tc-reloaded",
+              toolName: "manage_workflow",
+              args: {},
+              signature: "sig-1",
+            },
+          ],
+        }),
+      },
+    };
+    mockStoreChatCurrentLeafId = "a-1";
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    expect(screen.getByTestId("tool-approval-dialog")).toBeInTheDocument();
+  });
+
+  it("omits no-op edit/delete/regenerate/branch callbacks from MessageThread", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    expect(capturedMessageThreadProps?.onEdit).toBeUndefined();
+    expect(capturedMessageThreadProps?.onDelete).toBeUndefined();
+    expect(capturedMessageThreadProps?.onRegenerate).toBeUndefined();
+    expect(capturedMessageThreadProps?.onNavigateBranch).toBeUndefined();
   });
 
   it("creates a new workflow chat when New chat is clicked", async () => {

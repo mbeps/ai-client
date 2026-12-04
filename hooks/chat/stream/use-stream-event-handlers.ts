@@ -29,6 +29,7 @@ import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { logger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
+import type { ToolResult } from "@/types/chat/tool-result";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -105,7 +106,10 @@ async function executeRejoinFinish(
   upsertChat: (chat: Chat) => void,
   userMsgId: string | null,
   assistantId: string | null,
-  onDone?: (content: string) => void,
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void,
 ) {
   const chatExists = Boolean(useAppStore.getState().chats?.[chatId]);
   if (!chatId || !chatExists) return;
@@ -132,7 +136,7 @@ async function executeRejoinFinish(
       const syncedMeta = parseMessageMetadata(assistantMsg.metadata);
       dispatchWorkspaceStoreReloads(syncedMeta.toolData?.toolResults);
       if (onDone) {
-        onDone(assistantMsg.content);
+        onDone(assistantMsg.content, syncedMeta.toolData?.toolResults);
       }
     }
   } catch (err) {
@@ -176,7 +180,10 @@ function executeStandardFinish(params: {
   assistantId: string | null;
   pending: PendingRefState;
   addMessage: (chatId: string, msg: any) => void;
-  onDone?: (content: string) => void;
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void;
 }) {
   const completedTools = params.activeToolCalls.filter(
     (tc) => tc.status === "complete",
@@ -208,7 +215,7 @@ function executeStandardFinish(params: {
   });
 
   if (params.onDone) {
-    params.onDone(params.text);
+    params.onDone(params.text, completedTools);
   }
 }
 
@@ -221,7 +228,12 @@ function executeStandardFinish(params: {
  */
 export function useStreamEventHandlers(params: {
   chatId: string;
-  options?: { onDone?: (content: string) => void };
+  options?: {
+    onDone?: (
+      content: string,
+      toolResults?: readonly (ToolCallState | ToolResult)[],
+    ) => void;
+  };
   upsertChat: (chat: Chat) => void;
   addMessage: (chatId: string, msg: any) => void;
   handleApiError: (err: unknown) => boolean;

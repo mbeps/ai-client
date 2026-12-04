@@ -81,7 +81,12 @@ export function ResponsiveMenu({
   const visibleItems = items.filter((item) => !item.hidden);
 
   const defaultTrigger = (
-    <Button variant="ghost" size="icon" className="h-8 w-8">
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-8 w-8"
+      aria-label={title || "Open menu"}
+    >
       <MoreHorizontal className="h-4 w-4" />
     </Button>
   );

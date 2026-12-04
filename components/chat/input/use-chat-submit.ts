@@ -164,7 +164,7 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
       const wasCommandHandled = handleCommandKeyDown(e);
       if (wasCommandHandled) return;
 
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) {
         e.preventDefault();
         void handleSend();
       }

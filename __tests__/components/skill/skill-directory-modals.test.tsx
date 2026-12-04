@@ -70,4 +70,54 @@ describe("SkillDirectoryModals", () => {
     expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /move file/i })).toBeInTheDocument();
   });
+
+  it("resets Rename File input when fileToRename changes and modal reopens", () => {
+    const { rerender } = render(
+      <SkillDirectoryModals
+        {...defaultProps}
+        renameFileDialogOpen={true}
+        fileToRename="first.md"
+      />,
+    );
+    expect(screen.getByDisplayValue("first.md")).toBeInTheDocument();
+
+    rerender(
+      <SkillDirectoryModals
+        {...defaultProps}
+        renameFileDialogOpen={false}
+        fileToRename="first.md"
+      />,
+    );
+    rerender(
+      <SkillDirectoryModals
+        {...defaultProps}
+        renameFileDialogOpen={true}
+        fileToRename="second.md"
+      />,
+    );
+    expect(screen.getByDisplayValue("second.md")).toBeInTheDocument();
+  });
+
+  it("only closes Move File dialog when onMoveFile does not return false", () => {
+    const onCloseMoveFileDialog = vi.fn();
+    const onMoveFile = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    render(
+      <SkillDirectoryModals
+        {...defaultProps}
+        moveFileDialogOpen={true}
+        onCloseMoveFileDialog={onCloseMoveFileDialog}
+        onMoveFile={onMoveFile}
+      />,
+    );
+
+    const moveBtn = screen.getByRole("button", { name: /move file/i });
+    fireEvent.click(moveBtn);
+    expect(onMoveFile).toHaveBeenCalledTimes(1);
+    expect(onCloseMoveFileDialog).not.toHaveBeenCalled();
+
+    fireEvent.click(moveBtn);
+    expect(onMoveFile).toHaveBeenCalledTimes(2);
+    expect(onCloseMoveFileDialog).toHaveBeenCalledTimes(1);
+  });
 });

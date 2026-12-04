@@ -37,7 +37,7 @@ export function BaseEntityOptions({
   showDelete: boolean;
   setShowDelete: (v: boolean) => void;
   isDeleting: boolean;
-  handleRename: (name: string) => Promise<void>;
+  handleRename: (name: string) => Promise<boolean | undefined>;
   handleDelete: () => Promise<void>;
   renameTitle?: string;
   renameLabel?: string;

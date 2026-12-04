@@ -10,8 +10,12 @@ import {
 } from "@/types/workflows/workflow";
 
 const mockCreateWorkflow = vi.fn();
+const mockGetWorkflow = vi.fn();
 vi.mock("@/actions/workflows/create-workflow", () => ({
   createWorkflow: (...args: unknown[]) => mockCreateWorkflow(...args),
+}));
+vi.mock("@/actions/workflows/get-workflow", () => ({
+  getWorkflow: (...args: unknown[]) => mockGetWorkflow(...args),
 }));
 
 const mockPush = vi.fn();
@@ -256,5 +260,132 @@ describe("workflow requiresFileUpload synchronization", () => {
     expect(mockPush).toHaveBeenCalledWith(
       expect.stringContaining("wf-new-1?panel=chat"),
     );
+  });
+
+  it("ignores stale out-of-order and post-unmount getWorkflow responses in handleWorkflowMutated", async () => {
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    mockGetWorkflow
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const { result, unmount } = renderHook(() =>
+      useWorkflowEditor({
+        id: "wf-1",
+        isNew: false,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    act(() => {
+      p1 = result.current.handleWorkflowMutated();
+      p2 = result.current.handleWorkflowMutated();
+    });
+
+    await act(async () => {
+      resolveSecond({
+        ok: true,
+        value: {
+          id: "wf-1",
+          name: "Latest Name",
+          description: "",
+          globalContext: "",
+          modelId: "gpt-4o",
+          reasoningEffort: "medium",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: [],
+          requiresFileUpload: false,
+          canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+          approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+          webhookSecret: null,
+          nodes: [],
+          edges: [],
+        },
+      });
+      await p2;
+    });
+    expect(mockFormState.setName).toHaveBeenCalledWith("Latest Name");
+
+    mockFormState.setName.mockClear();
+    await act(async () => {
+      resolveFirst({
+        ok: true,
+        value: {
+          id: "wf-1",
+          name: "Stale Name",
+          description: "",
+          globalContext: "",
+          modelId: "gpt-4o",
+          reasoningEffort: "medium",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: [],
+          requiresFileUpload: false,
+          canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+          approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+          webhookSecret: null,
+          nodes: [],
+          edges: [],
+        },
+      });
+      await p1;
+    });
+    expect(mockFormState.setName).not.toHaveBeenCalled();
+
+    let resolveThird!: (val: unknown) => void;
+    mockGetWorkflow.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveThird = resolve;
+        }),
+    );
+    let p3!: Promise<void>;
+    act(() => {
+      p3 = result.current.handleWorkflowMutated();
+    });
+    unmount();
+    await act(async () => {
+      resolveThird({
+        ok: true,
+        value: {
+          id: "wf-1",
+          name: "After Unmount",
+          description: "",
+          globalContext: "",
+          modelId: "gpt-4o",
+          reasoningEffort: "medium",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: [],
+          requiresFileUpload: false,
+          canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+          approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+          webhookSecret: null,
+          nodes: [],
+          edges: [],
+        },
+      });
+      await p3;
+    });
+    expect(mockFormState.setName).not.toHaveBeenCalled();
   });
 });

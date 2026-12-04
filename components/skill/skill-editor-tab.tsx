@@ -24,10 +24,14 @@ export interface SkillEditorTabProps {
   onDeleteFile: (path: string) => void;
   onRenameFolder: (oldPrefix: string, newPrefix: string) => void;
   onDeleteFolder: (folderPath: string) => void;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
   emptyFolders?: string[];
   fileToMove?: string | null;
   onClearFileToMove?: () => void;
+  onRequestMoveFile?: (path: string) => void;
+  fileToRename?: string | null;
+  onClearFileToRename?: () => void;
+  onRequestRenameFile?: (path: string) => void;
   isSkillMd: boolean;
   onSave: () => Promise<void> | void;
   isSaving: boolean;
@@ -55,6 +59,10 @@ export function SkillEditorTab({
   emptyFolders = [],
   fileToMove,
   onClearFileToMove,
+  onRequestMoveFile,
+  fileToRename,
+  onClearFileToRename,
+  onRequestRenameFile,
   isSkillMd,
   onSave,
   isSaving,
@@ -95,6 +103,8 @@ export function SkillEditorTab({
         emptyFolders={emptyFolders}
         externalMoveFile={fileToMove}
         onClearExternalMoveFile={onClearFileToMove}
+        externalRenameFile={fileToRename}
+        onClearExternalRenameFile={onClearFileToRename}
       />
 
       {/* Full-width file editor below directory picker */}
@@ -104,21 +114,13 @@ export function SkillEditorTab({
         content={activeContent}
         onChangeContent={onChangeContent}
         onRename={
-          !isSkillMd
-            ? () => {
-                const newPath = prompt(
-                  "Enter new file path:",
-                  selectedFilePath,
-                );
-                if (newPath) onRenameFile(selectedFilePath, newPath);
-              }
+          !isSkillMd && onRequestRenameFile
+            ? () => onRequestRenameFile(selectedFilePath)
             : undefined
         }
         onMove={
-          !isSkillMd && onClearFileToMove
-            ? () => {
-                // Trigger move via external move file state
-              }
+          !isSkillMd && onRequestMoveFile
+            ? () => onRequestMoveFile(selectedFilePath)
             : undefined
         }
         onDelete={!isSkillMd ? () => onDeleteFile(selectedFilePath) : undefined}

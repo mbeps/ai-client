@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createWorkflow } from "@/actions/workflows/create-workflow";
 import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
@@ -62,6 +62,15 @@ export function useWorkflowEditor({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const mountedRef = useRef(true);
+  const mutationSyncSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const requiresFileUpload =
     form.requiresFileUpload || hasManualTriggerFileUpload(form.nodes);
@@ -228,7 +237,9 @@ export function useWorkflowEditor({
 
   const handleWorkflowMutated = async () => {
     if (isNew) return;
+    const seq = ++mutationSyncSeqRef.current;
     const res = await getWorkflow(id);
+    if (!mountedRef.current || seq !== mutationSyncSeqRef.current) return;
     if (!res.ok) return;
     hydrateWorkflowFormState(res.value, {
       setName: form.setName,

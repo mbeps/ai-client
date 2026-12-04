@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Bot,
-  Mic,
   Plus,
   Save,
   ShieldCheck,
@@ -15,6 +14,7 @@ import { ContextUsagePill } from "@/components/chat/context-usage-pill";
 import {
   ReasoningEffortSelector,
   ReasoningEffortSlider,
+  supportsReasoningEffort,
 } from "@/components/chat/input/reasoning-effort-selector";
 import { ModelSelector } from "@/components/shared/model-selector";
 import { Button } from "@/components/ui/button";
@@ -160,16 +160,15 @@ function SendStopButton({
   onSend: () => void;
   submitLabel?: string;
   isSendDisabled: boolean;
-  approvalMode?: ApprovalMode;
-  onToggleApprovalMode?: () => void;
-  minimalMode?: boolean;
 }) {
   if (isLoading) {
     return (
       <Button
+        type="button"
         size="icon"
         variant="destructive"
         className="h-7 w-7 rounded-full"
+        aria-label="Stop generation"
         onClick={onStop}
       >
         <Square className="h-3 w-3 fill-current" />
@@ -179,6 +178,7 @@ function SendStopButton({
 
   return (
     <Button
+      type="button"
       size="icon"
       className="h-7 w-7 rounded-full"
       onClick={onSend}
@@ -211,27 +211,6 @@ function CancelButton({ onCancel }: { onCancel: () => void }) {
       aria-label="Cancel"
     >
       <X className="h-3.5 w-3.5" />
-    </Button>
-  );
-}
-
-/**
- * Renders the voice input button component.
- *
- * @param props - Component properties.
- * @returns The rendered JSX element.
- * @author Maruf Bepary
- */
-function VoiceInputButton({ disabled }: { disabled: boolean }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => {}} // TODO: Implement voice
-      className="text-muted-foreground hover:text-foreground h-7 w-7"
-      disabled={disabled}
-    >
-      <Mic className="h-3.5 w-3.5" />
     </Button>
   );
 }
@@ -342,7 +321,6 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
         canCompact={props.canCompact}
       />
       {props.onCancel && <CancelButton onCancel={props.onCancel} />}
-      <VoiceInputButton disabled={props.hasNoModels} />
       {props.onToggleApprovalMode && (
         <ApprovalModeToggleButton
           mode={props.approvalMode ?? "ask"}
@@ -356,9 +334,6 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
         onSend={props.onSend}
         submitLabel={props.submitLabel}
         isSendDisabled={props.isSendDisabled}
-        approvalMode={props.approvalMode}
-        onToggleApprovalMode={props.onToggleApprovalMode}
-        minimalMode={props.minimalMode}
       />
     </div>
   );
@@ -452,8 +427,7 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
     : 0;
   const canConfigureReasoning = Boolean(
     props.selectedModelObj?.capReasoning &&
-      props.selectedModelObj?.reasoningEffortFormat &&
-      props.selectedModelObj?.reasoningEffortFormat !== "none",
+      supportsReasoningEffort(props.selectedModelObj),
   );
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [isNarrow, setIsNarrow] = useState(false);

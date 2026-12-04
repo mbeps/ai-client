@@ -227,6 +227,25 @@ export interface ModelReasoningEffortCardProps {
  * selected chat model supports reasoning effort configuration.
  *
  * @param props - Component props
+/**
+ * Returns true when the given model supports configurable reasoning effort.
+ */
+export function supportsReasoningEffort(
+  model?: {
+    capReasoning?: boolean | null;
+    reasoningEffortFormat?: string | null;
+  } | null,
+): boolean {
+  return (
+    Boolean(model?.reasoningEffortFormat) &&
+    model?.reasoningEffortFormat !== "none"
+  );
+}
+
+/**
+ * Renders a model-aware reasoning effort selector card (returns `null` if unsupported).
+ *
+ * @param props - Model ID, value, onChange, disabled, and className
  * @returns The rendered JSX element, or `null` when unsupported
  */
 export function ModelReasoningEffortCard({
@@ -240,11 +259,8 @@ export function ModelReasoningEffortCard({
   const selectedModel = modelId
     ? models.find((m) => m.id === modelId || m.modelId === modelId)
     : undefined;
-  const supportsReasoningEffort =
-    Boolean(selectedModel?.reasoningEffortFormat) &&
-    selectedModel?.reasoningEffortFormat !== "none";
 
-  if (!supportsReasoningEffort) {
+  if (!supportsReasoningEffort(selectedModel)) {
     return null;
   }
 

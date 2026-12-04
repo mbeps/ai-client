@@ -1,7 +1,7 @@
 "use client";
 
 import { FolderInput, Plus, Save, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ export interface SkillDirectoryModalsProps {
   moveFileDialogOpen: boolean;
   onCloseMoveFileDialog: () => void;
   fileToMove: string;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
 }
 
 /**
@@ -132,7 +132,7 @@ type MoveOrDeleteFolderModalsProps = {
   moveFileDialogOpen: boolean;
   onCloseMoveFileDialog: () => void;
   fileToMove: string;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
   availableFolders: string[];
   deleteFolderDialogOpen: boolean;
   onCloseDeleteFolderDialog: () => void;
@@ -151,16 +151,23 @@ type MoveOrDeleteFolderModalsProps = {
 function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
   const [selectedMoveFolder, setSelectedMoveFolder] = useState("");
 
+  useEffect(() => {
+    if (props.moveFileDialogOpen) {
+      setSelectedMoveFolder("");
+    }
+  }, [props.moveFileDialogOpen]);
+
   const handleMoveFile = () => {
     try {
-      props.onMoveFile(props.fileToMove, selectedMoveFolder);
+      const result = props.onMoveFile(props.fileToMove, selectedMoveFolder);
+      if (result === false) return;
       props.onCloseMoveFileDialog();
       const destLabel = selectedMoveFolder
         ? `"${selectedMoveFolder}/"`
         : "root";
       toast.success(`Moved "${props.fileToMove}" to ${destLabel}`);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to move file");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to move file");
     }
   };
 
@@ -266,6 +273,30 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
   const [newFolderPathInput, setNewFolderPathInput] = useState(
     props.folderToRename,
   );
+
+  useEffect(() => {
+    if (props.fileDialogOpen) {
+      setFileNameInput("");
+    }
+  }, [props.fileDialogOpen]);
+
+  useEffect(() => {
+    if (props.folderDialogOpen) {
+      setFolderNameInput("");
+    }
+  }, [props.folderDialogOpen]);
+
+  useEffect(() => {
+    if (props.renameFileDialogOpen) {
+      setNewFilePathInput(props.fileToRename);
+    }
+  }, [props.renameFileDialogOpen, props.fileToRename]);
+
+  useEffect(() => {
+    if (props.renameFolderDialogOpen) {
+      setNewFolderPathInput(props.folderToRename);
+    }
+  }, [props.renameFolderDialogOpen, props.folderToRename]);
 
   const availableFolders = useMemo(
     () => getAllFolders(props.files, props.emptyFolders),
@@ -417,7 +448,7 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
           </DialogHeader>
           <div className="py-2">
             <Input
-              defaultValue={props.fileToRename}
+              value={newFilePathInput}
               onChange={(e) => setNewFilePathInput(e.target.value)}
               autoFocus
               onKeyDown={(e) => e.key === "Enter" && handleRenameFile()}
@@ -450,7 +481,7 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
           </DialogHeader>
           <div className="py-2">
             <Input
-              defaultValue={props.folderToRename}
+              value={newFolderPathInput}
               onChange={(e) => setNewFolderPathInput(e.target.value)}
               autoFocus
               onKeyDown={(e) => e.key === "Enter" && handleRenameFolder()}

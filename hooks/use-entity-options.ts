@@ -57,22 +57,23 @@ export function useEntityOptions({
   const [showDelete, setShowDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleRename = async (newName: string) => {
-    if (!onRename) return;
+  const handleRename = async (newName: string): Promise<boolean> => {
+    if (!onRename) return false;
     try {
       const res = await onRename(id, newName);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as any).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ??
             `Failed to rename ${type.toLowerCase()}`,
         );
-        return;
+        return false;
       }
       toast.success(`${type} renamed`);
       if (useRouterRefresh) {
         router.refresh();
       }
       onAfterMutation?.();
+      return true;
     } catch (error) {
       toast.error(`Failed to rename ${type.toLowerCase()}`);
       throw error;

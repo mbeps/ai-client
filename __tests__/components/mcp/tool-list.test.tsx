@@ -103,10 +103,12 @@ describe("ToolList", () => {
     expect(nestedButtons).toHaveLength(0);
   });
 
-  it("toggles a single tool approval and prunes stale tool names", async () => {
+  it("toggles a single tool approval and preserves undiscovered tool names", async () => {
     mockUpdateMcpToolApprovals.mockResolvedValue({
       ok: true,
-      value: { autoApprovedTools: ["search", "delete_item"] },
+      value: {
+        autoApprovedTools: ["search", "stale_removed_tool", "delete_item"],
+      },
     });
 
     render(
@@ -125,7 +127,7 @@ describe("ToolList", () => {
     await waitFor(() => {
       expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
         serverId: "srv-1",
-        autoApprovedTools: ["search", "delete_item"],
+        autoApprovedTools: ["search", "stale_removed_tool", "delete_item"],
         blockedTools: [],
       });
     });
@@ -353,5 +355,42 @@ describe("ToolList", () => {
     expect(await screen.findByText("Search docs")).toBeInTheDocument();
     expect(screen.getByText("query")).toBeInTheDocument();
     expect(screen.getByText("Search query")).toBeInTheDocument();
+  });
+
+  it("preserves undiscovered autoApprovedTools including wildcard and sets roving tabIndex on radios", async () => {
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: {
+        autoApprovedTools: ["*", "undiscovered_tool", "search"],
+        blockedTools: [],
+      },
+    });
+
+    render(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: ["*", "undiscovered_tool"],
+        })}
+      />,
+    );
+
+    const searchAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow search",
+    });
+    const searchNeedsApproval = screen.getByRole("radio", {
+      name: "Needs approval search",
+    });
+    expect(searchNeedsApproval).toHaveAttribute("tabindex", "0");
+    expect(searchAlwaysAllow).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.click(searchAlwaysAllow);
+
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: ["*", "undiscovered_tool", "search"],
+        blockedTools: [],
+      });
+    });
   });
 });

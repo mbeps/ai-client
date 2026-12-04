@@ -46,6 +46,7 @@ export function ToolsConfigTab({
       </div>
       <div className="space-y-4">
         <div
+          inert={disabled || undefined}
           className={
             disabled
               ? "pointer-events-none flex max-h-[500px] flex-col overflow-hidden opacity-60"

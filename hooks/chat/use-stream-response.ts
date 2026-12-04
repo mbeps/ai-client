@@ -29,7 +29,9 @@ import { useApiError } from "@/hooks/use-api-error";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
+import type { ToolResult } from "@/types/chat/tool-result";
 import type { ApprovalDecision, ApprovalMode } from "@/types/tool/approval";
+import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
  * Orchestrates AI response generation using Inngest background jobs and Inngest Realtime.
@@ -47,15 +49,24 @@ import type { ApprovalDecision, ApprovalMode } from "@/types/tool/approval";
 export function useStreamResponse(
   chatId: string,
   options?: {
-    onDone?: (content: string) => void;
+    onDone?: (
+      content: string,
+      toolResults?: readonly (ToolCallState | ToolResult)[],
+    ) => void;
   },
 ) {
   const { handleApiError } = useApiError();
   const onDoneRef = useRef(options?.onDone);
   onDoneRef.current = options?.onDone;
-  const stableOnDone = useCallback((content: string) => {
-    onDoneRef.current?.(content);
-  }, []);
+  const stableOnDone = useCallback(
+    (
+      content: string,
+      toolResults?: readonly (ToolCallState | ToolResult)[],
+    ) => {
+      onDoneRef.current?.(content, toolResults);
+    },
+    [],
+  );
   const { addMessage, upsertChat, updateMessageAttachments, currentChat } =
     useStreamStore(chatId);
   const streamState = useStreamState();

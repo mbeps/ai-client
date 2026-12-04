@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Trash2, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +62,10 @@ export function DeleteConfirmDialog({
   cancelLabel = "Cancel",
   cancelIcon,
 }: DeleteConfirmDialogProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const isBusy = Boolean(loading || isSubmitting);
+
   const renderedCancelIcon =
     cancelIcon === undefined ? <X className="mr-2 h-4 w-4" /> : cancelIcon;
   const renderedConfirmIcon =
@@ -72,27 +76,40 @@ export function DeleteConfirmDialog({
     );
 
   return (
-    <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !isBusy) onClose();
+      }}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>
+          <AlertDialogCancel disabled={isBusy}>
             {renderedCancelIcon}
             {cancelLabel}
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={async (e) => {
               e.preventDefault();
-              await onConfirm();
-              onClose();
+              if (submittingRef.current || loading) return;
+              submittingRef.current = true;
+              setIsSubmitting(true);
+              try {
+                await onConfirm();
+                onClose();
+              } finally {
+                submittingRef.current = false;
+                setIsSubmitting(false);
+              }
             }}
-            disabled={loading}
+            disabled={isBusy}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {loading ? (
+            {isBusy ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 {confirmLoadingLabel}

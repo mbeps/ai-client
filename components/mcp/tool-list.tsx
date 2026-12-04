@@ -136,24 +136,23 @@ export function ToolList({ server }: ToolListProps) {
     async (
       nextAutoApproved: string[],
       nextBlocked: string[],
-      discoveredTools: DiscoveredTool[],
+      _discoveredTools: DiscoveredTool[],
     ) => {
-      const discoveredNames = new Set(discoveredTools.map((t) => t.name));
       const preservedBlocked = [...new Set(nextBlocked)];
       const blockedSet = new Set(preservedBlocked);
-      const prunedAutoApproved = nextAutoApproved.filter(
-        (name) => discoveredNames.has(name) && !blockedSet.has(name),
+      const preservedAutoApproved = [...new Set(nextAutoApproved)].filter(
+        (name) => !blockedSet.has(name),
       );
       const previousAutoApproved = autoApprovedTools;
       const previousBlocked = blockedTools;
 
-      setAutoApprovedTools(prunedAutoApproved);
+      setAutoApprovedTools(preservedAutoApproved);
       setBlockedTools(preservedBlocked);
       setIsSaving(true);
       try {
         const res = await updateMcpToolApprovals({
           serverId: server.id,
-          autoApprovedTools: prunedAutoApproved,
+          autoApprovedTools: preservedAutoApproved,
           blockedTools: preservedBlocked,
         });
         if (!res.ok) {
@@ -196,17 +195,23 @@ export function ToolList({ server }: ToolListProps) {
     (mode: ToolPermissionMode, discoveredTools: DiscoveredTool[]) => {
       const allNames = discoveredTools.map((t) => t.name);
       const discoveredSet = new Set(allNames);
+      const undiscoveredApproved = autoApprovedTools.filter(
+        (name) => !discoveredSet.has(name),
+      );
       const undiscoveredBlocked = blockedTools.filter(
         (name) => !discoveredSet.has(name),
       );
-      const nextAutoApproved = mode === "auto" ? allNames : [];
+      const nextAutoApproved =
+        mode === "auto"
+          ? [...undiscoveredApproved, ...allNames]
+          : undiscoveredApproved;
       const nextBlocked =
         mode === "block"
           ? [...undiscoveredBlocked, ...allNames]
           : undiscoveredBlocked;
       void persistApprovals(nextAutoApproved, nextBlocked, discoveredTools);
     },
-    [blockedTools, persistApprovals],
+    [autoApprovedTools, blockedTools, persistApprovals],
   );
 
   return (
@@ -352,6 +357,7 @@ export function ToolList({ server }: ToolListProps) {
             <button
               type="button"
               role="radio"
+              tabIndex={isApproved ? 0 : -1}
               aria-checked={isApproved}
               aria-label={`Always allow ${tool.name}`}
               disabled={isSaving}
@@ -373,6 +379,7 @@ export function ToolList({ server }: ToolListProps) {
             <button
               type="button"
               role="radio"
+              tabIndex={isNeedsApproval ? 0 : -1}
               aria-checked={isNeedsApproval}
               aria-label={`Needs approval ${tool.name}`}
               disabled={isSaving}
@@ -394,6 +401,7 @@ export function ToolList({ server }: ToolListProps) {
             <button
               type="button"
               role="radio"
+              tabIndex={isBlocked ? 0 : -1}
               aria-checked={isBlocked}
               aria-label={`Blocked ${tool.name}`}
               disabled={isSaving}

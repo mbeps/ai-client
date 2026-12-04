@@ -1,8 +1,12 @@
-import { listAgents } from "@/actions/agents/list-agents";
+import {
+  type AgentRowWithUsage,
+  listAgents,
+} from "@/actions/agents/list-agents";
 import { listChats } from "@/actions/chats/list-chats";
 import { listProjects } from "@/actions/projects/list-projects";
 import { SearchClient } from "@/app/(main)/search/_components/search-client";
-import type { AgentRow } from "@/types/agent/agent-row";
+import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { ProjectRow } from "@/types/project/project-row";
 
@@ -24,7 +28,7 @@ export default async function SearchPage() {
 
   const chatRows: ChatRow[] = chatRes.ok ? chatRes.value : [];
   const projectRows: ProjectRow[] = projectRes.ok ? projectRes.value : [];
-  const agentRows: AgentRow[] = agentRes.ok ? agentRes.value : [];
+  const agentRows: AgentRowWithUsage[] = agentRes.ok ? agentRes.value : [];
 
   const chats = chatRows.map((row) => ({
     id: row.id,
@@ -54,7 +58,7 @@ export default async function SearchPage() {
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   }));
-  const agents = agentRows.map((row) => ({
+  const userAgents = agentRows.map((row) => ({
     id: row.id,
     userId: row.userId,
     name: row.name,
@@ -68,15 +72,17 @@ export default async function SearchPage() {
     avatar: row.avatar ?? null,
     subagentPrompt: row.subagentPrompt ?? "",
     modelId: row.modelId ?? null,
-    knowledgebaseIds: [],
+    reasoningEffort: row.reasoningEffort ?? null,
+    knowledgebaseIds: row.knowledgebaseIds ?? [],
     subagentIds: row.subagentIds ?? [],
-    guardrails: row.guardrails ?? null,
+    guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
     isBuiltIn: false,
     isOrchestrator: (row.subagentIds?.length ?? 0) > 0,
-    usedByCount: 0,
+    usedByCount: row.usedByCount ?? 0,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   }));
+  const agents = [...BUILT_IN_AGENTS, ...userAgents];
 
   return (
     <SearchClient

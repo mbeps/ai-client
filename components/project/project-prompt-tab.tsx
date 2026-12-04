@@ -13,11 +13,14 @@ import { useMemo } from "react";
 import { PromptPicker } from "@/components/chat/prompt-picker";
 import { PromptCard } from "@/components/prompt/prompt-card";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
+import {
+  SelectionModeCards,
+  type SelectionModeOption,
+} from "@/components/shared/selection-mode-cards";
 import { Button } from "@/components/ui/button";
 import { PROMPTS } from "@/config/prompts";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-import { cn } from "@/lib/utils";
 
 /**
  * Represents project prompt tab props.
@@ -38,14 +41,7 @@ export interface ProjectPromptTabProps {
   saveLabel?: string;
 }
 
-interface ModeOption {
-  value: "all" | "none" | "specific";
-  title: string;
-  description: string;
-  icon: typeof Globe;
-}
-
-const MODE_OPTIONS: ModeOption[] = [
+const MODE_OPTIONS: SelectionModeOption<"all" | "none" | "specific">[] = [
   {
     value: "all",
     title: "All Global Prompts (Default)",
@@ -91,11 +87,15 @@ export function ProjectPromptTab({
 
   const globalPrompts = useMemo(
     () =>
-      prompts.filter(
-        (p) =>
-          (!p.projectIds || p.projectIds.length === 0) &&
-          (!p.assistantIds || p.assistantIds.length === 0),
-      ),
+      prompts.filter((p) => {
+        const agents =
+          p.agentIds && p.agentIds.length > 0
+            ? p.agentIds
+            : (p.assistantIds ?? []);
+        return (
+          (!p.projectIds || p.projectIds.length === 0) && agents.length === 0
+        );
+      }),
     [prompts],
   );
 
@@ -137,55 +137,11 @@ export function ProjectPromptTab({
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            {MODE_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const isSelected = promptMode === option.value;
-
-              return (
-                <div
-                  key={option.value}
-                  onClick={() => onPromptModeChange(option.value)}
-                  className={cn(
-                    "group bg-card hover:bg-accent/40 relative flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-all",
-                    isSelected
-                      ? "border-primary bg-primary/5 shadow-xs"
-                      : "border-border",
-                  )}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border",
-                          isSelected
-                            ? "border-primary/20 bg-primary/10 text-primary"
-                            : "border-border bg-muted/50 text-muted-foreground group-hover:text-foreground",
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <span className="text-sm leading-tight font-medium">
-                        {option.title}
-                      </span>
-                    </div>
-                    <p className="text-muted-foreground text-xs leading-relaxed">
-                      {option.description}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-end">
-                    <div
-                      className={cn(
-                        "h-2 w-2 rounded-full",
-                        isSelected ? "bg-primary" : "bg-transparent",
-                      )}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <SelectionModeCards
+            options={MODE_OPTIONS}
+            value={promptMode}
+            onChange={onPromptModeChange}
+          />
 
           {promptMode === "specific" && (
             <div className="space-y-3 pt-2">

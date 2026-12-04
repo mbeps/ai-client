@@ -51,11 +51,11 @@ interface MessageActionSectionProps {
   isEditing: boolean;
   message: Message;
   isUser: boolean;
-  onEdit: () => void;
-  onDelete: (id: string) => void;
+  onEdit?: () => void;
+  onDelete?: (id: string) => void;
   siblings: Message[];
   currentSiblingIndex: number;
-  onNavigateBranch: (siblingId: string) => void;
+  onNavigateBranch?: (siblingId: string) => void;
   onRegenerate?: (id: string) => void;
   editContent?: string;
   metadata: ParsedMessageMetadata;

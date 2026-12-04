@@ -54,7 +54,8 @@ export function EntityCard({
         horizontal
           ? "flex-row items-center justify-between"
           : "min-h-[100px] flex-col justify-between",
-        href && "h-full",
+        href &&
+          "group-focus-visible:ring-ring h-full group-focus-visible:ring-2 group-focus-visible:ring-offset-2",
         className,
       )}
       onClick={onClick}

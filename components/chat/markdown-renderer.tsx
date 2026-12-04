@@ -376,10 +376,10 @@ const MARKDOWN_COMPONENTS: Components = {
   code({ node: _node, className: codeCls, children, ...props }: any) {
     return (
       <code
-        className={
-          "border-border/50 bg-muted text-foreground rounded-md border px-1.5 py-0.5 font-mono text-xs font-medium" +
-          (codeCls ?? "")
-        }
+        className={cn(
+          "border-border/50 bg-muted text-foreground rounded-md border px-1.5 py-0.5 font-mono text-xs font-medium",
+          codeCls,
+        )}
         {...props}
       >
         {children}

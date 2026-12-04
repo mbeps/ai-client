@@ -65,9 +65,9 @@ interface MessageBubbleProps {
   /** Optional agents list to resolve agent names. */
   assistants?: Agent[];
   /** Callback to delete this message from the conversation tree. */
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   /** Callback to edit this message, which creates a new branch. */
-  onEdit: (
+  onEdit?: (
     id: string,
     newContent: string,
     attachments: Attachment[],
@@ -92,7 +92,7 @@ interface MessageBubbleProps {
   /** Zero-based index of this message among its siblings. */
   currentSiblingIndex: number;
   /** Callback invoked with a sibling's ID when the user clicks a branch arrow. */
-  onNavigateBranch: (siblingId: string) => void;
+  onNavigateBranch?: (siblingId: string) => void;
   /** The full reasoning/thinking text produced by the model. */
   reasoning?: string;
   /** True while the model is actively streaming its reasoning. */
@@ -243,7 +243,7 @@ export const MessageBubble = memo(function MessageBubble(
       subagentIds?: string[],
       approvalMode?: ApprovalMode,
     ) => {
-      onEdit(
+      onEdit?.(
         message.id,
         content,
         attachments,
@@ -384,7 +384,7 @@ export const MessageBubble = memo(function MessageBubble(
           isEditing={isEditing}
           message={message}
           isUser={isUser}
-          onEdit={handleStartEdit}
+          onEdit={onEdit ? handleStartEdit : undefined}
           onDelete={onDelete}
           siblings={siblings}
           currentSiblingIndex={currentSiblingIndex}

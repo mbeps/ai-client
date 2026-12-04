@@ -13,11 +13,14 @@ import { useMemo } from "react";
 import { PromptPicker } from "@/components/chat/prompt-picker";
 import { PromptCard } from "@/components/prompt/prompt-card";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
+import {
+  SelectionModeCards,
+  type SelectionModeOption,
+} from "@/components/shared/selection-mode-cards";
 import { Button } from "@/components/ui/button";
 import { PROMPTS } from "@/config/prompts";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-import { cn } from "@/lib/utils";
 
 /**
  * Props for the AgentPromptTab component.
@@ -39,7 +42,7 @@ export interface AgentPromptTabProps {
   disabled?: boolean;
 }
 
-const MODE_OPTIONS = [
+const MODE_OPTIONS: SelectionModeOption<"all" | "none" | "specific">[] = [
   {
     value: "all" as const,
     title: "All Global Prompts (Default)",
@@ -168,48 +171,12 @@ export function AgentPromptTab({
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            {MODE_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const isSelected = promptMode === option.value;
-
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onPromptModeChange(option.value)}
-                  className={cn(
-                    "group bg-card hover:bg-accent/40 relative flex cursor-pointer flex-col justify-between rounded-lg border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-60",
-                    isSelected
-                      ? "border-primary bg-primary/5 shadow-xs"
-                      : "border-border",
-                  )}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border",
-                          isSelected
-                            ? "border-primary/20 bg-primary/10 text-primary"
-                            : "border-border bg-muted/50 text-muted-foreground group-hover:text-foreground",
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <span className="text-sm leading-tight font-medium">
-                        {option.title}
-                      </span>
-                    </div>
-                    <p className="text-muted-foreground text-xs leading-relaxed">
-                      {option.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <SelectionModeCards
+            options={MODE_OPTIONS}
+            value={promptMode}
+            onChange={onPromptModeChange}
+            disabled={disabled}
+          />
 
           {promptMode === "specific" && (
             <div className="bg-card flex max-h-[400px] flex-col overflow-hidden rounded-md border p-4">

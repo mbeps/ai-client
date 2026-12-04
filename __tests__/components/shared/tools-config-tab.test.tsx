@@ -89,6 +89,9 @@ describe("ToolsConfigTab", () => {
       container.querySelector(".pointer-events-none.opacity-60"),
     ).not.toBeNull();
     expect(
+      container.querySelector("[inert]"),
+    ).not.toBeNull();
+    expect(
       screen.queryByRole("button", { name: /Save Tools/i }),
     ).not.toBeInTheDocument();
   });

@@ -32,12 +32,12 @@ interface MessageActionsProps {
   isUser: boolean;
   contentToCopy: string;
   onEdit?: (id: string, content: string) => void;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   onRegenerate?: (id: string) => void;
   // Branching props
   siblings: Message[];
   currentSiblingIndex: number;
-  onNavigateBranch: (siblingId: string) => void;
+  onNavigateBranch?: (siblingId: string) => void;
   editContent?: string;
   metadata?: ParsedMessageMetadata;
   hasNoModels?: boolean;
@@ -98,7 +98,7 @@ export function MessageActions({
   return (
     <div className="mt-2 flex items-center gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
       {/* Branching Navigation */}
-      {siblings.length > 1 && (
+      {onNavigateBranch && siblings.length > 1 && (
         <div className="text-muted-foreground mr-2 flex items-center gap-1 text-xs">
           <Button
             variant="ghost"
@@ -153,7 +153,7 @@ export function MessageActions({
         <TooltipContent>Copy markdown</TooltipContent>
       </Tooltip>
 
-      {isUser && (
+      {isUser && onEdit && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -161,9 +161,7 @@ export function MessageActions({
               size="icon"
               className="text-muted-foreground hover:text-foreground h-6 w-6"
               aria-label="Edit message"
-              onClick={() =>
-                onEdit?.(message.id, editContent ?? message.content)
-              }
+              onClick={() => onEdit(message.id, editContent ?? message.content)}
             >
               <Edit2 className="h-3 w-3" />
             </Button>
@@ -172,20 +170,22 @@ export function MessageActions({
         </Tooltip>
       )}
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground hover:bg-destructive hover:text-destructive-foreground h-6 w-6"
-            aria-label="Delete message"
-            onClick={() => onDelete(message.id)}
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Delete message</TooltipContent>
-      </Tooltip>
+      {onDelete && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:bg-destructive hover:text-destructive-foreground h-6 w-6"
+              aria-label="Delete message"
+              onClick={() => onDelete(message.id)}
+            >
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Delete message</TooltipContent>
+        </Tooltip>
+      )}
 
       {!isUser && onRegenerate && (
         <Tooltip>

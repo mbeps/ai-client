@@ -44,6 +44,7 @@ export function ChatOptions({
     onRename: (id, name) => renameChatDb(id, name),
     onDelete: (id) => deleteChatDb(id),
     redirectPath,
+    useRouterRefresh: true,
   });
 
   const items = [

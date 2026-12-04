@@ -86,4 +86,37 @@ describe("DeleteConfirmDialog", () => {
       expect(onCloseMock).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("prevents double-submit while onConfirm is pending", async () => {
+    let resolveConfirm!: () => void;
+    const onConfirmMock = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve;
+        }),
+    );
+    const onCloseMock = vi.fn();
+
+    render(
+      <DeleteConfirmDialog
+        isOpen={true}
+        onClose={onCloseMock}
+        onConfirm={onConfirmMock}
+        title="Confirm Deletion"
+        description="Warning message"
+      />,
+    );
+
+    const deleteButton = screen.getByRole("button", { name: /delete/i });
+    fireEvent.click(deleteButton);
+    fireEvent.click(deleteButton);
+
+    expect(onConfirmMock).toHaveBeenCalledTimes(1);
+    expect(onCloseMock).not.toHaveBeenCalled();
+
+    resolveConfirm();
+    await waitFor(() => {
+      expect(onCloseMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -65,6 +65,7 @@ export function ActiveSelectionChips({
           </span>
           <button
             type="button"
+            aria-label={`Remove @${selectedAssistant.name}`}
             onClick={onRemoveAssistant}
             className="hover:bg-destructive hover:text-destructive-foreground ml-1 rounded-full p-0.5 transition-colors"
           >
@@ -98,6 +99,7 @@ export function ActiveSelectionChips({
           )}
           <button
             type="button"
+            aria-label={`Remove /${prompt.isMcp ? (prompt as { title?: string }).title : (prompt as { shortcut?: string; title?: string }).shortcut || (prompt as { title?: string }).title}`}
             onClick={() => onRemovePrompt(prompt.id)}
             className="hover:bg-destructive hover:text-destructive-foreground ml-1 rounded-full p-0.5 transition-colors"
           >
@@ -120,6 +122,7 @@ export function ActiveSelectionChips({
             {onRemoveSkill && (
               <button
                 type="button"
+                aria-label={`Remove /${item?.name ?? item?.displayName ?? skillId}`}
                 onClick={() => onRemoveSkill(skillId)}
                 className="hover:bg-destructive hover:text-destructive-foreground ml-1 rounded-full p-0.5 transition-colors"
               >
@@ -141,6 +144,7 @@ export function ActiveSelectionChips({
             <span className="max-w-[160px] truncate">{kb?.name ?? kbId}</span>
             <button
               type="button"
+              aria-label={`Remove ${kb?.name ?? kbId}`}
               onClick={() => onRemoveKb(kbId)}
               className="hover:bg-destructive hover:text-destructive-foreground ml-1 rounded-full p-0.5 transition-colors"
             >

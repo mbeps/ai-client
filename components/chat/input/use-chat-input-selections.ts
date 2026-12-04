@@ -184,51 +184,52 @@ function useKnowledgebaseSelections(
   const [selectedKbs, setSelectedKbs] = useState<Set<string>>(
     () => new Set(initialKbs),
   );
+  const selectedKbsRef = useRef(selectedKbs);
+  selectedKbsRef.current = selectedKbs;
 
   const kbSeedKey = (initialKbs ?? EMPTY_STRING_ARRAY).join("::");
   const lastKbSeedKey = useRef(kbSeedKey);
   useEffect(() => {
     if (lastKbSeedKey.current === kbSeedKey) return;
     lastKbSeedKey.current = kbSeedKey;
-    setSelectedKbs(new Set(initialKbs));
+    const next = new Set(initialKbs);
+    selectedKbsRef.current = next;
+    setSelectedKbs(next);
   }, [kbSeedKey, initialKbs]);
 
   const handleToggleKb = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) {
-          next.delete(id);
-        } else {
-          next.add(id);
-        }
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      const next = new Set(selectedKbsRef.current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
 
   const handleRemoveKb = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      const next = new Set(selectedKbsRef.current);
+      next.delete(id);
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
 
   const addKbById = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        if (prev.has(id)) return prev;
-        const next = new Set(prev).add(id);
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      if (selectedKbsRef.current.has(id)) return;
+      const next = new Set(selectedKbsRef.current).add(id);
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
@@ -387,23 +388,27 @@ function useApprovalModeSelection(
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(
     () => persistedMode ?? initialApprovalMode ?? "ask",
   );
+  const approvalModeRef = useRef(approvalMode);
+  approvalModeRef.current = approvalMode;
 
   const seedKey = `${persistedMode ?? ""}:${initialApprovalMode ?? ""}`;
   const lastSeedKey = useRef(seedKey);
   useEffect(() => {
     if (lastSeedKey.current === seedKey) return;
     lastSeedKey.current = seedKey;
-    setApprovalMode(persistedMode ?? initialApprovalMode ?? "ask");
+    const next = persistedMode ?? initialApprovalMode ?? "ask";
+    approvalModeRef.current = next;
+    setApprovalMode(next);
   }, [seedKey, persistedMode, initialApprovalMode]);
 
   const toggleApprovalMode = useCallback(() => {
-    setApprovalMode((prev) => {
-      const next: ApprovalMode = prev === "ask" ? "auto" : "ask";
-      if (chatId) {
-        useChatToolsStore.getState().setChatApprovalMode(chatId, next);
-      }
-      return next;
-    });
+    const next: ApprovalMode =
+      approvalModeRef.current === "ask" ? "auto" : "ask";
+    approvalModeRef.current = next;
+    setApprovalMode(next);
+    if (chatId) {
+      useChatToolsStore.getState().setChatApprovalMode(chatId, next);
+    }
   }, [chatId]);
 
   return { approvalMode, toggleApprovalMode };

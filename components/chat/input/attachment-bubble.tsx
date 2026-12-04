@@ -80,6 +80,7 @@ export function AttachmentBubble({
       </div>
       <button
         type="button"
+        aria-label={`Remove ${attachment.name}`}
         onClick={() => onRemove(attachment.id)}
         className="hover:bg-destructive hover:text-destructive-foreground ml-1 rounded-full p-0.5 transition-colors"
       >

@@ -23,6 +23,7 @@ interface SkillsPickerProps {
   onSelectSkills?: (skills: Set<string>) => void;
   className?: string;
   maxHeight?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -37,6 +38,7 @@ export function SkillsPicker({
   onSelectSkills,
   className,
   maxHeight = "350px",
+  disabled = false,
 }: SkillsPickerProps) {
   const [search, setSearch] = useState("");
 
@@ -109,6 +111,7 @@ export function SkillsPicker({
           placeholder="Search skills..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          disabled={disabled}
           className="pl-9"
         />
       </div>
@@ -120,7 +123,7 @@ export function SkillsPicker({
           size="sm"
           className="text-muted-foreground hover:text-foreground h-7 gap-1.5 px-2 text-xs font-medium"
           onClick={handleToggleAll}
-          disabled={filteredSkills.length === 0}
+          disabled={disabled || filteredSkills.length === 0}
         >
           {isAllSelected ? (
             <Square className="h-3.5 w-3.5" />
@@ -154,15 +157,23 @@ export function SkillsPicker({
                 <div
                   key={s.id}
                   className={cn(
-                    "group bg-card hover:bg-accent/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                    "group bg-card flex items-start gap-3 rounded-lg border p-3 transition-colors",
+                    disabled
+                      ? "cursor-not-allowed opacity-60"
+                      : "hover:bg-accent/50 cursor-pointer",
                     isSelected && "border-primary bg-primary/5",
                   )}
-                  onClick={() => onToggleSkill(s.id)}
+                  onClick={() => {
+                    if (!disabled) onToggleSkill(s.id);
+                  }}
                 >
                   <div className="pt-0.5">
                     <Checkbox
                       checked={isSelected}
-                      onCheckedChange={() => onToggleSkill(s.id)}
+                      disabled={disabled}
+                      onCheckedChange={() => {
+                        if (!disabled) onToggleSkill(s.id);
+                      }}
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>

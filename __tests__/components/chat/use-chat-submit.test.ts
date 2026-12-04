@@ -275,4 +275,22 @@ describe("useChatSubmit", () => {
 
     expect(setInput).not.toHaveBeenCalledWith("");
   });
+
+  it("ignores Enter key when IME composition is active (isComposing=true)", () => {
+    const opts = createOptions();
+    const { result } = renderHook(() => useChatSubmit(opts));
+
+    const preventDefault = vi.fn();
+    act(() => {
+      result.current.handleKeyDown({
+        key: "Enter",
+        shiftKey: false,
+        nativeEvent: { isComposing: true },
+        preventDefault,
+      } as unknown as React.KeyboardEvent);
+    });
+
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(opts.onSend).not.toHaveBeenCalled();
+  });
 });
