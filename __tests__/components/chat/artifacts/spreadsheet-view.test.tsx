@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mockWriteFile = vi.hoisted(() => vi.fn());
@@ -129,7 +129,7 @@ describe("SpreadsheetView", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
-  it("renders spreadsheet grid for CSV with leading or trailing empty commas", () => {
+  it("renders spreadsheet grid for CSV with leading or trailing empty commas", async () => {
     const csvContent = ",Age,Score,\nAlice,25,95,foo";
 
     render(
@@ -139,8 +139,8 @@ describe("SpreadsheetView", () => {
       />,
     );
 
+    expect(await screen.findByText("Age")).toBeInTheDocument();
     expect(screen.queryByText("Empty Spreadsheet")).not.toBeInTheDocument();
-    expect(screen.getByText("Age")).toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
@@ -210,7 +210,7 @@ describe("SpreadsheetView", () => {
     expect(screen.queryByText("No matching results.")).not.toBeInTheDocument();
   });
 
-  it("exports normalized rows when Export XLSX is clicked on 3D-nested sheet data", () => {
+  it("exports normalized rows when Export XLSX is clicked on 3D-nested sheet data", async () => {
     mockAoaToSheet.mockClear();
     mockWriteFile.mockClear();
 
@@ -236,10 +236,15 @@ describe("SpreadsheetView", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Export XLSX/i }));
-    expect(mockAoaToSheet).toHaveBeenCalledWith([
-      ["Brand", "Model", "Speed"],
-      ["Lexus", "IS 300h", 210],
-    ]);
-    expect(mockWriteFile).toHaveBeenCalledWith(expect.anything(), "car_specs.xlsx");
+    await waitFor(() => {
+      expect(mockAoaToSheet).toHaveBeenCalledWith([
+        ["Brand", "Model", "Speed"],
+        ["Lexus", "IS 300h", 210],
+      ]);
+      expect(mockWriteFile).toHaveBeenCalledWith(
+        expect.anything(),
+        "car_specs.xlsx",
+      );
+    });
   });
 });

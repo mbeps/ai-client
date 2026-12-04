@@ -12,11 +12,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Loader2,
   Search,
   Sheet as SheetIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import * as xlsx from "xlsx";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -28,6 +28,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  buildSpreadsheetWorkbook,
+  normalizeSpreadsheetRows,
+} from "@/lib/artifacts/build-spreadsheet-workbook";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
@@ -82,8 +86,14 @@ function getCellStyle(style?: CellStyle) {
  * @returns Normalized ArtifactSpreadsheetData with sheets array; empty sheets on parse failure
  * @author Maruf Bepary
  */
-function useSpreadsheetData(content: string): ArtifactSpreadsheetData {
-  return useMemo(() => {
+function useSpreadsheetData(content: string): {
+  data: ArtifactSpreadsheetData;
+  isLoading: boolean;
+} {
+  const jsonResult = useMemo<{
+    data: ArtifactSpreadsheetData;
+    needsCsvParse: boolean;
+  }>(() => {
     try {
       const parsed = JSON.parse(content);
 
@@ -93,50 +103,75 @@ function useSpreadsheetData(content: string): ArtifactSpreadsheetData {
         typeof parsed === "object" &&
         Array.isArray(parsed.sheets)
       ) {
-        return parsed as ArtifactSpreadsheetData;
+        return {
+          data: parsed as ArtifactSpreadsheetData,
+          needsCsvParse: false,
+        };
       }
 
       // Case 2: Legacy Array of Objects or Arrays
       if (Array.isArray(parsed)) {
         return {
-          sheets: [
-            {
-              name: "Sheet1",
-              data: parsed,
-            },
-          ],
+          data: {
+            sheets: [
+              {
+                name: "Sheet1",
+                data: parsed,
+              },
+            ],
+          },
+          needsCsvParse: false,
         };
       }
 
       // If parsed was an object or primitive without sheets or array,
       // it is invalid JSON spreadsheet data and should not fall through to CSV.
-      return { sheets: [] };
+      return { data: { sheets: [] }, needsCsvParse: false };
     } catch {
-      // Ignore JSON parse errors, fallback to CSV
-    }
-
-    try {
-      // Case 3: CSV fallback
-      const workbook = xlsx.read(content, { type: "string" });
-      const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => ({
-        name,
-        data: xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }),
-      }));
-      return { sheets };
-    } catch (err) {
-      logger.error("Failed to parse spreadsheet content", err);
-      return { sheets: [] };
+      return { data: { sheets: [] }, needsCsvParse: true };
     }
   }, [content]);
-}
 
-function normalizeSheetData<T>(rawData: T[]): T[] {
-  return Array.isArray(rawData) &&
-    rawData.length === 1 &&
-    Array.isArray(rawData[0]) &&
-    Array.isArray((rawData[0] as unknown[])[0])
-    ? (rawData[0] as unknown as T[])
-    : rawData;
+  const [csvResult, setCsvResult] = useState<{
+    content: string;
+    data: ArtifactSpreadsheetData;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!jsonResult.needsCsvParse) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const xlsx = await import("xlsx");
+        const workbook = xlsx.read(content, { type: "string" });
+        const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => ({
+          name,
+          data: xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }),
+        }));
+        if (!cancelled) {
+          setCsvResult({ content, data: { sheets } });
+        }
+      } catch (err) {
+        logger.error("Failed to parse spreadsheet content", err);
+        if (!cancelled) {
+          setCsvResult({ content, data: { sheets: [] } });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [content, jsonResult.needsCsvParse]);
+
+  if (!jsonResult.needsCsvParse) {
+    return { data: jsonResult.data, isLoading: false };
+  }
+  if (csvResult?.content === content) {
+    return { data: csvResult.data, isLoading: false };
+  }
+  return { data: { sheets: [] }, isLoading: true };
 }
 
 /**
@@ -152,18 +187,24 @@ function normalizeSheetData<T>(rawData: T[]): T[] {
  * @author Maruf Bepary
  */
 export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
-  const spreadsheetData = useSpreadsheetData(content);
+  const { data: spreadsheetData, isLoading: isCsvLoading } =
+    useSpreadsheetData(content);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [globalFilter, setGlobalFilter] = useState("");
 
+  const clampedSheetIndex =
+    spreadsheetData.sheets.length > 0
+      ? Math.min(activeSheetIndex, spreadsheetData.sheets.length - 1)
+      : 0;
+
   const activeSheet = useMemo(() => {
-    const raw = spreadsheetData.sheets[activeSheetIndex] || {
+    const raw = spreadsheetData.sheets[clampedSheetIndex] || {
       name: "N/A",
       data: [],
     };
-    const data = normalizeSheetData(raw.data);
+    const data = normalizeSpreadsheetRows(raw.data);
     return data === raw.data ? raw : { ...raw, data };
-  }, [spreadsheetData.sheets, activeSheetIndex]);
+  }, [spreadsheetData.sheets, clampedSheetIndex]);
 
   // Transform sheet data into a format TanStack Table likes
   // We handle both AOOs (Array of Objects) and AOAs (Array of Arrays)
@@ -286,31 +327,10 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     getFilteredRowModel: getFilteredRowModel(),
   });
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     try {
-      const workbook = xlsx.utils.book_new();
-      spreadsheetData.sheets.forEach((sheet) => {
-        const sheetRows = normalizeSheetData(sheet.data);
-        const isSheetAOA = sheetRows.length > 0 && Array.isArray(sheetRows[0]);
-        let worksheet: xlsx.WorkSheet;
-
-        if (isSheetAOA) {
-          const flatData = sheetRows.map((row) =>
-            Array.isArray(row)
-              ? row.map((cell) =>
-                  cell && typeof cell === "object" && "v" in cell
-                    ? cell.v
-                    : cell,
-                )
-              : [],
-          );
-          worksheet = xlsx.utils.aoa_to_sheet(flatData);
-        } else {
-          worksheet = xlsx.utils.json_to_sheet(sheetRows);
-        }
-
-        xlsx.utils.book_append_sheet(workbook, worksheet, sheet.name);
-      });
+      const xlsx = await import("xlsx");
+      const workbook = buildSpreadsheetWorkbook(xlsx, content);
       const safeTitle = (title || "spreadsheet")
         .replace(/[^a-z0-9]/gi, "_")
         .toLowerCase();
@@ -323,6 +343,14 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
   const hasAnyData = spreadsheetData.sheets.some(
     (sheet) => Array.isArray(sheet.data) && sheet.data.length > 0,
   );
+
+  if (isCsvLoading) {
+    return (
+      <div className="text-muted-foreground flex h-full items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
 
   if (!hasAnyData) {
     return (
@@ -448,7 +476,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
               }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
-                activeSheetIndex === idx
+                clampedSheetIndex === idx
                   ? "bg-background text-foreground ring-border shadow-sm ring-1"
                   : "text-muted-foreground hover:bg-muted/50",
               )}
@@ -462,9 +490,9 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
               variant="ghost"
               size="icon"
               className="h-6 w-6"
-              disabled={activeSheetIndex === 0}
+              disabled={clampedSheetIndex === 0}
               onClick={() =>
-                setActiveSheetIndex((prev) => Math.max(0, prev - 1))
+                setActiveSheetIndex(Math.max(0, clampedSheetIndex - 1))
               }
             >
               <ChevronLeft className="h-3 w-3" />
@@ -473,10 +501,13 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
               variant="ghost"
               size="icon"
               className="h-6 w-6"
-              disabled={activeSheetIndex === spreadsheetData.sheets.length - 1}
+              disabled={clampedSheetIndex === spreadsheetData.sheets.length - 1}
               onClick={() =>
-                setActiveSheetIndex((prev) =>
-                  Math.min(spreadsheetData.sheets.length - 1, prev + 1),
+                setActiveSheetIndex(
+                  Math.min(
+                    spreadsheetData.sheets.length - 1,
+                    clampedSheetIndex + 1,
+                  ),
                 )
               }
             >

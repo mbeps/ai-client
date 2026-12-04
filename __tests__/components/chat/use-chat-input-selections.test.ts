@@ -275,4 +275,35 @@ describe("useChatInputSelections - knowledgebase sync & mentions", () => {
       result.current.selectedTools.has("internal:tool:interactive_ui"),
     ).toBe(false);
   });
+
+  it("removes serverId from selectedServerIds when all its tools are deselected via toggleTool or handleBulkSelect", () => {
+    const { result } = renderHook(() =>
+      useChatInputSelections({
+        initialSelectedServerIds: ["srv-1"],
+        initialSelectedTools: ["srv-1:tool:read", "srv-1:tool:write"],
+      }),
+    );
+
+    expect(result.current.selectedServerIds.has("srv-1")).toBe(true);
+
+    act(() => {
+      result.current.toggleTool("srv-1", "read");
+    });
+    expect(result.current.selectedServerIds.has("srv-1")).toBe(true);
+
+    act(() => {
+      result.current.toggleTool("srv-1", "write");
+    });
+    expect(result.current.selectedServerIds.has("srv-1")).toBe(false);
+
+    act(() => {
+      result.current.handleBulkSelect("srv-1", ["read", "write"], true);
+    });
+    expect(result.current.selectedServerIds.has("srv-1")).toBe(true);
+
+    act(() => {
+      result.current.handleBulkSelect("srv-1", ["read", "write"], false);
+    });
+    expect(result.current.selectedServerIds.has("srv-1")).toBe(false);
+  });
 });

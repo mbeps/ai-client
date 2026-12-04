@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { MarkdownViewFlushFn } from "@/components/chat/artifacts/markdown-view";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
@@ -113,7 +113,7 @@ export interface ArtifactPanelProps {
  * @see SpreadsheetView for data table editing.
  * @see HtmlView for HTML iframe display.
  */
-export function ArtifactPanel({
+export const ArtifactPanel = memo(function ArtifactPanel({
   artifact,
   isOpen,
   onClose,
@@ -136,14 +136,29 @@ export function ArtifactPanel({
     setMarkdownModeState({ key: artifactKey, mode });
   const isLatest =
     artifacts.length <= 1 || currentIndex === artifacts.length - 1;
+  const isStreamingArtifact = artifact?.messageId === "streaming";
+  const isEditable = isLatest && !isStreamingArtifact;
 
   if (!isOpen || !artifact) return null;
 
   const hasUiBlocks =
     artifact.type === "markdown" && hasGenerativeUIBlocks(artifact.content);
 
+  const flushPendingMarkdown = (afterFlush?: () => void) => {
+    const pending = markdownFlushRef.current?.();
+    if (pending) {
+      void pending.then(() => afterFlush?.());
+      return;
+    }
+    afterFlush?.();
+  };
+
   const handleCopy = async () => {
     try {
+      const pending = markdownFlushRef.current?.();
+      if (pending) {
+        await pending;
+      }
       const { text, infoMessage } = resolveCopyPayload(artifact);
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -159,15 +174,25 @@ export function ArtifactPanel({
   };
 
   const handleDownload = () => {
-    downloadArtifact(artifact);
+    flushPendingMarkdown(() => {
+      void downloadArtifact(artifact);
+    });
   };
 
-  const handleSwitchToPreview = async () => {
-    const pending = markdownFlushRef.current?.();
-    if (pending) {
-      await pending;
-    }
-    setMarkdownMode("preview");
+  const handleClose = () => {
+    flushPendingMarkdown(onClose);
+  };
+
+  const handleNavigate = (nextIndex: number) => {
+    flushPendingMarkdown(() => {
+      onNavigate?.(nextIndex);
+    });
+  };
+
+  const handleSwitchToPreview = () => {
+    flushPendingMarkdown(() => {
+      setMarkdownMode("preview");
+    });
   };
 
   return (
@@ -189,7 +214,7 @@ export function ArtifactPanel({
                     size="icon"
                     className="h-7 w-7 rounded-none border-r"
                     disabled={currentIndex === 0}
-                    onClick={() => onNavigate(currentIndex - 1)}
+                    onClick={() => void handleNavigate(currentIndex - 1)}
                     aria-label="Previous artifact"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -207,7 +232,7 @@ export function ArtifactPanel({
                     size="icon"
                     className="h-7 w-7 rounded-none border-l"
                     disabled={currentIndex === artifacts.length - 1}
-                    onClick={() => onNavigate(currentIndex + 1)}
+                    onClick={() => void handleNavigate(currentIndex + 1)}
                     aria-label="Next artifact"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -269,7 +294,7 @@ export function ArtifactPanel({
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={onClose}
+                onClick={() => void handleClose()}
                 className="text-muted-foreground hover:text-foreground h-8 w-8"
                 aria-label="Close artifact"
               >
@@ -292,7 +317,7 @@ export function ArtifactPanel({
           {onNavigate && (
             <button
               type="button"
-              onClick={() => onNavigate(artifacts.length - 1)}
+              onClick={() => void handleNavigate(artifacts.length - 1)}
               className="ml-2 shrink-0 cursor-pointer font-semibold underline underline-offset-2 hover:text-amber-900 dark:hover:text-amber-200"
             >
               Go to latest
@@ -315,7 +340,7 @@ export function ArtifactPanel({
             value="markdown"
             className="m-0 flex h-full w-full flex-col border-none p-0 outline-none"
           >
-            {isLatest ? (
+            {isEditable ? (
               <>
                 {hasUiBlocks && (
                   <div className="bg-muted/20 flex shrink-0 items-center justify-end gap-1 border-b px-3 py-1.5">
@@ -358,7 +383,10 @@ export function ArtifactPanel({
               </>
             ) : (
               <div className="custom-scrollbar bg-background h-full w-full overflow-y-auto p-6">
-                <MarkdownRenderer content={artifact.content} />
+                <MarkdownRenderer
+                  content={artifact.content}
+                  isStreaming={isStreamingArtifact}
+                />
               </div>
             )}
           </TabsContent>
@@ -368,6 +396,7 @@ export function ArtifactPanel({
             className="m-0 h-full w-full border-none p-0 outline-none"
           >
             <SpreadsheetView
+              key={`${artifact.messageId ?? "static"}-${currentIndex}`}
               title={artifact.title}
               content={artifact.content}
             />
@@ -402,4 +431,4 @@ export function ArtifactPanel({
       </div>
     </div>
   );
-}
+});

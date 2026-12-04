@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { filterEnabledMcpServers } from "@/components/chat/chat-ui-helpers";
 import { ActiveSelectionChips } from "@/components/chat/input/active-selection-chips";
 import { ChatInputAttachmentList } from "@/components/chat/input/chat-input-attachment-list";
@@ -326,7 +326,7 @@ function ChatInputMentionCommands(props: {
  *
  * @author Maruf Bepary
  */
-export function ChatInput(props: ChatInputProps) {
+export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const isMinimal = props.minimalMode ?? false;
   const defaults = resolveInputDefaults(props);
   const [input, setInput] = useState(defaults.initialValue);
@@ -601,4 +601,4 @@ export function ChatInput(props: ChatInputProps) {
       )}
     </div>
   );
-}
+});

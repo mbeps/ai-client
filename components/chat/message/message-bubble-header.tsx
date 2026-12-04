@@ -59,6 +59,8 @@ interface MessageActionSectionProps {
   onRegenerate?: (id: string) => void;
   editContent?: string;
   metadata: ParsedMessageMetadata;
+  hasNoModels?: boolean;
+  isModelsLoading?: boolean;
 }
 
 /**
@@ -80,6 +82,8 @@ export function MessageActionSection({
   onRegenerate,
   editContent,
   metadata,
+  hasNoModels,
+  isModelsLoading,
 }: MessageActionSectionProps) {
   if (isEditing) return null;
   return (
@@ -95,6 +99,8 @@ export function MessageActionSection({
       onRegenerate={onRegenerate}
       editContent={editContent}
       metadata={metadata}
+      hasNoModels={hasNoModels}
+      isModelsLoading={isModelsLoading}
     />
   );
 }

@@ -75,14 +75,6 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
   } = useModelTableModals();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const { busyModelId, runModelAction, handleBulkAction, executeBulkDelete } =
-    useModelTableActions(
-      onRefresh,
-      selectedIds,
-      setSelectedIds,
-      setIsBulkDeleteConfirmOpen,
-    );
-
   const providerNameById = useMemo(
     () =>
       Object.fromEntries(
@@ -119,14 +111,44 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
     statusFilter,
   ]);
 
+  const visibleSelectedIds = useMemo(
+    () =>
+      new Set(
+        filteredModels.filter((m) => selectedIds.has(m.id)).map((m) => m.id),
+      ),
+    [filteredModels, selectedIds],
+  );
+
+  const { busyModelId, runModelAction, handleBulkAction, executeBulkDelete } =
+    useModelTableActions(
+      onRefresh,
+      visibleSelectedIds,
+      setSelectedIds,
+      setIsBulkDeleteConfirmOpen,
+    );
+
   const toggleSelectAll = useCallback(() => {
+    if (
+      filteredModels.length > 0 &&
+      visibleSelectedIds.size === filteredModels.length
+    ) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const m of filteredModels) {
+          next.delete(m.id);
+        }
+        return next;
+      });
+      return;
+    }
     setSelectedIds((prev) => {
-      if (prev.size === filteredModels.length) {
-        return new Set();
+      const next = new Set(prev);
+      for (const m of filteredModels) {
+        next.add(m.id);
       }
-      return new Set(filteredModels.map((m) => m.id));
+      return next;
     });
-  }, [filteredModels]);
+  }, [filteredModels, visibleSelectedIds.size]);
 
   const toggleSelectOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -163,14 +185,14 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
               {filteredModels.length}{" "}
               {filteredModels.length === 1 ? "model" : "models"} found
             </span>
-            {selectedIds.size > 0 && (
+            {visibleSelectedIds.size > 0 && (
               <Badge variant="secondary" className="font-mono text-xs">
-                {selectedIds.size} selected
+                {visibleSelectedIds.size} selected
               </Badge>
             )}
           </div>
 
-          {selectedIds.size > 0 && (
+          {visibleSelectedIds.size > 0 && (
             <ModelTableBulkActions
               isBusy={busyModelId === "bulk"}
               onBulkAction={(action) => void handleBulkAction(action)}
@@ -196,7 +218,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                 <Checkbox
                   checked={
                     filteredModels.length > 0 &&
-                    selectedIds.size === filteredModels.length
+                    visibleSelectedIds.size === filteredModels.length
                   }
                   onCheckedChange={toggleSelectAll}
                   aria-label="Select all"
@@ -218,7 +240,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                 key={model.id}
                 model={model}
                 providerName={providerNameById[model.providerId] ?? "Unknown"}
-                isSelected={selectedIds.has(model.id)}
+                isSelected={visibleSelectedIds.has(model.id)}
                 isBusy={busyModelId === model.id}
                 onToggleSelect={toggleSelectOne}
                 onToggleEnabled={(m, checked) =>
@@ -262,7 +284,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
         }}
         isBulkDeleteConfirmOpen={isBulkDeleteConfirmOpen}
         onCloseBulkDelete={() => setIsBulkDeleteConfirmOpen(false)}
-        selectedCount={selectedIds.size}
+        selectedCount={visibleSelectedIds.size}
         isBulkDeleteLoading={busyModelId === "bulk"}
         onConfirmBulkDelete={executeBulkDelete}
       />

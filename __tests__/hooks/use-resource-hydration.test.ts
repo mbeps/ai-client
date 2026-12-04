@@ -280,4 +280,28 @@ describe("useResourceHydration", () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.loadingResources).toEqual([]);
   });
+
+  it("deduplicates concurrent sibling hydrations via module-level in-flight map", async () => {
+    hydratedResources.clear();
+    let resolveLoad!: () => void;
+    const loadProjects = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    useAppStore.setState({ loadProjects });
+
+    renderHook(() => useResourceHydration(["projects"]));
+    renderHook(() => useResourceHydration(["projects"]));
+
+    expect(loadProjects).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveLoad();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("projects")).toBe(true);
+  });
 });

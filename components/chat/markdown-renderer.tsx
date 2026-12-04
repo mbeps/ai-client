@@ -4,7 +4,14 @@ import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
@@ -453,7 +460,7 @@ const MARKDOWN_COMPONENTS: Components = {
  * @param props.isStreaming - Whether the content is currently streaming (enables skeleton for trailing unclosed UI fences).
  * @returns Typeset container with React Markdown, KaTeX, and Mermaid integration.
  */
-export function MarkdownRenderer({
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   className,
   isStreaming = false,
@@ -486,4 +493,4 @@ export function MarkdownRenderer({
       </div>
     </MarkdownStreamingContext.Provider>
   );
-}
+});

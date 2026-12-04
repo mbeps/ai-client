@@ -81,8 +81,12 @@ export function useWorkflowEditorForm({
   isNew,
   handleApiError,
 }: UseWorkflowEditorFormParams) {
-  const { mcpServers, loadMcpServers, skills, loadSkills, agents, loadAgents } =
-    useAppStore();
+  const mcpServers = useAppStore((s) => s.mcpServers);
+  const loadMcpServers = useAppStore((s) => s.loadMcpServers);
+  const skills = useAppStore((s) => s.skills);
+  const loadSkills = useAppStore((s) => s.loadSkills);
+  const agents = useAppStore((s) => s.agents);
+  const loadAgents = useAppStore((s) => s.loadAgents);
   const { normalizedKnowledgebases: knowledgebases } = useKnowledgebases();
 
   const [name, setName] = useState("");

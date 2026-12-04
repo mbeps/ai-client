@@ -407,4 +407,77 @@ describe("ArtifactPanel — Interactive UI & Markdown Preview/Edit", () => {
     expect(uiViewMountCounter.mounts).toBe(2);
     expect(uiViewMountCounter.unmounts).toBe(1);
   });
+
+  it("keeps streaming markdown artifacts read-only until persisted", () => {
+    const streamingArt: ArtifactData = {
+      id: "art-stream",
+      messageId: "streaming",
+      type: "markdown",
+      title: "Streaming Doc",
+      content: "# Partial",
+    };
+
+    render(
+      <TooltipProvider>
+        <ArtifactPanel
+          artifact={streamingArt}
+          isOpen={true}
+          onClose={vi.fn()}
+          artifacts={[streamingArt]}
+          currentIndex={0}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByTestId("markdown-renderer")).toBeInTheDocument();
+    expect(screen.queryByTestId("markdown-view")).toBeNull();
+  });
+
+  it("flushes pending MarkdownView edits before Close and Navigate", async () => {
+    const firstArt: ArtifactData = {
+      id: "art-1",
+      messageId: "msg-1",
+      type: "markdown",
+      title: "Doc 1",
+      content: "# Doc 1",
+    };
+    const secondArt: ArtifactData = {
+      id: "art-2",
+      messageId: "msg-2",
+      type: "markdown",
+      title: "Doc 2",
+      content: "# Doc 2",
+    };
+    const onClose = vi.fn();
+    const onNavigate = vi.fn();
+    const onUpdate = vi.fn();
+
+    render(
+      <TooltipProvider>
+        <ArtifactPanel
+          artifact={secondArt}
+          isOpen={true}
+          onClose={onClose}
+          artifacts={[firstArt, secondArt]}
+          currentIndex={1}
+          onNavigate={onNavigate}
+          onUpdate={onUpdate}
+        />
+      </TooltipProvider>,
+    );
+
+    pendingMarkdownRef.value = "# Flushed On Navigate";
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Previous artifact" }));
+    });
+    expect(onUpdate).toHaveBeenCalledWith("# Flushed On Navigate");
+    expect(onNavigate).toHaveBeenCalledWith(0);
+
+    pendingMarkdownRef.value = "# Flushed On Close";
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close artifact" }));
+    });
+    expect(onUpdate).toHaveBeenCalledWith("# Flushed On Close");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

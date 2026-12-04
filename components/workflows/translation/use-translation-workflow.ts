@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import {
@@ -48,6 +48,7 @@ export function useTranslationWorkflow() {
   const [activeTranslationId, setActiveTranslationId] = useState<string | null>(
     null,
   );
+  const hasUserInteractedRef = useRef(false);
 
   useEffect(() => {
     if (chatModels.length === 0) return;
@@ -71,7 +72,9 @@ export function useTranslationWorkflow() {
     let mounted = true;
     getLatestTranslationAction()
       .then((res) => {
-        if (!mounted || !res.ok || !res.value) return;
+        if (!mounted || hasUserInteractedRef.current || !res.ok || !res.value) {
+          return;
+        }
         applyHydratedTranslation(res.value, {
           setActiveTranslationId,
           setSourceText: form.setSourceText,
@@ -108,6 +111,8 @@ export function useTranslationWorkflow() {
       Boolean(selected?.reasoningEffortFormat) &&
       selected?.reasoningEffortFormat !== "none";
 
+    hasUserInteractedRef.current = true;
+    setActiveTranslationId(null);
     setIsLoading(true);
     form.setTranslatedText("");
     await executeTranslationRequest({
@@ -155,6 +160,7 @@ export function useTranslationWorkflow() {
   };
 
   const handleReset = () => {
+    hasUserInteractedRef.current = true;
     setIsLoading(false);
     form.handleReset();
     setActiveTranslationId(null);

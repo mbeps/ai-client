@@ -39,8 +39,10 @@ export function PublicServerDiscovery({
   onSuccess,
   onClose,
 }: PublicServerDiscoveryProps) {
-  const { publicMcpServers, mcpServers, loadPublicMcpServers, loadMcpServers } =
-    useAppStore();
+  const publicMcpServers = useAppStore((s) => s.publicMcpServers);
+  const mcpServers = useAppStore((s) => s.mcpServers);
+  const loadPublicMcpServers = useAppStore((s) => s.loadPublicMcpServers);
+  const loadMcpServers = useAppStore((s) => s.loadMcpServers);
 
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);

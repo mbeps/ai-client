@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
+import { useShallow } from "zustand/react/shallow";
 import { listChats } from "@/actions/chats/list-chats";
 import { ChatOptions } from "@/components/chat/chat-options";
 import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
@@ -65,14 +66,18 @@ import { Badge } from "../ui/badge";
  */
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { isMobile, setOpenMobile } = useSidebar();
-  const chats = useAppStore((state) => state.chats);
+  const recentChats = useAppStore(
+    useShallow((state) =>
+      sortByUpdatedAt(
+        Object.values(state.chats).filter(
+          (chat) => !chat.projectId && !chat.workflowId,
+        ),
+      ).slice(0, 9),
+    ),
+  );
   const loadChats = useAppStore((state) => state.loadChats);
   const pathname = usePathname();
   const [isChatsCollapsed, setIsChatsCollapsed] = React.useState(false);
-
-  const recentChats = sortByUpdatedAt(
-    Object.values(chats).filter((chat) => !chat.projectId && !chat.workflowId),
-  ).slice(0, 9);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Load chats once on sidebar mount
   React.useEffect(() => {

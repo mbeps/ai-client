@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   DEFAULT_SOURCE_LANGUAGE,
@@ -29,6 +29,15 @@ export function useTranslationFormState() {
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const sourceLang = useMemo(
     () => LANGUAGES.find((l) => l.value === sourceLangValue) || LANGUAGES[0],
@@ -40,12 +49,22 @@ export function useTranslationFormState() {
     [targetLangValue],
   );
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!translatedText) return;
-    navigator.clipboard.writeText(translatedText);
-    setIsCopied(true);
-    toast.success("Copied to clipboard");
-    setTimeout(() => setIsCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(translatedText);
+      setIsCopied(true);
+      toast.success("Copied to clipboard");
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setIsCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } catch {
+      toast.error("Failed to copy translation");
+    }
   };
 
   const handleReset = () => {

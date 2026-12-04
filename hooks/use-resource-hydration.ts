@@ -22,6 +22,8 @@ type HydratableResource =
   | "userSettings"
   | "memories";
 
+const inFlightHydrations = new Map<string, Promise<boolean>>();
+
 /**
  * Orchestrates hydration of multiple resources into Zustand store during layout/page mounts.
  * Triggers loaders only for empty resources, preventing duplicate fetches in React.StrictMode.
@@ -94,11 +96,22 @@ export function useResourceHydration(resources: HydratableResource[]) {
       }
 
       try {
-        await (loader as () => Promise<void>)();
-        const loadErr = useAppStore.getState().loadError;
-        const hasFailed =
-          loadErr?.toLowerCase() === `failed to load ${res.toLowerCase()}`;
-        if (!hasFailed) {
+        let inFlight = inFlightHydrations.get(res);
+        if (!inFlight) {
+          inFlight = (async () => {
+            await (loader as () => Promise<void>)();
+            const loadErr = useAppStore.getState().loadError;
+            return (
+              loadErr?.toLowerCase() !== `failed to load ${res.toLowerCase()}`
+            );
+          })().finally(() => {
+            inFlightHydrations.delete(res);
+          });
+          inFlightHydrations.set(res, inFlight);
+        }
+
+        const succeeded = await inFlight;
+        if (succeeded) {
           hydratedResources.add(res);
         } else {
           allSucceeded = false;

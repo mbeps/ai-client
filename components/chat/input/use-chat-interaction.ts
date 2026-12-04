@@ -160,10 +160,14 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
 
   const selections = useChatInputSelections(props);
 
-  const { selectedSkillTokens, availableSkillCount } = calculateSkillTokens(
-    services.skills,
-    selections.selectedSkills,
-    services.supportsTools,
+  const { selectedSkillTokens, availableSkillCount } = useMemo(
+    () =>
+      calculateSkillTokens(
+        services.skills,
+        selections.selectedSkills,
+        services.supportsTools,
+      ),
+    [services.skills, selections.selectedSkills, services.supportsTools],
   );
 
   const promptScopeContext = useMemo(

@@ -183,10 +183,13 @@ export function useWorkflowRunStream({
     run?.status === "awaiting_tool_approval";
 
   useEffect(() => {
+    activeNodeRef.current = null;
     lastProcessedIndexRef.current = 0;
     hasStartedRef.current = false;
     autoStartAttemptedRef.current = false;
-  }, []);
+    setStreamError(null);
+    setStreamError(null);
+  }, [runId]);
 
   const startRun = useCallback((targetRunId: string) => {
     if (hasStartedRef.current) return;

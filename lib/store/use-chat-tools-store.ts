@@ -6,6 +6,17 @@ import type { ApprovalMode } from "@/types/tool/approval";
  * Key used to store ephemeral tool selections made on the home page before a chat is created.
  */
 export const NEW_CHAT_TOOLS_KEY = "__new__";
+const MAX_PERSISTED_CHATS = 200;
+
+function capRecordKeys<T>(record: Record<string, T>): Record<string, T> {
+  const keys = Object.keys(record);
+  if (keys.length <= MAX_PERSISTED_CHATS) return record;
+  const trimmed: Record<string, T> = {};
+  for (const key of keys.slice(-MAX_PERSISTED_CHATS)) {
+    trimmed[key] = record[key];
+  }
+  return trimmed;
+}
 
 export interface ChatToolsState {
   toolsByChat: Record<string, string[]>;
@@ -127,8 +138,8 @@ export const useChatToolsStore = create<ChatToolsState>()(
         const { [NEW_CHAT_TOOLS_KEY]: _newMode, ...restModes } =
           state.approvalModeByChat;
         return {
-          toolsByChat: restTools,
-          approvalModeByChat: restModes,
+          toolsByChat: capRecordKeys(restTools),
+          approvalModeByChat: capRecordKeys(restModes),
         };
       },
       merge: (persistedState, currentState) => {

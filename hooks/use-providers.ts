@@ -107,12 +107,14 @@ export function useProviders(): UseProvidersResult {
     Promise.resolve().then(() => setIsLoading(false));
   }, [loadProviders]);
 
+  const refresh = useCallback(() => loadProviders(true), [loadProviders]);
+
   return {
     providers,
     isLoading,
     error,
     isStale: !isProviderRegistryCacheFresh("providers"),
-    refresh: async () => loadProviders(true),
+    refresh,
     invalidate: invalidateProviderCache,
   };
 }

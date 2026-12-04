@@ -55,7 +55,7 @@ export function buildInitialModelFormState(
       modelId: "",
       label: "",
       modelType: "chat",
-      contextWindow: "4096",
+      contextWindow: "128000",
       embeddingDimensions: "",
       capTools: false,
       capVision: false,
@@ -172,7 +172,7 @@ export function ModelEditorForm({
         modelId: form.modelId.trim(),
         label: form.label.trim(),
         modelType: form.modelType,
-        contextWindow: Number(form.contextWindow) || 4096,
+        contextWindow: Number(form.contextWindow) || 128000,
         embeddingDimensions:
           requiresEmbeddingDimension &&
           form.embeddingDimensions.trim().length > 0

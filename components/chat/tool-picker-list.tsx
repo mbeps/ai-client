@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckSquare, Search, Square } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { InternalToolsSection } from "@/components/chat/tool-picker/internal-tools-section";
 import {
   type ServerContentState,
@@ -156,8 +156,20 @@ export function ToolPickerList({
   const [expandedServers, setExpandedServers] = useState<Set<string>>(
     new Set(),
   );
+  const inFlightServersRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchServerContent = async (server: McpServer | PublicMcpServer) => {
+    if (inFlightServersRef.current.has(server.id)) return;
+    inFlightServersRef.current.add(server.id);
+
     setServerContent((prev) => ({
       ...prev,
       [server.id]: { tools: [], loading: true, error: null },
@@ -165,12 +177,14 @@ export function ToolPickerList({
 
     try {
       const result = await discoverMcpServerTools(server.id);
+      if (!mountedRef.current) return;
 
       setServerContent((prev) => ({
         ...prev,
         [server.id]: { tools: result.tools, loading: false, error: null },
       }));
     } catch (err) {
+      if (!mountedRef.current) return;
       setServerContent((prev) => ({
         ...prev,
         [server.id]: {
@@ -179,6 +193,8 @@ export function ToolPickerList({
           error: err instanceof Error ? err.message : "Failed to load",
         },
       }));
+    } finally {
+      inFlightServersRef.current.delete(server.id);
     }
   };
 
@@ -190,7 +206,10 @@ export function ToolPickerList({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Fetch server content for new servers
   useEffect(() => {
     enabledServers.forEach((server) => {
-      if (!serverContent[server.id]) {
+      if (
+        !serverContent[server.id] &&
+        !inFlightServersRef.current.has(server.id)
+      ) {
         fetchServerContent(server);
       }
     });

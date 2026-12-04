@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { AssistantMessageBody } from "@/components/chat/message/assistant-message-body";
 import { AttachmentGallery } from "@/components/chat/message/attachment-gallery";
@@ -15,7 +15,6 @@ import { MessageTimelineSection } from "@/components/chat/message/message-timeli
 import { useMessageEditing } from "@/components/chat/message/use-message-editing";
 import { UserMessageBody } from "@/components/chat/message/user-message-body";
 import { SITE_CONFIG } from "@/config/site";
-import { authClient } from "@/lib/auth/auth-client";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import { isCompactionMessage } from "@/lib/chat/is-compaction-message";
@@ -117,6 +116,14 @@ interface MessageBubbleProps {
   servers?: (McpServer | PublicMcpServer)[];
   /** Active thread messages for live context token calculation in edit mode. */
   thread?: Message[];
+  /** Lifted session user avatar URL for user message headers. */
+  userImage?: string | null;
+  /** Lifted session user display name for user message headers. */
+  userName?: string | null;
+  /** Whether the user has no configured chat models (lifted from MessageThread). */
+  hasNoModels?: boolean;
+  /** Whether user chat models are currently loading (lifted from MessageThread). */
+  isModelsLoading?: boolean;
 }
 
 /**
@@ -126,7 +133,9 @@ interface MessageBubbleProps {
  * @returns The rendered JSX element.
  * @author Maruf Bepary
  */
-export function MessageBubble(props: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble(
+  props: MessageBubbleProps,
+) {
   const {
     message,
     parentMessage,
@@ -149,8 +158,11 @@ export function MessageBubble(props: MessageBubbleProps) {
     chatId,
     servers,
     thread,
+    userImage,
+    userName,
+    hasNoModels,
+    isModelsLoading,
   } = props;
-  const { data: session } = authClient.useSession();
   const isUser = message.role === "user";
   const prompts = useAppStore((state) => state.prompts);
   const skills = useAppStore((state) => state.skills);
@@ -268,8 +280,8 @@ export function MessageBubble(props: MessageBubbleProps) {
     >
       <MessageHeader
         isUser={isUser}
-        image={session?.user?.image}
-        name={session?.user?.name}
+        image={userImage}
+        name={userName}
         assistantName={resolvedAssistantName}
       />
 
@@ -379,8 +391,10 @@ export function MessageBubble(props: MessageBubbleProps) {
           onRegenerate={onRegenerate}
           editContent={viewData.promptMeta?.userContent}
           metadata={viewData.parsedMetadata}
+          hasNoModels={hasNoModels}
+          isModelsLoading={isModelsLoading}
         />
       </div>
     </div>
   );
-}
+});

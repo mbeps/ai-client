@@ -104,16 +104,18 @@ export function TranslationSourcePane(props: TranslationSourcePaneProps) {
                 </p>
               </div>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
                 onClick={onRemoveAttachment}
-                className="h-7 w-7 opacity-0 transition-opacity group-hover/attach:opacity-100"
+                aria-label="Remove attachment"
+                className="h-7 w-7 opacity-100 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover/attach:opacity-100"
               >
                 <X className="h-3.5 w-3.5" />
               </Button>
             </div>
             {isImageAttachment && !isVisionModel && (
-              <div className="mt-2 flex items-center gap-1.5 rounded border border-amber-200 bg-amber-50 p-1.5 text-[10px] text-amber-600">
+              <div className="mt-2 flex items-center gap-1.5 rounded border border-amber-500/20 bg-amber-500/10 p-1.5 text-[10px] text-amber-800 dark:text-amber-300">
                 <AlertCircle className="h-3 w-3" />
                 <span>
                   Selected model might not support vision. OCR may fail.

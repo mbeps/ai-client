@@ -29,6 +29,26 @@ export interface ChatInputSelectionsOptions {
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_SET = new Set<string>();
 
+function syncServerSelectionForTools(
+  setSelectedServerIds: React.Dispatch<React.SetStateAction<Set<string>>>,
+  serverId: string,
+  nextTools: Set<string>,
+) {
+  const prefix = `${serverId}:tool:`;
+  const hasRemaining = Array.from(nextTools).some((id) =>
+    id.startsWith(prefix),
+  );
+  setSelectedServerIds((prev) => {
+    const next = new Set(prev);
+    if (hasRemaining) {
+      next.add(serverId);
+    } else {
+      next.delete(serverId);
+    }
+    return next;
+  });
+}
+
 /**
  * Custom hook that provides use tool selections functionality.
  *
@@ -108,10 +128,7 @@ function useToolSelections(
       const nextTools = toggleSetItem(selectedToolsRef.current, toolId);
       selectedToolsRef.current = nextTools;
       setSelectedTools(nextTools);
-
-      if (nextTools.has(toolId)) {
-        setSelectedServerIds((prev) => new Set(prev).add(serverId));
-      }
+      syncServerSelectionForTools(setSelectedServerIds, serverId, nextTools);
 
       if (chatId) {
         useChatToolsStore
@@ -124,9 +141,6 @@ function useToolSelections(
 
   const handleBulkSelect = useCallback(
     (serverId: string, toolNames: string[], select: boolean) => {
-      if (select) {
-        setSelectedServerIds((prev) => new Set(prev).add(serverId));
-      }
       const nextTools = updateBulkToolSelection(
         selectedToolsRef.current,
         serverId,
@@ -135,6 +149,7 @@ function useToolSelections(
       );
       selectedToolsRef.current = nextTools;
       setSelectedTools(nextTools);
+      syncServerSelectionForTools(setSelectedServerIds, serverId, nextTools);
 
       if (chatId) {
         useChatToolsStore

@@ -46,7 +46,7 @@ type ProviderListProps = {
  */
 export function ProviderList({
   providers,
-  models,
+  models: _models,
   onRefresh,
 }: ProviderListProps) {
   const { handleApiError } = useApiError();
@@ -54,15 +54,6 @@ export function ProviderList({
   const [providerToDelete, setProviderToDelete] =
     useState<AiProviderRow | null>(null);
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null);
-
-  const _modelCountByProvider = useMemo(
-    () =>
-      models.reduce<Record<string, number>>((acc, model) => {
-        acc[model.providerId] = (acc[model.providerId] ?? 0) + 1;
-        return acc;
-      }, {}),
-    [models],
-  );
 
   const filteredProviders = useMemo(() => {
     const query = search.trim().toLowerCase();

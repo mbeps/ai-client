@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Shrink } from "lucide-react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDetails } from "@/components/ui/responsive-details";
 import {
@@ -113,7 +113,7 @@ function BreakdownItem({
  * @param props - Thread, active model, current draft, attachments, and tool configuration
  * @author Maruf Bepary
  */
-export function ContextUsagePill({
+export const ContextUsagePill = memo(function ContextUsagePill({
   thread,
   selectedModel,
   input,
@@ -317,4 +317,4 @@ export function ContextUsagePill({
       </div>
     </ResponsiveDetails>
   );
-}
+});

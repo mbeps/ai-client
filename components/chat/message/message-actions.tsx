@@ -18,7 +18,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useUserModels } from "@/hooks/use-user-models";
 import { prepareMarkdownForCopy } from "@/lib/generative-ui/markdown-ui-utils";
 import type { Message } from "@/types/message/message";
 import type { ParsedMessageMetadata } from "@/types/message/metadata";
@@ -41,6 +40,8 @@ interface MessageActionsProps {
   onNavigateBranch: (siblingId: string) => void;
   editContent?: string;
   metadata?: ParsedMessageMetadata;
+  hasNoModels?: boolean;
+  isModelsLoading?: boolean;
 }
 
 /**
@@ -73,10 +74,10 @@ export function MessageActions({
   onNavigateBranch,
   editContent,
   metadata,
+  hasNoModels = false,
+  isModelsLoading = false,
 }: MessageActionsProps) {
   const [copied, setCopied] = useState(false);
-  const { models, isLoading } = useUserModels("chat");
-  const hasNoModels = !isLoading && models.length === 0;
 
   const handleCopy = async () => {
     try {
@@ -195,7 +196,7 @@ export function MessageActions({
               className="text-muted-foreground hover:text-foreground h-6 w-6"
               aria-label="Regenerate response"
               onClick={() => onRegenerate(message.id)}
-              disabled={isLoading || hasNoModels}
+              disabled={isModelsLoading || hasNoModels}
             >
               <RotateCcw className="h-3 w-3" />
             </Button>

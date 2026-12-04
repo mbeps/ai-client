@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listModels } from "@/actions/models/list-models";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
+import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 import type {
@@ -186,13 +187,18 @@ export function useUserModels(
       });
   }, [rawModels, type]);
 
+  const refresh = useCallback(() => loadModels(true), [loadModels]);
+  const invalidate = useCallback(() => {
+    invalidateProviderRegistryCache(["models"]);
+  }, []);
+
   return {
     models,
     rawModels,
     isLoading,
     error,
     isStale: !isProviderRegistryCacheFresh("models"),
-    refresh: () => loadModels(true),
-    invalidate: () => {}, // Cache is invalidated via registry events
+    refresh,
+    invalidate,
   };
 }

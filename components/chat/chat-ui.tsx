@@ -225,6 +225,10 @@ export function ChatUI({
     updateMessageMetadataDb,
   );
 
+  const handleCloseArtifactPanel = useCallback(() => {
+    setIsArtifactOpen(false);
+  }, [setIsArtifactOpen]);
+
   const handleKbChange = useCallback(
     (kbIds: string[]) => {
       if (!activeChatId) return;
@@ -556,10 +560,10 @@ export function ChatUI({
         <ArtifactPanel
           isOpen={isArtifactOpen}
           artifact={activeArtifact}
-          onClose={() => setIsArtifactOpen(false)}
+          onClose={handleCloseArtifactPanel}
           artifacts={allArtifacts}
           currentIndex={artifactIndex}
-          onNavigate={(idx) => setArtifactIndex(idx)}
+          onNavigate={setArtifactIndex}
           onUpdate={handleUpdateArtifact}
         />
       </div>

@@ -150,23 +150,27 @@ function collectMessageArtifacts(thread: Message[]): {
   return { artifacts, seenIds };
 }
 
+const EMPTY_ARTIFACTS: ArtifactData[] = [];
+
 /**
  * Performs collect streaming artifacts.
  *
  * @param activeToolCalls - Target active tool calls
  * @param streamingContent - Target streaming content
- * @param artifacts - Target artifacts
- * @param seenIds - Target seen ids
- * @returns The resolved result
+ * @param persistedSeenIds - IDs already present in persisted message artifacts
+ * @param startIndex - Starting artifact count for fallback IDs
+ * @returns Streaming-only artifacts not yet persisted in the thread
  * @author Maruf Bepary
  */
 function collectStreamingArtifacts(
   activeToolCalls: any[] | undefined,
   streamingContent: string | null,
-  artifacts: ArtifactData[],
-  seenIds: Set<string>,
-) {
-  if (!activeToolCalls || activeToolCalls.length === 0) return;
+  persistedSeenIds: Set<string>,
+  startIndex: number,
+): ArtifactData[] {
+  if (!activeToolCalls || activeToolCalls.length === 0) {
+    return EMPTY_ARTIFACTS;
+  }
 
   const streamingMsg: Message = {
     id: "streaming",
@@ -177,37 +181,17 @@ function collectStreamingArtifacts(
     childrenIds: [],
     metadata: null,
   };
+  const streamingArtifacts: ArtifactData[] = [];
+  const seenIds = new Set(persistedSeenIds);
   for (const art of extractMessageArtifacts(streamingMsg, activeToolCalls)) {
-    const id = art.id || `streaming-art-${artifacts.length}`;
+    const id =
+      art.id || `streaming-art-${startIndex + streamingArtifacts.length}`;
     if (!seenIds.has(id)) {
       seenIds.add(id);
-      artifacts.push({ ...art, id });
+      streamingArtifacts.push({ ...art, id });
     }
   }
-}
-
-/**
- * Extracts thread artifacts.
- *
- * @param thread - Array of chat messages in the conversation
- * @param activeToolCalls - Target active tool calls
- * @param streamingContent - Target streaming content
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function extractThreadArtifacts(
-  thread: Message[],
-  activeToolCalls: any[],
-  streamingContent: string | null,
-): ArtifactData[] {
-  const { artifacts, seenIds } = collectMessageArtifacts(thread);
-  collectStreamingArtifacts(
-    activeToolCalls,
-    streamingContent,
-    artifacts,
-    seenIds,
-  );
-  return artifacts;
+  return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
 }
 
 /**
@@ -368,9 +352,33 @@ export function useChatArtifactPanel(
     setIsArtifactOpen(false);
   }
 
+  const persistedArtifacts = useMemo(
+    () => collectMessageArtifacts(thread),
+    [thread],
+  );
+
+  const streamingArtifacts = useMemo(
+    () =>
+      collectStreamingArtifacts(
+        activeToolCalls,
+        streamingContent,
+        persistedArtifacts.seenIds,
+        persistedArtifacts.artifacts.length,
+      ),
+    [
+      activeToolCalls,
+      streamingContent,
+      persistedArtifacts.seenIds,
+      persistedArtifacts.artifacts.length,
+    ],
+  );
+
   const allArtifacts = useMemo(
-    () => extractThreadArtifacts(thread, activeToolCalls, streamingContent),
-    [thread, activeToolCalls, streamingContent],
+    () =>
+      streamingArtifacts.length === 0
+        ? persistedArtifacts.artifacts
+        : [...persistedArtifacts.artifacts, ...streamingArtifacts],
+    [persistedArtifacts.artifacts, streamingArtifacts],
   );
 
   const activeArtifact =

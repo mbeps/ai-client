@@ -195,5 +195,41 @@ describe("useChatArtifactPanel", () => {
       expect.stringContaining("# Updated Content"),
     );
   });
+
+  it("keeps allArtifacts reference stable when streamingContent changes without activeToolCalls", () => {
+    const updateMessageMetadataDb = vi.fn();
+    const msg = createArtifactMessage("msg-1", "art-1", "Doc 1");
+    const chat: Chat = {
+      id: "chat-1",
+      userId: "u-1",
+      title: "Chat",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      currentLeafId: "msg-1",
+      messages: { "msg-1": msg },
+    };
+
+    const thread = [msg];
+    const activeToolCalls: any[] = [];
+
+    const { result, rerender } = renderHook(
+      ({ streamingContent }: { streamingContent: string | null }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          chat,
+          thread,
+          activeToolCalls,
+          streamingContent,
+          updateMessageMetadataDb,
+        ),
+      { initialProps: { streamingContent: "Hello" } },
+    );
+
+    const firstArtifacts = result.current.allArtifacts;
+
+    rerender({ streamingContent: "Hello world!" });
+
+    expect(result.current.allArtifacts).toBe(firstArtifacts);
+  });
 });
 

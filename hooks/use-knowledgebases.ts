@@ -8,6 +8,36 @@ import {
 import { logger } from "@/lib/logger";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
+let inFlightKnowledgebases: Promise<KnowledgebaseWithCount[] | null> | null =
+  null;
+
+function fetchKnowledgebasesDeduped(): Promise<
+  KnowledgebaseWithCount[] | null
+> {
+  if (inFlightKnowledgebases) {
+    return inFlightKnowledgebases;
+  }
+  inFlightKnowledgebases = listKnowledgebases()
+    .then((res) => {
+      if (res.ok) {
+        return res.value;
+      }
+      logger.error(
+        "[useKnowledgebases] Failed to load knowledgebases",
+        res.error,
+      );
+      return null;
+    })
+    .catch((error) => {
+      logger.error("[useKnowledgebases] Failed to load knowledgebases", error);
+      return null;
+    })
+    .finally(() => {
+      inFlightKnowledgebases = null;
+    });
+  return inFlightKnowledgebases;
+}
+
 /**
  * Fetches and manages knowledge base list with normalization and refresh control.
  * Replaces the removed knowledgebases store slice. Automatically loads on mount.
@@ -39,17 +69,10 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
   const refresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await listKnowledgebases();
-      if (res.ok) {
-        setKnowledgebases(res.value);
-      } else {
-        logger.error(
-          "[useKnowledgebases] Failed to load knowledgebases",
-          res.error,
-        );
+      const value = await fetchKnowledgebasesDeduped();
+      if (value) {
+        setKnowledgebases(value);
       }
-    } catch (error) {
-      logger.error("[useKnowledgebases] Failed to load knowledgebases", error);
     } finally {
       setIsLoading(false);
     }

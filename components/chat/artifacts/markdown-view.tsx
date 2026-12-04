@@ -73,6 +73,7 @@ function BlockNoteEditor({
 
   const { resolvedTheme } = useTheme();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const flushPendingRef = useRef<() => Promise<void> | null>(() => null);
 
   const flushPending = useCallback((): Promise<void> | null => {
     if (!timerRef.current) return null;
@@ -90,6 +91,10 @@ function BlockNoteEditor({
   }, [editor, onUpdate]);
 
   useEffect(() => {
+    flushPendingRef.current = flushPending;
+  }, [flushPending]);
+
+  useEffect(() => {
     if (!flushRef) return;
     flushRef.current = flushPending;
     return () => {
@@ -101,7 +106,7 @@ function BlockNoteEditor({
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      void flushPendingRef.current();
     };
   }, []);
 

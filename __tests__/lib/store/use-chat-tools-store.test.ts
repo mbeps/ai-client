@@ -272,4 +272,25 @@ describe("useChatToolsStore SSR fallback", () => {
       vi.resetModules();
     }
   });
+
+  it("caps persisted localStorage entries to 200 most recent chat keys", () => {
+    for (let i = 0; i < 205; i++) {
+      useChatToolsStore
+        .getState()
+        .setChatTools(`chat-${i}`, [`srv:tool:${i}`]);
+      useChatToolsStore.getState().setChatApprovalMode(`chat-${i}`, "auto");
+    }
+
+    const persistedRaw = window.localStorage.getItem("chat-tool-selections");
+    expect(persistedRaw).toBeTruthy();
+    const parsed = JSON.parse(persistedRaw!);
+    const toolKeys = Object.keys(parsed.state.toolsByChat);
+    const modeKeys = Object.keys(parsed.state.approvalModeByChat);
+
+    expect(toolKeys).toHaveLength(200);
+    expect(modeKeys).toHaveLength(200);
+    expect(parsed.state.toolsByChat["chat-0"]).toBeUndefined();
+    expect(parsed.state.toolsByChat["chat-4"]).toBeUndefined();
+    expect(parsed.state.toolsByChat["chat-204"]).toEqual(["srv:tool:204"]);
+  });
 });
