@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
@@ -80,29 +80,35 @@ export const getOrCreateWorkflowChat = defineAction(
       });
     }
 
-    const [existing] = await db
-      .select()
-      .from(chat)
-      .where(
-        and(
-          eq(chat.workflowId, validWorkflowId),
-          eq(chat.userId, session.user.id),
-        ),
-      )
-      .orderBy(desc(chat.updatedAt))
-      .limit(1);
-    if (existing) {
-      return ok(existing);
-    }
+    const chatRow = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('wf_chat:' || ${validWorkflowId}))`,
+      );
 
-    const created = await insertWorkflowBuilderChat(
-      db,
-      session.user.id,
-      validWorkflowId,
-      owned.name,
-    );
+      const [existing] = await tx
+        .select()
+        .from(chat)
+        .where(
+          and(
+            eq(chat.workflowId, validWorkflowId),
+            eq(chat.userId, session.user.id),
+          ),
+        )
+        .orderBy(desc(chat.updatedAt))
+        .limit(1);
+      if (existing) {
+        return existing;
+      }
 
-    return ok(created);
+      return insertWorkflowBuilderChat(
+        tx,
+        session.user.id,
+        validWorkflowId,
+        owned.name,
+      );
+    });
+
+    return ok(chatRow);
   },
 );
 

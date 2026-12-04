@@ -6,6 +6,7 @@ import {
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
 import {
   descriptionField,
+  modelIdField,
   nameField,
   renameSchema,
 } from "@/schemas/shared-fields";
@@ -194,7 +195,7 @@ const aiStepNodeDataSchema = z.object({
   variableName: variableNameField,
   agentId: agentIdOrBuiltInField.optional(),
   prompt: z.string().max(8000),
-  modelId: z.string().max(100).optional(),
+  modelId: modelIdField.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
   mcpServerIds: z.array(z.string()),
   toolIds: z.array(z.string()),
@@ -219,7 +220,7 @@ const ifConditionNodeDataSchema = z.object({
   logic: z.enum(["and", "or"]),
   rules: z.array(ifConditionRuleSchema),
   llmConditionPrompt: z.string().max(4000).optional(),
-  modelId: z.string().max(100).optional(),
+  modelId: modelIdField.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
 });
 
@@ -247,7 +248,7 @@ const filterNodeDataSchema = z.object({
   logic: z.enum(["and", "or"]),
   rules: z.array(ifConditionRuleSchema),
   llmFilterPrompt: z.string().max(4000).optional(),
-  modelId: z.string().max(100).optional(),
+  modelId: modelIdField.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
   continueWhenEmpty: z.boolean().optional(),
 });
@@ -338,9 +339,9 @@ function validateUniqueVariableNames(
 
 const baseWorkflowSchema = z.object({
   name: nameField,
-  description: descriptionField,
-  globalContext: z.string().max(4000).optional(),
-  modelId: z.string().max(100).optional(),
+  description: descriptionField.nullable(),
+  globalContext: z.string().max(4000).nullable().optional(),
+  modelId: modelIdField.nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
   tools: z.array(z.string()).optional().default([]),
   skillMode: skillModeSchema.optional(),
@@ -419,7 +420,7 @@ export const createWorkflowRunSchema = z.object({
   workflowId: z.string().uuid(),
   inputAttachmentIds: z.array(z.string().uuid()).optional().default([]),
   dryRun: z.boolean().optional().default(false),
-  model: z.string().max(100).optional(),
+  model: modelIdField.optional(),
   initialData: z.record(z.string(), z.unknown()).optional(),
 });
 

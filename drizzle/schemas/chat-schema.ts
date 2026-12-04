@@ -1,4 +1,6 @@
 import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
+import { project } from "@/drizzle/schemas/project-schema";
 import {
   timestampColumns,
   userForeignKeyColumn,
@@ -17,9 +19,16 @@ export const chat = pgTable(
     id: text("id").primaryKey(),
     title: text("title").notNull(),
     userId: userForeignKeyColumn(),
-    projectId: text("project_id"),
+    projectId: text("project_id").references(() => project.id, {
+      onDelete: "set null",
+    }),
     agentId: text("agent_id"),
-    knowledgebaseId: text("knowledgebase_id"),
+    knowledgebaseId: text("knowledgebase_id").references(
+      () => knowledgebase.id,
+      {
+        onDelete: "set null",
+      },
+    ),
     workflowId: text("workflow_id").references(() => workflow.id, {
       onDelete: "cascade",
     }),
@@ -29,6 +38,11 @@ export const chat = pgTable(
   (table) => [
     index("chat_user_id_idx").on(table.userId),
     index("chat_workflow_id_idx").on(table.workflowId),
+    index("chat_user_id_workflow_id_updated_at_idx").on(
+      table.userId,
+      table.workflowId,
+      table.updatedAt.desc(),
+    ),
   ],
 );
 
@@ -54,7 +68,9 @@ export const message = pgTable(
     metadata: text("metadata"),
     ...timestampColumns(),
   },
-  (table) => [index("message_chat_id_idx").on(table.chatId)],
+  (table) => [
+    index("message_chat_id_created_at_idx").on(table.chatId, table.createdAt),
+  ],
 );
 
 /**

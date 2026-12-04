@@ -3,6 +3,7 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import {
+  mcpOAuthCredential,
   mcpServer,
   userMcpServerInstall,
 } from "@/drizzle/schemas/mcp-server-schema";
@@ -17,7 +18,7 @@ import type { Result } from "@/types/result";
 
 /**
  * Deletes one or more MCP server configurations for the authenticated user,
- * or uninstalls subscribed public MCP servers.
+ * or uninstalls subscribed public MCP servers along with any subscriber OAuth credentials.
  *
  * @param idOrIds - UUID or array of UUIDs of the MCP servers / installs to delete.
  * @returns Result with the number of MCP servers/subscriptions successfully deleted.
@@ -34,27 +35,45 @@ export const deleteMcpServer = defineAction(
       return ok({ deletedCount: 0 });
     }
 
-    // 1. Try deleting owned personal servers
-    const ownedResults = await db
-      .delete(mcpServer)
-      .where(whereOwner(mcpServer, ids, session.user.id))
-      .returning({ id: mcpServer.id });
+    const totalDeleted = await db.transaction(async (tx) => {
+      // 1. Delete owned personal servers (cascades installs and credentials)
+      const ownedResults = await tx
+        .delete(mcpServer)
+        .where(whereOwner(mcpServer, ids, session.user.id))
+        .returning({ id: mcpServer.id });
 
-    // 2. Try deleting installed public servers
-    const installResults = await db
-      .delete(userMcpServerInstall)
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          or(
-            inArray(userMcpServerInstall.id, ids),
-            inArray(userMcpServerInstall.serverId, ids),
+      // 2. Delete installed public servers and their subscriber OAuth credentials
+      const installResults = await tx
+        .delete(userMcpServerInstall)
+        .where(
+          and(
+            eq(userMcpServerInstall.userId, session.user.id),
+            or(
+              inArray(userMcpServerInstall.id, ids),
+              inArray(userMcpServerInstall.serverId, ids),
+            ),
           ),
-        ),
-      )
-      .returning({ id: userMcpServerInstall.id });
+        )
+        .returning({
+          id: userMcpServerInstall.id,
+          serverId: userMcpServerInstall.serverId,
+        });
 
-    const totalDeleted = ownedResults.length + installResults.length;
+      if (installResults.length > 0) {
+        const uninstalledServerIds = installResults.map((r) => r.serverId);
+        await tx
+          .delete(mcpOAuthCredential)
+          .where(
+            and(
+              eq(mcpOAuthCredential.userId, session.user.id),
+              inArray(mcpOAuthCredential.serverId, uninstalledServerIds),
+            ),
+          );
+      }
+
+      return ownedResults.length + installResults.length;
+    });
+
     if (totalDeleted === 0) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,

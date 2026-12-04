@@ -1,16 +1,6 @@
-# Migration numbering note
+# Drizzle Migrations
 
-Migration file numbers are **not strictly sequential** and contain duplicates:
+The migration history was squashed into a single baseline (`0000_*`) matching `drizzle/schemas/*.ts`.
 
-- `0029` appears twice (`0029_overrated_scrambler.sql`, `0029_provider_registry_reindex_flags.sql`)
-- `0030` appears twice (`0030_fierce_thunder.sql`, `0030_vengeful_goblin_queen.sql`)
-- `0027` is missing
-
-This happened because migrations were generated in parallel branches. The files
-were **not renamed** to fix the numbering: some of these may already be applied
-in deployed environments, and Drizzle tracks applied migrations by filename in
-the journal — renaming would break those environments.
-
-Do not rename existing migration files. New migrations should continue from the
-highest number (`0039` onwards). Drizzle applies migrations in journal order,
-so the duplicate numbers are harmless at runtime.
+- Generate new migrations with `pnpm db:generate`.
+- Apply migrations with `pnpm db:migrate` (do not edit already-applied migration files or renumber existing entries).

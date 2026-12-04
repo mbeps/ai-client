@@ -14,6 +14,9 @@ const mockInsertValues = vi.hoisted(() =>
   vi.fn(() => ({ returning: mockInsertReturning })),
 );
 
+const mockExecute = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+const mockTransaction = vi.hoisted(() => vi.fn());
+
 vi.mock("@/drizzle/db", () => {
   const mockDb = {
     select: vi.fn(() => ({
@@ -24,7 +27,12 @@ vi.mock("@/drizzle/db", () => {
     insert: vi.fn(() => ({
       values: mockInsertValues,
     })),
+    execute: mockExecute,
+    transaction: mockTransaction,
   };
+  mockTransaction.mockImplementation(
+    async (fn: (tx: typeof mockDb) => Promise<unknown>) => fn(mockDb),
+  );
   return {
     db: mockDb,
   };
@@ -109,6 +117,8 @@ describe("workflow chat actions", () => {
       if (result.ok) {
         expect(result.value).toEqual(createdChat);
       }
+      expect(mockTransaction).toHaveBeenCalledOnce();
+      expect(mockExecute).toHaveBeenCalledOnce();
       expect(mockInsertValues).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: "user-1",

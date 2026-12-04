@@ -105,6 +105,7 @@ export async function deleteResourceWithUnbind(
   idOrIds: string | string[],
   userId: string,
   unbindOptions: { table: any; field: any },
+  onBeforeDelete?: (tx: any, ownedIds: string[]) => Promise<void>,
 ) {
   const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
   const fieldKey = resolveFieldKey(unbindOptions.table, unbindOptions.field);
@@ -136,6 +137,10 @@ export async function deleteResourceWithUnbind(
       .update(unbindOptions.table)
       .set({ [fieldKey]: null })
       .where(unbindWhere);
+
+    if (onBeforeDelete) {
+      await onBeforeDelete(tx, ownedIds);
+    }
 
     return await tx
       .delete(resourceTable)

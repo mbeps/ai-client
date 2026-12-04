@@ -1,1 +1,0 @@
-ALTER TABLE "kb_document" ADD COLUMN "truncated" boolean NOT NULL DEFAULT false;

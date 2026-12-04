@@ -67,6 +67,7 @@ export const kbDocument = pgTable(
   },
   (table) => [
     index("kb_document_kb_id_idx").on(table.kbId),
+    index("kb_document_kb_id_status_idx").on(table.kbId, table.status),
     uniqueIndex("kb_document_s3_key_idx").on(table.s3Key),
     check(
       "kb_document_status_check",

@@ -32,7 +32,7 @@ export const aiModel = pgTable(
     modelId: text("model_id").notNull(),
     label: text("label").notNull(),
     modelType: text("model_type").notNull().default("chat"),
-    contextWindow: integer("context_window").notNull().default(4096),
+    contextWindow: integer("context_window").notNull().default(128000),
     embeddingDimensions: integer("embedding_dimensions"),
     capTools: boolean("cap_tools").notNull().default(false),
     capVision: boolean("cap_vision").notNull().default(false),

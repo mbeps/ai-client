@@ -30,62 +30,64 @@ export async function persistAssistantResponse(
 ): Promise<boolean> {
   const { chatId, assistantMessageId, content, parentId, metadata } = params;
 
-  if (parentId) {
-    const [parentExists] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.id, parentId), eq(message.chatId, chatId)))
-      .limit(1);
-
-    if (!parentExists) {
-      log.info(
-        "Parent message deleted concurrently; skipping assistant persistence (chatId: {chatId}, parentId: {parentId})",
-        { chatId, parentId },
-      );
-      return false;
-    }
-
-    // If the client already persisted a partial message (user pressed Stop),
-    // skip insertion to avoid overwriting the saved partial content.
-    const [existing] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(
-        and(
-          eq(message.chatId, chatId),
-          eq(message.parentId, parentId),
-          eq(message.role, "assistant"),
-        ),
-      )
-      .limit(1);
-
-    if (existing) return false;
-  }
-
   try {
-    const [inserted] = await db
-      .insert(message)
-      .values({
-        id: assistantMessageId,
-        chatId,
-        role: "assistant",
-        content,
-        parentId: parentId ?? null,
-        metadata,
-      })
-      .onConflictDoNothing()
-      .returning({ id: message.id });
+    return await db.transaction(async (tx) => {
+      if (parentId) {
+        const [parentExists] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(and(eq(message.id, parentId), eq(message.chatId, chatId)))
+          .limit(1);
 
-    if (!inserted) {
-      return false;
-    }
+        if (!parentExists) {
+          log.info(
+            "Parent message deleted concurrently; skipping assistant persistence (chatId: {chatId}, parentId: {parentId})",
+            { chatId, parentId },
+          );
+          return false;
+        }
 
-    await db
-      .update(chat)
-      .set({ currentLeafId: assistantMessageId, updatedAt: new Date() })
-      .where(eq(chat.id, chatId));
+        // If the client already persisted a partial message (user pressed Stop),
+        // skip insertion to avoid overwriting the saved partial content.
+        const [existing] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(
+            and(
+              eq(message.chatId, chatId),
+              eq(message.parentId, parentId),
+              eq(message.role, "assistant"),
+            ),
+          )
+          .limit(1);
 
-    return true;
+        if (existing) return false;
+      }
+
+      const [inserted] = await tx
+        .insert(message)
+        .values({
+          id: assistantMessageId,
+          chatId,
+          role: "assistant",
+          content,
+          parentId: parentId ?? null,
+          metadata,
+        })
+        .onConflictDoNothing()
+        .returning({ id: message.id });
+
+      if (!inserted) {
+        return false;
+      }
+
+      await tx
+        .update(chat)
+        .set({ currentLeafId: assistantMessageId, updatedAt: new Date() })
+        .where(eq(chat.id, chatId));
+
+      return true;
+    });
   } catch (error: unknown) {
     const err = error as Record<string, unknown> | null;
     const cause = err?.cause as Record<string, unknown> | undefined;

@@ -226,7 +226,7 @@ describe("listProjects", () => {
 describe("deleteProject", () => {
   const VALID_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 
-  it("runs a transaction to unlink chats and delete project", async () => {
+  it("runs a transaction to unlink chats, skills, and prompts and delete project (DB-08)", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: VALID_UUID }])
       .mockReturnValue(chainable);
@@ -236,7 +236,7 @@ describe("deleteProject", () => {
       value: { deletedCount: 1 },
     });
     expect(chainable.transaction).toHaveBeenCalledOnce();
-    expect(chainable.update).toHaveBeenCalledOnce(); // unlink chats
+    expect(chainable.update).toHaveBeenCalledTimes(3); // unlink chats, skills, prompts
     expect(chainable.set).toHaveBeenCalledWith({ projectId: null });
     expect(chainable.delete).toHaveBeenCalledOnce(); // delete project
   });

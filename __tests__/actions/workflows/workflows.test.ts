@@ -18,6 +18,13 @@ vi.mock("@/lib/agents/validate-subagent-links", () => ({
   withSubagentLinkLock: mockWithSubagentLinkLock,
 }));
 
+const mockSweepOrphanedAttachmentKeys = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
+  sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
+}));
+
 const mockSelectWhere = vi.hoisted(() => vi.fn());
 const mockSelectOrderBy = vi.hoisted(() => vi.fn());
 const mockInsertReturning = vi.hoisted(() => vi.fn());
@@ -39,6 +46,11 @@ const mockDeleteWhere = vi.hoisted(() =>
 const mockDb = vi.hoisted(() => ({
   select: vi.fn(() => ({
     from: vi.fn(() => ({
+      innerJoin: vi.fn(() => ({
+        innerJoin: vi.fn(() => ({
+          where: mockSelectWhere,
+        })),
+      })),
       where: (...args: unknown[]) => {
         const res = mockSelectWhere(...args);
         if (res && typeof (res as any).orderBy === "function") {
@@ -48,6 +60,15 @@ const mockDb = vi.hoisted(() => ({
           orderBy: mockSelectOrderBy,
         });
       },
+    })),
+  })),
+  selectDistinct: vi.fn(() => ({
+    from: vi.fn(() => ({
+      innerJoin: vi.fn(() => ({
+        innerJoin: vi.fn(() => ({
+          where: mockSelectWhere,
+        })),
+      })),
     })),
   })),
   insert: vi.fn(() => ({ values: mockInsertValues })),
@@ -352,12 +373,24 @@ describe("Workflow Server Actions", () => {
     const missRegen = await regenerateWebhookSecret(WF_ID);
     expect(missRegen.ok).toBe(false);
 
+    mockSelectWhere
+      .mockResolvedValueOnce([{ key: "attachments/u/chat-1.png" }])
+      .mockResolvedValueOnce([{ id: "run-1" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([{ key: "workflow-outputs/u/out-1.xlsx" }])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
     const del = await deleteWorkflow(WF_ID);
     expect(del.ok).toBe(true);
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "attachments/u/chat-1.png",
+      "workflow-outputs/u/out-1.xlsx",
+    ]);
 
+    mockSweepOrphanedAttachmentKeys.mockClear();
     mockDeleteReturning.mockResolvedValueOnce([]);
     const delMiss = await deleteWorkflow(WF_ID);
     expect(delMiss.ok).toBe(false);
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
   });
 
   it("rejects dangling edge endpoints and foreign node knowledgeBaseIds in createWorkflow and updateWorkflow", async () => {

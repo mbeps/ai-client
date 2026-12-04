@@ -37,6 +37,7 @@ const chainable = vi.hoisted(() => {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   c.returning = vi.fn().mockResolvedValue([]);
+  c.transaction = vi.fn(async (fn: (tx: any) => Promise<unknown>) => fn(c));
   // Enable awaiting chainable directly for queries without .returning()
   c.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
   return c;
@@ -76,6 +77,9 @@ describe("mcp server personal actions", () => {
       chainable[m].mockImplementation(() => chainable);
     }
     chainable.returning.mockResolvedValue([]);
+    chainable.transaction.mockImplementation(
+      async (fn: (tx: any) => Promise<unknown>) => fn(chainable),
+    );
     chainable.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
   });
 
@@ -123,13 +127,15 @@ describe("mcp server personal actions", () => {
       expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
     });
 
-    it("deletes installed community server when personal yields none", async () => {
+    it("deletes installed community server and cleans subscriber mcp_oauth_credential in transaction (DB-08)", async () => {
       chainable.returning
         .mockResolvedValueOnce([]) // personal delete
-        .mockResolvedValueOnce([{ id: "inst-1" }]); // install delete
+        .mockResolvedValueOnce([{ id: "inst-1", serverId: "src-1" }]); // install delete
 
       const result = await deleteMcpServer("inst-1");
       expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
+      expect(chainable.transaction).toHaveBeenCalledOnce();
+      expect(chainable.delete).toHaveBeenCalledTimes(3);
     });
 
     it("throws Not Found when neither personal nor installed matches", async () => {

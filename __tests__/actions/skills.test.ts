@@ -39,6 +39,7 @@ const chainable = vi.hoisted(() => {
   }
   c.where = vi.fn();
   c.orderBy = vi.fn();
+  c.for = vi.fn();
   c.$dynamic = vi.fn();
   c.returning = vi.fn();
   c.transaction = vi.fn();
@@ -57,6 +58,7 @@ const chainable = vi.hoisted(() => {
   }
   c.where.mockReturnValue(c);
   c.orderBy.mockResolvedValue([]);
+  c.for.mockResolvedValue([]);
   c.returning.mockResolvedValue([]);
   c.transaction.mockImplementation(
     async (fn: (tx: typeof c) => Promise<unknown>) => fn(c),
@@ -114,6 +116,7 @@ beforeEach(() => {
   chainable.where.mockImplementation(() => chainable);
   chainable.$dynamic.mockImplementation(() => chainable);
   chainable.orderBy.mockResolvedValue([]);
+  chainable.for.mockResolvedValue([]);
   chainable.returning.mockResolvedValue([]);
   chainable.transaction.mockImplementation(
     async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
@@ -398,7 +401,7 @@ describe("toggleSkillEnabled", () => {
 });
 
 describe("deleteSkill", () => {
-  it("deletes skill by id", async () => {
+  it("deletes skill by id and unbinds agent, project, workflow, and node references in transaction (DB-08)", async () => {
     chainable.limit.mockResolvedValueOnce([SKILL_ROW]);
     chainable.returning.mockResolvedValueOnce([{ id: SKILL_ROW.id }]);
     const result = await deleteSkill(SKILL_ROW.id);
@@ -406,11 +409,23 @@ describe("deleteSkill", () => {
       ok: true,
       value: { deletedCount: 1 },
     });
+    expect(chainable.transaction).toHaveBeenCalledOnce();
     expect(chainable.delete).toHaveBeenCalledOnce();
+    expect(chainable.update).toHaveBeenCalledTimes(4);
   });
 
   it("returns NOT_FOUND when the skill is not visible to the user", async () => {
     chainable.limit.mockResolvedValueOnce([]);
+    const res = await deleteSkill(SKILL_ROW.id);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND", message: "Not Found" }),
+    });
+  });
+
+  it("returns NOT_FOUND when concurrent transaction delete returns empty", async () => {
+    chainable.limit.mockResolvedValueOnce([SKILL_ROW]);
+    chainable.returning.mockResolvedValueOnce([]);
     const res = await deleteSkill(SKILL_ROW.id);
     expect(res).toEqual({
       ok: false,

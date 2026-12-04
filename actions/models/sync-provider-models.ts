@@ -1,7 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
-import { deleteModel } from "@/actions/models/delete-model";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -304,7 +303,15 @@ function resolveDiscoveredModelType(
  * @returns Added and unchanged model counts
  * @author Maruf Bepary
  */
+type SyncTx = Pick<typeof db, "select" | "insert" | "update" | "delete">;
+
+/**
+ * Synchronizes discovered models to the database using batch operations inside `tx`.
+ * Inserts new models in a single batch insert (`onConflictDoNothing`), groups modelType
+ * updates into at most 3 batch updates, and counts added and unchanged models.
+ */
 async function batchSyncDiscoveredModels(
+  tx: SyncTx,
   providerId: string,
   userId: string,
   models: DiscoveredModel[],
@@ -312,6 +319,7 @@ async function batchSyncDiscoveredModels(
 ): Promise<{ added: number; unchanged: number }> {
   const existingMap = new Map(existingModels.map((m) => [m.modelId, m]));
   const toInsert: Array<typeof aiModel.$inferInsert> = [];
+  const typeUpdates = new Map<"chat" | "embedding" | "both", string[]>();
   let added = 0;
   let unchanged = 0;
 
@@ -349,18 +357,24 @@ async function batchSyncDiscoveredModels(
     }
 
     if (existing.modelType !== modelType) {
-      await db
-        .update(aiModel)
-        .set({
-          modelType,
-          updatedAt: new Date(),
-        })
-        .where(eq(aiModel.id, existing.id));
+      const group = typeUpdates.get(modelType) ?? [];
+      group.push(existing.id);
+      typeUpdates.set(modelType, group);
     }
   }
 
+  for (const [modelType, ids] of typeUpdates.entries()) {
+    await tx
+      .update(aiModel)
+      .set({
+        modelType,
+        updatedAt: new Date(),
+      })
+      .where(and(inArray(aiModel.id, ids), eq(aiModel.userId, userId)));
+  }
+
   if (toInsert.length > 0) {
-    await db.insert(aiModel).values(toInsert);
+    await tx.insert(aiModel).values(toInsert).onConflictDoNothing();
   }
 
   return { added, unchanged };
@@ -423,9 +437,15 @@ function buildProviderHeaders(
  * @author Maruf Bepary
  */
 async function deleteStaleSyncedModels(
+  tx: SyncTx,
+  userId: string,
   existingModels: ExistingModelRecord[],
   discoveredModelIds: Set<string>,
 ): Promise<number> {
+  if (discoveredModelIds.size === 0) {
+    return 0;
+  }
+
   const staleModelIdsToDelete = existingModels
     .filter(
       (model) =>
@@ -437,8 +457,16 @@ async function deleteStaleSyncedModels(
     return 0;
   }
 
-  const deleteRes = await deleteModel(staleModelIdsToDelete);
-  return deleteRes.ok ? deleteRes.value.deletedCount : 0;
+  const deletedRows = await tx
+    .delete(aiModel)
+    .where(
+      and(
+        inArray(aiModel.id, staleModelIdsToDelete),
+        eq(aiModel.userId, userId),
+      ),
+    )
+    .returning({ id: aiModel.id });
+  return deletedRows.length;
 }
 
 /**
@@ -523,40 +551,45 @@ export const syncProviderModels = defineAction(
         });
       }
 
-      // Check if model count exceeds 1000-model limit
+      // Check if model count exceeds 1000-model limit; preserve full ID set before slicing
       const totalDiscovered = modelsMap.size;
       const limitExceeded = totalDiscovered > 1000;
-
-      // Process discovered models (limit to 1000 to prevent OOM)
+      const discoveredModelIds = new Set(modelsMap.keys());
       const allModels = Array.from(modelsMap.values()).slice(0, 1000);
-      const discoveredModelIds = new Set(allModels.map((m) => m.id));
 
-      const existingModels = await db
-        .select({
-          id: aiModel.id,
-          modelId: aiModel.modelId,
-          modelType: aiModel.modelType,
-          isManuallyAdded: aiModel.isManuallyAdded,
-        })
-        .from(aiModel)
-        .where(
-          and(
-            eq(aiModel.providerId, provider.id),
-            eq(aiModel.userId, session.user.id),
-          ),
+      const { added, unchanged, deleted } = await db.transaction(async (tx) => {
+        const existingModels = await tx
+          .select({
+            id: aiModel.id,
+            modelId: aiModel.modelId,
+            modelType: aiModel.modelType,
+            isManuallyAdded: aiModel.isManuallyAdded,
+          })
+          .from(aiModel)
+          .where(
+            and(
+              eq(aiModel.providerId, provider.id),
+              eq(aiModel.userId, session.user.id),
+            ),
+          );
+
+        const syncCounts = await batchSyncDiscoveredModels(
+          tx,
+          provider.id,
+          session.user.id,
+          allModels,
+          existingModels,
         );
 
-      const { added, unchanged } = await batchSyncDiscoveredModels(
-        provider.id,
-        session.user.id,
-        allModels,
-        existingModels,
-      );
+        const deletedCount = await deleteStaleSyncedModels(
+          tx,
+          session.user.id,
+          existingModels,
+          discoveredModelIds,
+        );
 
-      const deleted = await deleteStaleSyncedModels(
-        existingModels,
-        discoveredModelIds,
-      );
+        return { ...syncCounts, deleted: deletedCount };
+      });
 
       log.info(
         "Provider model sync complete (added: {added}, unchanged: {unchanged}, deleted: {deleted})",

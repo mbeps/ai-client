@@ -10,6 +10,7 @@ import {
   dateField,
   descriptionField,
   idField,
+  modelIdField,
   nameField,
   renameSchema,
 } from "@/schemas/shared-fields";
@@ -50,7 +51,7 @@ export const createAgentSchema = z.object({
   description: descriptionField,
   prompt: contentField.optional(),
   subagentPrompt: contentField.optional(),
-  modelId: z.string().max(100).nullable().optional(),
+  modelId: modelIdField.nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
   knowledgebaseIds: z.array(idField).max(20).optional(),
   tools: z.array(z.string().max(255)).max(200).optional(),
@@ -64,12 +65,8 @@ export const createAgentSchema = z.object({
     .url()
     .max(1024)
     .refine((val) => {
-      try {
-        const u = new URL(val);
-        return u.protocol === "http:" || u.protocol === "https:";
-      } catch {
-        return false;
-      }
+      const u = new URL(val);
+      return u.protocol === "http:" || u.protocol === "https:";
     }, "Avatar URL must use http(s)")
     .optional()
     .nullable(),

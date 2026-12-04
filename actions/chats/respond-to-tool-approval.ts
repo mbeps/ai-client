@@ -53,100 +53,126 @@ export const respondToToolApproval = defineAction(
 
     const { assistantMessageId, decisions } = parsed.data;
 
-    const [row] = await db
-      .select({
-        messageId: message.id,
-        chatId: message.chatId,
-        role: message.role,
-        metadata: message.metadata,
-      })
-      .from(message)
-      .innerJoin(chat, eq(message.chatId, chat.id))
-      .where(
-        and(
-          eq(message.id, assistantMessageId),
-          eq(chat.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-
-    if (row?.role !== "assistant") {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Assistant message not found",
-      });
-    }
-
-    const meta = parseMessageMetadata(row.metadata);
-    if (meta.pendingApprovals.length === 0) {
-      return ok({ success: true });
-    }
-
-    const decisionMap = new Map<string, boolean>();
-    for (const decision of decisions) {
-      decisionMap.set(decision.approvalId, decision.approved);
-    }
-
-    const accepted: ApprovalDecision[] = [];
-    for (const pending of meta.pendingApprovals) {
-      const approved = decisionMap.get(pending.approvalId);
-      if (approved === undefined) {
-        return fail({
-          code: ERROR_CODE.INVALID_INPUT,
-          message: "All pending tool calls must be answered together",
-        });
-      }
-      accepted.push({ approvalId: pending.approvalId, approved });
-    }
-
-    const clearPendingApprovalsInDb = async () => {
-      const existingMetadata = JSON.parse(row.metadata as string) as Record<
-        string,
-        unknown
-      >;
-      await db
-        .update(message)
-        .set({
-          metadata: JSON.stringify({
-            ...existingMetadata,
-            pendingApprovals: [],
-          }),
-          updatedAt: new Date(),
+    const txOutcome = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({
+          messageId: message.id,
+          chatId: message.chatId,
+          role: message.role,
+          metadata: message.metadata,
         })
+        .from(message)
+        .innerJoin(chat, eq(message.chatId, chat.id))
         .where(
           and(
             eq(message.id, assistantMessageId),
-            eq(message.metadata, row.metadata as string),
+            eq(chat.userId, session.user.id),
           ),
-        );
-    };
+        )
+        .limit(1)
+        .for("update");
 
-    if (chatApprovalRegistry.canResolve(assistantMessageId, accepted)) {
-      await clearPendingApprovalsInDb();
-      chatApprovalRegistry.resolve(assistantMessageId, accepted);
+      if (row?.role !== "assistant") {
+        return {
+          kind: "fail" as const,
+          error: {
+            code: ERROR_CODE.NOT_FOUND,
+            message: "Assistant message not found",
+          },
+        };
+      }
+
+      const meta = parseMessageMetadata(row.metadata);
+      if (meta.pendingApprovals.length === 0) {
+        return { kind: "noop" as const };
+      }
+
+      const decisionMap = new Map<string, boolean>();
+      for (const decision of decisions) {
+        decisionMap.set(decision.approvalId, decision.approved);
+      }
+
+      const accepted: ApprovalDecision[] = [];
+      for (const pending of meta.pendingApprovals) {
+        const approved = decisionMap.get(pending.approvalId);
+        if (approved === undefined) {
+          return {
+            kind: "fail" as const,
+            error: {
+              code: ERROR_CODE.INVALID_INPUT,
+              message: "All pending tool calls must be answered together",
+            },
+          };
+        }
+        accepted.push({ approvalId: pending.approvalId, approved });
+      }
+
+      const clearPendingApprovalsInDb = async () => {
+        const existingMetadata = JSON.parse(row.metadata as string) as Record<
+          string,
+          unknown
+        >;
+        await tx
+          .update(message)
+          .set({
+            metadata: JSON.stringify({
+              ...existingMetadata,
+              pendingApprovals: [],
+            }),
+            updatedAt: new Date(),
+          })
+          .where(eq(message.id, assistantMessageId));
+      };
+
+      if (chatApprovalRegistry.canResolve(assistantMessageId, accepted)) {
+        await clearPendingApprovalsInDb();
+        return { kind: "resolve-local" as const, accepted };
+      }
+
+      if (
+        meta.pendingApprovals.some((pending) => Boolean(pending.subagentId))
+      ) {
+        await clearPendingApprovalsInDb();
+        return {
+          kind: "fail" as const,
+          error: {
+            code: ERROR_CODE.CONFLICT,
+            message:
+              "Subagent tool approval session expired. Please resend your message.",
+          },
+        };
+      }
+
+      return {
+        kind: "dispatch-inngest" as const,
+        chatId: row.chatId,
+        meta,
+        accepted,
+      };
+    });
+
+    if (txOutcome.kind === "fail") {
+      return fail(txOutcome.error);
+    }
+    if (txOutcome.kind === "noop") {
+      return ok({ success: true });
+    }
+    if (txOutcome.kind === "resolve-local") {
+      chatApprovalRegistry.resolve(assistantMessageId, txOutcome.accepted);
       return ok({ success: true });
     }
 
-    if (meta.pendingApprovals.some((pending) => Boolean(pending.subagentId))) {
-      await clearPendingApprovalsInDb();
-      return fail({
-        code: ERROR_CODE.CONFLICT,
-        message:
-          "Subagent tool approval session expired. Please resend your message.",
-      });
-    }
-
     await inngest.send({
-      id: `chat-approval-${assistantMessageId}-${meta.approvalRound}`,
+      id: `chat-approval-${assistantMessageId}-${txOutcome.meta.approvalRound}`,
       name: "chat/approval.respond",
       data: {
-        chatId: row.chatId,
+        chatId: txOutcome.chatId,
         userId: session.user.id,
         userName: session.user.name,
         userEmail: session.user.email,
         assistantMessageId,
-        userMessageId: meta.parentUserMessageId ?? undefined,
-        decisions: accepted,
+        userMessageId: txOutcome.meta.parentUserMessageId ?? undefined,
+        decisions: txOutcome.accepted,
       },
     });
 

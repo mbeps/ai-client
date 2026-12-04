@@ -321,9 +321,9 @@ export function hydrateWorkflowFormState(
 export function buildWorkflowPayload(state: WorkflowPayloadInput) {
   return {
     name: state.name,
-    description: state.description.trim() || undefined,
-    globalContext: state.globalContext.trim() || undefined,
-    modelId: state.modelId.trim() || undefined,
+    description: state.description.trim() || null,
+    globalContext: state.globalContext.trim() || null,
+    modelId: state.modelId.trim() || null,
     reasoningEffort: state.modelId.trim() ? state.reasoningEffort : null,
     tools: Array.from(state.tools),
     skillMode: state.skillMode,

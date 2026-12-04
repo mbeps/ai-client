@@ -1,4 +1,5 @@
-import { index, pgTable, text } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import {
   entityIdColumn,
   timestampColumns,
@@ -20,5 +21,15 @@ export const userMemory = pgTable(
     content: text("content").notNull(),
     ...timestampColumns(),
   },
-  (table) => [index("user_memory_user_id_idx").on(table.userId)],
+  (table) => [
+    index("user_memory_user_id_idx").on(table.userId),
+    index("user_memory_user_id_updated_at_idx").on(
+      table.userId,
+      table.updatedAt.desc(),
+    ),
+    uniqueIndex("user_memory_user_id_lower_content_idx").on(
+      table.userId,
+      sql`lower(${table.content})`,
+    ),
+  ],
 );

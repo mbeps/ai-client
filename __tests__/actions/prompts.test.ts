@@ -334,13 +334,15 @@ describe("listPrompts", () => {
 describe("deletePrompt", () => {
   const VALID_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 
-  it("deletes the prompt and resolves without error", async () => {
+  it("deletes the prompt and unbinds agent and project references in transaction (DB-08)", async () => {
     chainable.returning.mockResolvedValueOnce([{ id: VALID_UUID }]);
     await expect(deletePrompt(VALID_UUID)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
+    expect(chainable.transaction).toHaveBeenCalledOnce();
     expect(chainable.delete).toHaveBeenCalledOnce();
+    expect(chainable.update).toHaveBeenCalledTimes(2);
   });
 
   it("returns NOT_FOUND when prompt does not exist or is not owned", async () => {

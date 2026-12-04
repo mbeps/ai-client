@@ -34,5 +34,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Push Schema to Production DB
-        run: pnpm exec drizzle-kit push
+      - name: Migrate Production DB
+        run: pnpm db:migrate

@@ -45,7 +45,13 @@ export const workflowTranslation = pgTable(
     errorMessage: text("error_message"),
     ...timestampColumns(),
   },
-  (table) => [index("workflow_translation_user_id_idx").on(table.userId)],
+  (table) => [
+    index("workflow_translation_user_id_idx").on(table.userId),
+    index("workflow_translation_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt.desc(),
+    ),
+  ],
 );
 
 /**
@@ -186,6 +192,11 @@ export const workflowRun = pgTable(
   (table) => [
     index("workflow_run_workflow_id_idx").on(table.workflowId),
     index("workflow_run_user_id_idx").on(table.userId),
+    index("workflow_run_workflow_id_user_id_created_at_idx").on(
+      table.workflowId,
+      table.userId,
+      table.createdAt.desc(),
+    ),
   ],
 );
 

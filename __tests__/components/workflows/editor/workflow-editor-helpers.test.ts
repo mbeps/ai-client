@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildWorkflowPayload,
   createAgentWorkflowNode,
   createDefaultWorkflowNode,
 } from "@/components/workflows/editor/workflow-editor-helpers";
+import {
+  DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+  DEFAULT_WORKFLOW_CANVAS_CONFIG,
+  type WorkflowNode,
+} from "@/types/workflows/workflow";
 import { variableNameField } from "@/schemas/workflows/workflow";
 import type { Agent } from "@/types/agent/agent";
-import type { WorkflowNode } from "@/types/workflows/workflow";
 
 function makeAgent(overrides: Partial<Agent> = {}): Agent {
   return {
@@ -78,5 +83,32 @@ describe("createAgentWorkflowNode", () => {
     expect(variableNameField.safeParse(n3.data.variableName).success).toBe(true);
     expect(n1.data.variableName).toBe("agent1");
     expect(n2.data.variableName).toBe("agent2");
+  });
+});
+
+describe("buildWorkflowPayload", () => {
+  it("emits null when description, globalContext, or modelId are cleared (SW-15)", () => {
+    const payload = buildWorkflowPayload({
+      name: "My Workflow",
+      description: "   ",
+      globalContext: "",
+      modelId: "  ",
+      reasoningEffort: "high",
+      tools: new Set(["search"]),
+      skillMode: "dynamic",
+      skillIds: new Set(),
+      knowledgeBaseIds: new Set(),
+      subagentIds: [],
+      requiresFileUpload: false,
+      canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+      approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+      nodes: [],
+      edges: [],
+    });
+
+    expect(payload.description).toBeNull();
+    expect(payload.globalContext).toBeNull();
+    expect(payload.modelId).toBeNull();
+    expect(payload.reasoningEffort).toBeNull();
   });
 });

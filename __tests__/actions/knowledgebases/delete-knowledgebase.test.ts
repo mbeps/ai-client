@@ -47,6 +47,7 @@ const chainable = vi.hoisted(() => {
   }
   c.where = vi.fn();
   c.returning = vi.fn();
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
 
@@ -95,7 +96,10 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    // call 1: owned KB IDs select; call 2: s3Key select; call 3: delete path; call 4: project update
+    chainable.transaction.mockImplementation(
+      async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
+    );
+    // call 1: owned KB IDs select; call 2: s3Key select; call 3: delete path; subsequent calls: unbinds
     let whereCall = 0;
     chainable.where.mockImplementation(() => {
       whereCall++;
@@ -263,11 +267,12 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     });
   });
 
-  it("clears project.knowledgebaseId for deleted knowledgebases", async () => {
+  it("clears project.knowledgebaseId, chat.knowledgebaseId, and array/node references in transaction (DB-08)", async () => {
     selectResult = [];
     await deleteKnowledgebase(KB_1);
 
-    expect(chainable.update).toHaveBeenCalled();
+    expect(chainable.transaction).toHaveBeenCalled();
+    expect(chainable.update).toHaveBeenCalledTimes(5);
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({ knowledgebaseId: null }),
     );

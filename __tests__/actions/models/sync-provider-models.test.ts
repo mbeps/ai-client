@@ -7,18 +7,16 @@ const chainable = vi.hoisted(() => {
   c.where = vi.fn(() => c);
   c.insert = vi.fn(() => c);
   c.values = vi.fn(() => c);
+  c.onConflictDoNothing = vi.fn(() => Promise.resolve([]));
   c.update = vi.fn(() => c);
   c.set = vi.fn(() => c);
+  c.delete = vi.fn(() => c);
   c.returning = vi.fn(() => Promise.resolve([]));
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
-
-const deleteModelMock = vi.hoisted(() => vi.fn());
-vi.mock("@/actions/models/delete-model", () => ({
-  deleteModel: deleteModelMock,
-}));
 
 const isBlockedUrlMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
@@ -51,10 +49,14 @@ describe("syncProviderModels action", () => {
     chainable.where.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
+    chainable.onConflictDoNothing.mockResolvedValue([]);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.delete.mockReturnValue(chainable);
     chainable.returning.mockResolvedValue([]);
-    deleteModelMock.mockResolvedValue({ ok: true, value: { deletedCount: 0 } });
+    chainable.transaction.mockImplementation(
+      async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
+    );
     isBlockedUrlMock.mockResolvedValue(false);
     decodeProviderRecordMock.mockReturnValue({
       apiKey: "test-api-key",
@@ -119,7 +121,7 @@ describe("syncProviderModels action", () => {
       );
     }
 
-    expect(deleteModelMock).not.toHaveBeenCalled();
+    expect(chainable.delete).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
@@ -176,7 +178,7 @@ describe("syncProviderModels action", () => {
       expect(result.error.message).toBe("Network timeout");
     }
 
-    expect(deleteModelMock).not.toHaveBeenCalled();
+    expect(chainable.delete).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
@@ -350,7 +352,7 @@ describe("syncProviderModels action", () => {
       );
     }
 
-    expect(deleteModelMock).not.toHaveBeenCalled();
+    expect(chainable.delete).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
@@ -413,6 +415,7 @@ describe("syncProviderModels action", () => {
     }
 
     expect(chainable.insert).toHaveBeenCalledTimes(1);
+    expect(chainable.onConflictDoNothing).toHaveBeenCalledTimes(1);
     const insertValues = chainable.values.mock.calls[0][0];
     expect(insertValues).toHaveLength(2);
     expect(insertValues).toEqual(
@@ -468,7 +471,7 @@ describe("syncProviderModels action", () => {
         },
       ]);
 
-    deleteModelMock.mockResolvedValueOnce({ ok: true, value: { deletedCount: 1 } });
+    chainable.returning.mockResolvedValueOnce([{ id: "m-old" }]);
 
     const fetchMock = vi
       .fn()
@@ -497,12 +500,13 @@ describe("syncProviderModels action", () => {
       });
     }
 
-    expect(deleteModelMock).toHaveBeenCalledWith(["m-old"]);
+    expect(chainable.transaction).toHaveBeenCalledOnce();
+    expect(chainable.delete).toHaveBeenCalledOnce();
 
     vi.unstubAllGlobals();
   });
 
-  it("caps discovered models at 1000 and sets limitExceeded to true when over 1000 models found", async () => {
+  it("caps inserted models at 1000 while keeping full discoveredModelIds so models #1001+ are not deleted (PE-05)", async () => {
     const providerRow = {
       id: "prov-1",
       baseUrl: "https://api.openai.com/v1",
@@ -510,7 +514,14 @@ describe("syncProviderModels action", () => {
 
     chainable.where
       .mockResolvedValueOnce([providerRow])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([
+        {
+          id: "m-1002",
+          modelId: "model-1002",
+          modelType: "chat",
+          isManuallyAdded: false,
+        },
+      ]);
 
     const largeModelList = Array.from({ length: 1005 }, (_, i) => ({
       id: `model-${i}`,
@@ -543,6 +554,7 @@ describe("syncProviderModels action", () => {
 
     expect(chainable.insert).toHaveBeenCalledTimes(1);
     expect(chainable.values.mock.calls[0][0]).toHaveLength(1000);
+    expect(chainable.delete).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
@@ -586,9 +598,7 @@ describe("syncProviderModels action", () => {
     vi.unstubAllGlobals();
   });
 
-  it("handles deleteModel failure returning 0 deleted", async () => {
-    deleteModelMock.mockResolvedValueOnce({ ok: false, error: { message: "Failed" } });
-
+  it("skips stale deletion when upstream returns empty model list (PE-05)", async () => {
     const providerRow = {
       id: "prov-1",
       baseUrl: "https://api.openai.com/v1",
@@ -600,7 +610,7 @@ describe("syncProviderModels action", () => {
         {
           id: "m-stale",
           modelId: "stale-model",
-          type: "chat",
+          modelType: "chat",
           isManuallyAdded: false,
         },
       ]);
@@ -623,6 +633,7 @@ describe("syncProviderModels action", () => {
     if (result.ok) {
       expect(result.value.deleted).toBe(0);
     }
+    expect(chainable.delete).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
@@ -693,6 +704,47 @@ describe("syncProviderModels action", () => {
         }),
       ]),
     );
+
+    vi.unstubAllGlobals();
+  });
+
+  it("handles non-array payload.data on optional /embeddings/models and ProviderKeyCorruptedError (PE-05)", async () => {
+    const { ProviderKeyCorruptedError } = await import(
+      "@/lib/error/provider-key-corrupted-error"
+    );
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id: "gpt-4o" }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: "not-an-array" }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const okRes = await syncProviderModels("prov-1");
+    expect(okRes.ok).toBe(true);
+
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+    ]);
+    decodeProviderRecordMock.mockImplementationOnce(() => {
+      throw new ProviderKeyCorruptedError("Corrupted key");
+    });
+
+    const corruptedRes = await syncProviderModels("prov-1");
+    expect(corruptedRes.ok).toBe(false);
+    if (!corruptedRes.ok) {
+      expect(corruptedRes.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
+    }
 
     vi.unstubAllGlobals();
   });

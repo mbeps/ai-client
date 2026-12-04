@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
 const mockSelectLimit = vi.hoisted(() => vi.fn());
+const mockSelectFor = vi.hoisted(() => vi.fn(() => Promise.resolve([])));
 const mockUpdateWhere = vi.hoisted(() => vi.fn());
+const mockTransaction = vi.hoisted(() => vi.fn());
 const mockCanResolveRegistry = vi.hoisted(() => vi.fn());
 const mockResolveRegistry = vi.hoisted(() => vi.fn());
 const mockInngestSend = vi.hoisted(() => vi.fn());
@@ -11,13 +13,15 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
-vi.mock("@/drizzle/db", () => ({
-  db: {
+vi.mock("@/drizzle/db", () => {
+  const dbMock = {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         innerJoin: vi.fn(() => ({
           where: vi.fn(() => ({
-            limit: mockSelectLimit,
+            limit: () => ({
+              for: mockSelectFor,
+            }),
           })),
         })),
       })),
@@ -27,8 +31,13 @@ vi.mock("@/drizzle/db", () => ({
         where: mockUpdateWhere,
       })),
     })),
-  },
-}));
+    transaction: mockTransaction,
+  };
+  mockTransaction.mockImplementation(
+    async (fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock),
+  );
+  return { db: dbMock };
+});
 
 vi.mock("@/lib/chat/chat-approval-registry", () => ({
   chatApprovalRegistry: {
@@ -86,6 +95,7 @@ describe("respondToToolApproval action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue(SESSION);
+    mockSelectFor.mockImplementation(() => mockSelectLimit());
     mockUpdateWhere.mockResolvedValue(undefined);
     mockInngestSend.mockResolvedValue({ ids: ["evt-1"] });
     mockCanResolveRegistry.mockReturnValue(false);
@@ -209,6 +219,8 @@ describe("respondToToolApproval action", () => {
     });
 
     expect(res).toEqual({ ok: true, value: { success: true } });
+    expect(mockTransaction).toHaveBeenCalledOnce();
+    expect(mockSelectFor).toHaveBeenCalledWith("update");
     expect(mockUpdateWhere).toHaveBeenCalledOnce();
     expect(mockResolveRegistry).toHaveBeenCalledWith(VALID_MSG_ID, [
       { approvalId: "app-1", approved: true },

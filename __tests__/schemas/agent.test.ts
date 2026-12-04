@@ -113,6 +113,27 @@ describe("createAgentSchema & updateAgentSchema", () => {
     ).toBe(false);
   });
 
+  it("supports 255-char modelId and rejects >255 chars (DB-19)", () => {
+    expect(
+      createAgentSchema.safeParse({
+        name: "Long Model Agent",
+        modelId: "m".repeat(255),
+      }).success,
+    ).toBe(true);
+    expect(
+      createAgentSchema.safeParse({
+        name: "Too Long Model Agent",
+        modelId: "m".repeat(256),
+      }).success,
+    ).toBe(false);
+    expect(
+      createAgentSchema.safeParse({
+        name: "Bad Avatar Protocol",
+        avatar: "ftp://example.com/avatar.png",
+      }).success,
+    ).toBe(false);
+  });
+
   it("supports partial updates without overwriting defaults in updateAgentSchema", () => {
     const parsed = updateAgentSchema.parse({ name: "Renamed" });
     expect(parsed).toEqual({ name: "Renamed" });

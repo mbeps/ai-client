@@ -4,6 +4,12 @@ import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { workflow } from "@/drizzle/schemas/workflow-schema";
+import {
+  arrayOverlapsSql,
+  removeIdsFromArraySql,
+  unbindWorkflowNodeJsonArray,
+} from "@/lib/db/unbind-array-refs";
 import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -212,10 +218,52 @@ export async function deleteSkillForUser(
   const existing = await resolveSkillRow(userId, idOrName);
   if (!existing) return { deletedCount: 0 };
 
-  const deleted = await db
-    .delete(skill)
-    .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-    .returning({ id: skill.id });
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(skill)
+      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
+      .returning({ id: skill.id });
 
-  return { deletedCount: deleted.length };
+    if (deleted.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    const deletedIds = deleted.map((r) => r.id);
+    await Promise.all([
+      tx
+        .update(agent)
+        .set({ skillIds: removeIdsFromArraySql(agent.skillIds, deletedIds) })
+        .where(
+          and(
+            eq(agent.userId, userId),
+            arrayOverlapsSql(agent.skillIds, deletedIds),
+          ),
+        ),
+      tx
+        .update(project)
+        .set({
+          skillIds: removeIdsFromArraySql(project.skillIds, deletedIds),
+        })
+        .where(
+          and(
+            eq(project.userId, userId),
+            arrayOverlapsSql(project.skillIds, deletedIds),
+          ),
+        ),
+      tx
+        .update(workflow)
+        .set({
+          skillIds: removeIdsFromArraySql(workflow.skillIds, deletedIds),
+        })
+        .where(
+          and(
+            eq(workflow.userId, userId),
+            arrayOverlapsSql(workflow.skillIds, deletedIds),
+          ),
+        ),
+      unbindWorkflowNodeJsonArray(tx, userId, "skillIds", deletedIds),
+    ]);
+
+    return { deletedCount: deleted.length };
+  });
 }

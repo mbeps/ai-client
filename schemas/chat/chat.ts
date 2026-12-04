@@ -6,7 +6,7 @@ import {
   subagentTargetIdField,
 } from "@/schemas/agent/agent";
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
-import { dateField, idField } from "@/schemas/shared-fields";
+import { dateField, idField, modelIdField } from "@/schemas/shared-fields";
 
 /**
  * Validates per-chat or per-tool execution approval mode.
@@ -186,7 +186,7 @@ export const messageMetadataSchema = z.object({
 export const compactChatSchema = z
   .object({
     chatId: idField,
-    modelId: z.string().max(100).optional(),
+    modelId: modelIdField.optional(),
   })
   .strict();
 
@@ -201,7 +201,7 @@ export const chatRequestSchema = z
   .object({
     chatId: idField,
     userMessageId: idField,
-    model: z.string().max(100).optional(),
+    model: modelIdField.optional(),
     selectedServerIds: z.array(z.string()).max(20).optional(),
     selectedTools: z.array(z.string()).max(100).optional(),
     selectedAgentId: agentIdOrBuiltInField.optional(),
@@ -210,7 +210,7 @@ export const chatRequestSchema = z
     selectedKbIds: z.array(idField).max(5).optional(),
     subagentsEnabled: z.boolean().optional(),
     subagentIds: z.array(subagentTargetIdField).max(20).optional(),
-    subagentModelId: z.string().max(100).optional(),
+    subagentModelId: modelIdField.optional(),
     reasoningEffort: reasoningEffortSchema.optional(),
     approvalMode: approvalModeSchema.optional(),
   })

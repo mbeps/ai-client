@@ -17,6 +17,7 @@ const chainable = vi.hoisted(() => {
   c.onConflictDoNothing = vi.fn().mockImplementation(() => c);
   c.onConflictDoUpdate = vi.fn().mockImplementation(() => c);
   c.returning = vi.fn().mockResolvedValue([{ id: "msg-1" }]);
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
 
@@ -54,6 +55,7 @@ describe("persistAssistantResponse", () => {
       metadata: null,
     });
 
+    expect(chainable.transaction).toHaveBeenCalledOnce();
     expect(chainable.insert).toHaveBeenCalledOnce();
     expect(chainable.values).toHaveBeenCalledWith({
       id: "msg-1",
@@ -148,6 +150,7 @@ describe("persistAssistantResponse", () => {
 
     // The `if (parentId)` guard skips the lookup entirely for a root message.
     expect(chainable.limit).not.toHaveBeenCalled();
+    expect(chainable.transaction).toHaveBeenCalledOnce();
     expect(chainable.insert).toHaveBeenCalledOnce();
   });
 

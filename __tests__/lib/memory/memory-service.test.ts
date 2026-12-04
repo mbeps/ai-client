@@ -5,13 +5,32 @@ const {
   mockInsert,
   mockUpdate,
   mockDelete,
+  mockExecute,
+  mockTransaction,
   mockGetUserSettingsByUserId,
 } = vi.hoisted(() => {
+  const mockSelect = vi.fn();
+  const mockInsert = vi.fn();
+  const mockUpdate = vi.fn();
+  const mockDelete = vi.fn();
+  const mockExecute = vi.fn().mockResolvedValue([]);
+  const mockDbObj = {
+    select: mockSelect,
+    insert: mockInsert,
+    update: mockUpdate,
+    delete: mockDelete,
+    execute: mockExecute,
+  };
+  const mockTransaction = vi.fn(
+    async (fn: (tx: typeof mockDbObj) => Promise<unknown>) => fn(mockDbObj),
+  );
   return {
-    mockSelect: vi.fn(),
-    mockInsert: vi.fn(),
-    mockUpdate: vi.fn(),
-    mockDelete: vi.fn(),
+    mockSelect,
+    mockInsert,
+    mockUpdate,
+    mockDelete,
+    mockExecute,
+    mockTransaction,
     mockGetUserSettingsByUserId: vi.fn(),
   };
 });
@@ -27,6 +46,8 @@ vi.mock("@/drizzle/db", () => ({
     insert: mockInsert,
     update: mockUpdate,
     delete: mockDelete,
+    execute: mockExecute,
+    transaction: mockTransaction,
   },
 }));
 
@@ -39,6 +60,7 @@ describe("memory-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetUserSettingsByUserId.mockResolvedValue(null);
+    mockExecute.mockResolvedValue([]);
   });
 
   describe("saveMemoryForUser", () => {
@@ -88,16 +110,26 @@ describe("memory-service", () => {
         updatedAt: now,
       };
 
-      mockSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
           }),
-        }),
-      });
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 1 }]),
+          }),
+        });
 
+      const onConflictDoNothing = vi.fn().mockReturnValue({
+        returning: vi.fn().mockResolvedValue([mockInserted]),
+      });
       mockInsert.mockReturnValue({
         values: vi.fn().mockReturnValue({
+          onConflictDoNothing,
           returning: vi.fn().mockResolvedValue([mockInserted]),
         }),
       });
@@ -115,7 +147,67 @@ describe("memory-service", () => {
           deduplicated: false,
         },
       });
-      expect(mockInsert).toHaveBeenCalled();
+      expect(mockTransaction).toHaveBeenCalledOnce();
+      expect(mockExecute).toHaveBeenCalledOnce();
+      expect(onConflictDoNothing).toHaveBeenCalledOnce();
+    });
+
+    it("rejects new memory with INVALID_INPUT when 500-row cap is reached (DB-17)", async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 500 }]),
+          }),
+        });
+
+      const res = await saveMemoryForUser("user-1", "501st memory");
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it("falls back to 0 when count query returns no row", async () => {
+      const now = new Date();
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([]),
+          }),
+        });
+      mockInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoNothing: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([
+              {
+                id: "mem-fallback",
+                userId: "user-1",
+                content: "Fallback count",
+                createdAt: now,
+                updatedAt: now,
+              },
+            ]),
+          }),
+        }),
+      });
+
+      const res = await saveMemoryForUser("user-1", "Fallback count");
+      expect(res.ok).toBe(true);
     });
 
     it("deduplicates case-insensitive duplicate and updates updatedAt timestamp", async () => {
@@ -220,6 +312,13 @@ describe("memory-service", () => {
         updatedAt: new Date(),
       };
 
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -238,7 +337,81 @@ describe("memory-service", () => {
       expect(mockUpdate).toHaveBeenCalled();
     });
 
+    it("returns CONFLICT when updating to a case-insensitive duplicate memory (RM-13)", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ id: "mem-other" }]),
+          }),
+        }),
+      });
+
+      const res = await updateMemoryForUser(
+        "user-1",
+        "mem-1",
+        "  prefers typescript ",
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("CONFLICT");
+      }
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("returns CONFLICT when unique index 23505 triggers during updateMemoryForUser (RM-13)", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+      mockUpdate.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockRejectedValueOnce({ code: "23505" }),
+          }),
+        }),
+      });
+
+      const res = await updateMemoryForUser("user-1", "mem-1", "Duplicate");
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("CONFLICT");
+      }
+    });
+
+    it("rethrows unexpected errors during updateMemoryForUser", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+      mockUpdate.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi
+              .fn()
+              .mockRejectedValueOnce(new Error("Connection reset")),
+          }),
+        }),
+      });
+
+      await expect(
+        updateMemoryForUser("user-1", "mem-1", "Any content"),
+      ).rejects.toThrow("Connection reset");
+    });
+
     it("returns NOT_FOUND error when memory to update is not found", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({

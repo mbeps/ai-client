@@ -322,13 +322,31 @@ describe("chatRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects model longer than 100 characters", () => {
-    const result = chatRequestSchema.safeParse({
-      chatId: VALID_UUID,
-      userMessageId: VALID_UUID,
-      model: "m".repeat(101),
-    });
-    expect(result.success).toBe(false);
+  it("accepts model up to 255 characters and rejects model longer than 255 characters (DB-19)", () => {
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        model: "m".repeat(255),
+        subagentModelId: "s".repeat(255),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        model: "m".repeat(256),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        subagentModelId: "s".repeat(256),
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects more than 20 selectedServerIds", () => {

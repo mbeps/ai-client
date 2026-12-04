@@ -32,9 +32,11 @@ const chainable = vi.hoisted(() => {
     "delete",
     "returning",
     "orderBy",
+    "for",
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
 
@@ -123,6 +125,10 @@ describe("Agent Skill Server Actions", () => {
     chainable.delete.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
     chainable.orderBy.mockReturnValue(chainable);
+    chainable.for.mockResolvedValue([]);
+    chainable.transaction.mockImplementation(
+      async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
+    );
   });
 
   describe("createSkill", () => {

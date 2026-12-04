@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -9,7 +9,8 @@ import type { Memory } from "@/types/memory/memory";
 import type { Result } from "@/types/result";
 
 /**
- * Updates an existing memory in PostgreSQL.
+ * Updates an existing memory in PostgreSQL after verifying no case-insensitive
+ * duplicate exists for the user.
  *
  * @param userId - ID of the owning user
  * @param id - Memory UUID
@@ -22,27 +23,60 @@ export async function updateMemoryForUser(
   id: string,
   content: string,
 ): Promise<Result<Memory, CommonError>> {
-  const [updated] = await db
-    .update(userMemory)
-    .set({
-      content,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(userMemory.id, id), eq(userMemory.userId, userId)))
-    .returning();
+  const trimmed = content.trim();
 
-  if (!updated) {
+  const [duplicate] = await db
+    .select({ id: userMemory.id })
+    .from(userMemory)
+    .where(
+      and(
+        eq(userMemory.userId, userId),
+        ne(userMemory.id, id),
+        sql`lower(${userMemory.content}) = lower(${trimmed})`,
+      ),
+    )
+    .limit(1);
+
+  if (duplicate) {
     return fail({
-      code: ERROR_CODE.NOT_FOUND,
-      message: "Memory not found",
+      code: ERROR_CODE.CONFLICT,
+      message: "A matching memory already exists",
     });
   }
 
-  return ok({
-    id: updated.id,
-    userId: updated.userId,
-    content: updated.content,
-    createdAt: new Date(updated.createdAt),
-    updatedAt: new Date(updated.updatedAt),
-  });
+  try {
+    const [updated] = await db
+      .update(userMemory)
+      .set({
+        content: trimmed,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(userMemory.id, id), eq(userMemory.userId, userId)))
+      .returning();
+
+    if (!updated) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Memory not found",
+      });
+    }
+
+    return ok({
+      id: updated.id,
+      userId: updated.userId,
+      content: updated.content,
+      createdAt: new Date(updated.createdAt),
+      updatedAt: new Date(updated.updatedAt),
+    });
+  } catch (error: unknown) {
+    const err = error as Record<string, unknown> | null;
+    const cause = err?.cause as Record<string, unknown> | undefined;
+    if (err?.code === "23505" || cause?.code === "23505") {
+      return fail({
+        code: ERROR_CODE.CONFLICT,
+        message: "A matching memory already exists",
+      });
+    }
+    throw error;
+  }
 }

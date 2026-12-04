@@ -383,14 +383,17 @@ describe("deleteAgent", () => {
     expect(chainable.transaction).not.toHaveBeenCalled();
   });
 
-  it("deletes agent and unbinds chat, agent, project, workflow, skill, and prompt references in transaction", async () => {
-    chainable.returning.mockResolvedValueOnce([{ id: AGENT_ID }]);
-    const res = await deleteAgent(AGENT_ID);
-    expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
+  it("deletes multiple agents with set-based array unbinds and clears workflow_node.data in transaction (DB-08, ET-04)", async () => {
+    chainable.returning.mockResolvedValueOnce([
+      { id: AGENT_ID },
+      { id: SUBAGENT_ID },
+    ]);
+    const res = await deleteAgent([AGENT_ID, SUBAGENT_ID]);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 2 } });
     expect(chainable.transaction).toHaveBeenCalledTimes(1);
     expect(chainable.delete).toHaveBeenCalledTimes(1);
-    // 1 chat unbind + 5 array_remove unbinds (agent, project, workflow, skill, prompt)
-    expect(chainable.update).toHaveBeenCalledTimes(6);
+    // 1 chat unbind + 5 set-based array unbinds + 2 workflow_node.data updates (agentId + subagentIds)
+    expect(chainable.update).toHaveBeenCalledTimes(8);
   });
 
   it("returns NOT_FOUND when no owned agent was deleted", async () => {

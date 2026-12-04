@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, pgTable, text } from "drizzle-orm/pg-core";
+import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import {
   entityIdColumn,
   timestampColumns,
@@ -33,7 +34,12 @@ export const project = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
-    knowledgebaseId: text("knowledgebase_id"),
+    knowledgebaseId: text("knowledgebase_id").references(
+      () => knowledgebase.id,
+      {
+        onDelete: "set null",
+      },
+    ),
     ...timestampColumns(),
   },
   (table) => [index("project_user_id_idx").on(table.userId)],

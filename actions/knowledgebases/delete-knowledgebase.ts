@@ -3,13 +3,21 @@
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
+import { agent } from "@/drizzle/schemas/agent-schema";
+import { chat } from "@/drizzle/schemas/chat-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { project } from "@/drizzle/schemas/project-schema";
+import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import {
+  arrayOverlapsSql,
+  removeIdsFromArraySql,
+  unbindWorkflowNodeJsonArray,
+} from "@/lib/db/unbind-array-refs";
+import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { deleteEntityFactory } from "@/lib/factories/delete-entity-factory";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { deletePointsByKbIds } from "@/lib/rag/qdrant-client";
@@ -22,18 +30,10 @@ import type { Result } from "@/types/result";
 const log = getLogger(["app", "actions", "knowledgebase"]);
 
 /**
- * Shared entity deletion factory configured for the knowledgebase table.
- *
- * @author Maruf Bepary
- */
-const deleteKbRow = deleteEntityFactory({ table: knowledgebase });
-
-/**
  * Deletes one or more knowledge bases owned by the authenticated user.
  * Fetches document S3 keys BEFORE deletion (documents cascade-delete with the KB),
- * deletes the KB row via the shared factory (ownership enforced), then best-effort
- * removes each S3 object — S3 failures are logged but do not fail the delete
- * (orphaned objects are acceptable; blocking the user is not).
+ * atomically deletes the KB rows and unbinds project/chat/agent/workflow references
+ * in one transaction, then best-effort removes Qdrant points and S3 objects.
  *
  * @param idOrIds - UUID or array of UUIDs of the knowledge bases to delete; must be owned by the authenticated user.
  * @returns Result with the number of knowledge bases successfully deleted.
@@ -85,20 +85,82 @@ export const deleteKnowledgebase = defineAction(
       cancelEvents.length === 1 ? cancelEvents[0] : cancelEvents,
     );
 
-    const result = await deleteKbRow(ownedIds);
-    if (!result.ok) {
-      return result;
-    }
+    const deletedCount = await db.transaction(async (tx) => {
+      const deletedRows = await tx
+        .delete(knowledgebase)
+        .where(whereOwner(knowledgebase, ownedIds, session.user.id))
+        .returning({ id: knowledgebase.id });
 
-    await db
-      .update(project)
-      .set({ knowledgebaseId: null, updatedAt: new Date() })
-      .where(
-        and(
-          eq(project.userId, session.user.id),
-          inArray(project.knowledgebaseId, ownedIds),
+      if (deletedRows.length === 0) {
+        return 0;
+      }
+
+      const deletedIds = deletedRows.map((r) => r.id);
+
+      await Promise.all([
+        tx
+          .update(project)
+          .set({ knowledgebaseId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(project.userId, session.user.id),
+              inArray(project.knowledgebaseId, deletedIds),
+            ),
+          ),
+        tx
+          .update(chat)
+          .set({ knowledgebaseId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(chat.userId, session.user.id),
+              inArray(chat.knowledgebaseId, deletedIds),
+            ),
+          ),
+        tx
+          .update(agent)
+          .set({
+            knowledgebaseIds: removeIdsFromArraySql(
+              agent.knowledgebaseIds,
+              deletedIds,
+            ),
+          })
+          .where(
+            and(
+              eq(agent.userId, session.user.id),
+              arrayOverlapsSql(agent.knowledgebaseIds, deletedIds),
+            ),
+          ),
+        tx
+          .update(workflow)
+          .set({
+            knowledgeBaseIds: removeIdsFromArraySql(
+              workflow.knowledgeBaseIds,
+              deletedIds,
+            ),
+          })
+          .where(
+            and(
+              eq(workflow.userId, session.user.id),
+              arrayOverlapsSql(workflow.knowledgeBaseIds, deletedIds),
+            ),
+          ),
+        unbindWorkflowNodeJsonArray(
+          tx,
+          session.user.id,
+          "knowledgeBaseIds",
+          deletedIds,
         ),
-      );
+      ]);
+
+      return deletedRows.length;
+    });
+
+    if (deletedCount === 0) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
 
     try {
       await deletePointsByKbIds(ownedIds);
@@ -131,6 +193,6 @@ export const deleteKnowledgebase = defineAction(
       }
     }
 
-    return result;
+    return ok({ deletedCount });
   },
 );
