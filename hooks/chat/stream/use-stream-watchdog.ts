@@ -29,9 +29,10 @@ function shouldTriggerWatchdogSync(params: {
     return true;
   }
   return (
-    (!params.hasActiveCallingTools || params.isAwaitingApproval) &&
-    params.timeSinceStart > 5000 &&
-    params.timeSinceLastChunk > 5000
+    ((!params.hasActiveCallingTools || params.isAwaitingApproval) &&
+      params.timeSinceStart > 5000 &&
+      params.timeSinceLastChunk > 5000) ||
+    (params.hasActiveCallingTools && params.timeSinceLastChunk > 60_000)
   );
 }
 
@@ -53,6 +54,7 @@ function shouldAbortStalledWatchdog(params: {
   if (params.isAwaitingApproval) return false;
   if (params.isConnectionError && params.attempts >= 10) return true;
   if (!params.hasReceivedAnyChunk && params.noChunkAttempts >= 4) return true;
+  if (params.hasActiveCallingTools && params.attempts >= 60) return true;
   return !params.hasActiveCallingTools && params.attempts >= 30;
 }
 

@@ -424,7 +424,6 @@ export function ServerFormFields<T extends FieldValues>({
                 }
                 value={apiKey}
                 onChange={(e) => handleApiKeyChange(e.target.value)}
-                disabled={isInstalled}
                 className={inputClass}
                 autoComplete="off"
               />
@@ -451,7 +450,6 @@ export function ServerFormFields<T extends FieldValues>({
                       placeholder="Authorization"
                       value={keyHeaderName}
                       onChange={(e) => handleHeaderNameChange(e.target.value)}
-                      disabled={isInstalled}
                       className={inputClass}
                     />
                   </FormControl>
@@ -465,7 +463,6 @@ export function ServerFormFields<T extends FieldValues>({
                 <HeaderPairsEditor
                   pairs={headerPairs}
                   onChange={handleHeaderPairsChange}
-                  disabled={isInstalled}
                   styled={styled}
                 />
               </AccordionContent>

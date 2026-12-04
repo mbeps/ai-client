@@ -8,6 +8,7 @@ interface WorkflowEditorStoreState {
   selectedNodeId: string | null;
   setEditorInstance: (instance: ReactFlowInstance | null) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
+  reset: () => void;
 }
 
 /**
@@ -20,5 +21,6 @@ export const useWorkflowEditorStore = create<WorkflowEditorStoreState>(
     selectedNodeId: null,
     setEditorInstance: (editorInstance) => set({ editorInstance }),
     setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
+    reset: () => set({ editorInstance: null, selectedNodeId: null }),
   }),
 );

@@ -14,13 +14,22 @@ export async function resolveMcpPrompt(
 ): Promise<string> {
   const { getMcpPrompt } = await import("@/actions/mcp/get-mcp-prompt");
   const mcpPromptResult = await getMcpPrompt(serverId, promptName);
+  if (
+    mcpPromptResult &&
+    typeof mcpPromptResult === "object" &&
+    "ok" in mcpPromptResult &&
+    !mcpPromptResult.ok
+  ) {
+    throw new Error(
+      mcpPromptResult.error?.message ||
+        `Failed to load MCP prompt "${promptName}"`,
+    );
+  }
   const promptData =
     mcpPromptResult &&
     typeof mcpPromptResult === "object" &&
     "ok" in mcpPromptResult
-      ? mcpPromptResult.ok
-        ? mcpPromptResult.value
-        : null
+      ? mcpPromptResult.value
       : mcpPromptResult;
   if (!promptData || !(promptData as any).messages) {
     return "";

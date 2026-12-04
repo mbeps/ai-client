@@ -72,18 +72,36 @@ function InnerBlockNoteEditor({
   const { resolvedTheme } = useTheme();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const latestMarkdownRef = useRef<string | null>(content);
-  const pendingChangeRef = useRef<string | null>(null);
+  const pendingBlocksRef = useRef<Block[] | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
-      if (pendingChangeRef.current !== null) {
-        onChange(pendingChangeRef.current);
+      if (pendingBlocksRef.current !== null) {
+        const blocksToFlush = pendingBlocksRef.current;
+        pendingBlocksRef.current = null;
+        try {
+          const result = editor.blocksToMarkdownLossy(blocksToFlush);
+          if (typeof result === "string") {
+            latestMarkdownRef.current = result;
+            onChange(result);
+          } else {
+            void Promise.resolve(result).then((md) => {
+              if (typeof md === "string") {
+                latestMarkdownRef.current = md;
+                onChange(md);
+              }
+            });
+          }
+        } catch (err) {
+          logger.error("Failed to flush BlockNote blocks on unmount", err);
+        }
       }
     };
-  }, [onChange]);
+  }, [editor, onChange]);
 
   // Synchronize external markdown updates into the active BlockNote document
   useEffect(() => {
@@ -125,14 +143,16 @@ function InnerBlockNoteEditor({
         editable={!disabled}
         theme={resolvedTheme === "dark" ? "dark" : "light"}
         onChange={() => {
+          pendingBlocksRef.current = editor.document;
           if (timerRef.current) clearTimeout(timerRef.current);
           timerRef.current = setTimeout(async () => {
+            timerRef.current = null;
             try {
               const markdown = await editor.blocksToMarkdownLossy(
                 editor.document,
               );
               latestMarkdownRef.current = markdown;
-              pendingChangeRef.current = null;
+              pendingBlocksRef.current = null;
               onChange(markdown);
             } catch (err) {
               logger.error(
@@ -164,6 +184,7 @@ function BlockNoteTabContent({
   disabled?: boolean;
 }) {
   const [parsedBlocks, setParsedBlocks] = useState<Block[] | null>(null);
+  const initialContentRef = useRef(content);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,7 +193,9 @@ function BlockNoteTabContent({
       try {
         const { BlockNoteEditor: BNEditor } = await import("@blocknote/core");
         const tempEditor = BNEditor.create();
-        const blocks = await tempEditor.tryParseMarkdownToBlocks(content);
+        const blocks = await tempEditor.tryParseMarkdownToBlocks(
+          initialContentRef.current,
+        );
         if (!cancelled) {
           setParsedBlocks(blocks);
         }
@@ -188,7 +211,7 @@ function BlockNoteTabContent({
     return () => {
       cancelled = true;
     };
-  }, [content]);
+  }, []);
 
   if (!parsedBlocks) {
     return (

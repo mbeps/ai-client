@@ -12,6 +12,13 @@ import type { Chat } from "@/types/chat/chat";
 const handledInitialChatIds = new Set<string>();
 
 /**
+ * Clears the module-level initial chat dispatch cache (e.g. on sign-out).
+ */
+export function clearHandledInitialChatIds(): void {
+  handledInitialChatIds.clear();
+}
+
+/**
  * Props for the ChatPageClient component.
  * Bridges server-rendered chat data with client-side Zustand store hydration.
  */

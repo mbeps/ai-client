@@ -39,7 +39,9 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
   const userSettings = useAppStore((s) => s.userSettings);
   const loadUserSettings = useAppStore((s) => s.loadUserSettings);
   const updateUserSettingsState = useAppStore((s) => s.updateUserSettingsState);
-  const [pendingTool, setPendingTool] = useState<string | null>(null);
+  const [pendingTools, setPendingTools] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     if (!userSettings) {
@@ -54,7 +56,7 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
 
   const handleToggleApproval = useCallback(
     async (toolName: string, nextApproval: ToolPermissionMode) => {
-      setPendingTool(toolName);
+      setPendingTools((prev) => new Set(prev).add(toolName));
       try {
         const res = await updateInternalToolApproval({
           toolName,
@@ -67,7 +69,11 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
         updateUserSettingsState(res.value);
         toast.success(PERMISSION_TOAST_MESSAGE[nextApproval]);
       } finally {
-        setPendingTool(null);
+        setPendingTools((prev) => {
+          const next = new Set(prev);
+          next.delete(toolName);
+          return next;
+        });
       }
     },
     [updateUserSettingsState],
@@ -100,7 +106,7 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
                   "isPromptOnly" in tool ? tool.isPromptOnly : false
                 }
                 onToggleApproval={handleToggleApproval}
-                disabled={pendingTool === tool.name}
+                disabled={pendingTools.has(tool.name)}
               />
             ))}
           </div>

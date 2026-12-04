@@ -607,7 +607,7 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
       expect(msgs["msg-1"].childrenIds).toContain("msg-2");
     });
 
-    it("replaces existing chat state with new rows", () => {
+    it("merges new rows with existing chats non-destructively", () => {
       const chatId = createChatInStore();
       useAppStore.getState().loadChats(
         [
@@ -622,12 +622,12 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
         ],
         [],
       );
-      // original chat gone
-      expect(useAppStore.getState().chats[chatId]).toBeUndefined();
+      // original chat preserved (non-destructive merge)
+      expect(useAppStore.getState().chats[chatId]).toBeDefined();
       expect(useAppStore.getState().chats.fresh).toBeDefined();
     });
 
-    it("preserves existing chat messages and currentLeafId when loadChats is called with empty messageRows, while pruning unlisted chats", () => {
+    it("preserves existing chat messages and currentLeafId when loadChats is called with empty messageRows, while preserving unlisted chats", () => {
       const activeChatId = createChatInStore();
       const unlistedChatId = createChatInStore();
 
@@ -663,7 +663,7 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
       );
 
       const state = useAppStore.getState();
-      expect(state.chats[unlistedChatId]).toBeUndefined();
+      expect(state.chats[unlistedChatId]).toBeDefined();
       expect(state.chats[activeChatId]).toBeDefined();
       expect(state.chats[activeChatId].title).toBe("Updated Title");
       expect(state.chats[activeChatId].messages["msg-1"]).toBeDefined();

@@ -36,19 +36,18 @@ interface ChatsClientProps {
  * @param props.initialChats - The list of chats from the server.
  */
 export function ChatsClient({ initialChats }: ChatsClientProps) {
-  const { chats: storeChats, upsertChat } = useAppStore(
-    useShallow((s) => ({ chats: s.chats, upsertChat: s.upsertChat })),
+  const { chats: storeChats, upsertChats } = useAppStore(
+    useShallow((s) => ({ chats: s.chats, upsertChats: s.upsertChats })),
   );
   const [filter, setFilter] = useState("all");
 
   // Sync initial server data into the store on mount
   useEffect(() => {
-    initialChats.forEach((chat) => {
-      upsertChat(chat);
-    });
-  }, [initialChats, upsertChat]);
+    upsertChats(initialChats);
+  }, [initialChats, upsertChats]);
 
-  const allChats = Object.values(storeChats);
+  const storeChatValues = Object.values(storeChats);
+  const allChats = storeChatValues.length > 0 ? storeChatValues : initialChats;
 
   const customFilterFn = (chat: Chat) => {
     const resolvedAgentId = chat.agentId ?? chat.assistantId;

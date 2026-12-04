@@ -1,8 +1,9 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
@@ -85,11 +86,19 @@ export function ChatUI({
   onInitialMessageSent,
   emptyState,
 }: ChatUIProps) {
+  const pathname = usePathname();
   const [createdChatId, setCreatedChatId] = useState<string | null>(null);
   const [prevChatIdProp, setPrevChatIdProp] = useState(chatIdProp);
+  const [prevPathname, setPrevPathname] = useState(pathname);
   if (chatIdProp !== prevChatIdProp) {
     setPrevChatIdProp(chatIdProp);
     setCreatedChatId(null);
+  }
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (!chatIdProp && pathname === ROUTES.HOME.path) {
+      setCreatedChatId(null);
+    }
   }
 
   const activeChatId = chatIdProp ?? createdChatId;
@@ -120,6 +129,7 @@ export function ChatUI({
     "skills",
     "mcpPrompts",
     "userSettings",
+    "memories",
   ]);
 
   const currentAssistant = findAssistant(
@@ -223,40 +233,52 @@ export function ChatUI({
     [activeChatId, setKnowledgebaseDb],
   );
 
+  const creatingChatPromiseRef = useRef<Promise<string | null> | null>(null);
+
   const ensureChatId = useCallback(
     async (
       content: string,
       selectedKbIds: string[],
       selectedPromptId?: string | string[],
+      hasAttachments = false,
     ): Promise<string | null> => {
       if (activeChatId) return activeChatId;
+      if (creatingChatPromiseRef.current) {
+        return creatingChatPromiseRef.current;
+      }
       const hasPrompt = Array.isArray(selectedPromptId)
         ? selectedPromptId.length > 0
         : Boolean(selectedPromptId);
-      if (!content.trim() && !hasPrompt) {
+      if (!content.trim() && !hasPrompt && !hasAttachments) {
         toast.error("Please enter a message before sending.");
         return null;
       }
-      try {
-        const title = content.trim().slice(0, 60) || "New Chat";
-        const newChatId = await createChatDb(title);
-        if (selectedKbIds.length > 0) {
-          await setKnowledgebaseDb(newChatId, selectedKbIds[0]);
+      const createPromise = (async () => {
+        try {
+          const title = content.trim().slice(0, 60) || "New Chat";
+          const newChatId = await createChatDb(title);
+          if (selectedKbIds.length > 0) {
+            await setKnowledgebaseDb(newChatId, selectedKbIds[0]);
+          }
+          useChatToolsStore
+            .getState()
+            .transferChatTools(NEW_CHAT_TOOLS_KEY, newChatId);
+          setCreatedChatId(newChatId);
+          if (typeof window !== "undefined") {
+            window.history.pushState(null, "", ROUTES.CHATS.detail(newChatId));
+          }
+          return newChatId;
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Failed to start chat",
+          );
+          return null;
+        } finally {
+          creatingChatPromiseRef.current = null;
         }
-        useChatToolsStore
-          .getState()
-          .transferChatTools(NEW_CHAT_TOOLS_KEY, newChatId);
-        setCreatedChatId(newChatId);
-        if (typeof window !== "undefined") {
-          window.history.pushState(null, "", ROUTES.CHATS.detail(newChatId));
-        }
-        return newChatId;
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to start chat",
-        );
-        return null;
-      }
+      })();
+      creatingChatPromiseRef.current = createPromise;
+      return createPromise;
     },
     [activeChatId, createChatDb, setKnowledgebaseDb],
   );
@@ -270,6 +292,7 @@ export function ChatUI({
   } = useChatMessageActions({
     chatId: streamChatId,
     chat,
+    isStreaming: isLoading,
     streamResponse,
     deleteMessageDb,
     setCurrentLeafDb,
@@ -512,16 +535,16 @@ export function ChatUI({
                 projectId={chat?.projectId}
                 assistantId={chatAssistantId}
                 promptMode={
-                  currentProject?.promptMode || currentAssistant?.promptMode
+                  currentAssistant?.promptMode ?? currentProject?.promptMode
                 }
                 promptIds={
-                  currentProject?.promptIds || currentAssistant?.promptIds
+                  currentAssistant?.promptIds ?? currentProject?.promptIds
                 }
                 skillMode={
-                  currentProject?.skillMode || currentAssistant?.skillMode
+                  currentAssistant?.skillMode ?? currentProject?.skillMode
                 }
                 skillIds={
-                  currentProject?.skillIds || currentAssistant?.skillIds
+                  currentAssistant?.skillIds ?? currentProject?.skillIds
                 }
               />
             </div>

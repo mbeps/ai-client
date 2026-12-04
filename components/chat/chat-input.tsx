@@ -541,7 +541,9 @@ export function ChatInput(props: ChatInputProps) {
         selectedSkills={interaction.selections.selectedSkills}
         handleToggleSkill={interaction.selections.handleToggleSkill}
         prompts={accessiblePrompts}
-        mcpPrompts={services.mcpPrompts}
+        mcpPrompts={services.mcpPrompts.filter((p) =>
+          interaction.selections.selectedServerIds.has(p.serverId),
+        )}
         selectedPromptIds={interaction.prompts.selectedPromptIds}
         handleTogglePrompt={interaction.prompts.handleTogglePrompt}
         handleClearPrompts={interaction.prompts.handleClearPrompts}

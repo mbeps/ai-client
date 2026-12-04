@@ -74,6 +74,7 @@ type StreamResponseFn = ReturnType<typeof useStreamResponse>["streamResponse"];
 interface UseChatMessageActionsParams {
   chatId: string;
   chat?: Chat;
+  isStreaming?: boolean;
   streamResponse: StreamResponseFn;
   deleteMessageDb: (chatId: string, id: string) => void;
   setCurrentLeafDb: (chatId: string, leafId: string) => void;
@@ -81,6 +82,7 @@ interface UseChatMessageActionsParams {
     content: string,
     selectedKbIds: string[],
     selectedPromptId?: string | string[],
+    hasAttachments?: boolean,
   ) => Promise<string | null>;
 }
 
@@ -94,6 +96,7 @@ interface UseChatMessageActionsParams {
 export function useChatMessageActions({
   chatId,
   chat,
+  isStreaming = false,
   streamResponse,
   deleteMessageDb,
   setCurrentLeafDb,
@@ -122,6 +125,7 @@ export function useChatMessageActions({
           content,
           selectedKbIds,
           selectedPromptId,
+          attachments.length > 0,
         );
         if (!resolved) return false;
         targetChatId = resolved;
@@ -171,6 +175,7 @@ export function useChatMessageActions({
       subagentIds?: string[],
       approvalMode?: ApprovalMode,
     ) => {
+      if (isStreaming) return;
       const msg = chat?.messages[id];
       if (!msg) return;
       await streamResponse(
@@ -192,11 +197,12 @@ export function useChatMessageActions({
         approvalMode,
       );
     },
-    [chat, streamResponse],
+    [chat, isStreaming, streamResponse],
   );
 
   const handleRegenerate = useCallback(
     async (id: string) => {
+      if (isStreaming) return;
       const data = resolveRegeneratePayload(chat, id);
       if (!data) return;
       const { parentMsg, payload } = data;
@@ -217,23 +223,26 @@ export function useChatMessageActions({
         payload.subagentModelId,
         payload.reasoningEffort,
         payload.subagentIds,
+        payload.approvalMode,
       );
     },
-    [chat, streamResponse],
+    [chat, isStreaming, streamResponse],
   );
 
   const handleDelete = useCallback(
     (id: string) => {
+      if (isStreaming) return;
       deleteMessageDb(chatId, id);
     },
-    [chatId, deleteMessageDb],
+    [chatId, deleteMessageDb, isStreaming],
   );
 
   const handleNavigateBranch = useCallback(
     (siblingId: string) => {
+      if (isStreaming) return;
       navigateToSiblingLeaf(chat, chatId, siblingId, setCurrentLeafDb);
     },
-    [chatId, chat, setCurrentLeafDb],
+    [chatId, chat, isStreaming, setCurrentLeafDb],
   );
 
   return {

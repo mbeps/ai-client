@@ -34,6 +34,7 @@ import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skele
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { ROUTES } from "@/config/routes";
+import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -91,7 +92,7 @@ export default function NewProjectPage() {
     name: "",
     description: "",
     globalPrompt: "",
-    selectedTools: new Set<string>(),
+    selectedTools: new Set<string>(DEFAULT_ENABLED_TOOLS),
     skillMode: "dynamic",
     selectedSkillIds: new Set<string>(),
     promptMode: "all",

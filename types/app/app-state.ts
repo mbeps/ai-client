@@ -4,6 +4,7 @@ import type { AttachmentRow } from "@/types/attachment/attachment-row";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
 import type { ChatRow } from "@/types/chat/chat-row";
+import type { CommonError } from "@/types/error/common-error";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
@@ -11,6 +12,7 @@ import type { Memory } from "@/types/memory/memory";
 import type { MessageRow } from "@/types/message/message-row";
 import type { Project } from "@/types/project/project";
 import type { Prompt } from "@/types/prompt/prompt";
+import type { Result } from "@/types/result";
 import type { Skill } from "@/types/skill/skill";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 import type { WorkflowItem } from "@/types/workflows/workflow";
@@ -200,7 +202,10 @@ export type AppState = {
    * @param title - New title for the chat
    * @returns Promise resolving when rename completes on server
    */
-  renameChatDb: (id: string, title: string) => Promise<void>;
+  renameChatDb: (
+    id: string,
+    title: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Moves a chat to a different project or unbinds it from all projects.
@@ -210,7 +215,10 @@ export type AppState = {
    * @param projectId - Target project ID, or null to unbind from projects
    * @returns Promise resolving when move completes on server
    */
-  moveChatDb: (id: string, projectId: string | null) => Promise<void>;
+  moveChatDb: (
+    id: string,
+    projectId: string | null,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   // ---- Resource Loading Actions ----
 
@@ -308,6 +316,7 @@ export type AppState = {
    * @param chat - Chat object to insert or update
    */
   upsertChat: (chat: Chat) => void;
+  upsertChats: (chats: Chat[]) => void;
 
   /**
    * Creates a new chat in both local store and database.
@@ -331,7 +340,9 @@ export type AppState = {
    * @param chatId - ID of the chat to delete
    * @returns Promise resolving when deletion completes on server
    */
-  deleteChatDb: (chatId: string) => Promise<void>;
+  deleteChatDb: (
+    chatId: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Binds or unbinds a chat to a knowledge base for RAG context.
@@ -341,7 +352,10 @@ export type AppState = {
    * @param kbId - Knowledge base ID to bind, or null to unbind
    * @returns Promise resolving when change completes on server
    */
-  setKnowledgebaseDb: (chatId: string, kbId: string | null) => Promise<void>;
+  setKnowledgebaseDb: (
+    chatId: string,
+    kbId: string | null,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Loads all memories for the current user.

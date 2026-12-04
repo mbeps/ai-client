@@ -68,6 +68,10 @@ export interface CalculateContextParams {
   selectedSkillTokens?: number;
   /** Number of available skills listed in the catalog (lightweight progressive disclosure). */
   availableSkillCount?: number;
+  /** Estimated tokens for injected user memories when memory is enabled. */
+  memoryTokens?: number;
+  /** Estimated tokens for active canvas artifacts injected into system prompt. */
+  activeCanvasTokens?: number;
 }
 
 /**
@@ -214,6 +218,8 @@ export function calculateContextUsage(
     mcpServerCount = 0,
     selectedSkillTokens = 0,
     availableSkillCount = 0,
+    memoryTokens = 0,
+    activeCanvasTokens = 0,
   } = params;
 
   // 1. Context Window Limit (default 128K if not provided)
@@ -228,7 +234,11 @@ export function calculateContextUsage(
     ? estimateTokens(getInteractiveUiSystemPrompt())
     : 0;
   const baseSystemTokens = estimateTokens(systemPrompt) || 120; // Default baseline prompt overhead
-  const systemInstructions = baseSystemTokens + interactiveUiPromptTokens;
+  const systemInstructions =
+    baseSystemTokens +
+    interactiveUiPromptTokens +
+    memoryTokens +
+    activeCanvasTokens;
 
   // 3. Tool Definitions
   // Each active tool schema averages ~150-250 tokens in JSON schema definition.

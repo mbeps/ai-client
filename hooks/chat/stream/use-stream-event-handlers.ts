@@ -17,6 +17,7 @@ import type {
 } from "@/hooks/chat/stream/use-stream-types";
 import { extractWorkspaceChangesFromToolResults } from "@/lib/chat/extract-workspace-changes";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import {
   accumulateReasoningDelta,
   accumulateTextDelta,
@@ -127,8 +128,12 @@ async function executeRejoinFinish(
       userMsgId,
     );
 
-    if (assistantMsg && onDone) {
-      onDone(assistantMsg.content);
+    if (assistantMsg) {
+      const syncedMeta = parseMessageMetadata(assistantMsg.metadata);
+      dispatchWorkspaceStoreReloads(syncedMeta.toolData?.toolResults);
+      if (onDone) {
+        onDone(assistantMsg.content);
+      }
     }
   } catch (err) {
     if (!isAccessOrNotFoundError(err)) {

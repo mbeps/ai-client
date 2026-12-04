@@ -127,6 +127,7 @@ export function useStreamRealtimeChannel(
     token: fetchChatToken,
     enabled: Boolean(chatId) && !chatNotFound,
     historyLimit: null,
+    pauseOnHidden: false,
     apiBaseUrl,
   });
 

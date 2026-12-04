@@ -51,6 +51,11 @@ export function useStreamResponse(
   },
 ) {
   const { handleApiError } = useApiError();
+  const onDoneRef = useRef(options?.onDone);
+  onDoneRef.current = options?.onDone;
+  const stableOnDone = useCallback((content: string) => {
+    onDoneRef.current?.(content);
+  }, []);
   const { addMessage, upsertChat, updateMessageAttachments, currentChat } =
     useStreamStore(chatId);
   const streamState = useStreamState();
@@ -137,7 +142,7 @@ export function useStreamResponse(
           data,
           assistantMsg,
           upsertChat,
-          options ? options.onDone : undefined,
+          stableOnDone,
         );
         const syncedMeta = parseMessageMetadata(assistantMsg.metadata);
         dispatchWorkspaceStoreReloads(syncedMeta.toolData?.toolResults);
@@ -151,7 +156,7 @@ export function useStreamResponse(
   }, [
     chatId,
     upsertChat,
-    options,
+    stableOnDone,
     activeLeaf,
     pendingApprovals,
     resetStreamingState,

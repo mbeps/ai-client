@@ -289,10 +289,40 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         }
       }
 
+      const nextPrompts = state.prompts.map((p) => {
+        if (
+          !p.agentIds?.includes(agentId) &&
+          !p.assistantIds?.includes(agentId)
+        ) {
+          return p;
+        }
+        return {
+          ...p,
+          agentIds: p.agentIds?.filter((id) => id !== agentId) ?? [],
+          assistantIds: p.assistantIds?.filter((id) => id !== agentId),
+        };
+      });
+
+      const nextSkills = state.skills.map((s) => {
+        if (
+          !s.agentIds?.includes(agentId) &&
+          !s.assistantIds?.includes(agentId)
+        ) {
+          return s;
+        }
+        return {
+          ...s,
+          agentIds: s.agentIds?.filter((id) => id !== agentId) ?? [],
+          assistantIds: s.assistantIds?.filter((id) => id !== agentId),
+        };
+      });
+
       return {
         agents: nextAgents,
         projects: nextProjects,
         chats: nextChats,
+        prompts: nextPrompts,
+        skills: nextSkills,
       };
     });
   },
@@ -374,7 +404,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
   addMemory: (memory) =>
     set((state) => ({
-      memories: [memory, ...state.memories],
+      memories: [memory, ...state.memories.filter((m) => m.id !== memory.id)],
     })),
 
   updateMemory: (memory) =>

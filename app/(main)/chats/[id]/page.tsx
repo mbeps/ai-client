@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getChat } from "@/actions/chats/get-chat";
 import { ChatPageClient } from "@/components/chat/chat-page-client";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Chat detail page with streaming message view and AI interaction.
@@ -26,7 +27,13 @@ export default async function ChatPage({
 
   const res = await getChat(chatId);
   if (!res.ok) {
-    notFound();
+    if (
+      res.error.code === ERROR_CODE.NOT_FOUND ||
+      res.error.code === ERROR_CODE.INVALID_INPUT
+    ) {
+      notFound();
+    }
+    throw new Error(res.error.message || "Failed to load chat");
   }
 
   const chat = buildChatFromRows(res.value);

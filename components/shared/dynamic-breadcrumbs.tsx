@@ -443,47 +443,52 @@ export function DynamicBreadcrumbs() {
   >({});
   const resolutionAttempted = React.useRef<Set<string>>(new Set());
 
-  // Load projects if not available
+  // Load projects only when needed by route or active chat
   React.useEffect(() => {
-    if (projects.length === 0) {
+    const needsProjects = pathSegments.includes("projects") || Boolean(chatId);
+    if (needsProjects && projects.length === 0) {
       loadProjects().catch(() => {});
     }
-  }, [projects.length, loadProjects]);
+  }, [pathSegments, chatId, projects.length, loadProjects]);
 
-  // Load agents if not available
+  // Load agents only when needed by route or active chat
   React.useEffect(() => {
-    if (agents.length === 0) {
+    const needsAgents = pathSegments.includes("agents") || Boolean(chatId);
+    if (needsAgents && agents.length === 0) {
       loadAgents().catch(() => {});
     }
-  }, [agents.length, loadAgents]);
+  }, [pathSegments, chatId, agents.length, loadAgents]);
 
-  // Load prompts if not available
+  // Load prompts only on prompt routes
   React.useEffect(() => {
-    if (prompts.length === 0) {
+    if (pathSegments.includes("prompts") && prompts.length === 0) {
       loadPrompts().catch(() => {});
     }
-  }, [prompts.length, loadPrompts]);
+  }, [pathSegments, prompts.length, loadPrompts]);
 
-  // Load skills if not available
+  // Load skills only on skill routes
   React.useEffect(() => {
-    if (skills.length === 0) {
+    if (pathSegments.includes("skills") && skills.length === 0) {
       loadSkills().catch(() => {});
     }
-  }, [skills.length, loadSkills]);
+  }, [pathSegments, skills.length, loadSkills]);
 
-  // Load MCP servers if not available
+  // Load MCP servers only on connector routes
   React.useEffect(() => {
+    if (!pathSegments.includes("connectors")) return;
     if (mcpServers.length === 0) {
       loadMcpServers().catch(() => {});
     }
-  }, [mcpServers.length, loadMcpServers]);
-
-  // Load Public MCP servers — guard prevents re-fetch on every mount
-  React.useEffect(() => {
     if (publicMcpServers.length === 0) {
       loadPublicMcpServers().catch(() => {});
     }
-  }, [publicMcpServers.length, loadPublicMcpServers]);
+  }, [
+    pathSegments,
+    mcpServers.length,
+    loadMcpServers,
+    publicMcpServers.length,
+    loadPublicMcpServers,
+  ]);
 
   // Load workflows if on a workflow path
   React.useEffect(() => {

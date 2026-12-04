@@ -103,6 +103,7 @@ export function ToolApprovalDialog({
           toast.error(res.error.message);
           return;
         }
+        useAppStore.getState().updateUserSettingsState?.(res.value);
       }
 
       decideCurrent(true);

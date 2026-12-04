@@ -17,6 +17,7 @@ import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store
  */
 export function invalidateProviderRegistryCache(
   keys?: ("providers" | "models")[],
+  options?: { silent?: boolean },
 ): void {
   const targetKeys = keys ?? ["providers", "models"];
   const ts = Date.now();
@@ -28,6 +29,8 @@ export function invalidateProviderRegistryCache(
     entry.data = null; // Clear data to avoid stale UI while refetching
     entry.fetchedAt = 0;
     entry.updatedAt = ts;
-    providerRegistryCacheStore.emit(key);
+    if (!options?.silent) {
+      providerRegistryCacheStore.emit(key);
+    }
   }
 }

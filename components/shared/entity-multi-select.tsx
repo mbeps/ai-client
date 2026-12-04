@@ -59,6 +59,7 @@ export function EntityMultiSelect({
     () => items.filter((item) => selectedIds.includes(item.id)),
     [items, selectedIds],
   );
+  const selectedItemCount = selectedItems.length;
 
   const toggleItem = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -89,11 +90,11 @@ export function EntityMultiSelect({
             className="w-full justify-between font-normal"
           >
             <span className="truncate text-sm">
-              {selectedIds.length === 0
+              {selectedItemCount === 0
                 ? items.length === 0
                   ? "None available"
                   : placeholder
-                : `${selectedIds.length} of ${items.length} selected`}
+                : `${selectedItemCount} of ${items.length} selected`}
             </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
@@ -128,13 +129,15 @@ export function EntityMultiSelect({
                   return (
                     <CommandItem
                       key={item.id}
-                      value={item.name}
+                      value={`${item.name} ${item.id}`}
                       onSelect={() => toggleItem(item.id)}
                       className="cursor-pointer"
                     >
                       <div className="flex w-full items-center gap-2">
                         <Checkbox
                           checked={isSelected}
+                          tabIndex={-1}
+                          aria-hidden="true"
                           onCheckedChange={() => toggleItem(item.id)}
                           className="pointer-events-none"
                         />

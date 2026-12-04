@@ -82,6 +82,7 @@ export function useTranslationRealtimeStream(
     token: fetchTranslationToken,
     enabled: Boolean(activeTranslationId && isLoading),
     historyLimit: null,
+    pauseOnHidden: false,
     apiBaseUrl,
   });
 

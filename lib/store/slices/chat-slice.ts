@@ -41,6 +41,7 @@ type ChatSlice = Pick<
   | "updateMessageMetadataDb"
   | "loadChats"
   | "upsertChat"
+  | "upsertChats"
   | "renameChatDb"
   | "moveChatDb"
   | "createChatDb"
@@ -214,6 +215,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     }));
   },
 
+  upsertChats: (incomingChats) => {
+    if (incomingChats.length === 0) return;
+    set((state) => {
+      const nextChats = { ...state.chats };
+      for (const chat of incomingChats) {
+        nextChats[chat.id] = mergeUpsertedChat(nextChats[chat.id], chat);
+      }
+      return { chats: nextChats };
+    });
+  },
+
   renameChatDb: async (id, title) => {
     const previousChat = get().chats[id];
     set((state) => {
@@ -233,10 +245,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, id, previousChat),
         }));
       }
+      return res;
     } catch {
       set((state) => ({
         chats: createChatRollbackState(state.chats, id, previousChat),
       }));
+      return undefined;
     }
   },
 
@@ -259,10 +273,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, id, previousChat),
         }));
       }
+      return res;
     } catch {
       set((state) => ({
         chats: createChatRollbackState(state.chats, id, previousChat),
       }));
+      return undefined;
     }
   },
 
@@ -283,7 +299,6 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   deleteChatDb: async (chatId) => {
-    useChatToolsStore.getState().clearChatTools(chatId);
     const previousChat = get().chats[chatId];
     set((state) => {
       const { [chatId]: removed, ...rest } = state.chats;
@@ -295,11 +310,15 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
         }));
+      } else {
+        useChatToolsStore.getState().clearChatTools(chatId);
       }
+      return res;
     } catch {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return undefined;
     }
   },
 
@@ -325,10 +344,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, chatId, previousChat),
         }));
       }
+      return res;
     } catch {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return undefined;
     }
   },
 

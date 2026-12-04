@@ -1,7 +1,7 @@
 "use client";
 
 import { Folder, Inbox } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   CommandDialog,
@@ -11,6 +11,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { logger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -41,19 +42,27 @@ export function MoveChatDialog({
   chatId,
   currentProjectId,
 }: MoveChatDialogProps) {
+  useResourceHydration(["projects"]);
   const projects = useAppStore((state) => state.projects);
   const moveChatDb = useAppStore((state) => state.moveChatDb);
   const [isLoading, setIsLoading] = useState(false);
+  const inFlightRef = useRef(false);
 
   const handleSelect = async (projectId: string | null) => {
+    if (inFlightRef.current) return;
     if (projectId === (currentProjectId ?? null)) {
       onClose();
       return;
     }
 
+    inFlightRef.current = true;
     setIsLoading(true);
     try {
-      await moveChatDb(chatId, projectId);
+      const res = await moveChatDb(chatId, projectId);
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        toast.error(res.error?.message || "Failed to move chat");
+        return;
+      }
       toast.success(
         projectId ? "Chat moved to project" : "Chat moved to no project",
       );
@@ -62,6 +71,7 @@ export function MoveChatDialog({
       toast.error("Failed to move chat");
       logger.error("Failed to move chat", error);
     } finally {
+      inFlightRef.current = false;
       setIsLoading(false);
     }
   };

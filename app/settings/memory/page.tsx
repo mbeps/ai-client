@@ -324,17 +324,25 @@ export default function MemoryPage() {
 
   const handleToggleMemory = (checked: boolean) => {
     startToggleTransition(async () => {
+      const prevEnabled = isMemoryEnabled;
       try {
-        updateUserSettingsState({ memoryEnabled: checked });
+        if (userSettings) {
+          updateUserSettingsState({ memoryEnabled: checked });
+        }
         const res = await toggleMemoryEnabled(checked);
         if (!res.ok) {
-          updateUserSettingsState({ memoryEnabled: !checked });
+          if (userSettings) {
+            updateUserSettingsState({ memoryEnabled: prevEnabled });
+          }
           toast.error(res.error.message || "Failed to update memory setting");
           return;
         }
+        updateUserSettingsState(res.value);
         toast.success(checked ? "Memory enabled" : "Memory disabled");
       } catch (err) {
-        updateUserSettingsState({ memoryEnabled: !checked });
+        if (userSettings) {
+          updateUserSettingsState({ memoryEnabled: prevEnabled });
+        }
         toast.error(
           err instanceof Error
             ? err.message

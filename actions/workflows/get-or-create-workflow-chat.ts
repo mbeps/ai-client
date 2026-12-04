@@ -9,6 +9,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -26,6 +27,11 @@ async function findOwnedWorkflow(
     .from(workflow)
     .where(and(eq(workflow.id, workflowId), eq(workflow.userId, userId)));
   return row ?? null;
+}
+
+function parseWorkflowId(workflowId: string): string | null {
+  const parsed = idField.safeParse(workflowId);
+  return parsed.success ? parsed.data : null;
 }
 
 /**
@@ -59,7 +65,14 @@ async function insertWorkflowBuilderChat(
 export const getOrCreateWorkflowChat = defineAction(
   async (workflowId: string): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
-    const owned = await findOwnedWorkflow(workflowId, session.user.id);
+    const validWorkflowId = parseWorkflowId(workflowId);
+    if (!validWorkflowId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid workflow ID",
+      });
+    }
+    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
     if (!owned) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
@@ -71,7 +84,10 @@ export const getOrCreateWorkflowChat = defineAction(
       .select()
       .from(chat)
       .where(
-        and(eq(chat.workflowId, workflowId), eq(chat.userId, session.user.id)),
+        and(
+          eq(chat.workflowId, validWorkflowId),
+          eq(chat.userId, session.user.id),
+        ),
       )
       .orderBy(desc(chat.updatedAt))
       .limit(1);
@@ -82,7 +98,7 @@ export const getOrCreateWorkflowChat = defineAction(
     const created = await insertWorkflowBuilderChat(
       db,
       session.user.id,
-      workflowId,
+      validWorkflowId,
       owned.name,
     );
 
@@ -100,7 +116,14 @@ export const getOrCreateWorkflowChat = defineAction(
 export const createWorkflowChat = defineAction(
   async (workflowId: string): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
-    const owned = await findOwnedWorkflow(workflowId, session.user.id);
+    const validWorkflowId = parseWorkflowId(workflowId);
+    if (!validWorkflowId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid workflow ID",
+      });
+    }
+    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
     if (!owned) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
@@ -111,7 +134,7 @@ export const createWorkflowChat = defineAction(
     const created = await insertWorkflowBuilderChat(
       db,
       session.user.id,
-      workflowId,
+      validWorkflowId,
       owned.name,
     );
 
@@ -129,7 +152,14 @@ export const createWorkflowChat = defineAction(
 export const listWorkflowChats = defineAction(
   async (workflowId: string): Promise<Result<ChatRow[], CommonError>> => {
     const session = await requireSession();
-    const owned = await findOwnedWorkflow(workflowId, session.user.id);
+    const validWorkflowId = parseWorkflowId(workflowId);
+    if (!validWorkflowId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid workflow ID",
+      });
+    }
+    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
     if (!owned) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
@@ -141,9 +171,13 @@ export const listWorkflowChats = defineAction(
       .select()
       .from(chat)
       .where(
-        and(eq(chat.workflowId, workflowId), eq(chat.userId, session.user.id)),
+        and(
+          eq(chat.workflowId, validWorkflowId),
+          eq(chat.userId, session.user.id),
+        ),
       )
-      .orderBy(desc(chat.updatedAt));
+      .orderBy(desc(chat.updatedAt))
+      .limit(100);
 
     return ok(rows);
   },

@@ -88,6 +88,7 @@ function extractRegeneratePayload(parentMsg: Message) {
     subagentModelId: meta.subagentModelId,
     subagentIds: meta.subagentIds,
     reasoningEffort: meta.reasoningEffort,
+    approvalMode: meta.approvalMode,
   };
 }
 

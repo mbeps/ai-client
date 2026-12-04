@@ -66,5 +66,25 @@ describe("ErrorPage", () => {
     expect(reloadMock).toHaveBeenCalledOnce();
     expect(reset).not.toHaveBeenCalled();
   });
+
+  it("handles non-Error values gracefully and renders native anchor when useNativeLink is true", () => {
+    const reset = vi.fn();
+
+    render(
+      <ErrorPage
+        error={"plain string error" as unknown as Error}
+        reset={reset}
+        heading="Something went wrong"
+        fallbackDescription="Fallback message"
+        linkHref="/home"
+        linkLabel="Go home"
+        useNativeLink
+      />,
+    );
+
+    expect(screen.getByText("Fallback message")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /go home/i });
+    expect(link).toHaveAttribute("href", "/home");
+  });
 });
 

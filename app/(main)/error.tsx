@@ -2,6 +2,7 @@
 
 import { Home, RotateCcw } from "lucide-react";
 import { ErrorPage } from "@/components/shared/error-page";
+import { ROUTES } from "@/config/routes";
 
 /**
  * Error boundary for main app routes (/chats, /assistants, /projects, /settings).
@@ -26,7 +27,7 @@ export default function MainError({
       reset={reset}
       heading="Something went wrong"
       fallbackDescription="An unexpected error occurred. Please try again."
-      linkHref="/"
+      linkHref={ROUTES.HOME.path}
       linkLabel="Go home"
       linkIcon={Home}
       resetIcon={RotateCcw}

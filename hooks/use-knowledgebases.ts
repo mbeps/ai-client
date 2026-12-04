@@ -22,11 +22,12 @@ import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
  * @see listKnowledgebases server action for API contract.
  * @author Maruf Bepary
  */
-export function useKnowledgebases() {
+export function useKnowledgebases(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const [knowledgebases, setKnowledgebases] = useState<
     KnowledgebaseWithCount[]
   >([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(enabled);
 
   const normalizedKnowledgebases = useMemo<Knowledgebase[]>(() => {
     return knowledgebases.map((kb) => ({
@@ -55,8 +56,12 @@ export function useKnowledgebases() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setIsLoading(false);
+      return;
+    }
     refresh();
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return {
     knowledgebases,

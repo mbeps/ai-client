@@ -101,20 +101,25 @@ export async function resolveContent(
   if (selectedPromptIds.length === 0) return { fullContent: content };
 
   const promptChunks: string[] = [];
+  const resolvedPromptIds: string[] = [];
   const prompts = useAppStore.getState().prompts;
 
   for (const promptId of selectedPromptIds) {
     const chunk = await resolveSinglePromptChunk(promptId, prompts);
-    if (chunk) promptChunks.push(chunk);
+    if (chunk) {
+      promptChunks.push(chunk);
+      resolvedPromptIds.push(promptId);
+    }
   }
 
-  meta.promptIds = selectedPromptIds;
-  if (selectedPromptIds[0]) meta.promptId = selectedPromptIds[0];
-  meta.userContent = content;
+  meta.promptIds = resolvedPromptIds;
+  if (resolvedPromptIds[0]) meta.promptId = resolvedPromptIds[0];
 
   if (promptChunks.length === 0) {
     return { fullContent: content };
   }
+
+  meta.userContent = content;
 
   return {
     fullContent:

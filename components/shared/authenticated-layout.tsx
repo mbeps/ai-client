@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { DynamicBreadcrumbs } from "@/components/shared/dynamic-breadcrumbs";
 import { AppShellSkeleton } from "@/components/skeletons/app-shell-skeleton";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
+import { resetClientState } from "@/lib/store/reset-client-state";
 
 /**
  * Represents authenticated layout props.
@@ -40,9 +41,21 @@ export function AuthenticatedLayout({
 }: AuthenticatedLayoutProps) {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
+  const lastUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isPending && !session) {
+    if (isPending) return;
+    const currentUserId = session?.user?.id ?? null;
+    if (
+      lastUserIdRef.current !== null &&
+      lastUserIdRef.current !== currentUserId
+    ) {
+      resetClientState();
+    }
+    if (currentUserId) {
+      lastUserIdRef.current = currentUserId;
+    } else {
+      lastUserIdRef.current = null;
       router.push(ROUTES.AUTH.LOGIN.path);
     }
   }, [session, isPending, router]);

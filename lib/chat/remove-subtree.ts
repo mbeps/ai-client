@@ -14,8 +14,11 @@ export function removeSubtree(
   messageId: string,
 ): { updatedMessages: MessageMap; parentId: string | null } {
   const updated = { ...messages };
+  const visited = new Set<string>();
 
   const deleteRecursive = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
     const msg = updated[id];
     if (!msg) return;
     msg.childrenIds.forEach(deleteRecursive);

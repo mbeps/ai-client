@@ -26,9 +26,11 @@ interface PromptChipProps {
 function PromptChip({ pid, promptEntry }: PromptChipProps) {
   const isMcp = pid.startsWith("mcp:");
   if (isMcp) {
+    const mcpPromptName = pid.split(":").slice(2).join(":") || pid;
     return (
       <Badge variant="secondary" className="gap-1 text-xs font-normal">
-        <Zap className="h-3 w-3 text-amber-500" />/{promptEntry?.title ?? pid}
+        <Zap className="h-3 w-3 text-amber-500" />/
+        {promptEntry?.title ?? mcpPromptName}
       </Badge>
     );
   }

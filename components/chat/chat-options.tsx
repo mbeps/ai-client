@@ -50,11 +50,15 @@ export function ChatOptions({
       icon: <Edit2 className="mr-2 h-4 w-4" />,
       onClick: () => setShowRename(true),
     },
-    {
-      label: "Move Chat",
-      icon: <FolderOutput className="mr-2 h-4 w-4" />,
-      onClick: () => setShowMove(true),
-    },
+    ...(chat.workflowId
+      ? []
+      : [
+          {
+            label: "Move Chat",
+            icon: <FolderOutput className="mr-2 h-4 w-4" />,
+            onClick: () => setShowMove(true),
+          },
+        ]),
 
     {
       label: "Delete Chat",
@@ -83,12 +87,14 @@ export function ChatOptions({
         deleteTitle="Delete Chat"
         trigger={trigger}
       />
-      <MoveChatDialog
-        isOpen={showMove}
-        onClose={() => setShowMove(false)}
-        chatId={chat.id}
-        currentProjectId={chat.projectId}
-      />
+      {!chat.workflowId && (
+        <MoveChatDialog
+          isOpen={showMove}
+          onClose={() => setShowMove(false)}
+          chatId={chat.id}
+          currentProjectId={chat.projectId}
+        />
+      )}
     </>
   );
 }

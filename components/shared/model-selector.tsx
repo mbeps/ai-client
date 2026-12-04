@@ -160,7 +160,7 @@ export function ModelSelector({
         </ComboboxTrigger>
 
         <ComboboxContent
-          className="w-64 p-0"
+          className="flex max-h-[min(24rem,var(--available-height))] w-64 flex-col p-0 [&>[data-slot=combobox-filter]]:shrink-0"
           side="top"
           align="start"
           portalContainer={portalContainer}
@@ -170,7 +170,7 @@ export function ModelSelector({
             aria-label="Search models"
           />
           <ComboboxEmpty className="py-3">No models found.</ComboboxEmpty>
-          <ComboboxList>
+          <ComboboxList className="max-h-none min-h-0 flex-1">
             {(group: ModelGroup) => (
               <ComboboxGroup key={group.provider} items={group.items}>
                 <ComboboxLabel className="text-muted-foreground/70 text-[10px] font-semibold tracking-wider capitalize">
@@ -194,7 +194,7 @@ export function ModelSelector({
               </ComboboxGroup>
             )}
           </ComboboxList>
-          {footer && <div className="border-t p-2.5">{footer}</div>}
+          {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
         </ComboboxContent>
       </Combobox>
       {canShowClear && (

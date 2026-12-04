@@ -88,6 +88,26 @@ export function clearInflightState(chatId: string) {
 }
 
 /**
+ * Clears all in-flight streaming timers, pending payloads, and sessionStorage entries.
+ * Used during sign-out and account transitions to prevent cross-session state leaks.
+ */
+export function clearAllInflightState(): void {
+  for (const timer of inflightTimers.values()) {
+    clearTimeout(timer);
+  }
+  inflightTimers.clear();
+  pendingInflightPayloads.clear();
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("chat_inflight_")) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {}
+}
+
+/**
  * Restores in-flight state from sessionStorage when rejoining an active chat stream.
  *
  * @param chatId - Chat identifier

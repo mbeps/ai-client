@@ -240,6 +240,7 @@ export function useWorkflowRunStream({
     token: fetchToken,
     enabled: Boolean(runId && isExecutionActive),
     historyLimit: null,
+    pauseOnHidden: false,
     apiBaseUrl,
   });
 

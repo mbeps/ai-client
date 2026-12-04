@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
@@ -68,7 +68,11 @@ export const moveChat = defineAction(
       .update(chat)
       .set({ projectId: validatedData.projectId, updatedAt: new Date() })
       .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
+        and(
+          eq(chat.id, validatedChatId),
+          eq(chat.userId, session.user.id),
+          isNull(chat.workflowId),
+        ),
       )
       .returning();
 

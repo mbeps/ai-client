@@ -273,15 +273,19 @@ export function useApiError() {
       if (isApiKeyError(message)) {
         toast.error(message, {
           action: {
-            label: "Go to Settings",
-            onClick: () => router.push(ROUTES.SETTINGS.APP.path),
+            label: "Go to Providers",
+            onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
           },
         });
         return true;
       }
 
       if (fallbackMessage) {
-        toast.error(fallbackMessage);
+        if (message && message !== fallbackMessage) {
+          toast.error(fallbackMessage, { description: message });
+        } else {
+          toast.error(fallbackMessage);
+        }
       }
 
       return false;

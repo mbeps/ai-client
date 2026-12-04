@@ -63,6 +63,25 @@ export function ScopeConfigurator({
     }
   };
 
+  const handleRadioKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (
+      e.key === "ArrowRight" ||
+      e.key === "ArrowDown" ||
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowUp"
+    ) {
+      e.preventDefault();
+      const nextMode = mode === "global" ? "scoped" : "global";
+      handleSelectMode(nextMode);
+      const sibling =
+        e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+          '[role="radio"]',
+        )[nextMode === "global" ? 0 : 1];
+      sibling?.focus();
+    }
+  };
+
   const hasSelections = projectIds.length > 0 || assistantIds.length > 0;
 
   return (
@@ -80,8 +99,10 @@ export function ScopeConfigurator({
             type="button"
             role="radio"
             aria-checked={mode === "global"}
+            tabIndex={mode === "global" ? 0 : -1}
             disabled={disabled}
             onClick={() => handleSelectMode("global")}
+            onKeyDown={handleRadioKeyDown}
             className={cn(
               "group bg-card hover:bg-accent/40 relative flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all",
               mode === "global"
@@ -119,8 +140,10 @@ export function ScopeConfigurator({
             type="button"
             role="radio"
             aria-checked={mode === "scoped"}
+            tabIndex={mode === "scoped" ? 0 : -1}
             disabled={disabled}
             onClick={() => handleSelectMode("scoped")}
+            onKeyDown={handleRadioKeyDown}
             className={cn(
               "group bg-card hover:bg-accent/40 relative flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all",
               mode === "scoped"

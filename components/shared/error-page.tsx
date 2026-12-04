@@ -12,7 +12,7 @@ import { logger } from "@/lib/logger";
  * @author Maruf Bepary
  */
 interface ErrorPageProps {
-  error: Error & { digest?: string };
+  error: unknown;
   reset: () => void;
   heading: string;
   fallbackDescription: string;
@@ -20,6 +20,7 @@ interface ErrorPageProps {
   linkLabel: string;
   linkIcon?: LucideIcon;
   resetIcon?: LucideIcon;
+  useNativeLink?: boolean;
 }
 
 /**
@@ -45,14 +46,22 @@ export function ErrorPage({
   linkLabel,
   linkIcon: LinkIcon = ArrowLeft,
   resetIcon: ResetIcon = RotateCcw,
+  useNativeLink = false,
 }: ErrorPageProps) {
   useEffect(() => {
     logger.error("Page error", error);
   }, [error]);
 
+  const errorObj = error instanceof Error ? error : null;
+  const errorMessage = errorObj?.message ?? "";
+  const errorDigest =
+    typeof error === "object" && error !== null && "digest" in error
+      ? String((error as { digest?: unknown }).digest ?? "")
+      : "";
+
   const isChunkError =
-    error.name === "ChunkLoadError" ||
-    /chunkloaderror|failed to load chunk|loading chunk/i.test(error.message);
+    errorObj?.name === "ChunkLoadError" ||
+    /chunkloaderror|failed to load chunk|loading chunk/i.test(errorMessage);
 
   const handleReset = () => {
     if (isChunkError && typeof window !== "undefined") {
@@ -67,11 +76,11 @@ export function ErrorPage({
       <div className="flex flex-col items-center gap-2">
         <h2 className="text-xl font-semibold">{heading}</h2>
         <p className="text-muted-foreground max-w-md text-sm">
-          {error.message || fallbackDescription}
+          {errorMessage || fallbackDescription}
         </p>
-        {error.digest && (
+        {errorDigest && (
           <p className="text-muted-foreground font-mono text-xs">
-            Error ID: {error.digest}
+            Error ID: {errorDigest}
           </p>
         )}
       </div>
@@ -81,10 +90,17 @@ export function ErrorPage({
           {isChunkError ? "Reload page" : "Try again"}
         </Button>
         <Button asChild variant="ghost">
-          <Link href={linkHref}>
-            {LinkIcon && <LinkIcon className="mr-2 h-4 w-4" />}
-            {linkLabel}
-          </Link>
+          {useNativeLink ? (
+            <a href={linkHref}>
+              {LinkIcon && <LinkIcon className="mr-2 h-4 w-4" />}
+              {linkLabel}
+            </a>
+          ) : (
+            <Link href={linkHref}>
+              {LinkIcon && <LinkIcon className="mr-2 h-4 w-4" />}
+              {linkLabel}
+            </Link>
+          )}
         </Button>
       </div>
     </div>

@@ -27,6 +27,7 @@ export const updateInstalledServerHeaders = defineAction(
   async (
     installOrServerId: string,
     headers?: string | null,
+    clearHeaders = false,
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
@@ -47,6 +48,10 @@ export const updateInstalledServerHeaders = defineAction(
           message: parsedHeaders.error.issues[0]?.message ?? "Invalid headers",
         });
       }
+    }
+
+    if (!trimmedHeaders && !clearHeaders) {
+      return ok(undefined);
     }
 
     const updated = await db

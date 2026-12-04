@@ -319,6 +319,76 @@ describe("EntitySlice — Agents", () => {
       expect(state.chats["chat-1"].agentId).toBeUndefined();
       expect(state.chats["chat-1"].assistantId).toBeUndefined();
     });
+
+    it("strips deleted agentId from prompts and skills", () => {
+      useAppStore.setState({
+        agents: [
+          {
+            ...BUILT_IN_AGENTS[0],
+            id: "leaf-1",
+            name: "Leaf",
+            isBuiltIn: false,
+            subagentIds: [],
+          },
+        ],
+        prompts: [
+          {
+            id: "p1",
+            userId: "u1",
+            title: "Prompt 1",
+            shortcut: "p1",
+            content: "hi",
+            projectIds: ["proj-1"],
+            agentIds: ["leaf-1", "other-agent"],
+            assistantIds: ["leaf-1", "other-agent"],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+        skills: [
+          {
+            id: "s1",
+            userId: "u1",
+            name: "skill-1",
+            displayName: "Skill 1",
+            description: "desc",
+            content: "body",
+            files: [],
+            enabled: true,
+            projectIds: [],
+            agentIds: ["leaf-1"],
+            assistantIds: ["leaf-1"],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      });
+
+      useAppStore.getState().deleteAgent("leaf-1");
+
+      const state = useAppStore.getState();
+      expect(state.prompts[0].agentIds).toEqual(["other-agent"]);
+      expect(state.prompts[0].assistantIds).toEqual(["other-agent"]);
+      expect(state.skills[0].agentIds).toEqual([]);
+      expect(state.skills[0].assistantIds).toEqual([]);
+    });
+
+    it("addMemory deduplicates by id so repeated saves do not duplicate keys", () => {
+      const m1 = {
+        id: "mem-1",
+        userId: "u1",
+        content: "First",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      const m1Updated = { ...m1, content: "Updated", updatedAt: new Date() };
+      useAppStore.getState().addMemory(m1);
+      useAppStore.getState().addMemory(m1Updated);
+
+      const memories = useAppStore.getState().memories;
+      expect(memories).toHaveLength(1);
+      expect(memories[0].content).toBe("Updated");
+    });
   });
 });
 

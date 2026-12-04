@@ -33,14 +33,15 @@ describe("resolveMcpPrompt", () => {
     expect(result).toBe("Wrapped in Result");
   });
 
-  it("returns empty string when getMcpPrompt returns ok: false", async () => {
+  it("throws error when getMcpPrompt returns ok: false", async () => {
     getMcpPromptMock.mockResolvedValue({
       ok: false,
       error: { code: "NOT_FOUND", message: "Prompt not found" },
     });
 
-    const result = await resolveMcpPrompt("srv-1", "prompt-1");
-    expect(result).toBe("");
+    await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow(
+      "Prompt not found",
+    );
   });
 
   it("returns empty string when promptData has no messages or is null", async () => {

@@ -39,7 +39,9 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const handled = result.current.handleApiError(new Error("Test error"), "Fallback error");
     expect(handled).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback error");
+    expect(toast.error).toHaveBeenCalledWith("Fallback error", {
+      description: "Test error",
+    });
   });
 
   it("returns false for general errors when no fallback message is provided", () => {
@@ -53,7 +55,9 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const handled = result.current.handleApiError("Simple string error", "Fallback");
     expect(handled).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback");
+    expect(toast.error).toHaveBeenCalledWith("Fallback", {
+      description: "Simple string error",
+    });
   });
 
   it("handles plain object errors with .error property", () => {
@@ -188,16 +192,16 @@ describe("useApiError hook", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
   });
 
-  it("handles API key errors recognized by isApiKeyError with navigation to App settings", () => {
+  it("handles API key errors recognized by isApiKeyError with navigation to Providers settings", () => {
     const { result } = renderHook(() => useApiError());
     const err = new Error(MISSING_API_KEY_ERROR);
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith(MISSING_API_KEY_ERROR, expect.objectContaining({
-      action: expect.objectContaining({ label: "Go to Settings" }),
+      action: expect.objectContaining({ label: "Go to Providers" }),
     }));
     const action = (toast.error as any).mock.calls[0][1].action;
     action.onClick();
-    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.APP.path);
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
   });
 
   it("maintains referential identity of handleApiError across re-renders", () => {
@@ -212,7 +216,9 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const err = { code: "SOME_UNKNOWN_CODE", message: "Unknown problem" };
     expect(result.current.handleApiError(err, "Fallback message")).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback message");
+    expect(toast.error).toHaveBeenCalledWith("Fallback message", {
+      description: "Unknown problem",
+    });
   });
 
   it("handles plain AppError result objects with dynamic code handlers", () => {

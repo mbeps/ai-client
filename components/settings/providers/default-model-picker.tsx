@@ -120,8 +120,12 @@ function ModelSelectRow({
         <Combobox
           items={items}
           value={value}
-          onValueChange={(nextValue) => onSelect(nextValue as ModelItem)}
-          itemToStringValue={(item) => (item as ModelItem).label}
+          onValueChange={(nextValue) => {
+            if (nextValue) {
+              onSelect(nextValue as ModelItem);
+            }
+          }}
+          itemToStringValue={(item) => (item as ModelItem | null)?.label ?? ""}
           disabled={disabled}
         >
           <ComboboxInput

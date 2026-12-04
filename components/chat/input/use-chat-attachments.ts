@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { processAttachment } from "@/lib/attachments/process-attachment";
 import type { Attachment } from "@/types/attachment/attachment";
@@ -33,8 +33,12 @@ async function processFilesToAdd(
   onVisionUnsupported: () => void,
 ): Promise<Attachment[]> {
   const localNew: Attachment[] = [];
+  const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp|bmp|ico)$/i;
   for (const file of files) {
-    if (file.type.startsWith("image/") && !supportsVision) {
+    const isImage =
+      file.type.startsWith("image/") ||
+      (!file.type && IMAGE_EXT_REGEX.test(file.name));
+    if (isImage && !supportsVision) {
       onVisionUnsupported();
       continue;
     }
@@ -66,13 +70,15 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
   const [attachments, setAttachments] = useState<Attachment[]>(
     () => options.initialAttachments ?? EMPTY_ATTACHMENTS,
   );
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
   const [isDragging, setIsDragging] = useState(false);
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
       const newAttachments = await processFilesToAdd(
         Array.from(files),
-        attachments,
+        attachmentsRef.current,
         supportsVision,
         onVisionUnsupported,
       );
@@ -80,7 +86,7 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
         setAttachments((prev) => [...prev, ...newAttachments]);
       }
     },
-    [attachments, supportsVision, onVisionUnsupported],
+    [supportsVision, onVisionUnsupported],
   );
 
   const handleFileInputChange = useCallback(

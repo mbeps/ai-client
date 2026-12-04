@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -209,12 +210,8 @@ export function useMentionCommands(
   const [cursorPosition, setCursorPosition] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const [selectedPrompts, setSelectedPrompts] = useState<MentionPromptItem[]>(
-    () => {
-      if (!initialSelectedPromptId) return [];
-      const ids = Array.isArray(initialSelectedPromptId)
-        ? initialSelectedPromptId
-        : [initialSelectedPromptId];
+  const resolvePromptItemsByIds = useCallback(
+    (ids: string[]): MentionPromptItem[] => {
       const items: MentionPromptItem[] = [];
       for (const id of ids) {
         const local = prompts.find((p) => p.id === id);
@@ -240,7 +237,33 @@ export function useMentionCommands(
       }
       return items;
     },
+    [prompts, mcpPrompts],
   );
+
+  const [selectedPrompts, setSelectedPrompts] = useState<MentionPromptItem[]>(
+    () => {
+      if (!initialSelectedPromptId) return [];
+      const ids = Array.isArray(initialSelectedPromptId)
+        ? initialSelectedPromptId
+        : [initialSelectedPromptId];
+      return resolvePromptItemsByIds(ids);
+    },
+  );
+
+  const hasHydratedInitialPromptsRef = useRef(selectedPrompts.length > 0);
+  useEffect(() => {
+    if (hasHydratedInitialPromptsRef.current || !initialSelectedPromptId)
+      return;
+    const ids = Array.isArray(initialSelectedPromptId)
+      ? initialSelectedPromptId
+      : [initialSelectedPromptId];
+    if (ids.length === 0) return;
+    const resolved = resolvePromptItemsByIds(ids);
+    if (resolved.length > 0) {
+      hasHydratedInitialPromptsRef.current = true;
+      setSelectedPrompts(resolved);
+    }
+  }, [initialSelectedPromptId, resolvePromptItemsByIds]);
 
   const [selectedAssistant, setSelectedAssistant] = useState<Agent | null>(
     initialSelectedAssistantId

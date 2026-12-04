@@ -30,6 +30,7 @@ import type { Citation } from "@/types/chat/citation";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -83,6 +84,7 @@ interface MessageBubbleProps {
     subagentModelId?: string,
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
+    approvalMode?: ApprovalMode,
   ) => void;
   /** Callback to regenerate an assistant response. */
   onRegenerate?: (id: string) => void;
@@ -153,7 +155,19 @@ export function MessageBubble(props: MessageBubbleProps) {
   const prompts = useAppStore((state) => state.prompts);
   const skills = useAppStore((state) => state.skills);
   const storeAgents = useAppStore((state) => state.agents);
+  const chat = useAppStore((state) =>
+    chatId ? state.chats[chatId] : undefined,
+  );
+  const projects = useAppStore((state) => state.projects);
   const assistantsList = assistantsProp ?? storeAgents;
+  const effectiveChatAssistantId =
+    chat?.agentId ?? chat?.assistantId ?? assistantId ?? undefined;
+  const currentProject = chat?.projectId
+    ? projects.find((p) => p.id === chat.projectId)
+    : undefined;
+  const currentAssistant = effectiveChatAssistantId
+    ? assistantsList?.find((a) => a.id === effectiveChatAssistantId)
+    : undefined;
 
   const viewData = useMemo(
     () => deriveMessageBubbleViewData(message, isUser, streamingCitations),
@@ -214,6 +228,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       subagentModelId?: string,
       reasoningEffort?: ReasoningEffort,
       subagentIds?: string[],
+      approvalMode?: ApprovalMode,
     ) => {
       onEdit(
         message.id,
@@ -230,6 +245,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         subagentModelId,
         reasoningEffort,
         subagentIds,
+        approvalMode,
       );
       handleCancel();
     },
@@ -314,9 +330,23 @@ export function MessageBubble(props: MessageBubbleProps) {
                       initialSubagentIds: viewData.parsedMetadata.subagentIds,
                       initialReasoningEffort:
                         viewData.parsedMetadata.reasoningEffort,
+                      initialApprovalMode: viewData.parsedMetadata.approvalMode,
                       servers,
                       thread,
                       activeChatAssistantId: assistantId,
+                      projectId: chat?.projectId,
+                      assistantId: effectiveChatAssistantId,
+                      promptMode:
+                        currentAssistant?.promptMode ??
+                        currentProject?.promptMode,
+                      promptIds:
+                        currentAssistant?.promptIds ??
+                        currentProject?.promptIds,
+                      skillMode:
+                        currentAssistant?.skillMode ??
+                        currentProject?.skillMode,
+                      skillIds:
+                        currentAssistant?.skillIds ?? currentProject?.skillIds,
                       onCancel: handleCancel,
                       onSend: handleSaveMessage,
                     }

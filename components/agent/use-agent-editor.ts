@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { updateAgent } from "@/actions/agents/update-agent";
+import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import {
   type AgentGuardrails,
   DEFAULT_AGENT_GUARDRAILS,
@@ -42,7 +43,7 @@ export function buildInitialAgentForm(agent?: Agent): AgentFormState {
       prompt: "",
       subagentPrompt: "",
       selectedKbIds: [],
-      selectedTools: new Set<string>(),
+      selectedTools: new Set<string>(DEFAULT_ENABLED_TOOLS),
       skillMode: "dynamic",
       selectedSkillIds: new Set<string>(),
       promptMode: "all",

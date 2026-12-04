@@ -16,6 +16,7 @@ import {
 } from "@/components/shared/sidebar-tabs";
 import { useProviders } from "@/hooks/use-providers";
 import { useUserModels } from "@/hooks/use-user-models";
+import { useAppStore } from "@/lib/store/use-app-store";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
 /**
@@ -69,7 +70,14 @@ export function ProviderSettingsClient({
       refreshProviders(),
       refreshModels(),
     ]);
-    setSettings(nextSettingsRes.ok ? nextSettingsRes.value : null);
+    if (nextSettingsRes.ok) {
+      setSettings(nextSettingsRes.value);
+      if (nextSettingsRes.value) {
+        useAppStore.getState().updateUserSettingsState(nextSettingsRes.value);
+      }
+    } else {
+      setSettings(null);
+    }
   };
 
   return (

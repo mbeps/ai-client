@@ -5,10 +5,12 @@ import { ChatInput } from "@/components/chat/chat-input";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { UserMessageContextChips } from "@/components/chat/message/user-message-context-chips";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { ApprovalMode } from "@/types/tool/approval";
 
 /**
  * Configuration and callbacks for ChatInput when editing a message.
@@ -29,8 +31,15 @@ export interface UserMessageEditProps {
   initialSubagentModelId?: string | null;
   initialSubagentIds?: readonly string[] | string[] | null;
   initialReasoningEffort?: ReasoningEffort | null;
+  initialApprovalMode?: ApprovalMode | null;
   servers?: (McpServer | PublicMcpServer)[];
   activeChatAssistantId?: string | null;
+  projectId?: string | null;
+  assistantId?: string | null;
+  promptMode?: "all" | "none" | "specific" | null;
+  promptIds?: string[];
+  skillMode?: SkillMode | null;
+  skillIds?: string[];
   thread?: Message[];
   onSend: (
     content: string,
@@ -46,6 +55,7 @@ export interface UserMessageEditProps {
     subagentModelId?: string,
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
+    approvalMode?: ApprovalMode,
   ) => void;
   onCancel: () => void;
 }
@@ -105,9 +115,16 @@ export function UserMessageBody({
         initialSubagentModelId={editProps.initialSubagentModelId ?? undefined}
         initialSubagentIds={editProps.initialSubagentIds ?? undefined}
         initialReasoningEffort={editProps.initialReasoningEffort ?? undefined}
+        initialApprovalMode={editProps.initialApprovalMode ?? undefined}
         servers={editProps.servers}
         thread={editProps.thread}
         activeChatAssistantId={editProps.activeChatAssistantId}
+        projectId={editProps.projectId}
+        assistantId={editProps.assistantId}
+        promptMode={editProps.promptMode ?? undefined}
+        promptIds={editProps.promptIds}
+        skillMode={editProps.skillMode ?? undefined}
+        skillIds={editProps.skillIds}
         canMentionAssistant={!editProps.activeChatAssistantId}
         submitLabel="Save & Submit"
         placeholder="Edit your message... Use / for skills, prompts, agents, and knowledgebases"

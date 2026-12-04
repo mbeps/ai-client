@@ -1,11 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { updateUserSettings } from "@/actions/user-settings/update-user-settings";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
-import { ActionButton } from "@/components/ui/action-button";
+import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
@@ -15,6 +16,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { useAppStore } from "@/lib/store/use-app-store";
 import {
   type UserSettingsFormData as UserSettings,
   userSettingsSchema,
@@ -37,6 +39,7 @@ interface GlobalPromptFormProps {
  * @author Maruf Bepary
  */
 export function GlobalPromptForm({ initialSettings }: GlobalPromptFormProps) {
+  const updateUserSettingsState = useAppStore((s) => s.updateUserSettingsState);
   const form = useForm<UserSettings>({
     resolver: zodResolver(userSettingsSchema),
     defaultValues: {
@@ -44,10 +47,20 @@ export function GlobalPromptForm({ initialSettings }: GlobalPromptFormProps) {
     },
   });
 
+  const onSubmit = async (values: UserSettings) => {
+    const res = await updateUserSettings(values);
+    if (!res.ok) {
+      toast.error(res.error.message || "Failed to update settings");
+      return;
+    }
+    updateUserSettingsState(res.value);
+    toast.success("Settings updated successfully");
+  };
+
   return (
     <div className="space-y-4">
       <Form {...form}>
-        <form className="space-y-6">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <FormField
             control={form.control}
             name="globalSystemPrompt"
@@ -72,28 +85,14 @@ export function GlobalPromptForm({ initialSettings }: GlobalPromptFormProps) {
           />
 
           <div className="flex justify-end">
-            <ActionButton
-              type="submit"
-              action={async () => {
-                const values = form.getValues();
-                const res = await updateUserSettings(values);
-                if (!res.ok) {
-                  return {
-                    error: true,
-                    message: res.error.message || "Failed to update settings",
-                  };
-                }
-                return {
-                  error: false,
-                  message: "Settings updated successfully",
-                };
-              }}
-            >
-              <div className="flex items-center">
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
                 <Save className="mr-2 h-4 w-4" />
-                Save Changes
-              </div>
-            </ActionButton>
+              )}
+              Save Changes
+            </Button>
           </div>
         </form>
       </Form>
