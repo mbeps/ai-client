@@ -31,7 +31,6 @@ import {
 /** Minimal durable Inngest `step` contract required by workflow execution helpers. */
 export interface WorkflowStepTools {
   run: <T>(id: string, fn: () => Promise<T>) => Promise<T>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   waitForEvent: (id: string, opts: unknown) => Promise<any>;
 }
 

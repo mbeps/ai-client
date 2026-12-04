@@ -19,8 +19,8 @@ const promptFieldsSchema = {
       "Shortcuts can only contain letters, numbers, dots, underscores, and hyphens",
     ),
   content: z.string().min(1).max(50_000),
-  projectIds: z.array(z.string().uuid()).optional(),
-  agentIds: z.array(z.string().uuid()).optional(),
+  projectIds: z.array(z.uuid()).optional(),
+  agentIds: z.array(z.uuid()).optional(),
 };
 
 const PROMPT_JSON_FIELDS = ["projectIds", "agentIds"] as const;
@@ -28,7 +28,6 @@ const PROMPT_JSON_FIELDS = ["projectIds", "agentIds"] as const;
 const managePromptBaseSchema = z.object({
   action: z.enum(["create", "update"]),
   id: z
-    .string()
     .uuid()
     .optional()
     .describe("UUID of the prompt to update (required for 'update')."),

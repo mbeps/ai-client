@@ -99,7 +99,7 @@ export const uploadAttachment = defineAction(
     }
 
     // Validate messageId
-    const validated = z.string().uuid().safeParse(messageId);
+    const validated = z.uuid().safeParse(messageId);
     if (!validated.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
@@ -171,7 +171,7 @@ export const uploadAttachment = defineAction(
 
     // Use client-provided UUID if valid, otherwise generate a new one.
     // Using the client's ID keeps the store and DB in sync without a separate lookup.
-    const candidateId = z.string().uuid().safeParse(clientAttachmentId);
+    const candidateId = z.uuid().safeParse(clientAttachmentId);
     const id = candidateId.success ? candidateId.data : crypto.randomUUID();
     const safeName = sanitiseFilename(file.name);
     const key = `attachments/${session.user.id}/${id}-${safeName}`;

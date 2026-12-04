@@ -29,7 +29,7 @@ export const updateSkill = defineAction(
     data: z.infer<typeof updateSkillSchema>,
   ): Promise<Result<SkillRow, CommonError>> => {
     const session = await requireSession();
-    const validatedId = z.string().uuid().safeParse(id);
+    const validatedId = z.uuid().safeParse(id);
     if (!validatedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

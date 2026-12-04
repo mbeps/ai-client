@@ -59,11 +59,30 @@ vi.mock("@/hooks/use-api-error", () => ({
 }));
 
 vi.mock("@/lib/store/use-app-store", () => ({
-  useAppStore: {
-    getState: () => ({
-      upsertChat: (...args: unknown[]) => mockUpsertChat(...args),
-    }),
-  },
+  useAppStore: Object.assign(
+    (selector: (s: { chats: Record<string, unknown> }) => unknown) =>
+      selector({
+        chats: new Proxy(
+          {},
+          {
+            get: (_target, prop) =>
+              typeof prop === "string"
+                ? {
+                    id: prop,
+                    title: "Builder: Test",
+                    messages: {},
+                    currentLeafId: null,
+                  }
+                : undefined,
+          },
+        ),
+      }),
+    {
+      getState: () => ({
+        upsertChat: (...args: unknown[]) => mockUpsertChat(...args),
+      }),
+    },
+  ),
 }));
 
 vi.mock("@/hooks/use-user-models", () => ({
@@ -72,14 +91,6 @@ vi.mock("@/hooks/use-user-models", () => ({
       { id: "uuid-1", modelId: "gpt-4o", capTools: true },
       { id: "uuid-2", modelId: "no-tools-slug", capTools: false },
     ],
-  }),
-}));
-
-vi.mock("@/components/chat/use-chat-ui-store", () => ({
-  useChatStore: (chatId: string) => ({
-    storeChat: chatId
-      ? { id: chatId, title: "Builder: Test", messages: {}, currentLeafId: null }
-      : undefined,
   }),
 }));
 

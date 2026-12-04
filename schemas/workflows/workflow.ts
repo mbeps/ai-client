@@ -148,7 +148,7 @@ export const structuredOutputFieldSchema = z
     if (field.type !== "object_array") return;
     if (!field.itemFields || field.itemFields.length === 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "List of Objects requires at least one item subfield",
         path: ["itemFields"],
       });
@@ -158,7 +158,7 @@ export const structuredOutputFieldSchema = z
     for (const sub of field.itemFields) {
       if (seen.has(sub.name)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: `Duplicate subfield name "${sub.name}"`,
           path: ["itemFields"],
         });
@@ -181,7 +181,7 @@ export const structuredOutputSchema = z
     for (const field of schema.fields) {
       if (seen.has(field.name)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: `Duplicate field name "${field.name}"`,
           path: ["fields"],
         });
@@ -417,8 +417,8 @@ export const renameWorkflowSchema = renameSchema;
  * Validates manual workflow run creation payloads.
  */
 export const createWorkflowRunSchema = z.object({
-  workflowId: z.string().uuid(),
-  inputAttachmentIds: z.array(z.string().uuid()).optional().default([]),
+  workflowId: z.uuid(),
+  inputAttachmentIds: z.array(z.uuid()).optional().default([]),
   dryRun: z.boolean().optional().default(false),
   model: modelIdField.optional(),
   initialData: z.record(z.string(), z.unknown()).optional(),
@@ -428,7 +428,7 @@ export const createWorkflowRunSchema = z.object({
  * Validates human review or tool approval submission payloads for a paused workflow run.
  */
 export const approveWorkflowRunSchema = z.object({
-  runId: z.string().uuid(),
+  runId: z.uuid(),
   nodeId: z.string().min(1),
   gateId: z.string().min(1).optional(),
   approved: z.boolean(),

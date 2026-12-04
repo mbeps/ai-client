@@ -3,7 +3,6 @@ import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { PageHeader } from "@/components/page-header";
 import { GeneralSettingsTabs } from "@/components/settings/general-settings-tabs";
 import { PageContainer } from "@/components/shared/page-container";
-import { requireSession } from "@/lib/auth/require-session";
 
 /**
  * Application general settings page — server component for managing global app preferences.
@@ -14,7 +13,6 @@ import { requireSession } from "@/lib/auth/require-session";
  * @see GlobalPromptForm for configuration form component
  */
 export default async function SettingsPage() {
-  await requireSession();
   const settingsRes = await getUserSettings();
   const settings = settingsRes.ok ? settingsRes.value : null;
 

@@ -70,7 +70,6 @@ export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
 export const modelOptionsSchema = z.record(z.string(), z.unknown());
 
 const providerBaseUrlSchema = z
-  .string()
   .url("Invalid provider URL")
   .max(1024)
   .refine((val) => {
@@ -250,7 +249,7 @@ const registryProviderSchema = z.object({
  */
 export const registryExportSchema = z.object({
   version: z.literal("1"),
-  exportedAt: z.string().datetime(),
+  exportedAt: z.iso.datetime(),
   providers: z.array(registryProviderSchema).max(100),
 });
 

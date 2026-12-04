@@ -181,7 +181,7 @@ export async function updateAgentForUser(
     });
   }
 
-  const idParsed = z.string().uuid().safeParse(id);
+  const idParsed = z.uuid().safeParse(id);
   if (!idParsed.success) {
     return fail({
       code: ERROR_CODE.INVALID_INPUT,

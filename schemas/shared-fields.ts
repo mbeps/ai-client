@@ -23,9 +23,8 @@ import { z } from "zod";
  * z.object({ email: emailField })
  */
 export const emailField = z
-  .string()
-  .min(1, "Email is required")
   .email("Please enter a valid email address")
+  .min(1, "Email is required")
   .max(255);
 
 /**
@@ -150,7 +149,7 @@ export const contentField = z
  * z.object({ chatId: idField })
  * @author Maruf Bepary
  */
-export const idField = z.string().uuid("Invalid ID format");
+export const idField = z.uuid("Invalid ID format");
 
 /**
  * Standard date field validator for timestamps.

@@ -891,4 +891,76 @@ describe("chat store pure helpers", () => {
       expect(result).toBe(currentChats);
     });
   });
+
+  describe("populateMessagesAndTree (multi-attachment indexing)", () => {
+    it("groups multiple attachments per message and skips attachments without messageId", () => {
+      const chats: Record<string, Chat> = {
+        c1: {
+          id: "c1",
+          title: "Chat 1",
+          updatedAt: new Date(),
+          messages: {},
+          currentLeafId: null,
+        },
+      };
+      const messages: MessageRow[] = [
+        {
+          id: "m1",
+          chatId: "c1",
+          role: "user",
+          content: "hello",
+          parentId: null,
+          metadata: null,
+          createdAt: new Date(),
+        },
+      ];
+      const attachments: AttachmentRow[] = [
+        {
+          id: "a1",
+          messageId: "m1",
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "one.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 10,
+          s3Key: "k1",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+        {
+          id: "a2",
+          messageId: "m1",
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "two.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 20,
+          s3Key: "k2",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+        {
+          id: "a3",
+          messageId: null,
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "orphan.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 5,
+          s3Key: "k3",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+      ];
+
+      populateMessagesAndTree(chats, messages, attachments);
+      expect(chats.c1.messages.m1.attachments).toHaveLength(2);
+    });
+  });
 });

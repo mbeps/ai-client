@@ -1,4 +1,4 @@
-import { PROVIDER_KEY_CORRUPTED_ERROR_CODE } from "@/lib/error/provider-key-corrupted-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Error thrown when provider credentials (API key, headers) fail to decrypt.
@@ -7,7 +7,7 @@ import { PROVIDER_KEY_CORRUPTED_ERROR_CODE } from "@/lib/error/provider-key-corr
  * @author Maruf Bepary
  */
 export class ProviderKeyCorruptedError extends Error {
-  readonly code = PROVIDER_KEY_CORRUPTED_ERROR_CODE;
+  readonly code = ERROR_CODE.PROVIDER_KEY_CORRUPTED;
 
   constructor(message = "Provider credentials are invalid or corrupted") {
     super(message);

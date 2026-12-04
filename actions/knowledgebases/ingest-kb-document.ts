@@ -20,7 +20,7 @@ import type { Result } from "@/types/result";
  * @author Maruf Bepary
  */
 const ingestKbDocumentSchema = z.object({
-  documentId: z.string().uuid("Invalid document ID format"),
+  documentId: z.uuid("Invalid document ID format"),
 });
 
 /**

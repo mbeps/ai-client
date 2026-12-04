@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { AssistantMessageBody } from "@/components/chat/message/assistant-message-body";
 import { AttachmentGallery } from "@/components/chat/message/attachment-gallery";
@@ -12,7 +12,6 @@ import {
 } from "@/components/chat/message/message-bubble-header";
 import { deriveMessageBubbleViewData } from "@/components/chat/message/message-bubble-view-data";
 import { MessageTimelineSection } from "@/components/chat/message/message-timeline-section";
-import { useMessageEditing } from "@/components/chat/message/use-message-editing";
 import { UserMessageBody } from "@/components/chat/message/user-message-body";
 import { SITE_CONFIG } from "@/config/site";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
@@ -223,7 +222,9 @@ export const MessageBubble = memo(function MessageBubble(
     [message, activeToolCalls],
   );
 
-  const { isEditing, handleStartEdit, handleCancel } = useMessageEditing();
+  const [isEditing, setIsEditing] = useState(false);
+  const handleStartEdit = useCallback(() => setIsEditing(true), []);
+  const handleCancel = useCallback(() => setIsEditing(false), []);
 
   const handleSaveMessage = useCallback(
     (

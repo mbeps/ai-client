@@ -5,7 +5,6 @@ import {
   chatRequestSchema,
   createChatSchema,
   manageArtifactSchema,
-  messageMetadataSchema,
   moveChatSchema,
   persistMessageSchema,
   renameChatSchema,
@@ -199,44 +198,6 @@ describe("moveChatSchema", () => {
 
   it("rejects missing projectId", () => {
     const result = moveChatSchema.safeParse({});
-    expect(result.success).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// messageMetadataSchema
-// ---------------------------------------------------------------------------
-describe("messageMetadataSchema", () => {
-  it("accepts empty object — all optional", () => {
-    const result = messageMetadataSchema.safeParse({});
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts full valid metadata", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [
-        { toolCallId: "id1", toolName: "search", args: { q: "test" } },
-      ],
-      toolResults: [
-        { toolCallId: "id1", toolName: "search", result: { data: [] } },
-      ],
-      reasoning: "I thought about this.",
-      model: "gpt-4",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts toolCalls with unknown args", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [{ toolCallId: "x", toolName: "calc", args: 42 }],
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects toolCalls missing toolCallId", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [{ toolName: "search", args: {} }],
-    });
     expect(result.success).toBe(false);
   });
 });
@@ -509,7 +470,7 @@ describe("approvalDecisionSchema", () => {
   });
 });
 
-describe("approvalMode in chatRequestSchema and messageMetadataSchema", () => {
+describe("approvalMode in chatRequestSchema", () => {
   it("accepts optional approvalMode in chatRequestSchema", () => {
     const res = chatRequestSchema.safeParse({
       chatId: VALID_UUID,
@@ -526,14 +487,5 @@ describe("approvalMode in chatRequestSchema and messageMetadataSchema", () => {
       approvalMode: "deny",
     });
     expect(res.success).toBe(false);
-  });
-
-  it("accepts optional approvalMode in messageMetadataSchema", () => {
-    expect(
-      messageMetadataSchema.safeParse({ approvalMode: "ask" }).success,
-    ).toBe(true);
-    expect(
-      messageMetadataSchema.safeParse({ approvalMode: "invalid" }).success,
-    ).toBe(false);
   });
 });

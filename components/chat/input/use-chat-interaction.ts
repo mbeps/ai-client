@@ -11,7 +11,7 @@ import {
 } from "@/hooks/chat/use-mention-commands";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
-import { AttachmentVisionUnsupportedError } from "@/lib/error/attachment-vision-unsupported-error";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -148,7 +148,12 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     options;
 
   const handleVisionUnsupported = useCallback(
-    () => services.handleApiError(new AttachmentVisionUnsupportedError()),
+    () =>
+      services.handleApiError({
+        code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+        message:
+          "The selected model does not support image analysis. Please switch to a vision-enabled model.",
+      }),
     [services.handleApiError],
   );
 

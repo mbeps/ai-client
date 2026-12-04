@@ -25,9 +25,6 @@ vi.mock("@/lib/auth/require-session", () => ({
 }));
 
 import { deleteResourceWithUnbind } from "@/lib/db/delete-resource-with-unbind";
-import { getOwnedResource } from "@/lib/db/get-owned-resource";
-import { listOwnedResources } from "@/lib/db/utils/list-owned-resources";
-import { verifyOwnership } from "@/lib/db/verify-ownership";
 
 describe("lib/db helpers", () => {
   const mockTable = {
@@ -53,46 +50,6 @@ describe("lib/db helpers", () => {
 
     mockRequireSession.mockResolvedValue({
       user: { id: "user-123" },
-    });
-  });
-
-  describe("verifyOwnership", () => {
-    it("returns row when owned by user", () => {
-      const row = { id: "1", userId: "user-123" };
-      expect(verifyOwnership(row, "user-123")).toBe(row);
-    });
-
-    it("returns row when userId param is omitted", () => {
-      const row = { id: "1", userId: "user-123" };
-      expect(verifyOwnership(row)).toBe(row);
-    });
-
-    it("throws Not Found when row is null or undefined", () => {
-      expect(() => verifyOwnership(null, "user-123")).toThrow("Not Found");
-      expect(() => verifyOwnership(undefined, "user-123")).toThrow("Not Found");
-    });
-
-    it("throws Not Found when userId does not match", () => {
-      const row = { id: "1", userId: "other-user" };
-      expect(() => verifyOwnership(row, "user-123")).toThrow("Not Found");
-    });
-  });
-
-  describe("getOwnedResource", () => {
-    it("selects and verifies ownership successfully", async () => {
-      const row = { id: "res-1", userId: "user-123" };
-      chainable.where.mockResolvedValueOnce([row]);
-
-      const result = await getOwnedResource(mockTable, "res-1", "user-123");
-      expect(result).toEqual(row);
-    });
-
-    it("throws Not Found when resource not returned from db", async () => {
-      chainable.where.mockResolvedValueOnce([]);
-
-      await expect(
-        getOwnedResource(mockTable, "res-1", "user-123"),
-      ).rejects.toThrow("Not Found");
     });
   });
 
@@ -167,53 +124,6 @@ describe("lib/db helpers", () => {
 
       expect(result).toEqual([{ id: "res-1" }]);
       expect(onBeforeDelete).toHaveBeenCalledWith(chainable, ["res-1"]);
-    });
-  });
-
-  describe("listOwnedResources", () => {
-    it("lists resources with default ordering", async () => {
-      const rows = [{ id: "1", userId: "user-123" }];
-      chainable.where.mockReturnValueOnce(chainable);
-      chainable.orderBy.mockResolvedValueOnce(rows);
-
-      const result = await listOwnedResources(mockTable);
-      expect(result).toEqual(rows);
-    });
-
-    it("supports custom array orderBy, limit, and offset", async () => {
-      const rows = [{ id: "1" }];
-      chainable.offset.mockResolvedValueOnce(rows);
-
-      const result = await listOwnedResources(mockTable, {
-        orderBy: (t: any) => ["col1", "col2"] as any,
-        limit: 10,
-        offset: 5,
-      });
-
-      expect(chainable.limit).toHaveBeenCalledWith(10);
-      expect(chainable.offset).toHaveBeenCalledWith(5);
-      expect(result).toEqual(rows);
-    });
-
-    it("supports custom single SQL orderBy", async () => {
-      const rows = [{ id: "2" }];
-      chainable.orderBy.mockResolvedValueOnce(rows);
-
-      const result = await listOwnedResources(mockTable, {
-        orderBy: (t: any) => "single-order-col" as any,
-      });
-
-      expect(chainable.orderBy).toHaveBeenCalledWith("single-order-col");
-      expect(result).toEqual(rows);
-    });
-
-    it("handles table without updatedAt when orderBy is not provided", async () => {
-      const tableWithoutUpdatedAt = { id: "id", userId: "userId" };
-      const rows = [{ id: "3" }];
-      chainable.$dynamic.mockResolvedValueOnce(rows);
-
-      const result = await listOwnedResources(tableWithoutUpdatedAt);
-      expect(result).toEqual(rows);
     });
   });
 });

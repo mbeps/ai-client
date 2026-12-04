@@ -22,8 +22,6 @@ export interface InternalToolCardProps {
   displayName?: string;
   /** One-line summary of what the tool does. */
   description: string;
-  /** Tool category label rendered as a metadata pill when provided. */
-  category?: string;
   /** Effective permission mode for this tool ("auto", "ask", or "block"). */
   approvalMode?: ToolPermissionMode;
   /** Catalogue default approval mode for this tool. */

@@ -18,7 +18,6 @@ import { resolveThread } from "@/components/chat/chat-ui-helpers";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
-import { useChatStore } from "@/components/chat/use-chat-ui-store";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WorkflowChatHistoryDialog } from "@/components/workflows/editor/workflow-chat-history-dialog";
@@ -58,7 +57,7 @@ export function WorkflowBuilderChat({
   const [chatId, setChatId] = useState<string | null>(null);
   const [isCreatingDraft, setIsCreatingDraft] = useState(false);
   const creatingDraftRef = useRef(false);
-  const { storeChat } = useChatStore(chatId ?? "");
+  const storeChat = useAppStore((s) => (chatId ? s.chats[chatId] : undefined));
   const [isLoadingChat, setIsLoadingChat] = useState(!isNew);
   const [isResetting, setIsResetting] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);

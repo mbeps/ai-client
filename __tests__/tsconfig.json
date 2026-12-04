@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
-    "noCheck": true
+    "noCheck": true,
+    "paths": {
+      "@/*": ["../*"]
+    }
   },
   "include": ["**/*"]
 }

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentEntitySchema,
   agentGuardrailsSchema,
   agentIdOrBuiltInField,
   createAgentSchema,
-  deleteAgentSchema,
   renameAgentSchema,
   subagentTargetIdField,
   updateAgentSchema,
@@ -151,42 +149,11 @@ describe("createAgentSchema & updateAgentSchema", () => {
   });
 });
 
-describe("renameAgentSchema, deleteAgentSchema & agentEntitySchema", () => {
-  it("validates rename and delete schemas", () => {
+describe("renameAgentSchema", () => {
+  it("validates rename schema", () => {
     expect(renameAgentSchema.safeParse({ name: "New Name" }).success).toBe(
       true,
     );
     expect(renameAgentSchema.safeParse({ name: "" }).success).toBe(false);
-    expect(deleteAgentSchema.safeParse({ id: VALID_UUID }).success).toBe(true);
-    expect(deleteAgentSchema.safeParse({ id: "bad" }).success).toBe(false);
-  });
-
-  it("validates full agentEntitySchema", () => {
-    const now = new Date();
-    const res = agentEntitySchema.safeParse({
-      id: VALID_UUID,
-      userId: "user-1",
-      name: "Agent 1",
-      description: "Desc",
-      prompt: "Prompt",
-      subagentPrompt: "",
-      modelId: null,
-      knowledgebaseIds: [],
-      tools: [],
-      skillMode: "dynamic",
-      skillIds: [],
-      promptMode: "all",
-      promptIds: [],
-      subagentIds: [],
-      guardrails: {
-        maxSteps: 10,
-        scratchpadAccess: "read_write",
-        isolateTools: true,
-      },
-      avatar: null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(res.success).toBe(true);
   });
 });

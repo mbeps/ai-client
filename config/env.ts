@@ -13,7 +13,7 @@ function positiveIntEnv(defaultValue: number, min = 1) {
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
 function optionalUrlEnv() {
-  return z.preprocess(emptyToUndefined, z.string().url().optional());
+  return z.preprocess(emptyToUndefined, z.url().optional());
 }
 
 /**
@@ -53,11 +53,11 @@ export type RagMode = (typeof RAG_MODES)[number];
  */
 const baseServerEnvSchema = clientEnvSchema.extend({
   // Database
-  DATABASE_URL: z.string().url(),
+  DATABASE_URL: z.url(),
 
   // Auth
   BETTER_AUTH_SECRET: z.string().min(1),
-  BETTER_AUTH_URL: z.string().url(),
+  BETTER_AUTH_URL: z.url(),
   CLIENT_ID_GITHUB: z.string().optional(),
   CLIENT_SECRET_GITHUB: z.string().optional(),
   CLIENT_ID_DISCORD: z.string().optional(),
@@ -85,7 +85,7 @@ const baseServerEnvSchema = clientEnvSchema.extend({
 
   // Email
   POSTMARK_SERVER_TOKEN: z.string().min(1),
-  POSTMARK_FROM_EMAIL: z.string().email(),
+  POSTMARK_FROM_EMAIL: z.email(),
 
   // Encryption
   ENCRYPTION_SECRET: z.string().min(1),
@@ -95,7 +95,7 @@ const baseServerEnvSchema = clientEnvSchema.extend({
     .string()
     .default("true")
     .transform((v) => v !== "false"),
-  S3_ENDPOINT: z.string().url(),
+  S3_ENDPOINT: z.url(),
   S3_REGION: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),

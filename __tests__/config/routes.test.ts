@@ -30,14 +30,6 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.PROJECTS.new).toBe("/projects/new");
   });
 
-  it("ASSISTANTS path", () => {
-    expect(ROUTES.ASSISTANTS.path).toBe("/assistants");
-  });
-
-  it("ASSISTANTS.new path", () => {
-    expect(ROUTES.ASSISTANTS.new).toBe("/assistants/new");
-  });
-
   it("AGENTS paths and dynamic helpers", () => {
     expect(ROUTES.AGENTS.path).toBe("/agents");
     expect(ROUTES.AGENTS.name).toBe("Agents");
@@ -161,16 +153,6 @@ describe("ROUTES — dynamic helpers", () => {
   it("PROJECTS.chat returns correct path", () => {
     expect(ROUTES.PROJECTS.chat("proj-1", "chat-2")).toBe(
       "/projects/proj-1/chat-2",
-    );
-  });
-
-  it("ASSISTANTS.detail returns correct path", () => {
-    expect(ROUTES.ASSISTANTS.detail("asst-789")).toBe("/assistants/asst-789");
-  });
-
-  it("ASSISTANTS.chat returns correct path", () => {
-    expect(ROUTES.ASSISTANTS.chat("asst-1", "chat-2")).toBe(
-      "/assistants/asst-1/chat-2",
     );
   });
 

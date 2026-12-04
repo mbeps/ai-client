@@ -18,7 +18,7 @@ const projectFieldsSchema = {
   promptMode: z.enum(["all", "none", "specific"]).optional(),
   promptIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
-  knowledgebaseId: z.string().uuid().nullable().optional(),
+  knowledgebaseId: z.uuid().nullable().optional(),
 };
 
 const PROJECT_JSON_FIELDS = [
@@ -33,7 +33,6 @@ const PROJECT_NULLABLE_KEYS = new Set(["knowledgebaseId"]);
 const manageProjectBaseSchema = z.object({
   action: z.enum(["create", "update"]),
   id: z
-    .string()
     .uuid()
     .optional()
     .describe("UUID of the project to update (required for 'update')."),

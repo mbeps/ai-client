@@ -29,7 +29,7 @@ export const deleteChat = defineAction(
   async (chatId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const parsedId = z.string().uuid().safeParse(chatId);
+    const parsedId = z.uuid().safeParse(chatId);
     if (!parsedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

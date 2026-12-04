@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -32,22 +33,11 @@ export const reindexKnowledgebase = defineAction(
     const session = await requireSession();
 
     // 1. Fetch KB + verify ownership
-    const [kb] = await db
-      .select()
-      .from(knowledgebase)
-      .where(
-        and(
-          eq(knowledgebase.id, kbId),
-          eq(knowledgebase.userId, session.user.id),
-        ),
-      );
-
-    if (!kb) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    if (!kbRes.ok) {
+      return kbRes;
     }
+    const kb = kbRes.value;
 
     const processingDocs = await db
       .select({ id: kbDocument.id })

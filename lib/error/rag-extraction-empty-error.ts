@@ -1,4 +1,4 @@
-import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empty-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Error thrown when document extraction for RAG produces no usable content.
@@ -8,7 +8,7 @@ import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empt
  * @author Maruf Bepary
  */
 export class RagExtractionEmptyError extends Error {
-  readonly code = RAG_EXTRACTION_EMPTY_ERROR_CODE;
+  readonly code = ERROR_CODE.RAG_EXTRACTION_EMPTY;
 
   constructor(
     message = "The RAG extraction resulted in no content to process",

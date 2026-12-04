@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import {
@@ -46,7 +46,7 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     );
     expect(
       classifyAiStepError({ statusCode: 429, message: "Rate limit exceeded" }).code,
-    ).toBe(RATE_LIMIT_ERROR_CODE);
+    ).toBe(ERROR_CODE.RATE_LIMIT);
     expect(classifyAiStepError(new Error("Custom error"))).toEqual({
       message: "Custom error",
       code: "ERROR",

@@ -15,11 +15,7 @@ export default defineConfig({
     globals: true,
     reportsDirectory: "./coverage",
     setupFiles: ["./vitest.setup.ts"],
-    include: [
-      "__tests__/**/*.test.{ts,tsx}",
-      "lib/actions/**/*.test.{ts,tsx}",
-      "tests/**/*.test.{ts,tsx}",
-    ],
+    include: ["__tests__/**/*.test.{ts,tsx}"],
     exclude: ["**/node_modules/**", "**/.next/**"],
     coverage: {
       provider: "v8",

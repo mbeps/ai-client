@@ -122,16 +122,4 @@ export const skillSchema = z.object({
   updatedAt: dateField,
 });
 
-/**
- * Input payload shape for creating a new custom agent skill.
- *
- * @author Maruf Bepary
- */
-export type CreateSkillInput = z.infer<typeof createSkillSchema>;
-
-/**
- * Input payload shape for updating an existing agent skill.
- *
- * @author Maruf Bepary
- */
 export type UpdateSkillInput = z.infer<typeof updateSkillSchema>;

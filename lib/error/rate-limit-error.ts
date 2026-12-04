@@ -1,4 +1,4 @@
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Error thrown when an API provider rate limit has been exceeded.
@@ -8,7 +8,7 @@ import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
  * @author Maruf Bepary
  */
 export class RateLimitError extends Error {
-  readonly code = RATE_LIMIT_ERROR_CODE;
+  readonly code = ERROR_CODE.RATE_LIMIT;
   readonly status = 429;
   readonly isRetryable = true;
   readonly retryAfter?: number;

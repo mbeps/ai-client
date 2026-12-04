@@ -49,7 +49,6 @@ const TOP_LEVEL_NULLABLE_KEYS = new Set(["reasoningEffort"]);
 const manageWorkflowBaseSchema = z.object({
   action: z.enum(["create", "update"]),
   id: z
-    .string()
     .uuid()
     .optional()
     .describe(

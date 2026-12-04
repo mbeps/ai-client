@@ -31,7 +31,7 @@ export const updateInstalledServerHeaders = defineAction(
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const parsedId = z.string().uuid().safeParse(installOrServerId);
+    const parsedId = z.uuid().safeParse(installOrServerId);
     if (!parsedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

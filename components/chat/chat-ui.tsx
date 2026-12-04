@@ -36,7 +36,6 @@ import {
   useChatMessageActions,
   useInitialChatAutoSend,
 } from "@/components/chat/use-chat-message-actions";
-import { useChatStore } from "@/components/chat/use-chat-ui-store";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
@@ -45,6 +44,7 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { hydratedResources } from "@/lib/store/hydrated-resources";
+import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
   useChatToolsStore,
@@ -106,18 +106,18 @@ export function ChatUI({
   const streamChatId = activeChatId ?? "";
   const storeKey = activeChatId ?? "";
 
-  const {
-    storeChat,
-    createChatDb,
-    deleteMessageDb,
-    setCurrentLeafDb,
-    setKnowledgebaseDb,
-    mcpServers,
-    agents,
-    userSettings,
-    projects,
-    updateMessageMetadataDb,
-  } = useChatStore(storeKey);
+  const storeChat = useAppStore((state) => state.chats[storeKey]);
+  const createChatDb = useAppStore((state) => state.createChatDb);
+  const deleteMessageDb = useAppStore((state) => state.deleteMessageDb);
+  const setCurrentLeafDb = useAppStore((state) => state.setCurrentLeafDb);
+  const setKnowledgebaseDb = useAppStore((state) => state.setKnowledgebaseDb);
+  const mcpServers = useAppStore((state) => state.mcpServers);
+  const agents = useAppStore((state) => state.agents);
+  const userSettings = useAppStore((state) => state.userSettings);
+  const projects = useAppStore((state) => state.projects);
+  const updateMessageMetadataDb = useAppStore(
+    (state) => state.updateMessageMetadataDb,
+  );
   const chat = resolveActiveChat(storeChat, initialChat, storeKey);
 
   const hydration = useResourceHydration([

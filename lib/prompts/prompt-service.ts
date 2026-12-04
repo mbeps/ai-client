@@ -116,7 +116,7 @@ export async function updatePromptForUser(
   id: string,
   data: z.input<typeof updatePromptSchema>,
 ): Promise<Result<PromptRow, CommonError>> {
-  const idParsed = z.string().uuid().safeParse(id);
+  const idParsed = z.uuid().safeParse(id);
   if (!idParsed.success) {
     return fail({
       code: ERROR_CODE.INVALID_INPUT,

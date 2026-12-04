@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { ThemeProvider } from "@/components/theme-provider";
+import { PopoverProvider } from "@/components/ui/popover";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SITE_CONFIG } from "@/config/site";
+import "./globals.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,11 +31,6 @@ export const metadata: Metadata = {
     ],
   },
 };
-
-import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { ThemeProvider } from "@/components/theme-provider";
-import { PopoverProvider } from "@/components/ui/popover";
-import { TooltipProvider } from "@/components/ui/tooltip";
 
 /**
  * Root layout providing global fonts (Geist), CSS, and UI providers.

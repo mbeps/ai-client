@@ -31,8 +31,8 @@ export const updateCurrentLeaf = defineAction(
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
-    const parsedLeafId = z.string().uuid().safeParse(leafId);
+    const parsedChatId = z.uuid().safeParse(chatId);
+    const parsedLeafId = z.uuid().safeParse(leafId);
 
     if (!parsedChatId.success || !parsedLeafId.success) {
       return fail({

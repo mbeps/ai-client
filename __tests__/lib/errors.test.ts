@@ -1,40 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE } from "@/lib/error/attachment-vision-unsupported-error-code";
-import { AttachmentVisionUnsupportedError } from "@/lib/error/attachment-vision-unsupported-error";
-import { CONTENT_FILTER_ERROR_CODE } from "@/lib/error/content-filter-error-code";
-import { CONTEXT_WINDOW_EXCEEDED_ERROR_CODE } from "@/lib/error/context-window-exceeded-error-code";
-import { ContentFilterError } from "@/lib/error/content-filter-error";
-import { ContextWindowExceededError } from "@/lib/error/context-window-exceeded-error";
-import { INVALID_API_KEY_ERROR_CODE } from "@/lib/error/invalid-api-key-error-code";
-import { InvalidApiKeyError } from "@/lib/error/invalid-api-key-error";
-import { KB_NOT_READY_ERROR_CODE } from "@/lib/error/kb-not-ready-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { isApiKeyError } from "@/lib/error/is-api-key-error";
 import { KnowledgebaseNotReadyError } from "@/lib/error/knowledgebase-not-ready-error";
-import { MISSING_API_KEY_ERROR } from "@/lib/error/missing-api-key-error";
-import { MODEL_CAPABILITY_ERROR_CODE } from "@/lib/error/model-capability-error-code";
-import { MODEL_DUPLICATE_IMPORT_ERROR_CODE } from "@/lib/error/model-duplicate-import-error-code";
-import { MODEL_MALFORMED_ID_ERROR_CODE } from "@/lib/error/model-malformed-id-error-code";
-import { ModelCapabilityError } from "@/lib/error/model-capability-error";
-import { ModelDuplicateImportError } from "@/lib/error/model-duplicate-import-error";
-import { ModelMalformedIdError } from "@/lib/error/model-malformed-id-error";
-import { PROVIDER_KEY_CORRUPTED_ERROR_CODE } from "@/lib/error/provider-key-corrupted-error-code";
-import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-configured-error-code";
 import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
-import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empty-error-code";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
-import { TOOLS_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/tools-not-supported-error-code";
-import { VISION_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/vision-not-supported-error-code";
 import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
-import { isApiKeyError } from "@/lib/error/is-api-key-error";
 
 describe("lib/errors", () => {
   it("RateLimitError has correct properties", () => {
     const err = new RateLimitError("Rate limit exceeded", 30);
     expect(err.name).toBe("RateLimitError");
-    expect(err.code).toBe(RATE_LIMIT_ERROR_CODE);
+    expect(err.code).toBe(ERROR_CODE.RATE_LIMIT);
     expect(err.status).toBe(429);
     expect(err.isRetryable).toBe(true);
     expect(err.retryAfter).toBe(30);
@@ -47,55 +26,17 @@ describe("lib/errors", () => {
   it("ProviderNotConfiguredError with default and custom message", () => {
     const defaultErr = new ProviderNotConfiguredError();
     expect(defaultErr.name).toBe("ProviderNotConfiguredError");
-    expect(defaultErr.code).toBe(PROVIDER_NOT_CONFIGURED_ERROR_CODE);
+    expect(defaultErr.code).toBe(ERROR_CODE.PROVIDER_NOT_CONFIGURED);
     expect(defaultErr.message).toBe("No AI provider/model configured for this request");
 
     const customErr = new ProviderNotConfiguredError("Custom provider missing");
     expect(customErr.message).toBe("Custom provider missing");
   });
 
-  it("ContextWindowExceededError with default and custom message", () => {
-    const defaultErr = new ContextWindowExceededError();
-    expect(defaultErr.name).toBe("ContextWindowExceededError");
-    expect(defaultErr.code).toBe(CONTEXT_WINDOW_EXCEEDED_ERROR_CODE);
-    expect(defaultErr.status).toBe(400);
-
-    const customErr = new ContextWindowExceededError("Custom too long");
-    expect(customErr.message).toBe("Custom too long");
-  });
-
-  it("ContentFilterError with default and custom message", () => {
-    const defaultErr = new ContentFilterError();
-    expect(defaultErr.name).toBe("ContentFilterError");
-    expect(defaultErr.code).toBe(CONTENT_FILTER_ERROR_CODE);
-    expect(defaultErr.status).toBe(400);
-
-    const customErr = new ContentFilterError("Custom blocked");
-    expect(customErr.message).toBe("Custom blocked");
-  });
-
-  it("InvalidApiKeyError with default and custom message", () => {
-    const defaultErr = new InvalidApiKeyError();
-    expect(defaultErr.name).toBe("InvalidApiKeyError");
-    expect(defaultErr.code).toBe(INVALID_API_KEY_ERROR_CODE);
-    expect(defaultErr.status).toBe(401);
-
-    const customErr = new InvalidApiKeyError("Custom invalid key");
-    expect(customErr.message).toBe("Custom invalid key");
-  });
-
-  it("ModelMalformedIdError has correct properties", () => {
-    const err = new ModelMalformedIdError(3);
-    expect(err.name).toBe("ModelMalformedIdError");
-    expect(err.code).toBe(MODEL_MALFORMED_ID_ERROR_CODE);
-    expect(err.invalidCount).toBe(3);
-    expect(err.message).toContain("3 model(s) were skipped");
-  });
-
   it("ProviderKeyCorruptedError with default and custom message", () => {
     const defaultErr = new ProviderKeyCorruptedError();
     expect(defaultErr.name).toBe("ProviderKeyCorruptedError");
-    expect(defaultErr.code).toBe(PROVIDER_KEY_CORRUPTED_ERROR_CODE);
+    expect(defaultErr.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
 
     const customErr = new ProviderKeyCorruptedError("Corrupted key payload");
     expect(customErr.message).toBe("Corrupted key payload");
@@ -104,67 +45,43 @@ describe("lib/errors", () => {
   it("KnowledgebaseNotReadyError has correct properties", () => {
     const err = new KnowledgebaseNotReadyError("kb-123", "indexing");
     expect(err.name).toBe("KnowledgebaseNotReadyError");
-    expect(err.code).toBe(KB_NOT_READY_ERROR_CODE);
+    expect(err.code).toBe(ERROR_CODE.KB_NOT_READY);
     expect(err.kbId).toBe("kb-123");
     expect(err.status).toBe("indexing");
     expect(err.message).toContain("status: indexing");
   });
 
-  it("ModelCapabilityError and subclasses have correct defaults and overrides", () => {
-    const baseDefault = new ModelCapabilityError();
-    expect(baseDefault.name).toBe("ModelCapabilityError");
-    expect(baseDefault.code).toBe(MODEL_CAPABILITY_ERROR_CODE);
-    const baseCustom = new ModelCapabilityError("Custom capability missing");
-    expect(baseCustom.message).toBe("Custom capability missing");
-
+  it("VisionNotSupportedError and ToolsNotSupportedError have correct defaults and codes", () => {
     const visionDefault = new VisionNotSupportedError();
     expect(visionDefault.name).toBe("VisionNotSupportedError");
-    expect(visionDefault.code).toBe(VISION_NOT_SUPPORTED_ERROR_CODE);
+    expect(visionDefault.code).toBe(ERROR_CODE.VISION_NOT_SUPPORTED);
     const visionCustom = new VisionNotSupportedError("Vision not here");
     expect(visionCustom.message).toBe("Vision not here");
 
     const toolsDefault = new ToolsNotSupportedError();
     expect(toolsDefault.name).toBe("ToolsNotSupportedError");
-    expect(toolsDefault.code).toBe(TOOLS_NOT_SUPPORTED_ERROR_CODE);
+    expect(toolsDefault.code).toBe(ERROR_CODE.TOOLS_NOT_SUPPORTED);
     const toolsCustom = new ToolsNotSupportedError("Tools disabled");
     expect(toolsCustom.message).toBe("Tools disabled");
-  });
-
-  it("AttachmentVisionUnsupportedError with default and custom message", () => {
-    const defaultErr = new AttachmentVisionUnsupportedError();
-    expect(defaultErr.name).toBe("AttachmentVisionUnsupportedError");
-    expect(defaultErr.code).toBe(ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE);
-
-    const customErr = new AttachmentVisionUnsupportedError("Switch model now");
-    expect(customErr.message).toBe("Switch model now");
-  });
-
-  it("ModelDuplicateImportError with default and custom message", () => {
-    const defaultErr = new ModelDuplicateImportError(2, ["m1", "m2"]);
-    expect(defaultErr.name).toBe("ModelDuplicateImportError");
-    expect(defaultErr.code).toBe(MODEL_DUPLICATE_IMPORT_ERROR_CODE);
-    expect(defaultErr.duplicateCount).toBe(2);
-    expect(defaultErr.duplicateModelIds).toEqual(["m1", "m2"]);
-    expect(defaultErr.message).toContain("2 model(s) skipped");
-
-    const customErr = new ModelDuplicateImportError(1, ["m1"], "Custom duplicate message");
-    expect(customErr.message).toBe("Custom duplicate message");
   });
 
   it("RagExtractionEmptyError with default and custom message", () => {
     const defaultErr = new RagExtractionEmptyError();
     expect(defaultErr.name).toBe("RagExtractionEmptyError");
-    expect(defaultErr.code).toBe(RAG_EXTRACTION_EMPTY_ERROR_CODE);
+    expect(defaultErr.code).toBe(ERROR_CODE.RAG_EXTRACTION_EMPTY);
 
     const customErr = new RagExtractionEmptyError("Custom empty");
     expect(customErr.message).toBe("Custom empty");
   });
 
   it("isApiKeyError recognizes missing API key messages", () => {
-    expect(isApiKeyError(MISSING_API_KEY_ERROR)).toBe(true);
+    expect(
+      isApiKeyError(
+        "API key not found for this provider. Please configure it in Settings > App.",
+      ),
+    ).toBe(true);
     expect(isApiKeyError("No AI provider is enabled")).toBe(true);
     expect(isApiKeyError("No provider/model configured for this request")).toBe(true);
     expect(isApiKeyError("Something completely different")).toBe(false);
   });
 });
-

@@ -205,7 +205,6 @@ export function ServerFormFields<T extends FieldValues>({
 
   const initial = useMemo(
     () => parseInitialHeaders(form.getValues("headers" as Path<T>)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [form.getValues],
   );
 

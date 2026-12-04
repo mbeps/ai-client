@@ -7,7 +7,6 @@ import { promptIdsSchema, promptModeSchema } from "@/schemas/prompt/prompt";
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
 import {
   contentField,
-  dateField,
   descriptionField,
   idField,
   modelIdField,
@@ -96,35 +95,3 @@ export const updateAgentSchema = createAgentSchema
  * Validates renaming an Agent.
  */
 export const renameAgentSchema = renameSchema;
-
-/**
- * Validates deleting a custom Agent by UUID.
- */
-export const deleteAgentSchema = z.object({
-  id: idField,
-});
-
-/**
- * Validates the full persisted Agent entity shape.
- */
-export const agentEntitySchema = z.object({
-  id: agentIdOrBuiltInField,
-  userId: z.string(),
-  name: nameField,
-  description: z.string(),
-  prompt: z.string(),
-  subagentPrompt: z.string(),
-  modelId: z.string().nullable(),
-  reasoningEffort: reasoningEffortSchema.nullable().optional(),
-  knowledgebaseIds: z.array(z.string()),
-  tools: z.array(z.string()),
-  skillMode: skillModeSchema,
-  skillIds: skillIdsSchema,
-  promptMode: promptModeSchema,
-  promptIds: promptIdsSchema,
-  subagentIds: z.array(subagentTargetIdField),
-  guardrails: agentGuardrailsSchema,
-  avatar: z.string().url().max(1024).nullable().optional(),
-  createdAt: dateField,
-  updatedAt: dateField,
-});

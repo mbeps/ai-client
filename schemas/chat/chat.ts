@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
 import { PROMPTS } from "@/config/prompts";
+import { tryParseJson } from "@/lib/app-tools/normalise-tool-input";
 import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
@@ -135,50 +136,6 @@ export const chatSchema = z.object({
 });
 
 /**
- * Validates message metadata capturing AI reasoning, tool invocations, and results.
- * Stores optional tool calls array (with ids, names, args), tool results array.
- * Reasoning text from extended-thinking models; model identifier for audit/versioning.
- * All fields optional since not all messages have tools or reasoning.
- * Use when persisting extended message context with tool execution traces and AI thinking.
- *
- * @see {@link lib/actions/chats/}} for message persistence with metadata
- * @author Maruf Bepary
- */
-export const messageMetadataSchema = z.object({
-  toolCalls: z
-    .array(
-      z.object({
-        toolCallId: z.string(),
-        toolName: z.string(),
-        args: z.unknown(),
-      }),
-    )
-    .optional(),
-  toolResults: z
-    .array(
-      z.object({
-        toolCallId: z.string(),
-        toolName: z.string(),
-        result: z.unknown(),
-      }),
-    )
-    .optional(),
-  reasoning: z.string().optional(),
-  reasoningEffort: reasoningEffortSchema.optional(),
-  approvalMode: approvalModeSchema.optional(),
-  model: z.string().optional(),
-  compaction: z
-    .object({
-      compactedCount: z.number().int().nonnegative(),
-      originalTokens: z.number().int().nonnegative().optional(),
-      compactedTokens: z.number().int().nonnegative().optional(),
-      model: z.string().optional(),
-      auto: z.boolean().optional(),
-    })
-    .optional(),
-});
-
-/**
  * Validates the payload for manually compacting a chat conversation.
  *
  * @author Maruf Bepary
@@ -249,42 +206,24 @@ const manageArtifactBaseFields = {
 };
 
 /**
- * Normalises input for manage_artifact tool.
- * Tolerates JSON strings and nested { artifact: ... } wrappers from various AI models,
- * allowing the advertised JSON Schema to remain a clean, single-object schema.
- *
- * @param val - Raw input parameter passed from model invocation
- * @returns Normalised unnested input object or original value
- * @author Maruf Bepary
+ * Unwraps JSON strings and nested `{ [key]: ... }` wrappers from AI model tool calls,
+ * allowing advertised JSON Schemas to remain flat single-object schemas.
  */
-function normaliseManageArtifactInput(val: unknown): unknown {
-  let target = val;
-  if (typeof target === "string") {
-    try {
-      target = JSON.parse(target);
-    } catch {
-      return val;
-    }
-  }
+function unwrapToolWrapper(val: unknown, key: string): unknown {
+  const target = tryParseJson(val);
   if (
     typeof target === "object" &&
     target !== null &&
     !Array.isArray(target) &&
-    "artifact" in target &&
-    typeof (target as { artifact?: unknown }).artifact === "object" &&
-    (target as { artifact?: unknown }).artifact !== null
+    key in target &&
+    typeof (target as Record<string, unknown>)[key] === "object" &&
+    (target as Record<string, unknown>)[key] !== null
   ) {
-    return (target as { artifact: unknown }).artifact;
+    return (target as Record<string, unknown>)[key];
   }
   return target;
 }
 
-/**
- * Base Zod object schema for manage_artifact tool parameters before preprocessing.
- * Defines the strict shape of artifact modifications and creation payloads.
- *
- * @author Maruf Bepary
- */
 const manageArtifactBaseSchema = z.object(manageArtifactBaseFields);
 
 /**
@@ -293,16 +232,13 @@ const manageArtifactBaseSchema = z.object(manageArtifactBaseFields);
  * while advertising a clean single-object schema to AI models without anyOf.
  */
 export const manageArtifactSchema = Object.assign(
-  z.preprocess(normaliseManageArtifactInput, manageArtifactBaseSchema),
+  z.preprocess(
+    (val) => unwrapToolWrapper(val, "artifact"),
+    manageArtifactBaseSchema,
+  ),
   { shape: manageArtifactBaseSchema.shape },
 );
 
-/**
- * Base Zod schema defining the query payload for searching knowledge bases.
- * Enforces string trimming and length bounds for vector search.
- *
- * @author Maruf Bepary
- */
 const searchKnowledgeBaseBaseSchema = z.object({
   query: z
     .string()
@@ -315,46 +251,13 @@ const searchKnowledgeBaseBaseSchema = z.object({
 });
 
 /**
- * Normalises input for search_knowledge_base tool.
- * Tolerates JSON strings and nested { search_knowledge_base: ... } wrappers,
- * allowing the advertised JSON Schema to remain a clean, single-object schema.
- *
- * @param val - Raw input parameter passed from model tool call
- * @returns Normalised query object or raw value
- * @author Maruf Bepary
- */
-function normaliseSearchKnowledgeBaseInput(val: unknown): unknown {
-  let target = val;
-  if (typeof target === "string") {
-    try {
-      target = JSON.parse(target);
-    } catch {
-      return val;
-    }
-  }
-  if (
-    typeof target === "object" &&
-    target !== null &&
-    !Array.isArray(target) &&
-    "search_knowledge_base" in target &&
-    typeof (target as { search_knowledge_base?: unknown })
-      .search_knowledge_base === "object" &&
-    (target as { search_knowledge_base?: unknown }).search_knowledge_base !==
-      null
-  ) {
-    return (target as { search_knowledge_base: unknown }).search_knowledge_base;
-  }
-  return target;
-}
-
-/**
  * Validates parameters for the internal search_knowledge_base tool.
  * Uses preprocess to tolerate JSON strings and nested wrappers,
  * advertising a clean single-object schema to AI models without anyOf.
  */
 export const searchKnowledgeBaseSchema = Object.assign(
   z.preprocess(
-    normaliseSearchKnowledgeBaseInput,
+    (val) => unwrapToolWrapper(val, "search_knowledge_base"),
     searchKnowledgeBaseBaseSchema,
   ),
   { shape: searchKnowledgeBaseBaseSchema.shape },

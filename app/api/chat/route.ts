@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import { z } from "zod";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
@@ -64,13 +65,13 @@ export async function POST(req: Request) {
     const parsed = chatRequestSchema.safeParse(body);
     if (!parsed.success) {
       log.warn("Invalid chat request: {details}", {
-        details: parsed.error.flatten(),
+        details: z.flattenError(parsed.error),
       });
       return Response.json(
         {
           error: "Invalid request",
           code: ERROR_CODE.INVALID_INPUT,
-          details: parsed.error.flatten(),
+          details: z.flattenError(parsed.error),
         },
         { status: 400 },
       );

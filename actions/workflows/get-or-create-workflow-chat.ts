@@ -18,20 +18,28 @@ import type { Result } from "@/types/result";
  * Verifies that `workflowId` exists and belongs to `userId`.
  * Returns the workflow's `{ id, name }` or `null` if not found.
  */
-async function findOwnedWorkflow(
+async function requireOwnedWorkflow(
   workflowId: string,
   userId: string,
-): Promise<{ id: string; name: string } | null> {
+): Promise<Result<{ id: string; name: string }, CommonError>> {
+  const parsed = idField.safeParse(workflowId);
+  if (!parsed.success) {
+    return fail({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: "Invalid workflow ID",
+    });
+  }
   const [row] = await db
     .select({ id: workflow.id, name: workflow.name })
     .from(workflow)
-    .where(and(eq(workflow.id, workflowId), eq(workflow.userId, userId)));
-  return row ?? null;
-}
-
-function parseWorkflowId(workflowId: string): string | null {
-  const parsed = idField.safeParse(workflowId);
-  return parsed.success ? parsed.data : null;
+    .where(and(eq(workflow.id, parsed.data), eq(workflow.userId, userId)));
+  if (!row) {
+    return fail({
+      code: ERROR_CODE.NOT_FOUND,
+      message: "Workflow not found",
+    });
+  }
+  return ok(row);
 }
 
 /**
@@ -65,20 +73,12 @@ async function insertWorkflowBuilderChat(
 export const getOrCreateWorkflowChat = defineAction(
   async (workflowId: string): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
-    const validWorkflowId = parseWorkflowId(workflowId);
-    if (!validWorkflowId) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid workflow ID",
-      });
+    const ownedRes = await requireOwnedWorkflow(workflowId, session.user.id);
+    if (!ownedRes.ok) {
+      return ownedRes;
     }
-    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
-    if (!owned) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Workflow not found",
-      });
-    }
+    const owned = ownedRes.value;
+    const validWorkflowId = owned.id;
 
     const chatRow = await db.transaction(async (tx) => {
       await tx.execute(
@@ -122,20 +122,12 @@ export const getOrCreateWorkflowChat = defineAction(
 export const createWorkflowChat = defineAction(
   async (workflowId: string): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
-    const validWorkflowId = parseWorkflowId(workflowId);
-    if (!validWorkflowId) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid workflow ID",
-      });
+    const ownedRes = await requireOwnedWorkflow(workflowId, session.user.id);
+    if (!ownedRes.ok) {
+      return ownedRes;
     }
-    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
-    if (!owned) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Workflow not found",
-      });
-    }
+    const owned = ownedRes.value;
+    const validWorkflowId = owned.id;
 
     const created = await insertWorkflowBuilderChat(
       db,
@@ -158,20 +150,12 @@ export const createWorkflowChat = defineAction(
 export const listWorkflowChats = defineAction(
   async (workflowId: string): Promise<Result<ChatRow[], CommonError>> => {
     const session = await requireSession();
-    const validWorkflowId = parseWorkflowId(workflowId);
-    if (!validWorkflowId) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid workflow ID",
-      });
+    const ownedRes = await requireOwnedWorkflow(workflowId, session.user.id);
+    if (!ownedRes.ok) {
+      return ownedRes;
     }
-    const owned = await findOwnedWorkflow(validWorkflowId, session.user.id);
-    if (!owned) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Workflow not found",
-      });
-    }
+    const owned = ownedRes.value;
+    const validWorkflowId = owned.id;
 
     const rows = await db
       .select()

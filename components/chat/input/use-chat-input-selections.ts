@@ -71,7 +71,6 @@ function useToolSelections(
       const excluded = new Set(excludedInternalToolIds);
       return tools.filter((t) => !excluded.has(t));
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [excludedInternalToolIds?.length, excludedInternalToolIds],
   );
 

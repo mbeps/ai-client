@@ -71,8 +71,10 @@ export function GeneralSettingsTabs({
     [updateUserSettingsState],
   );
 
+  const activeTab = tab === "auto-approve" ? "auto-approve" : "prompt";
+
   return (
-    <SidebarTabs value={tab} onValueChange={setTab} className="w-full">
+    <SidebarTabs value={activeTab} onValueChange={setTab} className="w-full">
       <SidebarTabsList>
         <SidebarTabsTrigger value="prompt">
           <FileText className="size-4" />

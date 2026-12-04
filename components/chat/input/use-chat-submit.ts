@@ -1,5 +1,4 @@
 import { useCallback, useRef } from "react";
-import { resolvePromptPayload } from "@/components/chat/input/resolve-prompt-payload";
 import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
@@ -100,7 +99,8 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
     const effectiveServerIds = supportsTools
       ? Array.from(selectedServerIds)
       : [];
-    const promptPayload = resolvePromptPayload(promptList.map((p) => p.id));
+    const promptIds = promptList.map((p) => p.id);
+    const promptPayload = promptIds.length > 0 ? promptIds : undefined;
 
     try {
       const result = await onSend(

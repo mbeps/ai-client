@@ -33,7 +33,7 @@ export const moveChat = defineAction(
   ): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
+    const parsedChatId = z.uuid().safeParse(chatId);
     const parsedData = moveChatSchema.safeParse({ projectId });
 
     if (!parsedChatId.success || !parsedData.success) {

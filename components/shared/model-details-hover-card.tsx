@@ -51,7 +51,10 @@ export function ModelDetailsHoverCard({
               Context Window
             </span>
             <span className="text-xs">
-              {model.contextWindow.toLocaleString() ?? "Unknown"} tokens (
+              {model.contextWindow != null
+                ? model.contextWindow.toLocaleString()
+                : "Unknown"}{" "}
+              tokens (
               {model.contextWindow ? formatTokens(model.contextWindow) : "?"})
             </span>
           </div>

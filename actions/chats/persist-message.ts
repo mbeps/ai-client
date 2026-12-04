@@ -167,7 +167,7 @@ export const persistMessage = defineAction(
   ): Promise<Result<MessageRow, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
+    const parsedChatId = z.uuid().safeParse(chatId);
     const parsedMsg = persistMessageSchema.safeParse(msg);
 
     if (!parsedChatId.success || !parsedMsg.success) {

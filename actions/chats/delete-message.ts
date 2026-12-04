@@ -36,9 +36,9 @@ export const deleteMessage = defineAction(
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
-    const parsedMessageId = z.string().uuid().safeParse(messageId);
-    const parsedNewLeafId = z.string().uuid().nullable().safeParse(newLeafId);
+    const parsedChatId = z.uuid().safeParse(chatId);
+    const parsedMessageId = z.uuid().safeParse(messageId);
+    const parsedNewLeafId = z.uuid().nullable().safeParse(newLeafId);
 
     if (
       !parsedChatId.success ||

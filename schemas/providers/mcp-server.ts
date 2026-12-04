@@ -56,7 +56,6 @@ function hasUrlCredentials(rawUrl: string): boolean {
 const baseObject = z.object({
   name: z.string().min(1, "Name is required").max(100),
   url: z
-    .string()
     .url("Invalid URL")
     .max(1024)
     .refine((val) => !isBlockedUrlSync(val), {

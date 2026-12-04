@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
@@ -12,6 +12,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
+import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -79,21 +80,9 @@ export const uploadKbDocument = defineAction(
       });
     }
 
-    const [kb] = await db
-      .select({ id: knowledgebase.id })
-      .from(knowledgebase)
-      .where(
-        and(
-          eq(knowledgebase.id, kbId),
-          eq(knowledgebase.userId, session.user.id),
-        ),
-      );
-
-    if (!kb) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    if (!kbRes.ok) {
+      return kbRes;
     }
 
     // Magic-byte-sniffed type is authoritative; rejects spoofed Content-Type.

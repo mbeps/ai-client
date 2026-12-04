@@ -2,17 +2,8 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { ROUTES } from "@/config/routes";
-import { ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE } from "@/lib/error/attachment-vision-unsupported-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isApiKeyError } from "@/lib/error/is-api-key-error";
-import { MODEL_DUPLICATE_IMPORT_ERROR_CODE } from "@/lib/error/model-duplicate-import-error-code";
-import { MODEL_MALFORMED_ID_ERROR_CODE } from "@/lib/error/model-malformed-id-error-code";
-import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-configured-error-code";
-import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empty-error-code";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
-import { TOOLS_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/tools-not-supported-error-code";
-import { UNAUTHORIZED_ERROR_CODE } from "@/lib/error/unauthorized-error-code";
-import { UNAUTHORIZED_ERROR_MESSAGE } from "@/lib/error/unauthorized-error-message";
-import { VISION_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/vision-not-supported-error-code";
 
 /**
  * Extracted normalized error representation.
@@ -48,19 +39,19 @@ type DynamicToastHandler = (
 ) => void;
 
 const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
-  [VISION_NOT_SUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.VISION_NOT_SUPPORTED]: {
     type: "error",
     title: "Vision Not Supported",
     description:
       "The selected model cannot see images. Please switch to a vision-enabled model.",
   },
-  [TOOLS_NOT_SUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.TOOLS_NOT_SUPPORTED]: {
     type: "error",
     title: "Tools Not Supported",
     description:
       "The selected model cannot use tools. Please switch to a model that supports tool calling.",
   },
-  [ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED]: {
     type: "error",
     title: "Image Upload Not Supported",
     description:
@@ -93,30 +84,30 @@ function handleRateLimitToast(
 }
 
 const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
-  [MODEL_DUPLICATE_IMPORT_ERROR_CODE]: (_router, _message, raw) => {
+  [ERROR_CODE.MODEL_DUPLICATE_IMPORT]: (_router, _message, raw) => {
     const duplicateCount = raw?.duplicateCount ?? "some";
     toast.warning(`${duplicateCount} model(s) skipped (already exist)`, {
       description: "These models will be skipped during import.",
     });
   },
-  [MODEL_MALFORMED_ID_ERROR_CODE]: (_router, _message, raw) => {
+  [ERROR_CODE.MODEL_MALFORMED_ID]: (_router, _message, raw) => {
     const invalidCount = raw?.invalidCount ?? "some";
     toast.warning(`${invalidCount} model(s) skipped (malformed ID)`, {
       description:
         "Models with missing or invalid IDs were excluded from sync.",
     });
   },
-  [RATE_LIMIT_ERROR_CODE]: handleRateLimitToast,
-  [UNAUTHORIZED_ERROR_CODE]: (router) => {
+  [ERROR_CODE.RATE_LIMIT]: handleRateLimitToast,
+  [ERROR_CODE.UNAUTHORIZED]: (router) => {
     toast.error("Session Expired", {
-      description: UNAUTHORIZED_ERROR_MESSAGE,
+      description: "Your session has expired. Please log in again.",
       action: {
         label: "Log In",
         onClick: () => router.push(ROUTES.AUTH.LOGIN.path),
       },
     });
   },
-  [PROVIDER_NOT_CONFIGURED_ERROR_CODE]: (router) => {
+  [ERROR_CODE.PROVIDER_NOT_CONFIGURED]: (router) => {
     toast.error("No AI Providers Configured", {
       description:
         "Please set up an AI provider and enable at least one model to start chatting.",
@@ -126,7 +117,7 @@ const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
       },
     });
   },
-  [RAG_EXTRACTION_EMPTY_ERROR_CODE]: (_router, message) => {
+  [ERROR_CODE.RAG_EXTRACTION_EMPTY]: (_router, message) => {
     toast.error("Empty Document", { description: message });
   },
 };

@@ -17,7 +17,7 @@ const agentFieldsSchema = {
   subagentPrompt: z.string().max(20_000).optional(),
   modelId: z.string().max(100).nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
-  knowledgebaseIds: z.array(z.string().uuid()).optional(),
+  knowledgebaseIds: z.array(z.uuid()).optional(),
   tools: z.array(z.string()).optional(),
   skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
   skillIds: z.array(z.string()).optional(),
@@ -25,7 +25,7 @@ const agentFieldsSchema = {
   promptIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
   guardrails: agentGuardrailsSchema.optional(),
-  avatar: z.string().url().max(1024).nullable().optional(),
+  avatar: z.url().max(1024).nullable().optional(),
 };
 
 const AGENT_JSON_FIELDS = [
@@ -42,7 +42,6 @@ const AGENT_NULLABLE_KEYS = new Set(["modelId", "reasoningEffort", "avatar"]);
 const manageAgentBaseSchema = z.object({
   action: z.enum(["create", "update"]),
   id: z
-    .string()
     .uuid()
     .optional()
     .describe("UUID of the custom agent to update (required for 'update')."),

@@ -1,14 +1,12 @@
 "use server";
 
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { fail } from "@/lib/result/fail";
+import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
@@ -29,21 +27,9 @@ export const listDocuments = defineAction(
   async (kbId: string): Promise<Result<KbDocumentRow[], CommonError>> => {
     const session = await requireSession();
 
-    const [kb] = await db
-      .select({ id: knowledgebase.id })
-      .from(knowledgebase)
-      .where(
-        and(
-          eq(knowledgebase.id, kbId),
-          eq(knowledgebase.userId, session.user.id),
-        ),
-      );
-
-    if (!kb) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    if (!kbRes.ok) {
+      return kbRes;
     }
 
     const [docs, relations] = await Promise.all([

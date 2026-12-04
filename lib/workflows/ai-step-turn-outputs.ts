@@ -1,6 +1,6 @@
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
@@ -143,7 +143,7 @@ export function classifyAiStepError(err: unknown): {
   if (isRateLimitError(err)) {
     return {
       message: normalizeRateLimitMessage(err),
-      code: RATE_LIMIT_ERROR_CODE,
+      code: ERROR_CODE.RATE_LIMIT,
     };
   }
   return {

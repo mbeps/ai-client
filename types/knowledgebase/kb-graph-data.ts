@@ -1,3 +1,5 @@
+import type { KbDocumentType } from "@/types/knowledgebase/kb-document-row";
+
 /**
  * Represents a document node in the Knowledge Base relationship graph.
  *
@@ -9,7 +11,7 @@ export interface KbGraphNode {
   /** Original document display filename. */
   name: string;
   /** Document classification type (e.g., technical_spec, manual, policy, report, reference, general). */
-  documentType: string;
+  documentType: KbDocumentType;
   /** High-density abstractive summary generated at upload time. */
   summary: string;
   /** Key domain entities extracted from the document. */

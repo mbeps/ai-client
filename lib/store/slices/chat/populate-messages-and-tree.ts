@@ -19,15 +19,24 @@ export function populateMessagesAndTree(
   attachmentRows?: AttachmentRow[],
 ): void {
   const safeAttachments = attachmentRows ?? [];
+  const attachmentsByMessageId = new Map<string, Attachment[]>();
+  for (const a of safeAttachments) {
+    if (!a.messageId) continue;
+    const mapped = mapAttachmentRowToAttachment(a);
+    const list = attachmentsByMessageId.get(a.messageId);
+    if (list) {
+      list.push(mapped);
+    } else {
+      attachmentsByMessageId.set(a.messageId, [mapped]);
+    }
+  }
 
   // Pass 1: Create message objects and attach attachments
   for (const m of messageRows) {
     const chatEntry = chats[m.chatId];
     if (!chatEntry) continue;
 
-    const attachmentsForMsg: Attachment[] = safeAttachments
-      .filter((a) => a.messageId === m.id)
-      .map(mapAttachmentRowToAttachment);
+    const attachmentsForMsg = attachmentsByMessageId.get(m.id) ?? [];
 
     chatEntry.messages[m.id] = mapMessageFromDb(
       {
