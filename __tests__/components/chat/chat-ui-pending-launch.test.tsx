@@ -20,6 +20,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/chats",
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

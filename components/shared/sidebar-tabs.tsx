@@ -16,7 +16,7 @@ export function SidebarTabs({
     <Tabs
       orientation="vertical"
       className={cn(
-        "flex flex-col items-start gap-8 md:flex-row-reverse",
+        "flex w-full min-w-0 flex-col items-start gap-8 md:flex-row-reverse",
         className,
       )}
       {...props}
@@ -61,6 +61,16 @@ export function SidebarTabsTrigger({
 }
 
 /**
- * Re-exporting TabsContent for consistency in naming.
+ * Content region for sidebar tabs.
+ * Enforces `min-w-0` and `w-full` so wide children (such as data tables) shrink
+ * inside the `md:flex-row-reverse` container and scroll internally instead of
+ * overflowing past the left edge.
+ *
+ * @param props Standard TabsContent component props.
  */
-export const SidebarTabsContent = TabsContent;
+export function SidebarTabsContent({
+  className,
+  ...props
+}: React.ComponentProps<typeof TabsContent>) {
+  return <TabsContent className={cn("w-full min-w-0", className)} {...props} />;
+}

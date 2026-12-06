@@ -347,7 +347,6 @@ async function batchSyncDiscoveredModels(
         isManuallyAdded: false,
         isEnabled: false,
       });
-      added += 1;
       continue;
     }
 
@@ -374,7 +373,12 @@ async function batchSyncDiscoveredModels(
   }
 
   if (toInsert.length > 0) {
-    await tx.insert(aiModel).values(toInsert).onConflictDoNothing();
+    const insertedRows = await tx
+      .insert(aiModel)
+      .values(toInsert)
+      .onConflictDoNothing()
+      .returning({ id: aiModel.id });
+    added = insertedRows.length;
   }
 
   return { added, unchanged };

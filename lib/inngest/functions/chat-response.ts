@@ -12,6 +12,7 @@ import { message } from "@/drizzle/schemas/chat-schema";
 import { assembleModelMessages } from "@/lib/chat/assemble-model-messages";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
+import { estimateToolDefinitionsTokens } from "@/lib/chat/calculate-context-tokens";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
 import { compactChatThread } from "@/lib/chat/compact-chat-thread";
@@ -317,114 +318,6 @@ export const generateChatResponse = inngest.createFunction(
       }
 
       const fileAttachments = extractFileAttachments(thread);
-      const maxContextTokens = resolved.modelRow?.contextWindow
-        ? Math.floor(resolved.modelRow.contextWindow * 0.85)
-        : undefined;
-
-      const summaryTokens = compactionSummary
-        ? estimateTokens(compactionSummary)
-        : 0;
-
-      let effectiveHistory = activeMessages;
-      let preAssembledMessages:
-        | ReturnType<typeof assembleModelMessages>
-        | undefined;
-      if (maxContextTokens !== undefined && activeMessages.length > 2) {
-        const assembled = assembleModelMessages(activeMessages);
-        const estimatedHistoryTokens = assembled.reduce(
-          (sum, m) => sum + estimateModelMessageTokens(m),
-          0,
-        );
-
-        if (estimatedHistoryTokens + summaryTokens > maxContextTokens) {
-          try {
-            await emit({ type: "compacting" });
-            const compacted = await compactChatThread({
-              chatId,
-              userId,
-              thread,
-              resolved,
-              auto: true,
-              reparentUserMessageId: userMessageId,
-            });
-            compactionSummary = compacted.summary;
-            effectiveHistory = [thread[thread.length - 1]];
-            await emit({ type: "compacted" });
-          } catch (err) {
-            log.warn(
-              "Auto-compaction failed, falling back to truncation: {error}",
-              {
-                error: err instanceof Error ? err.message : String(err),
-              },
-            );
-            preAssembledMessages = assembled;
-          }
-        } else {
-          preAssembledMessages = assembled;
-        }
-      }
-
-      const finalSummaryTokens = compactionSummary
-        ? estimateTokens(compactionSummary)
-        : 0;
-      const historyTokenBudget =
-        maxContextTokens !== undefined
-          ? Math.max(1, maxContextTokens - finalSummaryTokens)
-          : undefined;
-
-      const preparedMessages = prepareChatMessages({
-        history: effectiveHistory,
-        maxContextTokens: historyTokenBudget,
-        preAssembledMessages,
-      });
-      const priorCompletedTools = isApprovalResume
-        ? accumulator.completedTools.filter(
-            (tc) =>
-              tc.result !== undefined &&
-              !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
-          )
-        : [];
-      const priorStepMessages =
-        priorCompletedTools.length > 0
-          ? [
-              {
-                role: "assistant" as const,
-                content: priorCompletedTools.map((tc) => ({
-                  type: "tool-call" as const,
-                  toolCallId: tc.toolCallId,
-                  toolName: tc.toolName,
-                  input: tc.args ?? {},
-                })),
-              },
-              {
-                role: "tool" as const,
-                content: priorCompletedTools.map((tc) => ({
-                  type: "tool-result" as const,
-                  toolCallId: tc.toolCallId,
-                  toolName: tc.toolName,
-                  output: {
-                    type: "text" as const,
-                    value:
-                      typeof tc.result === "string"
-                        ? tc.result
-                        : JSON.stringify(tc.result ?? "Task completed"),
-                  },
-                })),
-              },
-            ]
-          : [];
-      const finalMessages =
-        isApprovalResume && parkedApprovals.length > 0
-          ? [
-              ...preparedMessages,
-              ...priorStepMessages,
-              ...buildApprovalResumeMessages(
-                parkedApprovals,
-                event.data.decisions,
-              ),
-            ]
-          : preparedMessages;
-
       const internalToolOverrides = parseInternalToolApprovals(
         userSettings?.internalToolApprovals,
       );
@@ -560,41 +453,164 @@ export const generateChatResponse = inngest.createFunction(
         (selectedTools === undefined ||
           selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
 
-      const baseSystemPrompt = isWorkflowBuilderChat
-        ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
-            compactionSummary,
-          })
-        : buildSystemPrompt(
-            userSettings?.globalSystemPrompt,
-            ctx.projectRow?.globalPrompt,
-            ctx.agentRow?.prompt,
-            isToolCallingModel && hasKbTool,
-            {
-              attachmentNames: fileAttachments.map((a) => a.name),
-              availableSkills: ctx.availableSkills,
-              selectedSkills: ctx.selectedSkills,
-              supportsTools: isToolCallingModel,
-              userContext: { name: userName, email: userEmail },
-              userMemories: ctx.userMemories,
-              canSaveMemory: Boolean(
-                allTools &&
-                  ("save_memory" in allTools || "manage_memory" in allTools),
-              ),
-              isSubagentDelegationEnabled,
-              availableSubagents: ctx.linkedSubagents,
-              canvasArtifacts,
-              compactionSummary,
-              isInteractiveUiEnabled,
-            },
-          );
-
       const hasDeniedDecision =
         isApprovalResume &&
         Array.isArray(event.data.decisions) &&
         event.data.decisions.some((d: { approved: boolean }) => !d.approved);
-      const systemPrompt = hasDeniedDecision
-        ? `${baseSystemPrompt}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
-        : baseSystemPrompt;
+
+      const buildEffectiveSystemPrompt = async (
+        summary: string | undefined,
+      ): Promise<string> => {
+        const base = isWorkflowBuilderChat
+          ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
+              compactionSummary: summary,
+            })
+          : buildSystemPrompt(
+              userSettings?.globalSystemPrompt,
+              ctx.projectRow?.globalPrompt,
+              ctx.agentRow?.prompt,
+              isToolCallingModel && hasKbTool,
+              {
+                attachmentNames: fileAttachments.map((a) => a.name),
+                availableSkills: ctx.availableSkills,
+                selectedSkills: ctx.selectedSkills,
+                supportsTools: isToolCallingModel,
+                userContext: { name: userName, email: userEmail },
+                userMemories: ctx.userMemories,
+                canSaveMemory: Boolean(
+                  allTools &&
+                    ("save_memory" in allTools || "manage_memory" in allTools),
+                ),
+                isSubagentDelegationEnabled,
+                availableSubagents: ctx.linkedSubagents,
+                canvasArtifacts,
+                compactionSummary: summary,
+                isInteractiveUiEnabled,
+              },
+            );
+        return hasDeniedDecision
+          ? `${base}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
+          : base;
+      };
+
+      let systemPrompt = await buildEffectiveSystemPrompt(compactionSummary);
+      const toolDefinitionsTokens = estimateToolDefinitionsTokens(
+        allTools ? Object.keys(allTools) : [],
+        isToolCallingModel ? (ctx.servers?.length ?? 0) : 0,
+      );
+
+      const maxContextTokens = resolved.modelRow?.contextWindow
+        ? Math.floor(resolved.modelRow.contextWindow * 0.85)
+        : undefined;
+
+      let effectiveHistory = activeMessages;
+      let preAssembledMessages:
+        | ReturnType<typeof assembleModelMessages>
+        | undefined;
+      if (maxContextTokens !== undefined && activeMessages.length > 2) {
+        const assembled = assembleModelMessages(activeMessages);
+        const estimatedHistoryTokens = assembled.reduce(
+          (sum, m) => sum + estimateModelMessageTokens(m),
+          0,
+        );
+        const nonHistoryOverheadTokens =
+          estimateTokens(systemPrompt) + toolDefinitionsTokens;
+
+        if (
+          estimatedHistoryTokens + nonHistoryOverheadTokens >
+          maxContextTokens
+        ) {
+          try {
+            await emit({ type: "compacting" });
+            const compacted = await compactChatThread({
+              chatId,
+              userId,
+              thread,
+              resolved,
+              auto: true,
+              reparentUserMessageId: userMessageId,
+              abortSignal: abortController.signal,
+            });
+            compactionSummary = compacted.summary;
+            systemPrompt = await buildEffectiveSystemPrompt(compactionSummary);
+            effectiveHistory = [thread[thread.length - 1]];
+            await emit({ type: "compacted" });
+          } catch (err) {
+            if (abortController.signal.aborted) {
+              throw err;
+            }
+            log.warn(
+              "Auto-compaction failed, falling back to truncation: {error}",
+              {
+                error: err instanceof Error ? err.message : String(err),
+              },
+            );
+            preAssembledMessages = assembled;
+          }
+        } else {
+          preAssembledMessages = assembled;
+        }
+      }
+
+      const finalNonHistoryOverheadTokens =
+        estimateTokens(systemPrompt) + toolDefinitionsTokens;
+      const historyTokenBudget =
+        maxContextTokens !== undefined
+          ? Math.max(1, maxContextTokens - finalNonHistoryOverheadTokens)
+          : undefined;
+
+      const preparedMessages = prepareChatMessages({
+        history: effectiveHistory,
+        maxContextTokens: historyTokenBudget,
+        preAssembledMessages,
+      });
+      const priorCompletedTools = isApprovalResume
+        ? accumulator.completedTools.filter(
+            (tc) =>
+              tc.result !== undefined &&
+              !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
+          )
+        : [];
+      const priorStepMessages =
+        priorCompletedTools.length > 0
+          ? [
+              {
+                role: "assistant" as const,
+                content: priorCompletedTools.map((tc) => ({
+                  type: "tool-call" as const,
+                  toolCallId: tc.toolCallId,
+                  toolName: tc.toolName,
+                  input: tc.args ?? {},
+                })),
+              },
+              {
+                role: "tool" as const,
+                content: priorCompletedTools.map((tc) => ({
+                  type: "tool-result" as const,
+                  toolCallId: tc.toolCallId,
+                  toolName: tc.toolName,
+                  output: {
+                    type: "text" as const,
+                    value:
+                      typeof tc.result === "string"
+                        ? tc.result
+                        : JSON.stringify(tc.result ?? "Task completed"),
+                  },
+                })),
+              },
+            ]
+          : [];
+      const finalMessages =
+        isApprovalResume && parkedApprovals.length > 0
+          ? [
+              ...preparedMessages,
+              ...priorStepMessages,
+              ...buildApprovalResumeMessages(
+                parkedApprovals,
+                event.data.decisions,
+              ),
+            ]
+          : preparedMessages;
 
       const result = streamText(
         buildStreamExecutionConfig({

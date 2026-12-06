@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterSkillRowsForScope,
   resolveContextSkills,
   resolveSkillPromptSections,
 } from "@/lib/skills/resolve-context-skills";
@@ -249,6 +250,49 @@ describe("resolveContextSkills", () => {
       });
 
       expect(sections).toEqual([]);
+    });
+  });
+
+  describe("filterSkillRowsForScope", () => {
+    const globalSkill = {
+      ...skillOne,
+      projectIds: [],
+      agentIds: [],
+    } as SkillRow;
+    const projectSkill = {
+      ...skillTwo,
+      projectIds: ["proj-1"],
+      agentIds: [],
+    } as SkillRow;
+    const agentSkill = {
+      ...skillThree,
+      projectIds: [],
+      agentIds: ["agent-1"],
+    } as SkillRow;
+    const otherAgentSkill = {
+      ...skillThree,
+      id: "sk-4",
+      name: "skill-four",
+      projectIds: ["proj-2"],
+      agentIds: ["agent-2"],
+    } as SkillRow;
+
+    it("returns only global skills when neither projectId nor agentId is provided", () => {
+      const result = filterSkillRowsForScope(
+        [globalSkill, projectSkill, agentSkill, otherAgentSkill],
+        { projectId: null, agentId: null },
+      );
+
+      expect(result.map((s) => s.id)).toEqual(["sk-1"]);
+    });
+
+    it("includes global, matching project, and matching agent skills while excluding unrelated scopes", () => {
+      const result = filterSkillRowsForScope(
+        [globalSkill, projectSkill, agentSkill, otherAgentSkill],
+        { projectId: "proj-1", agentId: "agent-1" },
+      );
+
+      expect(result.map((s) => s.id)).toEqual(["sk-1", "sk-2", "sk-3"]);
     });
   });
 });

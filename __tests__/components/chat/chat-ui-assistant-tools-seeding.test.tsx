@@ -12,6 +12,7 @@ vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/chats",
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

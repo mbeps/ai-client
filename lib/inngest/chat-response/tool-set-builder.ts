@@ -17,7 +17,11 @@ import type {
   OrchestratorToolSetResult,
   ResolvedChatProvider,
 } from "@/lib/inngest/chat-response/chat-response-types";
-import { resolveSkillPromptSections } from "@/lib/skills/resolve-context-skills";
+import {
+  filterSkillRowsForScope,
+  resolveContextSkills,
+  resolveSkillPromptSections,
+} from "@/lib/skills/resolve-context-skills";
 import {
   createSubagentDispatchTool,
   filterToolsForAgent,
@@ -178,10 +182,22 @@ function buildSubagentDispatchTools(params: {
             toolSourceMap: params.toolSourceMap,
           },
         );
+        const hasAgentAvailableSkills =
+          params.userSkills !== undefined
+            ? resolveContextSkills({
+                skillMode: targetAgent.skillMode,
+                skillIds: targetAgent.skillIds ?? [],
+                userSkills: filterSkillRowsForScope(params.userSkills, {
+                  projectId: params.projectId,
+                  agentId: targetAgent.id,
+                }),
+              }).availableSkills.length > 0
+            : Boolean(targetAgent.skillIds?.length) ||
+              params.hasAvailableSkills;
         const agentSkillTools =
           !isInternalToolBlocked("load_skill", params.internalToolOverrides) &&
           targetAgent.skillMode !== "none" &&
-          (Boolean(targetAgent.skillIds?.length) || params.hasAvailableSkills)
+          hasAgentAvailableSkills
             ? registerSkillTool(params.userId, {
                 projectId: params.projectId,
                 assistantId: targetAgent.id,
@@ -205,7 +221,10 @@ function buildSubagentDispatchTools(params: {
         resolveSkillPromptSections({
           skillMode: targetAgent.skillMode,
           skillIds: targetAgent.skillIds,
-          userSkills: params.userSkills ?? [],
+          userSkills: filterSkillRowsForScope(params.userSkills ?? [], {
+            projectId: params.projectId,
+            agentId: targetAgent.id,
+          }),
           includeCatalog: !isInternalToolBlocked(
             "load_skill",
             params.internalToolOverrides,

@@ -20,7 +20,7 @@ export const providerModelTypeSchema = z.enum(["chat", "embedding", "both"]);
  *
  * @author Maruf Bepary
  */
-export const REASONING_EFFORT_FORMATS = [
+const REASONING_EFFORT_FORMATS = [
   "none",
   "openai",
   "openrouter",

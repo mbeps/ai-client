@@ -1,3 +1,5 @@
+import { stripSubagentReasoning } from "@/lib/chat/extract-subagent-output";
+
 /**
  * Extracts a concise text summary from a subagent's execution output. Handles strings, UIMessage objects, structured results, and text parts.
  *
@@ -34,7 +36,7 @@ function extractSubagentSummary(output: unknown): string {
     }
   }
 
-  const cleaned = raw ? raw.trim() : "";
+  const cleaned = raw ? stripSubagentReasoning(raw) : "";
   return cleaned || "Subagent finished with no text output.";
 }
 

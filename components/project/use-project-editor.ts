@@ -13,7 +13,7 @@ import type { Project } from "@/types/project/project";
 /**
  * Form state managed by {@link useProjectEditor}.
  */
-export type ProjectFormState = {
+type ProjectFormState = {
   name: string;
   description: string;
   globalPrompt: string;
@@ -37,7 +37,7 @@ function resolveSetField(arr?: string[] | null): Set<string> {
 /**
  * Builds initial {@link ProjectFormState} from an optional {@link Project}.
  */
-export function buildInitialProjectForm(project?: Project): ProjectFormState {
+function buildInitialProjectForm(project?: Project): ProjectFormState {
   if (!project) {
     return {
       name: "",

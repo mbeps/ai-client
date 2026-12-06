@@ -27,9 +27,6 @@ vi.mock("@/lib/app-tools/register-manage-skill-tool", () => ({
     manage_skill: { execute: vi.fn(), deferLoading: opts?.deferLoading ?? true },
   })),
 }));
-vi.mock("@/lib/skills/register-skill-tool", () => ({
-  registerSkillTool: vi.fn(() => ({ activate_skill: { execute: vi.fn() } })),
-}));
 vi.mock("@/lib/chat/register-knowledgebase-tool", () => ({
   registerKnowledgebaseTool: vi.fn(() => ({ search_knowledge_base: { execute: vi.fn() } })),
 }));

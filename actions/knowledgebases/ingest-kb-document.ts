@@ -24,17 +24,6 @@ const ingestKbDocumentSchema = z.object({
 });
 
 /**
- * Result returned by the document ingestion server action.
- *
- * @author Maruf Bepary
- */
-export type IngestKbDocumentResult = {
-  success: boolean;
-  error?: string;
-  code?: string;
-};
-
-/**
  * Next.js Server Action to trigger the ingestion process (extraction, chunking, embedding) for a document.
  * Returns a Result object indicating dispatch success or failure error message.
  *

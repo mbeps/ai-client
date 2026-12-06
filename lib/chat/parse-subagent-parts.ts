@@ -1,4 +1,7 @@
-import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
+import {
+  extractSubagentOutputText,
+  stripSubagentReasoning,
+} from "@/lib/chat/extract-subagent-output";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -89,7 +92,8 @@ export function parseSubagentResult(result: unknown): ParsedSubagentResult {
       reasoningText: "",
       isStreamingReasoning: false,
       toolSteps: [],
-      textContent: typeof result === "string" ? result.trim() : "",
+      textContent:
+        typeof result === "string" ? stripSubagentReasoning(result) : "",
       isStreamingText: false,
       hasScratchpadWrite: false,
     };
@@ -132,7 +136,7 @@ export function parseSubagentResult(result: unknown): ParsedSubagentResult {
     }
 
     if (part.type === "text" && typeof part.text === "string") {
-      const cleaned = part.text.trim();
+      const cleaned = stripSubagentReasoning(part.text);
       if (cleaned) textChunks.push(cleaned);
       if (part.state === "streaming") isStreamingText = true;
       continue;

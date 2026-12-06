@@ -44,7 +44,7 @@ import type { AiProviderRow } from "@/types/provider/ai-provider-row";
  * @returns Initialized ModelFormState
  * @author Maruf Bepary
  */
-export function buildInitialModelFormState(
+function buildInitialModelFormState(
   model: AiModelRow | null | undefined,
   providers: AiProviderRow[],
 ): ModelFormState {

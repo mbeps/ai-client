@@ -41,6 +41,9 @@ const chainable = vi.hoisted(() => {
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(
+    async (fn: (tx: typeof c) => Promise<unknown>) => fn(c),
+  );
   return c;
 });
 
@@ -198,7 +201,9 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
       `insert or update on table "message" violates foreign key constraint "message_chat_id_chat_id_fk"`,
     );
 
-    chainable.limit.mockResolvedValueOnce([]);
+    chainable.limit
+      .mockResolvedValueOnce([{ id: "user-msg-1" }])
+      .mockResolvedValueOnce([]);
     chainable.returning.mockRejectedValueOnce(fkViolationError);
 
     const result = await persistAssistantResponse({
@@ -233,7 +238,9 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
     );
     (fkViolationError as any).code = "23503";
 
-    chainable.limit.mockResolvedValueOnce([]);
+    chainable.limit
+      .mockResolvedValueOnce([{ id: "user-msg-1" }])
+      .mockResolvedValueOnce([]);
     chainable.returning.mockRejectedValueOnce(fkViolationError);
 
     const fnHandler = generateChatResponse as unknown as (ctx: any) => Promise<any>;

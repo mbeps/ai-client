@@ -124,10 +124,10 @@ describe("KB Inngest Functions", () => {
   });
 
   describe("reindexKbFunction", () => {
-    it("is configured with a kbId singleton skip policy", () => {
+    it("is configured with a kbId singleton cancel policy", () => {
       expect((reindexKbFunction as any).opts.singleton).toEqual({
         key: "event.data.kbId",
-        mode: "skip",
+        mode: "cancel",
       });
     });
 
@@ -307,10 +307,16 @@ describe("KB Inngest Functions", () => {
     it("throws NonRetriableError when KB is not found", async () => {
       chainable.where.mockResolvedValueOnce([]);
       const { NonRetriableError } = await import("inngest");
+      const fn = (reindexKbFunction as any).fn;
       await expect(
-        step.run("mark-indexing-and-fetch-docs", async () => {
-          // execute the real handler via reindexKbFunction
-          throw new NonRetriableError("Knowledge base missing not found");
+        fn({
+          event: {
+            data: {
+              kbId: "kb-missing",
+              userId: "user-1",
+            },
+          },
+          step: mockStep,
         }),
       ).rejects.toBeInstanceOf(NonRetriableError);
     });

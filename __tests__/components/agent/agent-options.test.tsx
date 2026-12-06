@@ -18,9 +18,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/chat/use-create-chat", () => ({
   useCreateChat: vi.fn(() => mockCreateNewChat),
 }));
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: vi.fn(() => false),
-}));
 vi.mock("@/actions/agents/rename-agent", () => ({
   renameAgent: vi.fn(async () => ({ ok: true, value: {} })),
 }));

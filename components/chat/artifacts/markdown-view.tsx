@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 
-export type MarkdownViewFlushFn = () => Promise<void> | null;
+export type MarkdownViewFlushFn = () => Promise<string | null> | null;
 
 /**
  * Props for MarkdownView artifact component.
@@ -73,9 +73,9 @@ function BlockNoteEditor({
 
   const { resolvedTheme } = useTheme();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const flushPendingRef = useRef<() => Promise<void> | null>(() => null);
+  const flushPendingRef = useRef<MarkdownViewFlushFn>(() => null);
 
-  const flushPending = useCallback((): Promise<void> | null => {
+  const flushPending = useCallback((): Promise<string | null> | null => {
     if (!timerRef.current) return null;
     clearTimeout(timerRef.current);
     timerRef.current = null;
@@ -84,8 +84,10 @@ function BlockNoteEditor({
       try {
         const markdown = await editor.blocksToMarkdownLossy(editor.document);
         onUpdate(markdown);
+        return markdown;
       } catch (e) {
         logger.error("Failed to serialize markdown blocks", e);
+        return null;
       }
     })();
   }, [editor, onUpdate]);
@@ -119,6 +121,7 @@ function BlockNoteEditor({
           if (onUpdate) {
             if (timerRef.current) clearTimeout(timerRef.current);
             timerRef.current = setTimeout(async () => {
+              timerRef.current = null;
               try {
                 const markdown = await editor.blocksToMarkdownLossy(
                   editor.document,

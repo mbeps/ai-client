@@ -33,12 +33,10 @@ export const clientEnvSchema = z.object({
   VITEST: z.string().optional(),
 });
 
-export type ClientEnv = z.infer<typeof clientEnvSchema>;
-
 /**
  * Supported Knowledge Base RAG retrieval and ingestion strategies.
  */
-export const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
+const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
 
 /**
  * Union type of supported RAG modes.

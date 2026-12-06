@@ -66,7 +66,9 @@ import { ingestDocument } from "@/lib/rag/ingest";
 
 function fakeS3Body() {
   return {
-    transformToByteArray: async () => new Uint8Array([1, 2, 3]),
+    async *[Symbol.asyncIterator]() {
+      yield new Uint8Array([1, 2, 3]);
+    },
   };
 }
 
@@ -125,7 +127,8 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
 
     await ingestDocument("doc-1", "user-1");
 
-    expect(sendMock).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(sendMock.mock.calls[0][0]).toBeInstanceOf(GetObjectCommand);
     expect(pipelineMock).toHaveBeenCalledTimes(1);
     const [passedDoc, passedBuffer, passedUser] = pipelineMock.mock.calls[0];
     expect(passedDoc.id).toBe("doc-1");
@@ -143,7 +146,7 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
       whereCall++;
       if (whereCall === 1)
         return Promise.resolve([{ id: "kb-1", indexStatus: "stale" }]);
-      if (whereCall === 4) return Promise.resolve(docs);
+      if (whereCall === 5) return Promise.resolve(docs);
       return Promise.resolve([]);
     });
 

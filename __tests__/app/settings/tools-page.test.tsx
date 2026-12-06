@@ -1,11 +1,10 @@
-const requireSessionMock = vi.hoisted(() => vi.fn(async () => ({ id: "user-1" })));
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth/require-session", () => ({
-  requireSession: requireSessionMock,
+vi.mock("@/actions/user-settings/get-user-settings", () => ({
+  getUserSettings: vi.fn(async () => ({ ok: true, value: null })),
 }));
 
-import { render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import ToolsSettingsPage from "@/app/settings/tools/page";
 import {
   groupToolsByCategory,
@@ -13,15 +12,6 @@ import {
 } from "@/config/tools";
 
 describe("ToolsSettingsPage", () => {
-  beforeEach(() => {
-    requireSessionMock.mockClear();
-  });
-
-  it("requires a session before rendering", async () => {
-    await ToolsSettingsPage();
-    expect(requireSessionMock).toHaveBeenCalledTimes(1);
-  });
-
   it("renders a card for every catalogued tool with human readable name and technical name", async () => {
     render(await ToolsSettingsPage());
 

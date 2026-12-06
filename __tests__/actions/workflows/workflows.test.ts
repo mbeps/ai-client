@@ -27,6 +27,7 @@ vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
 
 const mockSelectWhere = vi.hoisted(() => vi.fn());
 const mockSelectOrderBy = vi.hoisted(() => vi.fn());
+const mockSelectLimit = vi.hoisted(() => vi.fn());
 const mockInsertReturning = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() =>
   vi.fn(() => ({ returning: mockInsertReturning })),
@@ -57,7 +58,12 @@ const mockDb = vi.hoisted(() => ({
           return res;
         }
         return Object.assign(Promise.resolve(res), {
-          orderBy: mockSelectOrderBy,
+          orderBy: (...orderArgs: unknown[]) => {
+            const orderRes = mockSelectOrderBy(...orderArgs);
+            return Object.assign(Promise.resolve(orderRes), {
+              limit: mockSelectLimit,
+            });
+          },
         });
       },
     })),
@@ -132,6 +138,7 @@ describe("Workflow Server Actions", () => {
     mockDeleteReturning.mockResolvedValue([{ id: WF_ID }]);
     mockSelectWhere.mockResolvedValue([]);
     mockSelectOrderBy.mockResolvedValue([]);
+    mockSelectLimit.mockResolvedValue([]);
   });
 
   it("createWorkflow creates default nodes/edges, validates cycles, KB ownership, and subagent links", async () => {
@@ -322,11 +329,11 @@ describe("Workflow Server Actions", () => {
   });
 
   it("listWorkflows returns workflows enriched with nodeCount and trigger flags", async () => {
-    mockSelectOrderBy.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([]);
     const emptyList = await listWorkflows();
     expect(emptyList).toEqual({ ok: true, value: [] });
 
-    mockSelectOrderBy.mockResolvedValueOnce([
+    mockSelectLimit.mockResolvedValueOnce([
       sampleRow,
       { ...sampleRow, id: "22222222-2222-4222-8222-222222222222", tools: null, skillIds: null, knowledgeBaseIds: null, subagentIds: null },
     ]);

@@ -88,3 +88,206 @@ export function boundedInflateZipSlice(
     }
   }
 }
+
+function isZipMagic(buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  if (buf[0] !== 0x50 || buf[1] !== 0x4b) return false;
+  return (
+    (buf[2] === 0x03 && buf[3] === 0x04) ||
+    (buf[2] === 0x05 && buf[3] === 0x06) ||
+    (buf[2] === 0x07 && buf[3] === 0x08)
+  );
+}
+
+function locateEocd(buf: Buffer): number {
+  const minOffset = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= minOffset; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      const commentLen = buf.readUInt16LE(i + 20);
+      if (i + 22 + commentLen === buf.length) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Validates that a ZIP buffer (e.g. `.xlsx`, `.ods`, skill bundle) stays within
+ * entry count and cumulative decompressed byte limits before handing it to a parser.
+ * Non-ZIP buffers (e.g. `.csv`, `.tsv`, OLE2 `.xls`) are ignored.
+ *
+ * @param buf - Raw file buffer
+ * @param options - Optional entry count and decompressed byte caps
+ * @throws {AppException} With `INVALID_INPUT` when ZIP bounds are exceeded or headers are malformed
+ */
+export function assertZipBufferWithinBounds(
+  buf: Buffer,
+  options?: { maxEntries?: number; maxUncompressedBytes?: number },
+): void {
+  if (!isZipMagic(buf)) {
+    return;
+  }
+
+  const maxEntries = options?.maxEntries ?? MAX_ZIP_ENTRIES;
+  const maxUncompressedBytes =
+    options?.maxUncompressedBytes ?? DEFAULT_MAX_ZIP_BYTES;
+
+  const eocdOffset = locateEocd(buf);
+  if (eocdOffset !== -1) {
+    const totalEntriesOnDisk = buf.readUInt16LE(eocdOffset + 8);
+    const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+    if (totalEntriesOnDisk === 0xffff || totalEntries === 0xffff) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `ZIP archive contains too many entries (max ${maxEntries})`,
+      });
+    }
+    assertZipEntryCountWithinLimit(
+      Math.max(totalEntriesOnDisk, totalEntries),
+      maxEntries,
+    );
+
+    const cdOffsetStart = buf.readUInt32LE(eocdOffset + 16);
+    if (cdOffsetStart === 0xffffffff) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "ZIP archive exceeds maximum decompressed size",
+      });
+    }
+
+    let cdOffset = cdOffsetStart;
+    let totalDecompressed = 0;
+    let checkedEntries = 0;
+
+    while (
+      cdOffset + 46 <= eocdOffset &&
+      buf.readUInt32LE(cdOffset) === 0x02014b50
+    ) {
+      checkedEntries++;
+      assertZipEntryCountWithinLimit(checkedEntries, maxEntries);
+
+      const compressionMethod = buf.readUInt16LE(cdOffset + 10);
+      const compressedSize = buf.readUInt32LE(cdOffset + 20);
+      const uncompressedSize = buf.readUInt32LE(cdOffset + 24);
+      const fileNameLen = buf.readUInt16LE(cdOffset + 28);
+      const extraFieldLen = buf.readUInt16LE(cdOffset + 30);
+      const fileCommentLen = buf.readUInt16LE(cdOffset + 32);
+      const localHeaderOffset = buf.readUInt32LE(cdOffset + 42);
+      const entryEnd =
+        cdOffset + 46 + fileNameLen + extraFieldLen + fileCommentLen;
+      if (entryEnd > eocdOffset) {
+        throw new AppException({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Invalid or corrupted ZIP entry",
+        });
+      }
+      const fileName = buf.toString(
+        "utf8",
+        cdOffset + 46,
+        cdOffset + 46 + fileNameLen,
+      );
+      cdOffset = entryEnd;
+
+      const remaining = maxUncompressedBytes - totalDecompressed;
+      if (
+        uncompressedSize === 0xffffffff ||
+        compressedSize === 0xffffffff ||
+        uncompressedSize > remaining
+      ) {
+        throw new AppException({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "ZIP archive exceeds maximum decompressed size",
+        });
+      }
+
+      if (
+        localHeaderOffset + 30 > buf.length ||
+        buf.readUInt32LE(localHeaderOffset) !== 0x04034b50
+      ) {
+        throw new AppException({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Invalid or corrupted ZIP entry",
+        });
+      }
+
+      const localFileNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+      const localExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+      const dataStart =
+        localHeaderOffset + 30 + localFileNameLen + localExtraLen;
+      const dataEnd = dataStart + compressedSize;
+      if (dataEnd > buf.length) {
+        throw new AppException({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Invalid or corrupted ZIP entry",
+        });
+      }
+
+      const decompressed = boundedInflateZipSlice(
+        buf.subarray(dataStart, dataEnd),
+        compressionMethod,
+        fileName,
+        remaining,
+      );
+      totalDecompressed += decompressed.length;
+    }
+
+    if (
+      checkedEntries > 0 ||
+      (totalEntries === 0 && totalEntriesOnDisk === 0)
+    ) {
+      return;
+    }
+  }
+
+  let offset = 0;
+  let entryCount = 0;
+  let totalDecompressed = 0;
+  while (offset + 30 <= buf.length) {
+    if (buf.readUInt32LE(offset) !== 0x04034b50) {
+      break;
+    }
+    entryCount++;
+    assertZipEntryCountWithinLimit(entryCount, maxEntries);
+
+    const flags = buf.readUInt16LE(offset + 6);
+    const compressionMethod = buf.readUInt16LE(offset + 8);
+    const compressedSize = buf.readUInt32LE(offset + 18);
+    const uncompressedSize = buf.readUInt32LE(offset + 22);
+    const fileNameLen = buf.readUInt16LE(offset + 26);
+    const extraFieldLen = buf.readUInt16LE(offset + 28);
+    const fileName = buf.toString(
+      "utf8",
+      offset + 30,
+      offset + 30 + fileNameLen,
+    );
+    const dataStart = offset + 30 + fileNameLen + extraFieldLen;
+    const dataEnd = dataStart + compressedSize;
+    if (
+      ((flags & 0x0008) !== 0 && compressedSize === 0) ||
+      dataEnd > buf.length
+    ) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid or corrupted ZIP entry",
+      });
+    }
+
+    const remaining = maxUncompressedBytes - totalDecompressed;
+    if (uncompressedSize > remaining) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "ZIP archive exceeds maximum decompressed size",
+      });
+    }
+
+    const decompressed = boundedInflateZipSlice(
+      buf.subarray(dataStart, dataEnd),
+      compressionMethod,
+      fileName,
+      remaining,
+    );
+    totalDecompressed += decompressed.length;
+    offset = dataEnd;
+  }
+}

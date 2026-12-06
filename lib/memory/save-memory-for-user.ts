@@ -97,6 +97,35 @@ export async function saveMemoryForUser(
       .onConflictDoNothing()
       .returning();
 
+    if (!inserted) {
+      const [conflicting] = await tx
+        .select()
+        .from(userMemory)
+        .where(
+          and(
+            eq(userMemory.userId, userId),
+            sql`lower(${userMemory.content}) = lower(${trimmed})`,
+          ),
+        )
+        .limit(1);
+
+      if (!conflicting) {
+        return fail({
+          code: ERROR_CODE.CONFLICT,
+          message: "A matching memory already exists",
+        });
+      }
+
+      return ok({
+        id: conflicting.id,
+        userId: conflicting.userId,
+        content: conflicting.content,
+        createdAt: new Date(conflicting.createdAt),
+        updatedAt: new Date(conflicting.updatedAt),
+        deduplicated: true,
+      });
+    }
+
     return ok({
       id: inserted.id,
       userId: inserted.userId,

@@ -123,6 +123,8 @@ export const ContextUsagePill = memo(function ContextUsagePill({
   mcpServerCount,
   selectedSkillTokens,
   availableSkillCount,
+  memoryTokens,
+  activeCanvasTokens,
   className,
   onCompact,
   isCompacting = false,
@@ -140,6 +142,8 @@ export const ContextUsagePill = memo(function ContextUsagePill({
         mcpServerCount,
         selectedSkillTokens,
         availableSkillCount,
+        memoryTokens,
+        activeCanvasTokens,
       }),
     [
       thread,
@@ -151,6 +155,8 @@ export const ContextUsagePill = memo(function ContextUsagePill({
       mcpServerCount,
       selectedSkillTokens,
       availableSkillCount,
+      memoryTokens,
+      activeCanvasTokens,
     ],
   );
 

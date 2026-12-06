@@ -22,7 +22,7 @@ export function tryParseJson(value: unknown): unknown {
  * @returns Cleaned value with non-nullable `null` fields stripped
  * @author Maruf Bepary
  */
-export function stripNullOptionals(
+function stripNullOptionals(
   value: unknown,
   preserveNullKeys?: ReadonlySet<string>,
 ): unknown {

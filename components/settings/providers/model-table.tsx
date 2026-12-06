@@ -163,7 +163,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Filter Row */}
       <ModelTableFilterToolbar
         search={search}
@@ -179,7 +179,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
 
       {/* Actions Row */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <div className="text-muted-foreground flex items-center gap-2 text-sm">
             <span>
               {filteredModels.length}{" "}
@@ -200,7 +200,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button size="sm" asChild disabled={providers.length === 0}>
             <Link href={ROUTES.SETTINGS.MODELS.new}>
               <Plus className="mr-2 h-4 w-4" />
@@ -210,7 +210,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
         </div>
       </div>
 
-      <div className="rounded-md border">
+      <div className="w-full overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>

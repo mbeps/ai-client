@@ -45,7 +45,7 @@ function unpackObjectRow(row: unknown): Record<string, unknown> {
  * @param fallbackIndex - 1-based fallback index when `rawName` is empty
  * @returns Valid, unique worksheet name
  */
-export function sanitizeSheetName(
+function sanitizeSheetName(
   rawName: string | undefined,
   usedLowerNames: Set<string>,
   fallbackIndex: number,

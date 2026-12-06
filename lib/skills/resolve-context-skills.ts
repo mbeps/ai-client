@@ -43,6 +43,32 @@ function isSelected(skill: SkillRow, ids: string[]): boolean {
 }
 
 /**
+ * Filters enabled skill rows to those accessible within a given project/agent scope:
+ * global skills (empty `projectIds` and `agentIds`), skills scoped to `projectId`,
+ * or skills scoped to `agentId`.
+ *
+ * @param userSkills - User's enabled skill rows
+ * @param scope - Active project and/or agent identifiers
+ * @returns Skill rows accessible within the specified scope
+ * @author Maruf Bepary
+ */
+export function filterSkillRowsForScope(
+  userSkills: SkillRow[],
+  scope: { projectId?: string | null; agentId?: string | null },
+): SkillRow[] {
+  const { projectId, agentId } = scope;
+  return userSkills.filter((s) => {
+    const projectIds = s.projectIds ?? [];
+    const agentIds = s.agentIds ?? [];
+    const isGlobal = projectIds.length === 0 && agentIds.length === 0;
+    if (isGlobal) return true;
+    if (projectId && projectIds.includes(projectId)) return true;
+    if (agentId && agentIds.includes(agentId)) return true;
+    return false;
+  });
+}
+
+/**
  * Resolves which skills are pre-injected and which are offered through `load_skill`.
  *
  * - `none` disables skills entirely.

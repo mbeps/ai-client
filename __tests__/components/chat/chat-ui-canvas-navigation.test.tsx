@@ -12,6 +12,7 @@ vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/chats",
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -50,10 +51,6 @@ vi.mock("@/components/chat/artifact-panel", () => ({
       </div>
     );
   },
-}));
-
-vi.mock("@/components/chat/assistant-bar", () => ({
-  AssistantBar: () => null,
 }));
 
 vi.mock("@/components/chat/chat-input", () => ({

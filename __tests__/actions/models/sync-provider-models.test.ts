@@ -7,7 +7,7 @@ const chainable = vi.hoisted(() => {
   c.where = vi.fn(() => c);
   c.insert = vi.fn(() => c);
   c.values = vi.fn(() => c);
-  c.onConflictDoNothing = vi.fn(() => Promise.resolve([]));
+  c.onConflictDoNothing = vi.fn(() => c);
   c.update = vi.fn(() => c);
   c.set = vi.fn(() => c);
   c.delete = vi.fn(() => c);
@@ -49,7 +49,7 @@ describe("syncProviderModels action", () => {
     chainable.where.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
-    chainable.onConflictDoNothing.mockResolvedValue([]);
+    chainable.onConflictDoNothing.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
@@ -192,6 +192,7 @@ describe("syncProviderModels action", () => {
     chainable.where
       .mockResolvedValueOnce([providerRow])
       .mockResolvedValueOnce([]);
+    chainable.returning.mockResolvedValueOnce([{ id: "m-new-1" }]);
 
     const fetchMock = vi
       .fn()
@@ -379,6 +380,10 @@ describe("syncProviderModels action", () => {
           isManuallyAdded: true,
         },
       ]);
+    chainable.returning.mockResolvedValueOnce([
+      { id: "m-gpt-4o" },
+      { id: "m-dual" },
+    ]);
 
     const fetchMock = vi
       .fn()
@@ -526,6 +531,9 @@ describe("syncProviderModels action", () => {
     const largeModelList = Array.from({ length: 1005 }, (_, i) => ({
       id: `model-${i}`,
     }));
+    chainable.returning.mockResolvedValueOnce(
+      Array.from({ length: 1000 }, (_, i) => ({ id: `m-inserted-${i}` })),
+    );
 
     const fetchMock = vi
       .fn()
@@ -574,6 +582,7 @@ describe("syncProviderModels action", () => {
     chainable.where
       .mockResolvedValueOnce([providerRow])
       .mockResolvedValueOnce([]);
+    chainable.returning.mockResolvedValueOnce([{ id: "m-new-1" }]);
 
     // standard models returns embedding model id to trigger isEmbeddingModelId branch
     const fetchMock = vi
@@ -770,6 +779,38 @@ describe("syncProviderModels action", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("counts only actually inserted rows from onConflictDoNothing().returning() on concurrent conflicts", async () => {
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      ])
+      .mockResolvedValueOnce([]);
+    // 2 models discovered, but only 1 inserted due to concurrent conflict
+    chainable.returning.mockResolvedValueOnce([{ id: "m-1" }]);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [] }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await syncProviderModels("prov-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.added).toBe(1);
+      expect(result.value.unchanged).toBe(0);
     }
     vi.unstubAllGlobals();
   });

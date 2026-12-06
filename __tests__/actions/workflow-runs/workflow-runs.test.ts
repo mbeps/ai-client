@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
@@ -461,7 +463,7 @@ describe("Workflow Run Server Actions", () => {
     }
     expect(mockInsertValues).not.toHaveBeenCalled();
 
-    // Owned attachments -> inserts workflowRun and sets attachment.workflowRunId
+    // Owned unattached attachments -> inserts workflowRun and sets attachment.workflowRunId
     mockSelectWhere
       .mockResolvedValueOnce([]) // workflow .where().limit(1)
       .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
@@ -469,6 +471,7 @@ describe("Workflow Run Server Actions", () => {
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
+    mockUpdateReturning.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
 
     const okRes = await createWorkflowRun({
       workflowId: WF_ID,
@@ -477,5 +480,71 @@ describe("Workflow Run Server Actions", () => {
     expect(okRes.ok).toBe(true);
     expect(mockDb.transaction).toHaveBeenCalled();
     expect(mockUpdateSet).toHaveBeenCalledWith({ workflowRunId: RUN_ID });
+
+    // Both SELECT and UPDATE predicates must enforce messageId IS NULL and workflowRunId IS NULL
+    const dialect = new PgDialect();
+    const selectPredicateSql = dialect.sqlToQuery(
+      mockSelectWhere.mock.calls.at(-1)?.[0] as SQL,
+    ).sql;
+    const updatePredicateSql = dialect.sqlToQuery(
+      mockUpdateWhere.mock.calls.at(-1)?.[0] as SQL,
+    ).sql;
+    expect(selectPredicateSql).toContain('"attachment"."message_id" is null');
+    expect(selectPredicateSql).toContain('"attachment"."workflow_run_id" is null');
+    expect(updatePredicateSql).toContain('"attachment"."message_id" is null');
+    expect(updatePredicateSql).toContain('"attachment"."workflow_run_id" is null');
+
+    // Concurrent claim race where UPDATE claims fewer rows than expected -> CONFLICT
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflow .where().limit(1)
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
+    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([{ id: ATT_1 }]); // only 1 of 2 claimed
+
+    const conflictRes = await createWorkflowRun({
+      workflowId: WF_ID,
+      inputAttachmentIds: [ATT_1, ATT_2],
+    });
+    expect(conflictRes.ok).toBe(false);
+    if (!conflictRes.ok) {
+      expect(conflictRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
+  });
+
+  it("uploadWorkflowRunInput waits for all in-flight S3 uploads to settle before cleanup on partial failure", async () => {
+    const events: string[] = [];
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: "att-slow-1", name: "a.xlsx" },
+      { id: "att-fast-fail", name: "b.xlsx" },
+    ]);
+    mockUploadObject
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              events.push("slow-upload-settled");
+              resolve();
+            }, 15);
+          }),
+      )
+      .mockRejectedValueOnce(new Error("S3 fast failure"));
+    mockDeleteWhere.mockImplementationOnce(async () => {
+      events.push("db-delete");
+      return [];
+    });
+    mockSweepOrphanedAttachmentKeys.mockImplementationOnce(async () => {
+      events.push("s3-sweep");
+    });
+
+    const fd = new FormData();
+    fd.append("files", new File(["a"], "a.xlsx"));
+    fd.append("files", new File(["b"], "b.xlsx"));
+
+    const res = await uploadWorkflowRunInput(fd);
+    expect(res.ok).toBe(false);
+    expect(events).toEqual(["slow-upload-settled", "db-delete", "s3-sweep"]);
   });
 });

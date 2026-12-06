@@ -35,10 +35,10 @@ import { cn } from "@/lib/utils";
 import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
-export const MODEL_TYPES = ["chat", "embedding", "both"] as const;
+const MODEL_TYPES = ["chat", "embedding", "both"] as const;
 export type ModelType = (typeof MODEL_TYPES)[number];
 
-export const MODEL_TYPE_OPTIONS: readonly {
+const MODEL_TYPE_OPTIONS: readonly {
   value: ModelType;
   label: string;
   description: string;
@@ -64,7 +64,7 @@ export const MODEL_TYPE_OPTIONS: readonly {
   },
 ] as const;
 
-export const CAPABILITY_CONFIG = [
+const CAPABILITY_CONFIG = [
   {
     key: "capTools" as const,
     label: "Tool Calling",

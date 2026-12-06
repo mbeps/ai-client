@@ -206,7 +206,7 @@ export function resolveInitialReasoningEffort(
 /**
  * Resolves initial approval mode from the thread's last user message or user settings default.
  */
-export function resolveInitialApprovalMode(
+function resolveInitialApprovalMode(
   thread: Message[],
   userSettings?: UserSettingsRow | null,
 ): ApprovalMode {

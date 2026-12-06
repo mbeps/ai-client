@@ -240,4 +240,152 @@ describe("Workflow Run Hooks", () => {
     await waitFor(() => expect(result.current.streamError).toBeNull());
     expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(2);
   });
+
+  it("useWorkflowRunStream resets streamError and auto-start refs when runId changes without unmounting", async () => {
+    const makePendingRun = (id: string): WorkflowRunItem => ({
+      id,
+      workflowId: "wf-1",
+      userId: "u-1",
+      triggerType: "manual",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const workflow = {
+      id: "wf-1",
+      nodes: [],
+      edges: [],
+    } as unknown as WorkflowWithGraph;
+
+    mockStartWorkflowRunAction
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.INTERNAL, message: "First run failed" },
+      })
+      .mockResolvedValueOnce({ ok: true, value: { started: true } });
+
+    const { result, rerender } = renderHook(
+      ({ runId, run }) =>
+        useWorkflowRunStream({
+          runId,
+          run,
+          workflow,
+          setRun: vi.fn(),
+          setNodeStates: vi.fn(),
+          setSelectedNodeId: vi.fn(),
+          loadAttachmentUrls: vi.fn(),
+        }),
+      {
+        initialProps: {
+          runId: "run-a",
+          run: makePendingRun("run-a"),
+        },
+      },
+    );
+
+    await waitFor(() =>
+      expect(result.current.streamError).toBe("First run failed"),
+    );
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledWith("run-a");
+
+    // Switch to a different runId without unmounting
+    rerender({
+      runId: "run-b",
+      run: makePendingRun("run-b"),
+    });
+
+    await waitFor(() => expect(result.current.streamError).toBeNull());
+    await waitFor(() =>
+      expect(mockStartWorkflowRunAction).toHaveBeenCalledWith("run-b"),
+    );
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("useWorkflowRunStream ignores stale startWorkflowRunAction failures and stale run objects after runId changes", async () => {
+    const makePendingRun = (id: string): WorkflowRunItem => ({
+      id,
+      workflowId: "wf-1",
+      userId: "u-1",
+      triggerType: "manual",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const workflow = {
+      id: "wf-1",
+      nodes: [],
+      edges: [],
+    } as unknown as WorkflowWithGraph;
+
+    let resolveRunA!: (v: {
+      ok: false;
+      error: { code: string; message: string };
+    }) => void;
+    mockStartWorkflowRunAction
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRunA = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ ok: true, value: { started: true } });
+
+    const runA = makePendingRun("run-a");
+    const { result, rerender } = renderHook(
+      ({ runId, run }) =>
+        useWorkflowRunStream({
+          runId,
+          run,
+          workflow,
+          setRun: vi.fn(),
+          setNodeStates: vi.fn(),
+          setSelectedNodeId: vi.fn(),
+          loadAttachmentUrls: vi.fn(),
+        }),
+      {
+        initialProps: {
+          runId: "run-a",
+          run: runA,
+        },
+      },
+    );
+
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledWith("run-a");
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(1);
+
+    // Switch runId to run-b while run prop still holds stale run-a
+    rerender({ runId: "run-b", run: runA });
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(1);
+
+    // Once run-b finishes loading, auto-start triggers for run-b
+    rerender({ runId: "run-b", run: makePendingRun("run-b") });
+    await waitFor(() =>
+      expect(mockStartWorkflowRunAction).toHaveBeenCalledWith("run-b"),
+    );
+    expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(2);
+
+    // Late failure from run-a must not overwrite run-b's streamError
+    await act(async () => {
+      resolveRunA({
+        ok: false,
+        error: { code: ERROR_CODE.INTERNAL, message: "Stale run-a failure" },
+      });
+    });
+    expect(result.current.streamError).toBeNull();
+  });
 });

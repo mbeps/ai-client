@@ -3,9 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
 const mockGetWorkflow = vi.hoisted(() => vi.fn());
-const mockLoadMcpServers = vi.hoisted(() => vi.fn());
-const mockLoadSkills = vi.hoisted(() => vi.fn());
-const mockLoadAgents = vi.hoisted(() => vi.fn());
 const mockNotFound = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
@@ -14,16 +11,6 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/actions/workflows/get-workflow", () => ({
   getWorkflow: mockGetWorkflow,
-}));
-vi.mock("@/lib/stores/app-store", () => ({
-  useAppStore: () => ({
-    mcpServers: [{ id: "srv-1" }],
-    loadMcpServers: mockLoadMcpServers,
-    skills: [{ id: "sk-1" }],
-    loadSkills: mockLoadSkills,
-    agents: [{ id: "ag-1" }],
-    loadAgents: mockLoadAgents,
-  }),
 }));
 vi.mock("@/hooks/use-knowledgebases", () => ({
   useKnowledgebases: () => ({ normalizedKnowledgebases: [] }),

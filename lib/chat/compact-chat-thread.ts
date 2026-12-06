@@ -112,6 +112,7 @@ export async function compactChatThread(params: {
   reparentUserMessageId?: string;
   expectedLeafId?: string;
   minMessagesToCompact?: number;
+  abortSignal?: AbortSignal;
 }) {
   const {
     chatId,
@@ -121,6 +122,7 @@ export async function compactChatThread(params: {
     reparentUserMessageId,
     expectedLeafId,
     minMessagesToCompact = 2,
+    abortSignal,
   } = params;
 
   const { compactionSummary: previousSummary, activeMessages } =
@@ -158,10 +160,14 @@ export async function compactChatThread(params: {
   let summary = "";
   let runningSummary = previousSummary;
   for (const chunkTranscript of chunks) {
+    if (abortSignal?.aborted) {
+      throw abortSignal.reason ?? new DOMException("Aborted", "AbortError");
+    }
     const { text } = await generateText({
       model: resolved.sdkProvider.chat(resolved.modelId),
       instructions: PROMPTS.COMPACTION.SYSTEM,
       prompt: PROMPTS.COMPACTION.PROMPT(chunkTranscript, runningSummary),
+      abortSignal,
     });
 
     const trimmed = text.trim();

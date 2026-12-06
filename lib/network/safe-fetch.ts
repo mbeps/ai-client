@@ -3,12 +3,15 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 
 const MAX_REDIRECTS = 5;
-const SENSITIVE_HEADERS = new Set([
+const CROSS_ORIGIN_STRIPPED_HEADERS = new Set([
   "authorization",
   "cookie",
   "proxy-authorization",
   "x-api-key",
   "api-key",
+  "content-type",
+  "content-length",
+  "transfer-encoding",
 ]);
 
 function stripHeaders(
@@ -151,8 +154,8 @@ export async function fetchWithSsrfGuard(
           ...currentInit,
           headers: options?.stripAllHeadersOnCrossOrigin
             ? {}
-            : stripHeaders(currentInit.headers, SENSITIVE_HEADERS),
-          ...(options?.stripAllHeadersOnCrossOrigin ? { body: undefined } : {}),
+            : stripHeaders(currentInit.headers, CROSS_ORIGIN_STRIPPED_HEADERS),
+          body: undefined,
         };
       }
 

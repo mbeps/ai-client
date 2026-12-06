@@ -473,6 +473,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           </div>
           {spreadsheetData.sheets.map((sheet, idx) => (
             <button
+              type="button"
               key={`${sheet.name}-${idx}`}
               onClick={() => {
                 setActiveSheetIndex(idx);

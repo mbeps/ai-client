@@ -42,9 +42,6 @@ import {
   deleteSkillFileForUser,
 } from "@/lib/skills/delete-skill-file";
 import {
-  listSkillFilesForUser,
-} from "@/lib/skills/list-skill-files";
-import {
   readSkillFileForUser,
 } from "@/lib/skills/read-skill-file";
 import {
@@ -417,31 +414,6 @@ describe("readSkillFileForUser", () => {
   it("returns null when the skill is not found", async () => {
     limitQueue.rows = [[]];
     expect(await readSkillFileForUser("user-1", "missing", "a.md")).toBeNull();
-  });
-});
-
-describe("listSkillFilesForUser", () => {
-  it("returns a manifest of paths and byte counts", async () => {
-    limitQueue.rows = [[{ ...row, files: [{ path: "a.md", content: "AAA" }] }]];
-    expect(await listSkillFilesForUser("user-1", "clean-code")).toEqual({
-      manifest: [
-        { path: "SKILL.md", bytes: "Use descriptive names.".length },
-        { path: "a.md", bytes: 3 },
-      ],
-    });
-  });
-
-  it("includes the body as the first manifest entry", async () => {
-    const result = await listSkillFilesForUser("user-1", "clean-code");
-    expect(result?.manifest[0]).toEqual({
-      path: "SKILL.md",
-      bytes: "Use descriptive names.".length,
-    });
-  });
-
-  it("returns null when the skill is not found", async () => {
-    limitQueue.rows = [[]];
-    expect(await listSkillFilesForUser("user-1", "missing")).toBeNull();
   });
 });
 

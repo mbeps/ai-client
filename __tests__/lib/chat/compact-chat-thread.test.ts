@@ -309,4 +309,46 @@ describe("compactChatThread", () => {
       expect.objectContaining({ parentId: null }),
     );
   });
+
+  it("forwards abortSignal to generateText", async () => {
+    mockGenerateText.mockResolvedValueOnce({ text: "Compacted summary" });
+    const controller = new AbortController();
+
+    await compactChatThread({
+      chatId: "chat-1",
+      userId: "user-1",
+      thread: [
+        makeMessage("m1", "user", "Hello"),
+        makeMessage("m2", "assistant", "Hi there"),
+      ],
+      resolved: makeResolved(128000),
+      abortSignal: controller.signal,
+    });
+
+    expect(mockGenerateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+      }),
+    );
+  });
+
+  it("aborts immediately before calling generateText when abortSignal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException("User stopped", "AbortError"));
+
+    await expect(
+      compactChatThread({
+        chatId: "chat-1",
+        userId: "user-1",
+        thread: [
+          makeMessage("m1", "user", "Hello"),
+          makeMessage("m2", "assistant", "Hi there"),
+        ],
+        resolved: makeResolved(128000),
+        abortSignal: controller.signal,
+      }),
+    ).rejects.toThrow(/User stopped/);
+
+    expect(mockGenerateText).not.toHaveBeenCalled();
+  });
 });

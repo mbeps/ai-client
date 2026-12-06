@@ -9,7 +9,13 @@ import {
   MoreHorizontal,
   Wrench,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { updateMcpToolApprovals } from "@/actions/mcp-servers/update-mcp-tool-approvals";
 import type { DiscoveryResult } from "@/components/mcp/mcp-item-list";
@@ -27,6 +33,111 @@ import { cn } from "@/lib/utils";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { ToolPermissionMode } from "@/types/tool/approval";
+
+const MCP_TOOL_PERMISSION_OPTIONS = [
+  {
+    mode: "auto" as const,
+    label: "Always allow",
+    icon: CircleCheck,
+    activeClass: "bg-background text-foreground shadow-xs",
+  },
+  {
+    mode: "ask" as const,
+    label: "Needs approval",
+    icon: Hand,
+    activeClass: "bg-background text-foreground shadow-xs",
+  },
+  {
+    mode: "block" as const,
+    label: "Blocked",
+    icon: Ban,
+    activeClass: "bg-background text-destructive shadow-xs",
+  },
+] as const;
+
+function ToolApprovalRadioGroup({
+  toolName,
+  currentMode,
+  disabled,
+  onSelect,
+}: {
+  toolName: string;
+  currentMode: ToolPermissionMode;
+  disabled: boolean;
+  onSelect: (mode: ToolPermissionMode) => void;
+}) {
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleRadioKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    if (disabled) {
+      return;
+    }
+
+    let delta = 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      delta = 1;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      delta = -1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    const count = MCP_TOOL_PERMISSION_OPTIONS.length;
+    const nextIndex = (index + delta + count) % count;
+    const nextOption = MCP_TOOL_PERMISSION_OPTIONS[nextIndex];
+    radioRefs.current[nextIndex]?.focus();
+    if (currentMode !== nextOption.mode) {
+      onSelect(nextOption.mode);
+    }
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`Approval setting for ${toolName}`}
+      className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
+    >
+      {MCP_TOOL_PERMISSION_OPTIONS.map((option, index) => {
+        const isSelected = currentMode === option.mode;
+        const Icon = option.icon;
+        return (
+          <button
+            key={option.mode}
+            ref={(el) => {
+              radioRefs.current[index] = el;
+            }}
+            type="button"
+            role="radio"
+            tabIndex={isSelected ? 0 : -1}
+            aria-checked={isSelected}
+            aria-label={`${option.label} ${toolName}`}
+            disabled={disabled}
+            onKeyDown={(event) => handleRadioKeyDown(event, index)}
+            onClick={() => {
+              if (!isSelected) {
+                onSelect(option.mode);
+              }
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
+              isSelected
+                ? option.activeClass
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-3.5 shrink-0" />
+            {isSelected && <span>{option.label}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * Props for ToolList component.
@@ -350,80 +461,18 @@ export function ToolList({ server }: ToolListProps) {
       renderItemActions={(tool, items) => {
         const isBlocked = blockedTools.includes(tool.name);
         const isApproved = !isBlocked && autoApprovedTools.includes(tool.name);
-        const isNeedsApproval = !isBlocked && !isApproved;
+        const currentMode: ToolPermissionMode = isBlocked
+          ? "block"
+          : isApproved
+            ? "auto"
+            : "ask";
         return (
-          <div
-            role="radiogroup"
-            aria-label={`Approval setting for ${tool.name}`}
-            className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
-          >
-            <button
-              type="button"
-              role="radio"
-              tabIndex={isApproved ? 0 : -1}
-              aria-checked={isApproved}
-              aria-label={`Always allow ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isApproved) {
-                  handleSetToolPermission(tool.name, "auto", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isApproved
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <CircleCheck className="size-3.5 shrink-0" />
-              {isApproved && <span>Always allow</span>}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              tabIndex={isNeedsApproval ? 0 : -1}
-              aria-checked={isNeedsApproval}
-              aria-label={`Needs approval ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isNeedsApproval) {
-                  handleSetToolPermission(tool.name, "ask", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isNeedsApproval
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Hand className="size-3.5 shrink-0" />
-              {isNeedsApproval && <span>Needs approval</span>}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              tabIndex={isBlocked ? 0 : -1}
-              aria-checked={isBlocked}
-              aria-label={`Blocked ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isBlocked) {
-                  handleSetToolPermission(tool.name, "block", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isBlocked
-                  ? "bg-background text-destructive shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Ban className="size-3.5 shrink-0" />
-              {isBlocked && <span>Blocked</span>}
-            </button>
-          </div>
+          <ToolApprovalRadioGroup
+            toolName={tool.name}
+            currentMode={currentMode}
+            disabled={isSaving}
+            onSelect={(mode) => handleSetToolPermission(tool.name, mode, items)}
+          />
         );
       }}
     />

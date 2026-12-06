@@ -18,7 +18,7 @@ function capRecordKeys<T>(record: Record<string, T>): Record<string, T> {
   return trimmed;
 }
 
-export interface ChatToolsState {
+interface ChatToolsState {
   toolsByChat: Record<string, string[]>;
   approvalModeByChat: Record<string, ApprovalMode>;
   draftResetNonce: number;

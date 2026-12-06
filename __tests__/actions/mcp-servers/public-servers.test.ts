@@ -184,17 +184,27 @@ describe("addPublicServer", () => {
   });
 });
 
+const VALID_SERVER_UUID = "11111111-1111-4111-8111-111111111111";
+
 describe("updateInstalledServerHeaders", () => {
   it("updates subscriber headers for user_mcp_server_install and encrypts them", async () => {
-    const res = await updateInstalledServerHeaders("srv-pub-1", '{"token": "xyz"}');
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1" }]);
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, '{"token": "xyz"}');
     expect(res.ok).toBe(true);
     expect(chainable.update).toHaveBeenCalledTimes(1);
     const passedSet = chainable.set.mock.calls[0][0];
     expect(decrypt(passedSet.headers)).toBe('{"token": "xyz"}');
   });
 
-  it("sets headers to null when empty or whitespace", async () => {
-    const res = await updateInstalledServerHeaders("srv-pub-1", "   ");
+  it("preserves existing headers when empty/whitespace and clearHeaders is false", async () => {
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, "   ");
+    expect(res.ok).toBe(true);
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
+  it("sets headers to null when empty/whitespace and clearHeaders is true", async () => {
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1" }]);
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, "   ", true);
     expect(res.ok).toBe(true);
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -215,11 +225,18 @@ describe("toggleMcpServerPublic", () => {
     }
   });
 
-  it("toggles and returns updated server for owner", async () => {
+  it("toggles and returns updated server for owner with redacted secrets", async () => {
     const updatedServer = { ...MOCK_PUBLIC_SERVER, isPublic: false };
     chainable.returning.mockResolvedValueOnce([updatedServer]);
     const result = await toggleMcpServerPublic("srv-pub-1");
-    expect(result).toEqual({ ok: true, value: updatedServer });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        ...updatedServer,
+        headers: "[REDACTED]",
+        oauthClientSecret: null,
+      },
+    });
   });
 });
 

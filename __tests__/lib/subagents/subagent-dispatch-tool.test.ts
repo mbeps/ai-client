@@ -674,15 +674,19 @@ describe("subagent-dispatch-tool", () => {
       // chunk 2 at t=60
       // chunk 3 at t=160
       // chunk 4 at t=180
-      const timestamps = [0, 30, 60, 160, 180, 200];
-      let timeIndex = 0;
-      const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => timestamps[timeIndex++] ?? 200);
+      let currentTime = 0;
+      const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => currentTime);
 
       const mockStreamAsyncIterator = async function* () {
+        currentTime = 0;
         yield { id: "m-0", role: "assistant", parts: [{ type: "text", text: "chunk-0" }] };
+        currentTime = 30;
         yield { id: "m-1", role: "assistant", parts: [{ type: "text", text: "chunk-1" }] };
+        currentTime = 60;
         yield { id: "m-2", role: "assistant", parts: [{ type: "text", text: "chunk-2" }] };
+        currentTime = 160;
         yield { id: "m-3", role: "assistant", parts: [{ type: "text", text: "chunk-3" }] };
+        currentTime = 180;
         yield { id: "m-4", role: "assistant", parts: [{ type: "text", text: "chunk-4" }] };
       };
       vi.mocked(aiModule.readUIMessageStream).mockReturnValue(mockStreamAsyncIterator() as any);
@@ -1495,6 +1499,65 @@ describe("subagent-dispatch-tool", () => {
 
         expect(capturedInstructions).toContain("[PRELOADED SKILLS]");
         expect(capturedInstructions).toContain("[SKILL: sql-expert]\nUse CTEs.");
+      });
+
+      it("does not inherit orchestrator load_skill when isolateTools is false and buildIsolatedTools omits load_skill", async () => {
+        let capturedTools: Record<string, unknown> = {};
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (
+          this: any,
+          config: any,
+        ) {
+          capturedTools = config.tools;
+          this.stream = vi.fn().mockResolvedValue({
+            stream: (async function* () {
+              yield { type: "text-delta", id: "1", delta: "STATUS: DONE" };
+            })(),
+            totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+            finishReason: Promise.resolve("stop"),
+            steps: Promise.resolve([]),
+            responseMessages: Promise.resolve([]),
+          });
+        });
+
+        const nonIsolatedAgent = {
+          id: "44444444-4444-4444-8444-444444444444",
+          name: "Non-Isolated Worker",
+          description: "Inherits tools except orchestrator load_skill",
+          prompt: "Work",
+          modelId: null,
+          reasoningEffort: null,
+          tools: [],
+          knowledgebaseIds: [],
+          subagentIds: [],
+          skillMode: "none" as const,
+          skillIds: [],
+          guardrails: {
+            maxSteps: 5,
+            scratchpadAccess: "none" as const,
+            isolateTools: false,
+          },
+          isBuiltIn: false,
+        };
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {
+            safe_tool: { description: "shared tool" },
+            load_skill: { description: "orchestrator-scoped load_skill" },
+          },
+          allowedSubagents: [nonIsolatedAgent as any],
+          buildIsolatedTools: () => ({}),
+        });
+
+        for await (const _ of dispatchTool.execute(
+          { agent: nonIsolatedAgent.id, taskBrief: "Run without skills" },
+          {} as any,
+        )) {
+          // exhaust
+        }
+
+        expect(capturedTools).toHaveProperty("safe_tool");
+        expect(capturedTools).not.toHaveProperty("load_skill");
       });
     });
   });

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
@@ -18,9 +18,15 @@ import { createWorkflowRunSchema } from "@/schemas/workflows/workflow";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
+class AttachmentClaimConflictError extends Error {
+  constructor() {
+    super("One or more input attachments are no longer available");
+  }
+}
+
 /**
  * Creates a new pending manual workflow run owned by the authenticated user
- * and links any owned input attachments to the run atomically.
+ * and links any owned, unattached input attachments to the run atomically.
  */
 export const createWorkflowRun = defineAction(
   async (
@@ -53,57 +59,76 @@ export const createWorkflowRun = defineAction(
 
     const uniqueAttachmentIds = [...new Set(validated.inputAttachmentIds)];
 
-    const result = await db.transaction(async (tx) => {
-      if (uniqueAttachmentIds.length > 0) {
-        const ownedAttachments = await tx
-          .select({ id: attachment.id })
-          .from(attachment)
-          .where(
-            and(
-              inArray(attachment.id, uniqueAttachmentIds),
-              eq(attachment.userId, session.user.id),
-            ),
-          );
+    try {
+      const result = await db.transaction(async (tx) => {
+        if (uniqueAttachmentIds.length > 0) {
+          const ownedAttachments = await tx
+            .select({ id: attachment.id })
+            .from(attachment)
+            .where(
+              and(
+                inArray(attachment.id, uniqueAttachmentIds),
+                eq(attachment.userId, session.user.id),
+                isNull(attachment.messageId),
+                isNull(attachment.workflowRunId),
+              ),
+            );
 
-        if (ownedAttachments.length !== uniqueAttachmentIds.length) {
-          return fail<CommonError>({
-            code: ERROR_CODE.NOT_FOUND,
-            message: "One or more input attachments were not found",
-          });
+          if (ownedAttachments.length !== uniqueAttachmentIds.length) {
+            return fail<CommonError>({
+              code: ERROR_CODE.NOT_FOUND,
+              message: "One or more input attachments were not found",
+            });
+          }
         }
+
+        const [row] = await tx
+          .insert(workflowRun)
+          .values({
+            workflowId: validated.workflowId,
+            userId: session.user.id,
+            triggerType: "manual",
+            status: "pending",
+            dryRun: validated.dryRun,
+            initialData: validated.initialData ?? {},
+            nodeStates: {},
+            contextData: {},
+            inputAttachmentIds: uniqueAttachmentIds,
+            outputAttachmentIds: [],
+          })
+          .returning();
+
+        if (uniqueAttachmentIds.length > 0) {
+          const updatedAttachments = await tx
+            .update(attachment)
+            .set({ workflowRunId: row.id })
+            .where(
+              and(
+                inArray(attachment.id, uniqueAttachmentIds),
+                eq(attachment.userId, session.user.id),
+                isNull(attachment.messageId),
+                isNull(attachment.workflowRunId),
+              ),
+            )
+            .returning({ id: attachment.id });
+
+          if (updatedAttachments.length !== uniqueAttachmentIds.length) {
+            throw new AttachmentClaimConflictError();
+          }
+        }
+
+        return ok(row);
+      });
+
+      return result;
+    } catch (error) {
+      if (error instanceof AttachmentClaimConflictError) {
+        return fail({
+          code: ERROR_CODE.CONFLICT,
+          message: "One or more input attachments are no longer available",
+        });
       }
-
-      const [row] = await tx
-        .insert(workflowRun)
-        .values({
-          workflowId: validated.workflowId,
-          userId: session.user.id,
-          triggerType: "manual",
-          status: "pending",
-          dryRun: validated.dryRun,
-          initialData: validated.initialData ?? {},
-          nodeStates: {},
-          contextData: {},
-          inputAttachmentIds: uniqueAttachmentIds,
-          outputAttachmentIds: [],
-        })
-        .returning();
-
-      if (uniqueAttachmentIds.length > 0) {
-        await tx
-          .update(attachment)
-          .set({ workflowRunId: row.id })
-          .where(
-            and(
-              inArray(attachment.id, uniqueAttachmentIds),
-              eq(attachment.userId, session.user.id),
-            ),
-          );
-      }
-
-      return ok(row);
-    });
-
-    return result;
+      throw error;
+    }
   },
 );

@@ -8,7 +8,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AttachmentsMenu } from "@/components/chat/attachments-menu";
 import { ContextUsagePill } from "@/components/chat/context-usage-pill";
 import {
@@ -32,6 +32,12 @@ import {
 import { parseInternalToolApprovals } from "@/config/tool-approval";
 import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 import type { UserModelOption } from "@/hooks/use-user-models";
+import {
+  formatActiveCanvasSection,
+  formatUserMemoriesSection,
+} from "@/lib/chat/build-system-prompt";
+import { estimateTokens } from "@/lib/chat/estimate-tokens";
+import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
@@ -205,6 +211,7 @@ function SendStopButton({
 function CancelButton({ onCancel }: { onCancel: () => void }) {
   return (
     <Button
+      type="button"
       variant="ghost"
       size="icon"
       onClick={onCancel}
@@ -289,6 +296,8 @@ interface ChatInputActionButtonsProps {
   selectedServerCount: number;
   selectedSkillTokens: number;
   availableSkillCount: number;
+  memoryTokens?: number;
+  activeCanvasTokens?: number;
   onCompact?: () => void;
   isCompacting?: boolean;
   canCompact?: boolean;
@@ -329,6 +338,8 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
         mcpServerCount={props.selectedServerCount}
         selectedSkillTokens={props.selectedSkillTokens}
         availableSkillCount={props.availableSkillCount}
+        memoryTokens={props.memoryTokens}
+        activeCanvasTokens={props.activeCanvasTokens}
         onCompact={props.onCompact}
         isCompacting={props.isCompacting}
         canCompact={props.canCompact}
@@ -405,6 +416,8 @@ export interface ChatInputToolbarProps {
   systemPrompt?: string;
   selectedSkillTokens: number;
   availableSkillCount: number;
+  memoryTokens?: number;
+  activeCanvasTokens?: number;
   onCompact?: () => void;
   isCompacting?: boolean;
   canCompact?: boolean;
@@ -432,6 +445,26 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
   const rawInternalToolApprovals = useAppStore(
     (s) => s.userSettings?.internalToolApprovals,
   );
+  const memories = useAppStore((s) => s.memories);
+  const memoryEnabled = useAppStore(
+    (s) => s.userSettings?.memoryEnabled ?? true,
+  );
+  const computedMemoryTokens = useMemo(() => {
+    if (props.memoryTokens !== undefined) return props.memoryTokens;
+    if (props.minimalMode || !memoryEnabled || !memories?.length) return 0;
+    return estimateTokens(
+      formatUserMemoriesSection(memories.map((m) => m.content)),
+    );
+  }, [props.memoryTokens, props.minimalMode, memoryEnabled, memories]);
+  const computedActiveCanvasTokens = useMemo(() => {
+    if (props.activeCanvasTokens !== undefined) {
+      return props.activeCanvasTokens;
+    }
+    if (props.minimalMode || props.thread.length === 0) return 0;
+    const artifacts = extractThreadCanvasArtifacts(props.thread);
+    if (artifacts.length === 0) return 0;
+    return estimateTokens(formatActiveCanvasSection(artifacts));
+  }, [props.activeCanvasTokens, props.minimalMode, props.thread]);
   const internalToolOverrides = parseInternalToolApprovals(
     rawInternalToolApprovals,
   );
@@ -543,6 +576,8 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
         selectedServerCount={selectedServerCount}
         selectedSkillTokens={props.selectedSkillTokens}
         availableSkillCount={props.availableSkillCount}
+        memoryTokens={computedMemoryTokens}
+        activeCanvasTokens={computedActiveCanvasTokens}
         onCompact={props.onCompact}
         isCompacting={props.isCompacting}
         canCompact={props.canCompact}

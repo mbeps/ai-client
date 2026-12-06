@@ -49,16 +49,6 @@ export const SPREADSHEET_EXTENSIONS = new Set([
 ]);
 
 /**
- * Mapping of file extensions to their corresponding spreadsheet MIME types.
- */
-export const MIME_BY_EXT: Record<string, string> = {
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
-  ".xls": "application/vnd.ms-excel",
-  ".csv": "text/csv",
-};
-
-/**
  * Maximum file size for images: 2 MB.
  * Enforced per-image with max 3 images per message.
  */

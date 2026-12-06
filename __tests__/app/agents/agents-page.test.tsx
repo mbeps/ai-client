@@ -46,9 +46,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/chat/use-create-chat", () => ({
   useCreateChat: vi.fn(() => vi.fn()),
 }));
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: vi.fn(() => false),
-}));
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: vi.fn((selector: any) =>
     selector({

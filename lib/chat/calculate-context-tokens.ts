@@ -22,6 +22,30 @@ const LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS: Record<string, number | undefined> = {
 };
 
 /**
+ * Estimates step-0 token overhead for registered tool schemas and MCP server metadata.
+ * Shared between client context meter and server auto-compaction/budgeting for parity.
+ *
+ * @param toolNames - Registered tool names or IDs
+ * @param mcpServerCount - Number of active MCP servers
+ * @returns Estimated tool definitions token count
+ * @author Maruf Bepary
+ */
+export function estimateToolDefinitionsTokens(
+  toolNames: readonly string[],
+  mcpServerCount = 0,
+): number {
+  let toolSchemaTokens = 0;
+  for (const name of toolNames) {
+    if (ZERO_STEP0_SCHEMA_TOOLS.has(name)) continue;
+    const weight = Object.hasOwn(LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS, name)
+      ? LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS[name]
+      : undefined;
+    toolSchemaTokens += weight ?? 180;
+  }
+  return toolSchemaTokens + mcpServerCount * 50;
+}
+
+/**
  * Represents context category breakdown.
  *
  * @author Maruf Bepary
@@ -243,16 +267,10 @@ export function calculateContextUsage(
   // 3. Tool Definitions
   // Each active tool schema averages ~150-250 tokens in JSON schema definition.
   // Exclude interactive_ui (prompt-based) and deferred workspace tools (0 step-0 tokens).
-  let toolSchemaTokens = 0;
-  for (const name of toolNames) {
-    if (ZERO_STEP0_SCHEMA_TOOLS.has(name)) continue;
-    const weight = Object.hasOwn(LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS, name)
-      ? LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS[name]
-      : undefined;
-    toolSchemaTokens += weight ?? 180;
-  }
-  const serverOverheadTokens = mcpServerCount * 50;
-  const toolDefinitions = toolSchemaTokens + serverOverheadTokens;
+  const toolDefinitions = estimateToolDefinitionsTokens(
+    toolNames,
+    mcpServerCount,
+  );
 
   // 4. Skills
   // Selected skills are fully injected into the system prompt (content + bundled files).

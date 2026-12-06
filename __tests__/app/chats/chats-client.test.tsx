@@ -10,6 +10,7 @@ import {
 import type { Chat } from "@/types/chat/chat";
 
 const mockUpsertChat = vi.fn();
+const mockUpsertChats = vi.fn();
 let mockStoreChats: Record<string, Chat> = {};
 
 vi.mock("@/lib/store/use-app-store", () => ({
@@ -17,8 +18,14 @@ vi.mock("@/lib/store/use-app-store", () => ({
     selector: (s: {
       chats: Record<string, Chat>;
       upsertChat: typeof mockUpsertChat;
+      upsertChats: typeof mockUpsertChats;
     }) => unknown,
-  ) => selector({ chats: mockStoreChats, upsertChat: mockUpsertChat }),
+  ) =>
+    selector({
+      chats: mockStoreChats,
+      upsertChat: mockUpsertChat,
+      upsertChats: mockUpsertChats,
+    }),
 }));
 
 vi.mock("@/components/chat/chat-card", () => ({

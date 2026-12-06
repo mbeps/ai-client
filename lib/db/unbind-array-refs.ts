@@ -9,7 +9,7 @@ type UpdateTx = Pick<typeof db, "update" | "select">;
  * Builds a bound `ARRAY[...]::text[]` SQL expression for safe Postgres array
  * membership and overlap operations across Drizzle and node-postgres.
  */
-export function toSqlTextArray(ids: string[]) {
+function toSqlTextArray(ids: string[]) {
   return sql`ARRAY[${sql.join(
     ids.map((id) => sql`${id}`),
     sql`, `,
@@ -49,7 +49,7 @@ export async function unbindWorkflowNodeJsonArray(
   await tx
     .update(workflowNode)
     .set({
-      data: sql`jsonb_set(${workflowNode.data}, ${pathLiteral}::text[], COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements_text(${workflowNode.data}->${jsonKey}) AS elem WHERE NOT (elem = ANY(${pgArray}))), '[]'::jsonb))`,
+      data: sql`CASE WHEN jsonb_typeof(${workflowNode.data}->${jsonKey}) = 'array' THEN jsonb_set(${workflowNode.data}, ${pathLiteral}::text[], COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements_text(${workflowNode.data}->${jsonKey}) AS elem WHERE NOT (elem = ANY(${pgArray}))), '[]'::jsonb)) ELSE ${workflowNode.data} END`,
     })
     .where(
       and(
@@ -60,7 +60,8 @@ export async function unbindWorkflowNodeJsonArray(
             .from(workflow)
             .where(eq(workflow.userId, userId)),
         ),
-        sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(${workflowNode.data}->${jsonKey}, '[]'::jsonb)) AS elem WHERE elem = ANY(${pgArray}))`,
+        sql`jsonb_typeof(${workflowNode.data}->${jsonKey}) = 'array'`,
+        sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(${workflowNode.data}->${jsonKey}) = 'array' THEN ${workflowNode.data}->${jsonKey} ELSE '[]'::jsonb END) AS elem WHERE elem = ANY(${pgArray}))`,
       ),
     );
 }

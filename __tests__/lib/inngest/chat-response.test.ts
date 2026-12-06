@@ -368,7 +368,8 @@ describe("generateChatResponse Inngest Function", () => {
       expect.anything(),
       expect.objectContaining({
         type: "error",
-        message: "Context load failed",
+        code: "INTERNAL",
+        message: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
       }),
     );
     expect(mockDeleteScratchpadFiles).toHaveBeenCalled();
@@ -667,8 +668,26 @@ describe("generateChatResponse Inngest Function", () => {
     );
   });
 
-  it("handles empty model and rejected getUserSettings by resolving default chat provider", async () => {
+  it("fails closed when getUserSettings rejects instead of silently falling back", async () => {
     mockGetUserSettings.mockRejectedValueOnce(new Error("Settings load error"));
+    const fn = (generateChatResponse as any).fn;
+
+    await expect(
+      fn({
+        event: {
+          data: {
+            chatId: "chat-default",
+            userId: "user-default",
+            userMessageId: "msg-default",
+            // model is deliberately omitted
+          },
+        },
+      }),
+    ).rejects.toThrow("Settings load error");
+  });
+
+  it("handles empty model and null getUserSettings by resolving default chat provider", async () => {
+    mockGetUserSettings.mockResolvedValueOnce(null);
     const fn = (generateChatResponse as any).fn;
 
     await fn({
@@ -677,7 +696,6 @@ describe("generateChatResponse Inngest Function", () => {
           chatId: "chat-default",
           userId: "user-default",
           userMessageId: "msg-default",
-          // model is deliberately omitted
         },
       },
     });
@@ -1628,9 +1646,11 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
-      expect(prepareSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ maxContextTokens: 8500 }),
-      );
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+      const passedBudget = prepareSpy.mock.calls[0]?.[0]?.maxContextTokens;
+      expect(passedBudget).toBeTypeOf("number");
+      expect(passedBudget).toBeGreaterThan(0);
+      expect(passedBudget).toBeLessThan(8500);
       prepareSpy.mockRestore();
     });
   });
@@ -1704,13 +1724,17 @@ describe("generateChatResponse Inngest Function", () => {
         expect.anything(),
         expect.objectContaining({
           type: "error",
-          message: "Generation failed",
-          code: "E_PROVIDER",
+          code: "INTERNAL",
+          message: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
         }),
       );
       expect(mockLog.error).toHaveBeenCalledWith(
         "Chat generation failed in Inngest (chatId: {chatId}): {error}",
-        { chatId: "chat-non-error", error: "Generation failed" },
+        {
+          chatId: "chat-non-error",
+          code: "INTERNAL",
+          error: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
+        },
       );
     });
 
@@ -2628,6 +2652,68 @@ describe("generateChatResponse Inngest Function", () => {
       expect(mockLog.warn).toHaveBeenCalledWith(
         "Auto-compaction failed, falling back to truncation: {error}",
         { error: "string-compaction-err" },
+      );
+    });
+
+    it("aborts cleanly without falling back to streaming when stopped mid-auto-compaction", async () => {
+      mockStreamText.mockClear();
+      vi.mocked(inngest.realtime.publish).mockClear();
+      mockLog.warn.mockClear();
+
+      vi.mocked(compactChatThread).mockImplementationOnce(async (params) => {
+        expect(params.abortSignal).toBe(abortState.controller?.signal);
+        abortState.controller?.abort(new DOMException("Stopped", "AbortError"));
+        throw new DOMException("Stopped", "AbortError");
+      });
+
+      mockResolveProvider.mockResolvedValueOnce({
+        modelId: "small-window-model",
+        modelRow: { capTools: true, capVision: false, contextWindow: 100 },
+        sdkProvider: { chat: vi.fn(() => "model") },
+      });
+
+      mockLoadChatContext.mockResolvedValueOnce({
+        servers: [],
+        subagentServers: [],
+        linkedSubagents: [],
+        activeKbIds: [],
+        activeKbId: null,
+        kbIsReady: false,
+        availableSkills: [],
+        selectedSkills: [],
+        projectRow: null,
+        agentRow: null,
+        userMemories: [],
+      });
+
+      mockLoadThread.mockResolvedValueOnce([
+        { id: "u-1", role: "user", content: "A".repeat(200), attachments: [], metadata: null },
+        { id: "a-1", role: "assistant", content: "B".repeat(200), attachments: [], metadata: null },
+        { id: "u-2", role: "user", content: "Latest", attachments: [], metadata: null },
+      ]);
+
+      const fn = (generateChatResponse as any).fn;
+      await expect(
+        fn({
+          event: {
+            data: {
+              chatId: "chat-compact-abort",
+              userId: "user-1",
+              userMessageId: "u-2",
+              model: "small-window-model",
+            },
+          },
+        }),
+      ).resolves.toBeUndefined();
+
+      expect(mockStreamText).not.toHaveBeenCalled();
+      expect(mockLog.warn).not.toHaveBeenCalledWith(
+        "Auto-compaction failed, falling back to truncation: {error}",
+        expect.anything(),
+      );
+      expect(inngest.realtime.publish).not.toHaveBeenCalledWith(
+        expect.anything(),
+        { type: "compacted" },
       );
     });
 

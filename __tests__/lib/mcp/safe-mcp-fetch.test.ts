@@ -52,12 +52,12 @@ describe("safeMcpFetch", () => {
     });
   });
 
-  it("follows 308 permanent redirect preserving POST method and payload", async () => {
+  it("follows same-origin 308 permanent redirect preserving POST method and payload", async () => {
     fetchSpy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         new Response(null, {
           status: 308,
-          headers: { location: "https://dest.example.com/api" },
+          headers: { location: "https://origin.example.com/v2/api" },
         }),
       )
       .mockResolvedValueOnce(
@@ -75,7 +75,7 @@ describe("safeMcpFetch", () => {
 
     expect(res.status).toBe(200);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy).toHaveBeenNthCalledWith(2, "https://dest.example.com/api", {
+    expect(fetchSpy).toHaveBeenNthCalledWith(2, "https://origin.example.com/v2/api", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message: "ping" }),
@@ -83,7 +83,29 @@ describe("safeMcpFetch", () => {
     });
   });
 
-  it("follows 307 temporary redirect preserving method and body", async () => {
+  it("follows same-origin 307 temporary redirect preserving method and body", async () => {
+    fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 307,
+          headers: { location: "https://origin.example.com/v2/api" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+
+    await safeMcpFetch("https://origin.example.com/api", {
+      method: "PUT",
+      body: "data",
+    });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(2, "https://origin.example.com/v2/api", {
+      method: "PUT",
+      body: "data",
+      redirect: "manual",
+    });
+  });
+
+  it("strips body, sensitive headers, and body framing headers on cross-origin 307/308 redirect", async () => {
     fetchSpy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         new Response(null, {
@@ -94,13 +116,20 @@ describe("safeMcpFetch", () => {
       .mockResolvedValueOnce(new Response("ok", { status: 200 }));
 
     await safeMcpFetch("https://origin.example.com/api", {
-      method: "PUT",
-      body: "data",
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": "15",
+        authorization: "Bearer secret",
+        "x-trace-id": "trace-1",
+      },
+      body: JSON.stringify({ secret: true }),
     });
 
     expect(fetchSpy).toHaveBeenNthCalledWith(2, "https://dest.example.com/api", {
-      method: "PUT",
-      body: "data",
+      method: "POST",
+      headers: { "x-trace-id": "trace-1" },
+      body: undefined,
       redirect: "manual",
     });
   });

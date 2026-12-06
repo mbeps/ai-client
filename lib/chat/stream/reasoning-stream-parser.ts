@@ -9,7 +9,7 @@ import type {
  *
  * @author Maruf Bepary
  */
-export const REASONING_DELIMITER_PAIRS = [
+const REASONING_DELIMITER_PAIRS = [
   { open: "<think>", close: "</think>" },
   { open: "<thinking>", close: "</thinking>" },
   { open: "<thought>", close: "</thought>" },
@@ -23,7 +23,7 @@ export const REASONING_DELIMITER_PAIRS = [
  *
  * @author Maruf Bepary
  */
-export const ANTHROPIC_BUDGET_TOKENS: Record<
+const ANTHROPIC_BUDGET_TOKENS: Record<
   Exclude<ReasoningEffort, "off">,
   number
 > = {

@@ -191,7 +191,7 @@ describe("use-stream-db-sync utilities", () => {
       );
 
       expect(upsertChat).toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalledWith("Hello world");
+      expect(onDone).toHaveBeenCalledWith("Hello world", undefined);
     });
 
     it("applies full chat without onDone callback", () => {

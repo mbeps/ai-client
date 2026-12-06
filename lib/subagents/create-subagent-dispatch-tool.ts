@@ -22,14 +22,13 @@ import {
   mergeUsage,
   normalizeUsage,
   resolveTargetAgent,
-  type ToolIdentityMaps,
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
 import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
 import type { Agent } from "@/types/agent/agent";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
-export { filterToolsForAgent, resolveTargetAgent, type ToolIdentityMaps };
+export { filterToolsForAgent, resolveTargetAgent };
 
 const log = getLogger(["app", "subagents", "dispatch"]);
 
@@ -167,9 +166,16 @@ export function createSubagentDispatchTool(
             targetAgent.tools,
             targetAgent.knowledgebaseIds,
           );
+      const inheritedAvailableTools = buildIsolatedTools
+        ? Object.fromEntries(
+            Object.entries(availableTools).filter(
+              ([name]) => name !== "load_skill",
+            ),
+          )
+        : availableTools;
       const baseFilteredTools = isolateTools
         ? isolatedAgentTools
-        : { ...availableTools, ...isolatedAgentTools };
+        : { ...inheritedAvailableTools, ...isolatedAgentTools };
 
       const targetKbIds = targetAgent.knowledgebaseIds;
       const agentKbTools =

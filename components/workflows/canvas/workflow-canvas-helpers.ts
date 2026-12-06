@@ -10,9 +10,7 @@ import type {
 
 const HANDLE_LABELS = new Set(["true", "false", "body", "done"]);
 
-export function mapRunStatus(
-  state?: WorkflowNodeRunState,
-): WorkflowVisualNodeStatus {
+function mapRunStatus(state?: WorkflowNodeRunState): WorkflowVisualNodeStatus {
   return state ? state.status : "pending";
 }
 

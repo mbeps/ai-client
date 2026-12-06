@@ -57,6 +57,7 @@ vi.mock("next/dynamic", () => ({
             pendingMarkdownRef.value = null;
             return Promise.resolve().then(() => {
               onUpdate?.(next);
+              return next;
             });
           };
           return () => {
@@ -479,5 +480,73 @@ describe("ArtifactPanel — Interactive UI & Markdown Preview/Edit", () => {
     });
     expect(onUpdate).toHaveBeenCalledWith("# Flushed On Close");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies freshly flushed markdown immediately before 1s debounce settles", async () => {
+    const plainMd: ArtifactData = {
+      id: "art-md-copy-flush",
+      messageId: "msg-1",
+      type: "markdown",
+      title: "Copy Flush Doc",
+      content: "# Stale Content",
+    };
+    const onUpdate = vi.fn();
+
+    render(
+      <TooltipProvider>
+        <ArtifactPanel
+          artifact={plainMd}
+          isOpen={true}
+          onClose={vi.fn()}
+          artifacts={[plainMd]}
+          currentIndex={0}
+          onUpdate={onUpdate}
+        />
+      </TooltipProvider>,
+    );
+
+    pendingMarkdownRef.value = "# Freshly Edited Content";
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy content" }));
+    });
+
+    expect(onUpdate).toHaveBeenCalledWith("# Freshly Edited Content");
+    expect(writeTextMock).toHaveBeenCalledWith("# Freshly Edited Content");
+    expect(mockToast.success).toHaveBeenCalledWith("Copied to clipboard");
+  });
+
+  it("downloads freshly flushed markdown immediately before 1s debounce settles", async () => {
+    const plainMd: ArtifactData = {
+      id: "art-md-download-flush",
+      messageId: "msg-1",
+      type: "markdown",
+      title: "Download Flush Doc",
+      content: "# Stale Content",
+    };
+    const onUpdate = vi.fn();
+
+    render(
+      <TooltipProvider>
+        <ArtifactPanel
+          artifact={plainMd}
+          isOpen={true}
+          onClose={vi.fn()}
+          artifacts={[plainMd]}
+          currentIndex={0}
+          onUpdate={onUpdate}
+        />
+      </TooltipProvider>,
+    );
+
+    pendingMarkdownRef.value = "# Freshly Edited Download";
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download file" }));
+    });
+
+    expect(onUpdate).toHaveBeenCalledWith("# Freshly Edited Download");
+    expect(mockDownloadArtifact).toHaveBeenCalledWith({
+      ...plainMd,
+      content: "# Freshly Edited Download",
+    });
   });
 });

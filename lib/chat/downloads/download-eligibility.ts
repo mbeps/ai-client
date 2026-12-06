@@ -120,7 +120,7 @@ export function isToolErrorResult(result: unknown): boolean {
  * @returns True if tool is a download tool
  * @author Maruf Bepary
  */
-export function isDownloadToolName(toolName: string): boolean {
+function isDownloadToolName(toolName: string): boolean {
   const lower = toolName.toLowerCase();
   return (
     lower.includes("download") ||

@@ -196,7 +196,7 @@ function useSkillDirectoryState(
 /**
  * Form state managed by {@link useSkillEditor}.
  */
-export type SkillFormState = {
+type SkillFormState = {
   displayName: string;
   name: string;
   description: string;

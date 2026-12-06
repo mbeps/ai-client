@@ -184,6 +184,7 @@ describe("MessageBubble message editing", () => {
       undefined,
       "medium",
       [...LINKABLE_BUILT_IN_AGENT_IDS],
+      "ask",
     );
 
     // Exits edit mode
@@ -269,6 +270,7 @@ describe("MessageBubble message editing", () => {
       undefined,
       "medium",
       [...LINKABLE_BUILT_IN_AGENT_IDS],
+      "ask",
     );
   });
 
@@ -314,6 +316,7 @@ describe("MessageBubble message editing", () => {
       undefined,
       "medium",
       [...LINKABLE_BUILT_IN_AGENT_IDS],
+      "ask",
     );
   });
 
@@ -354,6 +357,7 @@ describe("MessageBubble message editing", () => {
       undefined,
       "medium",
       ["builtin:researcher", "custom-leaf-1"],
+      "ask",
     );
   });
 
@@ -458,7 +462,7 @@ describe("MessageBubble message editing", () => {
     expect(screen.getByText("q3_revenue.xlsx")).toBeInTheDocument();
     expect(screen.getByText("Spreadsheet")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^download$/i }),
+      screen.getByRole("button", { name: /^download q3_revenue\.xlsx$/i }),
     ).toBeInTheDocument();
   });
 

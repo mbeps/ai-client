@@ -405,4 +405,105 @@ describe("buildOrchestratorToolSet", () => {
       "manage_workflow",
     ]);
   });
+
+  it("gives a leaf subagent its own agent-scoped skills even when the orchestrator has skillMode none", () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+
+    const subagentOnlySkill = {
+      id: "sk-sub",
+      name: "subagent-skill",
+      displayName: "Subagent Skill",
+      description: "Scoped to sub-1",
+      content: "Subagent instructions",
+      enabled: true,
+      projectIds: [],
+      agentIds: ["sub-1"],
+    } as any;
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      ctx: {
+        chatRow: { id: "chat-1", projectId: null },
+        agentRow: { id: "orch-1", subagentIds: ["sub-1"] },
+        activeKbIds: [],
+        kbIsReady: false,
+        // Orchestrator has skillMode: "none" => empty availableSkills
+        availableSkills: [],
+        userSkills: [subagentOnlySkill],
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    const targetSubagent = {
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic" as const,
+      skillIds: [],
+    };
+
+    const isolated = dispatchConfig.buildIsolatedTools(targetSubagent);
+    expect(isolated).toHaveProperty("load_skill");
+    expect(mockRegisterSkillTool).toHaveBeenCalledWith("user-1", {
+      projectId: null,
+      assistantId: "sub-1",
+    });
+
+    const sections = dispatchConfig.resolveSkillPromptSections(targetSubagent);
+    expect(sections.join("\n")).toContain("subagent-skill");
+  });
+
+  it("does not leak orchestrator-only skills into a leaf subagent catalog or load_skill registration", () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+
+    const orchestratorOnlySkill = {
+      id: "sk-orch",
+      name: "orchestrator-secret-skill",
+      displayName: "Orchestrator Secret Skill",
+      description: "Scoped only to orch-1",
+      content: "Orchestrator only instructions",
+      enabled: true,
+      projectIds: [],
+      agentIds: ["orch-1"],
+    } as any;
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      ctx: {
+        chatRow: { id: "chat-1", projectId: null },
+        agentRow: { id: "orch-1", subagentIds: ["sub-1"] },
+        activeKbIds: [],
+        kbIsReady: false,
+        availableSkills: [
+          {
+            name: "orchestrator-secret-skill",
+            displayName: "Orchestrator Secret Skill",
+            description: "Scoped only to orch-1",
+          },
+        ],
+        userSkills: [orchestratorOnlySkill],
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    mockRegisterSkillTool.mockClear();
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    const targetSubagent = {
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic" as const,
+      skillIds: [],
+    };
+
+    const isolated = dispatchConfig.buildIsolatedTools(targetSubagent);
+    expect(isolated).not.toHaveProperty("load_skill");
+    expect(mockRegisterSkillTool).not.toHaveBeenCalled();
+
+    const sections = dispatchConfig.resolveSkillPromptSections(targetSubagent);
+    expect(sections).toEqual([]);
+  });
 });

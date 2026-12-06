@@ -928,7 +928,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     expect(mockGetChat).toHaveBeenCalledWith("chat-1");
     expect(mockBuildChatFromRows).toHaveBeenCalled();
     expect(mockStoreState.upsertChat).toHaveBeenCalled();
-    expect(onDone).toHaveBeenCalledWith("recovered reply");
+    expect(onDone).toHaveBeenCalledWith("recovered reply", undefined);
     expect(result.current.isLoading).toBe(false);
 
     vi.useRealTimers();
@@ -1283,7 +1283,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
 
-    expect(onDone).toHaveBeenCalledWith("Synced message");
+    expect(onDone).toHaveBeenCalledWith("Synced message", undefined);
     expect(result.current.isLoading).toBe(false);
 
     vi.useRealTimers();
@@ -1689,13 +1689,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         parentId: "leaf-user-1",
       }),
     );
-    expect(mockPersist).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "orphan partial",
-        parentId: "leaf-user-1",
-      }),
-    );
+    expect(mockPersist).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop",
       expect.objectContaining({ method: "DELETE" }),
@@ -1845,13 +1839,12 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         );
       });
 
-      // selectedPromptIds[0] is truthy, so meta.promptId is still written.
       const metadata = JSON.parse(
         mockPersist.mock.calls[0][1].metadata as string,
       );
-      expect(metadata.promptId).toBe("mcp:srv-1:empty");
-      expect(metadata.promptIds).toEqual(["mcp:srv-1:empty"]);
-      expect(metadata.userContent).toBe("hello");
+      expect(metadata.promptId).toBeUndefined();
+      expect(metadata.promptIds).toEqual([]);
+      expect(metadata.userContent).toBeUndefined();
     });
 
     it("writes a defined metadata string to both the optimistic insert and persistMessage", async () => {
@@ -1992,7 +1985,10 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       expect(mockStoreState.addMessage).not.toHaveBeenCalled();
       expect(mockGetChat).toHaveBeenCalledWith("chat-1");
       expect(mockStoreState.upsertChat).toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalledWith("full complete reply from database");
+      expect(onDone).toHaveBeenCalledWith(
+        "full complete reply from database",
+        undefined,
+      );
       expect(result.current.isLoading).toBe(false);
 
       // Verify executeRejoinFinish when onDone is omitted
@@ -2178,13 +2174,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
           parentId: "u1",
         }),
       );
-      expect(mockPersist).toHaveBeenCalledWith(
-        "chat-1",
-        expect.objectContaining({
-          content: "tail",
-          parentId: "u1",
-        }),
-      );
+      expect(mockPersist).not.toHaveBeenCalled();
       expect(global.fetch).toHaveBeenCalledWith(
         "/api/chat/stop",
         expect.objectContaining({ method: "DELETE" }),
@@ -2345,7 +2335,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
 
       expect(mockGetChat).toHaveBeenCalledWith("chat-1");
       expect(mockStoreState.upsertChat).toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalledWith("already finished reply");
+      expect(onDone).toHaveBeenCalledWith("already finished reply", undefined);
       expect(result.current.isLoading).toBe(false);
     });
   });
@@ -2747,7 +2737,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         await Promise.resolve();
       });
 
-      expect(onDone).toHaveBeenCalledWith("Final answer");
+      expect(onDone).toHaveBeenCalledWith("Final answer", []);
     });
 
     it("handles non-404 error when fetching realtime token without setting chatNotFound", async () => {
@@ -2886,7 +2876,10 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(onDoneNoLeaf).toHaveBeenCalledWith("First assistant msg");
+      expect(onDoneNoLeaf).toHaveBeenCalledWith(
+        "First assistant msg",
+        undefined,
+      );
       uNoLeaf();
     });
 

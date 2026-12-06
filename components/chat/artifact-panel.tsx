@@ -144,22 +144,24 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const hasUiBlocks =
     artifact.type === "markdown" && hasGenerativeUIBlocks(artifact.content);
 
-  const flushPendingMarkdown = (afterFlush?: () => void) => {
+  const flushPendingMarkdown = (
+    afterFlush?: (flushed: string | null) => void,
+  ) => {
     const pending = markdownFlushRef.current?.();
     if (pending) {
-      void pending.then(() => afterFlush?.());
+      void pending.then((flushed) => afterFlush?.(flushed));
       return;
     }
-    afterFlush?.();
+    afterFlush?.(null);
   };
 
   const handleCopy = async () => {
     try {
       const pending = markdownFlushRef.current?.();
-      if (pending) {
-        await pending;
-      }
-      const { text, infoMessage } = resolveCopyPayload(artifact);
+      const flushed = pending ? await pending : null;
+      const effectiveArtifact =
+        flushed != null ? { ...artifact, content: flushed } : artifact;
+      const { text, infoMessage } = resolveCopyPayload(effectiveArtifact);
       await navigator.clipboard.writeText(text);
       setCopied(true);
       if (infoMessage) {
@@ -174,13 +176,17 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   };
 
   const handleDownload = () => {
-    flushPendingMarkdown(() => {
-      void downloadArtifact(artifact);
+    flushPendingMarkdown((flushed) => {
+      const effectiveArtifact =
+        flushed != null ? { ...artifact, content: flushed } : artifact;
+      void downloadArtifact(effectiveArtifact);
     });
   };
 
   const handleClose = () => {
-    flushPendingMarkdown(onClose);
+    flushPendingMarkdown(() => {
+      onClose();
+    });
   };
 
   const handleNavigate = (nextIndex: number) => {

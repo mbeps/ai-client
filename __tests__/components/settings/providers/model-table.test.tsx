@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ModelTable } from "@/components/settings/providers/model-table";
 import { ModelTableFilterToolbar } from "@/components/settings/providers/model-table/model-table-filter-toolbar";
 import { ModelTableRow } from "@/components/settings/providers/model-table/model-table-row";
 import { Table, TableBody } from "@/components/ui/table";
@@ -131,5 +132,76 @@ describe("ModelTableRow", () => {
     expect(screen.getByLabelText("Vision")).toBeInTheDocument();
     expect(screen.getByLabelText("Reasoning")).toBeInTheDocument();
     expect(screen.getByLabelText("Structured Output")).toBeInTheDocument();
+  });
+});
+
+describe("ModelTable", () => {
+  const dummyProviders: AiProviderRow[] = [
+    {
+      id: "p1",
+      userId: "u1",
+      name: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      requiresKey: true,
+      isEnabled: true,
+      customHeaders: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  const dummyModels: AiModelRow[] = [
+    {
+      id: "m1",
+      userId: "u1",
+      providerId: "p1",
+      modelId: "anthropic/claude-3-7-sonnet",
+      label: "Claude 3.7 Sonnet",
+      modelType: "chat",
+      contextWindow: 200000,
+      embeddingDimensions: null,
+      capTools: true,
+      capVision: true,
+      capReasoning: true,
+      capStructuredOutput: true,
+      isEnabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  it("applies overflow containment classes and wraps bulk actions when selecting all models", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ModelTable
+        models={dummyModels}
+        providers={dummyProviders}
+        onRefresh={vi.fn(async () => {})}
+      />,
+    );
+
+    const root = container.firstElementChild;
+    expect(root).toHaveClass("min-w-0");
+
+    const tableContainer = container.querySelector(
+      "[data-slot='table-container']",
+    );
+    expect(tableContainer).toHaveClass("w-full", "overflow-x-auto");
+    expect(tableContainer?.parentElement).toHaveClass(
+      "w-full",
+      "overflow-hidden",
+      "rounded-md",
+      "border",
+    );
+
+    const selectAll = screen.getByRole("checkbox", { name: "Select all" });
+    await user.click(selectAll);
+
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    const bulkEnableBtn = screen.getByRole("button", { name: /enable/i });
+    expect(bulkEnableBtn).toBeInTheDocument();
+
+    const addModelLink = screen.getByRole("link", { name: /add model/i });
+    expect(addModelLink.parentElement).toHaveClass("shrink-0");
   });
 });

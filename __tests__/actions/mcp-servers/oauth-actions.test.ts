@@ -89,6 +89,7 @@ describe("MCP OAuth Server Actions", () => {
         name: "OAuth Server",
         url: "https://example.com/sse",
         authType: "oauth",
+        enabled: true,
       };
 
       dbSelectMock
@@ -124,6 +125,7 @@ describe("MCP OAuth Server Actions", () => {
         name: "OAuth Server",
         url: "https://example.com/sse",
         authType: "oauth",
+        enabled: true,
       };
 
       dbSelectMock
@@ -154,6 +156,7 @@ describe("MCP OAuth Server Actions", () => {
         name: "OAuth Server",
         url: "https://example.com/sse",
         authType: "oauth",
+        enabled: true,
       };
 
       dbSelectMock
@@ -184,6 +187,7 @@ describe("MCP OAuth Server Actions", () => {
         name: "OAuth Server",
         url: "https://example.com/sse",
         authType: "oauth",
+        enabled: true,
       };
 
       dbSelectMock
@@ -216,6 +220,7 @@ describe("MCP OAuth Server Actions", () => {
         name: "OAuth Server",
         url: "https://example.com/sse",
         authType: "oauth",
+        enabled: true,
       };
 
       dbSelectMock

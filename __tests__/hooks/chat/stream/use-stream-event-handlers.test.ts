@@ -174,7 +174,7 @@ describe("useStreamEventHandlers", () => {
 
     expect(mockSaveInflightState).toHaveBeenCalled();
     expect(params.addMessage).toHaveBeenCalled();
-    expect(onDone).toHaveBeenCalledWith("Hello");
+    expect(onDone).toHaveBeenCalledWith("Hello", []);
   });
 
   it("refetches chat on rejoin finish when userMessageId is null", async () => {

@@ -54,4 +54,19 @@ describe("ContextUsagePill", () => {
     // 64000 (skills) + 250 (catalog) + ~8 (prompt) = ~64258 / 128000 = 50%
     expect(screen.getByText("50%")).toBeDefined();
   });
+
+  it("factors memoryTokens and activeCanvasTokens into token usage", () => {
+    render(
+      <TooltipProvider>
+        <ContextUsagePill
+          selectedModel={mockModel}
+          memoryTokens={32000}
+          activeCanvasTokens={32000}
+        />
+      </TooltipProvider>,
+    );
+
+    // 32000 (memory) + 32000 (canvas) + 120 (baseline) = 64120 / 128000 = 50%
+    expect(screen.getByText("50%")).toBeDefined();
+  });
 });

@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
@@ -18,7 +18,10 @@ import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 import { retrieveRelevantMemories } from "@/lib/memory/retrieve-relevant-memories";
-import { resolveContextSkills } from "@/lib/skills/resolve-context-skills";
+import {
+  filterSkillRowsForScope,
+  resolveContextSkills,
+} from "@/lib/skills/resolve-context-skills";
 import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
@@ -268,29 +271,12 @@ export async function loadChatContext(
             ),
           );
       })(),
-      (() => {
-        const conditions = [eq(skill.userId, userId), eq(skill.enabled, true)];
-        const isGlobal = sql`cardinality(${skill.projectIds}) = 0 AND cardinality(${skill.agentIds}) = 0`;
-        const matchScope = [];
-
-        if (chatRow.projectId) {
-          matchScope.push(sql`${chatRow.projectId} = ANY(${skill.projectIds})`);
-        }
-        if (effectiveAgentId) {
-          matchScope.push(sql`${effectiveAgentId} = ANY(${skill.agentIds})`);
-        }
-
-        if (matchScope.length > 0) {
-          conditions.push(or(isGlobal, ...matchScope)!);
-        } else {
-          conditions.push(isGlobal);
-        }
-
-        return db
-          .select()
-          .from(skill)
-          .where(and(...conditions)) as Promise<SkillRow[]>;
-      })(),
+      db
+        .select()
+        .from(skill)
+        .where(
+          and(eq(skill.userId, userId), eq(skill.enabled, true)),
+        ) as Promise<SkillRow[]>,
       retrieveRelevantMemories(userId, latestQuery).catch(() => [] as string[]),
     ]);
 
@@ -357,10 +343,15 @@ export async function loadChatContext(
       ? servers.filter((s) => subagentServerIds.includes(s.id))
       : [];
 
+  const orchestratorSkills = filterSkillRowsForScope(userSkills, {
+    projectId: chatRow.projectId,
+    agentId: effectiveAgentId,
+  });
+
   const { availableSkills, selectedSkills } = resolveContextSkills({
     skillMode,
     skillIds,
-    userSkills,
+    userSkills: orchestratorSkills,
     chatSkillIds: selectedSkillIds,
   });
 

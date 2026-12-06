@@ -25,48 +25,54 @@ export async function updateMemoryForUser(
 ): Promise<Result<Memory, CommonError>> {
   const trimmed = content.trim();
 
-  const [duplicate] = await db
-    .select({ id: userMemory.id })
-    .from(userMemory)
-    .where(
-      and(
-        eq(userMemory.userId, userId),
-        ne(userMemory.id, id),
-        sql`lower(${userMemory.content}) = lower(${trimmed})`,
-      ),
-    )
-    .limit(1);
-
-  if (duplicate) {
-    return fail({
-      code: ERROR_CODE.CONFLICT,
-      message: "A matching memory already exists",
-    });
-  }
-
   try {
-    const [updated] = await db
-      .update(userMemory)
-      .set({
-        content: trimmed,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(userMemory.id, id), eq(userMemory.userId, userId)))
-      .returning();
+    return await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('user_memory:' || ${userId}))`,
+      );
 
-    if (!updated) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Memory not found",
+      const [duplicate] = await tx
+        .select({ id: userMemory.id })
+        .from(userMemory)
+        .where(
+          and(
+            eq(userMemory.userId, userId),
+            ne(userMemory.id, id),
+            sql`lower(${userMemory.content}) = lower(${trimmed})`,
+          ),
+        )
+        .limit(1);
+
+      if (duplicate) {
+        return fail({
+          code: ERROR_CODE.CONFLICT,
+          message: "A matching memory already exists",
+        });
+      }
+
+      const [updated] = await tx
+        .update(userMemory)
+        .set({
+          content: trimmed,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(userMemory.id, id), eq(userMemory.userId, userId)))
+        .returning();
+
+      if (!updated) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Memory not found",
+        });
+      }
+
+      return ok({
+        id: updated.id,
+        userId: updated.userId,
+        content: updated.content,
+        createdAt: new Date(updated.createdAt),
+        updatedAt: new Date(updated.updatedAt),
       });
-    }
-
-    return ok({
-      id: updated.id,
-      userId: updated.userId,
-      content: updated.content,
-      createdAt: new Date(updated.createdAt),
-      updatedAt: new Date(updated.updatedAt),
     });
   } catch (error: unknown) {
     const err = error as Record<string, unknown> | null;

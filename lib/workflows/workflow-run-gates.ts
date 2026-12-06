@@ -38,7 +38,7 @@ export function resolveNodeReviewGate(
 /**
  * Suspends a workflow run for human verification before or after executing a node.
  */
-export async function awaitHumanReviewGate(params: {
+async function awaitHumanReviewGate(params: {
   step: WorkflowStepTools;
   runId: string;
   nodeId: string;
@@ -168,7 +168,7 @@ function mapToolApprovalDecisions(
 /**
  * Repeats durable wait-and-resume cycles whenever an AI step intercepts tool calls requiring approval.
  */
-export async function resolvePendingToolApprovalLoop(params: {
+async function resolvePendingToolApprovalLoop(params: {
   step: WorkflowStepTools;
   outcome: NodeStepOutcome;
   runId: string;

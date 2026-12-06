@@ -137,13 +137,15 @@ export const uploadWorkflowRunInput = defineAction(
       )
       .returning({ id: attachment.id, name: attachment.name });
 
-    try {
-      await Promise.all(
-        prepared.map((item) =>
-          uploadObject(item.key, item.buffer, item.mimeType),
-        ),
-      );
-    } catch (err) {
+    const uploadResults = await Promise.allSettled(
+      prepared.map((item) =>
+        uploadObject(item.key, item.buffer, item.mimeType),
+      ),
+    );
+    const firstFailure = uploadResults.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (firstFailure) {
       await db.delete(attachment).where(
         inArray(
           attachment.id,
@@ -151,7 +153,7 @@ export const uploadWorkflowRunInput = defineAction(
         ),
       );
       await sweepOrphanedAttachmentKeys(prepared.map((item) => item.key));
-      throw err;
+      throw firstFailure.reason;
     }
 
     return ok(inserted.map((row) => ({ id: row.id, name: row.name })));

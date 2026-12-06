@@ -286,7 +286,8 @@ describe("createChat", () => {
 // ── listChats ─────────────────────────────────────────────────────────────────
 describe("listChats", () => {
   it("returns all chats for the user", async () => {
-    chainable.orderBy.mockResolvedValueOnce([CHAT_ROW]);
+    chainable.orderBy.mockReturnValueOnce(chainable);
+    chainable.limit.mockResolvedValueOnce([CHAT_ROW]);
     const result = await listChats();
     expect(result).toEqual({ ok: true, value: [CHAT_ROW] });
     expect(chainable.select).toHaveBeenCalledOnce();
@@ -294,7 +295,8 @@ describe("listChats", () => {
   });
 
   it("returns an empty array when user has no chats", async () => {
-    chainable.orderBy.mockResolvedValueOnce([]);
+    chainable.orderBy.mockReturnValueOnce(chainable);
+    chainable.limit.mockResolvedValueOnce([]);
     const result = await listChats();
     expect(result).toEqual({ ok: true, value: [] });
   });

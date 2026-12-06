@@ -5,8 +5,39 @@ import type { Attachment } from "@/types/attachment/attachment";
 
 const MB = 1024 * 1024;
 
+function getMagicHeader(name: string, type: string): number[] {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".png") || type === "image/png") {
+    return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  }
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || type === "image/jpeg") {
+    return [0xff, 0xd8, 0xff, 0xe0];
+  }
+  if (lower.endsWith(".gif") || type === "image/gif") {
+    return [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
+  }
+  if (lower.endsWith(".webp") || type === "image/webp") {
+    return [0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50];
+  }
+  if (lower.endsWith(".pdf") || type === "application/pdf") {
+    return [0x25, 0x50, 0x44, 0x46, 0x2d];
+  }
+  if (lower.endsWith(".xlsx")) {
+    return [0x50, 0x4b, 0x03, 0x04];
+  }
+  if (lower.endsWith(".xls")) {
+    return [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  }
+  return [];
+}
+
 function makeFile(name: string, type: string, sizeBytes: number = 1024): File {
-  const blob = new Blob([new Uint8Array(sizeBytes)], { type });
+  const bytes = new Uint8Array(sizeBytes);
+  const header = getMagicHeader(name, type);
+  if (header.length > 0 && sizeBytes >= header.length) {
+    bytes.set(header, 0);
+  }
+  const blob = new Blob([bytes], { type });
   return new File([blob], name, { type });
 }
 

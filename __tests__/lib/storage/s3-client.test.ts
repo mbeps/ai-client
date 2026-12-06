@@ -74,8 +74,9 @@ describe("uploadObject", () => {
 
     await uploadObject(key, body, contentType);
 
-    expect(mockSend).toHaveBeenCalledOnce();
-    const cmd = mockSend.mock.calls[0][0];
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(mockSend.mock.calls[0][0].Bucket).toBe("test-bucket");
+    const cmd = mockSend.mock.calls[1][0];
     expect(cmd.Bucket).toBe("test-bucket");
     expect(cmd.Key).toBe(key);
     expect(cmd.Body).toEqual(body);
@@ -195,6 +196,42 @@ describe("downloadObject", () => {
   it("throws when s3Client.send rejects", async () => {
     mockSend.mockRejectedValueOnce(new Error("NoSuchKey"));
     await expect(downloadObject("ghost-key")).rejects.toThrow("NoSuchKey");
+  });
+
+  it("throws AppException(FILE_TOO_LARGE) and destroys Body when ContentLength exceeds maxBytes", async () => {
+    const destroy = vi.fn();
+    mockSend.mockResolvedValueOnce({
+      ContentLength: 2048,
+      Body: { destroy },
+    });
+
+    await expect(
+      downloadObject("large-key", { maxBytes: 1024 }),
+    ).rejects.toMatchObject({
+      name: "AppException",
+      error: expect.objectContaining({ code: "FILE_TOO_LARGE" }),
+    });
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("throws AppException(FILE_TOO_LARGE) and cancels Body when streamed bytes exceed maxBytes", async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    const body = {
+      cancel,
+      async *[Symbol.asyncIterator]() {
+        yield new Uint8Array(600);
+        yield new Uint8Array(600);
+      },
+    };
+    mockSend.mockResolvedValueOnce({ Body: body });
+
+    await expect(
+      downloadObject("stream-large-key", { maxBytes: 1024 }),
+    ).rejects.toMatchObject({
+      name: "AppException",
+      error: expect.objectContaining({ code: "FILE_TOO_LARGE" }),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });
 

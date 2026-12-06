@@ -69,20 +69,6 @@ vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: () => [],
 }));
 
-vi.mock("@/hooks/use-local-prompts", () => ({
-  useLocalPrompts: () => ({
-    prompts: [],
-  }),
-}));
-
-vi.mock("@/hooks/use-skills", () => ({
-  useSkills: () => ({
-    skills: [],
-    installedSkills: [],
-    isLoading: false,
-  }),
-}));
-
 describe("ChatInput Reasoning Effort", () => {
   it("renders ReasoningEffortSelector when selected model supports reasoning with a valid format", () => {
     const handleSend = vi.fn();

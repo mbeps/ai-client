@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -149,6 +151,13 @@ describe("memory-service", () => {
       });
       expect(mockTransaction).toHaveBeenCalledOnce();
       expect(mockExecute).toHaveBeenCalledOnce();
+      const saveLockQuery = new PgDialect().sqlToQuery(
+        mockExecute.mock.calls[0][0] as SQL,
+      );
+      expect(saveLockQuery.sql).toBe(
+        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1))",
+      );
+      expect(saveLockQuery.params).toEqual(["user-1"]);
       expect(onConflictDoNothing).toHaveBeenCalledOnce();
     });
 
@@ -300,10 +309,102 @@ describe("memory-service", () => {
         },
       });
     });
+
+    it("re-queries conflicting row and returns deduplicated: true when onConflictDoNothing returns no row (DB-16)", async () => {
+      const createdAt = new Date("2026-01-01T00:00:00Z");
+      const updatedAt = new Date("2026-01-02T00:00:00Z");
+      const conflictingRow = {
+        id: "mem-conflict",
+        userId: "user-1",
+        content: "Prefers Rust",
+        createdAt,
+        updatedAt,
+      };
+
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 1 }]),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([conflictingRow]),
+            }),
+          }),
+        });
+
+      mockInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoNothing: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+
+      const result = await saveMemoryForUser("user-1", "Prefers Rust");
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          id: "mem-conflict",
+          userId: "user-1",
+          content: "Prefers Rust",
+          createdAt,
+          updatedAt,
+          deduplicated: true,
+        },
+      });
+    });
+
+    it("returns CONFLICT if onConflictDoNothing returns no row and conflicting row is gone", async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 1 }]),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
+
+      mockInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoNothing: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+
+      const result = await saveMemoryForUser("user-1", "Vanished memory");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("CONFLICT");
+      }
+    });
   });
 
   describe("updateMemoryForUser", () => {
-    it("updates postgres and returns updated memory", async () => {
+    it("updates postgres inside a transaction with advisory lock and returns updated memory", async () => {
       const mockUpdated = {
         id: "mem-1",
         userId: "user-1",
@@ -334,6 +435,15 @@ describe("memory-service", () => {
       );
 
       expect(result).toEqual({ ok: true, value: mockUpdated });
+      expect(mockTransaction).toHaveBeenCalledOnce();
+      expect(mockExecute).toHaveBeenCalledOnce();
+      const updateLockQuery = new PgDialect().sqlToQuery(
+        mockExecute.mock.calls[0][0] as SQL,
+      );
+      expect(updateLockQuery.sql).toBe(
+        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1))",
+      );
+      expect(updateLockQuery.params).toEqual(["user-1"]);
       expect(mockUpdate).toHaveBeenCalled();
     });
 

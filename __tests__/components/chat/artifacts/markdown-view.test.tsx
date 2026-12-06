@@ -392,12 +392,14 @@ describe("MarkdownView — editor remount prevention and lifecycle", () => {
     });
 
     // Flush immediately before 1000ms timer expires
+    let flushedMarkdown: string | null | undefined;
     await act(async () => {
       const pending = flushRef.current?.();
       expect(pending).not.toBeNull();
-      await pending;
+      flushedMarkdown = await pending;
     });
 
+    expect(flushedMarkdown).toBe("# Updated Markdown");
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate).toHaveBeenCalledWith("# Updated Markdown");
 
@@ -405,6 +407,40 @@ describe("MarkdownView — editor remount prevention and lifecycle", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not redundantly re-flush after debounced timer already fired", async () => {
+    vi.useFakeTimers();
+    const onUpdate = vi.fn();
+    const flushRef: { current: MarkdownViewFlushFn | null } = { current: null };
+
+    await act(async () => {
+      render(
+        <MarkdownView
+          id="art-debounce-clear"
+          content="# Initial"
+          onUpdate={onUpdate}
+          flushRef={flushRef}
+        />,
+      );
+    });
+    await vi.waitFor(() => expect(flushRef.current).not.toBeNull());
+
+    const onChange = capturedProps[capturedProps.length - 1]
+      .onChange as () => void;
+    act(() => {
+      onChange();
+    });
+
+    // Let debounce fire naturally
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+
+    // Subsequent flushPending should see no pending timer and return null
+    expect(flushRef.current?.()).toBeNull();
     expect(onUpdate).toHaveBeenCalledTimes(1);
   });
 });

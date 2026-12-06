@@ -36,6 +36,7 @@ vi.mock("ai", () => ({
   streamText: mockStreamText,
 }));
 
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
 import { executeTranslationWorkflow } from "@/lib/inngest/functions/translation";
 
@@ -467,7 +468,19 @@ describe("executeTranslationWorkflow Inngest Function", () => {
           },
         },
       }),
-    ).rejects.toThrow(/vision/i);
+    ).rejects.toMatchObject({
+      error: {
+        code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+      },
+    });
+
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        type: "error",
+        code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+      }),
+    );
 
     expect(mockDeleteObject).toHaveBeenCalledWith(
       "translations/trans-no-vision/img.png",

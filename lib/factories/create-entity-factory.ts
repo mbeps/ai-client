@@ -1,13 +1,16 @@
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { toAppError } from "@/lib/error/to-app-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { CommonError } from "@/types/error/common-error";
+import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "factory"]);
@@ -56,7 +59,7 @@ export function createEntityFactory<TSchema, TResult>(
   config: CreateEntityConfig<TSchema, TResult>,
 ) {
   return defineAction(
-    async (data: TSchema): Promise<Result<TResult, CommonError>> => {
+    async (data: TSchema): Promise<Result<TResult, AppError>> => {
       const session = await requireSession();
 
       const parsed = config.schema.safeParse(data);
@@ -74,7 +77,15 @@ export function createEntityFactory<TSchema, TResult>(
       const validated = parsed.data;
 
       if (config.beforeValidate) {
-        await config.beforeValidate(validated, session.user.id);
+        try {
+          await config.beforeValidate(validated, session.user.id);
+        } catch (err) {
+          unstable_rethrow(err);
+          if (err instanceof AppException) {
+            return fail(err.error);
+          }
+          return fail(toAppError(err));
+        }
       }
       const values = config.mapValues
         ? config.mapValues(validated, session.user.id)

@@ -358,5 +358,120 @@ describe("getAttachmentArtifact action", () => {
       }),
     });
   });
+
+  it("blocks SVG with image/svg+xml MIME as binary instead of inline image data URL", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/vector.svg",
+        name: "vector.svg",
+        mimeType: "image/svg+xml",
+      },
+    ]);
+
+    downloadObjectMock.mockResolvedValueOnce(
+      Buffer.from("<svg><script>alert(1)</script></svg>"),
+    );
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.type).toBe("markdown");
+      expect(res.value.content).toContain(
+        "Binary preview is not supported for this file type (SVG)",
+      );
+      expect(res.value.content).not.toContain("data:image/svg+xml");
+    }
+  });
+
+  it("blocks image/svg+xml MIME even when filename has .png extension", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/spoofed.png",
+        name: "spoofed.png",
+        mimeType: "image/svg+xml",
+      },
+    ]);
+
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from("<svg/>"));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.content).toContain("Binary preview is not supported");
+      expect(res.value.content).not.toContain("data:image/");
+    }
+  });
+
+  it("uses dynamic code fencing when JSON content contains triple backticks", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/fenced.json",
+        name: "fenced.json",
+        mimeType: "application/json",
+      },
+    ]);
+
+    const payload = '{"snippet":"```js\\nalert(1)\\n```"}';
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from(payload));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.content).toBe(`\`\`\`\`json\n${payload}\n\`\`\`\``);
+    }
+  });
+
+  it("rejects ZIP-bomb spreadsheet with excessive Central Directory entries before xlsx.read", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/bomb.xlsx",
+        name: "bomb.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      },
+    ]);
+
+    // Minimal buffer with ZIP local header magic + EOCD declaring 500 entries (> MAX_ZIP_ENTRIES 200)
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(500, 10);
+    downloadObjectMock.mockResolvedValueOnce(Buffer.concat([localHeader, eocd]));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("INVALID_INPUT");
+      expect(res.error.message).toContain("too many entries");
+    }
+  });
+
+  it("returns INVALID_ARTIFACT_FORMAT when xlsx.read throws on malformed spreadsheet", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/corrupt.xls",
+        name: "corrupt.xls",
+        mimeType: "application/vnd.ms-excel",
+      },
+    ]);
+
+    // Truncated OLE2/CFB header causes xlsx.read to throw genuinely
+    downloadObjectMock.mockResolvedValueOnce(
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0xff, 0xff]),
+    );
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("INVALID_ARTIFACT_FORMAT");
+    }
+  });
 });
 

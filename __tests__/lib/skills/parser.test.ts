@@ -400,8 +400,9 @@ description: This is line one
     eocd.writeUInt32LE(local.length, 16);
 
     const zipBuffer = Buffer.concat([local, cd, eocd]);
-    const extracted = extractSkillFromZip(zipBuffer);
-    expect(extracted.content).toBe("# Unsupported Method Content");
+    expect(() => extractSkillFromZip(zipBuffer)).toThrow(
+      "Unsupported ZIP compression method (99)",
+    );
   });
 
   it("handles fallback parsing with zlib-deflate sync fallback, corrupted data, and unsupported method", () => {
@@ -456,13 +457,17 @@ description: This is line one
     data3.copy(local3, 30 + fileName3.length);
 
     // Valid zlib entry succeeds
-    const validBuffer = Buffer.concat([local1, local3]);
-    const extractedValid = extractSkillFromZip(validBuffer);
+    const extractedValid = extractSkillFromZip(local1);
     expect(extractedValid.content).toContain("Zlib Deflated Fallback");
-    expect(extractedValid.files.some((f) => f.path === "other.bin")).toBe(true);
+
+    // Unsupported compression method 99 is rejected
+    const unsupportedBuffer = Buffer.concat([local1, local3]);
+    expect(() => extractSkillFromZip(unsupportedBuffer)).toThrow(
+      "Unsupported ZIP compression method (99)",
+    );
 
     // Corrupted entry throws Invalid or oversized ZIP entry
-    const fallbackBuffer = Buffer.concat([local1, local2, local3]);
+    const fallbackBuffer = Buffer.concat([local1, local2]);
     expect(() => extractSkillFromZip(fallbackBuffer)).toThrow(
       "Invalid or oversized ZIP entry",
     );
@@ -903,7 +908,7 @@ description:
     expect(parsed.content).toBe("# Body");
   });
 
-  it("treats a central-directory entry with both sizes zero as a directory", () => {
+  it("treats a central-directory 0-byte entry without trailing slash as a file, not a directory", () => {
     // `isDirectory` is `fileName.endsWith("/") || (uncompressedSize === 0 && compressedSize === 0)`.
     // "emptyfile" does not end with "/", so the second operand must be
     // evaluated to reach the second arm.
@@ -943,7 +948,7 @@ description:
     if (entriesRes.ok) {
       expect(entriesRes.value).toHaveLength(1);
       expect(entriesRes.value[0].path).toBe("emptyfile");
-      expect(entriesRes.value[0].isDirectory).toBe(true);
+      expect(entriesRes.value[0].isDirectory).toBe(false);
     }
   });
 

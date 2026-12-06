@@ -9,7 +9,8 @@ vi.mock("@/lib/storage/s3-instance", () => ({
 
 describe("processAttachment lib", () => {
   it("processes image attachment without text extraction", async () => {
-    const file = new File(["fake-image-bytes"], "test.png", { type: "image/png" });
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = new File([pngBytes], "test.png", { type: "image/png" });
     const res = await processAttachment(file, []);
     expect(res.id).toBeDefined();
     expect(res.type).toBe("image");
@@ -25,7 +26,8 @@ describe("processAttachment lib", () => {
   });
 
   it("handles FileReader error when reading image data URL", async () => {
-    const file = new File(["fake-image-bytes"], "test.jpg", { type: "image/jpeg" });
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const file = new File([jpegBytes], "test.jpg", { type: "image/jpeg" });
     const originalReadAsDataURL = FileReader.prototype.readAsDataURL;
     FileReader.prototype.readAsDataURL = function () {
       setTimeout(() => {

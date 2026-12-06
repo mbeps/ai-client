@@ -5,6 +5,8 @@ import { db } from "@/drizzle/db";
 import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import {
@@ -141,9 +143,11 @@ export const executeTranslationWorkflow = inngest.createFunction(
         : await resolveDefaultChatProvider(userId);
 
       if (isImage && !resolved.modelRow?.capVision) {
-        throw new Error(
-          "Selected model does not support vision for image translation.",
-        );
+        throw new AppException({
+          code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+          message:
+            "Selected model does not support vision for image translation.",
+        });
       }
 
       const imagePayload: Buffer | string | undefined = isImage

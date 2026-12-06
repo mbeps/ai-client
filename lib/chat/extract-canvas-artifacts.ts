@@ -1,5 +1,7 @@
-import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
+import {
+  extractMessageArtifacts,
+  type MessageArtifactTarget,
+} from "@/lib/chat/extract-message-artifacts";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 
 /**
@@ -47,7 +49,7 @@ function truncateCanvasContent(content: string, maxLength: number): string {
  * @author Maruf Bepary
  */
 export function extractThreadCanvasArtifacts(
-  thread: ThreadMessage[],
+  thread: MessageArtifactTarget[],
   options: ExtractCanvasArtifactsOptions = {},
 ): ArtifactData[] {
   if (!thread || thread.length === 0) {

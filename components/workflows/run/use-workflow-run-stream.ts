@@ -175,21 +175,24 @@ export function useWorkflowRunStream({
   const lastProcessedIndexRef = useRef(0);
   const hasStartedRef = useRef(false);
   const autoStartAttemptedRef = useRef(false);
+  const currentRunIdRef = useRef(runId);
+  currentRunIdRef.current = runId;
 
   const isExecutionActive =
-    run?.status === "pending" ||
-    run?.status === "running" ||
-    run?.status === "awaiting_review" ||
-    run?.status === "awaiting_tool_approval";
+    run?.id === runId &&
+    (run.status === "pending" ||
+      run.status === "running" ||
+      run.status === "awaiting_review" ||
+      run.status === "awaiting_tool_approval");
 
   useEffect(() => {
+    void runId;
     activeNodeRef.current = null;
     lastProcessedIndexRef.current = 0;
     hasStartedRef.current = false;
     autoStartAttemptedRef.current = false;
     setStreamError(null);
-    setStreamError(null);
-  }, []);
+  }, [runId]);
 
   const startRun = useCallback((targetRunId: string) => {
     if (hasStartedRef.current) return;
@@ -197,12 +200,14 @@ export function useWorkflowRunStream({
     setStreamError(null);
     void startWorkflowRunAction(targetRunId)
       .then((res) => {
+        if (currentRunIdRef.current !== targetRunId) return;
         if (!res.ok) {
           hasStartedRef.current = false;
           setStreamError(res.error.message || "Failed to start workflow run");
         }
       })
       .catch((err) => {
+        if (currentRunIdRef.current !== targetRunId) return;
         hasStartedRef.current = false;
         setStreamError(
           err instanceof Error ? err.message : "Failed to start workflow run",
@@ -214,6 +219,7 @@ export function useWorkflowRunStream({
     if (
       !run ||
       !workflow ||
+      run.id !== runId ||
       run.status !== "pending" ||
       autoStartAttemptedRef.current
     ) {
@@ -221,7 +227,7 @@ export function useWorkflowRunStream({
     }
     autoStartAttemptedRef.current = true;
     startRun(run.id);
-  }, [run, workflow, startRun]);
+  }, [runId, run, workflow, startRun]);
 
   const retryStart = useCallback(() => {
     if (!run || !workflow || run.status !== "pending") return;

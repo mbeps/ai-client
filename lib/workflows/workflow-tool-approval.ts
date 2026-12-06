@@ -37,10 +37,15 @@ export function resolveWorkflowToolApprovalMap(
 
   const map = buildToolApproval(toolNames, effectiveMode);
 
+  if (effectiveMode === "ask" && "delegate_task" in map) {
+    map.delegate_task = "user-approval";
+  }
+
   if (effectiveMode === "ask" && approvalConfig.autoApprovedTools.length > 0) {
     const autoSet = new Set(approvalConfig.autoApprovedTools);
     for (const name of toolNames) {
       const source = toolSourceMap[name];
+      const sourceLower = source?.toLowerCase();
       const serverId = toolServerIdMap?.[name];
       const rawName = toolRawNameMap?.[name];
       if (
@@ -48,8 +53,12 @@ export function resolveWorkflowToolApprovalMap(
         (rawName !== undefined && autoSet.has(rawName)) ||
         (source &&
           (autoSet.has(`${source}:tool:${name}`) ||
+            (sourceLower !== undefined &&
+              autoSet.has(`${sourceLower}:tool:${name}`)) ||
             (rawName !== undefined &&
-              autoSet.has(`${source}:tool:${rawName}`)))) ||
+              (autoSet.has(`${source}:tool:${rawName}`) ||
+                (sourceLower !== undefined &&
+                  autoSet.has(`${sourceLower}:tool:${rawName}`)))))) ||
         (serverId &&
           (autoSet.has(`${serverId}:tool:${name}`) ||
             (rawName !== undefined &&

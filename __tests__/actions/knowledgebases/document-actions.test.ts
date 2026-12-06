@@ -34,6 +34,7 @@ const chainable = vi.hoisted(() => {
     "set",
     "returning",
     "orderBy",
+    "limit",
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
@@ -90,6 +91,7 @@ describe("knowledgebase documents and CRUD actions", () => {
     chainable.set.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
     chainable.orderBy.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
     s3SendMock.mockResolvedValue({});
     resolveEmbeddingMock.mockResolvedValue({});
   });
@@ -152,7 +154,8 @@ describe("knowledgebase documents and CRUD actions", () => {
         .mockReturnValueOnce(chainable)
         .mockResolvedValueOnce([]);
       const mockDocs = [{ id: DOC_ID, name: "file.pdf" }];
-      chainable.orderBy.mockResolvedValueOnce(mockDocs);
+      chainable.orderBy.mockReturnValueOnce(chainable);
+      chainable.limit.mockResolvedValueOnce(mockDocs);
 
       const result = await listDocuments(KB_ID);
       expect(result).toEqual({

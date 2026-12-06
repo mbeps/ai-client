@@ -393,4 +393,109 @@ describe("ToolList", () => {
       });
     });
   });
+
+  it("supports arrow-key navigation with wrap-around focus and selection in tool approval radiogroup", async () => {
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: [] },
+    });
+
+    const parentKeyDown = vi.fn();
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <ToolList server={createServer({ autoApprovedTools: ["search"] })} />
+      </div>,
+    );
+
+    const searchAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow search",
+    });
+    const searchNeedsApproval = screen.getByRole("radio", {
+      name: "Needs approval search",
+    });
+    const searchBlocked = screen.getByRole("radio", {
+      name: "Blocked search",
+    });
+
+    searchAlwaysAllow.focus();
+    expect(document.activeElement).toBe(searchAlwaysAllow);
+
+    // ArrowRight moves from Always allow -> Needs approval
+    fireEvent.keyDown(searchAlwaysAllow, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(searchNeedsApproval);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: [],
+      });
+      expect(searchNeedsApproval).not.toBeDisabled();
+    });
+
+    // ArrowDown moves from Needs approval -> Blocked
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: ["search"] },
+    });
+    fireEvent.keyDown(searchNeedsApproval, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(searchBlocked);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: ["search"],
+      });
+      expect(searchBlocked).not.toBeDisabled();
+    });
+
+    // ArrowRight from Blocked wraps around -> Always allow
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: ["search"], blockedTools: [] },
+    });
+    fireEvent.keyDown(searchBlocked, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(searchAlwaysAllow);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: ["search"],
+        blockedTools: [],
+      });
+      expect(searchAlwaysAllow).not.toBeDisabled();
+    });
+
+    // ArrowLeft from Always allow wraps around -> Blocked
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: ["search"] },
+    });
+    fireEvent.keyDown(searchAlwaysAllow, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(searchBlocked);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: ["search"],
+      });
+      expect(searchBlocked).not.toBeDisabled();
+    });
+
+    // ArrowUp moves from Blocked -> Needs approval and stops propagation to ancestors
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: [] },
+    });
+    fireEvent.keyDown(searchBlocked, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(searchNeedsApproval);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: [],
+      });
+      expect(searchNeedsApproval).not.toBeDisabled();
+    });
+  });
 });

@@ -82,7 +82,7 @@ export function AuthenticatedLayout({
             {headerExtra}
           </header>
           <div
-            className={`relative flex min-h-0 flex-1 flex-col ${contentClassName || "overflow-hidden"}`}
+            className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${contentClassName || "overflow-hidden"}`}
           >
             {children}
           </div>

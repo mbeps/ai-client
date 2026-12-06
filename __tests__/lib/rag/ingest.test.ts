@@ -33,6 +33,14 @@ vi.mock("@/lib/error/normalize-rate-limit-message", () => ({
   normalizeRateLimitMessage: normalizeRateLimitMessageMock,
 }));
 
+function createMockS3Body(bytes: Uint8Array) {
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield bytes;
+    },
+  };
+}
+
 describe("ingestDocument", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,9 +79,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
-      },
+      Body: createMockS3Body(new Uint8Array([1, 2, 3])),
     });
 
     ingestDocumentPipelineMock.mockResolvedValue(undefined);
@@ -109,9 +115,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
-      },
+      Body: createMockS3Body(new Uint8Array([1, 2, 3])),
     });
 
     ingestDocumentPipelineMock.mockResolvedValue(undefined);
@@ -147,9 +151,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1])),
-      },
+      Body: createMockS3Body(new Uint8Array([1])),
     });
 
     const rateLimitErr = new Error("Rate limit");
@@ -194,9 +196,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1])),
-      },
+      Body: createMockS3Body(new Uint8Array([1])),
     });
 
     const genericErr = new Error("Pipeline corruption");
@@ -240,9 +240,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1])),
-      },
+      Body: createMockS3Body(new Uint8Array([1])),
     });
 
     const tokenErr = new Error(
@@ -283,9 +281,7 @@ describe("ingestDocument", () => {
     dbMock.update.mockReturnValue(chainableUpdate);
 
     s3ClientMock.send.mockResolvedValue({
-      Body: {
-        transformToByteArray: vi.fn().mockResolvedValue(new Uint8Array([1])),
-      },
+      Body: createMockS3Body(new Uint8Array([1])),
     });
 
     ingestDocumentPipelineMock.mockImplementationOnce(
