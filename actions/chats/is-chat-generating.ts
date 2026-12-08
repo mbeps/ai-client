@@ -1,10 +1,8 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
-import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service";
 import { logger } from "@/lib/logger";
@@ -30,11 +28,7 @@ export const isChatGenerating = defineAction(
     try {
       const session = await requireSession();
 
-      const [chatRow] = await db
-        .select({ id: chat.id })
-        .from(chat)
-        .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)));
-
+      const chatRow = await findOwnedChat(chatId, session.user.id);
       if (!chatRow) {
         return ok(false);
       }
@@ -45,7 +39,8 @@ export const isChatGenerating = defineAction(
 
       const result = await fetchUserInngestRuns(session.user.id, {
         status: ["RUNNING", "QUEUED"],
-        limit: 100,
+        limit: 5,
+        chatId,
       });
 
       if (!result.jobs || result.jobs.length === 0) {

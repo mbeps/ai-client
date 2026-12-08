@@ -3,13 +3,13 @@
 import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
 import {
   workflowRun,
   workflowTranslation,
 } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
@@ -53,10 +53,7 @@ export const cancelJob = defineAction(
 
     // 1. If this is a chat job, verify ownership before aborting via abortChatStream.
     if (options?.chatId) {
-      const [ownedChat] = await db
-        .select({ id: chat.id })
-        .from(chat)
-        .where(and(eq(chat.id, options.chatId), eq(chat.userId, userId)));
+      const ownedChat = await findOwnedChat(options.chatId, userId);
 
       if (!ownedChat) {
         return fail({
@@ -124,6 +121,11 @@ export const cancelJob = defineAction(
           message: "Translation job not found",
         });
       }
+
+      await inngest.send({
+        name: "workflows/translate.cancel",
+        data: { translationId: options.translationId },
+      });
     }
 
     // 3. For non-chat jobs (e.g. transform, translation, or generic Inngest runs),

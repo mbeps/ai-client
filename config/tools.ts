@@ -281,9 +281,8 @@ export const PICKER_INTERNAL_TOOLS: readonly PickerInternalTool[] = [
   },
 ] as const;
 
-/** Map of optional alias and retired legacy tool names to internal display names. */
+/** Map of optional alias tool names to internal display names. */
 const TOOL_NAME_ALIASES: Record<string, string> = {
-  manage_memory: "Save Memory",
   create_skill: "Create Skill",
   update_skill: "Update Skill",
   write_skill_file: "Write Skill File",

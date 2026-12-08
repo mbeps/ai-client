@@ -1,11 +1,9 @@
-import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { env } from "@/config/env";
-import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
 import { auth } from "@/lib/auth/auth";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
@@ -80,10 +78,7 @@ export async function DELETE(req: Request) {
 
     const { chatId } = parsed.data;
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+    const chatRow = await findOwnedChat(chatId, userId);
 
     if (!chatRow) {
       return Response.json(

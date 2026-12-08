@@ -24,7 +24,6 @@ describe("tool approval policy", () => {
         "scratchpad_write",
         "scratchpad_read",
         "scratchpad_list",
-        "manage_memory",
       ];
 
       for (const name of expectedAuto) {
@@ -101,28 +100,13 @@ describe("tool approval policy", () => {
         "block",
       );
     });
-
-    it("resolves manage_memory alias from save_memory override", () => {
-      expect(
-        resolveInternalToolApproval("manage_memory", { save_memory: "ask" }),
-      ).toBe("ask");
-      expect(
-        resolveInternalToolApproval("manage_memory", { save_memory: "block" }),
-      ).toBe("block");
-      expect(
-        resolveInternalToolApproval("manage_memory", { manage_memory: "ask" }),
-      ).toBe("ask");
-    });
   });
 
   describe("isInternalToolBlocked", () => {
-    it("returns true when tool or manage_memory alias is blocked", () => {
+    it("returns true when tool is blocked", () => {
       expect(isInternalToolBlocked("save_memory", { save_memory: "block" })).toBe(
         true,
       );
-      expect(
-        isInternalToolBlocked("manage_memory", { save_memory: "block" }),
-      ).toBe(true);
       expect(isInternalToolBlocked("save_memory", { save_memory: "auto" })).toBe(
         false,
       );

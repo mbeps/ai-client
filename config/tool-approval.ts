@@ -5,32 +5,31 @@ import type {
   ToolPermissionMode,
 } from "@/types/tool/approval";
 
-const SCRATCHPAD_AND_ALIAS_TOOLS = [
+const SCRATCHPAD_TOOLS = [
   "scratchpad_write",
   "scratchpad_read",
   "scratchpad_list",
-  "manage_memory",
 ] as const;
 
 /**
  * Internal tool names that execute without prompting by default.
- * Derived from `INTERNAL_TOOL_CATALOGUE` plus turn scratchpad tools and aliases.
+ * Derived from `INTERNAL_TOOL_CATALOGUE` plus turn scratchpad tools.
  */
 export const DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS: ReadonlySet<string> =
   new Set([
     ...INTERNAL_TOOL_CATALOGUE.filter(
       (tool) => tool.defaultApproval === "auto",
     ).map((tool) => tool.name),
-    ...SCRATCHPAD_AND_ALIAS_TOOLS,
+    ...SCRATCHPAD_TOOLS,
   ]);
 
 /**
  * Complete set of recognised internal tool names, including gated skill
- * mutation tools, scratchpad tools, and legacy aliases.
+ * mutation tools and scratchpad tools.
  */
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...INTERNAL_TOOL_CATALOGUE.map((tool) => tool.name),
-  ...SCRATCHPAD_AND_ALIAS_TOOLS,
+  ...SCRATCHPAD_TOOLS,
 ]);
 
 /**
@@ -83,10 +82,6 @@ export function parseInternalToolApprovals(
   return result;
 }
 
-const INTERNAL_TOOL_ALIASES: Readonly<Record<string, string>> = {
-  manage_memory: "save_memory",
-};
-
 /**
  * Resolves the effective permission mode for a single internal tool, checking
  * user overrides first and falling back to the catalogue default (fail-closed
@@ -100,18 +95,15 @@ export function resolveInternalToolApproval(
   toolName: string,
   overrides?: Record<string, ToolPermissionMode | undefined>,
 ): ToolPermissionMode {
-  const canonicalName = INTERNAL_TOOL_ALIASES[toolName] ?? toolName;
-  const override = overrides?.[toolName] ?? overrides?.[canonicalName];
+  const override = overrides?.[toolName];
   if (override === "ask" || override === "auto" || override === "block") {
     return override;
   }
-  return DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS.has(canonicalName)
-    ? "auto"
-    : "ask";
+  return DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS.has(toolName) ? "auto" : "ask";
 }
 
 /**
- * Checks whether an internal tool (or its legacy alias) is explicitly blocked.
+ * Checks whether an internal tool is explicitly blocked.
  *
  * @param toolName - Runtime internal tool name
  * @param overrides - Optional per-user internal tool permission overrides

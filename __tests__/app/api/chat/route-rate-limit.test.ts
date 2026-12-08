@@ -20,10 +20,18 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+);
+
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
+
 const mockDbSelect = vi.hoisted(() => {
   const chain = {
     from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockResolvedValue([{ id: "11111111-1111-4111-8111-111111111111" }]),
+    where: vi.fn().mockResolvedValue([{ id: "22222222-2222-4222-8222-222222222222" }]),
   };
   return {
     select: vi.fn(() => chain),
@@ -33,7 +41,6 @@ const mockDbSelect = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: mockDbSelect }));
 vi.mock("@/drizzle/schemas/chat-schema", () => ({
-  chat: { id: "id", userId: "userId" },
   message: { id: "id", chatId: "chatId" },
 }));
 
@@ -73,8 +80,11 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: false,
       retryAfterSeconds: 42,
     });
+    mockFindOwnedChat.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
     mockDbSelect.chain.where.mockResolvedValue([
-      { id: "11111111-1111-4111-8111-111111111111" },
+      { id: "22222222-2222-4222-8222-222222222222" },
     ]);
   });
 
@@ -83,7 +93,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+    mockFindOwnedChat.mockResolvedValueOnce(null);
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",
@@ -209,9 +219,10 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
     );
     expect(hugeRes.status).toBe(413);
 
-    mockDbSelect.chain.where
-      .mockResolvedValueOnce([{ id: "11111111-1111-4111-8111-111111111111" }])
-      .mockResolvedValueOnce([]);
+    mockFindOwnedChat.mockResolvedValueOnce({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
+    mockDbSelect.chain.where.mockResolvedValueOnce([]);
     const missingMsgRes = await POST(
       new Request("http://localhost/api/chat", {
         method: "POST",
@@ -333,7 +344,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockDbSelect.chain.where.mockRejectedValueOnce(new Error("Database connection lost"));
+    mockFindOwnedChat.mockRejectedValueOnce(new Error("Database connection lost"));
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",

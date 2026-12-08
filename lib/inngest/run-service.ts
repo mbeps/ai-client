@@ -128,13 +128,18 @@ export async function resolveRunEventData(
  * @returns Fully constructed URL
  * @author Maruf Bepary
  */
+const EVENT_DEREF_CONCURRENCY = 10;
+
 function buildRunsUrl(
   baseUrl: string,
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number },
+  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
 ): URL {
   const url = new URL(`${baseUrl}/v2/runs`);
-  url.searchParams.set("query", `event.data.userId == "${userId}"`);
+  const query = options?.chatId
+    ? `event.data.userId == ${JSON.stringify(userId)} && event.data.chatId == ${JSON.stringify(options.chatId)}`
+    : `event.data.userId == ${JSON.stringify(userId)}`;
+  url.searchParams.set("query", query);
   url.searchParams.set("limit", String(options?.limit ?? 20));
 
   if (options?.status && options.status.length > 0) {
@@ -221,7 +226,7 @@ async function buildJobItem(
  */
 export async function fetchUserInngestRuns(
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number },
+  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
 ): Promise<ListJobsResult> {
   try {
     logger.debug("Fetching Inngest runs for app", {
@@ -256,11 +261,16 @@ export async function fetchUserInngestRuns(
       Promise<{ data?: Record<string, unknown>; name?: string } | null>
     >();
 
-    const jobResults = await Promise.all(
-      runs.map((run) =>
-        buildJobItem(run, baseUrl, userId, headers, signal, eventCache),
-      ),
-    );
+    const jobResults: Array<JobItem | null> = [];
+    for (let i = 0; i < runs.length; i += EVENT_DEREF_CONCURRENCY) {
+      const batch = runs.slice(i, i + EVENT_DEREF_CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map((run) =>
+          buildJobItem(run, baseUrl, userId, headers, signal, eventCache),
+        ),
+      );
+      jobResults.push(...batchResults);
+    }
 
     const jobs = jobResults.filter((job): job is JobItem => job !== null);
     return { jobs };

@@ -478,6 +478,94 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       expect(capturedUrl).toContain("http://127.0.0.1:3000/v2/runs");
       expect(capturedUrl).not.toContain("/api/inngest");
     });
+
+    it("builds JSON.stringify-escaped CEL query with chatId when options.chatId is provided", async () => {
+      let capturedUrl = "";
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+        capturedUrl = url.toString();
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      });
+
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      await fetchUserInngestRuns('user-"1"\\a', {
+        status: ["RUNNING"],
+        limit: 5,
+        chatId: 'chat-"2"\\b',
+      });
+
+      const parsed = new URL(capturedUrl);
+      expect(parsed.searchParams.get("query")).toBe(
+        'event.data.userId == "user-\\"1\\"\\\\a" && event.data.chatId == "chat-\\"2\\"\\\\b"',
+      );
+      expect(parsed.searchParams.get("limit")).toBe("5");
+    });
+
+    it("caps concurrent /v1/events/{id} dereference requests to batches of 10", async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+
+      const runs = Array.from({ length: 25 }, (_, i) => ({
+        id: `run-${i}`,
+        trigger: { eventIds: [`ev-${i}`] },
+        status: "COMPLETED",
+      }));
+
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+        const urlStr = url.toString();
+        if (urlStr.includes("/v2/runs")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ data: runs }),
+          };
+        }
+        if (urlStr.includes("/v1/events/")) {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((r) => setTimeout(r, 5));
+          inFlight--;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                name: "chat/response.generate",
+                data: { userId: "user-123", chatId: "chat-batch" },
+              },
+            }),
+          };
+        }
+        throw new Error(`Unexpected URL: ${urlStr}`);
+      });
+
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const result = await fetchUserInngestRuns("user-123");
+
+      expect(result.jobs).toHaveLength(25);
+      expect(maxInFlight).toBeLessThanOrEqual(10);
+      expect(maxInFlight).toBeGreaterThan(1);
+    });
+
+    it("falls back to empty string id when run.id is missing", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            {
+              trigger: { data: { userId: "user-123", chatId: "chat-no-id" } },
+              status: "COMPLETED",
+            },
+          ],
+        }),
+      });
+
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const result = await fetchUserInngestRuns("user-123");
+
+      expect(result.jobs).toHaveLength(1);
+      expect(result.jobs[0].id).toBe("");
+    });
   });
 
   describe("cancelInngestRun", () => {

@@ -38,19 +38,16 @@ const mockUpdateWhere = vi.hoisted(() =>
 const mockUpdateSet = vi.hoisted(() => vi.fn().mockReturnValue({ where: mockUpdateWhere }));
 const mockUpdate = vi.hoisted(() => vi.fn().mockReturnValue({ set: mockUpdateSet }));
 
-const mockSelectWhere = vi.hoisted(() =>
-  vi.fn().mockResolvedValue([{ id: "chat-xyz" }]),
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "chat-xyz" }),
 );
-const mockSelectFrom = vi.hoisted(() =>
-  vi.fn().mockReturnValue({ where: mockSelectWhere }),
-);
-const mockSelect = vi.hoisted(() =>
-  vi.fn().mockReturnValue({ from: mockSelectFrom }),
-);
+
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
 
 vi.mock("@/drizzle/db", () => ({
   db: {
-    select: mockSelect,
     update: mockUpdate,
   },
 }));
@@ -63,7 +60,7 @@ describe("cancelJob Server Action", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSelectWhere.mockResolvedValue([{ id: "chat-xyz" }]);
+    mockFindOwnedChat.mockResolvedValue({ id: "chat-xyz" });
     mockRequireSession.mockResolvedValue({
       user: mockUser,
       session: { id: "session-abc" },
@@ -163,7 +160,7 @@ describe("cancelJob Server Action", () => {
     });
 
     it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
-      mockSelectWhere.mockResolvedValueOnce([]);
+      mockFindOwnedChat.mockResolvedValueOnce(null);
       const result = await cancelJob("run-123", { chatId: "foreign-chat" });
 
       expect(result).toEqual({
@@ -233,7 +230,7 @@ describe("cancelJob Server Action", () => {
     });
 
     it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
-      mockSelectWhere.mockResolvedValueOnce([]);
+      mockFindOwnedChat.mockResolvedValueOnce(null);
       const result = await cancelJob("run-123", { chatId: "foreign-chat" });
 
       expect(result).toEqual({
@@ -246,7 +243,7 @@ describe("cancelJob Server Action", () => {
   });
 
   describe("Dual-Layer Abort for Translations", () => {
-    it("updates workflowTranslation status in DB to failed and calls cancelInngestRun", async () => {
+    it("updates workflowTranslation status in DB to failed, emits workflows/translate.cancel, and calls cancelInngestRun", async () => {
       mockUpdateReturning.mockResolvedValueOnce([{ id: "trans-999" }]);
       const result = await cancelJob("run-trans-123", {
         translationId: "trans-999",
@@ -257,6 +254,10 @@ describe("cancelJob Server Action", () => {
         status: "failed",
         errorMessage: "Cancelled by user",
       });
+      expect(mockInngest.send).toHaveBeenCalledWith({
+        name: "workflows/translate.cancel",
+        data: { translationId: "trans-999" },
+      });
       expect(mockCancelInngestRun).toHaveBeenCalledWith(
         "run-trans-123",
         mockUser.id,
@@ -264,12 +265,13 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({ ok: true, value: { success: true } });
     });
 
-    it("returns NOT_FOUND and skips cancelInngestRun when translationId is not owned or already finished", async () => {
+    it("returns NOT_FOUND and skips workflows/translate.cancel and cancelInngestRun when translationId is not owned or already finished", async () => {
       mockUpdateReturning.mockResolvedValueOnce([]);
       const result = await cancelJob("run-trans-123", {
         translationId: "trans-missing",
       });
 
+      expect(mockInngest.send).not.toHaveBeenCalled();
       expect(mockCancelInngestRun).not.toHaveBeenCalled();
       expect(result).toEqual({
         ok: false,

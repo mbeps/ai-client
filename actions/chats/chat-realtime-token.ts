@@ -1,10 +1,8 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
 import { getClientSubscriptionToken } from "inngest/react";
-import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { chatChannel } from "@/lib/inngest/chat-channel";
@@ -28,10 +26,7 @@ export const getChatRealtimeToken = defineAction(
   async (chatId: string): Promise<Result<ChatRealtimeToken, CommonError>> => {
     const session = await requireSession();
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)));
+    const chatRow = await findOwnedChat(chatId, session.user.id);
 
     if (!chatRow) {
       return fail({

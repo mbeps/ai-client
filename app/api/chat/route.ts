@@ -3,8 +3,9 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { message } from "@/drizzle/schemas/chat-schema";
 import { auth } from "@/lib/auth/auth";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
@@ -100,10 +101,7 @@ export async function POST(req: Request) {
         ? requestedModel
         : undefined;
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+    const chatRow = await findOwnedChat(chatId, userId);
 
     if (!chatRow) {
       log.warn(

@@ -477,10 +477,7 @@ export const generateChatResponse = inngest.createFunction(
                 supportsTools: isToolCallingModel,
                 userContext: { name: userName, email: userEmail },
                 userMemories: ctx.userMemories,
-                canSaveMemory: Boolean(
-                  allTools &&
-                    ("save_memory" in allTools || "manage_memory" in allTools),
-                ),
+                canSaveMemory: Boolean(allTools && "save_memory" in allTools),
                 isSubagentDelegationEnabled,
                 availableSubagents: ctx.linkedSubagents,
                 canvasArtifacts,

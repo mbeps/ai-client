@@ -26,20 +26,12 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
-const mockDbSelect = vi.hoisted(() => {
-  const chain = {
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockResolvedValue([{ id: "11111111-1111-4111-8111-111111111111" }]),
-  };
-  return {
-    select: vi.fn(() => chain),
-    chain,
-  };
-});
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+);
 
-vi.mock("@/drizzle/db", () => ({ db: mockDbSelect }));
-vi.mock("@/drizzle/schemas/chat-schema", () => ({
-  chat: { id: "id", userId: "userId" },
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -64,9 +56,9 @@ describe("DELETE /api/chat/stop", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockDbSelect.chain.where.mockResolvedValue([
-      { id: "11111111-1111-4111-8111-111111111111" },
-    ]);
+    mockFindOwnedChat.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
   });
 
   it("returns 429 when rate limited and 413 when payload exceeds 4 KB", async () => {
@@ -135,7 +127,7 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+    mockFindOwnedChat.mockResolvedValueOnce(null);
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {
@@ -197,7 +189,7 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockDbSelect.chain.where.mockRejectedValueOnce(new Error("DB failure"));
+    mockFindOwnedChat.mockRejectedValueOnce(new Error("DB failure"));
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {
