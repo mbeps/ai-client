@@ -83,3 +83,14 @@ export const MAX_ATTACHMENTS_PER_MESSAGE = 5;
  * Prevents extremely large documents from bloating context.
  */
 export const MAX_DOCUMENT_CHARS = 50_000;
+
+/**
+ * HTML file input `accept` attribute value for chat attachments.
+ * Derived from allowed image, document, markdown, and spreadsheet types.
+ */
+export const CHAT_ATTACHMENT_ACCEPT = [
+  ...ALLOWED_IMAGE_TYPES,
+  ...ALLOWED_DOCUMENT_TYPES,
+  ".md",
+  ...SPREADSHEET_EXTENSIONS,
+].join(",");

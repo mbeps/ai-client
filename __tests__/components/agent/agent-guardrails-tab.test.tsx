@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AgentGuardrailsTab } from "@/components/agent/agent-guardrails-tab";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 
 describe("AgentGuardrailsTab", () => {
   it("clamps maxSteps between 1 and 30 and ignores NaN", () => {

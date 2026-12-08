@@ -120,7 +120,24 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.API.AUTH.path).toBe("/api/auth");
   });
 
-  it("API.WEBHOOKS.workflow path", () => {
+  it("API.CHAT path and name", () => {
+    expect(ROUTES.API.CHAT.path).toBe("/api/chat");
+    expect(ROUTES.API.CHAT.name).toBe("Chat API");
+  });
+
+  it("API.CHAT_STOP path and name", () => {
+    expect(ROUTES.API.CHAT_STOP.path).toBe("/api/chat/stop");
+    expect(ROUTES.API.CHAT_STOP.name).toBe("Chat Stop API");
+  });
+
+  it("API.INNGEST path and name", () => {
+    expect(ROUTES.API.INNGEST.path).toBe("/api/inngest");
+    expect(ROUTES.API.INNGEST.name).toBe("Inngest API");
+  });
+
+  it("API.WEBHOOKS path, name, and workflow helper", () => {
+    expect(ROUTES.API.WEBHOOKS.path).toBe("/api/webhooks/workflows");
+    expect(ROUTES.API.WEBHOOKS.name).toBe("Workflow Webhooks API");
     expect(ROUTES.API.WEBHOOKS.workflow("wf-1")).toBe(
       "/api/webhooks/workflows/wf-1",
     );
@@ -177,6 +194,12 @@ describe("ROUTES — dynamic helpers", () => {
   it("SETTINGS.PROVIDERS.detail returns correct path", () => {
     expect(ROUTES.SETTINGS.PROVIDERS.detail("provider-id")).toBe(
       "/settings/providers/provider-id",
+    );
+  });
+
+  it("SETTINGS.MODELS.detail returns correct path", () => {
+    expect(ROUTES.SETTINGS.MODELS.detail("model-id")).toBe(
+      "/settings/models/model-id",
     );
   });
 

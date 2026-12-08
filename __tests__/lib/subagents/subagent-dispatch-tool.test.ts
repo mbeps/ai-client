@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { constructSubagentPrompt } from "@/lib/subagents/construct-subagent-prompt";
 import {
   createSubagentDispatchTool,

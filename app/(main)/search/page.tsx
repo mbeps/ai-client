@@ -5,8 +5,8 @@ import {
 import { listChats } from "@/actions/chats/list-chats";
 import { listProjects } from "@/actions/projects/list-projects";
 import { SearchClient } from "@/app/(main)/search/_components/search-client";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { ProjectRow } from "@/types/project/project-row";
 

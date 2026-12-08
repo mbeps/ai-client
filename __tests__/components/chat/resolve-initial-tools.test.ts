@@ -4,7 +4,7 @@ import {
   resolveInitialReasoningEffort,
 } from "@/components/chat/use-chat-initial-state";
 import { DEFAULT_ENABLED_TOOLS, INTERNAL_TOOL_IDS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 import type { Message } from "@/types/message/message";
 import type { Project } from "@/types/project/project";

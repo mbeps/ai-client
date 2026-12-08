@@ -1,11 +1,9 @@
 import { z } from "zod";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
-import {
-  agent,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import {
   type SubagentLinkTx,
   validateAgentCanBecomeOrchestrator,

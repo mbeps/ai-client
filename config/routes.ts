@@ -161,6 +161,12 @@ export const ROUTES = {
   SEARCH: { path: "/search" as const, name: "Search" },
   API: {
     AUTH: { path: `${API_BASE}/auth` as const, name: "Auth API" },
+    CHAT: { path: `${API_BASE}/chat` as const, name: "Chat API" },
+    CHAT_STOP: {
+      path: `${API_BASE}/chat/stop` as const,
+      name: "Chat Stop API",
+    },
+    INNGEST: { path: `${API_BASE}/inngest` as const, name: "Inngest API" },
     MCP_OAUTH: {
       CALLBACK: {
         path: `${API_BASE}/mcp/oauth/callback` as const,
@@ -172,6 +178,8 @@ export const ROUTES = {
       },
     },
     WEBHOOKS: {
+      path: `${API_BASE}/webhooks/workflows` as const,
+      name: "Workflow Webhooks API",
       workflow: (workflowId: string) =>
         `${API_BASE}/webhooks/workflows/${workflowId}` as const,
     },

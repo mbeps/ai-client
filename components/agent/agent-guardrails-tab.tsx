@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import type {
   AgentGuardrails,
   ScratchpadAccessMode,
-} from "@/drizzle/schemas/agent-schema";
+} from "@/config/agent-guardrails";
 
 /**
  * Props for the AgentGuardrailsTab component.

@@ -104,7 +104,7 @@ import { listAgents } from "@/actions/agents/list-agents";
 import { renameAgent } from "@/actions/agents/rename-agent";
 import { updateAgent } from "@/actions/agents/update-agent";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 

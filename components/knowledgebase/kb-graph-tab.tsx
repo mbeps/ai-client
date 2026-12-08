@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { KB_RELATION_TYPES } from "@/drizzle/schemas/kb-document-relation-schema";
+import { KB_RELATION_TYPES } from "@/config/knowledgebase";
 import {
   computeForceGraphLayout,
   DOCUMENT_TYPE_COLORS,

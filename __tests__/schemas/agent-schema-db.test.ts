@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  agent,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import { chat } from "@/drizzle/schemas/chat-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";

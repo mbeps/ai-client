@@ -1,11 +1,8 @@
 import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { KB_RELATION_TYPES, type KbRelationType } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
-import {
-  KB_RELATION_TYPES,
-  type KbRelationType,
-  kbDocumentRelation,
-} from "@/drizzle/schemas/kb-document-relation-schema";
+import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import { getLogger } from "@/lib/logger";

@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { updateAgent } from "@/actions/agents/update-agent";
-import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import {
   type AgentGuardrails,
   DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+} from "@/config/agent-guardrails";
+import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";

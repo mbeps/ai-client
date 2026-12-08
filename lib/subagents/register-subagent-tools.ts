@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { ScratchpadAccessMode } from "@/drizzle/schemas/agent-schema";
+import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
 import { getLogger } from "@/lib/logger";
 import { listScratchpadFiles } from "@/lib/subagents/list-scratchpad-files";
 import { readScratchpadFile } from "@/lib/subagents/read-scratchpad-file";

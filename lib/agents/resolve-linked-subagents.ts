@@ -1,14 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
   isLinkableBuiltInAgentId,
 } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
-import {
-  agent,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 

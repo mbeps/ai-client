@@ -1,4 +1,4 @@
-import type { ScratchpadAccessMode } from "@/drizzle/schemas/agent-schema";
+import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
 /**

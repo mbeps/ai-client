@@ -7,18 +7,9 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { KbRelationType } from "@/config/knowledgebase";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-
-export const KB_RELATION_TYPES = [
-  "references",
-  "supersedes",
-  "supplements",
-  "contradicts",
-  "depicts",
-] as const;
-
-export type KbRelationType = (typeof KB_RELATION_TYPES)[number];
 
 /**
  * Stores bidirectional and directed relationship edges between documents in a knowledge base.

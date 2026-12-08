@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { KB_CONFIG, KB_INGEST_STEPS } from "@/config/knowledgebase";
+import {
+  KB_CONFIG,
+  KB_INGEST_STEPS,
+  KB_RELATION_TYPES,
+  type KbRelationType,
+} from "@/config/knowledgebase";
 
 describe("config/knowledgebase", () => {
   it("defines accepted extensions, mime types, and size limits", () => {
@@ -19,6 +24,18 @@ describe("config/knowledgebase", () => {
       "embedding",
       "metadata",
       "relations",
+    ]);
+  });
+
+  it("exports valid KB_RELATION_TYPES list", () => {
+    const relationType: KbRelationType = "references";
+    expect(relationType).toBe("references");
+    expect(KB_RELATION_TYPES).toEqual([
+      "references",
+      "supersedes",
+      "supplements",
+      "contradicts",
+      "depicts",
     ]);
   });
 });

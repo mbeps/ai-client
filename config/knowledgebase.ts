@@ -27,3 +27,16 @@ export const KB_INGEST_STEPS: ReadonlyArray<{
   { id: "metadata", label: "Generating metadata" },
   { id: "relations", label: "Creating relations" },
 ];
+
+/**
+ * Directed relationship types linking documents within a knowledge base graph.
+ */
+export const KB_RELATION_TYPES = [
+  "references",
+  "supersedes",
+  "supplements",
+  "contradicts",
+  "depicts",
+] as const;
+
+export type KbRelationType = (typeof KB_RELATION_TYPES)[number];

@@ -12,7 +12,7 @@ vi.mock("@/drizzle/db", () => ({
   },
 }));
 
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 
 describe("resolveLinkedSubagents", () => {

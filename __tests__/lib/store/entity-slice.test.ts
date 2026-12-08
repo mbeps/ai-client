@@ -67,7 +67,7 @@ vi.mock("@/actions/mcp/discover-all-prompts", () => ({
 
 import { listAgents as listAgentsAction } from "@/actions/agents/list-agents";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { listMcpServers as listMcpServersAction } from "@/actions/mcp-servers/list-mcp-servers";
 import { listPublicMcpServers as listPublicMcpServersAction } from "@/actions/mcp-servers/list-public-mcp-servers";
 import { listSkills as listSkillsAction } from "@/actions/skills/list-skills";
