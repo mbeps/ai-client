@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { ROUTES } from "@/config/routes";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
@@ -40,6 +41,15 @@ export interface ListJobsOptions {
   /** Maximum number of job runs to return. */
   limit?: number;
 }
+
+const listJobsOptionsSchema = z
+  .object({
+    status: z
+      .array(z.enum(["RUNNING", "QUEUED", "COMPLETED", "FAILED", "CANCELLED"]))
+      .optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .optional();
 
 /**
  * Buckets of collected entity identifiers partitioned by entity type.
@@ -125,6 +135,38 @@ interface EntityMaps {
   kbMap: Map<string, KbEntity>;
   workflowNodeNameMap: Map<string, string>;
   chatApprovalMap: Map<string, PendingApproval[]>;
+  chatApprovalOwnerRunIds: Set<string>;
+}
+
+function getJobRecencyMs(job: JobItem): number {
+  return Date.parse(job.endedAt ?? job.startedAt ?? job.queuedAt);
+}
+
+/**
+ * Selects at most one chat run per chatId to own pending approval display,
+ * preferring an active RUNNING run over COMPLETED runs, then most recent.
+ */
+function selectChatApprovalOwnerRunIds(jobs: readonly JobItem[]): Set<string> {
+  const bestByChatId = new Map<string, JobItem>();
+  for (const job of jobs) {
+    if (
+      job.type !== "chat" ||
+      !job.entityId ||
+      (job.status !== "RUNNING" && job.status !== "COMPLETED")
+    ) {
+      continue;
+    }
+    const current = bestByChatId.get(job.entityId);
+    const shouldReplace =
+      !current ||
+      (job.status === "RUNNING" && current.status !== "RUNNING") ||
+      (job.status === current.status &&
+        getJobRecencyMs(job) > getJobRecencyMs(current));
+    if (shouldReplace) {
+      bestByChatId.set(job.entityId, job);
+    }
+  }
+  return new Set(Array.from(bestByChatId.values(), (j) => j.id));
 }
 
 function collectEntityIds(jobs: readonly JobItem[]): EntityIdBuckets {
@@ -272,15 +314,19 @@ async function fetchEntityMaps(
     )
     .map((r) => r.currentNodeId as string);
 
-  const runningChatLeafIds = jobs
-    .filter(
-      (j) =>
-        j.type === "chat" &&
-        (j.status === "RUNNING" || j.status === "COMPLETED") &&
-        j.entityId,
-    )
-    .map((j) => chatMap.get(j.entityId as string)?.currentLeafId)
-    .filter((id): id is string => Boolean(id));
+  const runningChatLeafIds = [
+    ...new Set(
+      jobs
+        .filter(
+          (j) =>
+            j.type === "chat" &&
+            (j.status === "RUNNING" || j.status === "COMPLETED") &&
+            j.entityId,
+        )
+        .map((j) => chatMap.get(j.entityId as string)?.currentLeafId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
 
   const [nodeRows, leafMessageRows] = await Promise.all([
     awaitingNodeIds.length > 0
@@ -313,6 +359,7 @@ async function fetchEntityMaps(
     kbMap: new Map(kbRows.map((row) => [row.id, row])),
     workflowNodeNameMap: new Map(nodeRows.map((row) => [row.id, row.name])),
     chatApprovalMap,
+    chatApprovalOwnerRunIds: selectChatApprovalOwnerRunIds(jobs),
   };
 }
 
@@ -328,6 +375,7 @@ function enrichChatJob(
   job: JobItem,
   entity?: ChatEntity,
   chatApprovalMap?: Map<string, PendingApproval[]>,
+  isApprovalOwner = false,
 ): JobItem {
   if (!entity) {
     return {
@@ -339,8 +387,7 @@ function enrichChatJob(
   }
 
   const pendingApprovals =
-    (job.status === "RUNNING" || job.status === "COMPLETED") &&
-    entity.currentLeafId
+    isApprovalOwner && entity.currentLeafId
       ? chatApprovalMap?.get(entity.currentLeafId)
       : undefined;
 
@@ -535,6 +582,7 @@ function enrichJobItem(job: JobItem, maps: EntityMaps): JobItem {
         job,
         maps.chatMap.get(job.entityId),
         maps.chatApprovalMap,
+        maps.chatApprovalOwnerRunIds.has(job.id),
       );
     case "workflow":
       return enrichWorkflowJob(
@@ -574,8 +622,9 @@ export const listJobs = defineAction(
     options?: ListJobsOptions,
   ): Promise<Result<ListJobsResult, CommonError>> => {
     const session = await requireSession();
+    const validatedOptions = listJobsOptionsSchema.parse(options);
     const userId = session.user.id;
-    const result = await fetchUserInngestRuns(userId, options);
+    const result = await fetchUserInngestRuns(userId, validatedOptions);
 
     if (result.offline || !result.jobs || result.jobs.length === 0) {
       return ok({

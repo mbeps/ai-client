@@ -31,10 +31,20 @@ vi.mock("@/lib/chat/load-thread-from-db", () => ({
   loadThreadFromDb: mockLoadThreadFromDb,
 }));
 
+import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
+import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
+import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import {
   buildStreamExecutionConfig,
+  extractFileAttachments,
   handleChatGenerationError,
+  isAbortError,
   loadChatExecutionResources,
+  resolveOrchestratorMaxSteps,
+  validateModelCapabilities,
 } from "@/lib/inngest/chat-response/chat-execution-config";
 
 describe("buildStreamExecutionConfig", () => {
@@ -82,6 +92,137 @@ describe("buildStreamExecutionConfig", () => {
     });
     expect(config.tools).toEqual({ some_tool: {} });
     expect(config.stopWhen).toBeDefined();
+    expect(config.toolApproval).toBeUndefined();
+  });
+
+  it("includes toolApproval and experimental_toolApprovalSecret when provided", () => {
+    const config = buildStreamExecutionConfig({
+      resolved: fakeResolved,
+      resolvedModelId: "gpt-4o",
+      abortSignal: new AbortController().signal,
+      systemPrompt: "Prompt",
+      finalMessages: [],
+      hasAnyTools: true,
+      maxSteps: 5,
+      toolApproval: { run_query: "ask" },
+      experimental_toolApprovalSecret: "secret-123",
+    });
+
+    expect(config.toolApproval).toEqual({ run_query: "ask" });
+    expect(config.experimental_toolApprovalSecret).toBe("secret-123");
+  });
+});
+
+describe("validateModelCapabilities", () => {
+  it("accepts all INTERNAL_TOOL_NAMES and internal:tool:* IDs on non-tool-calling models", () => {
+    expect(() =>
+      validateModelCapabilities({
+        isToolCallingModel: false,
+        hasExternalMcpTools: false,
+        selectedTools: [
+          "internal:tool:manage_artifact",
+          ...Array.from(INTERNAL_TOOL_NAMES),
+        ],
+        thread: [],
+        capVision: true,
+      }),
+    ).not.toThrow();
+  });
+
+  it("throws ToolsNotSupportedError when non-tool-calling model has external MCP tool or hasExternalMcpTools", () => {
+    expect(() =>
+      validateModelCapabilities({
+        isToolCallingModel: false,
+        hasExternalMcpTools: false,
+        selectedTools: ["srv-1:tool:fetch_data"],
+        thread: [],
+        capVision: true,
+      }),
+    ).toThrow(ToolsNotSupportedError);
+
+    expect(() =>
+      validateModelCapabilities({
+        isToolCallingModel: false,
+        hasExternalMcpTools: true,
+        selectedTools: [],
+        thread: [],
+        capVision: true,
+      }),
+    ).toThrow(ToolsNotSupportedError);
+  });
+
+  it("allows external MCP tools on tool-calling models and throws VisionNotSupportedError when images lack vision support", () => {
+    expect(() =>
+      validateModelCapabilities({
+        isToolCallingModel: true,
+        hasExternalMcpTools: true,
+        selectedTools: ["srv-1:tool:fetch_data"],
+        thread: [],
+        capVision: false,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateModelCapabilities({
+        isToolCallingModel: true,
+        hasExternalMcpTools: false,
+        thread: [
+          {
+            role: "user",
+            content: "Look at this",
+            attachments: [
+              {
+                name: "photo.png",
+                key: "k1",
+                type: "image",
+                mimeType: "image/png",
+              },
+            ],
+          } as any,
+        ],
+        capVision: false,
+      }),
+    ).toThrow(VisionNotSupportedError);
+  });
+});
+
+describe("isAbortError, extractFileAttachments, and resolveOrchestratorMaxSteps", () => {
+  it("classifies abort errors accurately", () => {
+    const active = new AbortController().signal;
+    const abortedController = new AbortController();
+    abortedController.abort();
+
+    const timeoutErr = new Error("timed out");
+    timeoutErr.name = "TimeoutError";
+    expect(isAbortError(timeoutErr, abortedController.signal)).toBe(false);
+
+    const abortedRespErr = new Error("response aborted");
+    abortedRespErr.name = "ResponseAborted";
+    expect(isAbortError(abortedRespErr, abortedController.signal)).toBe(false);
+
+    const abortErr = new Error("aborted");
+    abortErr.name = "AbortError";
+    expect(isAbortError(abortErr, active)).toBe(true);
+    expect(isAbortError(new Error("other"), abortedController.signal)).toBe(true);
+    expect(isAbortError(new Error("other"), active)).toBe(false);
+  });
+
+  it("extracts non-empty file attachments across thread messages", () => {
+    const files = extractFileAttachments([
+      {},
+      {
+        attachments: [
+          { name: "a.pdf", key: "key-a", type: "document" },
+          { name: "empty.txt", key: "", type: "document" },
+        ],
+      },
+    ]);
+    expect(files).toEqual([{ name: "a.pdf", key: "key-a", type: "document" }]);
+  });
+
+  it("computes orchestrator max steps", () => {
+    expect(resolveOrchestratorMaxSteps(false)).toBeGreaterThan(0);
+    expect(resolveOrchestratorMaxSteps(true)).toBeGreaterThanOrEqual(20);
   });
 });
 
@@ -105,6 +246,55 @@ describe("handleChatGenerationError", () => {
         message: expect.stringMatching(/^Something went wrong\. \(Ref: /),
       }),
     );
+  });
+
+  it("returns early without emitting on abort or chat-not-found errors, and handles non-Error throws", async () => {
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const aborted = new AbortController();
+    aborted.abort();
+
+    await expect(
+      handleChatGenerationError(new Error("aborted"), aborted.signal, "c-1", emit),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      handleChatGenerationError(
+        new ChatNotFoundError("missing"),
+        new AbortController().signal,
+        "c-1",
+        emit,
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      handleChatGenerationError(
+        { code: "CHAT_NOT_FOUND" },
+        new AbortController().signal,
+        "c-1",
+        emit,
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      handleChatGenerationError(
+        new AppException({ code: ERROR_CODE.NOT_FOUND, message: "Not found" }),
+        new AbortController().signal,
+        "c-1",
+        emit,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(emit).not.toHaveBeenCalled();
+
+    await expect(
+      handleChatGenerationError(
+        "raw-string-error",
+        new AbortController().signal,
+        "c-1",
+        emit,
+      ),
+    ).rejects.toBe("raw-string-error");
+    expect(emit).toHaveBeenCalledTimes(1);
   });
 });
 

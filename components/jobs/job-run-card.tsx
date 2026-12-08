@@ -348,6 +348,18 @@ export interface JobRunCardProps {
   ) => Promise<void> | void;
 }
 
+function getApprovalPanelKey(approval: JobApprovalInfo): string {
+  if (approval.kind === "workflow-review") {
+    return `${approval.nodeId}-${approval.gateId ?? ""}`;
+  }
+  const approvalIds = approval.pendingApprovals
+    .map((item) => item.approvalId)
+    .join(",");
+  return approval.kind === "workflow-tool"
+    ? `${approval.nodeId}-${approval.gateId ?? ""}-${approvalIds}`
+    : `${approval.assistantMessageId}-${approvalIds}`;
+}
+
 /**
  * Renders a status badge indicating a job is paused waiting for user approval.
  */
@@ -442,6 +454,7 @@ export function JobRunCard({
 
       {job.approval && onApproveWorkflowReview && onSubmitToolDecisions && (
         <JobApprovalPanel
+          key={getApprovalPanelKey(job.approval)}
           approval={job.approval}
           isSubmitting={isApproving}
           onApproveWorkflowReview={onApproveWorkflowReview}

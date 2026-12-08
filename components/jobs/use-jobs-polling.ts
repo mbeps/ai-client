@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 /**
  * Handles automatic polling and browser visibility pausing for the jobs dashboard.
@@ -15,11 +15,20 @@ export function useJobsPolling(
   autoRefresh: boolean,
 ) {
   const isVisibleRef = useRef<boolean>(true);
+  const inFlightRef = useRef<boolean>(false);
+
+  const pollJobs = useCallback(() => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    void Promise.resolve(loadJobs(false)).finally(() => {
+      inFlightRef.current = false;
+    });
+  }, [loadJobs]);
 
   // Initial fetch on mount
   useEffect(() => {
-    loadJobs(false);
-  }, [loadJobs]);
+    pollJobs();
+  }, [pollJobs]);
 
   // Tab visibility listener: pause polling when tab is hidden, refresh immediately when visible
   useEffect(() => {
@@ -30,7 +39,7 @@ export function useJobsPolling(
       isVisibleRef.current = isVisible;
 
       if (isVisible && autoRefresh) {
-        loadJobs(false);
+        pollJobs();
       }
     };
 
@@ -46,7 +55,7 @@ export function useJobsPolling(
         );
       }
     };
-  }, [autoRefresh, loadJobs]);
+  }, [autoRefresh, pollJobs]);
 
   // Polling interval: runs every 5 seconds only when auto-refresh is active and tab is visible
   useEffect(() => {
@@ -58,10 +67,10 @@ export function useJobsPolling(
         typeof document !== "undefined" &&
         document.visibilityState === "visible"
       ) {
-        loadJobs(false);
+        pollJobs();
       }
     }, 5000);
 
     return () => clearInterval(intervalId);
-  }, [autoRefresh, loadJobs]);
+  }, [autoRefresh, pollJobs]);
 }

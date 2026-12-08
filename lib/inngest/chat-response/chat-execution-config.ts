@@ -1,5 +1,6 @@
 import { isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
+import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import {
   ChatNotFoundError,
   loadChatContext,
@@ -88,10 +89,7 @@ export function validateModelCapabilities(params: {
     Boolean(
       selectedTools?.some(
         (id: string) =>
-          !id.startsWith("internal:tool:") &&
-          id !== "search_knowledge_base" &&
-          id !== "get_file_url" &&
-          id !== "load_skill",
+          !id.startsWith("internal:tool:") && !INTERNAL_TOOL_NAMES.has(id),
       ),
     );
 

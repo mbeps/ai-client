@@ -1,3 +1,4 @@
+import { inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/config/routes";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
@@ -10,6 +11,17 @@ import {
   workflowTranslation,
 } from "@/drizzle/schemas/workflow-schema";
 import type { JobItem } from "@/types/jobs";
+
+// Spy on drizzle-orm inArray while preserving real implementation
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    inArray: vi.fn((...args: Parameters<typeof actual.inArray>) =>
+      actual.inArray(...args),
+    ),
+  };
+});
 
 // Mock auth session
 const mockRequireSession = vi.hoisted(() => vi.fn());
@@ -119,7 +131,9 @@ describe("listJobs Server Action", () => {
       session: { id: "session-abc" },
     });
     mockDbData.chats = [];
+    mockDbData.messages = [];
     mockDbData.workflowRuns = [];
+    mockDbData.workflowNodes = [];
     mockDbData.translations = [];
     mockDbData.kbDocs = [];
     mockDbData.knowledgebases = [];
@@ -1088,6 +1102,296 @@ describe("listJobs Server Action", () => {
         ],
       });
       expect(jobs[1].approval).toBeUndefined();
+    });
+
+    it("rejects invalid listJobs options with INVALID_INPUT without querying Inngest", async () => {
+      const tooHigh = await listJobs({ limit: 500 });
+      expect(tooHigh).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+
+      const tooLow = await listJobs({ limit: 0 });
+      expect(tooLow).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+
+      const nonInt = await listJobs({ limit: 1.5 });
+      expect(nonInt).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+
+      const badStatus = await listJobs({ status: ["INVALID" as any] });
+      expect(badStatus).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+
+      expect(mockFetchUserInngestRuns).not.toHaveBeenCalled();
+
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ jobs: [], offline: false });
+      const valid = await listJobs({ limit: 25, status: ["RUNNING", "COMPLETED"] });
+      expect(valid.ok).toBe(true);
+      expect(mockFetchUserInngestRuns).toHaveBeenCalledWith("user-123", {
+        limit: 25,
+        status: ["RUNNING", "COMPLETED"],
+      });
+    });
+
+    it("deduplicates runningChatLeafIds for message query and attaches approval only to RUNNING over historical COMPLETED runs", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        jobs: [
+          {
+            id: "run-hist-1",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T09:00:00Z",
+            startedAt: "2026-09-28T09:00:01Z",
+            endedAt: "2026-09-28T09:00:10Z",
+            entityId: "chat-dup",
+          },
+          {
+            id: "run-active",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "RUNNING",
+            queuedAt: "2026-09-28T10:00:00Z",
+            startedAt: null,
+            endedAt: null,
+            entityId: "chat-dup",
+          },
+          {
+            id: "run-hist-2",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T09:30:00Z",
+            startedAt: "2026-09-28T09:30:01Z",
+            endedAt: "2026-09-28T09:30:10Z",
+            entityId: "chat-dup",
+          },
+          {
+            id: "run-hist-3",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T09:45:00Z",
+            startedAt: "2026-09-28T09:45:01Z",
+            endedAt: "2026-09-28T09:45:10Z",
+            entityId: "chat-dup",
+          },
+        ],
+        offline: false,
+      });
+
+      mockDbData.chats = [
+        {
+          id: "chat-dup",
+          title: "Busy Chat",
+          projectId: null,
+          currentLeafId: "msg-leaf-dup",
+        },
+      ];
+      mockDbData.messages = [
+        {
+          id: "msg-leaf-dup",
+          metadata: JSON.stringify({
+            pendingApprovals: [
+              {
+                approvalId: "app-dup-1",
+                toolCallId: "tc-dup-1",
+                toolName: "run_query",
+                args: { sql: "SELECT 1" },
+                signature: "sig-dup-1",
+              },
+            ],
+          }),
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+
+      // message inArray must receive deduplicated leaf IDs
+      expect(inArray).toHaveBeenCalledWith(message.id, ["msg-leaf-dup"]);
+
+      // Only the RUNNING run gets the approval
+      expect(jobs[0].approval).toBeUndefined();
+      expect(jobs[1].approval).toEqual({
+        kind: "chat-tool",
+        assistantMessageId: "msg-leaf-dup",
+        pendingApprovals: [
+          {
+            approvalId: "app-dup-1",
+            toolCallId: "tc-dup-1",
+            toolName: "run_query",
+            args: { sql: "SELECT 1" },
+            signature: "sig-dup-1",
+          },
+        ],
+      });
+      expect(jobs[2].approval).toBeUndefined();
+      expect(jobs[3].approval).toBeUndefined();
+    });
+
+    it("attaches approval only to the most recent COMPLETED run when no RUNNING run exists", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        jobs: [
+          {
+            id: "run-c-old",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T08:00:00Z",
+            startedAt: "2026-09-28T08:00:01Z",
+            endedAt: "2026-09-28T08:00:10Z",
+            entityId: "chat-parked",
+          },
+          {
+            id: "run-c-newest",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T11:00:00Z",
+            startedAt: "2026-09-28T11:00:01Z",
+            endedAt: "2026-09-28T11:00:10Z",
+            entityId: "chat-parked",
+          },
+          {
+            id: "run-c-mid",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "COMPLETED",
+            queuedAt: "2026-09-28T09:00:00Z",
+            startedAt: "2026-09-28T09:00:01Z",
+            endedAt: "2026-09-28T09:00:10Z",
+            entityId: "chat-parked",
+          },
+        ],
+        offline: false,
+      });
+
+      mockDbData.chats = [
+        {
+          id: "chat-parked",
+          title: "Parked Chat",
+          projectId: null,
+          currentLeafId: "msg-leaf-parked",
+        },
+      ];
+      mockDbData.messages = [
+        {
+          id: "msg-leaf-parked",
+          metadata: JSON.stringify({
+            pendingApprovals: [
+              {
+                approvalId: "app-p-1",
+                toolCallId: "tc-p-1",
+                toolName: "create_skill",
+                args: {},
+                signature: "sig-p-1",
+              },
+            ],
+          }),
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+      expect(jobs[0].approval).toBeUndefined();
+      expect(jobs[1].approval).toBeDefined();
+      expect(jobs[2].approval).toBeUndefined();
+    });
+
+    it("prefers the most recent RUNNING run using startedAt falling back to queuedAt", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        jobs: [
+          {
+            id: "run-r-queued-only",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "RUNNING",
+            queuedAt: "2026-09-28T09:00:00Z",
+            startedAt: null,
+            endedAt: null,
+            entityId: "chat-r2",
+          },
+          {
+            id: "run-r-started",
+            functionId: "chat-response",
+            functionName: "Chat Runner",
+            eventName: "chat/response.generate",
+            type: "chat",
+            title: "Chat Response",
+            status: "RUNNING",
+            queuedAt: "2026-09-28T09:59:00Z",
+            startedAt: "2026-09-28T10:00:00Z",
+            endedAt: null,
+            entityId: "chat-r2",
+          },
+        ],
+        offline: false,
+      });
+
+      mockDbData.chats = [
+        {
+          id: "chat-r2",
+          title: "Dual Running Chat",
+          projectId: null,
+          currentLeafId: "msg-leaf-r2",
+        },
+      ];
+      mockDbData.messages = [
+        {
+          id: "msg-leaf-r2",
+          metadata: JSON.stringify({
+            pendingApprovals: [
+              {
+                approvalId: "app-r2-1",
+                toolCallId: "tc-r2-1",
+                toolName: "run_query",
+                args: {},
+                signature: "sig-r2-1",
+              },
+            ],
+          }),
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+      expect(jobs[0].approval).toBeUndefined();
+      expect(jobs[1].approval).toBeDefined();
     });
   });
 });
