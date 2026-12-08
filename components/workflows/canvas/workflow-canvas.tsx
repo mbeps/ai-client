@@ -31,13 +31,13 @@ import {
   toReactFlowEdges,
   toReactFlowNodes,
 } from "@/components/workflows/canvas/workflow-canvas-helpers";
-import { useWorkflowEditorStore } from "@/components/workflows/canvas/workflow-editor-store";
 import { WorkflowRightPanel } from "@/components/workflows/canvas/workflow-right-panel";
 import { WorkflowBuilderChat } from "@/components/workflows/editor/workflow-builder-chat";
 import {
   createAgentWorkflowNode,
   createDefaultWorkflowNode,
 } from "@/components/workflows/editor/workflow-editor-helpers";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";

@@ -43,7 +43,7 @@ vi.mock("@/components/shared/model-selector", () => ({
 }));
 
 import { WorkflowCanvas } from "@/components/workflows/canvas/workflow-canvas";
-import { useWorkflowEditorStore } from "@/components/workflows/canvas/workflow-editor-store";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 
 const sampleNodes: WorkflowNode[] = [
   {

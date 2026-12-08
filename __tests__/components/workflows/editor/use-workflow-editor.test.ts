@@ -57,7 +57,7 @@ vi.mock("@/components/workflows/editor/use-workflow-run-dialog", () => ({
   },
 }));
 
-vi.mock("@/components/workflows/canvas/workflow-editor-store", () => ({
+vi.mock("@/lib/store/use-workflow-editor-store", () => ({
   useWorkflowEditorStore: () => ({ setSelectedNodeId: vi.fn() }),
 }));
 

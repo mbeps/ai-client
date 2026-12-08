@@ -8,7 +8,6 @@ import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
 import { regenerateWebhookSecret } from "@/actions/workflows/regenerate-webhook-secret";
 import { updateWorkflow } from "@/actions/workflows/update-workflow";
-import { useWorkflowEditorStore } from "@/components/workflows/canvas/workflow-editor-store";
 import { useWorkflowEditorForm } from "@/components/workflows/editor/use-workflow-editor-form";
 import { useWorkflowRunDialog } from "@/components/workflows/editor/use-workflow-run-dialog";
 import { useWorkflowRuns } from "@/components/workflows/editor/use-workflow-runs";
@@ -20,6 +19,7 @@ import {
 } from "@/components/workflows/editor/workflow-editor-helpers";
 import { ROUTES } from "@/config/routes";
 import { useUserModels } from "@/hooks/use-user-models";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 import {
   extractLoopBodyMap,
   validateAndSortWorkflowGraph,

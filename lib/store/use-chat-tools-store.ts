@@ -37,8 +37,7 @@ const noopStorage = {
 };
 
 /**
- * Minimal Zustand store persisted to localStorage for storing per-chat tool selections,
- * plus an in-memory map for pending home-page chat launches.
+ * Minimal Zustand store persisted to localStorage for storing per-chat tool selections.
  * Allows user-toggled tool preferences to survive page refreshes while falling back to
  * project/assistant/global defaults when uncustomized.
  *

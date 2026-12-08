@@ -1,12 +1,12 @@
 "use client";
 
-import { clearHandledInitialChatIds } from "@/components/chat/chat-page-client";
-import { useWorkflowEditorStore } from "@/components/workflows/canvas/workflow-editor-store";
 import { clearAllInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import { clearHandledInitialChatIds } from "@/lib/store/handled-initial-chats";
 import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 
 /**
  * Resets all in-memory client state across stores and caches upon user sign-out

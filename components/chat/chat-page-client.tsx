@@ -2,21 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { ChatUI } from "@/components/chat/chat-ui";
+import { handledInitialChatIds } from "@/lib/store/handled-initial-chats";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
-
-/**
- * Module-level cache tracking chat IDs whose initial messages have been dispatched.
- * Prevents duplicate dispatch when users navigate back/forward in browser history.
- */
-const handledInitialChatIds = new Set<string>();
-
-/**
- * Clears the module-level initial chat dispatch cache (e.g. on sign-out).
- */
-export function clearHandledInitialChatIds(): void {
-  handledInitialChatIds.clear();
-}
 
 /**
  * Props for the ChatPageClient component.
