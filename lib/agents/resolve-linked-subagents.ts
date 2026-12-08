@@ -10,7 +10,14 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 
-function mapAgentRowToEntity(row: AgentRow): Agent {
+/**
+ * Maps a raw `agent` database row into a normalized `Agent` domain entity.
+ *
+ * @param row - Raw database row from `agent` table
+ * @returns Normalized `Agent` entity
+ * @author Maruf Bepary
+ */
+export function mapAgentRowToEntity(row: AgentRow): Agent {
   const subagentIds = row.subagentIds ?? [];
   return {
     id: row.id,

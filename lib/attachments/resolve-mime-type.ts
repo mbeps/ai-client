@@ -27,7 +27,7 @@ const SIGNATURES: Array<{ bytes: number[]; offset: number; mime: string }> = [
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function sniffMime(bytes: Uint8Array): string | undefined {
+export function sniffMime(bytes: Uint8Array): string | undefined {
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x52 &&
@@ -69,7 +69,7 @@ export async function resolveMimeType(file: File): Promise<string> {
   if (ext === ".csv") return "text/csv";
   if (ext === ".txt") return "text/plain";
 
-  const baseType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  const baseType = file.type.split(";")[0].trim().toLowerCase();
   if (ext === "" && TEXT_ALLOWLIST.has(baseType)) {
     return baseType;
   }

@@ -54,6 +54,7 @@ vi.mock("@/drizzle/db", () => ({
 }));
 
 import { deleteMemoriesForUser } from "@/lib/memory/delete-memories-for-user";
+import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { retrieveRelevantMemories } from "@/lib/memory/retrieve-relevant-memories";
 import { saveMemoryForUser } from "@/lib/memory/save-memory-for-user";
 import { updateMemoryForUser } from "@/lib/memory/update-memory-for-user";
@@ -559,6 +560,36 @@ describe("memory-service", () => {
     });
   });
 
+  describe("isMemoryEnabledForUser", () => {
+    it("returns true when user settings row is null", async () => {
+      mockGetUserSettingsByUserId.mockResolvedValueOnce(null);
+      await expect(isMemoryEnabledForUser("user-1")).resolves.toBe(true);
+    });
+
+    it("returns true when memoryEnabled is true", async () => {
+      mockGetUserSettingsByUserId.mockResolvedValueOnce({
+        id: "settings-1",
+        userId: "user-1",
+        memoryEnabled: true,
+      });
+      await expect(isMemoryEnabledForUser("user-1")).resolves.toBe(true);
+    });
+
+    it("returns false when memoryEnabled is false", async () => {
+      mockGetUserSettingsByUserId.mockResolvedValueOnce({
+        id: "settings-1",
+        userId: "user-1",
+        memoryEnabled: false,
+      });
+      await expect(isMemoryEnabledForUser("user-1")).resolves.toBe(false);
+    });
+
+    it("fails closed returning false when getUserSettingsByUserId rejects", async () => {
+      mockGetUserSettingsByUserId.mockRejectedValueOnce(new Error("DB error"));
+      await expect(isMemoryEnabledForUser("user-1")).resolves.toBe(false);
+    });
+  });
+
   describe("retrieveRelevantMemories", () => {
     it("returns empty array immediately without querying when memoryEnabled is false", async () => {
       mockGetUserSettingsByUserId.mockResolvedValue({
@@ -567,7 +598,7 @@ describe("memory-service", () => {
         memoryEnabled: false,
       });
 
-      const memories = await retrieveRelevantMemories("user-1", "TypeScript");
+      const memories = await retrieveRelevantMemories("user-1");
       expect(memories).toEqual([]);
       expect(mockSelect).not.toHaveBeenCalled();
     });
@@ -577,7 +608,7 @@ describe("memory-service", () => {
         new Error("Settings failed"),
       );
 
-      const memories = await retrieveRelevantMemories("user-1", "any query");
+      const memories = await retrieveRelevantMemories("user-1");
       expect(memories).toEqual([]);
       expect(mockSelect).not.toHaveBeenCalled();
     });
@@ -593,7 +624,7 @@ describe("memory-service", () => {
         }),
       });
 
-      const memories = await retrieveRelevantMemories("user-1", "any query");
+      const memories = await retrieveRelevantMemories("user-1");
       expect(memories).toEqual([]);
     });
 
@@ -610,14 +641,16 @@ describe("memory-service", () => {
         }),
       });
 
-      const memories = await retrieveRelevantMemories("user-1", "any query", 10);
+      const memories = await retrieveRelevantMemories("user-1", { limit: 10 });
 
       expect(memories).toEqual(["Memory 1", "Memory 2"]);
       expect(mockSelect).toHaveBeenCalled();
     });
 
-    it("uses default limit of 20 when limit parameter is omitted", async () => {
-      const mockLimitFn = vi.fn().mockResolvedValue([{ content: "Default limit memory" }]);
+    it("uses default limit of 20 when options parameter is omitted", async () => {
+      const mockLimitFn = vi
+        .fn()
+        .mockResolvedValue([{ content: "Default limit memory" }]);
 
       mockSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
@@ -633,6 +666,62 @@ describe("memory-service", () => {
 
       expect(memories).toEqual(["Default limit memory"]);
       expect(mockLimitFn).toHaveBeenCalledWith(20);
+    });
+
+    it("skips getUserSettingsByUserId when memoryEnabled boolean is pre-supplied", async () => {
+      mockSelect.mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ content: "Fast memory" }]),
+            }),
+          }),
+        }),
+      });
+
+      const enabledMemories = await retrieveRelevantMemories("user-1", {
+        memoryEnabled: true,
+      });
+      expect(enabledMemories).toEqual(["Fast memory"]);
+      expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
+
+      const disabledMemories = await retrieveRelevantMemories("user-1", {
+        memoryEnabled: false,
+      });
+      expect(disabledMemories).toEqual([]);
+      expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
+    });
+
+    it("supports Promise<boolean> for memoryEnabled and fails closed on rejection", async () => {
+      mockSelect.mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ content: "Async memory" }]),
+            }),
+          }),
+        }),
+      });
+
+      await expect(
+        retrieveRelevantMemories("user-1", {
+          memoryEnabled: Promise.resolve(true),
+        }),
+      ).resolves.toEqual(["Async memory"]);
+      expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
+
+      await expect(
+        retrieveRelevantMemories("user-1", {
+          memoryEnabled: Promise.resolve(false),
+        }),
+      ).resolves.toEqual([]);
+
+      await expect(
+        retrieveRelevantMemories("user-1", {
+          memoryEnabled: Promise.reject(new Error("boom")),
+        }),
+      ).resolves.toEqual([]);
+      expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
     });
   });
 });

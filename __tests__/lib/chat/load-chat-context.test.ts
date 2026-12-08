@@ -503,7 +503,6 @@ describe("loadChatContext KB ownership", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       ["builtin:planner"],
     );
     expect(overrideCtx.linkedSubagents.map((a) => a.id)).toEqual(["builtin:planner"]);
@@ -594,6 +593,37 @@ describe("loadChatContext KB ownership", () => {
 
     const memErrCtx = await loadChatContext("chat-mem-err", "user-1");
     expect(memErrCtx.userMemories).toEqual([]);
+
+    const memoryEnabled = Promise.resolve(false);
+    chainable.__queueWhere([
+      {
+        id: "chat-mem-opt",
+        projectId: null,
+        agentId: null,
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+        projectSubagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+
+    await loadChatContext(
+      "chat-mem-opt",
+      "user-1",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      memoryEnabled,
+    );
+    expect(retrieveRelevantMemories).toHaveBeenCalledWith("user-1", {
+      memoryEnabled,
+    });
   });
 
   it("returns minimal context when chatRow.workflowId is set", async () => {

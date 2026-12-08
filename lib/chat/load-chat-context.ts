@@ -108,8 +108,8 @@ async function loadAgentSummary(
  * @param selectedKbIds - Optional knowledge base override from request body
  * @param selectedAgentId - Optional agent override from request body
  * @param selectedSkillIds - Optional skill IDs to manually inject
- * @param latestQuery - Latest user query for memory retrieval
  * @param selectedSubagentIds - Optional per-chat linked subagent IDs override
+ * @param memoryEnabled - Optional pre-fetched or concurrent memory-enabled flag
  * @returns Full chat execution context
  * @author Maruf Bepary
  */
@@ -120,8 +120,8 @@ export async function loadChatContext(
   selectedKbIds?: string[],
   selectedAgentId?: string,
   selectedSkillIds?: string[],
-  latestQuery?: string,
   selectedSubagentIds?: string[],
+  memoryEnabled?: boolean | Promise<boolean>,
 ): Promise<ChatContext> {
   const [row] = await db
     .select({
@@ -277,7 +277,9 @@ export async function loadChatContext(
         .where(
           and(eq(skill.userId, userId), eq(skill.enabled, true)),
         ) as Promise<SkillRow[]>,
-      retrieveRelevantMemories(userId, latestQuery).catch(() => [] as string[]),
+      retrieveRelevantMemories(userId, { memoryEnabled }).catch(
+        () => [] as string[],
+      ),
     ]);
 
   const extraAgentKbIds =

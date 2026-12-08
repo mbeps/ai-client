@@ -2161,8 +2161,8 @@ describe("generateChatResponse Inngest Function", () => {
         undefined,
         "orch-1",
         undefined,
-        undefined,
         ["sub-1"],
+        expect.any(Promise),
       );
       expect(mockRegisterMcpTools).toHaveBeenCalledTimes(2);
       expect(mockRegisterMcpTools).toHaveBeenNthCalledWith(

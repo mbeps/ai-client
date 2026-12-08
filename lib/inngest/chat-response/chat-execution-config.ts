@@ -180,9 +180,14 @@ export interface ChatExecutionResourcesParams {
 export async function loadChatExecutionResources(
   params: ChatExecutionResourcesParams,
 ) {
+  const userSettingsPromise = getUserSettingsByUserId(params.userId);
+  const memoryEnabledPromise = userSettingsPromise
+    .then((settings) => settings?.memoryEnabled !== false)
+    .catch(() => false);
+
   const [userSettings, resolved, workerResolved, ctx, thread] =
     await Promise.all([
-      getUserSettingsByUserId(params.userId),
+      userSettingsPromise,
       resolveChatProvider(params.userId, params.model),
       resolveWorkerChatProvider(params.userId, params.subagentModelId),
       loadChatContext(
@@ -192,8 +197,8 @@ export async function loadChatExecutionResources(
         params.selectedKbIds,
         params.selectedAgentId ?? params.selectedAssistantId,
         params.selectedSkillIds,
-        undefined,
         params.selectedSubagentIds,
+        memoryEnabledPromise,
       ),
       loadThreadFromDb(params.chatId, params.userMessageId, params.userId),
     ]);

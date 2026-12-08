@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveMimeType } from "@/lib/attachments/resolve-mime-type";
+import { resolveMimeType, sniffMime } from "@/lib/attachments/resolve-mime-type";
 
 const enc = new TextEncoder();
 
@@ -108,10 +108,48 @@ describe("resolveMimeType — magic-byte sniffing (T9.8)", () => {
     expect(await resolveMimeType(fileWithoutType)).toBe("");
   });
 
+  it("sniffs .xls with OLE2 magic bytes as application/vnd.ms-excel and rejects non-OLE2 .xls", async () => {
+    const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    const validXls = new File([ole2], "legacy.xls", { type: "" });
+    const fakeXls = new File([enc.encode("not-ole2")], "fake.xls", { type: "" });
+    expect(await resolveMimeType(validXls)).toBe("application/vnd.ms-excel");
+    expect(await resolveMimeType(fakeXls)).toBe("");
+  });
+
   it("returns declared custom MIME type when not spoofing text/plain", async () => {
     const file = new File([enc.encode("{}")], "config.custom", {
       type: "application/json",
     });
     expect(await resolveMimeType(file)).toBe("");
+  });
+});
+
+describe("sniffMime", () => {
+  it("sniffs PNG, JPEG, GIF, WebP, PDF, and ZIP magic bytes", () => {
+    expect(
+      sniffMime(
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      ),
+    ).toBe("image/png");
+    expect(sniffMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(
+      "image/jpeg",
+    );
+    expect(sniffMime(enc.encode("GIF89a"))).toBe("image/gif");
+
+    const webp = new Uint8Array(12);
+    webp.set(enc.encode("RIFF"), 0);
+    webp.set(enc.encode("WEBP"), 8);
+    expect(sniffMime(webp)).toBe("image/webp");
+
+    expect(sniffMime(enc.encode("%PDF-1.7"))).toBe("application/pdf");
+    expect(sniffMime(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+  });
+
+  it("returns undefined for SVG, HTML, and short unknown buffers", () => {
+    expect(sniffMime(enc.encode("<svg xmlns='http://www.w3.org/2000/svg'>"))).toBeUndefined();
+    expect(sniffMime(enc.encode("<!DOCTYPE html><html>"))).toBeUndefined();
+    expect(sniffMime(new Uint8Array([0x52, 0x49, 0x46, 0x46]))).toBeUndefined();
   });
 });

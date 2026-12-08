@@ -13,7 +13,11 @@ vi.mock("@/drizzle/db", () => ({
 }));
 
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
-import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
+import {
+  mapAgentRowToEntity,
+  resolveLinkedSubagents,
+} from "@/lib/agents/resolve-linked-subagents";
+import type { AgentRow } from "@/types/agent/agent-row";
 
 describe("resolveLinkedSubagents", () => {
   beforeEach(() => {
@@ -134,5 +138,48 @@ describe("resolveLinkedSubagents", () => {
       "builtin:researcher",
       "orch-1",
     ]);
+  });
+
+  it("mapAgentRowToEntity maps populated and nullable fields accurately", () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const populated: AgentRow = {
+      id: "agent-full",
+      userId: "user-1",
+      name: "Full Agent",
+      description: "Desc",
+      prompt: "Sys",
+      subagentPrompt: "Sub",
+      modelId: "gpt-4o",
+      reasoningEffort: "high",
+      knowledgebaseIds: ["kb-1"],
+      tools: ["internal:tool:search"],
+      skillMode: "specific",
+      skillIds: ["sk-1"],
+      promptMode: "none",
+      promptIds: ["p-1"],
+      subagentIds: ["builtin:researcher"],
+      guardrails: DEFAULT_AGENT_GUARDRAILS,
+      avatar: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    expect(mapAgentRowToEntity(populated)).toMatchObject({
+      id: "agent-full",
+      description: "Desc",
+      prompt: "Sys",
+      subagentPrompt: "Sub",
+      modelId: "gpt-4o",
+      reasoningEffort: "high",
+      knowledgebaseIds: ["kb-1"],
+      tools: ["internal:tool:search"],
+      skillMode: "specific",
+      skillIds: ["sk-1"],
+      promptMode: "none",
+      promptIds: ["p-1"],
+      subagentIds: ["builtin:researcher"],
+      isBuiltIn: false,
+      isOrchestrator: true,
+    });
   });
 });
