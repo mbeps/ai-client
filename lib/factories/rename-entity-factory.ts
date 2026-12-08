@@ -4,6 +4,7 @@ import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
@@ -64,13 +65,10 @@ export function renameEntityFactory<TResult>(config: RenameEntityConfig) {
 
       const nameParsed = effectiveNameSchema.safeParse(name);
       if (!nameParsed.success) {
-        const issues = nameParsed.error.issues.map((i) =>
-          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-        );
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: nameParsed.error.issues[0]?.message ?? "Invalid name",
-          issues,
+          issues: formatZodErrorIssues(nameParsed.error),
         });
       }
       const resolvedName = nameParsed.data;

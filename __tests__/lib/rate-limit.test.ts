@@ -108,4 +108,31 @@ describe("checkRateLimit", () => {
       vi.useRealTimers();
     }
   });
+
+  it("batch-evicts to 90% on sweep and uses O(1) eviction for 12,000 active keys within cooldown", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(0);
+      const { windows } = await import("@/lib/rate-limit");
+      for (let i = 0; i < 10_000; i++) {
+        windows.set(`active-${i}`, [0]);
+      }
+
+      // First overflow at t=1_000 triggers sweep + batch-evict to 9,000, then inserts -> 9,001
+      vi.setSystemTime(1_000);
+      checkRateLimit("overflow-0", 5);
+      expect(windows.size).toBe(9_001);
+
+      // Insert 1,999 more keys within WINDOW_MS / 2 (30_000ms) -> 12,000 total keys inserted
+      for (let i = 1; i < 2_000; i++) {
+        checkRateLimit(`overflow-${i}`, 5);
+        expect(windows.size).toBeLessThanOrEqual(10_000);
+      }
+
+      expect(windows.size).toBe(10_000);
+      expect(windows.has("overflow-1999")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

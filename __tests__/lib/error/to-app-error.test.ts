@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ZodError, z } from "zod";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
+import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { toAppError } from "@/lib/error/to-app-error";
 
 describe("toAppError", () => {
@@ -235,5 +237,135 @@ describe("toAppError", () => {
     const appError = toAppError(rateLimitErr);
     expect(appError.code).toBe(ERROR_CODE.RATE_LIMIT);
     expect(appError.message).toContain("daily limit for free models on OpenRouter");
+  });
+
+  it("formatZodErrorIssues formats nested paths, root issues, and empty issue lists", () => {
+    const schema = z.object({
+      nested: z.object({ field: z.string().min(3, "Too short") }),
+    });
+    const parsed = schema.safeParse({ nested: { field: "a" } });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(formatZodErrorIssues(parsed.error)).toEqual([
+        "nested.field: Too short",
+      ]);
+    }
+
+    const rootParsed = z.string().min(2, "Root invalid").safeParse("a");
+    expect(rootParsed.success).toBe(false);
+    if (!rootParsed.success) {
+      expect(formatZodErrorIssues(rootParsed.error)).toEqual(["Root invalid"]);
+    }
+
+    expect(formatZodErrorIssues(new ZodError([]))).toEqual([]);
+  });
+
+  it("preserves extra payload fields on plain AppError objects and falls back on non-string message", () => {
+    const plainWithExtras = {
+      code: ERROR_CODE.RATE_LIMIT,
+      message: "Too many requests",
+      retryAfterSeconds: 45,
+      duplicateCount: 2,
+      issues: ["email: invalid"],
+    };
+    expect(toAppError(plainWithExtras)).toEqual(plainWithExtras);
+
+    const plainWithoutMessage = {
+      code: ERROR_CODE.INVALID_INPUT,
+      message: 123,
+      duplicateCount: 3,
+    };
+    expect(toAppError(plainWithoutMessage)).toEqual({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: "Generation failed",
+      duplicateCount: 3,
+    });
+  });
+
+  it("forwards RateLimitError.retryAfter to retryAfterSeconds and omits when undefined", () => {
+    const withRetry = new RateLimitError("Slow down", 42);
+    expect(toAppError(withRetry)).toEqual({
+      code: ERROR_CODE.RATE_LIMIT,
+      message: "Slow down",
+      retryAfterSeconds: 42,
+    });
+
+    const withoutRetry = new RateLimitError("Slow down");
+    const mapped = toAppError(withoutRetry);
+    expect(mapped).toEqual({
+      code: ERROR_CODE.RATE_LIMIT,
+      message: "Slow down",
+    });
+    expect("retryAfterSeconds" in mapped).toBe(false);
+  });
+
+  it("masks Error with code INTERNAL behind ref instead of leaking raw message", () => {
+    const internalErr = Object.assign(new Error("Secret DB connection string"), {
+      code: ERROR_CODE.INTERNAL,
+    });
+    const mapped = toAppError(internalErr);
+    expect(mapped.code).toBe(ERROR_CODE.INTERNAL);
+    expect(mapped.message).toMatch(/^Something went wrong\. \(Ref: [0-9a-f-]+\)$/);
+    expect(mapped.message).not.toContain("Secret DB");
+  });
+
+  it("guards against self-referential AI_RetryError cycles", () => {
+    const cyclicErr: Record<string, unknown> = Object.assign(
+      new Error("Retry loop"),
+      { name: "AI_RetryError" },
+    );
+    cyclicErr.lastError = cyclicErr;
+
+    const mapped = toAppError(cyclicErr);
+    expect(mapped.code).toBe(ERROR_CODE.INTERNAL);
+    expect(typeof mapped.ref).toBe("string");
+  });
+
+  it("uses normalizeRateLimitMessage for non-HTTP rate-limit Errors", () => {
+    const openRouterErr = new Error(
+      "Rate limit: You have reached your daily limit for free-models-per-day",
+    );
+    const mapped = toAppError(openRouterErr);
+    expect(mapped.code).toBe(ERROR_CODE.RATE_LIMIT);
+    expect(mapped.message).toContain("daily limit for free models on OpenRouter");
+  });
+
+  it("covers all classifyHttpApiError branches including invalid/missing url and statusCode-only errors", () => {
+    const contextErr = {
+      statusCode: 400,
+      message: "maximum context length exceeded",
+    };
+    expect(toAppError(contextErr).code).toBe(ERROR_CODE.CONTEXT_WINDOW_EXCEEDED);
+
+    const filterErr = {
+      statusCode: 400,
+      message: "content filter triggered",
+    };
+    expect(toAppError(filterErr).code).toBe(ERROR_CODE.CONTENT_FILTER);
+
+    const keyErr = {
+      statusCode: 400,
+      message: "Incorrect API key provided",
+    };
+    expect(toAppError(keyErr).code).toBe(ERROR_CODE.INVALID_API_KEY);
+
+    const invalidUrlErr = {
+      statusCode: 503,
+      url: "not-a-valid-url?secret=abc",
+    };
+    expect(toAppError(invalidUrlErr)).toEqual({
+      code: ERROR_CODE.UPSTREAM_HTTP,
+      message: "Upstream AI provider returned HTTP 503.",
+      statusCode: 503,
+      url: "not-a-valid-url",
+    });
+
+    const noUrlErr = { statusCode: 500 };
+    expect(toAppError(noUrlErr)).toEqual({
+      code: ERROR_CODE.UPSTREAM_HTTP,
+      message: "Upstream AI provider returned HTTP 500.",
+      statusCode: 500,
+      url: undefined,
+    });
   });
 });

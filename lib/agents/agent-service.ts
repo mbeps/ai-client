@@ -12,6 +12,7 @@ import {
 } from "@/lib/agents/validate-subagent-links";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
@@ -22,12 +23,6 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "services", "agent"]);
-
-function formatIssues(error: z.ZodError): string[] {
-  return error.issues.map((i) =>
-    i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-  );
-}
 
 function buildAgentUpdateValues(
   data: z.infer<typeof updateAgentSchema>,
@@ -88,7 +83,7 @@ export async function createAgentForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: parsed.error.issues[0].message,
-      issues: formatIssues(parsed.error),
+      issues: formatZodErrorIssues(parsed.error),
     });
   }
 
@@ -193,7 +188,7 @@ export async function updateAgentForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: dataParsed.error.issues[0].message,
-      issues: formatIssues(dataParsed.error),
+      issues: formatZodErrorIssues(dataParsed.error),
     });
   }
   const validatedData = dataParsed.data;

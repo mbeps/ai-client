@@ -1,6 +1,6 @@
+import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
-import { NextRequest, NextResponse } from "next/server";
-import { proxy } from "@/proxy";
+import { config, proxy } from "@/proxy";
 
 vi.mock("@/lib/auth/auth", () => ({
   auth: {
@@ -90,6 +90,33 @@ describe("Next.js proxy middleware", () => {
       error: "Unauthorized",
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("bypasses /api/webhooks/workflows/* and handles non-Error throws from getSession", async () => {
+    const webhookRes = await proxy(
+      new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1"),
+    );
+    expect(webhookRes.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockRejectedValueOnce("non-error-string");
+    const protectedRes = await proxy(
+      new NextRequest("http://localhost:3000/chats"),
+    );
+    expect(protectedRes.status).toBe(307);
+  });
+
+  it("excludes _next/static, _next/image, favicon.ico, and favicon.svg in config.matcher", () => {
+    expect(config.matcher).toEqual([
+      "/((?!_next/static|_next/image|favicon\\.(?:ico|svg)).*)",
+    ]);
+
+    const matcherRegex = new RegExp(`^${config.matcher[0]}$`);
+    expect(matcherRegex.test("/favicon.svg")).toBe(false);
+    expect(matcherRegex.test("/favicon.ico")).toBe(false);
+    expect(matcherRegex.test("/_next/static/chunk.js")).toBe(false);
+    expect(matcherRegex.test("/_next/image")).toBe(false);
+    expect(matcherRegex.test("/chats")).toBe(true);
+    expect(matcherRegex.test("/api/chat")).toBe(true);
   });
 });
 

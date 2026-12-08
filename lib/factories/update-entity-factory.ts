@@ -4,6 +4,7 @@ import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
@@ -63,13 +64,10 @@ export function updateEntityFactory<TSchema, TResult>(
 
       const dataParsed = schema.safeParse(data);
       if (!dataParsed.success) {
-        const issues = dataParsed.error.issues.map((i) =>
-          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-        );
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: dataParsed.error.issues[0]?.message ?? "Invalid input",
-          issues,
+          issues: formatZodErrorIssues(dataParsed.error),
         });
       }
       const validatedData = dataParsed.data;

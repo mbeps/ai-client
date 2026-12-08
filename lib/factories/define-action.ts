@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import type { AppError } from "@/types/error/app-error";
@@ -78,9 +79,7 @@ export function defineAction<
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: error.issues[0]?.message ?? "Invalid input",
-          issues: error.issues.map((i) =>
-            i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-          ),
+          issues: formatZodErrorIssues(error),
         } as ActionError<TError>);
       }
 

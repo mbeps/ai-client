@@ -11,11 +11,11 @@ const log = getLogger(["app", "proxy"]);
  * Everything else is treated as a protected route.
  */
 const PUBLIC_PREFIXES = [
-  "/auth", // login, 2fa, reset-password
-  "/api/auth", // Better Auth handler at app/api/auth/[...all]/route.ts
-  "/api/inngest", // Inngest serve handler
-  "/api/mcp/oauth/client-metadata", // Public OAuth Client ID Metadata Document (RFC 7591 / CIMD)
-  "/api/webhooks/workflows", // Inbound workflow webhook endpoints verified via timing-safe secret
+  ROUTES.AUTH.path, // login, 2fa, reset-password
+  ROUTES.API.AUTH.path, // Better Auth handler at app/api/auth/[...all]/route.ts
+  ROUTES.API.INNGEST.path, // Inngest serve handler
+  ROUTES.API.MCP_OAUTH.CLIENT_METADATA.path, // Public OAuth Client ID Metadata Document (RFC 7591 / CIMD)
+  ROUTES.API.WEBHOOKS.path, // Inbound workflow webhook endpoints verified via timing-safe secret
 ];
 
 function isPublicPath(pathname: string): boolean {
@@ -76,5 +76,5 @@ export async function proxy(request: NextRequest) {
  * Run proxy on all routes except Next.js internals and favicon.
  */
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.(?:ico|svg)).*)"],
 };

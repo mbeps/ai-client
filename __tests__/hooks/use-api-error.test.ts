@@ -105,11 +105,23 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const errWithCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT, duplicateCount: 5 };
     expect(result.current.handleApiError(errWithCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("5 model(s) skipped (already exist)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Import aborted: 5 duplicate model(s) found",
+      expect.objectContaining({
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      }),
+    );
 
     const errWithoutCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT };
     expect(result.current.handleApiError(errWithoutCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("some model(s) skipped (already exist)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Import aborted: some duplicate model(s) found",
+      expect.objectContaining({
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      }),
+    );
   });
 
   it("handles RATE_LIMIT standard and openrouter credits variant with action click", () => {
@@ -150,11 +162,23 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const errWithCount = { code: ERROR_CODE.MODEL_MALFORMED_ID, invalidCount: 3 };
     expect(result.current.handleApiError(errWithCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("3 model(s) skipped (malformed ID)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Sync aborted: 3 model(s) have malformed IDs",
+      expect.objectContaining({
+        description:
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
+      }),
+    );
 
     const errWithoutCount = { code: ERROR_CODE.MODEL_MALFORMED_ID };
     expect(result.current.handleApiError(errWithoutCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("some model(s) skipped (malformed ID)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Sync aborted: some model(s) have malformed IDs",
+      expect.objectContaining({
+        description:
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
+      }),
+    );
   });
 
   it("handles ATTACHMENT_VISION_UNSUPPORTED", () => {
@@ -222,9 +246,10 @@ describe("useApiError hook", () => {
     };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "5 model(s) skipped (already exist)",
+      "Import aborted: 5 duplicate model(s) found",
       expect.objectContaining({
-        description: "These models will be skipped during import.",
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
       }),
     );
   });
@@ -238,9 +263,10 @@ describe("useApiError hook", () => {
     });
     expect(result.current.handleApiError(exception)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "4 model(s) skipped (already exist)",
+      "Import aborted: 4 duplicate model(s) found",
       expect.objectContaining({
-        description: "These models will be skipped during import.",
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
       }),
     );
   });
@@ -282,6 +308,84 @@ describe("useApiError hook", () => {
     expect(() =>
       result.current.handleApiError(unknownNested, "Fallback"),
     ).not.toThrow();
+  });
+
+  it("handles INVALID_API_KEY and PROVIDER_KEY_CORRUPTED with Go to Providers action", () => {
+    const { result } = renderHook(() => useApiError());
+
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.INVALID_API_KEY,
+        message: "API key rejected",
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Invalid API Key",
+      expect.objectContaining({
+        description: "API key rejected",
+        action: expect.objectContaining({ label: "Go to Providers" }),
+      }),
+    );
+    const invalidKeyAction = (toast.error as any).mock.calls[0][1].action;
+    invalidKeyAction.onClick();
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
+
+    vi.clearAllMocks();
+
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.PROVIDER_KEY_CORRUPTED,
+        message: "Key decryption failed",
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Provider API Key Corrupted",
+      expect.objectContaining({
+        description: "Key decryption failed",
+        action: expect.objectContaining({ label: "Go to Providers" }),
+      }),
+    );
+    const corruptedAction = (toast.error as any).mock.calls[0][1].action;
+    corruptedAction.onClick();
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
+  });
+
+  it("handles RATE_LIMIT with numeric retryAfterSeconds by formatting countdown and omitting View Providers", () => {
+    const { result } = renderHook(() => useApiError());
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.RATE_LIMIT,
+        message: "Too many requests.",
+        retryAfterSeconds: 30,
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith("Rate Limit Reached", {
+      description: "Too many requests. Try again in 30s.",
+    });
+  });
+
+  it("extracts nested error codes from Error instances and falls back when nested object omits code/message", () => {
+    const { result } = renderHook(() => useApiError());
+    const errWithNested = Object.assign(new Error("Session lost"), {
+      error: { code: ERROR_CODE.UNAUTHORIZED },
+    });
+    expect(result.current.handleApiError(errWithNested)).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Session Expired",
+      expect.any(Object),
+    );
+
+    vi.clearAllMocks();
+    const objWithEmptyNested = {
+      code: ERROR_CODE.UNAUTHORIZED,
+      message: "Fallback object message",
+      error: { message: "" },
+    };
+    expect(result.current.handleApiError(objWithEmptyNested)).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Session Expired",
+      expect.any(Object),
+    );
   });
 });
 

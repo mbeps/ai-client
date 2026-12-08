@@ -5,6 +5,7 @@ import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
@@ -14,12 +15,6 @@ import {
 import type { CommonError } from "@/types/error/common-error";
 import type { PromptRow } from "@/types/prompt/prompt-row";
 import type { Result } from "@/types/result";
-
-function formatIssues(error: z.ZodError): string[] {
-  return error.issues.map((i) =>
-    i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-  );
-}
 
 async function verifyOwnedScopeIds(
   userId: string,
@@ -73,7 +68,7 @@ export async function createPromptForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: parsed.error.issues[0].message,
-      issues: formatIssues(parsed.error),
+      issues: formatZodErrorIssues(parsed.error),
     });
   }
 
@@ -130,7 +125,7 @@ export async function updatePromptForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: dataParsed.error.issues[0].message,
-      issues: formatIssues(dataParsed.error),
+      issues: formatZodErrorIssues(dataParsed.error),
     });
   }
   const validatedData = dataParsed.data;

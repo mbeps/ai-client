@@ -69,35 +69,69 @@ const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
 function handleRateLimitToast(
   router: { push: (href: string) => void },
   message: string,
+  raw: Record<string, unknown> | null,
 ): void {
   const isCredits =
     message.toLowerCase().includes("openrouter") &&
     message.toLowerCase().includes("credits");
+  const retryAfterSeconds =
+    typeof raw?.retryAfterSeconds === "number" && raw.retryAfterSeconds > 0
+      ? Math.ceil(raw.retryAfterSeconds)
+      : null;
+  const description = retryAfterSeconds
+    ? `${message} Try again in ${retryAfterSeconds}s.`
+    : message;
 
   toast.error(isCredits ? "Insufficient Credits" : "Rate Limit Reached", {
-    description: message,
-    action: {
-      label: "View Providers",
-      onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
-    },
+    description,
+    ...(retryAfterSeconds === null
+      ? {
+          action: {
+            label: "View Providers",
+            onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+          },
+        }
+      : {}),
   });
 }
 
 const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
   [ERROR_CODE.MODEL_DUPLICATE_IMPORT]: (_router, _message, raw) => {
     const duplicateCount = raw?.duplicateCount ?? "some";
-    toast.warning(`${duplicateCount} model(s) skipped (already exist)`, {
-      description: "These models will be skipped during import.",
-    });
+    toast.warning(
+      `Import aborted: ${duplicateCount} duplicate model(s) found`,
+      {
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      },
+    );
   },
   [ERROR_CODE.MODEL_MALFORMED_ID]: (_router, _message, raw) => {
     const invalidCount = raw?.invalidCount ?? "some";
-    toast.warning(`${invalidCount} model(s) skipped (malformed ID)`, {
+    toast.warning(`Sync aborted: ${invalidCount} model(s) have malformed IDs`, {
       description:
-        "Models with missing or invalid IDs were excluded from sync.",
+        "No changes were saved because the provider returned models with missing or invalid IDs.",
     });
   },
   [ERROR_CODE.RATE_LIMIT]: handleRateLimitToast,
+  [ERROR_CODE.INVALID_API_KEY]: (router, message) => {
+    toast.error("Invalid API Key", {
+      description: message,
+      action: {
+        label: "Go to Providers",
+        onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+      },
+    });
+  },
+  [ERROR_CODE.PROVIDER_KEY_CORRUPTED]: (router, message) => {
+    toast.error("Provider API Key Corrupted", {
+      description: message,
+      action: {
+        label: "Go to Providers",
+        onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+      },
+    });
+  },
   [ERROR_CODE.UNAUTHORIZED]: (router) => {
     toast.error("Session Expired", {
       description: "Your session has expired. Please log in again.",

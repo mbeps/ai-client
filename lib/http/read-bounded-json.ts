@@ -18,18 +18,21 @@ export type BoundedJsonResult =
       code: typeof ERROR_CODE.INVALID_INPUT | typeof ERROR_CODE.FILE_TOO_LARGE;
     };
 
+export type BoundedReadableRequest = Pick<Request, "headers" | "body" | "text">;
+
 /**
  * Reads a UTF-8 `Request` body up to `maxBytes`, returning `413`
  * without buffering unbounded payloads into memory.
  */
 export async function readBoundedText(
-  req: Request,
+  req: BoundedReadableRequest,
   maxBytes: number,
 ): Promise<BoundedTextResult> {
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null) {
     const declared = Number(contentLength);
     if (Number.isFinite(declared) && declared > maxBytes) {
+      await req.body?.cancel().catch(() => undefined);
       return {
         ok: false,
         status: 413,
@@ -90,7 +93,7 @@ export async function readBoundedText(
  * without buffering unbounded payloads into memory.
  */
 export async function readBoundedJson(
-  req: Request,
+  req: BoundedReadableRequest,
   maxBytes: number,
 ): Promise<BoundedJsonResult> {
   const textResult = await readBoundedText(req, maxBytes);
