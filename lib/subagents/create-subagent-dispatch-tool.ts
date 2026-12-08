@@ -7,6 +7,7 @@ import {
   type ToolSet,
   tool,
   toUIMessageStream,
+  type UIMessage,
 } from "ai";
 import { z } from "zod";
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
@@ -22,6 +23,7 @@ import {
   mergeUsage,
   normalizeUsage,
   resolveTargetAgent,
+  type SubagentUsageSummary,
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
 import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
@@ -32,11 +34,73 @@ export { filterToolsForAgent, resolveTargetAgent };
 
 const log = getLogger(["app", "subagents", "dispatch"]);
 
+const DEFAULT_MAX_CONCURRENT_SUBAGENTS = 4;
+const WORKER_STREAM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
+
 const SCRATCHPAD_TOOL_NAMES = new Set([
   "scratchpad_write",
   "scratchpad_read",
   "scratchpad_list",
 ]);
+
+/**
+ * Abort-aware counting semaphore capping concurrent subagent executions per turn.
+ */
+function createConcurrencySemaphore(limit: number) {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+
+  const release = () => {
+    const next = waiters.shift();
+    if (next) {
+      next();
+    } else {
+      active = Math.max(0, active - 1);
+    }
+  };
+
+  const acquire = (abortSignal?: AbortSignal): Promise<() => void> => {
+    if (abortSignal?.aborted) {
+      return Promise.reject(
+        abortSignal.reason instanceof Error
+          ? abortSignal.reason
+          : new Error("Subagent dispatch aborted"),
+      );
+    }
+    if (active < limit) {
+      active++;
+      return Promise.resolve(release);
+    }
+
+    if (!abortSignal) {
+      return new Promise<() => void>((resolve) => {
+        waiters.push(() => resolve(release));
+      });
+    }
+
+    return new Promise<() => void>((resolve, reject) => {
+      const onAbort = () => {
+        waiters.splice(waiters.indexOf(grant), 1);
+        reject(
+          abortSignal.reason instanceof Error
+            ? abortSignal.reason
+            : new Error("Subagent dispatch aborted"),
+        );
+      };
+      const grant = () => {
+        abortSignal.removeEventListener("abort", onAbort);
+        resolve(release);
+      };
+      waiters.push(grant);
+      abortSignal.addEventListener("abort", onAbort, { once: true });
+    });
+  };
+
+  return { acquire };
+}
 
 /**
  * Parameters for creating the unified `delegate_task` dispatch tool.
@@ -61,6 +125,199 @@ export interface CreateSubagentDispatchToolParams {
   ) => Promise<string[]> | string[];
   wrapSubagentTools?: (workerTools: ToolSet, targetAgent: Agent) => ToolSet;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  maxConcurrentSubagents?: number;
+}
+
+interface AssembleWorkerToolsParams {
+  targetAgent: Agent;
+  availableTools: ToolSet;
+  buildIsolatedTools?: CreateSubagentDispatchToolParams["buildIsolatedTools"];
+  buildKnowledgebaseTools?: CreateSubagentDispatchToolParams["buildKnowledgebaseTools"];
+  scratchpadContext?: CreateSubagentDispatchToolParams["scratchpadContext"];
+  internalToolOverrides?: CreateSubagentDispatchToolParams["internalToolOverrides"];
+  wrapSubagentTools?: CreateSubagentDispatchToolParams["wrapSubagentTools"];
+}
+
+async function assembleWorkerTools({
+  targetAgent,
+  availableTools,
+  buildIsolatedTools,
+  buildKnowledgebaseTools,
+  scratchpadContext,
+  internalToolOverrides,
+  wrapSubagentTools,
+}: AssembleWorkerToolsParams): Promise<{
+  workerTools: ToolSet;
+  workerRoleLabel: string;
+}> {
+  const isolatedAgentTools = buildIsolatedTools
+    ? await buildIsolatedTools(targetAgent)
+    : filterToolsForAgent(
+        availableTools,
+        targetAgent.tools,
+        targetAgent.knowledgebaseIds,
+      );
+  const inheritedAvailableTools = buildIsolatedTools
+    ? Object.fromEntries(
+        Object.entries(availableTools).filter(
+          ([name]) => name !== "load_skill",
+        ),
+      )
+    : availableTools;
+  const baseFilteredTools = targetAgent.guardrails.isolateTools
+    ? isolatedAgentTools
+    : { ...inheritedAvailableTools, ...isolatedAgentTools };
+
+  const targetKbIds = targetAgent.knowledgebaseIds;
+  const agentKbTools =
+    targetKbIds.length > 0 && buildKnowledgebaseTools
+      ? await buildKnowledgebaseTools(targetKbIds)
+      : {};
+  const rawWorkerTools = { ...baseFilteredTools, ...agentKbTools };
+
+  const baseWorkerTools = Object.fromEntries(
+    Object.entries(getSubagentTools(rawWorkerTools)).filter(
+      ([name]) => !SCRATCHPAD_TOOL_NAMES.has(name),
+    ),
+  );
+  const workerRoleLabel = targetAgent.isBuiltIn
+    ? targetAgent.id.replace("builtin:", "")
+    : targetAgent.name;
+
+  const scratchpadTools = scratchpadContext
+    ? Object.fromEntries(
+        Object.entries(
+          registerScratchpadTools({
+            chatId: scratchpadContext.chatId,
+            messageId: scratchpadContext.messageId,
+            workerRole: workerRoleLabel,
+            scratchpadAccess: targetAgent.guardrails.scratchpadAccess,
+          }),
+        ).filter(
+          ([name]) => !isInternalToolBlocked(name, internalToolOverrides),
+        ),
+      )
+    : {};
+
+  const baseFinalWorkerTools = {
+    ...baseWorkerTools,
+    ...scratchpadTools,
+  };
+
+  const workerTools = wrapSubagentTools
+    ? wrapSubagentTools(baseFinalWorkerTools, targetAgent)
+    : baseFinalWorkerTools;
+
+  return { workerTools, workerRoleLabel };
+}
+
+interface SubagentSynthesisState {
+  lastChunk: UIMessage;
+  totalUsage?: SubagentUsageSummary;
+  finalFinishReason?: string;
+}
+
+async function* runSubagentSynthesisFallback(params: {
+  selectedModel: LanguageModel;
+  instructions: string;
+  workerPrompt: string;
+  fallbackMessages: NonNullable<Parameters<typeof streamText>[0]["messages"]>;
+  abortSignal?: AbortSignal;
+  state: SubagentSynthesisState;
+}): AsyncGenerator<UIMessage> {
+  const {
+    selectedModel,
+    instructions,
+    workerPrompt,
+    fallbackMessages,
+    abortSignal,
+    state,
+  } = params;
+
+  const synthResult = streamText({
+    model: selectedModel,
+    instructions,
+    messages: [
+      { role: "user", content: workerPrompt },
+      ...fallbackMessages,
+      {
+        role: "user",
+        content:
+          "You finished tool execution without a final text summary. Provide your final response now following the REPORTING CONTRACT (starting with STATUS: DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT, or BLOCKED) summarizing all findings and any scratchpad files written.",
+      },
+    ],
+    abortSignal,
+    timeout: WORKER_STREAM_TIMEOUT,
+  });
+
+  const baseParts = Array.isArray(state.lastChunk.parts)
+    ? [...state.lastChunk.parts]
+    : [];
+  let synthText = "";
+  let lastSynthYield = -Infinity;
+  for await (const delta of synthResult.textStream) {
+    synthText += delta;
+    state.lastChunk = {
+      ...state.lastChunk,
+      parts: [
+        ...baseParts,
+        { type: "text", text: synthText, state: "streaming" },
+      ],
+    };
+    const now = Date.now();
+    if (now - lastSynthYield >= 150) {
+      lastSynthYield = now;
+      yield state.lastChunk;
+    }
+  }
+  if (synthText.trim()) {
+    state.lastChunk = {
+      ...state.lastChunk,
+      parts: [...baseParts, { type: "text", text: synthText, state: "done" }],
+    };
+  }
+  const [synthUsageRaw, synthFinish] = await Promise.all([
+    Promise.resolve(synthResult.usage).catch(() => undefined),
+    Promise.resolve(synthResult.finishReason).catch(() => undefined),
+  ]);
+  state.totalUsage = mergeUsage(
+    state.totalUsage,
+    normalizeUsage(synthUsageRaw),
+  );
+  if (typeof synthFinish === "string") {
+    state.finalFinishReason = synthFinish;
+  }
+}
+
+function attachFinalSubagentMetadata(
+  lastChunk: UIMessage,
+  meta: {
+    allocatedModelId: string;
+    durationMs: number;
+    stepCount?: number;
+    maxSteps: number;
+    finalFinishReason?: string;
+    totalUsage?: SubagentUsageSummary;
+  },
+): UIMessage {
+  const existingMeta =
+    typeof lastChunk.metadata === "object" && lastChunk.metadata
+      ? (lastChunk.metadata as Record<string, unknown>)
+      : {};
+  return {
+    ...lastChunk,
+    metadata: {
+      ...existingMeta,
+      modelId: meta.allocatedModelId,
+      durationMs: meta.durationMs,
+      ...(meta.stepCount !== undefined ? { stepCount: meta.stepCount } : {}),
+      maxSteps: meta.maxSteps,
+      ...(meta.finalFinishReason
+        ? { finishReason: meta.finalFinishReason }
+        : {}),
+      ...(meta.totalUsage ? { usage: meta.totalUsage } : {}),
+    },
+  };
 }
 
 /**
@@ -91,6 +348,10 @@ export function createSubagentDispatchTool(
     allowedSubagents.length > 0
       ? allowedSubagents.map((a) => `${a.name} (id: "${a.id}")`).join(", ")
       : "none";
+
+  const semaphore = createConcurrencySemaphore(
+    params.maxConcurrentSubagents ?? DEFAULT_MAX_CONCURRENT_SUBAGENTS,
+  );
 
   return tool({
     description:
@@ -152,104 +413,53 @@ export function createSubagentDispatchTool(
         customWorkerModel ||
         defaultModel;
 
-      const {
-        maxSteps: rawMaxSteps,
-        scratchpadAccess,
-        isolateTools,
-      } = targetAgent.guardrails;
+      const { maxSteps: rawMaxSteps, scratchpadAccess } =
+        targetAgent.guardrails;
       const effectiveMaxSteps = Math.min(Math.max(rawMaxSteps, 1), 30);
 
-      const isolatedAgentTools = buildIsolatedTools
-        ? await buildIsolatedTools(targetAgent)
-        : filterToolsForAgent(
-            availableTools,
-            targetAgent.tools,
-            targetAgent.knowledgebaseIds,
-          );
-      const inheritedAvailableTools = buildIsolatedTools
-        ? Object.fromEntries(
-            Object.entries(availableTools).filter(
-              ([name]) => name !== "load_skill",
-            ),
-          )
-        : availableTools;
-      const baseFilteredTools = isolateTools
-        ? isolatedAgentTools
-        : { ...inheritedAvailableTools, ...isolatedAgentTools };
-
-      const targetKbIds = targetAgent.knowledgebaseIds;
-      const agentKbTools =
-        targetKbIds.length > 0 && buildKnowledgebaseTools
-          ? await buildKnowledgebaseTools(targetKbIds)
-          : {};
-      const rawWorkerTools = { ...baseFilteredTools, ...agentKbTools };
-
-      const baseWorkerTools = Object.fromEntries(
-        Object.entries(getSubagentTools(rawWorkerTools)).filter(
-          ([name]) => !SCRATCHPAD_TOOL_NAMES.has(name),
-        ),
-      );
-      const workerRoleLabel = targetAgent.isBuiltIn
-        ? targetAgent.id.replace("builtin:", "")
-        : targetAgent.name;
-
-      const scratchpadTools = scratchpadContext
-        ? Object.fromEntries(
-            Object.entries(
-              registerScratchpadTools({
-                chatId: scratchpadContext.chatId,
-                messageId: scratchpadContext.messageId,
-                workerRole: workerRoleLabel,
-                scratchpadAccess,
-              }),
-            ).filter(
-              ([name]) =>
-                !isInternalToolBlocked(name, params.internalToolOverrides),
-            ),
-          )
-        : {};
-
-      const baseFinalWorkerTools = {
-        ...baseWorkerTools,
-        ...scratchpadTools,
-      };
-
-      const workerTools = params.wrapSubagentTools
-        ? params.wrapSubagentTools(baseFinalWorkerTools, targetAgent)
-        : baseFinalWorkerTools;
-
-      const parentInvocationId = crypto.randomUUID();
-
-      log.info(
-        "Dispatching subagent (agent: {agentId}, role: {role}, runId: {runId})",
-        {
-          agentId: targetAgent.id,
-          role: workerRoleLabel,
-          runId,
-        },
-      );
-
-      const startTime = Date.now();
-      const allocatedModelId =
-        typeof selectedModel === "object" && selectedModel?.modelId
-          ? String(selectedModel.modelId)
-          : "worker-model";
-      const preloadedSkillInstructions = params.resolveSkillPromptSections
-        ? await params.resolveSkillPromptSections(targetAgent)
-        : undefined;
-      const instructions = constructSubagentPrompt({
-        isSubagent: true,
-        agentRole: workerRoleLabel,
-        agent: targetAgent,
-        parentInvocationId,
-        runId,
-        allocatedModel: allocatedModelId,
-        scratchpadAccess,
-        preloadedSkillInstructions,
-      });
-      const workerPrompt = `TASK BRIEF:\n${taskBrief}\n\nINPUT DATA:\n${inputData ?? "None provided."}`;
-
+      const releaseSlot = await semaphore.acquire(abortSignal);
       try {
+        const { workerTools, workerRoleLabel } = await assembleWorkerTools({
+          targetAgent,
+          availableTools,
+          buildIsolatedTools,
+          buildKnowledgebaseTools,
+          scratchpadContext,
+          internalToolOverrides: params.internalToolOverrides,
+          wrapSubagentTools: params.wrapSubagentTools,
+        });
+
+        const parentInvocationId = crypto.randomUUID();
+
+        log.info(
+          "Dispatching subagent (agent: {agentId}, role: {role}, runId: {runId})",
+          {
+            agentId: targetAgent.id,
+            role: workerRoleLabel,
+            runId,
+          },
+        );
+
+        const startTime = Date.now();
+        const allocatedModelId =
+          typeof selectedModel === "object" && selectedModel?.modelId
+            ? String(selectedModel.modelId)
+            : "worker-model";
+        const preloadedSkillInstructions = params.resolveSkillPromptSections
+          ? await params.resolveSkillPromptSections(targetAgent)
+          : undefined;
+        const instructions = constructSubagentPrompt({
+          isSubagent: true,
+          agentRole: workerRoleLabel,
+          agent: targetAgent,
+          parentInvocationId,
+          runId,
+          allocatedModel: allocatedModelId,
+          scratchpadAccess,
+          preloadedSkillInstructions,
+        });
+        const workerPrompt = `TASK BRIEF:\n${taskBrief}\n\nINPUT DATA:\n${inputData ?? "None provided."}`;
+
         const workerAgent = new ToolLoopAgent({
           model: selectedModel,
           instructions,
@@ -260,10 +470,11 @@ export function createSubagentDispatchTool(
         const streamResult = await workerAgent.stream({
           prompt: workerPrompt,
           abortSignal,
+          timeout: WORKER_STREAM_TIMEOUT,
         });
 
         let lastYieldTime = -Infinity;
-        let lastChunk: Record<string, unknown> | null = null;
+        let lastChunk: UIMessage | null = null;
 
         // Stream each incremental UI message chunk to the frontend, throttled to 150ms
         for await (const uiChunk of readUIMessageStream({
@@ -273,8 +484,9 @@ export function createSubagentDispatchTool(
             sendReasoning: true,
             sendSources: true,
           }),
+          terminateOnError: true,
         })) {
-          lastChunk = uiChunk as unknown as Record<string, unknown>;
+          lastChunk = uiChunk;
           const now = Date.now();
           if (now - lastYieldTime >= 150) {
             lastYieldTime = now;
@@ -282,112 +494,62 @@ export function createSubagentDispatchTool(
           }
         }
 
+        if (lastChunk === null) {
+          if (!abortSignal?.aborted) {
+            yield createBlockedChunk(runId, "Subagent produced no output.");
+          }
+          return;
+        }
+
         const [
           workerUsageRaw,
           workerFinishReason,
           workerSteps,
           workerResponseMessages,
-          workerResponse,
         ] = await Promise.all([
-          Promise.resolve(streamResult.totalUsage).catch(() => undefined),
+          Promise.resolve(streamResult.usage).catch(() => undefined),
           Promise.resolve(streamResult.finishReason).catch(() => undefined),
           Promise.resolve(streamResult.steps).catch(() => undefined),
           Promise.resolve(streamResult.responseMessages).catch(() => undefined),
-          Promise.resolve(streamResult.response).catch(() => undefined),
         ]);
 
-        const fallbackMessages = Array.isArray(workerResponseMessages)
-          ? workerResponseMessages
-          : workerResponse?.messages;
-
-        let totalUsage = normalizeUsage(workerUsageRaw);
-        let finalFinishReason =
-          typeof workerFinishReason === "string"
-            ? workerFinishReason
-            : undefined;
+        const synthState: SubagentSynthesisState = {
+          lastChunk,
+          totalUsage: normalizeUsage(workerUsageRaw),
+          finalFinishReason:
+            typeof workerFinishReason === "string"
+              ? workerFinishReason
+              : undefined,
+        };
 
         // Fallback synthesis pass when worker executed steps/tools without emitting text
         if (
           !abortSignal?.aborted &&
-          lastChunk &&
           !hasNonEmptyTextPart(lastChunk) &&
-          Array.isArray(fallbackMessages) &&
-          fallbackMessages.length > 0
+          Array.isArray(workerResponseMessages) &&
+          workerResponseMessages.length > 0
         ) {
-          const synthResult = streamText({
-            model: selectedModel,
+          yield* runSubagentSynthesisFallback({
+            selectedModel,
             instructions,
-            messages: [
-              { role: "user", content: workerPrompt },
-              ...fallbackMessages,
-              {
-                role: "user",
-                content:
-                  "You finished tool execution without a final text summary. Provide your final response now following the REPORTING CONTRACT (starting with STATUS: DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT, or BLOCKED) summarizing all findings and any scratchpad files written.",
-              },
-            ],
+            workerPrompt,
+            fallbackMessages: workerResponseMessages,
             abortSignal,
+            state: synthState,
           });
-
-          const baseParts = Array.isArray(lastChunk.parts)
-            ? [...lastChunk.parts]
-            : [];
-          let synthText = "";
-          let lastSynthYield = -Infinity;
-          for await (const delta of synthResult.textStream) {
-            synthText += delta;
-            lastChunk = {
-              ...lastChunk,
-              parts: [
-                ...baseParts,
-                { type: "text", text: synthText, state: "streaming" },
-              ],
-            };
-            const now = Date.now();
-            if (now - lastSynthYield >= 150) {
-              lastSynthYield = now;
-              yield lastChunk;
-            }
-          }
-          if (synthText.trim()) {
-            lastChunk = {
-              ...lastChunk,
-              parts: [
-                ...baseParts,
-                { type: "text", text: synthText, state: "done" },
-              ],
-            };
-          }
-          const [synthUsageRaw, synthFinish] = await Promise.all([
-            Promise.resolve(synthResult.totalUsage).catch(() => undefined),
-            Promise.resolve(synthResult.finishReason).catch(() => undefined),
-          ]);
-          totalUsage = mergeUsage(totalUsage, normalizeUsage(synthUsageRaw));
-          if (typeof synthFinish === "string") {
-            finalFinishReason = synthFinish;
-          }
         }
 
-        if (lastChunk) {
-          const stepCount = Array.isArray(workerSteps)
-            ? workerSteps.length
-            : undefined;
-          const finalChunk = {
-            ...lastChunk,
-            metadata: {
-              ...(typeof lastChunk.metadata === "object" && lastChunk.metadata
-                ? lastChunk.metadata
-                : {}),
-              modelId: allocatedModelId,
-              durationMs: Date.now() - startTime,
-              ...(stepCount !== undefined ? { stepCount } : {}),
-              maxSteps: effectiveMaxSteps,
-              ...(finalFinishReason ? { finishReason: finalFinishReason } : {}),
-              ...(totalUsage ? { usage: totalUsage } : {}),
-            },
-          };
-          yield finalChunk;
-        }
+        const stepCount = Array.isArray(workerSteps)
+          ? workerSteps.length
+          : undefined;
+        yield attachFinalSubagentMetadata(synthState.lastChunk, {
+          allocatedModelId,
+          durationMs: Date.now() - startTime,
+          stepCount,
+          maxSteps: effectiveMaxSteps,
+          finalFinishReason: synthState.finalFinishReason,
+          totalUsage: synthState.totalUsage,
+        });
       } catch (err) {
         if (abortSignal?.aborted) {
           throw err;
@@ -406,6 +568,8 @@ export function createSubagentDispatchTool(
           runId,
           `Worker execution failed: ${errorMessage}`,
         );
+      } finally {
+        releaseSlot();
       }
     },
     toModelOutput: ({ output }: { output: unknown }) => {

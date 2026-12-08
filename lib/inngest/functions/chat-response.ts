@@ -53,8 +53,10 @@ import {
 import { buildOrchestratorToolSet } from "@/lib/inngest/chat-response/tool-set-builder";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import { wrapSubagentToolsWithApproval } from "@/lib/subagents/wrap-subagent-tools-with-approval";
+import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import { buildWorkflowBuilderSystemPrompt } from "@/lib/workflows/build-workflow-builder-prompt";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
@@ -419,13 +421,40 @@ export const generateChatResponse = inngest.createFunction(
                   parentId: userMessageId,
                   metadata,
                 });
-                if (created) {
-                  assistantRowState.persisted = true;
+                if (!created) {
+                  throw new Error("Failed to persist pending approvals");
                 }
+                assistantRowState.persisted = true;
               }
             },
             getNextRound: () => ++approvalRound,
             maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,
+            refreshApprovalMap: async () => {
+              const [latestSettings, latestServers] = await Promise.all([
+                getUserSettingsByUserId(userId),
+                loadUserEnabledMcpServers(userId),
+              ]);
+              const latestOverrides = parseInternalToolApprovals(
+                latestSettings?.internalToolApprovals,
+              );
+              const latestPolicies = buildMcpToolPolicyMaps(
+                latestServers,
+                undefined,
+              );
+              return buildToolApproval(
+                Object.keys(workerTools),
+                resolvedApprovalMode,
+                {
+                  internalToolOverrides: latestOverrides,
+                  autoApprovedMcpToolsByServer:
+                    latestPolicies.autoApprovedMcpToolsByServer,
+                  blockedMcpToolsByServer:
+                    latestPolicies.blockedMcpToolsByServer,
+                  toolServerIdMap: mcpState.toolServerIdMap,
+                  toolRawNameMap: mcpState.toolRawNameMap,
+                },
+              );
+            },
           });
         },
       });

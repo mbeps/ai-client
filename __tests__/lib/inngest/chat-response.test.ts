@@ -9,9 +9,16 @@ const mockLoadChatContext = vi.hoisted(() => vi.fn());
 const mockLoadThread = vi.hoisted(() => vi.fn());
 const mockStreamText = vi.hoisted(() => vi.fn());
 const mockGetUserSettings = vi.hoisted(() => vi.fn());
+const mockLoadUserEnabledMcpServers = vi.hoisted(() =>
+  vi.fn().mockResolvedValue([]),
+);
 
 vi.mock("@/lib/user/get-user-settings-by-id", () => ({
   getUserSettingsByUserId: mockGetUserSettings,
+}));
+
+vi.mock("@/lib/mcp/load-user-enabled-mcp-servers", () => ({
+  loadUserEnabledMcpServers: mockLoadUserEnabledMcpServers,
 }));
 
 // Wrapped, not replaced: other tests assert on the real composed prompt.
@@ -931,7 +938,7 @@ describe("generateChatResponse Inngest Function", () => {
         expect.anything(),
         expect.objectContaining({ type: "finish" }),
       );
-      expect(mockMcpCleanup).toHaveBeenCalledTimes(1);
+      expect(mockMcpCleanup).not.toHaveBeenCalled();
     });
 
     it("deletes scratchpad files and skips persistence when stream is aborted with no content or tools", async () => {
@@ -2105,17 +2112,11 @@ describe("generateChatResponse Inngest Function", () => {
 
     it("registers subagentServers MCP tools separately from parent servers and cleans up both on completion", async () => {
       const subCleanup = vi.fn(async () => {});
-      mockRegisterMcpTools
-        .mockResolvedValueOnce({
-          mcpTools: {},
-          toolSourceMap: {},
-          mcpCleanup: mockMcpCleanup,
-        })
-        .mockResolvedValueOnce({
-          mcpTools: { subagent_only_mcp_tool: { description: "sub mcp" } },
-          toolSourceMap: { subagent_only_mcp_tool: "SubMCP" },
-          mcpCleanup: subCleanup,
-        });
+      mockRegisterMcpTools.mockResolvedValueOnce({
+        mcpTools: { subagent_only_mcp_tool: { description: "sub mcp" } },
+        toolSourceMap: { subagent_only_mcp_tool: "SubMCP" },
+        mcpCleanup: subCleanup,
+      });
 
       mockLoadChatContext.mockResolvedValueOnce({
         servers: [],
@@ -2164,9 +2165,8 @@ describe("generateChatResponse Inngest Function", () => {
         ["sub-1"],
         expect.any(Promise),
       );
-      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(2);
-      expect(mockRegisterMcpTools).toHaveBeenNthCalledWith(
-        2,
+      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(1);
+      expect(mockRegisterMcpTools).toHaveBeenCalledWith(
         [{ id: "srv-sub", name: "SubMCP", url: "https://sub.mcp" }],
         ["srv-sub:tool:subagent_only_mcp_tool"],
       );
@@ -2175,7 +2175,6 @@ describe("generateChatResponse Inngest Function", () => {
       expect(streamTools.subagent_only_mcp_tool).toBeUndefined();
       // Delegate task should be enabled
       expect(streamTools.delegate_task).toBeDefined();
-      expect(mockMcpCleanup).toHaveBeenCalled();
       expect(subCleanup).toHaveBeenCalled();
 
       // Also test when subagentServers is non-empty but linkedSubagents only have internal tools (or undefined)
@@ -2203,7 +2202,7 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
-      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(1);
+      expect(mockRegisterMcpTools).not.toHaveBeenCalled();
     });
 
     it("disambiguates same-named subagent MCP tools from another server without overwriting parent tools", async () => {
@@ -3611,10 +3610,11 @@ describe("generateChatResponse Inngest Function", () => {
         fullStream: (async function* () {
           const lastArgs =
             vi.mocked(buildOrchestratorToolSet).mock.calls.at(-1)?.[0];
+          const execSkill = vi.fn().mockResolvedValue({ created: true });
           const wrapped = lastArgs!.wrapSubagentTools!(
             {
-              create_skill: {
-                execute: vi.fn().mockResolvedValue({ created: true }),
+              manage_skill: {
+                execute: execSkill,
               },
             },
             { id: "sub-1", name: "Worker" } as any,
@@ -3627,7 +3627,7 @@ describe("generateChatResponse Inngest Function", () => {
           // Completion updateAssistantResponse returns true
           mockUpdateResponse.mockResolvedValueOnce(true);
 
-          const toolPromise = wrapped.create_skill.execute(
+          const toolPromise = wrapped.manage_skill.execute(
             { name: "s" },
             { toolCallId: "tc-sub-first" },
           );
@@ -3648,11 +3648,19 @@ describe("generateChatResponse Inngest Function", () => {
             .mock.calls.find((c) => (c[1] as any)?.type === "start");
           const asstId = (startCall?.[1] as any).messageId;
           const appId = (approvalCall?.[1] as any).approvals[0].approvalId;
+          mockGetUserSettings.mockResolvedValueOnce({
+            internalToolApprovals: JSON.stringify({ manage_skill: "auto" }),
+          });
           chatApprovalRegistry.resolve(asstId, [
             { approvalId: appId, approved: true },
           ]);
 
           await toolPromise;
+          await wrapped.manage_skill.execute(
+            { name: "s2" },
+            { toolCallId: "tc-sub-second" },
+          );
+          expect(execSkill).toHaveBeenCalledTimes(2);
           yield { type: "text-delta", text: "Subagent finished turn 1." };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -3700,30 +3708,30 @@ describe("generateChatResponse Inngest Function", () => {
         },
         { id: "sub-2", name: "Worker" } as any,
       );
-      const pNoPersist = wrappedNoPersist.create_skill.execute(
-        {},
-        { toolCallId: "tc-nopersist" },
-      );
-      await vi.waitFor(() => {
-        expect(mockPersistResponse).toHaveBeenCalledTimes(2);
-      });
-      const latestApprovalCall = vi
+      const emitCountBefore = vi
         .mocked(inngest.realtime.publish)
         .mock.calls.filter(
           (c) => (c[1] as any)?.type === "tool-approval-required",
-        )
-        .at(-1);
+        ).length;
+      await expect(
+        wrappedNoPersist.create_skill.execute(
+          {},
+          { toolCallId: "tc-nopersist" },
+        ),
+      ).rejects.toThrow("Failed to persist pending approvals");
+      const emitCountAfter = vi
+        .mocked(inngest.realtime.publish)
+        .mock.calls.filter(
+          (c) => (c[1] as any)?.type === "tool-approval-required",
+        ).length;
+      expect(emitCountAfter).toBe(emitCountBefore);
       const latestStartCall = vi
         .mocked(inngest.realtime.publish)
         .mock.calls.filter((c) => (c[1] as any)?.type === "start")
         .at(-1);
-      chatApprovalRegistry.resolve((latestStartCall?.[1] as any).messageId, [
-        {
-          approvalId: (latestApprovalCall?.[1] as any).approvals[0].approvalId,
-          approved: true,
-        },
-      ]);
-      await pNoPersist;
+      expect(
+        chatApprovalRegistry.has((latestStartCall?.[1] as any).messageId),
+      ).toBe(false);
     });
   });
 

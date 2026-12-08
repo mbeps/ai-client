@@ -484,4 +484,99 @@ describe("wrapSubagentToolsWithApproval", () => {
     await expect(p1).rejects.toThrow("Approval wait aborted");
     await expect(p2).rejects.toThrow("Approval wait aborted");
   });
+
+  it("refreshes approval map once after approved batch so Always Allow skips subsequent prompts", async () => {
+    const exec = vi.fn().mockResolvedValue({ ok: true });
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const persistPendingApprovals = vi.fn().mockResolvedValue(undefined);
+    const refreshApprovalMap = vi
+      .fn()
+      .mockResolvedValue({ dangerous_tool: "not-applicable" });
+
+    const wrapped = wrapSubagentToolsWithApproval({
+      workerTools: { dangerous_tool: { execute: exec } },
+      toolApprovalMap: { dangerous_tool: "user-approval" },
+      subagentId: "agent-1",
+      subagentName: "Researcher",
+      toolSourceMap: {},
+      toolServerIdMap: {},
+      assistantMessageId: "msg-always-allow",
+      chatId: "chat-1",
+      abortSignal: new AbortController().signal,
+      emit,
+      persistPendingApprovals,
+      getNextRound: () => 1,
+      maxRounds: 10,
+      refreshApprovalMap,
+    });
+
+    const p1 = wrapped.dangerous_tool.execute({ step: 1 }, { toolCallId: "tc-1" });
+    await vi.waitFor(() => {
+      expect(emit).toHaveBeenCalledTimes(1);
+    });
+    const approvalId = emit.mock.calls[0]?.[0].approvals[0].approvalId;
+    chatApprovalRegistry.resolve("msg-always-allow", [
+      { approvalId, approved: true },
+    ]);
+    await expect(p1).resolves.toEqual({ ok: true });
+    expect(refreshApprovalMap).toHaveBeenCalledTimes(1);
+
+    // Second call uses refreshed map ("not-applicable") -> executes directly with 0 prompts/refreshes
+    const res2 = await wrapped.dangerous_tool.execute(
+      { step: 2 },
+      { toolCallId: "tc-2" },
+    );
+    expect(res2).toEqual({ ok: true });
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(persistPendingApprovals).toHaveBeenCalledTimes(1);
+    expect(refreshApprovalMap).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call refreshApprovalMap when all decisions are denied and ignores refresh errors", async () => {
+    const exec = vi.fn().mockResolvedValue({ ok: true });
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const persistPendingApprovals = vi.fn().mockResolvedValue(undefined);
+    const refreshApprovalMap = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("DB transient"));
+
+    const wrapped = wrapSubagentToolsWithApproval({
+      workerTools: { dangerous_tool: { execute: exec } },
+      toolApprovalMap: { dangerous_tool: "user-approval" },
+      subagentId: "agent-1",
+      subagentName: "Researcher",
+      toolSourceMap: {},
+      toolServerIdMap: {},
+      assistantMessageId: "msg-deny-refresh",
+      chatId: "chat-1",
+      abortSignal: new AbortController().signal,
+      emit,
+      persistPendingApprovals,
+      getNextRound: () => 1,
+      maxRounds: 10,
+      refreshApprovalMap,
+    });
+
+    // 1. Denied -> refreshApprovalMap NOT called
+    const pDeny = wrapped.dangerous_tool.execute({}, { toolCallId: "tc-deny" });
+    await vi.waitFor(() => {
+      expect(emit).toHaveBeenCalledTimes(1);
+    });
+    chatApprovalRegistry.resolve("msg-deny-refresh", [
+      { approvalId: emit.mock.calls[0]?.[0].approvals[0].approvalId, approved: false },
+    ]);
+    await expect(pDeny).resolves.toEqual({ error: "Denied by user" });
+    expect(refreshApprovalMap).not.toHaveBeenCalled();
+
+    // 2. Approved but refreshApprovalMap rejects -> tool still succeeds
+    const pAllow = wrapped.dangerous_tool.execute({}, { toolCallId: "tc-allow" });
+    await vi.waitFor(() => {
+      expect(emit).toHaveBeenCalledTimes(2);
+    });
+    chatApprovalRegistry.resolve("msg-deny-refresh", [
+      { approvalId: emit.mock.calls[1]?.[0].approvals[0].approvalId, approved: true },
+    ]);
+    await expect(pAllow).resolves.toEqual({ ok: true });
+    expect(refreshApprovalMap).toHaveBeenCalledTimes(1);
+  });
 });

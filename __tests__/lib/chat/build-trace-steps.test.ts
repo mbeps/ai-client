@@ -465,5 +465,63 @@ describe("buildTraceSteps", () => {
         },
       ]);
     });
+
+    it("renders paused main tools and paused delegate_task as running when matching pendingApprovals", () => {
+      const steps = buildTraceSteps({
+        toolCalls: [
+          {
+            toolCallId: "tc-done",
+            toolName: "read_file",
+            args: {},
+          },
+          {
+            toolCallId: "tc-paused-main",
+            toolName: "delete_file",
+            args: {},
+          },
+          {
+            toolCallId: "tc-paused-sub",
+            toolName: "delegate_task",
+            args: { role: "researcher", taskBrief: "Investigate" },
+          },
+          {
+            toolCallId: "tc-missing",
+            toolName: "orphan_tool",
+            args: {},
+          },
+        ],
+        toolResults: [
+          {
+            toolCallId: "tc-done",
+            toolName: "read_file",
+            result: { ok: true },
+          },
+        ],
+        pendingApprovals: [
+          {
+            approvalId: "app-main",
+            toolCallId: "tc-paused-main",
+            toolName: "delete_file",
+            args: {},
+            signature: "sig-main",
+          },
+          {
+            approvalId: "app-sub",
+            toolCallId: "tc-inner-sub-tool",
+            toolName: "sub_tool",
+            subagentId: "builtin:researcher",
+            subagentName: "Researcher",
+            args: {},
+            signature: "",
+          },
+        ],
+      });
+
+      expect(steps).toHaveLength(4);
+      expect(steps[0].state).toBe("done");
+      expect(steps[1].state).toBe("running");
+      expect(steps[2].state).toBe("running");
+      expect(steps[3].state).toBe("error");
+    });
   });
 });

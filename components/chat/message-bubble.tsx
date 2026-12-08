@@ -294,6 +294,7 @@ export const MessageBubble = memo(function MessageBubble(
             isStreamingReasoning={isStreamingReasoning}
             toolData={viewData.toolData}
             activeToolCalls={activeToolCalls}
+            pendingApprovals={viewData.parsedMetadata.pendingApprovals}
             messageId={message.id}
             chatId={chatId}
           />

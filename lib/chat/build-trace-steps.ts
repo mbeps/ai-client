@@ -1,6 +1,7 @@
 import { resolveBuiltInAgentByRoleOrId } from "@/config/built-in-agents";
 import type { ToolCall } from "@/types/chat/tool-call";
 import type { ToolResult } from "@/types/chat/tool-result";
+import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 export type TraceStep =
@@ -40,6 +41,7 @@ export interface BuildTraceStepsParams {
   activeToolCalls?: ToolCallState[];
   toolCalls?: ToolCall[];
   toolResults?: ToolResult[];
+  pendingApprovals?: PendingApproval[];
 }
 
 function isErrorResult(result: unknown): boolean {
@@ -207,6 +209,7 @@ function buildActiveTraceSteps(activeToolCalls: ToolCallState[]): TraceStep[] {
 function buildPersistedTraceSteps(
   toolCalls: ToolCall[],
   toolResults?: ToolResult[],
+  pendingApprovals?: PendingApproval[],
 ): TraceStep[] {
   const steps: TraceStep[] = [];
   const resultsMap = new Map<string, ToolResult>();
@@ -215,12 +218,21 @@ function buildPersistedTraceSteps(
       resultsMap.set(tr.toolCallId, tr);
     }
   }
+  const pendingToolCallIds = new Set(
+    (pendingApprovals ?? []).map((p) => p.toolCallId),
+  );
+  const hasPendingSubagentApproval =
+    pendingApprovals?.some((p) => Boolean(p.subagentId)) ?? false;
 
   for (const tc of toolCalls) {
     const tr = resultsMap.get(tc.toolCallId);
     const serverName = tc.serverName ?? tr?.serverName;
     const result = tr?.result;
-    const state = resolveStepState(false, result);
+    const isPaused =
+      result === undefined &&
+      (pendingToolCallIds.has(tc.toolCallId) ||
+        (tc.toolName === "delegate_task" && hasPendingSubagentApproval));
+    const state = resolveStepState(isPaused, result);
 
     steps.push(
       createToolOrSubagentStep({
@@ -250,6 +262,7 @@ export function buildTraceSteps({
   activeToolCalls,
   toolCalls,
   toolResults,
+  pendingApprovals,
 }: BuildTraceStepsParams): TraceStep[] {
   const steps: TraceStep[] = [];
 
@@ -270,7 +283,9 @@ export function buildTraceSteps({
   }
 
   if (toolCalls && toolCalls.length > 0) {
-    steps.push(...buildPersistedTraceSteps(toolCalls, toolResults));
+    steps.push(
+      ...buildPersistedTraceSteps(toolCalls, toolResults, pendingApprovals),
+    );
   }
 
   return steps;

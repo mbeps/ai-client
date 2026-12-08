@@ -72,6 +72,7 @@ export interface WrapSubagentToolsWithApprovalParams {
   ) => Promise<void>;
   getNextRound: () => number;
   maxRounds: number;
+  refreshApprovalMap?: () => Promise<ToolApprovalMap>;
 }
 
 /**
@@ -100,8 +101,10 @@ export function wrapSubagentToolsWithApproval(
     persistPendingApprovals,
     getNextRound,
     maxRounds,
+    refreshApprovalMap,
   } = params;
 
+  let currentApprovalMap = toolApprovalMap;
   let pendingBatch: QueuedSubagentApproval[] = [];
   let flushScheduled = false;
 
@@ -160,6 +163,17 @@ export function wrapSubagentToolsWithApproval(
       return;
     }
 
+    if (
+      refreshApprovalMap &&
+      Array.from(decisions.values()).some((approved) => approved === true)
+    ) {
+      try {
+        currentApprovalMap = await refreshApprovalMap();
+      } catch {
+        // Keep currentApprovalMap if refresh fails transiently
+      }
+    }
+
     for (const entry of batch) {
       if (abortSignal.aborted) {
         entry.reject(resolveAbortReason(abortSignal));
@@ -189,53 +203,58 @@ export function wrapSubagentToolsWithApproval(
     }
 
     const originalExecute = toolDef?.execute;
+    const wrappedExecute: NonNullable<ToolSet[string]["execute"]> = async (
+      args,
+      execOptions,
+    ) => {
+      const runOriginal = async () => {
+        if (typeof originalExecute !== "function") {
+          return { error: "Tool has no execute handler" };
+        }
+        return originalExecute(args, execOptions);
+      };
+
+      if (currentApprovalMap[toolName] !== "user-approval") {
+        return runOriginal();
+      }
+
+      const toolCallId =
+        typeof execOptions?.toolCallId === "string" && execOptions.toolCallId
+          ? execOptions.toolCallId
+          : crypto.randomUUID();
+
+      const approval: PendingApproval = {
+        approvalId: crypto.randomUUID(),
+        toolCallId,
+        toolName,
+        serverName: toolSourceMap[toolName],
+        serverId: toolServerIdMap[toolName],
+        subagentId,
+        subagentName,
+        args,
+        signature: "",
+      };
+
+      return new Promise((resolve, reject) => {
+        pendingBatch.push({
+          approval,
+          runOriginal,
+          resolve,
+          reject,
+        });
+
+        if (!flushScheduled) {
+          flushScheduled = true;
+          queueMicrotask(() => {
+            void flushBatch();
+          });
+        }
+      });
+    };
+
     wrapped[toolName] = {
       ...toolDef,
-      execute: (async (
-        args: unknown,
-        execOptions: Record<string, unknown> = {},
-      ) => {
-        const toolCallId =
-          typeof execOptions.toolCallId === "string" && execOptions.toolCallId
-            ? execOptions.toolCallId
-            : crypto.randomUUID();
-
-        const approval: PendingApproval = {
-          approvalId: crypto.randomUUID(),
-          toolCallId,
-          toolName,
-          serverName: toolSourceMap[toolName],
-          serverId: toolServerIdMap[toolName],
-          subagentId,
-          subagentName,
-          args,
-          signature: "",
-        };
-
-        return new Promise((resolve, reject) => {
-          pendingBatch.push({
-            approval,
-            runOriginal: async () => {
-              if (typeof originalExecute !== "function") {
-                return { error: "Tool has no execute handler" };
-              }
-              return (originalExecute as (a: unknown, o: unknown) => unknown)(
-                args,
-                execOptions,
-              );
-            },
-            resolve,
-            reject,
-          });
-
-          if (!flushScheduled) {
-            flushScheduled = true;
-            queueMicrotask(() => {
-              void flushBatch();
-            });
-          }
-        });
-      }) as unknown as ToolSet[string]["execute"],
+      execute: wrappedExecute,
     };
   }
 

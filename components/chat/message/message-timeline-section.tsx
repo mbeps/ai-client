@@ -2,6 +2,7 @@
 
 import { ResponseTimeline } from "@/components/chat/message/response-timeline";
 import type { ParsedMessageMetadata } from "@/types/message/metadata";
+import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -15,6 +16,7 @@ interface MessageTimelineSectionProps {
   isStreamingReasoning?: boolean;
   toolData: ParsedMessageMetadata["toolData"];
   activeToolCalls?: ToolCallState[];
+  pendingApprovals?: PendingApproval[];
   messageId: string;
   chatId?: string;
 }
@@ -32,6 +34,7 @@ export function MessageTimelineSection({
   isStreamingReasoning,
   toolData,
   activeToolCalls,
+  pendingApprovals,
   messageId,
   chatId,
 }: MessageTimelineSectionProps) {
@@ -43,6 +46,7 @@ export function MessageTimelineSection({
       toolCalls={toolData?.toolCalls}
       toolResults={toolData?.toolResults}
       activeToolCalls={activeToolCalls}
+      pendingApprovals={pendingApprovals}
       messageId={messageId}
       chatId={chatId}
     />

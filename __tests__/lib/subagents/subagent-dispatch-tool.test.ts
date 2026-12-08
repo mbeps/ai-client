@@ -243,6 +243,7 @@ describe("subagent-dispatch-tool", () => {
       expect(mockStream).toHaveBeenCalledWith({
         prompt: "TASK BRIEF:\nAnalyze performance traces\n\nINPUT DATA:\ntraces.json",
         abortSignal: undefined,
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
       });
     });
 
@@ -778,7 +779,7 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({
+          usage: Promise.resolve({
             inputTokens: 120,
             outputTokens: 45,
             totalTokens: 165,
@@ -829,21 +830,19 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({ inputTokens: 80, outputTokens: 20, totalTokens: 100 }),
+          usage: Promise.resolve({ inputTokens: 80, outputTokens: 20, totalTokens: 100 }),
           finishReason: Promise.resolve("tool-calls"),
           steps: Promise.resolve([{ stepType: "initial" }]),
-          response: Promise.resolve({
-            messages: [
-              {
-                role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "tc-1", toolName: "scratchpad_write", input: { filePath: "notes.md" } }],
-              },
-              {
-                role: "tool",
-                content: [{ type: "tool-result", toolCallId: "tc-1", toolName: "scratchpad_write", output: { type: "text", value: "Saved notes.md" } }],
-              },
-            ],
-          }),
+          responseMessages: Promise.resolve([
+            {
+              role: "assistant",
+              content: [{ type: "tool-call", toolCallId: "tc-1", toolName: "scratchpad_write", input: { filePath: "notes.md" } }],
+            },
+            {
+              role: "tool",
+              content: [{ type: "tool-result", toolCallId: "tc-1", toolName: "scratchpad_write", output: { type: "text", value: "Saved notes.md" } }],
+            },
+          ]),
         });
       });
 
@@ -869,7 +868,7 @@ describe("subagent-dispatch-tool", () => {
           yield "STATUS: DONE\n\n";
           yield "Synthesized findings from scratchpad.";
         })(),
-        totalUsage: Promise.resolve({ inputTokens: 40, outputTokens: 15, totalTokens: 55 }),
+        usage: Promise.resolve({ inputTokens: 40, outputTokens: 15, totalTokens: 55 }),
         finishReason: Promise.resolve("stop"),
       } as any);
 
@@ -899,10 +898,10 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.reject(new Error("usage err")),
+          usage: Promise.reject(new Error("usage err")),
           finishReason: Promise.reject(new Error("finish err")),
           steps: Promise.reject(new Error("steps err")),
-          response: Promise.reject(new Error("response err")),
+          responseMessages: Promise.reject(new Error("response err")),
         });
       });
 
@@ -936,12 +935,10 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({}),
+          usage: Promise.resolve({}),
           finishReason: Promise.resolve("tool-calls"),
           steps: Promise.resolve([]),
-          response: Promise.resolve({
-            messages: [{ role: "assistant", content: [] }],
-          }),
+          responseMessages: Promise.resolve([{ role: "assistant", content: [] }]),
         });
       });
 
@@ -955,7 +952,7 @@ describe("subagent-dispatch-tool", () => {
         textStream: (async function* () {
           yield "STATUS: DONE";
         })(),
-        totalUsage: Promise.reject(new Error("synth usage err")),
+        usage: Promise.reject(new Error("synth usage err")),
         finishReason: Promise.reject(new Error("synth finish err")),
       } as any);
 
@@ -976,12 +973,10 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({ promptTokens: 10, completionTokens: 5 }),
+          usage: Promise.resolve({ promptTokens: 10, completionTokens: 5 }),
           finishReason: Promise.resolve("tool-calls"),
           steps: Promise.resolve([]),
-          response: Promise.resolve({
-            messages: [{ role: "assistant", content: [] }],
-          }),
+          responseMessages: Promise.resolve([{ role: "assistant", content: [] }]),
         });
       });
 
@@ -995,7 +990,7 @@ describe("subagent-dispatch-tool", () => {
         textStream: (async function* () {
           yield "   ";
         })(),
-        totalUsage: Promise.resolve(undefined),
+        usage: Promise.resolve(undefined),
         finishReason: Promise.resolve(undefined),
       } as any);
 
@@ -1020,12 +1015,10 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({ completionTokens: 2 }),
+          usage: Promise.resolve({ completionTokens: 2 }),
           finishReason: Promise.resolve("tool-calls"),
           steps: Promise.resolve([]),
-          response: Promise.resolve({
-            messages: [{ role: "assistant", content: [] }],
-          }),
+          responseMessages: Promise.resolve([{ role: "assistant", content: [] }]),
         });
       });
 
@@ -1039,7 +1032,7 @@ describe("subagent-dispatch-tool", () => {
         textStream: (async function* () {
           yield "Done";
         })(),
-        totalUsage: Promise.resolve({ promptTokens: 3 }),
+        usage: Promise.resolve({ promptTokens: 3 }),
         finishReason: Promise.resolve("stop"),
       } as any);
 
@@ -1060,12 +1053,10 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve({ totalTokens: 1 }),
+          usage: Promise.resolve({ totalTokens: 1 }),
           finishReason: Promise.resolve("tool-calls"),
           steps: Promise.resolve([]),
-          response: Promise.resolve({
-            messages: [{ role: "assistant", content: [] }],
-          }),
+          responseMessages: Promise.resolve([{ role: "assistant", content: [] }]),
         });
       });
 
@@ -1079,7 +1070,7 @@ describe("subagent-dispatch-tool", () => {
         textStream: (async function* () {
           yield "Done";
         })(),
-        totalUsage: Promise.resolve({ totalTokens: 2 }),
+        usage: Promise.resolve({ totalTokens: 2 }),
         finishReason: Promise.resolve("stop"),
       } as any);
 
@@ -1100,7 +1091,7 @@ describe("subagent-dispatch-tool", () => {
       (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
         this.stream = vi.fn().mockResolvedValue({
           stream: {},
-          totalUsage: Promise.resolve(undefined),
+          usage: Promise.resolve(undefined),
           finishReason: Promise.resolve("stop"),
           steps: Promise.resolve([]),
         });
@@ -1116,7 +1107,10 @@ describe("subagent-dispatch-tool", () => {
       )) {
         yielded3.push(chunk);
       }
-      expect(yielded3).toHaveLength(0);
+      expect(yielded3).toHaveLength(1);
+      expect(yielded3[0]?.parts?.[0]?.text).toBe(
+        "STATUS: BLOCKED - Subagent produced no output.",
+      );
     });
 
     describe("toModelOutput", () => {
@@ -1412,7 +1406,7 @@ describe("subagent-dispatch-tool", () => {
           textStream: (async function* () {
             yield "STATUS: DONE\n\nSynthesized from responseMessages";
           })(),
-          totalUsage: Promise.resolve({}),
+          usage: Promise.resolve({}),
           finishReason: Promise.resolve("stop"),
         });
 
@@ -1447,7 +1441,7 @@ describe("subagent-dispatch-tool", () => {
         );
 
         const controller = new AbortController();
-        controller.abort();
+        controller.abort(new Error("Aborted"));
         (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
           this.stream = vi.fn().mockRejectedValue(new Error("Aborted"));
         });
@@ -1473,7 +1467,7 @@ describe("subagent-dispatch-tool", () => {
             stream: (async function* () {
               yield { type: "text-delta", id: "1", delta: "STATUS: DONE" };
             })(),
-            totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+            usage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
             finishReason: Promise.resolve("stop"),
             steps: Promise.resolve([]),
             responseMessages: Promise.resolve([]),
@@ -1508,7 +1502,7 @@ describe("subagent-dispatch-tool", () => {
             stream: (async function* () {
               yield { type: "text-delta", id: "1", delta: "STATUS: DONE" };
             })(),
-            totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+            usage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
             finishReason: Promise.resolve("stop"),
             steps: Promise.resolve([]),
             responseMessages: Promise.resolve([]),
@@ -1554,6 +1548,279 @@ describe("subagent-dispatch-tool", () => {
 
         expect(capturedTools).toHaveProperty("safe_tool");
         expect(capturedTools).not.toHaveProperty("load_skill");
+      });
+
+      it("passes terminateOnError: true to readUIMessageStream, yields STATUS: BLOCKED on error without fallback synthesis", async () => {
+        const mockStream = vi.fn().mockResolvedValue({
+          stream: (async function* () {
+            yield { type: "error", errorText: "Rate limit" };
+          })(),
+          usage: Promise.resolve({ inputTokens: 1, outputTokens: 0 }),
+          finishReason: Promise.resolve("error"),
+          steps: Promise.resolve([]),
+          responseMessages: Promise.resolve([
+            { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc-1", toolName: "t", input: {} }] },
+          ]),
+        });
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = mockStream;
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockImplementationOnce(function* () {
+          throw new Error("Stream error: Rate limit");
+        } as any);
+        vi.mocked(aiModule.streamText).mockClear();
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+        });
+
+        const chunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Error propagation" },
+          {} as any,
+        )) {
+          chunks.push(c);
+        }
+
+        expect(vi.mocked(aiModule.readUIMessageStream)).toHaveBeenCalledWith(
+          expect.objectContaining({ terminateOnError: true }),
+        );
+        expect(vi.mocked(aiModule.streamText)).not.toHaveBeenCalled();
+        expect(chunks.at(-1)?.parts?.[0]?.text).toContain("STATUS: BLOCKED");
+        expect(chunks.at(-1)?.parts?.[0]?.text).toContain("Stream error: Rate limit");
+      });
+
+      it("yields STATUS: BLOCKED when stream produces no output chunks and is not aborted", async () => {
+        const mockStream = vi.fn().mockResolvedValue({
+          stream: (async function* () {})(),
+          usage: Promise.resolve({ inputTokens: 0, outputTokens: 0 }),
+          finishReason: Promise.resolve("stop"),
+          steps: Promise.resolve([]),
+          responseMessages: Promise.resolve([]),
+        });
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = mockStream;
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValueOnce(
+          (async function* () {})() as any,
+        );
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+        });
+
+        const chunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Empty output" },
+          {} as any,
+        )) {
+          chunks.push(c);
+        }
+
+        expect(chunks).toHaveLength(1);
+        expect(chunks[0]?.parts?.[0]?.text).toBe(
+          "STATUS: BLOCKED - Subagent produced no output.",
+        );
+      });
+
+      it("passes reasoning-safe timeout { firstChunkMs: 180_000, stepMs: 300_000 } to worker stream and fallback synthesis", async () => {
+        const mockStream = vi.fn().mockResolvedValue({
+          stream: (async function* () {})(),
+          usage: Promise.resolve({ inputTokens: 10, outputTokens: 2 }),
+          finishReason: Promise.resolve("tool-calls"),
+          steps: Promise.resolve([]),
+          responseMessages: Promise.resolve([
+            { role: "assistant", content: [{ type: "tool-call", toolCallId: "tc-1", toolName: "t", input: {} }] },
+          ]),
+        });
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = mockStream;
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValueOnce(
+          (async function* () {
+            yield { id: "u1", role: "assistant", parts: [] };
+          })() as any,
+        );
+        vi.mocked(aiModule.streamText).mockClear();
+        vi.mocked(aiModule.streamText).mockReturnValueOnce({
+          textStream: (async function* () {
+            yield "STATUS: DONE";
+          })(),
+          usage: Promise.resolve({ inputTokens: 5, outputTokens: 5 }),
+          finishReason: Promise.resolve("stop"),
+        } as any);
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+        });
+
+        const chunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Timeout check" },
+          {} as any,
+        )) {
+          chunks.push(c);
+        }
+
+        const workerStreamArgs = mockStream.mock.calls[0]?.[0];
+        expect(workerStreamArgs?.timeout).toEqual({
+          firstChunkMs: 180_000,
+          stepMs: 300_000,
+        });
+        expect(workerStreamArgs?.timeout).not.toHaveProperty("totalMs");
+        expect(workerStreamArgs?.timeout).not.toHaveProperty("toolMs");
+
+        const synthArgs = vi.mocked(aiModule.streamText).mock.calls[0]?.[0] as any;
+        expect(synthArgs?.timeout).toEqual({
+          firstChunkMs: 180_000,
+          stepMs: 300_000,
+        });
+        expect(chunks.at(-1)?.metadata?.usage).toEqual({
+          promptTokens: 15,
+          completionTokens: 7,
+          totalTokens: 22,
+        });
+      });
+
+      it("caps concurrent delegate_task executions at 4 via semaphore and handles aborted waiters without leaking slots", async () => {
+        let inFlight = 0;
+        let peakInFlight = 0;
+        const resolvers: Array<() => void> = [];
+
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockImplementation(async () => {
+            inFlight++;
+            peakInFlight = Math.max(peakInFlight, inFlight);
+            await new Promise<void>((resolve) => {
+              resolvers.push(resolve);
+            });
+            inFlight--;
+            return {
+              stream: (async function* () {})(),
+              usage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+              finishReason: Promise.resolve("stop"),
+              steps: Promise.resolve([]),
+              responseMessages: Promise.resolve([]),
+            };
+          });
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockImplementation(() =>
+          (async function* () {
+            yield { id: "u", role: "assistant", parts: [{ type: "text", text: "STATUS: DONE" }] };
+          })() as any,
+        );
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+        });
+
+        const drain = async (signal?: AbortSignal) => {
+          const out: any[] = [];
+          for await (const c of dispatchTool.execute(
+            { role: "researcher", taskBrief: "Concurrent" },
+            { abortSignal: signal } as any,
+          )) {
+            out.push(c);
+          }
+          return out;
+        };
+
+        // Start 6 concurrent runs: 4 acquire immediately, 2 queue (one with an active abortSignal that gets granted)
+        const activeSignalController = new AbortController();
+        const runs = Array.from({ length: 6 }, (_, idx) =>
+          drain(idx === 5 ? activeSignalController.signal : undefined),
+        );
+
+        await vi.waitFor(() => {
+          expect(resolvers).toHaveLength(4);
+        });
+        expect(peakInFlight).toBe(4);
+
+        // Queue a 7th run and abort it while waiting with non-Error reason
+        const queuedAbort = new AbortController();
+        const abortedQueuedRun = drain(queuedAbort.signal);
+        queuedAbort.abort("string-queued-abort");
+        await expect(abortedQueuedRun).rejects.toThrow("Subagent dispatch aborted");
+
+        // Queue an 8th run and abort it while waiting with Error reason
+        const queuedAbortErr = new AbortController();
+        const abortedQueuedErrRun = drain(queuedAbortErr.signal);
+        queuedAbortErr.abort(new Error("Queued Error abort"));
+        await expect(abortedQueuedErrRun).rejects.toThrow("Queued Error abort");
+
+        // Also test pre-aborted acquire with non-Error reason
+        const preAborted = new AbortController();
+        preAborted.abort("string-pre-abort");
+        await expect(drain(preAborted.signal)).rejects.toThrow("Subagent dispatch aborted");
+
+        // Release first 4
+        for (let i = 0; i < 4; i++) resolvers[i]();
+        await vi.waitFor(() => {
+          expect(resolvers).toHaveLength(6);
+        });
+        expect(peakInFlight).toBe(4);
+
+        // Release remaining 2
+        resolvers[4]();
+        resolvers[5]();
+        const results = await Promise.all(runs);
+        expect(results).toHaveLength(6);
+        for (const res of results) {
+          expect(res.at(-1)?.parts?.[0]?.text).toBe("STATUS: DONE");
+        }
+      });
+
+      it("exits silently on empty stream when aborted mid-run and rethrows mid-stream errors when aborted", async () => {
+        const midAbort = new AbortController();
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockImplementation(async () => {
+            midAbort.abort(new Error("Mid-run abort"));
+            return {
+              stream: (async function* () {})(),
+              usage: Promise.resolve(undefined),
+              finishReason: Promise.resolve("stop"),
+              steps: Promise.resolve([]),
+              responseMessages: Promise.resolve([]),
+            };
+          });
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValueOnce(
+          (async function* () {})() as any,
+        );
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: "mock-model" as any,
+          availableTools: {},
+        });
+
+        const chunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Aborted empty stream" },
+          { abortSignal: midAbort.signal } as any,
+        )) {
+          chunks.push(c);
+        }
+        expect(chunks).toHaveLength(0);
+
+        const errAbort = new AbortController();
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockImplementation(async () => {
+            errAbort.abort(new Error("Aborted during stream"));
+            throw new Error("Aborted during stream");
+          });
+        });
+        await expect(async () => {
+          for await (const _ of dispatchTool.execute(
+            { role: "researcher", taskBrief: "Aborted stream throw" },
+            { abortSignal: errAbort.signal } as any,
+          )) {
+            // exhaust
+          }
+        }).rejects.toThrow("Aborted during stream");
       });
     });
   });
