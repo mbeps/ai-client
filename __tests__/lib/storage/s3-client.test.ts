@@ -47,7 +47,8 @@ vi.mock("@aws-sdk/s3-request-presigner", () => ({
 }));
 
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { deleteObject } from "@/lib/storage/delete-object";
+import { afterEach } from "vitest";
+import { deleteObject, deleteObjects } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
 import { S3_BUCKET } from "@/lib/storage/s3-instance";
@@ -117,6 +118,66 @@ describe("deleteObject", () => {
   it("throws when s3Client.send rejects", async () => {
     mockSend.mockRejectedValueOnce(new Error("access denied"));
     await expect(deleteObject("some-key")).rejects.toThrow("access denied");
+  });
+});
+
+describe("deleteObjects", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSend.mockResolvedValue({});
+  });
+
+  it("is a no-op when given an empty key array", async () => {
+    await deleteObjects([]);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it("bounds concurrent DeleteObjectCommand calls to concurrency (default 10)", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mockSend.mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return {};
+    });
+
+    const keys = Array.from({ length: 25 }, (_, i) => `k-${i}`);
+    await deleteObjects(keys);
+
+    expect(mockSend).toHaveBeenCalledTimes(25);
+    expect(maxInFlight).toBeLessThanOrEqual(10);
+    expect(mockSend.mock.calls.every((c) => c[0]._type === "DeleteObjectCommand")).toBe(true);
+  });
+
+  it("respects custom concurrency and clamps invalid values to 1", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mockSend.mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return {};
+    });
+
+    await deleteObjects(["a", "b", "c", "d"], 0);
+    expect(mockSend).toHaveBeenCalledTimes(4);
+    expect(maxInFlight).toBe(1);
+  });
+
+  it("continues deleting remaining keys and logs when individual deletes fail", async () => {
+    mockSend
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockRejectedValueOnce("string-failure")
+      .mockResolvedValueOnce({});
+
+    await expect(
+      deleteObjects(["ok-1", "err-1", "err-2", "ok-2"], 2),
+    ).resolves.toBeUndefined();
+    expect(mockSend).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -275,5 +336,71 @@ describe("ensureBucket", () => {
   it("rethrows unexpected errors from HeadBucket", async () => {
     mockSend.mockRejectedValueOnce(new Error("credentials error"));
     await expect(ensureBucket()).rejects.toThrow("credentials error");
+  });
+});
+
+describe("s3Client HMR singleton", () => {
+  afterEach(() => {
+    delete (globalThis as { __aiClientS3?: unknown }).__aiClientS3;
+    vi.resetModules();
+  });
+
+  it("caches s3Client on globalThis.__aiClientS3 in development when not in Vitest", async () => {
+    vi.resetModules();
+    vi.doMock("@/config/env", () => ({
+      env: {
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_REGION: "us-east-1",
+        S3_ACCESS_KEY: "k",
+        S3_SECRET_KEY: "s",
+        S3_BUCKET: "b",
+        S3_FORCE_PATH_STYLE: true,
+        NODE_ENV: "development",
+        VITEST: undefined,
+      },
+    }));
+
+    const { S3Client } = await import("@aws-sdk/client-s3");
+    const callsBefore = (S3Client as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    const mod1 = await import("@/lib/storage/s3-instance");
+    vi.resetModules();
+    vi.doMock("@/config/env", () => ({
+      env: {
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_REGION: "us-east-1",
+        S3_ACCESS_KEY: "k",
+        S3_SECRET_KEY: "s",
+        S3_BUCKET: "b",
+        S3_FORCE_PATH_STYLE: true,
+        NODE_ENV: "development",
+        VITEST: undefined,
+      },
+    }));
+    const mod2 = await import("@/lib/storage/s3-instance");
+
+    expect(mod1.s3Client).toBe(mod2.s3Client);
+    expect(
+      (S3Client as unknown as ReturnType<typeof vi.fn>).mock.calls.length - callsBefore,
+    ).toBe(1);
+  });
+
+  it("does not cache on globalThis in production", async () => {
+    vi.resetModules();
+    vi.doMock("@/config/env", () => ({
+      env: {
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_REGION: "us-east-1",
+        S3_ACCESS_KEY: "k",
+        S3_SECRET_KEY: "s",
+        S3_BUCKET: "b",
+        S3_FORCE_PATH_STYLE: true,
+        NODE_ENV: "production",
+        VITEST: undefined,
+      },
+    }));
+
+    await import("@/lib/storage/s3-instance");
+    expect((globalThis as { __aiClientS3?: unknown }).__aiClientS3).toBeUndefined();
   });
 });

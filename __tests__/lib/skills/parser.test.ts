@@ -557,8 +557,9 @@ description: This is line one
     eocd.writeUInt32LE(local.length, 16);
 
     const zipBuffer = Buffer.concat([local, cd, eocd]);
-    const extracted = extractSkillFromZip(zipBuffer, "fallback-on-corrupt-entries");
-    expect(extracted.name).toBe("fallback-on-corrupt-entries");
+    expect(() =>
+      extractSkillFromZip(zipBuffer, "fallback-on-corrupt-entries"),
+    ).toThrow("Invalid or corrupted ZIP entry");
   });
 
   it("covers remaining parser branches and edge cases", () => {
@@ -641,8 +642,9 @@ description: This is line one
     truncatedLocal.writeUInt16LE(0, 28);
     fileName.copy(truncatedLocal, 30);
 
-    const extractedTruncated = extractSkillFromZip(truncatedLocal);
-    expect(extractedTruncated.files.length).toBe(0);
+    expect(() => extractSkillFromZip(truncatedLocal)).toThrow(
+      "Invalid or corrupted ZIP entry",
+    );
 
     // 6. Directory entries and relativePath ending in slash
     const skillData = {
@@ -775,9 +777,10 @@ describe("parseZipBuffer directory detection", () => {
 
     const entries = parseZipBuffer(patched);
 
-    expect(entries.ok ? entries.value.map((e) => e.path) : []).toEqual([
-      "SKILL.md",
-    ]);
+    expect(entries.ok).toBe(false);
+    if (!entries.ok) {
+      expect(entries.error.code).toBe("INVALID_INPUT");
+    }
   });
 
   it("marks a zero-length-name entry as a directory only via the size check", () => {

@@ -7,7 +7,7 @@ const INLINE_ACTIVE_EXT_RE = /\.(html?|xhtml|svg)$/i;
 
 function buildContentDisposition(filename?: string): string {
   if (!filename) return "attachment";
-  const asciiFallback = filename.replace(/["\\\r\n]/g, "_");
+  const asciiFallback = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 

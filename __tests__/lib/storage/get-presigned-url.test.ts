@@ -74,4 +74,18 @@ describe("getPresignedUrl", () => {
     const svgCmd = mockGetSignedUrl.mock.calls[1][1];
     expect(svgCmd.input.ResponseContentType).toBe("application/octet-stream");
   });
+
+  it("sanitizes non-ASCII, control chars, quotes, and backslashes in asciiFallback while preserving UTF-8 filename*", async () => {
+    await getPresignedUrl("test/key", undefined, "報告書\t2026.pdf");
+    const cmd1 = mockGetSignedUrl.mock.calls[0][1];
+    expect(cmd1.input.ResponseContentDisposition).toBe(
+      `attachment; filename="____2026.pdf"; filename*=UTF-8''%E5%A0%B1%E5%91%8A%E6%9B%B8%092026.pdf`,
+    );
+
+    await getPresignedUrl("test/key", undefined, 'a"b\\c\r\nd.txt');
+    const cmd2 = mockGetSignedUrl.mock.calls[1][1];
+    expect(cmd2.input.ResponseContentDisposition).toBe(
+      `attachment; filename="a_b_c__d.txt"; filename*=UTF-8''a%22b%5Cc%0D%0Ad.txt`,
+    );
+  });
 });

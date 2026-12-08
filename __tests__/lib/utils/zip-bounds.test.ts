@@ -153,6 +153,166 @@ describe("assertZipBufferWithinBounds", () => {
     const emptyZip = buildEocd(0, 0, 0);
     expect(() => assertZipBufferWithinBounds(emptyZip)).not.toThrow();
   });
+
+  it("ignores non-ZIP buffers such as CSV text, short buffers, and non-ZIP PK prefixes", () => {
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.from("a,b\n1,2")),
+    ).not.toThrow();
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.from("ab")),
+    ).not.toThrow();
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.from([0x50, 0x4b, 0x01, 0x02])),
+    ).not.toThrow();
+  });
+
+  it("treats PK\\x07\\x08 spanned magic without local headers as corrupted ZIP", () => {
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.from([0x50, 0x4b, 0x07, 0x08])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+  });
+
+  it("rejects prefixed ZIP buffers (e.g. GARBAGE + valid ZIP)", () => {
+    const valid = createSkillZip({
+      name: "prefixed-test",
+      displayName: "Prefixed",
+      description: "Prefixed",
+      content: "# Hello",
+      files: [],
+    });
+    const prefixed = Buffer.concat([Buffer.from("GARBAGE"), valid]);
+    expect(() => assertZipBufferWithinBounds(prefixed)).toThrow(
+      "Invalid or corrupted ZIP archive",
+    );
+  });
+
+  it("rejects corrupt PK\\x05\\x06 cdOffset instead of falling through", () => {
+    const local = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2);
+    const eocd = buildEocd(1, 0, 99999);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, eocd])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+  });
+
+  it("rejects forged EOCD comment length", () => {
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(10, 20);
+    expect(() => assertZipBufferWithinBounds(eocd)).toThrow(
+      "Invalid or corrupted ZIP entry",
+    );
+  });
+
+  it("rejects ZIP64 sentinel cdOffsetStart, compressedSize, and uncompressedSize", () => {
+    const local = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2);
+
+    const eocdCdOffset = buildEocd(1, 0, 0xffffffff);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, eocdCdOffset])),
+    ).toThrow("ZIP archive exceeds maximum decompressed size");
+
+    const cdComp = buildCdEntry("a.txt", 0xffffffff, 2, 0, 0);
+    const eocdComp = buildEocd(1, cdComp.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, cdComp, eocdComp])),
+    ).toThrow("ZIP archive exceeds maximum decompressed size");
+
+    const cdUncomp = buildCdEntry("a.txt", 2, 0xffffffff, 0, 0);
+    const eocdUncomp = buildEocd(1, cdUncomp.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, cdUncomp, eocdUncomp])),
+    ).toThrow("ZIP archive exceeds maximum decompressed size");
+
+    // Local header ZIP64 sentinel
+    const localZip64 = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 0xffffffff);
+    expect(() => assertZipBufferWithinBounds(localZip64)).toThrow(
+      "ZIP archive exceeds maximum decompressed size",
+    );
+  });
+
+  it("rejects Central Directory entry extending past EOCD or with bad local header/dataEnd", () => {
+    const local = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2);
+
+    // entryEnd > eocdOffset (fileNameLen = 500)
+    const truncCd = buildCdEntry("a.txt", 2, 2, 0, 0);
+    truncCd.writeUInt16LE(500, 28);
+    const eocd1 = buildEocd(1, truncCd.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, truncCd, eocd1])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+
+    // Bad local header signature
+    const badSigCd = buildCdEntry("a.txt", 2, 2, 0, 5);
+    const eocd2 = buildEocd(1, badSigCd.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, badSigCd, eocd2])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+
+    // dataEnd > buf.length
+    const badDataEndCd = buildCdEntry("a.txt", 99999, 2, 0, 0);
+    const eocd3 = buildEocd(1, badDataEndCd.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, badDataEndCd, eocd3])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+  });
+
+  it("rejects mismatched checkedEntries vs EOCD totalEntries", () => {
+    const local = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2);
+    const cd = buildCdEntry("a.txt", 2, 2, 0, 0);
+    // Claim 2 entries when only 1 CD record exists
+    const eocdMore = buildEocd(2, cd.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, cd, eocdMore])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+
+    // Claim 0 entries when 1 CD record exists
+    const eocdZero = buildEocd(0, cd.length, local.length);
+    expect(() =>
+      assertZipBufferWithinBounds(Buffer.concat([local, cd, eocdZero])),
+    ).toThrow("Invalid or corrupted ZIP entry");
+  });
+
+  it("rejects local-header fallback anomalies (flags & 0x0008, truncated, oversized)", () => {
+    // flags & 0x0008 with compressedSize === 0
+    const localDataDesc = Buffer.alloc(35);
+    localDataDesc.writeUInt32LE(0x04034b50, 0);
+    localDataDesc.writeUInt16LE(0x0008, 6);
+    localDataDesc.writeUInt16LE(8, 8);
+    localDataDesc.writeUInt32LE(0, 18);
+    localDataDesc.writeUInt16LE(5, 26);
+    Buffer.from("a.txt").copy(localDataDesc, 30);
+    expect(() => assertZipBufferWithinBounds(localDataDesc)).toThrow(
+      "Invalid or corrupted ZIP entry",
+    );
+
+    // Truncated < 30 bytes with PK\x03\x04 magic
+    const tiny = Buffer.alloc(10);
+    tiny.writeUInt32LE(0x04034b50, 0);
+    expect(() => assertZipBufferWithinBounds(tiny)).toThrow(
+      "Invalid or corrupted ZIP entry",
+    );
+
+    // uncompressedSize > remaining
+    const bigDeclared = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2000);
+    expect(() =>
+      assertZipBufferWithinBounds(bigDeclared, { maxUncompressedBytes: 100 }),
+    ).toThrow("ZIP archive exceeds maximum decompressed size");
+
+    // Multiple local headers where trailing bytes are not another local header
+    const validLocal = buildLocalEntry("a.txt", Buffer.from("hi"), 0, 2);
+    const trailing = Buffer.concat([validLocal, Buffer.alloc(32)]);
+    expect(() => assertZipBufferWithinBounds(trailing)).not.toThrow();
+  });
+
+  it("rejects negative remainingBytes and oversized stored entries in boundedInflateZipSlice", () => {
+    expect(() =>
+      boundedInflateZipSlice(Buffer.from("a"), 0, "a.txt", -1),
+    ).toThrow("ZIP archive exceeds maximum decompressed size");
+
+    expect(() =>
+      boundedInflateZipSlice(Buffer.from("abcd"), 0, "a.txt", 2),
+    ).toThrow("Invalid or oversized ZIP entry");
+  });
 });
 
 describe("parseZipBuffer & extractSkillFromZip hardening", () => {

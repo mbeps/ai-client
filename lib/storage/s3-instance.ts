@@ -1,26 +1,43 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { env } from "@/config/env";
 
+const globalForS3 = globalThis as typeof globalThis & {
+  __aiClientS3?: S3Client;
+};
+
+function createS3Client(): S3Client {
+  return new S3Client({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    credentials: {
+      accessKeyId: env.S3_ACCESS_KEY,
+      secretAccessKey: env.S3_SECRET_KEY,
+    },
+    forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    requestHandler: {
+      connectionTimeout: 10_000,
+      requestTimeout: 30_000,
+    },
+  });
+}
+
+function getS3Client(): S3Client {
+  if (env.NODE_ENV !== "production" && env.NODE_ENV !== "test" && !env.VITEST) {
+    if (!globalForS3.__aiClientS3) {
+      globalForS3.__aiClientS3 = createS3Client();
+    }
+    return globalForS3.__aiClientS3;
+  }
+  return createS3Client();
+}
+
 /**
- * AWS S3 client configured with MinIO or S3 endpoint, region, and credentials from environment.
- * Used for all file upload/download/delete operations throughout the application.
- * Configured with forcePathStyle=true for MinIO compatibility.
+ * AWS S3 client configured with MinIO/RustFS or S3 endpoint, region, and credentials.
+ * Cached on `globalThis.__aiClientS3` during local development to prevent HMR socket leaks.
  *
  * @see {@link env.ts} for S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY, S3_SECRET_KEY
  */
-export const s3Client = new S3Client({
-  endpoint: env.S3_ENDPOINT,
-  region: env.S3_REGION,
-  credentials: {
-    accessKeyId: env.S3_ACCESS_KEY,
-    secretAccessKey: env.S3_SECRET_KEY,
-  },
-  forcePathStyle: env.S3_FORCE_PATH_STYLE,
-  requestHandler: {
-    connectionTimeout: 10_000,
-    requestTimeout: 30_000,
-  },
-});
+export const s3Client = getS3Client();
 
 /**
  * S3 bucket name for all file storage, configured from environment.
