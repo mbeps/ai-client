@@ -149,8 +149,8 @@ describe("useStreamEventHandlers", () => {
 
   it("ignores events when stoppedRef is true and handles text deltas + standard finish", async () => {
     const onDone = vi.fn();
-    const params = createParams();
-    params.options = { onDone };
+    const params = createParams() as any;
+    params.onDone = onDone;
     const { result } = renderHook(() => useStreamEventHandlers(params));
 
     params.streamRefs.stoppedRef.current = true;
@@ -179,8 +179,8 @@ describe("useStreamEventHandlers", () => {
 
   it("refetches chat on rejoin finish when userMessageId is null", async () => {
     const onDone = vi.fn();
-    const params = createParams();
-    params.options = { onDone };
+    const params = createParams() as any;
+    params.onDone = onDone;
     params.streamRefs.pendingRef.current.userMessageId = null;
 
     const { useAppStore } = await import("@/lib/store/use-app-store");
@@ -188,6 +188,16 @@ describe("useStreamEventHandlers", () => {
       upsertChat: mockUpsertChat,
       chats: { "chat-1": { id: "chat-1" } },
       loadSkills: vi.fn(),
+    } as any);
+
+    const { findMatchingAssistantMessage } = await import(
+      "@/hooks/chat/stream/use-stream-db-sync"
+    );
+    vi.mocked(findMatchingAssistantMessage).mockReturnValueOnce({
+      id: "a1",
+      role: "assistant",
+      content: "Synced",
+      metadata: null,
     } as any);
 
     mockGetChat.mockResolvedValueOnce({
@@ -214,6 +224,7 @@ describe("useStreamEventHandlers", () => {
 
   it("handles compacted event when getChat fails without upserting", async () => {
     const params = createParams();
+
     mockGetChat.mockResolvedValueOnce({
       ok: false,
       error: { code: "NOT_FOUND", message: "Not found" },
@@ -229,5 +240,63 @@ describe("useStreamEventHandlers", () => {
 
     expect(mockGetChat).toHaveBeenCalledWith("chat-1");
     expect(mockUpsertChat).not.toHaveBeenCalled();
+  });
+
+  it("refetches chat on rejoin finish without onDone callback and when assistantMsg is absent", async () => {
+    const params = createParams();
+    params.streamRefs.pendingRef.current.userMessageId = null;
+
+    const { useAppStore } = await import("@/lib/store/use-app-store");
+    vi.mocked(useAppStore.getState).mockReturnValue({
+      upsertChat: mockUpsertChat,
+      chats: { "chat-1": { id: "chat-1" } },
+      loadSkills: vi.fn(),
+    } as any);
+
+    const { findMatchingAssistantMessage } = await import(
+      "@/hooks/chat/stream/use-stream-db-sync"
+    );
+    vi.mocked(findMatchingAssistantMessage)
+      .mockReturnValueOnce({
+        id: "a1",
+        role: "assistant",
+        content: "Synced",
+        metadata: null,
+      } as any)
+      .mockReturnValueOnce(undefined);
+
+    mockGetChat
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          id: "chat-1",
+          messages: [{ id: "a1", role: "assistant", content: "Synced" }],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          id: "chat-1",
+          messages: [],
+        },
+      });
+
+    const { result } = renderHook(() => useStreamEventHandlers(params));
+
+    await act(async () => {
+      await result.current.handleStreamEvent({
+        type: "finish",
+        messageId: "a1",
+        usage: {},
+      } as any);
+      await result.current.handleStreamEvent({
+        type: "finish",
+        messageId: "a2",
+        usage: {},
+      } as any);
+    });
+
+    expect(mockGetChat).toHaveBeenCalledTimes(2);
+    expect(mockUpsertChat).toHaveBeenCalledTimes(2);
   });
 });

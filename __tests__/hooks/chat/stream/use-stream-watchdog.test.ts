@@ -386,4 +386,168 @@ describe("useStreamWatchdog", () => {
     expect(mockIsChatGenerating).not.toHaveBeenCalled();
     expect(setIsStreaming).not.toHaveBeenCalledWith(false);
   });
+
+  it("skips overlapping ticks while syncFromDb is still in flight", async () => {
+    let resolveSync!: (val: boolean) => void;
+    const syncFromDb = vi.fn().mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveSync = resolve;
+        }),
+    );
+    const setIsStreaming = vi.fn();
+    const refs = createRefs({
+      lastChunkTimeRef: { current: Date.now() - 10_000 },
+      accumulatedTextRef: { current: "x" },
+    });
+
+    renderHook(() =>
+      useStreamWatchdog(
+        "chat-inflight",
+        true,
+        false,
+        "connected",
+        null,
+        syncFromDb,
+        setIsStreaming,
+        refs as any,
+      ),
+    );
+
+    // Advance 6s (3 ticks of 2000ms) while first syncFromDb is still pending
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(syncFromDb).toHaveBeenCalledTimes(1);
+
+    resolveSync(false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Next tick after resolution is allowed to run
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(syncFromDb).toHaveBeenCalledTimes(2);
+  });
+
+  it("suppresses post-await state updates and toasts after unmount", async () => {
+    const syncFromDb = vi.fn().mockResolvedValue(false);
+    const setIsStreaming = vi.fn();
+    const refs = createRefs({
+      lastChunkTimeRef: { current: Date.now() - 10_000 },
+      accumulatedTextRef: { current: "x" },
+    });
+
+    const { unmount } = renderHook(() =>
+      useStreamWatchdog(
+        "chat-unmount",
+        true,
+        false,
+        "error",
+        null,
+        syncFromDb,
+        setIsStreaming,
+        refs as any,
+      ),
+    );
+
+    // Advance 9 ticks quickly where syncFromDb resolves immediately, then hang on tick 10
+    for (let i = 0; i < 9; i++) {
+      await vi.advanceTimersByTimeAsync(2000);
+    }
+
+    let resolveLast!: (val: boolean) => void;
+    syncFromDb.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveLast = resolve;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+
+    // Unmount while tick 10's syncFromDb is still in flight
+    unmount();
+    resolveLast(false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(setIsStreaming).not.toHaveBeenCalled();
+    expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockClearInflightState).not.toHaveBeenCalled();
+  });
+
+  it("suppresses post-isChatGenerating abort updates after unmount", async () => {
+    let resolveGenerating!: (val: { ok: boolean; value: boolean }) => void;
+    mockIsChatGenerating.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveGenerating = resolve;
+        }),
+    );
+    const syncFromDb = vi.fn().mockResolvedValue(false);
+    const setIsStreaming = vi.fn();
+    const now = Date.now();
+    const refs = createRefs({
+      lastChunkTimeRef: { current: now - 10_000 },
+      pendingRef: { current: { startTime: now - 10_000, dispatched: true } },
+    });
+
+    const { unmount } = renderHook(() =>
+      useStreamWatchdog(
+        "chat-unmount-gen",
+        true,
+        false,
+        "connected",
+        null,
+        syncFromDb,
+        setIsStreaming,
+        refs as any,
+      ),
+    );
+
+    // 4 no-chunk ticks trigger isChatGenerating
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(2000);
+    }
+    expect(mockIsChatGenerating).toHaveBeenCalledTimes(1);
+
+    unmount();
+    resolveGenerating({ ok: true, value: false });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(setIsStreaming).not.toHaveBeenCalled();
+    expect(mockClearInflightState).not.toHaveBeenCalled();
+  });
+
+  it("aborts after 60 attempts when active calling tools stall", async () => {
+    mockIsChatGenerating.mockResolvedValue({ ok: true, value: false });
+    const syncFromDb = vi.fn().mockResolvedValue(false);
+    const setIsStreaming = vi.fn();
+    const refs = createRefs({
+      activeToolCallsRef: { current: [{ status: "calling" }] },
+      lastChunkTimeRef: { current: Date.now() - 120_000 },
+    });
+
+    renderHook(() =>
+      useStreamWatchdog(
+        "chat-calling-stall",
+        true,
+        false,
+        "connected",
+        null,
+        syncFromDb,
+        setIsStreaming,
+        refs as any,
+      ),
+    );
+
+    for (let i = 0; i < 60; i++) {
+      await vi.advanceTimersByTimeAsync(2000);
+    }
+
+    expect(mockIsChatGenerating).toHaveBeenCalledWith("chat-calling-stall");
+    expect(setIsStreaming).toHaveBeenCalledWith(false);
+    expect(mockClearInflightState).toHaveBeenCalledWith("chat-calling-stall");
+  });
 });

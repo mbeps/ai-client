@@ -229,12 +229,10 @@ function executeStandardFinish(params: {
  */
 export function useStreamEventHandlers(params: {
   chatId: string;
-  options?: {
-    onDone?: (
-      content: string,
-      toolResults?: readonly (ToolCallState | ToolResult)[],
-    ) => void;
-  };
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void;
   upsertChat: (chat: Chat) => void;
   addMessage: (chatId: string, msg: AddMessageParams) => void;
   handleApiError: (err: unknown) => boolean;
@@ -244,7 +242,7 @@ export function useStreamEventHandlers(params: {
 }) {
   const {
     chatId,
-    options,
+    onDone,
     upsertChat,
     addMessage,
     handleApiError,
@@ -261,9 +259,9 @@ export function useStreamEventHandlers(params: {
       upsertChat,
       streamRefs.pendingRef.current.userMessageId,
       streamRefs.assistantMessageIdRef.current,
-      options?.onDone,
+      onDone,
     );
-  }, [chatId, upsertChat, options, streamRefs]);
+  }, [chatId, upsertChat, onDone, streamRefs]);
 
   const handleStandardFinish = useCallback(
     (event: Extract<ChatStreamEvent, { type: "finish" }>) => {
@@ -276,10 +274,10 @@ export function useStreamEventHandlers(params: {
         assistantId: streamRefs.assistantMessageIdRef.current,
         pending: streamRefs.pendingRef.current,
         addMessage,
-        onDone: options?.onDone,
+        onDone,
       });
     },
-    [chatId, addMessage, options, streamRefs],
+    [chatId, addMessage, onDone, streamRefs],
   );
 
   const handleStreamEvent = useCallback(

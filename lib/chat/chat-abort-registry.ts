@@ -1,3 +1,4 @@
+import { env } from "@/config/env";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "chat", "abort-registry"]);
@@ -79,9 +80,22 @@ class ChatAbortRegistry {
   }
 }
 
+const CHAT_ABORT_REGISTRY_KEY = Symbol.for("ai-client.chatAbortRegistry");
+
+function getChatAbortRegistry(): ChatAbortRegistry {
+  if (env.NODE_ENV !== "test" && !env.VITEST) {
+    const g = globalThis as Record<symbol, ChatAbortRegistry | undefined>;
+    if (!g[CHAT_ABORT_REGISTRY_KEY]) {
+      g[CHAT_ABORT_REGISTRY_KEY] = new ChatAbortRegistry();
+    }
+    return g[CHAT_ABORT_REGISTRY_KEY];
+  }
+  return new ChatAbortRegistry();
+}
+
 /**
- * Performs chat abort registry.
+ * Singleton chat abort registry (persisted on `globalThis` outside tests).
  *
  * @author Maruf Bepary
  */
-export const chatAbortRegistry = new ChatAbortRegistry();
+export const chatAbortRegistry = getChatAbortRegistry();

@@ -1,10 +1,12 @@
 import { toast } from "sonner";
 import { persistMessage } from "@/actions/chats/persist-message";
+import { ROUTES } from "@/config/routes";
 import { isAccessOrNotFoundError } from "@/hooks/chat/stream/use-stream-db-sync";
 import {
   buildMetadata,
   resolveContent,
 } from "@/hooks/chat/stream/use-stream-prompt-content";
+import { resetStreamRefs } from "@/hooks/chat/stream/use-stream-state-hooks";
 import type {
   StreamRefsObject,
   StreamRequestOptions,
@@ -41,7 +43,7 @@ async function dispatchChatStreamRequest(
   handleApiError: (err: unknown) => boolean,
 ): Promise<boolean> {
   try {
-    const res = await fetch("/api/chat", {
+    const res = await fetch(ROUTES.API.CHAT.path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -123,11 +125,7 @@ function handlePersistFailure(
   isNotFound: boolean,
 ) {
   resetStreamingState();
-  refs.lastChunkTimeRef.current = 0;
-  refs.pendingRef.current = { userMessageId: null, model: "", startTime: 0 };
-  refs.assistantMessageIdRef.current = null;
-  refs.accumulatedTextRef.current = "";
-  refs.accumulatedReasoningRef.current = "";
+  resetStreamRefs(refs);
 
   if (isNotFound) {
     setChatNotFound(true);
@@ -155,7 +153,7 @@ function setupStreamResponseStart(
   model: string,
 ) {
   const now = Date.now();
-  refs.rejoinedRef.current = false;
+  resetStreamRefs(refs);
   refs.pendingRef.current = {
     userMessageId: userMsgId,
     model,
@@ -163,11 +161,6 @@ function setupStreamResponseStart(
     dispatched: false,
   };
   refs.lastChunkTimeRef.current = now;
-  refs.stoppedRef.current = false;
-  refs.assistantMessageIdRef.current = null;
-  refs.accumulatedTextRef.current = "";
-  refs.accumulatedReasoningRef.current = "";
-  refs.activeToolCallsRef.current = [];
   resetStreamingState();
   setIsStreaming(true);
 }

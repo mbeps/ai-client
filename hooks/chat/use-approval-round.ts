@@ -28,9 +28,11 @@ export function useApprovalRound(
   const roundKey = pendingApprovals.map((a) => a.approvalId).join(" ");
   const roundKeyRef = useRef(roundKey);
   roundKeyRef.current = roundKey;
+  const prevRoundKeyRef = useRef(roundKey);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset staged decisions whenever round identity changes
   useEffect(() => {
+    if (prevRoundKeyRef.current === roundKey) return;
+    prevRoundKeyRef.current = roundKey;
     setCurrentIndex(0);
     setDecisions({});
     setIsSubmitted(false);

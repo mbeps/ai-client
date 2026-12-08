@@ -1,4 +1,5 @@
 import { persistMessage } from "@/actions/chats/persist-message";
+import { ROUTES } from "@/config/routes";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
@@ -128,7 +129,7 @@ export async function executeStopStream(
   resetStreamingState();
 
   try {
-    await fetch("/api/chat/stop", {
+    await fetch(ROUTES.API.CHAT_STOP.path, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chatId }),
@@ -148,6 +149,7 @@ export async function executeStopStream(
       completedTools,
       finishReason: "stop",
       stopped: true,
+      pendingApprovals: [],
     });
     addMessage(chatId, {
       role: "assistant",

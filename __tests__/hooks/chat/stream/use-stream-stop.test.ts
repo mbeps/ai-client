@@ -124,6 +124,7 @@ describe("executeStopStream", () => {
       reasoning: "thought process",
       finishReason: "stop",
       stopped: true,
+      pendingApprovals: [],
       toolCalls: [
         { toolCallId: "tc-1", toolName: "calculator", args: { x: 1 } },
         { toolCallId: "tc-2", toolName: "pending_tool", args: {} },

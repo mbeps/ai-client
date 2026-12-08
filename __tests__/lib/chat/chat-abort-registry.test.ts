@@ -153,4 +153,27 @@ describe("chatAbortRegistry", () => {
       expect(chatAbortRegistry.has("chat-b")).toBe(false);
     });
   });
+
+  describe("globalThis singleton persistence", () => {
+    it("reuses the same globalThis instance across module reloads outside test env", async () => {
+      const sym = Symbol.for("ai-client.chatAbortRegistry");
+      try {
+        vi.resetModules();
+        vi.doMock("@/config/env", () => ({
+          env: { NODE_ENV: "production", VITEST: undefined },
+        }));
+        const mod1 = await import("@/lib/chat/chat-abort-registry");
+        vi.resetModules();
+        const mod2 = await import("@/lib/chat/chat-abort-registry");
+        expect(mod1.chatAbortRegistry).toBe(mod2.chatAbortRegistry);
+        expect((globalThis as Record<symbol, unknown>)[sym]).toBe(
+          mod1.chatAbortRegistry,
+        );
+      } finally {
+        delete (globalThis as Record<symbol, unknown>)[sym];
+        vi.doUnmock("@/config/env");
+        vi.resetModules();
+      }
+    });
+  });
 });

@@ -47,9 +47,11 @@ function useStreamRealtimeIngestion(
 ) {
   const lastProcessedIndexRef = useRef(0);
   const processedMessagesRef = useRef<WeakSet<object>>(new WeakSet());
+  const prevChatIdRef = useRef(chatId);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset pointer on chatId change
   useEffect(() => {
+    if (prevChatIdRef.current === chatId) return;
+    prevChatIdRef.current = chatId;
     lastProcessedIndexRef.current = 0;
   }, [chatId]);
 

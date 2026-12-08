@@ -9,6 +9,7 @@ import type {
   PendingRefState,
   StreamRefsObject,
 } from "@/hooks/chat/stream/use-stream-types";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
@@ -65,6 +66,19 @@ export function useStreamState() {
     setApprovalsDisabled(false);
   }, []);
 
+  const streamSetters = useMemo(
+    () => ({
+      setAssistantMessageId,
+      setStreamingContent,
+      setStreamingReasoning,
+      setActiveToolCalls,
+      setIsStreaming,
+      setPendingApprovals,
+      setApprovalsDisabled,
+    }),
+    [],
+  );
+
   return {
     isStreaming,
     setIsStreaming,
@@ -83,7 +97,30 @@ export function useStreamState() {
     approvalsDisabled,
     setApprovalsDisabled,
     resetStreamingState,
+    streamSetters,
   };
+}
+
+/**
+ * Resets all mutable per-stream refs to clean defaults (preserving checkedChatIdRef).
+ *
+ * @param refs - Mutable stream refs bundle
+ * @author Maruf Bepary
+ */
+export function resetStreamRefs(refs: StreamRefsObject): void {
+  refs.pendingRef.current = {
+    userMessageId: null,
+    model: "",
+    startTime: 0,
+  };
+  refs.lastChunkTimeRef.current = 0;
+  refs.accumulatedTextRef.current = "";
+  refs.accumulatedReasoningRef.current = "";
+  refs.assistantMessageIdRef.current = null;
+  refs.activeToolCallsRef.current = [];
+  refs.stoppedRef.current = false;
+  refs.rejoinedRef.current = false;
+  refs.awaitingApprovalRef.current = false;
 }
 
 /**
@@ -132,7 +169,8 @@ export function useStreamRefs(): StreamRefsObject {
  */
 async function executeMountRejoinCheck(params: {
   chatId: string;
-  leafId: string;
+  userMessageId: string | null;
+  assistantMessageId: string | null;
   refs: StreamRefsObject;
   setters: CachedStreamStateSetters & { setIsStreaming: (is: boolean) => void };
   syncFromDb: () => Promise<boolean>;
@@ -143,11 +181,15 @@ async function executeMountRejoinCheck(params: {
     if (generating) {
       params.refs.rejoinedRef.current = true;
       params.refs.pendingRef.current = {
-        userMessageId: params.leafId,
+        userMessageId: params.userMessageId,
         model: "",
         startTime: Date.now(),
       };
       params.refs.lastChunkTimeRef.current = Date.now();
+      if (params.assistantMessageId) {
+        params.refs.assistantMessageIdRef.current = params.assistantMessageId;
+        params.setters.setAssistantMessageId(params.assistantMessageId);
+      }
 
       restoreCachedStreamState(params.chatId, params.refs, params.setters);
       params.setters.setIsStreaming(true);
@@ -179,27 +221,37 @@ export function useStreamMountRejoin(
   refs: StreamRefsObject,
   setters: CachedStreamStateSetters & { setIsStreaming: (is: boolean) => void },
 ) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount effect only responds to chat and streaming lifecycle changes
   useEffect(() => {
     if (!chatId) return;
     if (refs.checkedChatIdRef.current === chatId) return;
     if (isStreaming || refs.pendingRef.current.userMessageId !== null) return;
     if (!currentChat) return;
 
-    if (activeLeaf?.role !== "user") {
+    const isInProgressAssistantLeaf =
+      activeLeaf?.role === "assistant" &&
+      Boolean(activeLeaf.metadata) &&
+      parseMessageMetadata(activeLeaf.metadata).finishReason === null;
+
+    if (activeLeaf?.role !== "user" && !isInProgressAssistantLeaf) {
       refs.checkedChatIdRef.current = chatId;
       return;
     }
 
     refs.checkedChatIdRef.current = chatId;
-    const leafId = activeLeaf.id;
+    const userMessageId =
+      activeLeaf.role === "assistant"
+        ? (activeLeaf.parentId ?? null)
+        : activeLeaf.id;
+    const assistantMessageId =
+      activeLeaf.role === "assistant" ? activeLeaf.id : null;
 
     void executeMountRejoinCheck({
       chatId,
-      leafId,
+      userMessageId,
+      assistantMessageId,
       refs,
       setters,
       syncFromDb,
     });
-  }, [chatId, currentChat, activeLeaf, isStreaming, syncFromDb]);
+  }, [chatId, currentChat, activeLeaf, isStreaming, syncFromDb, refs, setters]);
 }

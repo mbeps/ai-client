@@ -18,6 +18,7 @@ import {
 } from "@/hooks/chat/stream/use-stream-event-handlers";
 import { useStreamRealtimeChannel } from "@/hooks/chat/stream/use-stream-realtime";
 import {
+  resetStreamRefs,
   useStreamMountRejoin,
   useStreamRefs,
   useStreamState,
@@ -76,13 +77,9 @@ export function useStreamResponse(
     isStreaming,
     setIsStreaming,
     streamingContent,
-    setStreamingContent,
     streamingReasoning,
-    setStreamingReasoning,
     activeToolCalls,
-    setActiveToolCalls,
     assistantMessageId,
-    setAssistantMessageId,
     chatNotFound,
     setChatNotFound,
     pendingApprovals,
@@ -90,12 +87,18 @@ export function useStreamResponse(
     approvalsDisabled,
     setApprovalsDisabled,
     resetStreamingState,
+    streamSetters,
   } = streamState;
 
   const activeLeaf = useMemo(() => {
     if (!currentChat?.currentLeafId) return undefined;
     return currentChat.messages?.[currentChat.currentLeafId];
   }, [currentChat]);
+
+  const activeLeafRef = useRef(activeLeaf);
+  activeLeafRef.current = activeLeaf;
+  const pendingApprovalsRef = useRef(pendingApprovals);
+  pendingApprovalsRef.current = pendingApprovals;
 
   const syncFromDb = useCallback(async () => {
     if (!isChatInStore(chatId)) return false;
@@ -109,7 +112,10 @@ export function useStreamResponse(
       const data = res.value;
       const userMsgId = streamRefs.pendingRef.current.userMessageId;
       const assistantId = streamRefs.assistantMessageIdRef.current;
-      const targetParentId = resolveSyncTargetParentId(userMsgId, activeLeaf);
+      const targetParentId = resolveSyncTargetParentId(
+        userMsgId,
+        activeLeafRef.current,
+      );
 
       if (!hasValidSyncTarget(assistantId, targetParentId)) {
         return false;
@@ -125,7 +131,7 @@ export function useStreamResponse(
         if (streamRefs.awaitingApprovalRef.current) {
           const meta = parseMessageMetadata(assistantMsg.metadata);
           if (meta.pendingApprovals.length > 0 && meta.finishReason === null) {
-            const currentIds = pendingApprovals
+            const currentIds = pendingApprovalsRef.current
               .map((a) => a.approvalId)
               .join(" ");
             const dbIds = meta.pendingApprovals
@@ -168,8 +174,6 @@ export function useStreamResponse(
     chatId,
     upsertChat,
     stableOnDone,
-    activeLeaf,
-    pendingApprovals,
     resetStreamingState,
     setApprovalsDisabled,
     setPendingApprovals,
@@ -184,32 +188,18 @@ export function useStreamResponse(
     isStreaming,
     syncFromDb,
     streamRefs,
-    {
-      setIsStreaming,
-      setStreamingContent,
-      setStreamingReasoning,
-      setActiveToolCalls,
-      setAssistantMessageId,
-    },
+    streamSetters,
   );
 
   const { handleStreamEvent } = useStreamEventHandlers({
     chatId,
-    options,
+    onDone: stableOnDone,
     upsertChat,
     addMessage,
     handleApiError,
     resetStreamingState,
     streamRefs,
-    streamSetters: {
-      setAssistantMessageId,
-      setStreamingContent,
-      setStreamingReasoning,
-      setActiveToolCalls,
-      setIsStreaming,
-      setPendingApprovals,
-      setApprovalsDisabled,
-    },
+    streamSetters,
   });
 
   const realtime = useStreamRealtimeChannel(
@@ -222,7 +212,6 @@ export function useStreamResponse(
 
   const prevChatIdRef = useRef(chatId);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset pointer and streaming state on chatId change
   useEffect(() => {
     const prevChatId = prevChatIdRef.current;
     prevChatIdRef.current = chatId;
@@ -231,15 +220,10 @@ export function useStreamResponse(
       return;
     }
 
-    streamRefs.rejoinedRef.current = false;
-    streamRefs.pendingRef.current = {
-      userMessageId: null,
-      model: "",
-      startTime: 0,
-    };
+    resetStreamRefs(streamRefs);
     resetStreamingState();
     setChatNotFound(false);
-  }, [chatId]);
+  }, [chatId, streamRefs, resetStreamingState, setChatNotFound]);
 
   useStreamWatchdog(
     chatId,
