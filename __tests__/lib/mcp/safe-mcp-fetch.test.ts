@@ -49,6 +49,7 @@ describe("safeMcpFetch", () => {
     await safeMcpFetch(new Request("https://example.com/req-input"));
     expect(fetchSpy).toHaveBeenCalledWith("https://example.com/req-input", {
       redirect: "manual",
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -414,6 +415,85 @@ describe("safeMcpFetch", () => {
 
       const res = await safeMcpFetch("invalid-url" as any);
       expect(res.status).toBe(401);
+    });
+
+    it("handles case-insensitive unquoted Resource_Metadata matching initialOrigin", async () => {
+      fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 307,
+            headers: { location: "https://other.com/api" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 401,
+            headers: {
+              "www-authenticate":
+                "Bearer Resource_Metadata=https://first.com/m, scope=read",
+            },
+          }),
+        );
+
+      const res = await safeMcpFetch("https://first.com/api");
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe(
+        "Bearer Resource_Metadata=https://first.com/m, scope=read",
+      );
+    });
+
+    it("strips case-insensitive unquoted cross-origin Resource_Metadata", async () => {
+      fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 307,
+            headers: { location: "https://other.com/api" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 401,
+            headers: {
+              "www-authenticate":
+                "Bearer Resource_Metadata=https://other.com/m, scope=read",
+            },
+          }),
+        );
+
+      const res = await safeMcpFetch("https://first.com/api");
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe("Bearer scope=read");
+    });
+
+    it("forwards extraStrippedHeaders to fetchWithSsrfGuard", async () => {
+      fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 307,
+            headers: { location: "https://other.com/api" },
+          }),
+        )
+        .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+
+      await safeMcpFetch(
+        "https://first.com/api",
+        {
+          headers: {
+            "X-Mcp-Secret": "secret",
+            "X-Keep": "ok",
+          },
+        },
+        { extraStrippedHeaders: new Set(["X-Mcp-Secret"]) },
+      );
+
+      expect(fetchSpy).toHaveBeenNthCalledWith(2, "https://other.com/api", {
+        headers: { "X-Keep": "ok" },
+        body: undefined,
+        redirect: "manual",
+      });
     });
   });
 });

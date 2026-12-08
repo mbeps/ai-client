@@ -3,20 +3,42 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 
 const MAX_REDIRECTS = 5;
-const CROSS_ORIGIN_STRIPPED_HEADERS = new Set([
+const CROSS_ORIGIN_STRIPPED_HEADERS: ReadonlySet<string> = new Set([
   "authorization",
   "cookie",
   "proxy-authorization",
   "x-api-key",
   "api-key",
+  "x-auth-token",
+  "private-token",
+  "x-access-token",
   "content-type",
   "content-length",
   "transfer-encoding",
 ]);
 
+function buildCrossOriginStrippedSet(
+  extra?: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (!extra || extra.size === 0) return CROSS_ORIGIN_STRIPPED_HEADERS;
+  const merged = new Set(CROSS_ORIGIN_STRIPPED_HEADERS);
+  for (const name of extra) {
+    merged.add(name.toLowerCase());
+  }
+  return merged;
+}
+
+async function cancelResponseBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // Ignore body cancellation failures during redirect/abort cleanup
+  }
+}
+
 function stripHeaders(
   headers: HeadersInit | undefined,
-  names: Set<string>,
+  names: ReadonlySet<string>,
 ): HeadersInit | undefined {
   if (!headers) return undefined;
   if (headers instanceof Headers) {
@@ -53,13 +75,13 @@ function extractInitialRequest(
     if (mergedInit.body === undefined && input.body !== null) {
       mergedInit.body = input.body;
     }
-    if (mergedInit.signal === undefined && input.signal?.aborted) {
+    if (mergedInit.signal === undefined && input.signal) {
       mergedInit.signal = input.signal;
     }
     return {
       url: input.url,
       init: mergedInit,
-      redirectMode: init?.redirect ?? input.redirect ?? "follow",
+      redirectMode: init?.redirect ?? input.redirect,
     };
   }
 
@@ -71,6 +93,94 @@ function extractInitialRequest(
   };
 }
 
+async function resolveNextRedirectHop(
+  response: Response,
+  currentUrl: string,
+  currentInit: RequestInit,
+  redirectMode: RequestRedirect,
+  options?: {
+    stripAllHeadersOnCrossOrigin?: boolean;
+    extraStrippedHeaders?: ReadonlySet<string>;
+  },
+): Promise<{ url: string; init: RequestInit } | null> {
+  if (redirectMode === "manual") return null;
+  if (redirectMode === "error") {
+    await cancelResponseBody(response);
+    throw new AppException({
+      code: ERROR_CODE.FORBIDDEN,
+      message: "Redirects are not allowed for this request",
+    });
+  }
+
+  const location = response.headers.get("location");
+  if (!location) return null;
+
+  let nextParsed: URL;
+  try {
+    nextParsed = new URL(location, currentUrl);
+  } catch {
+    await cancelResponseBody(response);
+    throw new AppException({
+      code: ERROR_CODE.UPSTREAM_HTTP,
+      message: "Invalid redirect location",
+    });
+  }
+
+  if (await isBlockedUrl(nextParsed.href)) {
+    await cancelResponseBody(response);
+    throw new AppException({
+      code: ERROR_CODE.FORBIDDEN,
+      message: `Redirect destination "${nextParsed.href}" points to a blocked/internal address`,
+    });
+  }
+
+  const prevParsed = new URL(currentUrl);
+  if (prevParsed.protocol === "https:" && nextParsed.protocol === "http:") {
+    await cancelResponseBody(response);
+    throw new AppException({
+      code: ERROR_CODE.FORBIDDEN,
+      message: "Blocked URL: HTTPS to HTTP redirect downgrade",
+    });
+  }
+
+  await cancelResponseBody(response);
+
+  let nextInit = currentInit;
+  if (nextParsed.origin !== prevParsed.origin) {
+    nextInit = {
+      ...nextInit,
+      headers: options?.stripAllHeadersOnCrossOrigin
+        ? {}
+        : stripHeaders(
+            nextInit.headers,
+            buildCrossOriginStrippedSet(options?.extraStrippedHeaders),
+          ),
+      body: undefined,
+    };
+  }
+
+  const method = (nextInit.method ?? "GET").toUpperCase();
+  const shouldConvertToGet =
+    response.status === 303
+      ? method !== "GET" && method !== "HEAD"
+      : (response.status === 301 || response.status === 302) &&
+        method === "POST";
+
+  if (shouldConvertToGet) {
+    nextInit = {
+      ...nextInit,
+      method: "GET",
+      body: undefined,
+      headers: stripHeaders(
+        nextInit.headers,
+        new Set(["content-type", "content-length"]),
+      ),
+    };
+  }
+
+  return { url: nextParsed.href, init: nextInit };
+}
+
 /**
  * Fetch wrapper with SSRF protection on hop 0 and every redirect hop.
  * Honors `init.redirect` (`"error"` throws `FORBIDDEN` on 3xx, `"manual"` returns 3xx),
@@ -79,8 +189,9 @@ function extractInitialRequest(
  *
  * @param input - Target URL or Request
  * @param init - Request options
+ * @param options - Guard options (final URL hook, cross-origin header stripping)
  * @returns Settled HTTP Response
- * @throws {AppException} On blocked SSRF targets, disallowed redirects, or redirect limit exceeded
+ * @throws {AppException} On blocked SSRF targets, disallowed redirects, invalid Location, or redirect limit exceeded
  * @author Maruf Bepary
  */
 export async function fetchWithSsrfGuard(
@@ -89,6 +200,7 @@ export async function fetchWithSsrfGuard(
   options?: {
     onFinalUrl?: (url: string) => void;
     stripAllHeadersOnCrossOrigin?: boolean;
+    extraStrippedHeaders?: ReadonlySet<string>;
   },
 ): Promise<Response> {
   const extracted = extractInitialRequest(input, init);
@@ -96,94 +208,38 @@ export async function fetchWithSsrfGuard(
   let currentInit = extracted.init;
   const redirectMode = extracted.redirectMode;
 
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (await isBlockedUrl(currentUrl)) {
-      throw new AppException({
-        code: ERROR_CODE.FORBIDDEN,
-        message: `Blocked URL: "${currentUrl}" points to a blocked/internal address`,
-      });
-    }
+  if (await isBlockedUrl(currentUrl)) {
+    throw new AppException({
+      code: ERROR_CODE.FORBIDDEN,
+      message: `Blocked URL: "${currentUrl}" points to a blocked/internal address`,
+    });
+  }
 
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const response = await fetch(currentUrl, {
       ...currentInit,
       redirect: "manual",
     });
 
-    if (response.status >= 300 && response.status < 400) {
-      if (redirectMode === "manual") {
-        options?.onFinalUrl?.(currentUrl);
-        return response;
-      }
-      if (redirectMode === "error") {
-        await response.body?.cancel().catch(() => {});
-        throw new AppException({
-          code: ERROR_CODE.FORBIDDEN,
-          message: "Redirects are not allowed for this request",
-        });
-      }
-
-      const location = response.headers.get("location");
-      if (!location) {
-        options?.onFinalUrl?.(currentUrl);
-        return response;
-      }
-
-      const prevParsed = new URL(currentUrl);
-      const nextParsed = new URL(location, currentUrl);
-
-      if (await isBlockedUrl(nextParsed.href)) {
-        await response.body?.cancel().catch(() => {});
-        throw new AppException({
-          code: ERROR_CODE.FORBIDDEN,
-          message: `Redirect destination "${nextParsed.href}" points to a blocked/internal address`,
-        });
-      }
-
-      if (prevParsed.protocol === "https:" && nextParsed.protocol === "http:") {
-        await response.body?.cancel().catch(() => {});
-        throw new AppException({
-          code: ERROR_CODE.FORBIDDEN,
-          message: "Blocked URL: HTTPS to HTTP redirect downgrade",
-        });
-      }
-
-      await response.body?.cancel().catch(() => {});
-
-      if (nextParsed.origin !== prevParsed.origin) {
-        currentInit = {
-          ...currentInit,
-          headers: options?.stripAllHeadersOnCrossOrigin
-            ? {}
-            : stripHeaders(currentInit.headers, CROSS_ORIGIN_STRIPPED_HEADERS),
-          body: undefined,
-        };
-      }
-
-      const method = (currentInit.method ?? "GET").toUpperCase();
-      const shouldConvertToGet =
-        response.status === 303
-          ? method !== "GET" && method !== "HEAD"
-          : (response.status === 301 || response.status === 302) &&
-            method === "POST";
-
-      if (shouldConvertToGet) {
-        currentInit = {
-          ...currentInit,
-          method: "GET",
-          body: undefined,
-          headers: stripHeaders(
-            currentInit.headers,
-            new Set(["content-type", "content-length"]),
-          ),
-        };
-      }
-
-      currentUrl = nextParsed.href;
-      continue;
+    if (response.status < 300 || response.status >= 400) {
+      options?.onFinalUrl?.(currentUrl);
+      return response;
     }
 
-    options?.onFinalUrl?.(currentUrl);
-    return response;
+    const nextHop = await resolveNextRedirectHop(
+      response,
+      currentUrl,
+      currentInit,
+      redirectMode,
+      options,
+    );
+    if (!nextHop) {
+      options?.onFinalUrl?.(currentUrl);
+      return response;
+    }
+
+    currentUrl = nextHop.url;
+    currentInit = nextHop.init;
   }
 
   throw new AppException({

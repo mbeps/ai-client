@@ -31,9 +31,9 @@ export function isBlockedUrlSync(rawUrl: string): boolean {
     return false;
   }
 
-  const hostname = parsed.hostname.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
 
-  if (hostname === "localhost") return true;
+  if (hostname === "localhost" || hostname.endsWith(".localhost")) return true;
 
   // IPv6 literal — hostname includes brackets, e.g. "[::1]"
   if (hostname.startsWith("[") && hostname.endsWith("]")) {

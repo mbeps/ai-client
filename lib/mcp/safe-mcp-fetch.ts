@@ -37,16 +37,17 @@ function sanitizeCrossOriginAuthResponse(
   }
 
   const authHeader = response.headers.get("www-authenticate");
-  if (!authHeader?.includes("resource_metadata")) {
+  if (!authHeader || !/resource_metadata=/i.test(authHeader)) {
     return response;
   }
 
   const resourceMatch = authHeader.match(
-    /(?:^|[,\s])resource_metadata="([^"]*)"/i,
+    /(?:^|[,\s])resource_metadata=(?:"([^"]*)"|([^\s,]+))/i,
   );
-  if (resourceMatch) {
+  const rawMetadataUrl = resourceMatch?.[1] ?? resourceMatch?.[2];
+  if (rawMetadataUrl !== undefined) {
     try {
-      const metaOrigin = new URL(resourceMatch[1]).origin;
+      const metaOrigin = new URL(rawMetadataUrl).origin;
       if (metaOrigin === initialOrigin) {
         return response;
       }
@@ -95,6 +96,7 @@ function sanitizeCrossOriginAuthResponse(
 export async function safeMcpFetch(
   input: string | URL | Request,
   init?: RequestInit,
+  options?: { extraStrippedHeaders?: ReadonlySet<string> },
 ): Promise<Response> {
   const initialUrl =
     typeof input === "string"
@@ -108,6 +110,7 @@ export async function safeMcpFetch(
     onFinalUrl: (url) => {
       finalUrl = url;
     },
+    extraStrippedHeaders: options?.extraStrippedHeaders,
   });
   return sanitizeCrossOriginAuthResponse(response, initialUrl, finalUrl);
 }

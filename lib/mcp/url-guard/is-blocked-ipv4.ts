@@ -11,32 +11,20 @@ export function isBlockedIPv4(ip: string): boolean {
   const octets = parts.map(Number);
   if (octets.some((o) => Number.isNaN(o) || o < 0 || o > 255)) return false;
 
-  // 127.0.0.0/8 — loopback
-  if (octets[0] === 127) return true;
-  // 10.0.0.0/8 — private
-  if (octets[0] === 10) return true;
+  const [a, b] = octets;
+
+  // Loopback (127/8), private (10/8), unspecified (0/8), multicast (224/4), reserved/broadcast (240/4)
+  if (a === 127 || a === 10 || a === 0 || a >= 224) return true;
   // 172.16.0.0/12 — private
-  if (
-    octets[0] === 172 &&
-    octets[1] !== undefined &&
-    octets[1] >= 16 &&
-    octets[1] <= 31
-  )
-    return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
   // 192.168.0.0/16 — private
-  if (octets[0] === 192 && octets[1] === 168) return true;
+  if (a === 192 && b === 168) return true;
   // 100.64.0.0/10 — Carrier-Grade NAT (RFC 6598)
-  if (
-    octets[0] === 100 &&
-    octets[1] !== undefined &&
-    octets[1] >= 64 &&
-    octets[1] <= 127
-  )
-    return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
   // 169.254.0.0/16 — link-local / cloud metadata (AWS: 169.254.169.254)
-  if (octets[0] === 169 && octets[1] === 254) return true;
-  // 0.0.0.0/8 — current network / unspecified address (RFC 1122/RFC 6890)
-  if (octets[0] === 0) return true;
+  if (a === 169 && b === 254) return true;
+  // 198.18.0.0/15 — benchmarking (RFC 2544)
+  if (a === 198 && (b === 18 || b === 19)) return true;
 
   return false;
 }

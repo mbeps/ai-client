@@ -57,6 +57,20 @@ describe("isBlockedUrl", () => {
     it("blocks http://localhost:8080/api", async () => {
       expect(await isBlockedUrl("http://localhost:8080/api")).toBe(true);
     });
+
+    it("blocks trailing-dot and .localhost subdomains", async () => {
+      expect(await isBlockedUrl("http://localhost.")).toBe(true);
+      expect(await isBlockedUrl("http://a.localhost")).toBe(true);
+      expect(await isBlockedUrl("http://a.b.localhost")).toBe(true);
+      expect(await isBlockedUrl("http://a.localhost.")).toBe(true);
+      expect(isBlockedUrlSync("http://localhost.")).toBe(true);
+      expect(isBlockedUrlSync("http://a.localhost")).toBe(true);
+    });
+
+    it("allows hostnames merely containing localhost as substring", async () => {
+      expect(await isBlockedUrl("https://mylocalhost.example.com")).toBe(false);
+      expect(isBlockedUrlSync("https://mylocalhost.example.com")).toBe(false);
+    });
   });
 
   describe("loopback IPv4 (127.0.0.0/8)", () => {
@@ -164,6 +178,28 @@ describe("isBlockedUrl", () => {
     });
   });
 
+  describe("multicast, reserved, broadcast, and benchmarking IPv4 ranges", () => {
+    it("blocks multicast (224.0.0.0/4), reserved (240.0.0.0/4), and broadcast (255.255.255.255)", async () => {
+      expect(await isBlockedUrl("http://224.0.0.1")).toBe(true);
+      expect(await isBlockedUrl("http://240.0.0.1")).toBe(true);
+      expect(await isBlockedUrl("http://255.255.255.255")).toBe(true);
+      expect(isBlockedUrlSync("http://224.0.0.1")).toBe(true);
+      expect(isBlockedUrlSync("http://255.255.255.255")).toBe(true);
+    });
+
+    it("blocks benchmarking 198.18.0.0/15", async () => {
+      expect(await isBlockedUrl("http://198.18.0.1")).toBe(true);
+      expect(await isBlockedUrl("http://198.19.255.255")).toBe(true);
+      expect(isBlockedUrlSync("http://198.18.0.1")).toBe(true);
+    });
+
+    it("allows adjacent public IPv4 addresses outside blocked ranges", async () => {
+      expect(await isBlockedUrl("http://223.255.255.255")).toBe(false);
+      expect(await isBlockedUrl("http://198.17.255.255")).toBe(false);
+      expect(await isBlockedUrl("http://198.20.0.1")).toBe(false);
+    });
+  });
+
   describe("IPv6 loopback", () => {
     it("blocks [::1]", async () => {
       expect(await isBlockedUrl("http://[::1]")).toBe(true);
@@ -175,6 +211,12 @@ describe("isBlockedUrl", () => {
 
     it("blocks fully expanded ::1 equivalent [0:0:0:0:0:0:0:1]", async () => {
       expect(await isBlockedUrl("http://[0:0:0:0:0:0:0:1]")).toBe(true);
+    });
+
+    it("blocks zero-padded expanded ::1 [0000:0000:0000:0000:0000:0000:0000:0001]", async () => {
+      expect(
+        await isBlockedUrl("http://[0000:0000:0000:0000:0000:0000:0000:0001]"),
+      ).toBe(true);
     });
   });
 
@@ -193,6 +235,10 @@ describe("isBlockedUrl", () => {
 
     it("blocks [feb0::1]", async () => {
       expect(await isBlockedUrl("http://[feb0::1]")).toBe(true);
+    });
+
+    it("allows [fe8::1] (0x0fe8, outside fe80::/10)", async () => {
+      expect(await isBlockedUrl("http://[fe8::1]")).toBe(false);
     });
   });
 
@@ -240,6 +286,32 @@ describe("isBlockedUrl", () => {
       expect(isBlockedIPv6("::ffff:1:-1")).toBe(false);
       expect(isBlockedIPv6("0:0:0:0:0:ffff:7f00:1")).toBe(true);
       expect(isBlockedIPv6("0:0:0:0:0:ffff:808:808")).toBe(false);
+    });
+  });
+
+  describe("IPv6 special-use ranges (IPv4-compatible, NAT64, 6to4, multicast, zone IDs)", () => {
+    it("blocks IPv4-compatible ::/96 [::127.0.0.1]", async () => {
+      expect(await isBlockedUrl("http://[::127.0.0.1]")).toBe(true);
+    });
+
+    it("blocks NAT64 64:ff9b::/96 and 64:ff9b:1::/48", async () => {
+      expect(await isBlockedUrl("http://[64:ff9b::127.0.0.1]")).toBe(true);
+      expect(await isBlockedUrl("http://[64:ff9b:1::1]")).toBe(true);
+    });
+
+    it("blocks 6to4 2002::/16 with private embedded IPv4 and allows public", async () => {
+      expect(await isBlockedUrl("http://[2002:7f00:0001::1]")).toBe(true);
+      expect(await isBlockedUrl("http://[2002:0808:0808::1]")).toBe(false);
+    });
+
+    it("blocks multicast ff00::/8 [ff02::1]", async () => {
+      expect(await isBlockedUrl("http://[ff02::1]")).toBe(true);
+    });
+
+    it("strips zone IDs before checking IPv6 ranges", () => {
+      expect(isBlockedIPv6("::1%lo")).toBe(true);
+      expect(isBlockedIPv6("fe80::1%eth0")).toBe(true);
+      expect(isBlockedIPv6("%eth0")).toBe(false);
     });
   });
 
@@ -462,6 +534,18 @@ describe("isBlockedIPv6 direct checks", () => {
   it("handles empty or invalid first group", () => {
     expect(isBlockedIPv6("::")).toBe(true);
     expect(isBlockedIPv6("zzzz::1")).toBe(false);
+  });
+
+  it("handles malformed IPv6 and trailing IPv4 edge cases", () => {
+    expect(isBlockedIPv6("")).toBe(false);
+    expect(isBlockedIPv6("a::b::c")).toBe(false);
+    expect(isBlockedIPv6("1:2:3:4:5:6:7::8")).toBe(false);
+    expect(isBlockedIPv6("1:2:3")).toBe(false);
+    expect(isBlockedIPv6("1:2:3:4:5:6:7:8:9")).toBe(false);
+    expect(isBlockedIPv6("::127.0.0.999")).toBe(false);
+    expect(isBlockedIPv6("::127.0.0")).toBe(false);
+    expect(isBlockedIPv6("::127.0.0.abc")).toBe(false);
+    expect(isBlockedIPv6("0:0:0:0:0:0:127.0.0.1")).toBe(true);
   });
 
   it("handles split returning empty array to hit defensive fallback", () => {
