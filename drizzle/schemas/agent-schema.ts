@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { check, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import {
   type AgentGuardrails,
   DEFAULT_AGENT_GUARDRAILS,
@@ -48,8 +48,17 @@ export const agent = pgTable(
       .$type<AgentGuardrails>()
       .notNull()
       .default(DEFAULT_AGENT_GUARDRAILS),
-    avatar: text("avatar"),
     ...timestampColumns(),
   },
-  (table) => [index("agent_user_id_idx").on(table.userId)],
+  (table) => [
+    index("agent_user_id_idx").on(table.userId),
+    check(
+      "agent_skill_mode_check",
+      sql`${table.skillMode} in ('dynamic', 'none', 'specific')`,
+    ),
+    check(
+      "agent_prompt_mode_check",
+      sql`${table.promptMode} in ('all', 'none', 'specific')`,
+    ),
+  ],
 );

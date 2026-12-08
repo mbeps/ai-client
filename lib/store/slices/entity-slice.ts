@@ -223,7 +223,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         promptIds: row.promptIds ?? [],
         subagentIds,
         guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-        avatar: row.avatar ?? null,
         isBuiltIn: false,
         isOrchestrator: subagentIds.length > 0,
         usedByCount: row.usedByCount ?? 0,

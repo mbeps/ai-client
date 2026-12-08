@@ -107,4 +107,102 @@ describe("useWorkflowEditorForm", () => {
     expect(result.current.edges[0].sourceNodeId).toBe(result.current.nodes[0].id);
     expect(result.current.edges[0].targetNodeId).toBe(result.current.nodes[1].id);
   });
+
+  it("toggles internal and MCP tools using canonical :tool: format", () => {
+    const { result } = renderHook(() =>
+      useWorkflowEditorForm({
+        id: "new",
+        isNew: true,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    act(() => {
+      result.current.handleToggleTool("internal", "manage_artifact");
+      result.current.handleToggleTool("srv-1", "read_file");
+    });
+
+    expect(Array.from(result.current.tools)).toEqual([
+      "internal:tool:manage_artifact",
+      "srv-1:tool:read_file",
+    ]);
+
+    act(() => {
+      result.current.handleToggleTool("internal", "manage_artifact");
+    });
+
+    expect(Array.from(result.current.tools)).toEqual(["srv-1:tool:read_file"]);
+  });
+
+  it("bulk selects/deselects tools and toggles subagents", () => {
+    const { result } = renderHook(() =>
+      useWorkflowEditorForm({
+        id: "new",
+        isNew: true,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    act(() => {
+      result.current.handleBulkSelectTools("srv-1", ["a", "b"], true);
+    });
+    expect(Array.from(result.current.tools)).toEqual([
+      "srv-1:tool:a",
+      "srv-1:tool:b",
+    ]);
+
+    act(() => {
+      result.current.handleBulkSelectTools("srv-1", ["a"], false);
+    });
+    expect(Array.from(result.current.tools)).toEqual(["srv-1:tool:b"]);
+
+    act(() => {
+      result.current.handleToggleSubagent("ag-1");
+      result.current.handleToggleSubagent("ag-2");
+    });
+    expect(result.current.subagentIds).toEqual(["ag-1", "ag-2"]);
+
+    act(() => {
+      result.current.handleToggleSubagent("ag-1");
+    });
+    expect(result.current.subagentIds).toEqual(["ag-2"]);
+  });
+
+  it("hydrates workflow state when getWorkflow succeeds", async () => {
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        name: "My Workflow",
+        description: "Desc",
+        globalContext: "Ctx",
+        modelId: "gpt-4o",
+        reasoningEffort: "medium",
+        tools: ["internal:tool:manage_artifact"],
+        skillMode: "dynamic",
+        skillIds: ["sk-1"],
+        knowledgeBaseIds: ["kb-1"],
+        subagentIds: ["ag-1"],
+        requiresFileUpload: true,
+        canvasConfig: { autoLayout: true, zoom: 1 },
+        approvalConfig: { requireFinalReview: false },
+        webhookSecret: "sec",
+        nodes: [],
+        edges: [],
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useWorkflowEditorForm({
+        id: "wf-1",
+        isNew: false,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.name).toBe("My Workflow");
+    expect(result.current.tools.has("internal:tool:manage_artifact")).toBe(true);
+    expect(result.current.subagentIds).toEqual(["ag-1"]);
+  });
 });

@@ -1,12 +1,17 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { chat } from "@/drizzle/schemas/chat-schema";
+import {
+  entityIdColumn,
+  timestampColumns,
+} from "@/drizzle/schemas/schema-helpers";
 
 /**
  * Stores intermediate scratchpad files written and shared by subagents
@@ -22,9 +27,7 @@ import { chat } from "@/drizzle/schemas/chat-schema";
 export const subagentScratchpad = pgTable(
   "subagent_scratchpad",
   {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: entityIdColumn(),
     chatId: text("chat_id")
       .notNull()
       .references(() => chat.id, { onDelete: "cascade" }),
@@ -33,11 +36,7 @@ export const subagentScratchpad = pgTable(
     content: text("content").notNull(),
     writtenByRole: text("written_by_role").notNull(),
     version: integer("version").default(1).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at")
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
+    ...timestampColumns(),
   },
   (table) => [
     uniqueIndex("subagent_scratchpad_msg_filepath_idx").on(
@@ -45,5 +44,6 @@ export const subagentScratchpad = pgTable(
       table.filePath,
     ),
     index("subagent_scratchpad_chat_msg_idx").on(table.chatId, table.messageId),
+    check("subagent_scratchpad_version_check", sql`${table.version} >= 1`),
   ],
 );

@@ -25,7 +25,6 @@ const makeCustomAgent = (
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   isBuiltIn: false,
   isOrchestrator: false,
   createdAt: new Date(),

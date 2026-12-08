@@ -135,7 +135,6 @@ describe("SkillDetailPage", () => {
       skillIds: [],
       promptMode: "all" as const,
       promptIds: [],
-      avatar: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     },

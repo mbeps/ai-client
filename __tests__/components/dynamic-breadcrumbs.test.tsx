@@ -196,7 +196,6 @@ describe("DynamicBreadcrumbs", () => {
           skillIds: [],
           promptMode: "all",
           promptIds: [],
-          avatar: null,
           subagentPrompt: "",
           modelId: null,
           knowledgebaseIds: [],

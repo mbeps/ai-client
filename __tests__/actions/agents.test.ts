@@ -127,7 +127,6 @@ const AGENT_ROW = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   createdAt: new Date("2026-01-01"),
   updatedAt: new Date("2026-01-01"),
 };
@@ -200,7 +199,6 @@ describe("createAgent", () => {
       modelId: "gpt-4o",
       subagentPrompt: "Delegate carefully",
       knowledgebaseIds: [SUBAGENT_ID],
-      avatar: "https://example.com/avatar.png",
     });
     expect(res.ok).toBe(true);
     expect(mockWithSubagentLinkLock).toHaveBeenCalledWith(
@@ -309,7 +307,6 @@ describe("updateAgent", () => {
         scratchpadAccess: "read_only",
         isolateTools: false,
       },
-      avatar: null,
     });
     expect(res.ok).toBe(true);
     expect(mockWithSubagentLinkLock).toHaveBeenCalledWith(

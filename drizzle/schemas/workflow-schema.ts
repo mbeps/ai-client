@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import {
   entityIdColumn,
   timestampColumns,
@@ -40,16 +48,17 @@ export const workflowTranslation = pgTable(
     sourceText: text("source_text").notNull().default(""),
     translatedText: text("translated_text").notNull().default(""),
     modelId: text("model_id"),
-    attachmentName: text("attachment_name"),
-    attachmentType: text("attachment_type"),
     errorMessage: text("error_message"),
     ...timestampColumns(),
   },
   (table) => [
-    index("workflow_translation_user_id_idx").on(table.userId),
     index("workflow_translation_user_id_created_at_idx").on(
       table.userId,
       table.createdAt.desc(),
+    ),
+    check(
+      "workflow_translation_status_check",
+      sql`${table.status} in ('pending', 'translating', 'completed', 'failed')`,
     ),
   ],
 );
@@ -94,7 +103,13 @@ export const workflow = pgTable(
     webhookSecret: text("webhook_secret"),
     ...timestampColumns(),
   },
-  (table) => [index("workflow_user_id_idx").on(table.userId)],
+  (table) => [
+    index("workflow_user_id_idx").on(table.userId),
+    check(
+      "workflow_skill_mode_check",
+      sql`${table.skillMode} in ('dynamic', 'none', 'specific')`,
+    ),
+  ],
 );
 
 /**
@@ -135,7 +150,24 @@ export const workflowEdge = pgTable(
     sourceHandle: text("source_handle").notNull().default("main"),
     targetHandle: text("target_handle").notNull().default("main"),
   },
-  (table) => [index("workflow_edge_workflow_id_idx").on(table.workflowId)],
+  (table) => [
+    index("workflow_edge_workflow_id_idx").on(table.workflowId),
+    index("workflow_edge_source_target_idx").on(
+      table.sourceNodeId,
+      table.targetNodeId,
+    ),
+    uniqueIndex("workflow_edge_unique_tuple_idx").on(
+      table.workflowId,
+      table.sourceNodeId,
+      table.targetNodeId,
+      table.sourceHandle,
+      table.targetHandle,
+    ),
+    check(
+      "workflow_edge_no_self_loop_check",
+      sql`${table.sourceNodeId} <> ${table.targetNodeId}`,
+    ),
+  ],
 );
 
 /**
@@ -190,12 +222,19 @@ export const workflowRun = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("workflow_run_workflow_id_idx").on(table.workflowId),
     index("workflow_run_user_id_idx").on(table.userId),
     index("workflow_run_workflow_id_user_id_created_at_idx").on(
       table.workflowId,
       table.userId,
       table.createdAt.desc(),
+    ),
+    check(
+      "workflow_run_trigger_type_check",
+      sql`${table.triggerType} in ('manual', 'webhook')`,
+    ),
+    check(
+      "workflow_run_status_check",
+      sql`${table.status} in ('pending', 'running', 'awaiting_review', 'awaiting_tool_approval', 'completed', 'failed')`,
     ),
   ],
 );

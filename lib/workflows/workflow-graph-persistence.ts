@@ -117,6 +117,7 @@ export function remapWorkflowGraphIds(
   }
 
   const seenEdgeIds = new Set<string>();
+  const seenEdgeTuples = new Set<string>();
   const remappedEdges: WorkflowEdge[] = [];
 
   for (const edge of edges) {
@@ -127,12 +128,25 @@ export function remapWorkflowGraphIds(
       });
     }
     seenEdgeIds.add(edge.id);
+    const sourceNodeId = nodeIdMap.get(edge.sourceNodeId) ?? edge.sourceNodeId;
+    const targetNodeId = nodeIdMap.get(edge.targetNodeId) ?? edge.targetNodeId;
+    if (sourceNodeId === targetNodeId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Self-loop edges are not allowed in a workflow graph",
+      });
+    }
+    const tupleKey = `${sourceNodeId}\0${targetNodeId}\0${edge.sourceHandle}\0${edge.targetHandle}`;
+    if (seenEdgeTuples.has(tupleKey)) {
+      continue;
+    }
+    seenEdgeTuples.add(tupleKey);
     const nextId = ownedIds?.edgeIds.has(edge.id) ? edge.id : randomUUID();
     remappedEdges.push({
       ...edge,
       id: nextId,
-      sourceNodeId: nodeIdMap.get(edge.sourceNodeId) ?? edge.sourceNodeId,
-      targetNodeId: nodeIdMap.get(edge.targetNodeId) ?? edge.targetNodeId,
+      sourceNodeId,
+      targetNodeId,
     });
   }
 

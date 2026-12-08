@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  index,
   jsonb,
   pgTable,
   text,
@@ -50,7 +49,6 @@ export const skill = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("skill_user_id_idx").on(table.userId),
     uniqueIndex("skill_user_id_name_idx").on(table.userId, table.name),
   ],
 );

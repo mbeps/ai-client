@@ -102,7 +102,6 @@ const baseAgent: Agent = {
     maxToolCalls: 20,
     allowSubagentDelegation: true,
   },
-  avatar: null,
   isBuiltIn: false,
   isOrchestrator: true,
   createdAt: new Date(),

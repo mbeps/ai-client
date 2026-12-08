@@ -144,7 +144,6 @@ describe("subagent-dispatch-tool", () => {
           scratchpadAccess: "read_only",
           isolateTools: true,
         },
-        avatar: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -357,7 +356,6 @@ describe("subagent-dispatch-tool", () => {
           scratchpadAccess: "read_only",
           isolateTools: true,
         },
-        avatar: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -463,7 +461,6 @@ describe("subagent-dispatch-tool", () => {
           scratchpadAccess: "none",
           isolateTools: true,
         },
-        avatar: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -1330,7 +1327,6 @@ describe("subagent-dispatch-tool", () => {
             scratchpadAccess: "none",
             isolateTools: false,
           },
-          avatar: null,
           isBuiltIn: false,
           createdAt: new Date(),
           updatedAt: new Date(),

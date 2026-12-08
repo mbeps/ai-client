@@ -101,7 +101,6 @@ describe("ChatUI - assistant tools seeding", () => {
       promptIds: [],
       subagentIds: [],
       guardrails: { ...DEFAULT_AGENT_GUARDRAILS },
-      avatar: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

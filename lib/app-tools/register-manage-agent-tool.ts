@@ -25,7 +25,6 @@ const agentFieldsSchema = {
   promptIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
   guardrails: agentGuardrailsSchema.optional(),
-  avatar: z.url().max(1024).nullable().optional(),
 };
 
 const AGENT_JSON_FIELDS = [
@@ -37,7 +36,7 @@ const AGENT_JSON_FIELDS = [
   "guardrails",
 ] as const;
 
-const AGENT_NULLABLE_KEYS = new Set(["modelId", "reasoningEffort", "avatar"]);
+const AGENT_NULLABLE_KEYS = new Set(["modelId", "reasoningEffort"]);
 
 const manageAgentBaseSchema = z.object({
   action: z.enum(["create", "update"]),

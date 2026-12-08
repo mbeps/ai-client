@@ -49,7 +49,6 @@ const customAgent: Agent = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   isBuiltIn: false,
   createdAt: new Date(),
   updatedAt: new Date(),

@@ -69,7 +69,6 @@ export default async function SearchPage() {
     skillIds: row.skillIds ?? [],
     promptMode: (row.promptMode ?? "all") as "all" | "none" | "specific",
     promptIds: row.promptIds ?? [],
-    avatar: row.avatar ?? null,
     subagentPrompt: row.subagentPrompt ?? "",
     modelId: row.modelId ?? null,
     reasoningEffort: row.reasoningEffort ?? null,

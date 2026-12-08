@@ -36,7 +36,6 @@ export function mapAgentRowToEntity(row: AgentRow): Agent {
     promptIds: row.promptIds ?? [],
     subagentIds,
     guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-    avatar: row.avatar ?? null,
     isBuiltIn: false,
     isOrchestrator: subagentIds.length > 0,
     createdAt: row.createdAt,

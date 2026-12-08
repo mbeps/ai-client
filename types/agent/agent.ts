@@ -28,7 +28,6 @@ export interface Agent {
   promptIds: string[];
   subagentIds: string[];
   guardrails: AgentGuardrails;
-  avatar: string | null;
   isBuiltIn?: boolean;
   isOrchestrator?: boolean;
   usedByCount?: number;

@@ -22,7 +22,6 @@ export const userMemory = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("user_memory_user_id_idx").on(table.userId),
     index("user_memory_user_id_updated_at_idx").on(
       table.userId,
       table.updatedAt.desc(),

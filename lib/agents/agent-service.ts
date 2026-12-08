@@ -45,7 +45,6 @@ function buildAgentUpdateValues(
   if (data.promptIds !== undefined) values.promptIds = data.promptIds;
   if (data.subagentIds !== undefined) values.subagentIds = data.subagentIds;
   if (data.guardrails !== undefined) values.guardrails = data.guardrails;
-  if (data.avatar !== undefined) values.avatar = data.avatar;
   return values;
 }
 
@@ -116,7 +115,6 @@ export async function createAgentForUser(
         promptIds: validated.promptIds,
         subagentIds,
         guardrails: validated.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-        avatar: validated.avatar ?? null,
       })
       .returning();
     return inserted;

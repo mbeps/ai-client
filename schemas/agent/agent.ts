@@ -60,15 +60,6 @@ export const createAgentSchema = z.object({
   promptIds: promptIdsSchema.optional(),
   subagentIds: z.array(subagentTargetIdField).max(20).optional(),
   guardrails: agentGuardrailsSchema.optional(),
-  avatar: z
-    .url()
-    .max(1024)
-    .refine((val) => {
-      const u = new URL(val);
-      return u.protocol === "http:" || u.protocol === "https:";
-    }, "Avatar URL must use http(s)")
-    .optional()
-    .nullable(),
 });
 
 /**

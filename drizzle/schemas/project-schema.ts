@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, pgTable, text } from "drizzle-orm/pg-core";
+import { check, index, pgTable, text } from "drizzle-orm/pg-core";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import {
   entityIdColumn,
@@ -42,5 +42,16 @@ export const project = pgTable(
     ),
     ...timestampColumns(),
   },
-  (table) => [index("project_user_id_idx").on(table.userId)],
+  (table) => [
+    index("project_user_id_idx").on(table.userId),
+    index("project_knowledgebase_id_idx").on(table.knowledgebaseId),
+    check(
+      "project_skill_mode_check",
+      sql`${table.skillMode} in ('dynamic', 'none', 'specific')`,
+    ),
+    check(
+      "project_prompt_mode_check",
+      sql`${table.promptMode} in ('all', 'none', 'specific')`,
+    ),
+  ],
 );

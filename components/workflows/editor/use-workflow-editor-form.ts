@@ -180,7 +180,7 @@ export function useWorkflowEditorForm({
   }, [id, isNew, handleApiError]);
 
   const handleToggleTool = (serverId: string, toolName: string) => {
-    setTools((prev) => toggleSetItem(prev, `${serverId}:${toolName}`));
+    setTools((prev) => toggleSetItem(prev, `${serverId}:tool:${toolName}`));
   };
 
   const handleBulkSelectTools = (

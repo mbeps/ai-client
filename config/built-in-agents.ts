@@ -47,7 +47,6 @@ function createBuiltInAgent(
     promptMode: "all",
     promptIds: [],
     subagentIds: [],
-    avatar: null,
     isBuiltIn: true,
     isOrchestrator: false,
     createdAt: EPOCH_DATE,

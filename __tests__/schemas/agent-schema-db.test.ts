@@ -24,7 +24,6 @@ describe("Database Agent Schema", () => {
     expect(agent.promptIds).toBeDefined();
     expect(agent.subagentIds).toBeDefined();
     expect(agent.guardrails).toBeDefined();
-    expect(agent.avatar).toBeDefined();
     expect(agent.createdAt).toBeDefined();
     expect(agent.updatedAt).toBeDefined();
   });

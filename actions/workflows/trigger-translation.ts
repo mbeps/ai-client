@@ -96,8 +96,6 @@ export const triggerTranslation = defineAction(
         targetLanguage,
         sourceText,
         modelId: modelId || null,
-        attachmentName: attachment?.name || null,
-        attachmentType: attachment?.type || null,
       })
       .returning();
 

@@ -1,4 +1,12 @@
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import {
@@ -36,7 +44,9 @@ export const chat = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("chat_user_id_idx").on(table.userId),
+    index("chat_project_id_idx").on(table.projectId),
+    index("chat_knowledgebase_id_idx").on(table.knowledgebaseId),
+    index("chat_agent_id_idx").on(table.agentId),
     index("chat_workflow_id_idx").on(table.workflowId),
     index("chat_user_id_workflow_id_updated_at_idx").on(
       table.userId,
@@ -70,6 +80,10 @@ export const message = pgTable(
   },
   (table) => [
     index("message_chat_id_created_at_idx").on(table.chatId, table.createdAt),
+    check(
+      "message_role_check",
+      sql`${table.role} in ('user', 'assistant', 'system')`,
+    ),
   ],
 );
 
@@ -87,7 +101,7 @@ export const attachment = pgTable(
       onDelete: "cascade",
     }),
     workflowRunId: text("workflow_run_id").references(() => workflowRun.id, {
-      onDelete: "set null",
+      onDelete: "cascade",
     }),
     userId: userForeignKeyColumn(),
     name: text("name").notNull(),
@@ -102,6 +116,7 @@ export const attachment = pgTable(
     index("attachment_workflow_run_id_idx").on(table.workflowRunId),
     index("attachment_user_id_idx").on(table.userId),
     index("attachment_key_idx").on(table.key),
+    check("attachment_size_check", sql`${table.size} >= 0`),
   ],
 );
 

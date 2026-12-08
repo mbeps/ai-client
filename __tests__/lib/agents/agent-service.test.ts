@@ -82,7 +82,6 @@ const SAMPLE_AGENT = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -256,7 +255,6 @@ describe("agent-service", () => {
         promptIds: ["p1"],
         subagentIds: [SUB_ID],
         guardrails: DEFAULT_AGENT_GUARDRAILS,
-        avatar: "https://example.com/bot.png",
       });
       expect(okRes).toEqual({ ok: true, value: SAMPLE_AGENT });
     });
@@ -269,16 +267,6 @@ describe("agent-service", () => {
       expect(res).toEqual({
         ok: false,
         error: expect.objectContaining({ code: ERROR_CODE.NOT_FOUND }),
-      });
-    });
-
-    it("rejects non-http(s) avatar URLs", async () => {
-      const res = await updateAgentForUser(USER_ID, AGENT_ID, {
-        avatar: "javascript:alert(1)",
-      });
-      expect(res).toEqual({
-        ok: false,
-        error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
       });
     });
   });

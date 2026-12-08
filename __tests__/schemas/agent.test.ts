@@ -97,7 +97,6 @@ describe("createAgentSchema & updateAgentSchema", () => {
           scratchpadAccess: "read_only",
           isolateTools: false,
         },
-        avatar: "https://example.com/avatar.png",
       }).success,
     ).toBe(true);
   });
@@ -122,12 +121,6 @@ describe("createAgentSchema & updateAgentSchema", () => {
       createAgentSchema.safeParse({
         name: "Too Long Model Agent",
         modelId: "m".repeat(256),
-      }).success,
-    ).toBe(false);
-    expect(
-      createAgentSchema.safeParse({
-        name: "Bad Avatar Protocol",
-        avatar: "ftp://example.com/avatar.png",
       }).success,
     ).toBe(false);
   });

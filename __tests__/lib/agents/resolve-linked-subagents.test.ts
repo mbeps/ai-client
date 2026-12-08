@@ -62,7 +62,6 @@ describe("resolveLinkedSubagents", () => {
         promptIds: undefined,
         subagentIds: undefined,
         guardrails: undefined,
-        avatar: null,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       },
@@ -91,7 +90,6 @@ describe("resolveLinkedSubagents", () => {
       promptIds: [],
       subagentIds: [],
       guardrails: DEFAULT_AGENT_GUARDRAILS,
-      avatar: null,
       isBuiltIn: false,
       isOrchestrator: false,
     });
@@ -114,7 +112,6 @@ describe("resolveLinkedSubagents", () => {
       promptIds: [],
       subagentIds: ["builtin:researcher"],
       guardrails: DEFAULT_AGENT_GUARDRAILS,
-      avatar: null,
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
       updatedAt: new Date("2026-01-01T00:00:00.000Z"),
     };
@@ -159,7 +156,6 @@ describe("resolveLinkedSubagents", () => {
       promptIds: ["p-1"],
       subagentIds: ["builtin:researcher"],
       guardrails: DEFAULT_AGENT_GUARDRAILS,
-      avatar: null,
       createdAt: now,
       updatedAt: now,
     };

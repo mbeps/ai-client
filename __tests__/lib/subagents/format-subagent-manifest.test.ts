@@ -25,7 +25,6 @@ function makeCustomAgent(overrides: Partial<Agent> = {}): Agent {
     promptIds: [],
     subagentIds: [],
     guardrails: DEFAULT_AGENT_GUARDRAILS,
-    avatar: null,
     isBuiltIn: false,
     isOrchestrator: false,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),

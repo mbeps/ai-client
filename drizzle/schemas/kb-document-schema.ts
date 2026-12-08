@@ -7,11 +7,14 @@ import {
   jsonb,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { user } from "@/drizzle/schemas/auth-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
+import {
+  entityIdColumn,
+  timestampColumns,
+  userForeignKeyColumn,
+} from "@/drizzle/schemas/schema-helpers";
 import type {
   KbDocumentType,
   KbTocEntry,
@@ -27,15 +30,11 @@ import type { KbIngestStepsState } from "@/types/knowledgebase/kb-ingest-steps";
 export const kbDocument = pgTable(
   "kb_document",
   {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: entityIdColumn(),
     kbId: text("kb_id")
       .notNull()
       .references(() => knowledgebase.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    userId: userForeignKeyColumn(),
     name: text("name").notNull(),
     mimeType: text("mime_type").notNull(),
     size: integer("size").notNull(),
@@ -59,19 +58,18 @@ export const kbDocument = pgTable(
     ingestSteps: jsonb("ingest_steps")
       .$type<KbIngestStepsState | null>()
       .default(null),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestampColumns(),
   },
   (table) => [
-    index("kb_document_kb_id_idx").on(table.kbId),
+    index("kb_document_user_id_idx").on(table.userId),
     index("kb_document_kb_id_status_idx").on(table.kbId, table.status),
     uniqueIndex("kb_document_s3_key_idx").on(table.s3Key),
     check(
       "kb_document_status_check",
       sql`${table.status} in ('pending', 'processing', 'ready', 'failed')`,
     ),
+    check("kb_document_size_check", sql`${table.size} >= 0`),
+    check("kb_document_chunk_count_check", sql`${table.chunkCount} >= 0`),
+    check("kb_document_token_count_check", sql`${table.tokenCount} >= 0`),
   ],
 );

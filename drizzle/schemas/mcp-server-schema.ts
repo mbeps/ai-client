@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   pgTable,
   text,
@@ -43,7 +44,13 @@ export const mcpServer = pgTable(
       .default(sql`'{}'::text[]`),
     ...timestampColumns(),
   },
-  (table) => [index("mcp_server_user_id_idx").on(table.userId)],
+  (table) => [
+    index("mcp_server_user_id_idx").on(table.userId),
+    check(
+      "mcp_server_auth_type_check",
+      sql`${table.authType} in ('none', 'headers', 'oauth')`,
+    ),
+  ],
 );
 
 /**
@@ -75,7 +82,6 @@ export const userMcpServerInstall = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("user_mcp_server_install_user_id_idx").on(table.userId),
     index("user_mcp_server_install_server_id_idx").on(table.serverId),
     uniqueIndex("user_mcp_server_install_user_server_idx").on(
       table.userId,
@@ -116,6 +122,7 @@ export const mcpOAuthCredential = pgTable(
       table.userId,
       table.serverId,
     ),
+    index("mcp_oauth_credential_server_id_idx").on(table.serverId),
     index("mcp_oauth_credential_state_idx").on(table.oauthState),
   ],
 );
