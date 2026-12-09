@@ -44,7 +44,7 @@ export interface BuildTraceStepsParams {
   pendingApprovals?: PendingApproval[];
 }
 
-function isErrorResult(result: unknown): boolean {
+export function isErrorResult(result: unknown): boolean {
   if (!result || typeof result !== "object") return false;
   const obj = result as Record<string, unknown>;
   return obj.error !== undefined || obj.isError === true;

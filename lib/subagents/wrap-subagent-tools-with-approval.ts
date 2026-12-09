@@ -63,7 +63,6 @@ export interface WrapSubagentToolsWithApprovalParams {
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
   assistantMessageId: string;
-  chatId: string;
   abortSignal: AbortSignal;
   emit: (data: ChatStreamEvent) => Promise<void>;
   persistPendingApprovals: (

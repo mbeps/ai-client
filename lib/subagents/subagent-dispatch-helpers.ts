@@ -1,5 +1,6 @@
 import type { ToolSet } from "ai";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { sanitiseToolName } from "@/lib/mcp/sanitise-tool-names";
 import type { Agent } from "@/types/agent/agent";
 
@@ -200,4 +201,25 @@ export function hasNonEmptyTextPart(chunk: unknown): boolean {
       typeof (p as { text?: unknown }).text === "string" &&
       (p as { text: string }).text.trim() !== "",
   );
+}
+
+/**
+ * Creates a model resolver callback for subagent dispatch tools, resolving a user-owned
+ * model ID and optional reasoning effort into an AI SDK `LanguageModel` instance.
+ *
+ * @param userId - Authenticated user ID owning the provider credentials
+ * @returns Async resolver returning the configured LanguageModel or undefined on failure
+ * @author Maruf Bepary
+ */
+export function createSubagentModelResolver(userId: string) {
+  return async (modelId: string, reasoningEffort?: string | null) => {
+    const targetResolved = await resolveProvider(
+      userId,
+      modelId,
+      (reasoningEffort as Parameters<typeof resolveProvider>[2]) ?? undefined,
+    ).catch(() => null);
+    return targetResolved
+      ? targetResolved.sdkProvider.chat(targetResolved.modelId)
+      : undefined;
+  };
 }

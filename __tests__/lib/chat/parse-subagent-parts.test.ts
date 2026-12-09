@@ -174,4 +174,41 @@ describe("parseSubagentResult", () => {
     });
     expect(result.hasScratchpadWrite).toBe(false);
   });
+
+  it("maps output-denied tool state to complete with error result", () => {
+    const result = parseSubagentResult({
+      parts: [
+        {
+          type: "tool-dangerous_tool",
+          toolCallId: "tc-denied-1",
+          state: "output-denied",
+          input: { target: "prod" },
+          errorText: "Denied by user",
+        },
+        {
+          type: "tool-other_tool",
+          toolCallId: "tc-denied-2",
+          state: "output-denied",
+          input: {},
+        },
+      ],
+    });
+
+    expect(result.toolSteps).toEqual([
+      {
+        toolCallId: "tc-denied-1",
+        toolName: "dangerous_tool",
+        args: { target: "prod" },
+        result: { error: "Denied by user" },
+        status: "complete",
+      },
+      {
+        toolCallId: "tc-denied-2",
+        toolName: "other_tool",
+        args: {},
+        result: { error: "Tool execution denied" },
+        status: "complete",
+      },
+    ]);
+  });
 });

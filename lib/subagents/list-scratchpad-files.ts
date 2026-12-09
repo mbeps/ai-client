@@ -5,7 +5,7 @@ import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 /**
  * Lists all scratchpad files recorded for a message turn.
  * Uses SQL `octet_length` projection to calculate byte sizes without transferring
- * up to 2MB of raw text content per row across the database boundary.
+ * up to 1MB of raw text content per row across the database boundary.
  *
  * @param messageId - Target message id
  * @returns The resolved result

@@ -111,7 +111,6 @@ export interface CreateSubagentDispatchToolParams {
   defaultModel: LanguageModel;
   customWorkerModel?: LanguageModel;
   availableTools: ToolSet;
-  maxSteps?: number;
   scratchpadContext?: { chatId: string; messageId: string };
   allowedSubagents?: readonly Agent[];
   resolveModelById?: (
@@ -402,16 +401,20 @@ export function createSubagentDispatchTool(
         return;
       }
 
+      const baseModel = customWorkerModel || defaultModel;
+      const baseModelId =
+        typeof baseModel === "object" && baseModel?.modelId
+          ? String(baseModel.modelId)
+          : undefined;
+      const targetModelId =
+        targetAgent.modelId ??
+        (targetAgent.reasoningEffort ? baseModelId : undefined);
       const selectedModel =
-        (targetAgent.modelId &&
+        (targetModelId &&
           (await (targetAgent.reasoningEffort
-            ? resolveModelById?.(
-                targetAgent.modelId,
-                targetAgent.reasoningEffort,
-              )
-            : resolveModelById?.(targetAgent.modelId)))) ||
-        customWorkerModel ||
-        defaultModel;
+            ? resolveModelById?.(targetModelId, targetAgent.reasoningEffort)
+            : resolveModelById?.(targetModelId)))) ||
+        baseModel;
 
       const { maxSteps: rawMaxSteps, scratchpadAccess } =
         targetAgent.guardrails;
@@ -428,8 +431,6 @@ export function createSubagentDispatchTool(
           internalToolOverrides: params.internalToolOverrides,
           wrapSubagentTools: params.wrapSubagentTools,
         });
-
-        const parentInvocationId = crypto.randomUUID();
 
         log.info(
           "Dispatching subagent (agent: {agentId}, role: {role}, runId: {runId})",
@@ -452,9 +453,6 @@ export function createSubagentDispatchTool(
           isSubagent: true,
           agentRole: workerRoleLabel,
           agent: targetAgent,
-          parentInvocationId,
-          runId,
-          allocatedModel: allocatedModelId,
           scratchpadAccess,
           preloadedSkillInstructions,
         });

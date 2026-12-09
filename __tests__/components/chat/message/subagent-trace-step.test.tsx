@@ -5,6 +5,7 @@ import {
   resolveTraceLineStatus,
   SubagentTraceStep,
 } from "@/components/chat/message/subagent-trace-step";
+import * as parseSubagentParts from "@/lib/chat/parse-subagent-parts";
 import type { Agent } from "@/types/agent/agent";
 
 // Mock CSS imports for jsdom
@@ -382,5 +383,49 @@ describe("SubagentTraceStep", () => {
       1,
     );
     expect(screen.getByText("Completed")).toBeDefined();
+  });
+
+  it("renders nested output-error and output-denied tool steps in error state and parses once per render", () => {
+    const parseSpy = vi.spyOn(parseSubagentParts, "parseSubagentResult");
+    const resultPayload = {
+      id: "run-err",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-failing_tool",
+          toolCallId: "tc-err-1",
+          state: "output-error",
+          input: {},
+          errorText: "Boom",
+        },
+        {
+          type: "tool-denied_tool",
+          toolCallId: "tc-denied-1",
+          state: "output-denied",
+          input: {},
+          errorText: "Denied by user",
+        },
+      ],
+    };
+
+    render(
+      <SubagentTraceStep
+        toolCallId="call-sub-err"
+        role="worker"
+        taskBrief="Run tools"
+        state="done"
+        result={resultPayload}
+      />,
+    );
+
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Worker/i }));
+
+    // Re-render due to accordion open; should NOT parse twice inside Details
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    const errorIndicators = document.querySelectorAll('[data-status="error"]');
+    expect(errorIndicators.length).toBeGreaterThanOrEqual(2);
+    parseSpy.mockRestore();
   });
 });

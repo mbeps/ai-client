@@ -23,7 +23,6 @@ describe("wrapSubagentToolsWithApproval", () => {
       toolSourceMap: { dangerous_tool: "GitHub" },
       toolServerIdMap: { dangerous_tool: "srv-1" },
       assistantMessageId: "msg-1",
-      chatId: "chat-1",
       abortSignal: new AbortController().signal,
       emit,
       persistPendingApprovals,

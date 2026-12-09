@@ -7,6 +7,7 @@
  */
 export function normaliseScratchpadPath(rawPath: string): string {
   const segments = rawPath
+    .replace(/\0/g, "")
     .trim()
     .replace(/\\/g, "/")
     .split("/")

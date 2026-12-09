@@ -8,9 +8,12 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
+import {
+  getScratchpadFilesAction,
+  type ScratchpadFile,
+} from "@/actions/subagents/get-scratchpad";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,21 +28,6 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Represents scratchpad file.
- *
- * @author Maruf Bepary
- */
-interface ScratchpadFile {
-  id: string;
-  filePath: string;
-  content: string;
-  writtenByRole: string;
-  version: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-/**
  * Represents scratchpad viewer modal props.
  *
  * @author Maruf Bepary
@@ -50,6 +38,79 @@ export interface ScratchpadViewerModalProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
+}
+
+interface ScratchpadFileSidebarProps {
+  files: ScratchpadFile[];
+  activeFileId: string | null;
+  loading: boolean;
+  error: string | null;
+  onSelect: (fileId: string) => void;
+}
+
+function ScratchpadFileSidebar({
+  files,
+  activeFileId,
+  loading,
+  error,
+  onSelect,
+}: ScratchpadFileSidebarProps) {
+  if (loading && files.length === 0) {
+    return (
+      <div className="text-muted-foreground flex flex-col items-center justify-center gap-2 p-8 text-xs">
+        <Loader2 className="text-primary h-4 w-4 animate-spin" />
+        <span>Loading files...</span>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="text-destructive p-4 text-center text-xs">{error}</div>
+    );
+  }
+  if (files.length === 0) {
+    return (
+      <div className="text-muted-foreground p-6 text-center text-xs">
+        No scratchpad files recorded for this turn.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-0.5 p-1">
+      {files.map((file) => {
+        const isSelected = file.id === activeFileId;
+        return (
+          <button
+            key={file.id}
+            type="button"
+            onClick={() => onSelect(file.id)}
+            className={cn(
+              "flex w-full flex-col gap-1 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+              isSelected
+                ? "bg-accent text-accent-foreground font-medium"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            <div className="flex items-center gap-1.5 truncate">
+              <FileText className="h-3.5 w-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
+              <span className="truncate font-mono text-[11px]">
+                {file.filePath}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px]">
+              <Badge
+                variant="outline"
+                className="h-3.5 px-1 font-mono text-[9px] uppercase"
+              >
+                {file.writtenByRole}
+              </Badge>
+              <span className="text-muted-foreground">v{file.version}</span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -71,6 +132,8 @@ export function ScratchpadViewerModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const requestIdRef = useRef(0);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync controlled open prop with local state
   useEffect(() => {
@@ -79,15 +142,26 @@ export function ScratchpadViewerModal({
     }
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      requestIdRef.current += 1;
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handleOpenChange = (newOpen: boolean) => {
     setIsOpen(newOpen);
     onOpenChange?.(newOpen);
   };
 
   const fetchFiles = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     if (!messageId || messageId === "streaming") {
       setFiles([]);
       setSelectedFileId(null);
+      setLoading(false);
       return;
     }
     setLoading(true);
@@ -96,6 +170,7 @@ export function ScratchpadViewerModal({
       const res = chatId
         ? await getScratchpadFilesAction(chatId, messageId)
         : await getScratchpadFilesAction(messageId);
+      if (requestId !== requestIdRef.current) return;
       if (!res.ok) {
         setError(res.error.message || "Failed to load scratchpad files");
         return;
@@ -110,11 +185,14 @@ export function ScratchpadViewerModal({
         setSelectedFileId(null);
       }
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       setError(
         err instanceof Error ? err.message : "Failed to load scratchpad files",
       );
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [chatId, messageId]);
 
@@ -133,7 +211,13 @@ export function ScratchpadViewerModal({
       await navigator.clipboard.writeText(activeFile.content);
       setCopied(true);
       toast.success(`Copied ${activeFile.filePath} to clipboard`);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        copyTimeoutRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       toast.error("Failed to copy content");
     }
@@ -193,57 +277,13 @@ export function ScratchpadViewerModal({
               )}
             </div>
             <div className="flex-1 overflow-y-auto">
-              {loading && files.length === 0 ? (
-                <div className="text-muted-foreground flex flex-col items-center justify-center gap-2 p-8 text-xs">
-                  <Loader2 className="text-primary h-4 w-4 animate-spin" />
-                  <span>Loading files...</span>
-                </div>
-              ) : error ? (
-                <div className="text-destructive p-4 text-center text-xs">
-                  {error}
-                </div>
-              ) : files.length === 0 ? (
-                <div className="text-muted-foreground p-6 text-center text-xs">
-                  No scratchpad files recorded for this turn.
-                </div>
-              ) : (
-                <div className="space-y-0.5 p-1">
-                  {files.map((file) => {
-                    const isSelected = file.id === activeFile?.id;
-                    return (
-                      <button
-                        key={file.id}
-                        type="button"
-                        onClick={() => setSelectedFileId(file.id)}
-                        className={cn(
-                          "flex w-full flex-col gap-1 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
-                          isSelected
-                            ? "bg-accent text-accent-foreground font-medium"
-                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                        )}
-                      >
-                        <div className="flex items-center gap-1.5 truncate">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
-                          <span className="truncate font-mono text-[11px]">
-                            {file.filePath}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[10px]">
-                          <Badge
-                            variant="outline"
-                            className="h-3.5 px-1 font-mono text-[9px] uppercase"
-                          >
-                            {file.writtenByRole}
-                          </Badge>
-                          <span className="text-muted-foreground">
-                            v{file.version}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <ScratchpadFileSidebar
+                files={files}
+                activeFileId={activeFile?.id ?? null}
+                loading={loading}
+                error={error}
+                onSelect={setSelectedFileId}
+              />
             </div>
           </div>
 

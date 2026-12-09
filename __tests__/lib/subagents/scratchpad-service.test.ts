@@ -28,11 +28,19 @@ describe("scratchpad-service", () => {
       expect(normaliseScratchpadPath("a/../b/..file.md")).toBe("a/b/..file.md");
       expect(normaliseScratchpadPath("./notes/./sub.md")).toBe("notes/sub.md");
       expect(normaliseScratchpadPath("")).toBe("note.txt");
+      expect(normaliseScratchpadPath("notes/\0a.md")).toBe("notes/a.md");
+      expect(normaliseScratchpadPath("\0")).toBe("note.txt");
     });
   });
 
   describe("upsertScratchpadFile", () => {
+    const emptySelectChain = () => ({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([]),
+    });
+
     it("inserts or updates file atomically using onConflictDoUpdate", async () => {
+      mockDb.select.mockReturnValueOnce(emptySelectChain());
       const insertChain = {
         values: vi.fn().mockReturnThis(),
         onConflictDoUpdate: vi.fn().mockReturnThis(),
@@ -60,6 +68,7 @@ describe("scratchpad-service", () => {
     });
 
     it("returns updated version on subsequent atomic upsert", async () => {
+      mockDb.select.mockReturnValueOnce(emptySelectChain());
       const insertChain = {
         values: vi.fn().mockReturnThis(),
         onConflictDoUpdate: vi.fn().mockReturnThis(),
@@ -84,6 +93,107 @@ describe("scratchpad-service", () => {
       });
       expect(mockDb.insert).toHaveBeenCalled();
       expect(insertChain.onConflictDoUpdate).toHaveBeenCalled();
+    });
+
+    it("rejects content exceeding 1 MB limit", async () => {
+      await expect(
+        upsertScratchpadFile({
+          chatId: "chat-1",
+          messageId: "msg-1",
+          filePath: "huge.txt",
+          content: "a".repeat(1_000_001),
+          writtenByRole: "worker",
+        }),
+      ).rejects.toThrow("1 MB");
+    });
+
+    it("enforces 50-file per-message cap for new files while allowing overwrites", async () => {
+      const existingFifty = Array.from({ length: 50 }, (_, idx) => ({
+        filePath: `file-${idx}.md`,
+        sizeBytes: 100,
+      }));
+      mockDb.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(existingFifty),
+      });
+
+      await expect(
+        upsertScratchpadFile({
+          chatId: "chat-1",
+          messageId: "msg-1",
+          filePath: "file-51.md",
+          content: "new",
+          writtenByRole: "worker",
+        }),
+      ).rejects.toThrow(/50/);
+
+      // Overwriting an existing file is still allowed at 50 files
+      mockDb.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(existingFifty),
+      });
+      const insertChain = {
+        values: vi.fn().mockReturnThis(),
+        onConflictDoUpdate: vi.fn().mockReturnThis(),
+        returning: vi.fn().mockResolvedValue([
+          { id: "sp-0", filePath: "file-0.md", version: 2 },
+        ]),
+      };
+      mockDb.insert.mockReturnValue(insertChain);
+
+      const updated = await upsertScratchpadFile({
+        chatId: "chat-1",
+        messageId: "msg-1",
+        filePath: "file-0.md",
+        content: "updated",
+        writtenByRole: "worker",
+      });
+      expect(updated.version).toBe(2);
+    });
+
+    it("enforces 5 MB total byte cap per message while subtracting overwritten file bytes", async () => {
+      mockDb.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([
+          { filePath: "a.md", sizeBytes: 4_500_000 },
+        ]),
+      });
+
+      await expect(
+        upsertScratchpadFile({
+          chatId: "chat-1",
+          messageId: "msg-1",
+          filePath: "b.md",
+          content: "x".repeat(600_000),
+          writtenByRole: "worker",
+        }),
+      ).rejects.toThrow(/5 MB/);
+
+      // Overwriting a.md (sizeBytes: 0) with another file having null sizeBytes exercises || 0 fallbacks
+      mockDb.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([
+          { filePath: "a.md", sizeBytes: 0 },
+          { filePath: "null.md", sizeBytes: null },
+        ]),
+      });
+      const insertChain = {
+        values: vi.fn().mockReturnThis(),
+        onConflictDoUpdate: vi.fn().mockReturnThis(),
+        returning: vi.fn().mockResolvedValue([
+          { id: "sp-a", filePath: "a.md", version: 2 },
+        ]),
+      };
+      mockDb.insert.mockReturnValue(insertChain);
+
+      const replaced = await upsertScratchpadFile({
+        chatId: "chat-1",
+        messageId: "msg-1",
+        filePath: "a.md",
+        content: "x".repeat(600_000),
+        writtenByRole: "worker",
+      });
+      expect(replaced.filePath).toBe("a.md");
     });
   });
 

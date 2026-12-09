@@ -1,9 +1,7 @@
 "use client";
 
-import { Check, ExternalLink, X } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { ModelReasoningEffortCard } from "@/components/chat/input/reasoning-effort-selector";
 import { SubagentModelSelect } from "@/components/chat/subagent-model-select";
 import { SubagentPicker } from "@/components/shared/subagent-picker";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +17,6 @@ import { Switch } from "@/components/ui/switch";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 
 /**
@@ -34,8 +31,6 @@ export interface SubagentConfigDialogProps {
   onToggleSubagents: (enabled: boolean) => void;
   subagentModelId?: string;
   onSubagentModelChange: (modelId: string | undefined) => void;
-  subagentReasoningEffort?: ReasoningEffort;
-  onSubagentReasoningEffortChange?: (effort: ReasoningEffort) => void;
   agents?: Agent[];
   selectedSubagentIds?: string[];
   onToggleSubagentId?: (agentId: string) => void;
@@ -61,8 +56,6 @@ export function SubagentConfigDialog({
   onToggleSubagents,
   subagentModelId,
   onSubagentModelChange,
-  subagentReasoningEffort,
-  onSubagentReasoningEffortChange,
   agents: agentsProp,
   selectedSubagentIds,
   onToggleSubagentId,
@@ -72,15 +65,6 @@ export function SubagentConfigDialog({
   const storeAgents = useAppStore((s) => s.agents);
   const rawAgents = agentsProp ?? storeAgents ?? [];
   const agents = rawAgents.length > 0 ? rawAgents : BUILT_IN_AGENTS;
-  const [internalReasoningEffort, setInternalReasoningEffort] =
-    useState<ReasoningEffort>("medium");
-
-  const activeReasoningEffort =
-    subagentReasoningEffort ?? internalReasoningEffort;
-  const handleReasoningEffortChange = (effort: ReasoningEffort) => {
-    setInternalReasoningEffort(effort);
-    onSubagentReasoningEffortChange?.(effort);
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -112,12 +96,6 @@ export function SubagentConfigDialog({
               onValueChange={onSubagentModelChange}
               disabled={!subagentsEnabled}
             />
-            <ModelReasoningEffortCard
-              modelId={subagentModelId}
-              value={activeReasoningEffort}
-              onChange={handleReasoningEffortChange}
-              disabled={!subagentsEnabled}
-            />
           </div>
 
           <Separator />
@@ -146,27 +124,15 @@ export function SubagentConfigDialog({
               <span>Manage Agents</span>
             </Link>
           </Button>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              className="gap-2"
-            >
-              <X className="h-4 w-4" />
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              className="gap-2 px-6"
-            >
-              <Check className="h-4 w-4" />
-              Done
-            </Button>
-          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            className="gap-2 px-6"
+          >
+            <Check className="h-4 w-4" />
+            Done
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

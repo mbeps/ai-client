@@ -10,9 +10,6 @@ export interface SubagentExecutionMetadata {
   isSubagent: true;
   agentRole: string;
   agent?: Agent;
-  parentInvocationId: string;
-  runId: string;
-  allocatedModel: string;
   scratchpadAccess?: ScratchpadAccessMode;
   scratchpadFiles?: string[];
   preloadedSkillInstructions?: string[];

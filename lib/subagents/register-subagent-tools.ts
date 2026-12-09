@@ -4,9 +4,19 @@ import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
 import { getLogger } from "@/lib/logger";
 import { listScratchpadFiles } from "@/lib/subagents/list-scratchpad-files";
 import { readScratchpadFile } from "@/lib/subagents/read-scratchpad-file";
-import { upsertScratchpadFile } from "@/lib/subagents/scratchpad-service";
+import {
+  MAX_SCRATCHPAD_CONTENT_BYTES,
+  upsertScratchpadFile,
+} from "@/lib/subagents/scratchpad-service";
 
 const log = getLogger(["app", "subagents", "tools"]);
+
+const scratchpadFilePathSchema = z
+  .string()
+  .trim()
+  .min(1, "File path cannot be empty")
+  .max(512, "File path cannot exceed 512 characters")
+  .refine((p) => !p.includes("\0"), "File path cannot contain null bytes");
 
 /**
  * Represents scratchpad tool context.
@@ -46,14 +56,12 @@ export function registerScratchpadTools(context: ScratchpadToolContext) {
       "peer cross-referencing, or user inspection without bloating conversational context. " +
       "DO NOT use this for trivial chat responses.",
     inputSchema: z.object({
-      filePath: z
-        .string()
-        .describe(
-          "Relative file path (e.g., 'notes/findings.md', 'specs/plan.json').",
-        ),
+      filePath: scratchpadFilePathSchema.describe(
+        "Relative file path (e.g., 'notes/findings.md', 'specs/plan.json').",
+      ),
       content: z
         .string()
-        .max(2_000_000, "Content cannot exceed 2MB")
+        .max(MAX_SCRATCHPAD_CONTENT_BYTES, "Content cannot exceed 1MB")
         .describe("Text or JSON content to store."),
     }),
     execute: async ({ filePath, content }) => {
@@ -92,7 +100,7 @@ export function registerScratchpadTools(context: ScratchpadToolContext) {
       "Reads a file from the shared scratchpad for this conversation turn. " +
       "Use this to access notes, specifications, or outputs written by earlier steps or peer subagents.",
     inputSchema: z.object({
-      filePath: z.string().describe("Path of the file to read."),
+      filePath: scratchpadFilePathSchema.describe("Path of the file to read."),
       startLine: z
         .number()
         .int()
@@ -121,8 +129,8 @@ export function registerScratchpadTools(context: ScratchpadToolContext) {
         const allLines = content.split("\n");
         const totalLines = allLines.length;
 
-        if (startLine !== undefined) {
-          const startIdx = Math.max(0, startLine - 1);
+        if (startLine !== undefined || lineCount !== undefined) {
+          const startIdx = Math.max(0, (startLine ?? 1) - 1);
           const count = lineCount ?? 200;
           const slice = allLines.slice(startIdx, startIdx + count);
           content = slice.join("\n");

@@ -1,7 +1,9 @@
 import type { LanguageModel, ToolSet } from "ai";
-import { env } from "@/config/env";
+import { and, eq, inArray } from "drizzle-orm";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import { db } from "@/drizzle/db";
+import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { registerAppHelpTool } from "@/lib/app-tools/register-app-help-tool";
 import { registerAppTools } from "@/lib/app-tools/register-app-tools";
 import { registerInspectWorkspaceTool } from "@/lib/app-tools/register-inspect-workspace-tool";
@@ -11,7 +13,6 @@ import { registerFileUrlTool } from "@/lib/chat/register-file-url-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerMemoryTool } from "@/lib/chat/register-memory-tool";
 import { registerSkillTool } from "@/lib/chat/register-skill-tool";
-import { resolveProvider } from "@/lib/chat/resolve-provider";
 import type {
   BuildOrchestratorToolSetParams,
   OrchestratorToolSetResult,
@@ -27,6 +28,7 @@ import {
   filterToolsForAgent,
 } from "@/lib/subagents/create-subagent-dispatch-tool";
 import { registerScratchpadTools } from "@/lib/subagents/register-subagent-tools";
+import { createSubagentModelResolver } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { ToolPermissionMode } from "@/types/tool/approval";
@@ -155,23 +157,9 @@ function buildSubagentDispatchTools(params: {
       defaultModel: params.resolved.sdkProvider.chat(params.resolvedModelId),
       customWorkerModel,
       availableTools: params.orchestratorActiveTools,
-      maxSteps: env.CHAT_MAX_STEPS,
       scratchpadContext: params.scratchpadContext,
       allowedSubagents: params.allowedSubagents,
-      resolveModelById: async (
-        modelId: string,
-        reasoningEffort?: string | null,
-      ) => {
-        const targetResolved = await resolveProvider(
-          params.userId,
-          modelId,
-          (reasoningEffort as Parameters<typeof resolveProvider>[2]) ??
-            undefined,
-        ).catch(() => null);
-        return targetResolved
-          ? targetResolved.sdkProvider.chat(targetResolved.modelId)
-          : undefined;
-      },
+      resolveModelById: createSubagentModelResolver(params.userId),
       buildIsolatedTools: (targetAgent) => {
         const filtered = filterToolsForAgent(
           params.isolatedToolPool,
@@ -205,16 +193,41 @@ function buildSubagentDispatchTools(params: {
             : {};
         return { ...filtered, ...agentSkillTools };
       },
-      buildKnowledgebaseTools: (kbIds) =>
-        isInternalToolBlocked(
-          "search_knowledge_base",
-          params.internalToolOverrides,
-        )
-          ? {}
-          : registerKnowledgebaseTool(kbIds, true, params.userId, undefined, {
-              model: params.kbSubagentModel,
-              contextWindow: params.kbSubagentContextWindow,
-            }),
+      buildKnowledgebaseTools: async (kbIds) => {
+        if (
+          isInternalToolBlocked(
+            "search_knowledge_base",
+            params.internalToolOverrides,
+          ) ||
+          kbIds.length === 0
+        ) {
+          return {};
+        }
+        const readyRows = await db
+          .select({ id: knowledgebase.id })
+          .from(knowledgebase)
+          .where(
+            and(
+              inArray(knowledgebase.id, kbIds),
+              eq(knowledgebase.userId, params.userId),
+              eq(knowledgebase.indexStatus, "ready"),
+            ),
+          );
+        const readyKbIds = readyRows.map((row) => row.id);
+        if (readyKbIds.length === 0) {
+          return {};
+        }
+        return registerKnowledgebaseTool(
+          readyKbIds,
+          true,
+          params.userId,
+          undefined,
+          {
+            model: params.kbSubagentModel,
+            contextWindow: params.kbSubagentContextWindow,
+          },
+        );
+      },
       wrapSubagentTools: params.wrapSubagentTools,
       internalToolOverrides: params.internalToolOverrides,
       resolveSkillPromptSections: (targetAgent) =>

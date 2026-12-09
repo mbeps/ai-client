@@ -170,5 +170,40 @@ describe("getScratchpadFilesAction", () => {
       }),
     );
   });
+
+  it("returns ok([]) when messageId is empty string", async () => {
+    vi.mocked(requireSession).mockResolvedValueOnce({
+      user: { id: "user-1" },
+    } as any);
+
+    const result = await getScratchpadFilesAction("");
+    expect(result).toEqual({ ok: true, value: [] });
+  });
+
+  it("rejects invalid scratchpad request parameters via Zod validation", async () => {
+    vi.mocked(requireSession).mockResolvedValue({
+      user: { id: "user-1" },
+    } as any);
+
+    const oversized = await getScratchpadFilesAction("a".repeat(129));
+    expect(oversized).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+
+    const nullByte = await getScratchpadFilesAction("chat-1", "msg\0-1");
+    expect(nullByte).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+
+    const badOptions = await getScratchpadFilesAction("chat-1", "msg-1", {
+      summaryOnly: "yes" as any,
+    });
+    expect(badOptions).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+  });
 });
 

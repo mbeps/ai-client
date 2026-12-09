@@ -110,9 +110,6 @@ describe("subagent-dispatch-tool", () => {
       const prompt = constructSubagentPrompt({
         isSubagent: true,
         agentRole: "researcher",
-        parentInvocationId: "inv-1",
-        runId: "run-1",
-        allocatedModel: "model-1",
       });
 
       expect(prompt).toContain("Role: RESEARCHER");
@@ -152,9 +149,6 @@ describe("subagent-dispatch-tool", () => {
         isSubagent: true,
         agentRole: "SQL Analyst",
         agent: customAgent,
-        parentInvocationId: "inv-2",
-        runId: "run-2",
-        allocatedModel: "gpt-4o",
         scratchpadAccess: "read_only",
         scratchpadFiles: ["notes/schema.md"],
         preloadedSkillInstructions: ["## Skill: sql-tuning\nUse indexes."],
@@ -171,9 +165,6 @@ describe("subagent-dispatch-tool", () => {
         isSubagent: true,
         agentRole: "SQL Analyst",
         agent: { ...customAgent, guardrails: { ...customAgent.guardrails, scratchpadAccess: "none" } },
-        parentInvocationId: "inv-3",
-        runId: "run-3",
-        allocatedModel: "gpt-4o",
         scratchpadAccess: "none",
       });
 
@@ -1821,6 +1812,91 @@ describe("subagent-dispatch-tool", () => {
             // exhaust
           }
         }).rejects.toThrow("Aborted during stream");
+      });
+
+      it("forwards targetAgent.reasoningEffort when inheriting modelId and falls back if resolver returns undefined", async () => {
+        const { createSubagentModelResolver } = await import(
+          "@/lib/subagents/subagent-dispatch-helpers"
+        );
+        expect(createSubagentModelResolver).toBeTypeOf("function");
+
+        const resolveModelById = vi
+          .fn()
+          .mockResolvedValueOnce({ modelId: "inherited-with-effort" })
+          .mockResolvedValueOnce(undefined);
+
+        let capturedModel: unknown;
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (
+          this: any,
+          opts: any,
+        ) {
+          capturedModel = opts.model;
+          this.stream = vi.fn().mockResolvedValue({
+            stream: (async function* () {})(),
+            usage: Promise.resolve(undefined),
+            finishReason: Promise.resolve("stop"),
+            steps: Promise.resolve([]),
+            responseMessages: Promise.resolve([]),
+          });
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockImplementation(() =>
+          (async function* () {
+            yield {
+              id: "r1",
+              role: "assistant",
+              parts: [{ type: "text", text: "STATUS: DONE", state: "done" }],
+            };
+          })() as any,
+        );
+
+        const agentWithEffort: Agent = {
+          id: "sub-effort",
+          userId: "user-1",
+          name: "Effort Worker",
+          description: "",
+          prompt: "",
+          subagentPrompt: "",
+          modelId: null,
+          reasoningEffort: "high",
+          tools: [],
+          skillMode: "none",
+          skillIds: [],
+          promptMode: "all",
+          promptIds: [],
+          knowledgebaseIds: [],
+          subagentIds: [],
+          guardrails: DEFAULT_AGENT_GUARDRAILS,
+          isBuiltIn: false,
+          isOrchestrator: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: { modelId: "main-model" } as any,
+          customWorkerModel: { modelId: "worker-model" } as any,
+          availableTools: {},
+          allowedSubagents: [agentWithEffort],
+          resolveModelById,
+        });
+
+        for await (const _ of dispatchTool.execute(
+          { agent: "sub-effort", taskBrief: "Use inherited effort" },
+          {} as any,
+        )) {
+          // exhaust
+        }
+        expect(resolveModelById).toHaveBeenCalledWith("worker-model", "high");
+        expect(capturedModel).toEqual({ modelId: "inherited-with-effort" });
+
+        // Second call: resolveModelById returns undefined => falls back to customWorkerModel
+        for await (const _ of dispatchTool.execute(
+          { agent: "sub-effort", taskBrief: "Fallback" },
+          {} as any,
+        )) {
+          // exhaust
+        }
+        expect(capturedModel).toEqual({ modelId: "worker-model" });
       });
     });
   });

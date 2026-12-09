@@ -393,7 +393,6 @@ export const generateChatResponse = inngest.createFunction(
             toolSourceMap: mcpState.toolSourceMap,
             toolServerIdMap: mcpState.toolServerIdMap,
             assistantMessageId,
-            chatId,
             abortSignal: abortController.signal,
             emit,
             persistPendingApprovals: async (approvals, round) => {

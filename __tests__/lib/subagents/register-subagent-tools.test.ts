@@ -5,6 +5,7 @@ import { readScratchpadFile } from "@/lib/subagents/read-scratchpad-file";
 import { listScratchpadFiles } from "@/lib/subagents/list-scratchpad-files";
 
 vi.mock("@/lib/subagents/scratchpad-service", () => ({
+  MAX_SCRATCHPAD_CONTENT_BYTES: 1_000_000,
   upsertScratchpadFile: vi.fn(),
 }));
 
@@ -122,6 +123,33 @@ describe("registerScratchpadTools", () => {
         success: false,
         error: "Failed to write scratchpad file",
       });
+    });
+
+    it("validates filePath (non-empty, max 512, no null bytes) and content max 1 MB in inputSchema", () => {
+      const tools = registerScratchpadTools(context);
+      const schema = tools.scratchpad_write.inputSchema as any;
+
+      expect(
+        schema.safeParse({ filePath: "   ", content: "ok" }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ filePath: "a".repeat(513), content: "ok" }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ filePath: "bad\0path.md", content: "ok" }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({
+          filePath: "ok.md",
+          content: "x".repeat(1_000_001),
+        }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({
+          filePath: "ok.md",
+          content: "x".repeat(1_000_000),
+        }).success,
+      ).toBe(true);
     });
   });
 
@@ -314,6 +342,46 @@ describe("registerScratchpadTools", () => {
       expect(result.success).toBe(true);
       expect(result.content).toContain("truncated at 15,000 characters");
       expect(result.content.length).toBeLessThan(15_300);
+    });
+
+    it("slices from line 1 when only lineCount is provided without startLine", async () => {
+      vi.mocked(readScratchpadFile).mockResolvedValueOnce({
+        id: "file-lc",
+        chatId: context.chatId,
+        messageId: context.messageId,
+        filePath: "multi.txt",
+        content: "line1\nline2\nline3\nline4",
+        writtenByRole: "worker",
+        version: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const tools = registerScratchpadTools(context);
+      const result = await tools.scratchpad_read.execute(
+        { filePath: "multi.txt", lineCount: 2 },
+        { messages: [], toolCallId: "call-lc" } as any,
+      );
+
+      expect(result).toEqual({
+        success: true,
+        filePath: "multi.txt",
+        content: "line1\nline2",
+        totalLines: 4,
+        writtenByRole: "worker",
+        version: 1,
+      });
+    });
+
+    it("rejects empty, >512, or null-byte filePath in scratchpad_read inputSchema", () => {
+      const tools = registerScratchpadTools(context);
+      const schema = tools.scratchpad_read.inputSchema as any;
+
+      expect(schema.safeParse({ filePath: "" }).success).toBe(false);
+      expect(schema.safeParse({ filePath: "a".repeat(513) }).success).toBe(
+        false,
+      );
+      expect(schema.safeParse({ filePath: "bad\0.md" }).success).toBe(false);
     });
   });
 
