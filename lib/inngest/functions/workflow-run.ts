@@ -16,11 +16,15 @@ import {
 import { getLogger } from "@/lib/logger";
 import {
   extractLoopBodyMap,
+  isInactiveTriggerNode,
   resolveNodeExecutionEligibility,
   validateAndSortWorkflowGraph,
 } from "@/lib/workflows/dag-planner";
 import { executeLoopNode } from "@/lib/workflows/execute-loop-node";
-import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import {
+  failWorkflowRun,
+  updateActiveWorkflowRun,
+} from "@/lib/workflows/workflow-run-db";
 import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
 import type { WorkflowStepTools } from "@/lib/workflows/workflow-run-helpers";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -53,21 +57,16 @@ export const executeWorkflowRun = inngest.createFunction(
       const { runId } = event.data.event.data as { runId?: string };
       if (!runId) return;
       const appErr = toAppError(error);
-      const updated = await updateActiveWorkflowRun(runId, {
-        status: "failed",
-        errorMessage: appErr.message,
-      });
-
-      if (updated.length === 0) return;
-
       const ch = workflowRunChannel({ runId });
-      await inngest.realtime
-        .publish(ch.progress, {
-          type: "error",
-          message: appErr.message,
-          code: appErr.code,
-        })
-        .catch(() => {});
+      await failWorkflowRun(
+        runId,
+        undefined,
+        appErr.message,
+        async (data) => {
+          await inngest.realtime.publish(ch.progress, data).catch(() => {});
+        },
+        { code: appErr.code },
+      );
     },
   },
   async ({ event, step }) => {
@@ -199,12 +198,14 @@ export const executeWorkflowRun = inngest.createFunction(
         continue;
       }
 
-      const eligibility = resolveNodeExecutionEligibility(
-        node.id,
-        edges,
-        activeHandlesByNode,
-        skippedNodeIds,
-      );
+      const eligibility = isInactiveTriggerNode(node, runRow.triggerType)
+        ? "skip"
+        : resolveNodeExecutionEligibility(
+            node.id,
+            edges,
+            activeHandlesByNode,
+            skippedNodeIds,
+          );
 
       if (eligibility === "skip") {
         skippedNodeIds.add(node.id);

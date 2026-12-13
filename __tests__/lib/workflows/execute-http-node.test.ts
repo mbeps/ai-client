@@ -502,4 +502,63 @@ describe("executeHttpRequestNode", () => {
     });
     expect(badJsonRes.data).toBe("{bad json");
   });
+
+  it("throws NonRetriableError on dry-run blocked URL, rethrows non-AppException fetch errors, and rejects oversized Content-Length", async () => {
+    mockIsBlockedUrl.mockResolvedValueOnce(true);
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-dry-blocked",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "POST",
+          url: "http://127.0.0.1/admin",
+          headers: [],
+        },
+        context: {},
+        dryRun: true,
+      }),
+    ).rejects.toThrow("Blocked URL: SSRF protection");
+
+    mockIsBlockedUrl.mockResolvedValue(false);
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("ECONNRESET"));
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-neterr",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/flaky",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("ECONNRESET");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("ok", {
+        status: 200,
+        headers: { "content-length": String(2 * 1024 * 1024 + 10) },
+      }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-cl-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/big-header",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("HTTP response exceeds 2 MB limit");
+  });
 });

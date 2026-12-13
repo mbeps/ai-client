@@ -139,6 +139,7 @@ export function extractWorkflowPendingApprovals(params: {
     if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
     for (const part of msg.content) {
       if (part.type !== "tool-approval-request") continue;
+      if ((part as { isAutomatic?: boolean }).isAutomatic === true) continue;
       if (answeredApprovalIds.has(part.approvalId)) continue;
 
       const call = toolCallsById.get(part.toolCallId);
@@ -163,10 +164,8 @@ export function extractWorkflowPendingApprovals(params: {
   }
 
   const strippedResponseMessages: ModelMessage[] = [];
-  for (let i = 0; i < responseMessages.length; i++) {
-    const msg = responseMessages[i];
-    const isLast = i === responseMessages.length - 1;
-    if (isLast && msg.role === "assistant" && Array.isArray(msg.content)) {
+  for (const msg of responseMessages) {
+    if (msg.role === "assistant" && Array.isArray(msg.content)) {
       const filteredContent = msg.content.filter((part) => {
         if (
           part.type === "tool-approval-request" &&

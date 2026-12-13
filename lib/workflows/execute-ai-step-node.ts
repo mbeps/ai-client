@@ -6,6 +6,7 @@ import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import {
   classifyAiStepError,
   collectStepTurnOutputs,
+  extractResumedToolResults,
 } from "@/lib/workflows/ai-step-turn-outputs";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import {
@@ -21,7 +22,7 @@ import {
   resolveStepCanvasPolicy,
   resolveStepFileContext,
 } from "@/lib/workflows/step-tool-filtering";
-import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
   applyCanvasToolEnforcement,
   extractWorkflowPendingApprovals,
@@ -164,10 +165,12 @@ export async function executeAiStepNode(
     const isStructured = data.outputMode === "structured";
     const structuredFields = data.structuredOutputSchema?.fields ?? [];
     if (isStructured && structuredFields.length === 0) {
+      const errorMessage =
+        "Structured output mode requires at least one output field.";
+      await failWorkflowRun(runId, nodeId, errorMessage, emit);
       return {
         status: "failed",
-        errorMessage:
-          "Structured output mode requires at least one output field.",
+        errorMessage,
       };
     }
 
@@ -342,7 +345,7 @@ export async function executeAiStepNode(
 
     const turn = await collectStepTurnOutputs({
       steps: result.steps ?? [],
-      resumedResults: [],
+      resumedResults: extractResumedToolResults(approvalResume?.messages),
       toolSourceMap,
       nodeId,
       initialWorkbookFilePath: activeWorkbookFilePath,
@@ -350,6 +353,7 @@ export async function executeAiStepNode(
     });
 
     const persisted = await handleStepArtifactOutput({
+      nodeId,
       stepName: nodeName,
       stepIndex,
       userId,
@@ -427,16 +431,9 @@ export async function executeAiStepNode(
     };
   } catch (err) {
     const classified = classifyAiStepError(err);
-    await updateActiveWorkflowRun(runId, {
-      status: "failed",
-      currentNodeId: nodeId,
-      errorMessage: classified.message,
-    });
-    await emit({
-      type: "error",
-      nodeId,
-      message: `Node "${nodeName}" failed: ${classified.message}`,
+    await failWorkflowRun(runId, nodeId, classified.message, emit, {
       code: classified.code,
+      emitMessage: `Node "${nodeName}" failed: ${classified.message}`,
     });
     return {
       status: "failed",

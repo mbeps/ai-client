@@ -61,7 +61,7 @@ async function awaitHumanReviewGate(params: {
     `${stepIdPrefix}pause-${reviewPhase}-review-${nodeId}`,
     async () => {
       const nextGateId = randomUUID();
-      nodeStates[nodeId] = {
+      const pausedState: WorkflowNodeRunState = {
         ...nodeStates[nodeId],
         status: "awaiting_review",
         reviewPhase,
@@ -70,7 +70,7 @@ async function awaitHumanReviewGate(params: {
       const paused = await updateActiveWorkflowRun(runId, {
         status: "awaiting_review",
         currentNodeId: nodeId,
-        nodeStates,
+        nodeStates: { ...nodeStates, [nodeId]: pausedState },
       });
       if (paused.length === 0) return null;
       await emit({
@@ -87,6 +87,13 @@ async function awaitHumanReviewGate(params: {
     return false;
   }
 
+  nodeStates[nodeId] = {
+    ...nodeStates[nodeId],
+    status: "awaiting_review",
+    reviewPhase,
+    gateId,
+  };
+
   const evt = await step.waitForEvent(
     `${stepIdPrefix}wait-${reviewPhase}-review-${nodeId}`,
     {
@@ -100,7 +107,9 @@ async function awaitHumanReviewGate(params: {
     await step.run(
       `${stepIdPrefix}timeout-${reviewPhase}-review-${nodeId}`,
       async () => {
-        await failWorkflowRun(runId, nodeId, "Approval timed out", emit);
+        await failWorkflowRun(runId, nodeId, "Approval timed out", emit, {
+          nodeStates,
+        });
       },
     );
     return false;
@@ -118,7 +127,7 @@ async function awaitHumanReviewGate(params: {
     await step.run(
       `${stepIdPrefix}reject-${reviewPhase}-review-${nodeId}`,
       async () => {
-        await failWorkflowRun(runId, nodeId, message, emit);
+        await failWorkflowRun(runId, nodeId, message, emit, { nodeStates });
       },
     );
     return false;
@@ -221,6 +230,7 @@ async function resolvePendingToolApprovalLoop(params: {
             node.id,
             "Maximum tool approval rounds exceeded",
             emit,
+            { nodeStates },
           );
         },
       );
@@ -232,7 +242,7 @@ async function resolvePendingToolApprovalLoop(params: {
       `${stepIdPrefix}pause-tool-approval-${node.id}-${approvalRound}`,
       async () => {
         const nextGateId = randomUUID();
-        nodeStates[node.id] = {
+        const pausedState: WorkflowNodeRunState = {
           ...nodeStates[node.id],
           status: "awaiting_tool_approval",
           pendingToolApprovals: pendingApprovals,
@@ -241,7 +251,7 @@ async function resolvePendingToolApprovalLoop(params: {
         const paused = await updateActiveWorkflowRun(runId, {
           status: "awaiting_tool_approval",
           currentNodeId: node.id,
-          nodeStates,
+          nodeStates: { ...nodeStates, [node.id]: pausedState },
         });
         if (paused.length === 0) return null;
         await emit({
@@ -258,6 +268,13 @@ async function resolvePendingToolApprovalLoop(params: {
       return { status: "cancelled" };
     }
 
+    nodeStates[node.id] = {
+      ...nodeStates[node.id],
+      status: "awaiting_tool_approval",
+      pendingToolApprovals: pendingApprovals,
+      gateId,
+    };
+
     const evt = await step.waitForEvent(
       `${stepIdPrefix}wait-tool-approval-${node.id}-${approvalRound}`,
       {
@@ -271,7 +288,9 @@ async function resolvePendingToolApprovalLoop(params: {
       await step.run(
         `${stepIdPrefix}timeout-tool-approval-${node.id}-${approvalRound}`,
         async () => {
-          await failWorkflowRun(runId, node.id, "Approval timed out", emit);
+          await failWorkflowRun(runId, node.id, "Approval timed out", emit, {
+            nodeStates,
+          });
         },
       );
       return { status: "failed" };
@@ -303,6 +322,7 @@ async function resolvePendingToolApprovalLoop(params: {
             node.id,
             "Invalid tool approval event",
             emit,
+            { nodeStates },
           );
         },
       );
@@ -335,6 +355,7 @@ async function resolvePendingToolApprovalLoop(params: {
           activeArtifact,
           dryRun,
           emit,
+          stepIdPrefix,
           approvalResume: {
             messages: approvalMessages,
             pendingApprovals,
@@ -437,6 +458,7 @@ export async function executeNodeWithGates(params: {
       activeArtifact,
       dryRun,
       emit,
+      stepIdPrefix,
     }),
   )) as NodeStepOutcome;
 

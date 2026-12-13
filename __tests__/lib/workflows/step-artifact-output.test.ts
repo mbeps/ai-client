@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+  mockUpdateReturning,
   mockUpdateWhere,
   mockUpdateSet,
   mockDbUpdate,
   mockPersistWorkflowArtifact,
   mockApplyDownloadFallbackIfMutated,
 } = vi.hoisted(() => {
-  const mockUpdateWhere = vi.fn().mockResolvedValue(undefined);
+  const mockUpdateReturning = vi.fn().mockResolvedValue([{ id: "run-1" }]);
+  const mockUpdateWhere = vi.fn(() => ({ returning: mockUpdateReturning }));
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
   const mockDbUpdate = vi.fn(() => ({ set: mockUpdateSet }));
   return {
+    mockUpdateReturning,
     mockUpdateWhere,
     mockUpdateSet,
     mockDbUpdate,
@@ -63,7 +66,7 @@ function makeBaseParams(
 describe("handleStepArtifactOutput", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpdateWhere.mockResolvedValue(undefined);
+    mockUpdateReturning.mockResolvedValue([{ id: "run-1" }]);
     mockApplyDownloadFallbackIfMutated.mockResolvedValue(null);
   });
 
@@ -202,5 +205,48 @@ describe("handleStepArtifactOutput", () => {
       type: "error",
       message: expect.stringContaining("changed workbook data"),
     });
+  });
+
+  it("routes nodeId, nodeStates, and updatedAt through failWorkflowRun and skips emit when run already failed", async () => {
+    const emit = vi.fn();
+    mockPersistWorkflowArtifact.mockRejectedValueOnce(
+      new InvalidArtifactFormatError("bad sheet"),
+    );
+
+    const res1 = await handleStepArtifactOutput(
+      makeBaseParams({
+        nodeId: "node-1",
+        stepArtifact: { type: "spreadsheet", content: "bad" },
+        emit,
+      }),
+    );
+    expect(res1.success).toBe(false);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        currentNodeId: "node-1",
+        updatedAt: expect.any(Date),
+        nodeStates: expect.anything(),
+      }),
+    );
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        nodeId: "node-1",
+        message: expect.stringContaining("bad sheet"),
+      }),
+    );
+
+    emit.mockClear();
+    mockUpdateReturning.mockResolvedValueOnce([]);
+    const res2 = await handleStepArtifactOutput(
+      makeBaseParams({
+        nodeId: "node-1",
+        stepHasSpreadsheetMutations: true,
+        emit,
+      }),
+    );
+    expect(res2.success).toBe(false);
+    expect(emit).not.toHaveBeenCalled();
   });
 });

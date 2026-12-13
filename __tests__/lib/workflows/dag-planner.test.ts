@@ -2,6 +2,7 @@ import { NonRetriableError } from "inngest";
 import { describe, expect, it } from "vitest";
 import {
   extractLoopBodyMap,
+  isInactiveTriggerNode,
   resolveNodeExecutionEligibility,
   validateAndSortWorkflowGraph,
 } from "@/lib/workflows/dag-planner";
@@ -274,5 +275,26 @@ describe("extractLoopBodyMap", () => {
       ],
     );
     expect(result.get("loop-1")).toEqual(new Set(["b1", "b2", "b3"]));
+  });
+});
+
+describe("isInactiveTriggerNode", () => {
+  it("skips webhook_trigger on manual runs and manual_trigger on webhook runs", () => {
+    const manualNode = makeNode("t-manual", "manual_trigger");
+    const webhookNode: WorkflowNode = {
+      id: "t-webhook",
+      type: "webhook_trigger",
+      name: "Webhook",
+      position: { x: 0, y: 0 },
+      data: { kind: "webhook_trigger", variableName: "webhook" },
+    };
+    const aiNode = makeNode("ai-1", "ai_step");
+
+    expect(isInactiveTriggerNode(webhookNode, "manual")).toBe(true);
+    expect(isInactiveTriggerNode(manualNode, "manual")).toBe(false);
+    expect(isInactiveTriggerNode(manualNode, "webhook")).toBe(true);
+    expect(isInactiveTriggerNode(webhookNode, "webhook")).toBe(false);
+    expect(isInactiveTriggerNode(aiNode, "manual")).toBe(false);
+    expect(isInactiveTriggerNode(aiNode, "webhook")).toBe(false);
   });
 });

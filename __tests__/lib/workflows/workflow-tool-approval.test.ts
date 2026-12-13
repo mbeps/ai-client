@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveWorkflowToolApprovalMap } from "@/lib/workflows/workflow-tool-approval";
+import {
+  extractWorkflowPendingApprovals,
+  resolveWorkflowToolApprovalMap,
+} from "@/lib/workflows/workflow-tool-approval";
 
 describe("resolveWorkflowToolApprovalMap", () => {
   it("gates delegate_task with user-approval when effective mode is ask", () => {
@@ -47,6 +50,20 @@ describe("resolveWorkflowToolApprovalMap", () => {
       { delegate_task: "Internal" },
     );
     expect(mapByName.delegate_task).toBe("not-applicable");
+
+    const mapByServerAndRaw = resolveWorkflowToolApprovalMap(
+      ["srv1__raw_tool", "other_tool"],
+      "ask",
+      {
+        toolApprovalMode: "ask",
+        autoApprovedTools: ["srv-1:tool:raw_tool"],
+      },
+      { srv1__raw_tool: "MyServer", other_tool: "MyServer" },
+      { srv1__raw_tool: "srv-1", other_tool: "srv-1" },
+      { srv1__raw_tool: "raw_tool", other_tool: "other_raw" },
+    );
+    expect(mapByServerAndRaw.srv1__raw_tool).toBe("not-applicable");
+    expect(mapByServerAndRaw.other_tool).toBe("user-approval");
   });
 
   it("marks delegate_task as not-applicable when effective mode is auto", () => {
@@ -58,5 +75,111 @@ describe("resolveWorkflowToolApprovalMap", () => {
     );
 
     expect(map.delegate_task).toBe("not-applicable");
+  });
+});
+
+describe("extractWorkflowPendingApprovals", () => {
+  it("strips pending tool-call and tool-approval-request from any assistant message (not only last) while preserving auto-approved calls", () => {
+    const res = extractWorkflowPendingApprovals({
+      priorMessages: [{ role: "user", content: "Run both tools" }],
+      responseMessages: [
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "tc-auto",
+              toolName: "read_sheet",
+              input: { sheet: "A" },
+            },
+            {
+              type: "tool-call",
+              toolCallId: "tc-gated",
+              toolName: "write_cell",
+              input: { cell: "A1" },
+            },
+            {
+              type: "tool-approval-request",
+              approvalId: "ap-auto",
+              toolCallId: "tc-auto",
+              isAutomatic: true,
+            } as any,
+            {
+              type: "tool-approval-request",
+              approvalId: "ap-gated",
+              toolCallId: "tc-gated",
+              reason: "Mutating cell",
+            },
+            {
+              type: "tool-approval-request",
+              approvalId: "ap-answered",
+              toolCallId: "tc-auto",
+            },
+          ],
+        },
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: "tc-auto",
+              toolName: "read_sheet",
+              output: { type: "json", value: { ok: true } },
+            },
+            {
+              type: "tool-approval-response",
+              approvalId: "ap-answered",
+              approved: true,
+            } as any,
+          ],
+        },
+      ],
+      toolSourceMap: { read_sheet: "ExcelMCP", write_cell: "ExcelMCP" },
+      toolServerIdMap: { write_cell: "srv-1" },
+    });
+
+    expect(res.pendingApprovals).toHaveLength(1);
+    expect(res.pendingApprovals[0]).toMatchObject({
+      approvalId: "ap-gated",
+      toolCallId: "tc-gated",
+      toolName: "write_cell",
+      reason: "Mutating cell",
+    });
+
+    const assistantMsg = res.approvalMessages.find((m) => m.role === "assistant");
+    expect(assistantMsg).toBeDefined();
+    const parts = assistantMsg!.content as Array<{ type: string; toolCallId?: string; approvalId?: string }>;
+    expect(parts.some((p) => p.toolCallId === "tc-gated")).toBe(false);
+    expect(parts.some((p) => p.approvalId === "ap-gated")).toBe(false);
+    expect(parts.some((p) => p.type === "tool-call" && p.toolCallId === "tc-auto")).toBe(true);
+    expect(res.approvalMessages.some((m) => m.role === "tool")).toBe(true);
+  });
+
+  it("drops assistant message completely when all parts are pending approvals and handles orphan approval requests", () => {
+    const res = extractWorkflowPendingApprovals({
+      priorMessages: [{ role: "user", content: "Run gated" }],
+      responseMessages: [
+        { role: "assistant", content: "text-only" },
+        {
+          role: "assistant",
+          content: [
+            { type: "tool-approval-request", approvalId: "ap-1", toolCallId: "tc-missing" },
+          ],
+        },
+      ],
+      toolSourceMap: {},
+    });
+
+    expect(res.pendingApprovals).toHaveLength(1);
+    expect(res.pendingApprovals[0]).toMatchObject({
+      approvalId: "ap-1",
+      toolCallId: "tc-missing",
+      toolName: "unknown",
+      args: {},
+    });
+    expect(res.approvalMessages).toEqual([
+      { role: "user", content: "Run gated" },
+      { role: "assistant", content: "text-only" },
+    ]);
   });
 });

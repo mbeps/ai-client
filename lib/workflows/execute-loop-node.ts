@@ -126,6 +126,7 @@ export async function executeLoopNode(params: {
         node.id,
         `Loop node "${node.name}" ${itemsResult.errorMessage}`,
         emit,
+        { nodeStates },
       );
     });
     return { status: "failed" };
@@ -255,39 +256,44 @@ export async function executeLoopNode(params: {
     items: slicedItems,
     count: slicedItems.length,
   };
-  await step.run(`checkpoint-node-${node.id}`, async () => {
-    nodeStates[node.id] = {
-      status: "completed",
-      loopSummary: {
-        totalItems: items.length,
-        iterations: slicedItems.length,
-        truncated,
-      },
-      completedAt: new Date().toISOString(),
-    };
-    await updateActiveWorkflowRun(runId, {
-      currentNodeId: node.id,
-      nodeStates,
-      contextData,
-      outputAttachmentIds,
-    });
-    if (slicedItems.length === 0) {
-      for (const bodyNode of bodyNodes) {
-        await emit({
-          type: "workflow-node-skipped",
-          runId,
-          nodeId: bodyNode.id,
-        });
+  const loopNodeState = await step.run(
+    `checkpoint-node-${node.id}`,
+    async () => {
+      const completedState: WorkflowNodeRunState = {
+        status: "completed",
+        loopSummary: {
+          totalItems: items.length,
+          iterations: slicedItems.length,
+          truncated,
+        },
+        completedAt: new Date().toISOString(),
+      };
+      await updateActiveWorkflowRun(runId, {
+        currentNodeId: node.id,
+        nodeStates: { ...nodeStates, [node.id]: completedState },
+        contextData,
+        outputAttachmentIds,
+      });
+      if (slicedItems.length === 0) {
+        for (const bodyNode of bodyNodes) {
+          await emit({
+            type: "workflow-node-skipped",
+            runId,
+            nodeId: bodyNode.id,
+          });
+        }
       }
-    }
-    await emit({
-      type: "workflow-node-complete",
-      runId,
-      nodeId: node.id,
-      state: nodeStates[node.id],
-      outputAttachmentIds,
-    });
-  });
+      await emit({
+        type: "workflow-node-complete",
+        runId,
+        nodeId: node.id,
+        state: completedState,
+        outputAttachmentIds,
+      });
+      return completedState;
+    },
+  );
+  nodeStates[node.id] = loopNodeState;
 
   return {
     status: "completed",

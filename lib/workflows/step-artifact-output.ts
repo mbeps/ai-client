@@ -1,18 +1,17 @@
 import type { ToolSet } from "ai";
-import { and, eq, ne } from "drizzle-orm";
-import { db } from "@/drizzle/db";
-import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
 import { applyDownloadFallbackIfMutated } from "@/lib/workflows/step-workbook-fallback";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
 
 async function persistExplicitStepArtifact(
   artifact: Record<string, unknown>,
   stepIndex: number,
   userId: string,
   runId: string,
+  nodeId: string | undefined,
   stepName: string,
   emit: (data: WorkflowStreamEvent) => Promise<void> | void,
 ) {
@@ -26,18 +25,7 @@ async function persistExplicitStepArtifact(
   } catch (err) {
     if (err instanceof InvalidArtifactFormatError) {
       const msg = `Step "${stepName}" produced invalid spreadsheet artifact: ${err.message}`;
-      await db
-        .update(workflowRun)
-        .set({ status: "failed", errorMessage: msg })
-        .where(
-          and(eq(workflowRun.id, runId), ne(workflowRun.status, "failed")),
-        );
-
-      await emit({
-        type: "error",
-        message: msg,
-        code: err.code,
-      });
+      await failWorkflowRun(runId, nodeId, msg, emit, { code: err.code });
       return { success: false as const, error: err };
     }
     throw err;
@@ -59,6 +47,7 @@ function applyPersistedOutput(
 
 /** Parameters for `handleStepArtifactOutput`. */
 export interface HandleStepArtifactOutputParams {
+  nodeId?: string;
   stepName: string;
   stepIndex: number;
   userId: string;
@@ -92,6 +81,7 @@ export async function handleStepArtifactOutput(
   params: HandleStepArtifactOutputParams,
 ): Promise<HandleStepArtifactOutputResult> {
   const {
+    nodeId,
     stepName,
     stepIndex,
     userId,
@@ -125,6 +115,7 @@ export async function handleStepArtifactOutput(
       stepIndex,
       userId,
       runId,
+      nodeId,
       stepName,
       emit,
     );
@@ -177,11 +168,7 @@ export async function handleStepArtifactOutput(
 
   if (stepHasSpreadsheetMutations && !stepPersistedSpreadsheetOutput) {
     const errorMessage = `Step "${stepName}" changed workbook data, but no spreadsheet artifact output was persisted. Refusing to complete with stale output.`;
-    await db
-      .update(workflowRun)
-      .set({ status: "failed", errorMessage })
-      .where(and(eq(workflowRun.id, runId), ne(workflowRun.status, "failed")));
-    await emit({ type: "error", message: errorMessage });
+    await failWorkflowRun(runId, nodeId, errorMessage, emit);
 
     return {
       success: false,

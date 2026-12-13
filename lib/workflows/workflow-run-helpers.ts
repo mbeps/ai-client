@@ -16,7 +16,7 @@ import { executeFilterNode } from "@/lib/workflows/execute-filter-node";
 import { executeHttpRequestNode } from "@/lib/workflows/execute-http-node";
 import { loadWorkflowContext } from "@/lib/workflows/load-workflow-context";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
-import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import type { WorkflowApprovalResume } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -62,25 +62,7 @@ export type NodeStepOutcome =
   | { status: "cancelled" }
   | { status: "failed" };
 
-/**
- * Marks a workflow run as failed in PostgreSQL and emits an `error` realtime event.
- */
-export async function failWorkflowRun(
-  runId: string,
-  nodeId: string | undefined,
-  errorMessage: string,
-  emit: (data: WorkflowStreamEvent) => Promise<void>,
-): Promise<void> {
-  const updated = await updateActiveWorkflowRun(runId, {
-    status: "failed",
-    currentNodeId: nodeId ?? null,
-    errorMessage,
-  });
-
-  if (updated.length > 0) {
-    await emit({ type: "error", nodeId, message: errorMessage });
-  }
-}
+export { failWorkflowRun };
 
 async function resolveNodeChatModel(params: {
   userId: string;
@@ -99,10 +81,9 @@ async function resolveNodeChatModel(params: {
         () => null,
       )
     : await resolveDefaultChatProvider(userId).catch(() => null);
-  if (resolved?.sdkProvider?.chat && resolved.modelId) {
-    return resolved.sdkProvider.chat(resolved.modelId);
-  }
-  return undefined;
+  return resolved?.sdkProvider?.chat && resolved.modelId
+    ? resolved.sdkProvider.chat(resolved.modelId)
+    : undefined;
 }
 
 async function executeAiStepNodeWrapper(params: {

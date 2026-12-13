@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { inngest } from "@/lib/inngest/client";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/require-session", () => ({
@@ -382,7 +383,11 @@ describe("Workflow Server Actions", () => {
 
     mockSelectWhere
       .mockResolvedValueOnce([{ key: "attachments/u/chat-1.png" }])
-      .mockResolvedValueOnce([{ id: "run-1" }]);
+      .mockResolvedValueOnce([
+        { id: "run-1", status: "running" },
+        { id: "run-2", status: "completed" },
+        { id: "run-3", status: "awaiting_review" },
+      ]);
     mockDeleteReturning
       .mockResolvedValueOnce([{ key: "workflow-outputs/u/out-1.xlsx" }])
       .mockResolvedValueOnce([{ id: WF_ID }]);
@@ -392,6 +397,41 @@ describe("Workflow Server Actions", () => {
       "attachments/u/chat-1.png",
       "workflow-outputs/u/out-1.xlsx",
     ]);
+    expect(inngest.send).toHaveBeenCalledWith([
+      { name: "workflows/run.cancel", data: { runId: "run-1" } },
+      { name: "workflows/run.cancel", data: { runId: "run-3" } },
+    ]);
+
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-4", status: "pending" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delInngestDown = await deleteWorkflow(WF_ID);
+    expect(delInngestDown.ok).toBe(true);
+
+    vi.mocked(inngest.send).mockRejectedValueOnce("raw-string-err");
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-4b", status: "pending" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delInngestStringErr = await deleteWorkflow(WF_ID);
+    expect(delInngestStringErr.ok).toBe(true);
+
+    vi.mocked(inngest.send).mockClear();
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-5", status: "completed" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delCompletedOnly = await deleteWorkflow(WF_ID);
+    expect(delCompletedOnly.ok).toBe(true);
+    expect(inngest.send).not.toHaveBeenCalled();
 
     mockSweepOrphanedAttachmentKeys.mockClear();
     mockDeleteReturning.mockResolvedValueOnce([]);

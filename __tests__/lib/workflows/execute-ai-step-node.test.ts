@@ -900,4 +900,107 @@ describe("executeAiStepNode", () => {
     expect(callArgs.tools.run_query).toBeDefined();
     expect(callArgs.tools.search_web).toBeUndefined();
   });
+
+  it("preserves Round 1 auto-approved tool outputs on approvalResume and injects denial policy", async () => {
+    const emit = vi.fn();
+    mockGenerateText.mockResolvedValueOnce({
+      text: "Resumed and completed",
+      steps: [
+        {
+          toolCalls: [
+            { toolCallId: "tc-r2", toolName: "search_web", input: { q: "b" } },
+          ],
+          toolResults: [
+            { toolCallId: "tc-r2", toolName: "search_web", output: { hits: 1 } },
+          ],
+        },
+      ],
+    });
+
+    const res = await executeAiStepNode({
+      runId: "run-1",
+      nodeId: "node-1",
+      nodeName: "Step",
+      stepIndex: 0,
+      userId: "user-1",
+      data: baseNodeData,
+      workflow: {
+        globalContext: null,
+        tools: ["Internal:tool:search_web"],
+        requiresFileUpload: false,
+        canvasConfig: defaultCanvas,
+        approvalConfig: {
+          defaultReviewGate: "none",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      context: {},
+      resolvedProvider: baseProvider,
+      allServers: [],
+      runMcpTools: { search_web: { execute: vi.fn() } },
+      runToolSourceMap: { search_web: "Internal" },
+      kbContext: "",
+      skillCatalog: [],
+      preloadedSkills: [],
+      linkedSubagents: [],
+      currentAttachmentRows: [],
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit,
+      approvalResume: {
+        messages: [
+          { role: "user", content: "Please execute the task." },
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "tc-r1",
+                toolName: "search_web",
+                input: { q: "a" },
+              },
+            ],
+          },
+          {
+            role: "tool",
+            content: [
+              {
+                type: "tool-result",
+                toolCallId: "tc-r1",
+                toolName: "search_web",
+                output: { type: "json", value: { hits: 3 } },
+              },
+            ],
+          },
+        ],
+        pendingApprovals: [
+          {
+            approvalId: "ap-1",
+            toolCallId: "tc-gated",
+            toolName: "delete_file",
+            args: {},
+            signature: "sig-1",
+          },
+        ],
+        decisions: [{ approvalId: "ap-1", approved: false }],
+      },
+    });
+
+    expect(res.status).toBe("completed");
+    if (res.status === "completed") {
+      expect(res.toolCalls).toHaveLength(2);
+      expect(res.toolCalls[0]).toMatchObject({
+        toolCallId: "tc-r1",
+        result: { hits: 3 },
+      });
+      expect(res.toolCalls[1]).toMatchObject({
+        toolCallId: "tc-r2",
+        result: { hits: 1 },
+      });
+    }
+    const callArgs = mockGenerateText.mock.calls[0][0];
+    expect(callArgs.instructions).toContain("Tool Approval Policy");
+  });
 });

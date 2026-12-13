@@ -1,6 +1,9 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
+import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
+import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
 
 /**
  * Updates a non-failed workflow run record and stamps `updatedAt`.
@@ -8,11 +11,61 @@ import { workflowRun } from "@/drizzle/schemas/workflow-schema";
  */
 export async function updateActiveWorkflowRun(
   runId: string,
-  values: Partial<typeof workflowRun.$inferInsert>,
+  values: PgUpdateSetSource<typeof workflowRun>,
 ): Promise<Array<{ id: string }>> {
   return db
     .update(workflowRun)
     .set({ ...values, updatedAt: new Date() })
     .where(and(eq(workflowRun.id, runId), ne(workflowRun.status, "failed")))
     .returning({ id: workflowRun.id });
+}
+
+/**
+ * Marks a workflow run (and optionally the failing node's state) as failed in PostgreSQL
+ * and emits an `error` realtime event only if the run was not already failed.
+ */
+export async function failWorkflowRun(
+  runId: string,
+  nodeId: string | undefined,
+  errorMessage: string,
+  emit: (data: WorkflowStreamEvent) => Promise<void> | void,
+  options?: {
+    nodeStates?: Record<string, WorkflowNodeRunState>;
+    code?: string;
+    emitMessage?: string;
+  },
+): Promise<void> {
+  let nodeStatesUpdate: PgUpdateSetSource<typeof workflowRun>["nodeStates"];
+
+  if (nodeId !== undefined) {
+    if (options?.nodeStates !== undefined) {
+      nodeStatesUpdate = {
+        ...options.nodeStates,
+        [nodeId]: {
+          ...options.nodeStates[nodeId],
+          status: "failed",
+          errorMessage,
+        },
+      };
+    } else {
+      const failedPatch = JSON.stringify({ status: "failed", errorMessage });
+      nodeStatesUpdate = sql`jsonb_set(coalesce(${workflowRun.nodeStates}, '{}'::jsonb), ARRAY[${nodeId}]::text[], coalesce(${workflowRun.nodeStates} -> ${nodeId}, '{}'::jsonb) || ${failedPatch}::jsonb, true)`;
+    }
+  }
+
+  const updated = await updateActiveWorkflowRun(runId, {
+    status: "failed",
+    currentNodeId: nodeId ?? null,
+    errorMessage,
+    ...(nodeStatesUpdate !== undefined ? { nodeStates: nodeStatesUpdate } : {}),
+  });
+
+  if (updated.length > 0) {
+    await emit({
+      type: "error",
+      ...(nodeId !== undefined ? { nodeId } : {}),
+      message: options?.emitMessage ?? errorMessage,
+      ...(options?.code !== undefined ? { code: options.code } : {}),
+    });
+  }
 }

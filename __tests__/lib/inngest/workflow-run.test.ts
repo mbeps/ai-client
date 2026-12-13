@@ -1318,4 +1318,106 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       expect(noSharedOut.activeArtifact).toBeNull();
     }
   });
+
+  it("skips inactive trigger branches on dual-trigger workflows (webhook run skips manual_trigger)", async () => {
+    const runRow = {
+      id: "run-dual",
+      workflowId: "wf-dual",
+      userId: "user-1",
+      triggerType: "webhook" as const,
+      status: "pending" as const,
+      dryRun: false,
+      initialData: { webhook: { body: { hello: "world" } } },
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+    };
+    const nodes = [
+      {
+        id: "t-manual",
+        type: "manual_trigger",
+        name: "Manual",
+        position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "manual" },
+      },
+      {
+        id: "n-manual",
+        type: "http_request",
+        name: "Manual HTTP",
+        position: { x: 100, y: 0 },
+        data: {
+          kind: "http_request",
+          variableName: "manualHttp",
+          method: "GET",
+          url: "https://example.com/manual",
+          headers: [],
+        },
+      },
+      {
+        id: "t-webhook",
+        type: "webhook_trigger",
+        name: "Webhook",
+        position: { x: 0, y: 100 },
+        data: { kind: "webhook_trigger", variableName: "webhook" },
+      },
+      {
+        id: "n-webhook",
+        type: "http_request",
+        name: "Webhook HTTP",
+        position: { x: 100, y: 100 },
+        data: {
+          kind: "http_request",
+          variableName: "webhookHttp",
+          method: "GET",
+          url: "https://example.com/webhook",
+          headers: [],
+        },
+      },
+    ];
+    const edges = [
+      { id: "e1", sourceNodeId: "t-manual", targetNodeId: "n-manual", sourceHandle: "main", targetHandle: "main" },
+      { id: "e2", sourceNodeId: "t-webhook", targetNodeId: "n-webhook", sourceHandle: "main", targetHandle: "main" },
+    ];
+
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce(nodes)
+      .mockResolvedValueOnce(edges)
+      .mockResolvedValue([{ id: "run-dual", status: "running" }]);
+
+    mockExecuteHttpRequestNode.mockResolvedValueOnce({
+      status: 200,
+      statusText: "OK",
+      data: { ok: true },
+      summary: "OK",
+    });
+
+    const fn = (executeWorkflowRun as any).fn;
+    const res = await fn({
+      event: { data: { runId: "run-dual", workflowId: "wf-dual", userId: "user-1" } },
+      step: createStepMock(),
+    });
+
+    expect(res).toEqual({ success: true, completed: true });
+    expect(mockExecuteHttpRequestNode).toHaveBeenCalledTimes(1);
+    expect(mockExecuteHttpRequestNode).toHaveBeenCalledWith(
+      expect.objectContaining({ nodeId: "n-webhook" }),
+    );
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        type: "workflow-node-skipped",
+        nodeId: "t-manual",
+      }),
+    );
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        type: "workflow-node-skipped",
+        nodeId: "n-manual",
+      }),
+    );
+  });
 });

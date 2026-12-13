@@ -45,6 +45,7 @@ vi.mock("@/lib/workflows/ai-step-turn-outputs", () => ({
     message: err instanceof Error ? err.message : String(err),
     code: "INTERNAL_ERROR",
   }),
+  extractResumedToolResults: vi.fn(() => []),
 }));
 
 vi.mock("@/lib/workflows/step-artifact-output", () => ({
@@ -62,12 +63,14 @@ vi.mock("@/lib/workflows/step-system-prompt", () => ({
   buildStepSystemPrompt: vi.fn().mockReturnValue("system prompt"),
 }));
 
+const mockUpdateReturning = vi.fn().mockResolvedValue([{ id: "run-1" }]);
+const mockUpdateWhere = vi.fn(() => ({ returning: mockUpdateReturning }));
+const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
+
 vi.mock("@/drizzle/db", () => ({
   db: {
     update: () => ({
-      set: () => ({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
+      set: mockUpdateSet,
     }),
   },
 }));
@@ -146,6 +149,7 @@ describe("executeAiStepNode (structured output)", () => {
       toolSourceMap: {},
       stepServerNames: new Map(),
     });
+    const emit = vi.fn();
 
     const res = await executeAiStepNode(
       makeParams({
@@ -153,6 +157,7 @@ describe("executeAiStepNode (structured output)", () => {
           ...baseData,
           structuredOutputSchema: { fields: [] },
         },
+        emit,
       }),
     );
 
@@ -160,6 +165,21 @@ describe("executeAiStepNode (structured output)", () => {
     if (res.status === "failed") {
       expect(res.errorMessage).toContain("at least one output field");
     }
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        currentNodeId: "node-1",
+        errorMessage: "Structured output mode requires at least one output field.",
+        updatedAt: expect.any(Date),
+      }),
+    );
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        nodeId: "node-1",
+        message: "Structured output mode requires at least one output field.",
+      }),
+    );
     expect(mockGenerateStructuredObject).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
   });

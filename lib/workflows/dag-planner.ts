@@ -89,6 +89,22 @@ export function resolveNodeExecutionEligibility(
 }
 
 /**
+ * Returns true if `node` is a trigger node whose type does not match the active run's `triggerType`.
+ */
+export function isInactiveTriggerNode(
+  node: WorkflowNode,
+  triggerType: string | undefined,
+): boolean {
+  if (triggerType === "manual" && node.type === "webhook_trigger") {
+    return true;
+  }
+  if (triggerType === "webhook" && node.type === "manual_trigger") {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Returns true if any edge references a source or target node missing from `nodes`.
  */
 export function hasInvalidEdgeEndpoints(
