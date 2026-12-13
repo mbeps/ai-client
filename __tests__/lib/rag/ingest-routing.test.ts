@@ -32,6 +32,7 @@ const chainable = vi.hoisted(() => {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   c.where = vi.fn();
+  c.for = vi.fn();
   c.limit = vi.fn();
   c.transaction = vi.fn().mockImplementation(async (cb: (tx: any) => any) => cb(c));
   return c;
@@ -141,13 +142,14 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
       makeDoc(),
       makeDoc({ id: "doc-2", s3Key: "kb/kb-1/doc-2/b.pdf" }),
     ];
+    chainable.where.mockReturnValue(chainable);
+    chainable.for.mockResolvedValueOnce([{ id: "kb-1", indexStatus: "stale" }]);
+    chainable.limit.mockResolvedValueOnce([]);
     let whereCall = 0;
     chainable.where.mockImplementation(() => {
       whereCall++;
-      if (whereCall === 1)
-        return Promise.resolve([{ id: "kb-1", indexStatus: "stale" }]);
-      if (whereCall === 5) return Promise.resolve(docs);
-      return Promise.resolve([]);
+      if (whereCall === 4) return Promise.resolve(docs);
+      return chainable;
     });
 
     const result = await reindexKnowledgebase("kb-1");

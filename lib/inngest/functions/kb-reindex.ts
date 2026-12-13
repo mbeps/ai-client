@@ -33,6 +33,16 @@ export const reindexKbFunction = inngest.createFunction(
           .update(knowledgebase)
           .set({ indexStatus: "stale", updatedAt: new Date() })
           .where(eq(knowledgebase.id, kbId));
+        await db
+          .update(kbDocument)
+          .set({
+            status: "failed",
+            statusMessage: "Reindex failed before document could be processed.",
+            updatedAt: new Date(),
+          })
+          .where(
+            and(eq(kbDocument.kbId, kbId), eq(kbDocument.status, "pending")),
+          );
       }
     },
     triggers: [{ event: "knowledgebase/reindex" }],

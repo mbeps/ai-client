@@ -8,7 +8,6 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
-import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -16,8 +15,8 @@ import type { Result } from "@/types/result";
 
 /**
  * Re-indexes KB documents sequentially after validating ownership. Updates embeddings from S3 files.
- * Marks KB as indexing, processes ready docs, breaks on rate limits (prevents cascading requests).
- * Returns {processedCount, failedCount} summary. Skips if KB already ready.
+ * Locks the KB row inside a transaction, checks for in-flight processing docs, marks KB as indexing,
+ * and dispatches the durable Inngest re-index workflow.
  *
  * @async
  * @param kbId - Knowledge base UUID to re-index
@@ -32,29 +31,38 @@ export const reindexKnowledgebase = defineAction(
   > => {
     const session = await requireSession();
 
-    // 1. Fetch KB + verify ownership
-    const kbRes = await requireOwnedKb(kbId, session.user.id);
-    if (!kbRes.ok) {
-      return kbRes;
-    }
-    const kb = kbRes.value;
+    // 1. Lock KB, verify ownership & in-flight docs, and mark indexing atomically
+    const txResult = await db.transaction(async (tx) => {
+      const [kb] = await tx
+        .select({
+          id: knowledgebase.id,
+          indexStatus: knowledgebase.indexStatus,
+        })
+        .from(knowledgebase)
+        .where(
+          and(
+            eq(knowledgebase.id, kbId),
+            eq(knowledgebase.userId, session.user.id),
+          ),
+        )
+        .for("update");
 
-    const processingDocs = await db
-      .select({ id: kbDocument.id })
-      .from(kbDocument)
-      .where(
-        and(eq(kbDocument.kbId, kbId), eq(kbDocument.status, "processing")),
-      );
+      if (!kb) {
+        return { kind: "not_found" as const };
+      }
 
-    if (processingDocs.length > 0) {
-      return fail({
-        code: ERROR_CODE.CONFLICT,
-        message: "Cannot reindex while documents are currently being processed",
-      });
-    }
+      const processingDocs = await tx
+        .select({ id: kbDocument.id })
+        .from(kbDocument)
+        .where(
+          and(eq(kbDocument.kbId, kbId), eq(kbDocument.status, "processing")),
+        )
+        .limit(1);
 
-    // 2. Mark as indexing and fetch docs atomically
-    const docs = await db.transaction(async (tx) => {
+      if (processingDocs.length > 0) {
+        return { kind: "conflict" as const };
+      }
+
       await tx
         .update(knowledgebase)
         .set({
@@ -64,23 +72,32 @@ export const reindexKnowledgebase = defineAction(
         })
         .where(eq(knowledgebase.id, kbId));
 
-      // Reset status to pending and clear status message for all documents being re-indexed
-      await tx
-        .update(kbDocument)
-        .set({
-          status: "pending",
-          statusMessage: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(kbDocument.kbId, kbId));
-
-      return tx
+      const docs = await tx
         .select({ id: kbDocument.id })
         .from(kbDocument)
         .where(eq(kbDocument.kbId, kbId));
+
+      return {
+        kind: "ready" as const,
+        priorIndexStatus: kb.indexStatus,
+        docCount: docs.length,
+      };
     });
 
-    // 3. Dispatch durable re-index background job to Inngest
+    if (txResult.kind === "not_found") {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+    if (txResult.kind === "conflict") {
+      return fail({
+        code: ERROR_CODE.CONFLICT,
+        message: "Cannot reindex while documents are currently being processed",
+      });
+    }
+
+    // 2. Dispatch durable re-index background job to Inngest
     try {
       await inngest.send({
         name: "knowledgebase/reindex",
@@ -90,13 +107,13 @@ export const reindexKnowledgebase = defineAction(
       await db
         .update(knowledgebase)
         .set({
-          indexStatus: kb.indexStatus ?? "ready",
+          indexStatus: txResult.priorIndexStatus ?? "ready",
           updatedAt: new Date(),
         })
         .where(eq(knowledgebase.id, kbId));
       throw error;
     }
 
-    return ok({ processedCount: docs.length, failedCount: 0 });
+    return ok({ processedCount: txResult.docCount, failedCount: 0 });
   },
 );

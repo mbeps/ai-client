@@ -1,6 +1,5 @@
 "use server";
 
-import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
@@ -10,10 +9,11 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import { syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant-client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
+import { deleteObject } from "@/lib/storage/delete-object";
 import { deleteDocumentSchema } from "@/schemas/knowledgebase/knowledgebase";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -67,6 +67,10 @@ export const deleteDocument = defineAction(
         ),
       );
 
+    if (doc.status === "pending" || doc.status === "processing") {
+      await syncKnowledgebaseIndexStatus(doc.kbId);
+    }
+
     await inngest
       .send({
         name: "knowledgebase/document.cancel",
@@ -83,9 +87,7 @@ export const deleteDocument = defineAction(
       });
 
     try {
-      await s3Client.send(
-        new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: doc.s3Key }),
-      );
+      await deleteObject(doc.s3Key);
     } catch (err) {
       log.warn(
         "Failed to delete S3 object for deleted document (documentId: {documentId}, key: {key})",

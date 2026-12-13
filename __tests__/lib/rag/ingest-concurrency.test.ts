@@ -24,8 +24,13 @@ const chainable = vi.hoisted(() => {
   selectChain.where = vi.fn();
 
   const updateChain = {} as Record<string, ReturnType<typeof vi.fn>>;
+  updateChain.returning = vi.fn().mockResolvedValue([{ id: "doc-concurrency-1" }]);
   updateChain.set = vi.fn().mockImplementation(() => updateChain);
-  updateChain.where = vi.fn().mockResolvedValue(undefined);
+  updateChain.where = vi.fn().mockImplementation(() =>
+    Object.assign(Promise.resolve(undefined), {
+      returning: updateChain.returning,
+    }),
+  );
 
   return {
     select: vi.fn().mockImplementation(() => selectChain),

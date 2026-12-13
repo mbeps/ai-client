@@ -12,8 +12,10 @@ const chainable = vi.hoisted(() => {
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
 const mockIngestDocument = vi.hoisted(() => vi.fn());
+const mockSyncKnowledgebaseIndexStatus = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/ingest", () => ({
   ingestDocument: mockIngestDocument,
+  syncKnowledgebaseIndexStatus: mockSyncKnowledgebaseIndexStatus,
 }));
 
 import { ingestKbDocumentFunction } from "@/lib/inngest/functions/kb-ingest";
@@ -72,8 +74,90 @@ describe("KB Inngest Functions", () => {
         "ingest-document-pipeline",
         expect.any(Function),
       );
-      expect(mockIngestDocument).toHaveBeenCalledWith("doc-1", "user-1");
+      expect(mockIngestDocument).toHaveBeenCalledWith("doc-1", "user-1", {
+        markFailedOnRetriableError: false,
+      });
       expect(result).toEqual({ success: true, documentId: "doc-1" });
+    });
+
+    it("passes markFailedOnRetriableError: true on final retry attempt (attempt >= 2)", async () => {
+      mockIngestDocument.mockResolvedValueOnce({
+        chunkCount: 1,
+        tokenCount: 5,
+      });
+
+      const fn = (ingestKbDocumentFunction as any).fn;
+      await fn({
+        event: {
+          data: {
+            documentId: "doc-1",
+            userId: "user-1",
+          },
+        },
+        step: mockStep,
+        attempt: 2,
+      });
+
+      expect(mockIngestDocument).toHaveBeenCalledWith("doc-1", "user-1", {
+        markFailedOnRetriableError: true,
+      });
+    });
+
+    it("marks stuck pending/processing doc failed and syncs KB status in onFailure", async () => {
+      const onFailure = (ingestKbDocumentFunction as any).opts.onFailure;
+      expect(onFailure).toBeDefined();
+
+      chainable.where.mockResolvedValueOnce(undefined);
+
+      await onFailure({
+        event: {
+          data: {
+            event: {
+              data: {
+                documentId: "doc-1",
+                kbId: "kb-1",
+              },
+            },
+            error: { message: "Retries exhausted" },
+          },
+        },
+      });
+
+      expect(chainable.update).toHaveBeenCalled();
+      expect(chainable.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          statusMessage: "Retries exhausted",
+        }),
+      );
+      expect(mockSyncKnowledgebaseIndexStatus).toHaveBeenCalledWith("kb-1");
+
+      chainable.where.mockResolvedValueOnce(undefined);
+      await onFailure({
+        event: {
+          data: {
+            event: { data: { documentId: "doc-2" } },
+          },
+        },
+      });
+      expect(chainable.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          statusMessage: "Document ingestion failed.",
+        }),
+      );
+
+      chainable.update.mockClear();
+      mockSyncKnowledgebaseIndexStatus.mockClear();
+      await onFailure({
+        event: {
+          data: {
+            event: { data: {} },
+          },
+        },
+      });
+      expect(chainable.update).not.toHaveBeenCalled();
+      expect(mockSyncKnowledgebaseIndexStatus).not.toHaveBeenCalled();
     });
 
     it("throws NonRetriableError for known non-retriable ingestion error codes", async () => {
@@ -285,9 +369,15 @@ describe("KB Inngest Functions", () => {
         },
       });
 
-      expect(chainable.update).toHaveBeenCalled();
+      expect(chainable.update).toHaveBeenCalledTimes(2);
       expect(chainable.set).toHaveBeenCalledWith(
         expect.objectContaining({ indexStatus: "stale" }),
+      );
+      expect(chainable.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          statusMessage: "Reindex failed before document could be processed.",
+        }),
       );
 
       chainable.update.mockClear();

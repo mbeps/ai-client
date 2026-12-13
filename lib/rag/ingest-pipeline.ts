@@ -267,7 +267,7 @@ export async function ingestDocumentPipeline(
   const tokenCount = chunks.reduce((s, c) => s + Math.round(c.length / 4), 0);
 
   // Update document: ready (after relations finish so polling sees complete metadata + edges)
-  await db
+  const updatedRows = await db
     .update(kbDocument)
     .set({
       status: "ready",
@@ -286,7 +286,27 @@ export async function ingestDocumentPipeline(
       ingestSteps: steps,
       updatedAt: new Date(),
     })
-    .where(eq(kbDocument.id, doc.id));
+    .where(eq(kbDocument.id, doc.id))
+    .returning({ id: kbDocument.id });
+
+  if (updatedRows.length === 0) {
+    log.info(
+      "Document or Knowledge Base deleted concurrently before final ready update; cleaning up points",
+      { documentId: doc.id, kbId: doc.kbId },
+    );
+    if (ragMode !== "file_read") {
+      await deletePointsByDocumentId(doc.id).catch((err) => {
+        log.warn(
+          "Failed to clean up Qdrant points after concurrent deletion (documentId: {docId}): {error}",
+          {
+            docId: doc.id,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+      });
+    }
+    return { chunkCount: 0, tokenCount: 0 };
+  }
 
   log.info(
     "Document ingested successfully (id: {docId}, mode: {ragMode}, chunks: {chunkCount}, tokens: {tokenCount})",

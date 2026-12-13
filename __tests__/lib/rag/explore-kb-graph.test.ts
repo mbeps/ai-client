@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...mod,
+    eq: vi.fn(mod.eq),
+  };
+});
+
 const mockDb = vi.hoisted(() => ({
   select: vi.fn(),
 }));
@@ -8,6 +16,8 @@ vi.mock("@/drizzle/db", () => ({
   db: mockDb,
 }));
 
+import { eq } from "drizzle-orm";
+import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 
 describe("exploreKbGraph", () => {
@@ -309,5 +319,16 @@ describe("exploreKbGraph", () => {
 
     expect(result.documents.map((d) => d.id)).toEqual(["doc-1"]);
     expect(result.relations).toHaveLength(0);
+  });
+
+  it("scopes kbDocument query by userId when userId is provided", async () => {
+    setupDbMocks(mockDocs, []);
+
+    await exploreKbGraph({
+      kbIds: ["kb-1"],
+      userId: "user-1",
+    });
+
+    expect(eq).toHaveBeenCalledWith(kbDocument.userId, "user-1");
   });
 });

@@ -50,10 +50,19 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
-const s3SendMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/storage/s3-instance", () => ({
-  s3Client: { send: s3SendMock },
-  S3_BUCKET: "test-bucket",
+const deleteObjectMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: deleteObjectMock,
+}));
+
+const syncKbStatusMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/rag/ingest", () => ({
+  syncKnowledgebaseIndexStatus: syncKbStatusMock,
+}));
+
+const findOwnedEnabledModelMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/providers/find-owned-enabled-model", () => ({
+  findOwnedEnabledModel: findOwnedEnabledModelMock,
 }));
 
 const resolveEmbeddingMock = vi.hoisted(() => vi.fn());
@@ -72,6 +81,7 @@ import { deleteDocument } from "@/actions/knowledgebases/delete-document";
 import { listDocuments } from "@/actions/knowledgebases/list-documents";
 import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
+import { requireSession } from "@/lib/auth/require-session";
 import { inngest } from "@/lib/inngest/client";
 
 const KB_ID = "44444444-4444-4444-8444-444444444444";
@@ -92,14 +102,21 @@ describe("knowledgebase documents and CRUD actions", () => {
     chainable.returning.mockReturnValue(chainable);
     chainable.orderBy.mockReturnValue(chainable);
     chainable.limit.mockReturnValue(chainable);
-    s3SendMock.mockResolvedValue({});
+    deleteObjectMock.mockResolvedValue(undefined);
+    syncKbStatusMock.mockResolvedValue(undefined);
+    findOwnedEnabledModelMock.mockResolvedValue({ id: "33333333-3333-4333-8333-333333333333" });
     resolveEmbeddingMock.mockResolvedValue({});
   });
 
   describe("deleteDocument", () => {
     it("deletes S3 object and DB row when document is owned by user", async () => {
       chainable.where.mockResolvedValueOnce([
-        { id: DOC_ID, kbId: KB_ID, s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf` },
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "ready",
+        },
       ]);
       chainable.where.mockResolvedValueOnce(undefined);
 
@@ -110,8 +127,60 @@ describe("knowledgebase documents and CRUD actions", () => {
         name: "knowledgebase/document.cancel",
         data: { documentId: DOC_ID },
       });
-      expect(s3SendMock).toHaveBeenCalled();
+      expect(deleteObjectMock).toHaveBeenCalledWith(
+        `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+      );
       expect(chainable.delete).toHaveBeenCalled();
+      expect(syncKbStatusMock).not.toHaveBeenCalled();
+    });
+
+    it("syncs KB index status when deleting a processing or pending document", async () => {
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "processing",
+        },
+      ]);
+      chainable.where.mockResolvedValueOnce(undefined);
+
+      const res = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+      expect(res).toEqual({ ok: true, value: undefined });
+      expect(syncKbStatusMock).toHaveBeenCalledWith(KB_ID);
+    });
+
+    it("logs warning and still resolves when deleteObject fails", async () => {
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "pending",
+        },
+      ]);
+      chainable.where.mockResolvedValueOnce(undefined);
+      deleteObjectMock.mockRejectedValueOnce(new Error("S3 error"));
+
+      const res = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+      expect(res).toEqual({ ok: true, value: undefined });
+      expect(syncKbStatusMock).toHaveBeenCalledWith(KB_ID);
+    });
+
+    it("handles non-Error thrown by deleteObject gracefully", async () => {
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "ready",
+        },
+      ]);
+      chainable.where.mockResolvedValueOnce(undefined);
+      deleteObjectMock.mockRejectedValueOnce("String S3 error");
+
+      const res = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+      expect(res).toEqual({ ok: true, value: undefined });
     });
 
     it("throws 'Not Found' when document does not exist or not owned by user", async () => {
@@ -144,6 +213,36 @@ describe("knowledgebase documents and CRUD actions", () => {
 
       const res = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
       expect(res).toEqual({ ok: true, value: undefined });
+    });
+
+    it("logs warning and still resolves when inngest.send rejects", async () => {
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "ready",
+        },
+      ]);
+      chainable.where.mockResolvedValueOnce(undefined);
+      vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+
+      const res = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+      expect(res).toEqual({ ok: true, value: undefined });
+
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: DOC_ID,
+          kbId: KB_ID,
+          s3Key: `kb/${KB_ID}/${DOC_ID}/test.pdf`,
+          status: "ready",
+        },
+      ]);
+      chainable.where.mockResolvedValueOnce(undefined);
+      vi.mocked(inngest.send).mockRejectedValueOnce("Inngest string error");
+
+      const res2 = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+      expect(res2).toEqual({ ok: true, value: undefined });
     });
   });
 
@@ -259,7 +358,7 @@ describe("knowledgebase documents and CRUD actions", () => {
       expect(result).toEqual({ ok: true, value: updatedKb });
     });
 
-    it("updates metadataModelId when an owned chat model UUID is provided", async () => {
+    it("updates metadataModelId when an owned enabled chat model UUID is provided and calls requireSession once", async () => {
       const modelUuid = "33333333-3333-4333-8333-333333333333";
       const updatedKb = {
         id: KB_ID,
@@ -267,7 +366,7 @@ describe("knowledgebase documents and CRUD actions", () => {
         description: "Existing",
         metadataModelId: modelUuid,
       };
-      chainable.where.mockResolvedValueOnce([{ id: modelUuid }]);
+      findOwnedEnabledModelMock.mockResolvedValueOnce({ id: modelUuid });
       chainable.returning.mockResolvedValueOnce([updatedKb]);
 
       const result = await updateKnowledgebase(KB_ID, {
@@ -275,6 +374,12 @@ describe("knowledgebase documents and CRUD actions", () => {
       });
 
       expect(result).toEqual({ ok: true, value: updatedKb });
+      expect(findOwnedEnabledModelMock).toHaveBeenCalledWith(
+        "user-1",
+        modelUuid,
+        ["chat", "both"],
+      );
+      expect(requireSession).toHaveBeenCalledTimes(1);
     });
 
     it("clears metadataModelId when null is passed", async () => {
@@ -291,11 +396,12 @@ describe("knowledgebase documents and CRUD actions", () => {
       });
 
       expect(result).toEqual({ ok: true, value: updatedKb });
+      expect(findOwnedEnabledModelMock).not.toHaveBeenCalled();
     });
 
-    it("fails with NOT_FOUND when metadataModelId is not an owned chat model", async () => {
+    it("fails with NOT_FOUND when metadataModelId is disabled or not an owned chat model", async () => {
       const modelUuid = "33333333-3333-4333-8333-333333333333";
-      chainable.where.mockResolvedValueOnce([]);
+      findOwnedEnabledModelMock.mockResolvedValueOnce(null);
 
       const result = await updateKnowledgebase(KB_ID, {
         metadataModelId: modelUuid,
@@ -303,9 +409,43 @@ describe("knowledgebase documents and CRUD actions", () => {
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
+        expect(result.error.code).toBe("NOT_FOUND");
         expect(result.error.message).toBe("Not Found");
       }
       expect(chainable.update).not.toHaveBeenCalled();
+    });
+
+    it("validates KB UUID and payload before calling requireSession", async () => {
+      const badIdRes = await updateKnowledgebase("not-a-uuid", { name: "X" });
+      expect(badIdRes.ok).toBe(false);
+      if (!badIdRes.ok) {
+        expect(badIdRes.error.code).toBe("INVALID_INPUT");
+      }
+      expect(requireSession).not.toHaveBeenCalled();
+
+      const badBodyRes = await updateKnowledgebase(KB_ID, { name: "" });
+      expect(badBodyRes.ok).toBe(false);
+      if (!badBodyRes.ok) {
+        expect(badBodyRes.error.code).toBe("INVALID_INPUT");
+      }
+      expect(requireSession).not.toHaveBeenCalled();
+
+      const emptyRes = await updateKnowledgebase(KB_ID, {});
+      expect(emptyRes.ok).toBe(false);
+      if (!emptyRes.ok) {
+        expect(emptyRes.error.code).toBe("INVALID_INPUT");
+      }
+      expect(requireSession).not.toHaveBeenCalled();
+    });
+
+    it("returns NOT_FOUND when KB does not exist or is not owned by user", async () => {
+      chainable.returning.mockResolvedValueOnce([]);
+
+      const result = await updateKnowledgebase(KB_ID, { name: "New Name" });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("NOT_FOUND");
+      }
     });
   });
 });

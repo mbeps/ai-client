@@ -1,9 +1,12 @@
+import { and, eq, inArray } from "drizzle-orm";
 import { NonRetriableError } from "inngest";
+import { db } from "@/drizzle/db";
+import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { ingestDocument } from "@/lib/rag/ingest";
+import { ingestDocument, syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
 
 const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
@@ -28,9 +31,35 @@ export const ingestKbDocumentFunction = inngest.createFunction(
         if: "async.data.kbId == event.data.kbId",
       },
     ],
+    onFailure: async ({ event }) => {
+      const { documentId, kbId } = event.data.event.data as {
+        documentId?: string;
+        kbId?: string;
+      };
+      if (documentId) {
+        const errorMessage =
+          event.data.error?.message || "Document ingestion failed.";
+        await db
+          .update(kbDocument)
+          .set({
+            status: "failed",
+            statusMessage: errorMessage,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(kbDocument.id, documentId),
+              inArray(kbDocument.status, ["pending", "processing"]),
+            ),
+          );
+      }
+      if (kbId) {
+        await syncKnowledgebaseIndexStatus(kbId);
+      }
+    },
     triggers: [{ event: "knowledgebase/document.ingest" }],
   },
-  async ({ event, step }) => {
+  async ({ event, step, attempt }) => {
     const { documentId, userId } = event.data;
 
     await step.run("ingest-document-pipeline", async () => {
@@ -40,14 +69,17 @@ export const ingestKbDocumentFunction = inngest.createFunction(
       });
 
       try {
-        await ingestDocument(documentId, userId);
+        await ingestDocument(documentId, userId, {
+          markFailedOnRetriableError: (attempt ?? 0) >= 2,
+        });
       } catch (err) {
         const appErr = toAppError(err);
         if (
           appErr.code === ERROR_CODE.NOT_FOUND ||
           appErr.code === ERROR_CODE.RAG_EXTRACTION_EMPTY ||
           appErr.code === ERROR_CODE.PROVIDER_NOT_CONFIGURED ||
-          appErr.code === ERROR_CODE.INVALID_API_KEY
+          appErr.code === ERROR_CODE.INVALID_API_KEY ||
+          appErr.code === ERROR_CODE.FILE_TOO_LARGE
         ) {
           throw new NonRetriableError(appErr.message, { cause: err });
         }

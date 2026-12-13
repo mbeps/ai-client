@@ -1001,4 +1001,79 @@ describe("runKbSubagent", () => {
     });
     expect(res.answer).toBe("Handled invalid slice.");
   });
+
+  it("filters foreign KB IDs unconditionally in hybrid mode before prefetching", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockFilterOwnedKbIds.mockResolvedValueOnce(["kb-owned"]);
+    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
+
+    const res = await runKbSubagent({
+      query: "architecture",
+      targetKbIds: ["kb-owned", "kb-foreign"],
+      userId: "user-1",
+    });
+
+    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", [
+      "kb-owned",
+      "kb-foreign",
+    ]);
+    expect(mockHybridSearch).toHaveBeenCalledWith(
+      "kb-owned",
+      "architecture",
+      "user-1",
+      5,
+    );
+    expect(mockExploreKbGraph).toHaveBeenCalledWith({
+      kbIds: ["kb-owned"],
+      userId: "user-1",
+    });
+    expect(res.results).toHaveLength(1);
+  });
+
+  it("returns empty results immediately in hybrid mode when no target KBs are owned", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockFilterOwnedKbIds.mockResolvedValueOnce([]);
+
+    const res = await runKbSubagent({
+      query: "secret",
+      targetKbIds: ["kb-foreign"],
+      userId: "user-1",
+      model: { modelId: "test-model" } as any,
+    });
+
+    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", ["kb-foreign"]);
+    expect(mockHybridSearch).not.toHaveBeenCalled();
+    expect(mockExploreKbGraph).not.toHaveBeenCalled();
+    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(res).toEqual({ results: [], relatedDocuments: [] });
+  });
+
+  it("forwards userId to exploreKbGraph inside the explore_kb_graph tool", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockExploreKbGraph
+      .mockResolvedValueOnce(sampleCatalog)
+      .mockResolvedValueOnce({ documents: [], relations: [] });
+
+    mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
+      await tools.explore_kb_graph.execute({ query: "auth" });
+      return { text: "Done." };
+    });
+
+    await runKbSubagent({
+      query: "auth",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: { modelId: "test-model" } as any,
+    });
+
+    expect(mockExploreKbGraph).toHaveBeenNthCalledWith(2, {
+      kbIds: ["kb-1"],
+      userId: "user-1",
+      query: "auth",
+      startDocId: undefined,
+      depth: undefined,
+    });
+  });
 });

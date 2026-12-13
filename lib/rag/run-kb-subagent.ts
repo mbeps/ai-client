@@ -210,6 +210,7 @@ async function prefetchKbContext(
   const safeExplore = (exploreQuery?: string) =>
     exploreKbGraph({
       kbIds: targetKbIds,
+      userId,
       ...(exploreQuery ? { query: exploreQuery } : {}),
     }).catch((err) => {
       log.warn("exploreKbGraph failed during KB subagent prefetch: {err}", {
@@ -255,18 +256,14 @@ export async function runKbSubagent(
     params;
 
   const isFileReadMode = env.RAG_MODE === "file_read";
-  let effectiveKbIds = targetKbIds;
-
-  if (isFileReadMode) {
-    const ownedKbIds = await filterOwnedKbIds(userId, targetKbIds);
-    if (ownedKbIds.length === 0) {
-      return {
-        results: [],
-        relatedDocuments: [],
-      };
-    }
-    effectiveKbIds = ownedKbIds;
+  const ownedKbIds = await filterOwnedKbIds(userId, targetKbIds);
+  if (ownedKbIds.length === 0) {
+    return {
+      results: [],
+      relatedDocuments: [],
+    };
   }
+  const effectiveKbIds = ownedKbIds;
 
   const kbTarget =
     effectiveKbIds.length === 1 ? effectiveKbIds[0] : effectiveKbIds;
@@ -356,6 +353,7 @@ export async function runKbSubagent(
       .where(
         and(
           eq(kbDocument.id, documentId),
+          eq(kbDocument.userId, userId),
           inArray(kbDocument.kbId, effectiveKbIds),
           eq(kbDocument.status, "ready"),
         ),
@@ -393,6 +391,7 @@ export async function runKbSubagent(
       execute: async (args) => {
         const graphResult = await exploreKbGraph({
           kbIds: effectiveKbIds,
+          userId,
           query: args.query,
           startDocId: args.startDocId,
           depth: args.depth,

@@ -99,7 +99,7 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     chainable.transaction.mockImplementation(
       async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
     );
-    // call 1: owned KB IDs select; call 2: s3Key select; call 3: delete path; subsequent calls: unbinds
+    // call 1: owned KB IDs select; call 2: s3Key select inside tx; call 3: delete path; subsequent calls: unbinds
     let whereCall = 0;
     chainable.where.mockImplementation(() => {
       whereCall++;
@@ -267,14 +267,27 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     });
   });
 
-  it("clears project.knowledgebaseId, chat.knowledgebaseId, and array/node references in transaction (DB-08)", async () => {
+  it("clears agent, workflow, and workflow_node references in transaction (DB-08)", async () => {
     selectResult = [];
     await deleteKnowledgebase(KB_1);
 
     expect(chainable.transaction).toHaveBeenCalled();
-    expect(chainable.update).toHaveBeenCalledTimes(5);
-    expect(chainable.set).toHaveBeenCalledWith(
-      expect.objectContaining({ knowledgebaseId: null }),
-    );
+    expect(chainable.update).toHaveBeenCalledTimes(3);
+  });
+
+  it("succeeds even when inngest.send rejects", async () => {
+    selectResult = [];
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+
+    const res = await deleteKnowledgebase(KB_1);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
+  });
+
+  it("succeeds even when inngest.send rejects with a non-Error value", async () => {
+    selectResult = [];
+    vi.mocked(inngest.send).mockRejectedValueOnce("String inngest error");
+
+    const res2 = await deleteKnowledgebase(KB_1);
+    expect(res2).toEqual({ ok: true, value: { deletedCount: 1 } });
   });
 });

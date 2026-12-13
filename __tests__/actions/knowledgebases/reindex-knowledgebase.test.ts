@@ -18,7 +18,7 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where", "update", "set"]) {
+  for (const m of ["select", "from", "where", "update", "set", "for", "limit"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   c.transaction = vi.fn().mockImplementation(async (cb: (tx: any) => any) => cb(c));
@@ -49,6 +49,9 @@ describe("reindexKnowledgebase action", () => {
     vi.clearAllMocks();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
+    chainable.where.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.transaction.mockImplementation(async (cb: (tx: any) => any) => cb(chainable));
@@ -56,7 +59,7 @@ describe("reindexKnowledgebase action", () => {
   });
 
   it("returns NOT_FOUND when knowledgebase is not found or not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.for.mockResolvedValueOnce([]);
 
     const result = await reindexKnowledgebase(KB_ID);
     expect(result.ok).toBe(false);
@@ -65,17 +68,20 @@ describe("reindexKnowledgebase action", () => {
     }
   });
 
-  it("successfully updates status in a transaction, dispatches inngest event, and returns summary", async () => {
-    // 1. KB lookup
-    chainable.where.mockResolvedValueOnce([{ id: KB_ID, userId: "user-1" }]);
-    // 2. Processing docs check
-    chainable.where.mockResolvedValueOnce([]);
-    // 3. KB update (not returning rows)
-    chainable.where.mockReturnValueOnce(chainable);
-    // 4. Document statusMessage update
-    chainable.where.mockReturnValueOnce(chainable);
-    // 5. Document select
-    chainable.where.mockResolvedValueOnce([{ id: "doc-1" }, { id: "doc-2" }]);
+  it("locks KB for update, checks processing docs inside tx, dispatches inngest, and does not reset kbDocument rows", async () => {
+    // 1. KB lookup with .for("update")
+    chainable.for.mockResolvedValueOnce([
+      { id: KB_ID, userId: "user-1", indexStatus: "stale" },
+    ]);
+    // 2. Processing docs check with .limit(1)
+    chainable.limit.mockResolvedValueOnce([]);
+    // 3. KB update in tx -> .where returns chainable, then 4. doc select -> .where returns docs
+    let whereCall = 0;
+    chainable.where.mockImplementation(() => {
+      whereCall++;
+      if (whereCall === 4) return Promise.resolve([{ id: "doc-1" }, { id: "doc-2" }]);
+      return chainable;
+    });
 
     const result = await reindexKnowledgebase(KB_ID);
 
@@ -84,33 +90,30 @@ describe("reindexKnowledgebase action", () => {
       value: { processedCount: 2, failedCount: 0 },
     });
     expect(chainable.transaction).toHaveBeenCalledTimes(1);
-    expect(chainable.update).toHaveBeenCalledTimes(2);
-    expect(chainable.set).toHaveBeenCalledWith({
-      status: "pending",
-      statusMessage: null,
-      updatedAt: expect.any(Date),
-    });
+    expect(chainable.for).toHaveBeenCalledWith("update");
+    expect(chainable.update).toHaveBeenCalledTimes(1);
     expect(sendMock).toHaveBeenCalledWith({
       name: "knowledgebase/reindex",
       data: { kbId: KB_ID, userId: "user-1" },
     });
   });
 
-  it("rolls back indexStatus to ready when inngest.send fails", async () => {
-    // 1. KB lookup
-    chainable.where.mockResolvedValueOnce([{ id: KB_ID, userId: "user-1" }]);
-    // 2. Processing docs check
-    chainable.where.mockResolvedValueOnce([]);
-    // 3. KB update in tx
-    chainable.where.mockReturnValueOnce(chainable);
-    // 3. Document statusMessage update in tx
-    chainable.where.mockReturnValueOnce(chainable);
-    // 4. Document select in tx
-    chainable.where.mockResolvedValueOnce([{ id: "doc-1" }]);
-    // 5. Inngest dispatch failure
+  it("rolls back indexStatus to prior value when inngest.send fails and preserves ready docs", async () => {
+    // 1. KB lookup with .for("update")
+    chainable.for.mockResolvedValueOnce([
+      { id: KB_ID, userId: "user-1", indexStatus: "ready" },
+    ]);
+    // 2. Processing docs check with .limit(1)
+    chainable.limit.mockResolvedValueOnce([]);
+    // 3. Doc select
+    let whereCall = 0;
+    chainable.where.mockImplementation(() => {
+      whereCall++;
+      if (whereCall === 4) return Promise.resolve([{ id: "doc-1" }]);
+      return chainable;
+    });
+    // 4. Inngest dispatch failure
     sendMock.mockRejectedValueOnce(new Error("Inngest dispatch failed"));
-    // 6. Rollback update
-    chainable.where.mockReturnValueOnce(chainable);
 
     const result = await reindexKnowledgebase(KB_ID);
     expect(result.ok).toBe(false);
@@ -119,7 +122,30 @@ describe("reindexKnowledgebase action", () => {
     }
 
     expect(chainable.transaction).toHaveBeenCalledTimes(1);
-    expect(chainable.set).toHaveBeenCalledWith(
+    expect(chainable.update).toHaveBeenCalledTimes(2);
+    expect(chainable.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        indexStatus: "ready",
+      }),
+    );
+  });
+
+  it("rolls back indexStatus to ready when priorIndexStatus is nullish and inngest.send fails", async () => {
+    chainable.for.mockResolvedValueOnce([
+      { id: KB_ID, userId: "user-1", indexStatus: null },
+    ]);
+    chainable.limit.mockResolvedValueOnce([]);
+    let whereCall = 0;
+    chainable.where.mockImplementation(() => {
+      whereCall++;
+      if (whereCall === 4) return Promise.resolve([{ id: "doc-1" }]);
+      return chainable;
+    });
+    sendMock.mockRejectedValueOnce(new Error("Inngest dispatch failed"));
+
+    const result = await reindexKnowledgebase(KB_ID);
+    expect(result.ok).toBe(false);
+    expect(chainable.set).toHaveBeenLastCalledWith(
       expect.objectContaining({
         indexStatus: "ready",
       }),
@@ -127,10 +153,10 @@ describe("reindexKnowledgebase action", () => {
   });
 
   it("blocks reindex with CONFLICT when any document is currently processing", async () => {
-    chainable.where.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { id: KB_ID, userId: "user-1", indexStatus: "stale" },
     ]);
-    chainable.where.mockResolvedValueOnce([{ id: "doc-proc" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: "doc-proc" }]);
 
     const result = await reindexKnowledgebase(KB_ID);
     expect(result).toEqual({

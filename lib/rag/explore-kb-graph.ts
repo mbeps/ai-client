@@ -12,6 +12,8 @@ import type { KbTocEntry } from "@/types/knowledgebase/kb-document-row";
 export interface ExploreKbGraphParams {
   /** Target knowledge base IDs to scope graph exploration. */
   kbIds: string[];
+  /** Optional authenticated user ID to scope document queries by tenant ownership. */
+  userId?: string;
   /** Optional case-insensitive search keyword to match on title, summary, documentType, or keyEntities. */
   query?: string;
   /** Optional start document ID for undirected BFS neighborhood traversal. */
@@ -88,7 +90,7 @@ export interface ExploreKbGraphResult {
 export async function exploreKbGraph(
   params: ExploreKbGraphParams,
 ): Promise<ExploreKbGraphResult> {
-  const { kbIds, query, startDocId, depth = 1 } = params;
+  const { kbIds, userId, query, startDocId, depth = 1 } = params;
 
   if (kbIds.length === 0) {
     return { documents: [], relations: [] };
@@ -99,7 +101,11 @@ export async function exploreKbGraph(
       .select()
       .from(kbDocument)
       .where(
-        and(inArray(kbDocument.kbId, kbIds), eq(kbDocument.status, "ready")),
+        and(
+          inArray(kbDocument.kbId, kbIds),
+          eq(kbDocument.status, "ready"),
+          ...(userId ? [eq(kbDocument.userId, userId)] : []),
+        ),
       ),
     db
       .select()

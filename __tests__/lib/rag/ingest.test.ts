@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { NonRetriableError } from "inngest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { KB_CONFIG } from "@/config/knowledgebase";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
-import { ingestDocument } from "@/lib/rag/ingest";
+import { ingestDocument, syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
 
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
@@ -54,7 +59,140 @@ describe("ingestDocument", () => {
     dbMock.select.mockReturnValue(mockSelect);
 
     await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow(
-      "Document not found: doc-1",
+      NonRetriableError,
+    );
+  });
+
+  it("throws NonRetriableError when document belongs to another user", async () => {
+    const mockSelect = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([]),
+    };
+    dbMock.select.mockReturnValue(mockSelect);
+
+    await expect(ingestDocument("doc-1", "other-user")).rejects.toBeInstanceOf(
+      NonRetriableError,
+    );
+  });
+
+  it("passes KB_CONFIG.MAX_FILE_SIZE_BYTES to downloadObject and marks failed on FILE_TOO_LARGE", async () => {
+    const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
+    const mockSelect = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]),
+    };
+    dbMock.select
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([doc]),
+      })
+      .mockReturnValue(mockSelect);
+
+    const chainableUpdate = {
+      set: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue(undefined),
+    };
+    dbMock.update.mockReturnValue(chainableUpdate);
+
+    s3ClientMock.send.mockResolvedValue({
+      ContentLength: KB_CONFIG.MAX_FILE_SIZE_BYTES + 1,
+      Body: createMockS3Body(new Uint8Array([1])),
+    });
+    isRateLimitErrorMock.mockReturnValue(false);
+
+    await expect(
+      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+    ).rejects.toBeInstanceOf(AppException);
+
+    expect(chainableUpdate.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+  });
+
+  it("does not mark doc failed on retriable error when markFailedOnRetriableError is false", async () => {
+    const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
+    dbMock.select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([doc]),
+    });
+
+    const chainableUpdate = {
+      set: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue(undefined),
+    };
+    dbMock.update.mockReturnValue(chainableUpdate);
+
+    s3ClientMock.send.mockResolvedValue({
+      Body: createMockS3Body(new Uint8Array([1, 2, 3])),
+    });
+    ingestDocumentPipelineMock.mockRejectedValueOnce(new Error("Transient 503"));
+    isRateLimitErrorMock.mockReturnValue(false);
+
+    await expect(
+      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+    ).rejects.toThrow("Transient 503");
+
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+  });
+
+  it("still marks doc failed on non-retriable RagExtractionEmptyError even when markFailedOnRetriableError is false", async () => {
+    const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
+    const mockSelect = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]),
+    };
+    dbMock.select
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([doc]),
+      })
+      .mockReturnValue(mockSelect);
+
+    const chainableUpdate = {
+      set: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue(undefined),
+    };
+    dbMock.update.mockReturnValue(chainableUpdate);
+
+    s3ClientMock.send.mockResolvedValue({
+      Body: createMockS3Body(new Uint8Array([1])),
+    });
+    ingestDocumentPipelineMock.mockRejectedValueOnce(
+      new RagExtractionEmptyError("Empty"),
+    );
+    isRateLimitErrorMock.mockReturnValue(false);
+
+    await expect(
+      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+    ).rejects.toBeInstanceOf(RagExtractionEmptyError);
+
+    expect(chainableUpdate.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+    expect(chainableUpdate.set).toHaveBeenCalledWith(
+      expect.objectContaining({ indexStatus: "ready" }),
+    );
+  });
+
+  it("exports syncKnowledgebaseIndexStatus directly", async () => {
+    dbMock.select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([]),
+    });
+    const chainableUpdate = {
+      set: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue(undefined),
+    };
+    dbMock.update.mockReturnValue(chainableUpdate);
+
+    await syncKnowledgebaseIndexStatus("kb-1");
+    expect(chainableUpdate.set).toHaveBeenCalledWith(
+      expect.objectContaining({ indexStatus: "ready" }),
     );
   });
 
