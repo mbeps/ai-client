@@ -22,7 +22,7 @@ export function buildMetadata(
   };
 
   const stringEntries: [string, string | undefined][] = [
-    ["assistantId", options.selectedAssistantId],
+    ["agentId", options.selectedAssistantId],
     ["subagentModelId", options.subagentModelId],
   ];
   for (const [key, val] of stringEntries) {
@@ -71,6 +71,7 @@ async function resolveSinglePromptChunk(
     const parts = promptId.split(":");
     const serverId = parts[1];
     const promptName = parts.slice(2).join(":");
+    if (!serverId || !promptName) return undefined;
     try {
       return await resolveMcpPrompt(serverId, promptName);
     } catch (err) {
@@ -104,11 +105,17 @@ export async function resolveContent(
   const resolvedPromptIds: string[] = [];
   const prompts = useAppStore.getState().prompts;
 
-  for (const promptId of selectedPromptIds) {
-    const chunk = await resolveSinglePromptChunk(promptId, prompts);
+  const resolvedChunks = await Promise.all(
+    selectedPromptIds.map((promptId) =>
+      resolveSinglePromptChunk(promptId, prompts),
+    ),
+  );
+
+  for (let i = 0; i < selectedPromptIds.length; i++) {
+    const chunk = resolvedChunks[i];
     if (chunk) {
       promptChunks.push(chunk);
-      resolvedPromptIds.push(promptId);
+      resolvedPromptIds.push(selectedPromptIds[i]);
     }
   }
 

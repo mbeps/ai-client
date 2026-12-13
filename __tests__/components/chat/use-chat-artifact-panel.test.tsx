@@ -5,6 +5,13 @@ import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
 
+const mockToastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({
+  toast: {
+    error: mockToastError,
+  },
+}));
+
 describe("useChatArtifactPanel", () => {
   const createArtifactMessage = (
     id: string,
@@ -230,6 +237,54 @@ describe("useChatArtifactPanel", () => {
     rerender({ streamingContent: "Hello world!" });
 
     expect(result.current.allArtifacts).toBe(firstArtifacts);
+  });
+
+  it("shows an error toast when updateMessageMetadataDb returns { ok: false }", async () => {
+    mockToastError.mockClear();
+    const updateMessageMetadataDb = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Metadata save failed" },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "" },
+      });
+
+    const msg = createArtifactMessage("msg-1", "art-1", "Doc 1");
+    const chat: Chat = {
+      id: "chat-1",
+      userId: "u-1",
+      title: "Chat",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      currentLeafId: "msg-1",
+      messages: { "msg-1": msg },
+    };
+
+    const { result } = renderHook(() =>
+      useChatArtifactPanel(
+        "chat-1",
+        chat,
+        [msg],
+        [],
+        null,
+        updateMessageMetadataDb,
+      ),
+    );
+
+    await act(async () => {
+      result.current.handleUpdateArtifact("# Updated 1");
+    });
+    expect(mockToastError).toHaveBeenCalledWith("Metadata save failed");
+
+    await act(async () => {
+      result.current.handleUpdateArtifact("# Updated 2");
+    });
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Failed to save artifact changes",
+    );
   });
 });
 

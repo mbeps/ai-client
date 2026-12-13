@@ -121,4 +121,42 @@ describe("ChatsClient", () => {
     ).toBeUndefined();
     expect(useChatToolsStore.getState().draftResetNonce).toBe(prevNonce + 1);
   });
+
+  it("filters legacy assistantId chats under 'With Agents' and excludes them from 'Standalone'", async () => {
+    const user = userEvent.setup();
+    const legacyChats: Chat[] = [
+      ...sampleChats,
+      {
+        id: "c-legacy-assistant",
+        title: "Legacy Assistant Chat",
+        assistantId: "legacy-asst-1",
+        updatedAt: new Date("2026-11-26T10:00:00Z"),
+        messages: {},
+        currentLeafId: null,
+      },
+    ];
+    mockStoreChats = Object.fromEntries(legacyChats.map((c) => [c.id, c]));
+
+    render(<ChatsClient initialChats={legacyChats} />);
+
+    const trigger = screen.getByRole("combobox");
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: "With Agents" }));
+
+    expect(screen.getByTestId("chat-card-c-agent")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-card-c-legacy-assistant"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-standalone"),
+    ).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: "Standalone" }));
+
+    expect(screen.getByTestId("chat-card-c-standalone")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-legacy-assistant"),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { logger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
+import type { CommonError } from "@/types/error/common-error";
 import type { Message } from "@/types/message/message";
+import type { Result } from "@/types/result";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 type MutableToolResult = { result?: unknown };
@@ -290,7 +293,7 @@ function updateArtifactMetadata(
     chatId: string,
     messageId: string,
     metadata: string,
-  ) => void,
+  ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ): void {
   if (!activeArtifact?.messageId || !activeArtifact?.id) return;
   const msg = chat?.messages[activeArtifact.messageId];
@@ -302,7 +305,13 @@ function updateArtifactMetadata(
     newContent,
   );
   if (updatedMeta) {
-    updateMessageMetadataDb(chatId, msg.id, updatedMeta);
+    void Promise.resolve(
+      updateMessageMetadataDb(chatId, msg.id, updatedMeta),
+    ).then((res) => {
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        toast.error(res.error?.message || "Failed to save artifact changes");
+      }
+    });
   }
 }
 
@@ -328,7 +337,7 @@ export function useChatArtifactPanel(
     chatId: string,
     messageId: string,
     metadata: string,
-  ) => void,
+  ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ) {
   const [artifactIndex, setArtifactIndex] = useState<number>(-1);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);

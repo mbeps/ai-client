@@ -45,6 +45,10 @@ vi.mock("@/lib/auth/require-session", () => ({
 import { revalidatePath } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { updateMessageMetadata } from "@/actions/chats/update-message-metadata";
+import {
+  MAX_MESSAGE_METADATA_LENGTH,
+  persistMessageSchema,
+} from "@/schemas/chat/chat";
 
 const MESSAGE_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -95,5 +99,58 @@ describe("updateMessageMetadata action", () => {
       expect(res.error.code).toBe("UNAUTHORIZED");
     }
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid message IDs", async () => {
+    const emptyRes = await updateMessageMetadata("", "{}");
+    expect(emptyRes.ok).toBe(false);
+    if (!emptyRes.ok) {
+      expect(emptyRes.error.code).toBe("INVALID_INPUT");
+    }
+
+    const longRes = await updateMessageMetadata("a".repeat(129), "{}");
+    expect(longRes.ok).toBe(false);
+    if (!longRes.ok) {
+      expect(longRes.error.code).toBe("INVALID_INPUT");
+    }
+  });
+
+  it("accepts 100 KB metadata and rejects metadata exceeding MAX_MESSAGE_METADATA_LENGTH (1 MB)", async () => {
+    expect(MAX_MESSAGE_METADATA_LENGTH).toBe(1_000_000);
+
+    chainable.where.mockResolvedValueOnce([{ messageId: MESSAGE_ID }]);
+    chainable.where.mockResolvedValue(undefined);
+
+    const okRes = await updateMessageMetadata(MESSAGE_ID, "a".repeat(100_000));
+    expect(okRes.ok).toBe(true);
+
+    const tooLargeRes = await updateMessageMetadata(
+      MESSAGE_ID,
+      "a".repeat(MAX_MESSAGE_METADATA_LENGTH + 1),
+    );
+    expect(tooLargeRes.ok).toBe(false);
+    if (!tooLargeRes.ok) {
+      expect(tooLargeRes.error.code).toBe("INVALID_INPUT");
+    }
+  });
+
+  it("enforces MAX_MESSAGE_METADATA_LENGTH on persistMessageSchema", () => {
+    const valid = persistMessageSchema.safeParse({
+      id: MESSAGE_ID,
+      role: "assistant",
+      content: "hello",
+      parentId: null,
+      metadata: "a".repeat(100_000),
+    });
+    expect(valid.success).toBe(true);
+
+    const tooLarge = persistMessageSchema.safeParse({
+      id: MESSAGE_ID,
+      role: "assistant",
+      content: "hello",
+      parentId: null,
+      metadata: "a".repeat(MAX_MESSAGE_METADATA_LENGTH + 1),
+    });
+    expect(tooLarge.success).toBe(false);
   });
 });

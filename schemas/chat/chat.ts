@@ -10,6 +10,11 @@ import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
 import { dateField, idField, modelIdField } from "@/schemas/shared-fields";
 
 /**
+ * Maximum allowed serialized metadata length (1 MB) for chat messages.
+ */
+export const MAX_MESSAGE_METADATA_LENGTH = 1_000_000;
+
+/**
  * Validates per-chat or per-tool execution approval mode.
  */
 export const approvalModeSchema = z.enum(["ask", "auto"]);
@@ -41,7 +46,7 @@ export const persistMessageSchema = z
     role: z.enum(["user", "assistant", "system"]),
     content: z.string(),
     parentId: idField.nullable(),
-    metadata: z.string().nullable().optional(),
+    metadata: z.string().max(MAX_MESSAGE_METADATA_LENGTH).nullable().optional(),
   })
   .refine(
     (val) => {

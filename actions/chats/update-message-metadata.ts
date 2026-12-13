@@ -8,6 +8,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { MAX_MESSAGE_METADATA_LENGTH } from "@/schemas/chat/chat";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -38,7 +39,8 @@ export const updateMessageMetadata = defineAction(
     }
     if (
       metadata !== null &&
-      (typeof metadata !== "string" || metadata.length > 64_000)
+      (typeof metadata !== "string" ||
+        metadata.length > MAX_MESSAGE_METADATA_LENGTH)
     ) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

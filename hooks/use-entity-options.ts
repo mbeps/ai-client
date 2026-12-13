@@ -63,7 +63,7 @@ export function useEntityOptions({
       const res = await onRename(id, newName);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as { error?: { message?: string } }).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ||
             `Failed to rename ${type.toLowerCase()}`,
         );
         return false;
@@ -87,7 +87,7 @@ export function useEntityOptions({
       const res = await onDelete(id);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as { error?: { message?: string } }).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ||
             `Failed to delete ${type.toLowerCase()}`,
         );
         return;

@@ -79,7 +79,9 @@ export function MoveChatDialog({
   return (
     <CommandDialog
       open={isOpen}
-      onOpenChange={onClose}
+      onOpenChange={(open) => {
+        if (!open && !isLoading) onClose();
+      }}
       title="Move Chat"
       description="Select a project to move this chat to."
     >

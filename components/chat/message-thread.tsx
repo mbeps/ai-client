@@ -135,7 +135,7 @@ export const MessageThread = memo(function MessageThread({
             message={msg}
             parentMessage={parent}
             isLatest={index === thread.length - 1}
-            assistantId={chat?.agentId}
+            assistantId={chat?.agentId ?? chat?.assistantId}
             onDelete={onDelete}
             onEdit={onEdit}
             onRegenerate={onRegenerate}

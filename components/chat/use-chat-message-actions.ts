@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import type { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { extractCitations } from "@/lib/chat/extract-citations";
 import { resolveRegeneratePayload } from "@/lib/chat/extract-regenerate-payload";
@@ -77,7 +78,7 @@ interface UseChatMessageActionsParams {
   chat?: Chat;
   isStreaming?: boolean;
   streamResponse: StreamResponseFn;
-  deleteMessageDb: (chatId: string, id: string) => void;
+  deleteMessageDb: (chatId: string, id: string) => Promise<void> | void;
   setCurrentLeafDb: (chatId: string, leafId: string) => void;
   ensureChatId?: (
     content: string,
@@ -233,7 +234,13 @@ export function useChatMessageActions({
   const handleDelete = useCallback(
     (id: string) => {
       if (isStreaming) return;
-      deleteMessageDb(chatId, id);
+      void Promise.resolve(deleteMessageDb(chatId, id)).catch((error) => {
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : "Failed to delete message",
+        );
+      });
     },
     [chatId, deleteMessageDb, isStreaming],
   );

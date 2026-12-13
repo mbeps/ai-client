@@ -42,35 +42,48 @@ function parseStringArray(val: unknown): string[] | null {
 }
 
 /**
+ * Parses prompt IDs from either `promptIds` array or legacy `promptId` string.
+ *
+ * @param parsed - Parsed data payload
+ * @returns Non-empty string array of prompt IDs or undefined
+ * @author Maruf Bepary
+ */
+function parsePromptIds(parsed: Record<string, unknown>): string[] | undefined {
+  if (Array.isArray(parsed.promptIds)) {
+    const ids = parsed.promptIds.filter(
+      (id: unknown): id is string => typeof id === "string",
+    );
+    if (ids.length > 0) return ids;
+  }
+  if (typeof parsed.promptId === "string") {
+    return [parsed.promptId];
+  }
+  return undefined;
+}
+
+/**
  * Parses prompt meta.
  *
  * @param parsed - Parsed data payload
+ * @param promptIds - Pre-parsed prompt IDs
  * @returns The resolved result
  * @author Maruf Bepary
  */
 function parsePromptMeta(
   parsed: Record<string, unknown>,
+  promptIds: string[] | undefined,
 ): ParsedMessageMetadata["promptMeta"] {
-  if (typeof parsed.userContent !== "string") {
-    return null;
-  }
-
-  let rawPromptIds: string[] = [];
-  if (Array.isArray(parsed.promptIds)) {
-    rawPromptIds = parsed.promptIds.filter(
-      (id: unknown): id is string => typeof id === "string",
-    );
-  } else if (typeof parsed.promptId === "string") {
-    rawPromptIds = [parsed.promptId];
-  }
-
-  if (rawPromptIds.length === 0) {
+  if (
+    typeof parsed.userContent !== "string" ||
+    !promptIds ||
+    promptIds.length === 0
+  ) {
     return null;
   }
 
   return {
-    promptId: rawPromptIds[0],
-    promptIds: rawPromptIds,
+    promptId: promptIds[0],
+    promptIds,
     userContent: parsed.userContent,
   };
 }
@@ -264,6 +277,7 @@ export function parseMessageMetadata(
 ): ParsedMessageMetadata {
   const empty: ParsedMessageMetadata = {
     promptMeta: null,
+    promptIds: undefined,
     toolData: null,
     modelId: null,
     selectedServerIds: null,
@@ -292,8 +306,11 @@ export function parseMessageMetadata(
       return empty;
     }
 
+    const promptIds = parsePromptIds(parsed);
+
     return {
-      promptMeta: parsePromptMeta(parsed),
+      promptMeta: parsePromptMeta(parsed, promptIds),
+      promptIds,
       toolData: parseToolData(parsed),
       modelId: typeof parsed.model === "string" ? parsed.model : null,
       selectedServerIds: parseStringArray(parsed.selectedServerIds),
@@ -318,7 +335,11 @@ export function parseMessageMetadata(
           : undefined,
       subagentIds: parseStringArray(parsed.subagentIds) ?? undefined,
       assistantId:
-        typeof parsed.assistantId === "string" ? parsed.assistantId : undefined,
+        typeof parsed.agentId === "string"
+          ? parsed.agentId
+          : typeof parsed.assistantId === "string"
+            ? parsed.assistantId
+            : undefined,
       compaction: parseCompactionMetadata(parsed.compaction),
       approvalMode: parseApprovalMode(parsed.approvalMode),
       pendingApprovals: parsePendingApprovals(parsed.pendingApprovals),

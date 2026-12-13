@@ -133,7 +133,10 @@ describe("buildChatFromRows", () => {
       "Sheet 1 data",
     );
     expect(chat.projectId).toBe("proj-1");
+    expect(chat.agentId).toBe("asst-1");
     expect(chat.assistantId).toBe("asst-1");
+    expect(chat.agentName).toBe("Assistant 1");
+    expect(chat.assistantName).toBe("Assistant 1");
     expect(chat.knowledgebaseId).toBe("kb-1");
     expect(chat.createdAt).toEqual(new Date("2024-01-01T00:00:00.000Z"));
   });

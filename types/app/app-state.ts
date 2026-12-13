@@ -160,7 +160,10 @@ export type AppState = {
    * @param leafId - ID of the message to set as current leaf
    * @returns Promise resolving when update completes on server
    */
-  setCurrentLeafDb: (chatId: string, leafId: string) => Promise<void>;
+  setCurrentLeafDb: (
+    chatId: string,
+    leafId: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Updates attachments for a specific message (local store only).
@@ -190,7 +193,7 @@ export type AppState = {
     chatId: string,
     messageId: string,
     metadata: string | null,
-  ) => Promise<void>;
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   // ---- Chat Persistence Actions ----
 
