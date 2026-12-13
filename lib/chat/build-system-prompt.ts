@@ -28,6 +28,12 @@ export interface SystemPromptOptions {
 }
 
 /**
+ * Maximum character budget for formatted `<user_memories>` content in system prompts
+ * (~2,000 tokens), shared by server prompt injection and client context estimation.
+ */
+export const MAX_MEMORY_PROMPT_CHARS = 8_000;
+
+/**
  * Formats remembered user facts and preferences into an instruction block for the system prompt.
  *
  * @param userMemories - Remembered facts/preferences
@@ -39,9 +45,25 @@ export function formatUserMemoriesSection(
   userMemories: readonly string[],
   canSaveMemory = false,
 ): string {
-  const memoryList = userMemories
-    .map((m) => `- ${m.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}`)
-    .join("\n");
+  const lines: string[] = [];
+  let totalChars = 0;
+
+  for (const memory of userMemories) {
+    const line = `- ${memory.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}`;
+    const addedLength = lines.length > 0 ? line.length + 1 : line.length;
+
+    if (totalChars + addedLength > MAX_MEMORY_PROMPT_CHARS) {
+      if (lines.length === 0) {
+        lines.push(line.slice(0, MAX_MEMORY_PROMPT_CHARS));
+      }
+      break;
+    }
+
+    lines.push(line);
+    totalChars += addedLength;
+  }
+
+  const memoryList = lines.join("\n");
   const saveDirective = canSaveMemory
     ? " When the user shares new enduring preferences or facts, use the save_memory tool to record them."
     : "";

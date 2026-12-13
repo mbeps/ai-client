@@ -1,6 +1,16 @@
 import { z } from "zod";
 
 /**
+ * Maximum number of persistent memories a user can store and batch-delete at once.
+ */
+export const MAX_USER_MEMORIES = 500;
+
+/**
+ * Maximum number of recent memories retrieved into the chat system prompt and context pill.
+ */
+export const MEMORY_RETRIEVAL_LIMIT = 20;
+
+/**
  * Validates memory creation payload.
  */
 export const createMemorySchema = z.object({
@@ -30,7 +40,10 @@ export const deleteMemoriesSchema = z.object({
   ids: z
     .array(z.uuid("Invalid memory ID"))
     .min(1, "At least one memory ID is required")
-    .max(100, "Cannot delete more than 100 memories at once"),
+    .max(
+      MAX_USER_MEMORIES,
+      `Cannot delete more than ${MAX_USER_MEMORIES} memories at once`,
+    ),
 });
 
 /**

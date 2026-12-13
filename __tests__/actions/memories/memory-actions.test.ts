@@ -6,12 +6,14 @@ const {
   mockUpdateMemoryForUser,
   mockDeleteMemoryForUser,
   mockSelect,
+  mockRevalidatePath,
 } = vi.hoisted(() => ({
   mockRequireSession: vi.fn(),
   mockSaveMemoryForUser: vi.fn(),
   mockUpdateMemoryForUser: vi.fn(),
   mockDeleteMemoryForUser: vi.fn(),
   mockSelect: vi.fn(),
+  mockRevalidatePath: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -19,7 +21,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 }));
 
 vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+  revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
 }));
 
 vi.mock("@/lib/memory/save-memory-for-user", () => ({
@@ -65,11 +67,12 @@ describe("Memory Server Actions", () => {
         },
       ];
 
+      const mockLimit = vi.fn().mockResolvedValue(mockRows);
       mockSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
             orderBy: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue(mockRows),
+              limit: mockLimit,
             }),
           }),
         }),
@@ -78,6 +81,7 @@ describe("Memory Server Actions", () => {
       const result = await listMemories();
       expect(result).toEqual({ ok: true, value: mockRows });
       expect(mockRequireSession).toHaveBeenCalled();
+      expect(mockLimit).toHaveBeenCalledWith(500);
     });
   });
 
@@ -171,6 +175,26 @@ describe("Memory Server Actions", () => {
         ok: false,
         error: expect.objectContaining({ code: "INVALID_INPUT" }),
       });
+    });
+
+    it("accepts 500 UUIDs without calling revalidatePath", async () => {
+      const ids = Array.from({ length: 500 }, () => crypto.randomUUID());
+      mockDeleteMemoryForUser.mockResolvedValue(undefined);
+
+      const res = await deleteMemories({ ids });
+      expect(res).toEqual({ ok: true, value: undefined });
+      expect(mockDeleteMemoryForUser).toHaveBeenCalledWith("user-123", ids);
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects 501 UUIDs with INVALID_INPUT", async () => {
+      const ids = Array.from({ length: 501 }, () => crypto.randomUUID());
+      const res = await deleteMemories({ ids });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+      expect(mockDeleteMemoryForUser).not.toHaveBeenCalled();
     });
   });
 });

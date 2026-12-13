@@ -227,4 +227,13 @@ describe("buildSystemPrompt (T4A.5 — plain string)", () => {
     expect(result).toContain("# Overview");
     expect(result).toContain('### "Untitled Artifact" [markdown]\n```markdown\nplain text\n```');
   });
+
+  it("injects compactionSummary when non-empty", () => {
+    const result = buildSystemPrompt(null, null, null, false, {
+      compactionSummary: "  Earlier summary details.  ",
+    });
+
+    expect(result).toContain("## Earlier Conversation Summary");
+    expect(result).toContain("Earlier summary details.");
+  });
 });

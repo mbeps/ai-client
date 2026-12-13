@@ -2,14 +2,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
+import { MAX_USER_MEMORIES } from "@/schemas/memory/memory";
 import type { CommonError } from "@/types/error/common-error";
 import type { Memory } from "@/types/memory/memory";
 import type { Result } from "@/types/result";
-
-const MAX_USER_MEMORIES = 500;
 
 /**
  * Saves a new user memory in PostgreSQL or updates the timestamp if an identical
@@ -25,16 +24,7 @@ export async function saveMemoryForUser(
   userId: string,
   content: string,
 ): Promise<Result<Memory, CommonError>> {
-  let memoryEnabled = true;
-  try {
-    const settings = await getUserSettingsByUserId(userId);
-    if (settings && settings.memoryEnabled === false) {
-      memoryEnabled = false;
-    }
-  } catch {
-    memoryEnabled = false;
-  }
-  if (!memoryEnabled) {
+  if (!(await isMemoryEnabledForUser(userId))) {
     return fail({
       code: ERROR_CODE.FORBIDDEN,
       message: "Memory is disabled for this user",

@@ -174,4 +174,25 @@ describe("ChatInputToolbar context token parity wiring", () => {
     expect(capturedPillProps.latest?.memoryTokens).toBe(0);
     expect(capturedPillProps.latest?.activeCanvasTokens).toBe(0);
   });
+
+  it("estimates memoryTokens using only the first 20 memories", () => {
+    storeState.memories = Array.from({ length: 50 }, (_, i) => ({
+      id: `m-${i + 1}`,
+      content: `Memory item #${i + 1}`,
+    }));
+
+    render(<ChatInputToolbar {...makeBaseProps()} />);
+
+    const expectedFirst20 = estimateTokens(
+      formatUserMemoriesSection(
+        storeState.memories.slice(0, 20).map((m) => m.content),
+      ),
+    );
+    const all50 = estimateTokens(
+      formatUserMemoriesSection(storeState.memories.map((m) => m.content)),
+    );
+
+    expect(capturedPillProps.latest?.memoryTokens).toBe(expectedFirst20);
+    expect(expectedFirst20).toBeLessThan(all50);
+  });
 });

@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
+import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
 
 /**
  * Options for retrieving user memories.
@@ -50,7 +51,7 @@ export async function retrieveRelevantMemories(
     return [];
   }
 
-  const limit = options?.limit ?? 20;
+  const limit = options?.limit ?? MEMORY_RETRIEVAL_LIMIT;
 
   const rows = await db
     .select({ content: userMemory.content })

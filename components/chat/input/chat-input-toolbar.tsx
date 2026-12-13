@@ -40,6 +40,7 @@ import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
+import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
@@ -453,7 +454,9 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
     if (props.memoryTokens !== undefined) return props.memoryTokens;
     if (props.minimalMode || !memoryEnabled || !memories?.length) return 0;
     return estimateTokens(
-      formatUserMemoriesSection(memories.map((m) => m.content)),
+      formatUserMemoriesSection(
+        memories.slice(0, MEMORY_RETRIEVAL_LIMIT).map((m) => m.content),
+      ),
     );
   }, [props.memoryTokens, props.minimalMode, memoryEnabled, memories]);
   const computedActiveCanvasTokens = useMemo(() => {

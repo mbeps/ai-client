@@ -1,8 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ROUTES } from "@/config/routes";
 import { db } from "@/drizzle/db";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -57,8 +55,6 @@ export const toggleMemoryEnabled = defineAction(
       userId: session.user.id,
       memoryEnabled: validatedEnabled,
     });
-
-    revalidatePath(ROUTES.SETTINGS.MEMORY.path);
 
     return ok(row);
   },

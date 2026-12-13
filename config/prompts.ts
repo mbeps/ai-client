@@ -64,7 +64,6 @@ export const PROMPTS = {
         "Call this tool when the user explicitly asks to remember something (e.g. 'remember that I prefer Bun', 'my name is Alex'), " +
         "or when the user shares personal background, key workflow preferences, or project conventions that will be useful across future sessions. " +
         "Do NOT save temporary, transient conversation details.",
-      SUCCESS_MESSAGE: "Memory saved successfully.",
     },
     SEARCH_KNOWLEDGE_BASE: {
       DESCRIPTION:

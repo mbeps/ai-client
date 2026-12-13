@@ -6,6 +6,7 @@ import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import { MAX_USER_MEMORIES } from "@/schemas/memory/memory";
 import type { CommonError } from "@/types/error/common-error";
 import type { Memory } from "@/types/memory/memory";
 import type { Result } from "@/types/result";
@@ -25,7 +26,7 @@ export const listMemories = defineAction(
       .from(userMemory)
       .where(eq(userMemory.userId, session.user.id))
       .orderBy(desc(userMemory.updatedAt))
-      .limit(500);
+      .limit(MAX_USER_MEMORIES);
 
     return ok(
       rows.map((row) => ({

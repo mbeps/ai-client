@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
+import {
+  MAX_MEMORY_PROMPT_CHARS,
+  buildSystemPrompt,
+  formatUserMemoriesSection,
+} from "@/lib/chat/build-system-prompt";
 
 describe("buildSystemPrompt Memory Integration", () => {
   it("injects user memories section into system prompt when provided", () => {
@@ -40,6 +44,39 @@ describe("buildSystemPrompt Memory Integration", () => {
 
     const promptUndefined = buildSystemPrompt(null, null, null, false, {});
     expect(promptUndefined).not.toContain("## User Memory");
+  });
+
+  it("caps formatted user memories at MAX_MEMORY_PROMPT_CHARS (8000) while preserving framing and escaping", () => {
+    expect(MAX_MEMORY_PROMPT_CHARS).toBe(8_000);
+
+    const memories = Array.from({ length: 10 }, (_, i) => {
+      const prefix = `M${i} <tag> `;
+      return `${prefix}${"x".repeat(1_000 - prefix.length)}`;
+    });
+
+    const section = formatUserMemoriesSection(memories);
+    expect(section).toContain("<user_memories>");
+    expect(section).toContain("</user_memories>");
+    expect(section).toContain("- M0 &lt;tag&gt; ");
+    expect(section).not.toContain("M9");
+
+    const innerMatch = section.match(
+      /<user_memories>\n([\s\S]*?)\n<\/user_memories>/,
+    );
+    expect(innerMatch).not.toBeNull();
+    expect(innerMatch![1].length).toBeLessThanOrEqual(MAX_MEMORY_PROMPT_CHARS);
+  });
+
+  it("truncates a single oversized memory to MAX_MEMORY_PROMPT_CHARS instead of emitting empty block", () => {
+    const hugeMemory = "z".repeat(9_000);
+    const section = formatUserMemoriesSection([hugeMemory]);
+
+    const innerMatch = section.match(
+      /<user_memories>\n([\s\S]*?)\n<\/user_memories>/,
+    );
+    expect(innerMatch).not.toBeNull();
+    expect(innerMatch![1].length).toBe(MAX_MEMORY_PROMPT_CHARS);
+    expect(innerMatch![1].startsWith("- z")).toBe(true);
   });
 });
 
