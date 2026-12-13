@@ -42,7 +42,14 @@ export async function extractDocumentContent(
   const effectiveLimit =
     Number.isFinite(limit) && limit > 0 ? limit : MAX_DOCUMENT_CHARS;
   const buffer =
-    input instanceof File ? new Uint8Array(await input.arrayBuffer()) : input;
+    input instanceof File
+      ? new Uint8Array(
+          await (mimeType === "application/pdf"
+            ? input
+            : input.slice(0, effectiveLimit * 4 + 4)
+          ).arrayBuffer(),
+        )
+      : input;
 
   if (mimeType === "application/pdf") {
     try {

@@ -94,17 +94,20 @@ describe("cloneAttachmentsBatch action", () => {
   });
 
   it("throws error when target message is not found", async () => {
-    chainable.where.mockReturnValueOnce(chainable).mockResolvedValueOnce([]); // target message not found
-    chainable.for.mockResolvedValueOnce([
-      {
-        key: "file.txt",
-        name: "file.txt",
-        mimeType: "text/plain",
-        size: 100,
-        extractedText: "hello",
-        ownerId: "user-1",
-      },
-    ]);
+    chainable.where.mockReturnValueOnce(chainable).mockReturnValueOnce(chainable);
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "file.txt",
+          name: "file.txt",
+          mimeType: "text/plain",
+          size: 100,
+          extractedText: "hello",
+          ownerId: "user-1",
+        },
+      ])
+      .mockResolvedValueOnce([]); // target message not found
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -117,19 +120,20 @@ describe("cloneAttachmentsBatch action", () => {
   });
 
   it("throws Forbidden error when target chat owner does not match session user", async () => {
-    chainable.where
-      .mockReturnValueOnce(chainable)
+    chainable.where.mockReturnValueOnce(chainable).mockReturnValueOnce(chainable);
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "file.txt",
+          name: "file.txt",
+          mimeType: "text/plain",
+          size: 100,
+          extractedText: "hello",
+          ownerId: "user-1",
+        },
+      ])
       .mockResolvedValueOnce([{ chatUserId: "other-user" }]);
-    chainable.for.mockResolvedValueOnce([
-      {
-        key: "file.txt",
-        name: "file.txt",
-        mimeType: "text/plain",
-        size: 100,
-        extractedText: "hello",
-        ownerId: "user-1",
-      },
-    ]);
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -153,22 +157,143 @@ describe("cloneAttachmentsBatch action", () => {
 
     chainable.where
       .mockReturnValueOnce(chainable)
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "file.txt",
+          name: "file.txt",
+          mimeType: "text/plain",
+          size: 100,
+          extractedText: "hello",
+          ownerId: "user-1",
+        },
+      ])
       .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
-    chainable.for.mockResolvedValueOnce([
-      {
-        key: "file.txt",
-        name: "file.txt",
-        mimeType: "text/plain",
-        size: 100,
-        extractedText: "hello",
-        ownerId: "user-1",
-      },
-    ]);
 
     chainable.returning.mockResolvedValueOnce([clonedRow]);
 
     const result = await cloneAttachmentsBatch(["att-1"], "msg-1");
-    expect(result).toEqual({ ok: true, value: [clonedRow] });
+    expect(result).toEqual({ ok: true, value: [{ ...clonedRow, sourceId: "att-1" }] });
     expect(chainable.insert).toHaveBeenCalled();
+    expect(chainable.for).toHaveBeenCalledWith("update");
+  });
+
+  it("returns INVALID_INPUT when sourceAttachmentIds or targetMessageId fail schema validation or exceed max attachments", async () => {
+    const resInvalid = await cloneAttachmentsBatch([""], "msg-1");
+    expect(resInvalid).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+
+    const resTooMany = await cloneAttachmentsBatch(
+      ["a1", "a2", "a3", "a4", "a5", "a6"],
+      "msg-1",
+    );
+    expect(resTooMany).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 5 attachments allowed per message",
+      }),
+    });
+  });
+
+  it("deduplicates duplicate sourceAttachmentIds before querying and inserting", async () => {
+    const clonedRow = {
+      id: "new-att-1",
+      key: "file.txt",
+      name: "file.txt",
+      mimeType: "text/plain",
+      size: 100,
+      extractedText: "hello",
+    };
+
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "file.txt",
+          name: "file.txt",
+          mimeType: "text/plain",
+          size: 100,
+          extractedText: "hello",
+          ownerId: "user-1",
+        },
+      ])
+      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+    chainable.returning.mockResolvedValueOnce([clonedRow]);
+
+    const result = await cloneAttachmentsBatch(["att-1", "att-1"], "msg-1");
+    expect(result.ok).toBe(true);
+    expect(chainable.values).toHaveBeenCalledWith([
+      expect.objectContaining({ key: "file.txt" }),
+    ]);
+  });
+
+  it("enforces MAX_ATTACHMENTS_PER_MESSAGE and MAX_IMAGES_PER_MESSAGE against existing target attachments", async () => {
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce(
+        Array.from({ length: 5 }, () => ({ mimeType: "text/plain" })),
+      );
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "file.txt",
+          name: "file.txt",
+          mimeType: "text/plain",
+          size: 100,
+          extractedText: null,
+          ownerId: "user-1",
+        },
+      ])
+      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+
+    const resTotal = await cloneAttachmentsBatch(["att-1"], "msg-1");
+    expect(resTotal).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 5 attachments allowed per message",
+      }),
+    });
+
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce(
+        Array.from({ length: 3 }, () => ({ mimeType: "image/png" })),
+      );
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-img",
+          key: "img.png",
+          name: "img.png",
+          mimeType: "image/png",
+          size: 100,
+          extractedText: null,
+          ownerId: "user-1",
+        },
+      ])
+      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+
+    const resImages = await cloneAttachmentsBatch(["att-img"], "msg-1");
+    expect(resImages).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 3 images allowed per message",
+      }),
+    });
   });
 });

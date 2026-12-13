@@ -14,7 +14,9 @@ import type { Attachment } from "@/types/attachment/attachment";
 /**
  * Result object indicating whether file validation passed or failed with reason.
  */
-type ValidationResult = { valid: true } | { valid: false; reason: string };
+type ValidationResult =
+  | { valid: true; mimeType: string }
+  | { valid: false; reason: string };
 
 /**
  * Validates a file before processing by checking type, size, and message-level quotas.
@@ -84,5 +86,5 @@ export async function validateFile(
     }
   }
 
-  return { valid: true };
+  return { valid: true, mimeType: resolvedType };
 }

@@ -46,6 +46,7 @@ const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 describe("getAttachmentArtifact action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    downloadObjectMock.mockReset();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
   });
@@ -189,7 +190,7 @@ describe("getAttachmentArtifact action", () => {
     expect(result.content).toBe("![photo.png](data:image/png;base64,cG5nLWJ5dGVz)");
   });
 
-  it("returns informative notice for non-previewable binary files", async () => {
+  it("returns informative notice for non-previewable binary files without calling downloadObject", async () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
@@ -199,12 +200,11 @@ describe("getAttachmentArtifact action", () => {
       },
     ]);
 
-    downloadObjectMock.mockResolvedValueOnce(Buffer.from("%PDF-1.4"));
-
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
     const result = (res as any).value;
 
+    expect(downloadObjectMock).not.toHaveBeenCalled();
     expect(result.type).toBe("markdown");
     expect(result.content).toContain("Binary preview is not supported for this file type (PDF)");
   });
@@ -218,8 +218,6 @@ describe("getAttachmentArtifact action", () => {
         mimeType: "text/plain",
       },
     ]);
-
-    downloadObjectMock.mockResolvedValueOnce(Buffer.from("<svg/>"));
 
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
@@ -263,8 +261,6 @@ describe("getAttachmentArtifact action", () => {
       },
     ]);
 
-    downloadObjectMock.mockResolvedValueOnce(Buffer.from("audio-bytes"));
-
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
     const result = (res as any).value;
@@ -282,8 +278,6 @@ describe("getAttachmentArtifact action", () => {
         mimeType: "application/zip",
       },
     ]);
-
-    downloadObjectMock.mockResolvedValueOnce(Buffer.from("zip-bytes"));
 
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
@@ -369,10 +363,6 @@ describe("getAttachmentArtifact action", () => {
       },
     ]);
 
-    downloadObjectMock.mockResolvedValueOnce(
-      Buffer.from("<svg><script>alert(1)</script></svg>"),
-    );
-
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
     if (res.ok) {
@@ -393,8 +383,6 @@ describe("getAttachmentArtifact action", () => {
         mimeType: "image/svg+xml",
       },
     ]);
-
-    downloadObjectMock.mockResolvedValueOnce(Buffer.from("<svg/>"));
 
     const res = await getAttachmentArtifact(VALID_UUID);
     expect(res.ok).toBe(true);
@@ -471,6 +459,90 @@ describe("getAttachmentArtifact action", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.code).toBe("INVALID_ARTIFACT_FORMAT");
+    }
+  });
+
+  it("caps text preview content at 200,000 characters", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/huge.txt",
+        name: "huge.txt",
+        mimeType: "text/plain",
+      },
+    ]);
+
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from("a".repeat(250_000)));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.content.length).toBe(200_000);
+    }
+  });
+
+  it("maps .jpg extension with application/octet-stream to image/jpeg data URL", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/photo.jpg",
+        name: "photo.jpg",
+        mimeType: "application/octet-stream",
+      },
+    ]);
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from("jpg-bytes"));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.content).toBe(
+        "![photo.jpg](data:image/jpeg;base64,anBnLWJ5dGVz)",
+      );
+    }
+  });
+
+  it("returns NOT_FOUND when S3 object is missing (NoSuchKey)", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/missing.txt",
+        name: "missing.txt",
+        mimeType: "text/plain",
+      },
+    ]);
+    downloadObjectMock.mockRejectedValueOnce({ name: "NoSuchKey" });
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "NOT_FOUND",
+        message: "Attachment file not found",
+      }),
+    });
+  });
+
+  it("handles non-array rows returned by sheet_to_json gracefully", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "attachments/user-1/sparse.csv",
+        name: "sparse.csv",
+        mimeType: "text/csv",
+      },
+    ]);
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from("a,b\n1,2"));
+    const spy = vi
+      .spyOn(xlsx.utils, "sheet_to_json")
+      .mockReturnValueOnce([null as unknown as unknown[], ["a", "b"]]);
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    spy.mockRestore();
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const parsed = JSON.parse(res.value.content);
+      expect(parsed.sheets[0].data).toEqual([[], ["a", "b"]]);
     }
   });
 });

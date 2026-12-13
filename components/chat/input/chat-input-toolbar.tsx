@@ -529,10 +529,8 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
               selectedPromptIds={props.selectedPromptIds}
               onTogglePrompt={props.handleTogglePrompt}
               onClearPrompts={props.handleClearPrompts}
-              supportsVision={props.supportsVision}
               supportsTools={props.supportsTools}
               excludedInternalToolIds={props.excludedInternalToolIds}
-              subagentsEnabled={props.subagentsEnabled}
               onOpenSubagents={props.handleOpenSubagents}
             />
           </ChatInputAttachmentsTrigger>

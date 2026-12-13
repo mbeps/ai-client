@@ -2,6 +2,10 @@
 
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_IMAGES_PER_MESSAGE,
+} from "@/config/attachments";
 import { db } from "@/drizzle/db";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -61,6 +65,14 @@ export const cloneAttachmentsBatch = defineAction(
       });
     }
 
+    const uniqueSourceIds = [...new Set(parsedIds.data)];
+    if (uniqueSourceIds.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} attachments allowed per message`,
+      });
+    }
+
     const session = await requireSession();
     const userId = session.user.id;
 
@@ -77,11 +89,11 @@ export const cloneAttachmentsBatch = defineAction(
           ownerId: attachment.userId,
         })
         .from(attachment)
-        .where(inArray(attachment.id, parsedIds.data))
+        .where(inArray(attachment.id, uniqueSourceIds))
         .orderBy(asc(attachment.id))
         .for("share");
 
-      if (sources.length !== parsedIds.data.length) {
+      if (sources.length !== uniqueSourceIds.length) {
         return fail({
           code: ERROR_CODE.NOT_FOUND,
           message: "One or more source attachments not found",
@@ -97,12 +109,13 @@ export const cloneAttachmentsBatch = defineAction(
         }
       }
 
-      // 2. Verify target message exists and is owned by user
+      // 2. Verify target message exists and is owned by user (locked FOR UPDATE)
       const [target] = await tx
         .select({ chatUserId: chat.userId })
         .from(message)
         .innerJoin(chat, eq(message.chatId, chat.id))
-        .where(eq(message.id, parsedTarget.data));
+        .where(eq(message.id, parsedTarget.data))
+        .for("update");
 
       if (!target) {
         return fail({
@@ -114,6 +127,35 @@ export const cloneAttachmentsBatch = defineAction(
         return fail({
           code: ERROR_CODE.FORBIDDEN,
           message: "Forbidden",
+        });
+      }
+
+      // 2b. Enforce per-message attachment and image quotas
+      const existingAttachments = await tx
+        .select({ mimeType: attachment.mimeType })
+        .from(attachment)
+        .where(eq(attachment.messageId, parsedTarget.data));
+
+      if (
+        existingAttachments.length + sources.length >
+        MAX_ATTACHMENTS_PER_MESSAGE
+      ) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} attachments allowed per message`,
+        });
+      }
+
+      const existingImages = existingAttachments.filter((a) =>
+        a.mimeType?.startsWith("image/"),
+      ).length;
+      const incomingImages = sources.filter((s) =>
+        s.mimeType?.startsWith("image/"),
+      ).length;
+      if (existingImages + incomingImages > MAX_IMAGES_PER_MESSAGE) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: `Maximum ${MAX_IMAGES_PER_MESSAGE} images allowed per message`,
         });
       }
 

@@ -35,6 +35,14 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const resolvedIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchAttachmentUrls = useCallback(async (targets: Attachment[]) => {
     if (targets.length === 0) return;
@@ -56,6 +64,8 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
         }
       }),
     );
+
+    if (!mountedRef.current) return;
 
     const urls: Record<string, string> = {};
     const failed: string[] = [];

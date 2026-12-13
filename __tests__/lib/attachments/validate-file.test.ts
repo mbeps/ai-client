@@ -115,9 +115,12 @@ describe("validateFile", () => {
   });
 
   describe("image files", () => {
-    it("accepts image/png", async () => {
+    it("accepts image/png and returns resolved mimeType", async () => {
       const file = makeFile("photo.png", "image/png");
-      expect((await validateFile(file, [])).valid).toBe(true);
+      expect(await validateFile(file, [])).toEqual({
+        valid: true,
+        mimeType: "image/png",
+      });
     });
 
     it("accepts image/jpeg", async () => {

@@ -15,6 +15,7 @@ export interface UseChatAttachmentsOptions {
 }
 
 const EMPTY_ATTACHMENTS: Attachment[] = [];
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp)$/i;
 
 /**
  * Performs process files to add.
@@ -33,7 +34,6 @@ async function processFilesToAdd(
   onVisionUnsupported: () => void,
 ): Promise<Attachment[]> {
   const localNew: Attachment[] = [];
-  const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp|bmp|ico)$/i;
   for (const file of files) {
     const isImage =
       file.type.startsWith("image/") ||

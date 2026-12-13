@@ -263,6 +263,36 @@ describe("download-file utility", () => {
         vi.useRealTimers();
       }
     });
+
+    it("rejects javascript: and other disallowed schemes without fetching or clicking anchor", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const appendSpy = vi.spyOn(document.body, "appendChild");
+
+      await downloadFile("javascript:alert(1)", "evil.txt");
+      await downloadFile("  javascript:alert(1)", "evil.txt");
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(appendSpy).not.toHaveBeenCalled();
+    });
+
+    it("treats [::1], /attachments/, /workflow-outputs/, and /workflow-inputs/ as storage/local on fetch failure", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+      );
+      const appendSpy = vi.spyOn(document.body, "appendChild");
+
+      for (const url of [
+        "http://[::1]:9000/bucket/file.pdf",
+        "https://cdn.example.com/attachments/doc.pdf",
+        "https://cdn.example.com/workflow-outputs/out.xlsx",
+        "https://cdn.example.com/workflow-inputs/in.csv",
+      ]) {
+        await expect(downloadFile(url, "file.pdf")).rejects.toThrow();
+      }
+      expect(appendSpy).not.toHaveBeenCalled();
+    });
   });
 });
 

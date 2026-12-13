@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { processAttachment } from "@/lib/attachments/process-attachment";
 import * as extractDoc from "@/lib/attachments/extract-document";
+import * as resolveMime from "@/lib/attachments/resolve-mime-type";
 
 vi.mock("@/lib/storage/s3-instance", () => ({
   s3Client: {},
@@ -91,6 +92,16 @@ describe("processAttachment lib", () => {
     expect(res.dataUrl).toBe("");
     expect(extractTextSpy).toHaveBeenCalledWith(file);
     extractTextSpy.mockRestore();
+  });
+
+  it("calls resolveMimeType only once and classifies .csv with text/plain as spreadsheet", async () => {
+    const spy = vi.spyOn(resolveMime, "resolveMimeType");
+    const file = new File(["a,b\n1,2"], "data.csv", { type: "text/plain" });
+    const res = await processAttachment(file, []);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.type).toBe("spreadsheet");
+    spy.mockRestore();
   });
 });
 

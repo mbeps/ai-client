@@ -231,5 +231,41 @@ describe("AttachmentGallery", () => {
     });
     expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(2);
   });
+
+  it("ignores post-unmount getAttachmentUrl resolution without updating state", async () => {
+    const att: Attachment = {
+      id: "att-unmount",
+      type: "document",
+      name: "later.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 1024,
+      dataUrl: "",
+      key: "attachments/user-1/att-unmount-later.pdf",
+    };
+
+    let resolveUrl!: (val: unknown) => void;
+    mockGetAttachmentUrl.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveUrl = resolve;
+      }),
+    );
+
+    const { unmount } = render(<AttachmentGallery attachments={[att]} />);
+    unmount();
+
+    await act(async () => {
+      resolveUrl({
+        ok: true,
+        value: {
+          url: "https://s3.example.com/later.pdf",
+          name: "later.pdf",
+          mimeType: "application/pdf",
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(1);
+  });
 });
 

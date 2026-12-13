@@ -6,8 +6,11 @@ import {
   ALLOWED_DOCUMENT_TYPES,
   ALLOWED_IMAGE_TYPES,
   ALLOWED_SPREADSHEET_TYPES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_DOCUMENT_CHARS,
   MAX_DOCUMENT_SIZE_BYTES,
   MAX_IMAGE_SIZE_BYTES,
+  MAX_IMAGES_PER_MESSAGE,
   MAX_SPREADSHEET_SIZE_BYTES,
 } from "@/config/attachments";
 import { env } from "@/config/env";
@@ -26,7 +29,6 @@ import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { ensureBucket } from "@/lib/storage/ensure-bucket";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { CommonError } from "@/types/error/common-error";
@@ -80,9 +82,9 @@ export const uploadAttachment = defineAction(
     }
 
     const rawFile = formData.get("file");
-    const messageId = formData.get("messageId") as string | null;
-    const clientAttachmentId = formData.get("attachmentId") as string | null;
-    const extractedText = formData.get("extractedText") as string | null;
+    const rawMessageId = formData.get("messageId");
+    const rawClientAttachmentId = formData.get("attachmentId");
+    const rawExtractedText = formData.get("extractedText");
 
     if (!(rawFile instanceof File)) {
       return fail({
@@ -91,7 +93,7 @@ export const uploadAttachment = defineAction(
       });
     }
     const file = rawFile;
-    if (!messageId) {
+    if (typeof rawMessageId !== "string" || !rawMessageId) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No messageId provided",
@@ -99,7 +101,7 @@ export const uploadAttachment = defineAction(
     }
 
     // Validate messageId
-    const validated = z.uuid().safeParse(messageId);
+    const validated = z.uuid().safeParse(rawMessageId);
     if (!validated.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
@@ -108,43 +110,7 @@ export const uploadAttachment = defineAction(
     }
     const validatedMessageId = validated.data;
 
-    // Verify ownership of the chat this message belongs to
-    const [messageOwner] = await db
-      .select({ chatUserId: chat.userId })
-      .from(message)
-      .innerJoin(chat, eq(message.chatId, chat.id))
-      .where(eq(message.id, validatedMessageId));
-
-    if (!messageOwner || messageOwner.chatUserId !== session.user.id) {
-      return fail({
-        code: ERROR_CODE.FORBIDDEN,
-        message: "Forbidden",
-      });
-    }
-
-    const existingAttachments = await db
-      .select({ mimeType: attachment.mimeType })
-      .from(attachment)
-      .where(eq(attachment.messageId, validatedMessageId));
-
-    if (existingAttachments.length >= 5) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Maximum 5 attachments allowed per message",
-      });
-    }
-    const existingImages = existingAttachments.filter((a) =>
-      a.mimeType?.startsWith("image/"),
-    ).length;
-    if (file.type?.startsWith("image/") && existingImages >= 3) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Maximum 3 images allowed per message",
-      });
-    }
-
     const mimeType = await resolveMimeType(file);
-
     if (!ALLOWED_TYPES.has(mimeType)) {
       return fail({
         code: ERROR_CODE.UNSUPPORTED_FILE_TYPE,
@@ -167,31 +133,81 @@ export const uploadAttachment = defineAction(
       });
     }
 
-    await ensureBucket();
+    const sanitizedExtractedText =
+      typeof rawExtractedText === "string" &&
+      ALLOWED_DOCUMENT_TYPES.has(mimeType)
+        ? rawExtractedText
+            .replaceAll("\u0000", "")
+            .slice(0, MAX_DOCUMENT_CHARS) || null
+        : null;
 
     // Use client-provided UUID if valid, otherwise generate a new one.
     // Using the client's ID keeps the store and DB in sync without a separate lookup.
-    const candidateId = z.uuid().safeParse(clientAttachmentId);
+    const candidateId = z.uuid().safeParse(rawClientAttachmentId);
     const id = candidateId.success ? candidateId.data : crypto.randomUUID();
     const safeName = sanitiseFilename(file.name);
     const key = `attachments/${session.user.id}/${id}-${safeName}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first: insert the row, then upload; compensate by deleting the row if
-    // S3 fails so a failed upload never leaves a dangling attachment record.
-    const [row] = await db
-      .insert(attachment)
-      .values({
-        id,
-        messageId: validatedMessageId,
-        userId: session.user.id,
-        name: file.name,
-        mimeType,
-        size: file.size,
-        key,
-        extractedText: extractedText || null,
-      })
-      .returning();
+    // DB-first inside a locked transaction: serialize concurrent uploads to the
+    // same parent message, enforce quotas, and insert before uploading to S3.
+    const txResult = await db.transaction(async (tx) => {
+      const [messageOwner] = await tx
+        .select({ chatUserId: chat.userId })
+        .from(message)
+        .innerJoin(chat, eq(message.chatId, chat.id))
+        .where(eq(message.id, validatedMessageId))
+        .for("update");
+
+      if (!messageOwner || messageOwner.chatUserId !== session.user.id) {
+        return fail({
+          code: ERROR_CODE.FORBIDDEN,
+          message: "Forbidden",
+        });
+      }
+
+      const existingAttachments = await tx
+        .select({ mimeType: attachment.mimeType })
+        .from(attachment)
+        .where(eq(attachment.messageId, validatedMessageId));
+
+      if (existingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} attachments allowed per message`,
+        });
+      }
+      const existingImages = existingAttachments.filter((a) =>
+        a.mimeType?.startsWith("image/"),
+      ).length;
+      if (isImage && existingImages >= MAX_IMAGES_PER_MESSAGE) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: `Maximum ${MAX_IMAGES_PER_MESSAGE} images allowed per message`,
+        });
+      }
+
+      const [inserted] = await tx
+        .insert(attachment)
+        .values({
+          id,
+          messageId: validatedMessageId,
+          userId: session.user.id,
+          name: file.name,
+          mimeType,
+          size: file.size,
+          key,
+          extractedText: sanitizedExtractedText,
+        })
+        .returning();
+
+      return ok(inserted);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+    const row = txResult.value;
 
     try {
       await uploadObject(key, buffer, mimeType);

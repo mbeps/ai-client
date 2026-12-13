@@ -23,6 +23,9 @@ export async function uploadSingleAttachment(
     if (attachment.rawFile) {
       blob = attachment.rawFile;
     } else {
+      if (!attachment.dataUrl || !/^(data|blob):/i.test(attachment.dataUrl)) {
+        throw new Error("Attachment has no valid file or data URL");
+      }
       const response = await fetch(attachment.dataUrl);
       blob = await response.blob();
     }

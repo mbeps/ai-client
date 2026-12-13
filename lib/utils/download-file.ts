@@ -34,6 +34,8 @@ export function extractFilenameFromUrl(
   return fallback;
 }
 
+const ALLOWED_DOWNLOAD_PROTOCOL_REGEX = /^(https?|blob|data):/i;
+
 /**
  * Initiates a browser file download without navigating away from the current page.
  * Attempts to fetch as a blob first to force download naming; falls back to an anchor
@@ -47,18 +49,25 @@ export async function downloadFile(
   url: string,
   filename?: string,
 ): Promise<void> {
-  if (typeof window === "undefined" || !url) return;
+  const trimmedUrl = url.trim();
+  if (
+    typeof window === "undefined" ||
+    !trimmedUrl ||
+    !ALLOWED_DOWNLOAD_PROTOCOL_REGEX.test(trimmedUrl)
+  ) {
+    return;
+  }
 
-  const targetFilename = filename?.trim() || extractFilenameFromUrl(url);
+  const targetFilename = filename?.trim() || extractFilenameFromUrl(trimmedUrl);
 
   // If already a blob or data URL, trigger direct anchor download
-  if (url.startsWith("blob:") || url.startsWith("data:")) {
-    triggerAnchorDownload(url, targetFilename);
+  if (/^(blob|data):/i.test(trimmedUrl)) {
+    triggerAnchorDownload(trimmedUrl, targetFilename);
     return;
   }
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(trimmedUrl, {
       method: "GET",
       mode: "cors",
       credentials: "omit",
@@ -75,14 +84,18 @@ export async function downloadFile(
   } catch (error) {
     // Fallback for CORS restricted origins (e.g., direct S3/MinIO signed URLs without CORS)
     const isStorageOrLocal =
-      url.includes(":9000") ||
-      url.includes("X-Amz-Signature") ||
-      url.includes("X-Amz-Credential") ||
-      url.includes("localhost") ||
-      url.includes("127.0.0.1") ||
-      url.includes("/ai-client-uploads/");
+      trimmedUrl.includes(":9000") ||
+      trimmedUrl.includes("X-Amz-Signature") ||
+      trimmedUrl.includes("X-Amz-Credential") ||
+      trimmedUrl.includes("localhost") ||
+      trimmedUrl.includes("127.0.0.1") ||
+      trimmedUrl.includes("[::1]") ||
+      trimmedUrl.includes("/attachments/") ||
+      trimmedUrl.includes("/workflow-outputs/") ||
+      trimmedUrl.includes("/workflow-inputs/") ||
+      trimmedUrl.includes("/ai-client-uploads/");
     if (!isStorageOrLocal) {
-      triggerAnchorDownload(url, targetFilename, true);
+      triggerAnchorDownload(trimmedUrl, targetFilename, true);
     } else {
       throw error;
     }

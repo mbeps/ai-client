@@ -2,7 +2,7 @@ import { inArray, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
 import { getLogger } from "@/lib/logger";
-import { deleteObject } from "@/lib/storage/delete-object";
+import { deleteObjects } from "@/lib/storage/delete-object";
 
 const log = getLogger(["app", "storage", "sweep"]);
 
@@ -31,21 +31,9 @@ export async function sweepOrphanedAttachmentKeys(
     const referenced = new Set(counts.map((c) => c.key));
     const orphans = uniqueKeys.filter((k) => !referenced.has(k));
 
-    await Promise.all(
-      orphans.map(async (key) => {
-        try {
-          await deleteObject(key);
-        } catch (error) {
-          log.error(
-            "Failed to delete orphaned S3 object (key: {key}): {error}",
-            {
-              key,
-              error: error instanceof Error ? error.message : String(error),
-            },
-          );
-        }
-      }),
-    );
+    if (orphans.length > 0) {
+      await deleteObjects(orphans, 10);
+    }
   } catch (error) {
     log.error("Failed to count attachment references for S3 sweep: {error}", {
       error: error instanceof Error ? error.message : String(error),

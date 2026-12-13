@@ -90,4 +90,39 @@ describe("uploadSingleAttachment — blob stripping (F6)", () => {
     expect(result).toBeNull();
     expect(mockToast.error).toHaveBeenCalledWith("Storage quota reached");
   });
+
+  it("rejects empty or non-data/blob dataUrl without calling fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const resEmpty = await uploadSingleAttachment(
+      {
+        id: "att-empty",
+        type: "image",
+        name: "empty.png",
+        mimeType: "image/png",
+        sizeBytes: 0,
+        dataUrl: "",
+      },
+      "msg-1",
+    );
+    expect(resEmpty).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const resRemote = await uploadSingleAttachment(
+      {
+        id: "att-remote",
+        type: "image",
+        name: "remote.png",
+        mimeType: "image/png",
+        sizeBytes: 10,
+        dataUrl: "https://evil.example/file.png",
+      },
+      "msg-1",
+    );
+    expect(resRemote).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
+  });
 });

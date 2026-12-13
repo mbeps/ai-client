@@ -103,7 +103,10 @@ describe("getAttachmentUrl action", () => {
         mimeType: "image/png",
       },
     });
-    expect(downloadObjectMock).toHaveBeenCalledWith("attachments/user-1/cover.png");
+    expect(downloadObjectMock).toHaveBeenCalledWith(
+      "attachments/user-1/cover.png",
+      { maxBytes: 2 * 1024 * 1024 },
+    );
     expect(getPresignedUrlMock).not.toHaveBeenCalled();
   });
 

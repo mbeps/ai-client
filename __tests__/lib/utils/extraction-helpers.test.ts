@@ -129,6 +129,32 @@ describe("extractDocumentContent", () => {
     expect(extractText).toHaveBeenCalledWith(pdfBytes, { mergePages: true });
     expect(result).toBe("Direct PDF text");
   });
+
+  it("slices large non-PDF File inputs instead of reading full file into memory", async () => {
+    const file = new File(["0123456789abcdefghijklmnopqrstuvwxyz"], "big.txt", {
+      type: "text/plain",
+    });
+    const sliceSpy = vi.spyOn(file, "slice");
+
+    const result = await extractDocumentContent(file, "text/plain", 5);
+    expect(sliceSpy).toHaveBeenCalledWith(0, 5 * 4 + 4);
+    expect(result).toBe("01234");
+  });
+
+  it("reads full File buffer for PDFs without slicing", async () => {
+    vi.mocked(extractText).mockResolvedValueOnce({
+      text: "Full PDF text",
+      totalPages: 1,
+    } as any);
+    const file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "doc.pdf", {
+      type: "application/pdf",
+    });
+    const sliceSpy = vi.spyOn(file, "slice");
+
+    const result = await extractDocumentContent(file, "application/pdf", 100);
+    expect(sliceSpy).not.toHaveBeenCalled();
+    expect(result).toBe("Full PDF text");
+  });
 });
 
 

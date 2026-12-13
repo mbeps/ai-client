@@ -1,5 +1,6 @@
 "use server";
 
+import { MAX_IMAGE_SIZE_BYTES } from "@/config/attachments";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 import { AppException } from "@/lib/error/app-exception";
 import { defineAction } from "@/lib/factories/define-action";
@@ -34,7 +35,9 @@ export const getAttachmentUrl = defineAction(
 
       if (row.mimeType.startsWith("image/")) {
         try {
-          const buffer = await downloadObject(row.key);
+          const buffer = await downloadObject(row.key, {
+            maxBytes: MAX_IMAGE_SIZE_BYTES,
+          });
           const url = `data:${row.mimeType};base64,${buffer.toString("base64")}`;
           return ok({ url, name: row.name, mimeType: row.mimeType });
         } catch {

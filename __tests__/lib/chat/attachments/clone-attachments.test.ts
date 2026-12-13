@@ -102,5 +102,20 @@ describe("cloneAttachments", () => {
       "Failed to clone attachments. They will not be sent to the AI.",
     );
   });
+
+  it("omits unmatched clone results instead of returning partial objects", async () => {
+    mockCloneAttachmentsBatch.mockResolvedValueOnce({
+      ok: true,
+      value: [
+        { id: "new-1", sourceId: "1", key: "key-1", extractedText: null },
+        { id: "new-unknown", sourceId: "999", key: "key-unknown", extractedText: null },
+      ],
+    });
+
+    const atts = [{ id: "1", key: "key-1", name: "doc1.txt" }] as Attachment[];
+    const res = await cloneAttachments(atts, "msg-2");
+    expect(res).toHaveLength(1);
+    expect(res[0].id).toBe("new-1");
+  });
 });
 
