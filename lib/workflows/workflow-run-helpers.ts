@@ -74,13 +74,15 @@ async function resolveNodeChatModel(params: {
   const { userId, nodeModelId, nodeReasoningEffort, workflowRow } = params;
   const targetModelId = nodeModelId || workflowRow.modelId;
   const targetEffort =
-    (nodeModelId ? nodeReasoningEffort : workflowRow.reasoningEffort) ??
-    undefined;
+    nodeReasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
   const resolved = targetModelId
     ? await resolveProvider(userId, targetModelId, targetEffort).catch(
         () => null,
       )
-    : await resolveDefaultChatProvider(userId).catch(() => null);
+    : await (targetEffort
+        ? resolveDefaultChatProvider(userId, targetEffort)
+        : resolveDefaultChatProvider(userId)
+      ).catch(() => null);
   return resolved?.sdkProvider?.chat && resolved.modelId
     ? resolved.sdkProvider.chat(resolved.modelId)
     : undefined;
@@ -150,10 +152,12 @@ async function executeAiStepNodeWrapper(params: {
     outputAttachmentIds.length > 0
       ? [outputAttachmentIds[outputAttachmentIds.length - 1]]
       : inputAttachmentIds;
-  const { attachmentRows } =
+  const { attachmentRows, fileContext } =
     stageIds.length > 0
-      ? await buildFileContext(stageIds, userId)
-      : { attachmentRows: [] };
+      ? await buildFileContext(stageIds, userId, {
+          includePresignedUrls: !activeWorkbookFilePath,
+        })
+      : { attachmentRows: [], fileContext: "" };
 
   const wfCtx = await loadWorkflowContext({
     userId,
@@ -167,6 +171,8 @@ async function executeAiStepNodeWrapper(params: {
       skillMode: effective.skillMode,
       skillIds: effective.skillIds,
       subagentIds: effective.subagentIds,
+      mcpServerIds: effective.mcpServerIds,
+      toolIds: effective.toolIds,
     },
   });
 
@@ -203,6 +209,7 @@ async function executeAiStepNodeWrapper(params: {
       approvalResume,
       agentPersonaPrompt: effective.agentPersonaPrompt,
       effectiveTools: effective.toolIds,
+      fileContext,
     });
 
     if (aiRes.status === "awaiting_tool_approval") {

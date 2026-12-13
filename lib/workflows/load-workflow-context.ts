@@ -1,11 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { env } from "@/config/env";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
+import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { registerArtifactTool } from "@/lib/chat/register-artifact-tool";
@@ -13,15 +10,18 @@ import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-too
 import { registerMcpTools } from "@/lib/chat/register-mcp-tools";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
-import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
-import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
+import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
-import { resolveContextSkills } from "@/lib/skills/resolve-context-skills";
+import {
+  filterSkillRowsForScope,
+  resolveContextSkills,
+} from "@/lib/skills/resolve-context-skills";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";
-import type { McpServerRow } from "@/types/mcp/mcp-server-row";
+import type { Agent } from "@/types/agent/agent";
+import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type {
   WorkflowCanvasConfig,
@@ -37,6 +37,8 @@ interface NodeContextOverride {
   skillMode?: "inherit" | SkillMode;
   skillIds?: string[];
   subagentIds?: string[];
+  mcpServerIds?: string[];
+  toolIds?: string[];
 }
 
 interface LoadWorkflowContextArgs {
@@ -60,6 +62,97 @@ interface LoadWorkflowContextArgs {
   nodeOverride?: NodeContextOverride;
 }
 
+function collectAllowedMcpServerIds(
+  stepServerIds: string[],
+  stepToolIds: string[],
+  linkedSubagents: Agent[],
+): Set<string> | null {
+  const stepHasAllowlist = stepServerIds.length > 0 || stepToolIds.length > 0;
+  const allSubagentsHaveAllowlist = linkedSubagents.every(
+    (a) => a.tools.length > 0,
+  );
+  if (!stepHasAllowlist || !allSubagentsHaveAllowlist) {
+    return null;
+  }
+
+  const allowed = new Set<string>(stepServerIds);
+  const allToolIds = [
+    ...stepToolIds,
+    ...linkedSubagents.flatMap((a) => a.tools),
+  ];
+  for (const id of allToolIds) {
+    const sep = id.indexOf(":tool:");
+    if (sep === -1) continue;
+    const prefix = id.slice(0, sep);
+    if (prefix && prefix !== "internal" && prefix !== "system") {
+      allowed.add(prefix);
+    }
+  }
+  return allowed;
+}
+
+async function resolveReadyOwnedKbIds(
+  userId: string,
+  candidateIds: string[],
+): Promise<Set<string>> {
+  const uniqueIds = [...new Set(candidateIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return new Set();
+
+  const rows = await db
+    .select({ id: knowledgebase.id })
+    .from(knowledgebase)
+    .where(
+      and(
+        inArray(knowledgebase.id, uniqueIds),
+        eq(knowledgebase.userId, userId),
+        eq(knowledgebase.indexStatus, "ready"),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
+async function fetchWorkflowKbContext(params: {
+  userId: string;
+  workflowRow: LoadWorkflowContextArgs["workflowRow"];
+  readyKbIds: string[];
+}): Promise<string> {
+  const { userId, workflowRow, readyKbIds } = params;
+  if (readyKbIds.length === 0) return "";
+  try {
+    if (env.RAG_MODE === "file_read") {
+      const graph = await exploreKbGraph({ kbIds: readyKbIds, userId });
+      if (graph.documents.length > 0) {
+        const lines = graph.documents.map(
+          (d) => `- "${d.name}" (${d.documentType}): ${d.summary}`,
+        );
+        return `\n\nKnowledge Base Document Catalog:\n${lines.join("\n")}`;
+      }
+      return "";
+    }
+
+    const query =
+      workflowRow.globalContext || workflowRow.description || workflowRow.name;
+    const allChunks = await hybridSearch(
+      readyKbIds,
+      query,
+      userId,
+      env.TRANSFORM_TOP_K,
+    );
+    if (allChunks.length > 0) {
+      return (
+        "\n\nKnowledge Base Context:\n" +
+        allChunks.map((c) => c.content).join("\n---\n")
+      );
+    }
+  } catch (err) {
+    log.warn("KB retrieval failed for workflow {workflowId}: {error}", {
+      workflowId: workflowRow.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return "";
+}
+
 /**
  * Loads shared execution context for a workflow run: MCP servers, model provider,
  * knowledge base context, skills, and linked subagents.
@@ -71,55 +164,13 @@ export async function loadWorkflowContext({
   modelOverride,
   nodeOverride,
 }: LoadWorkflowContextArgs) {
-  const serversPromise = Promise.all([
-    db
-      .select({
-        id: mcpServer.id,
-        name: mcpServer.name,
-        url: mcpServer.url,
-        headers: mcpServer.headers,
-        authType: mcpServer.authType,
-        oauthClientId: mcpServer.oauthClientId,
-        oauthClientSecret: mcpServer.oauthClientSecret,
-        oauthScope: mcpServer.oauthScope,
-      })
-      .from(mcpServer)
-      .where(and(eq(mcpServer.userId, userId), eq(mcpServer.enabled, true))),
-    db
-      .select({
-        id: mcpServer.id,
-        name: mcpServer.name,
-        url: mcpServer.url,
-        headers: userMcpServerInstall.headers,
-        authType: mcpServer.authType,
-        oauthClientId: userMcpServerInstall.oauthClientId,
-        oauthClientSecret: userMcpServerInstall.oauthClientSecret,
-        oauthScope: mcpServer.oauthScope,
-      })
-      .from(userMcpServerInstall)
-      .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, userId),
-          eq(userMcpServerInstall.enabled, true),
-          eq(mcpServer.isPublic, true),
-          eq(mcpServer.enabled, true),
-        ),
-      ),
-  ]).then(([personal, installed]) =>
-    [...personal, ...installed].map((r) =>
-      mcpServerRowToConfig(r as McpServerRow, userId),
-    ),
-  );
-
   const model = modelOverride ?? workflowRow.modelId ?? null;
   const reasoningEffort =
-    (modelOverride
-      ? nodeOverride?.reasoningEffort
-      : workflowRow.reasoningEffort) ?? undefined;
+    nodeOverride?.reasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
+
   const providerPromise = model
     ? resolveProvider(userId, model, reasoningEffort)
-    : resolveDefaultChatProvider(userId);
+    : resolveDefaultChatProvider(userId, reasoningEffort);
 
   const skillMode: SkillMode =
     nodeOverride?.skillMode && nodeOverride.skillMode !== "inherit"
@@ -139,73 +190,85 @@ export async function loadWorkflowContext({
             and(eq(skill.userId, userId), eq(skill.enabled, true)),
           ) as Promise<SkillRow[]>);
 
-  let kbContextPromise: Promise<string> = Promise.resolve("");
-  const kbIds =
+  const effectiveSubagentIds =
+    nodeOverride?.subagentIds && nodeOverride.subagentIds.length > 0
+      ? nodeOverride.subagentIds
+      : workflowRow.subagentIds;
+  const linkedSubagentsPromise =
+    effectiveSubagentIds && effectiveSubagentIds.length > 0
+      ? resolveLinkedSubagents(userId, effectiveSubagentIds)
+      : Promise.resolve([] as Agent[]);
+
+  const [allServers, resolvedProvider, userSkills, rawLinkedSubagents] =
+    await Promise.all([
+      loadUserEnabledMcpServers(userId),
+      providerPromise,
+      skillsPromise,
+      linkedSubagentsPromise,
+    ]);
+
+  const rawStepKbIds =
     nodeOverride?.knowledgeBaseIds && nodeOverride.knowledgeBaseIds.length > 0
       ? nodeOverride.knowledgeBaseIds
-      : workflowRow.knowledgeBaseIds;
-  if (kbIds && kbIds.length > 0) {
-    kbContextPromise = (async () => {
-      try {
-        if (env.RAG_MODE === "file_read") {
-          const ownedKbIds = await filterOwnedKbIds(userId, kbIds);
-          if (ownedKbIds.length === 0) return "";
-          const graph = await exploreKbGraph({ kbIds: ownedKbIds });
-          if (graph.documents.length > 0) {
-            const lines = graph.documents.map(
-              (d) => `- "${d.name}" (${d.documentType}): ${d.summary}`,
-            );
-            return `\n\nKnowledge Base Document Catalog:\n${lines.join("\n")}`;
-          }
-          return "";
-        }
-
-        const query =
-          workflowRow.globalContext ||
-          workflowRow.description ||
-          workflowRow.name;
-        const allChunks = await hybridSearch(
-          kbIds,
-          query,
-          userId,
-          env.TRANSFORM_TOP_K,
-        );
-        if (allChunks.length > 0) {
-          return (
-            "\n\nKnowledge Base Context:\n" +
-            allChunks.map((c) => c.content).join("\n---\n")
-          );
-        }
-      } catch (err) {
-        log.warn("KB retrieval failed for workflow {workflowId}: {error}", {
-          workflowId: workflowRow.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      return "";
-    })();
-  }
-
-  const [allServers, resolvedProvider, kbContext, userSkills] =
-    await Promise.all([
-      serversPromise,
-      providerPromise,
-      kbContextPromise,
-      skillsPromise,
-    ]);
+      : (workflowRow.knowledgeBaseIds ?? []);
+  const readyOwnedKbSet = await resolveReadyOwnedKbIds(userId, [
+    ...rawStepKbIds,
+    ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
+  ]);
+  const readyStepKbIds = rawStepKbIds.filter((id) => readyOwnedKbSet.has(id));
+  const linkedSubagents = rawLinkedSubagents.map((a) => ({
+    ...a,
+    knowledgebaseIds: a.knowledgebaseIds.filter((id) =>
+      readyOwnedKbSet.has(id),
+    ),
+  }));
 
   const { availableSkills, selectedSkills } = resolveContextSkills({
     skillMode,
     skillIds: effectiveSkillIds,
-    userSkills: userSkills.filter((s) => {
-      const pIds = s.projectIds ?? [];
-      const aIds = s.agentIds ?? [];
-      const isGlobal = pIds.length === 0 && aIds.length === 0;
-      if (isGlobal) return true;
-      if (!nodeOverride?.agentId) return false;
-      return aIds.includes(nodeOverride.agentId);
+    userSkills: filterSkillRowsForScope(userSkills, {
+      agentId: nodeOverride?.agentId,
     }),
   });
+
+  const capTools = resolvedProvider?.modelRow?.capTools ?? true;
+  const stepToolIds = nodeOverride?.toolIds ?? workflowRow.tools ?? [];
+  const stepMcpServerIds = nodeOverride?.mcpServerIds ?? [];
+  const allowedServerIds = collectAllowedMcpServerIds(
+    stepMcpServerIds,
+    stepToolIds,
+    linkedSubagents,
+  );
+  const serversToConnect: McpServerConfig[] = allowedServerIds
+    ? allServers.filter((s) => allowedServerIds.has(s.id))
+    : allServers;
+
+  const emptyToolsResult = {
+    mcpTools: {} as Awaited<ReturnType<typeof registerMcpTools>>["mcpTools"],
+    toolSourceMap: {} as Record<string, string>,
+    toolServerIdMap: {} as Record<string, string>,
+    toolRawNameMap: {} as Record<string, string>,
+    mcpCleanup: async () => {},
+  };
+
+  const [kbContext, registeredMcp] = await Promise.all([
+    fetchWorkflowKbContext({
+      userId,
+      workflowRow,
+      readyKbIds: readyStepKbIds,
+    }),
+    capTools
+      ? registerMcpTools(serversToConnect)
+      : Promise.resolve(emptyToolsResult),
+  ]);
+
+  const {
+    mcpTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    mcpCleanup,
+  } = registeredMcp;
 
   const canvasEnabled = workflowRow.canvasConfig?.enabled ?? true;
   const anyNodeRequestsArtifact = nodes.some(
@@ -221,47 +284,27 @@ export async function loadWorkflowContext({
     (workflowRow.tools || []).includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
     anyNodeRequestsArtifact;
 
-  const hasKbIds = Boolean(kbIds && kbIds.length > 0);
-  const kbSubagentConfig =
-    typeof resolvedProvider?.sdkProvider?.chat === "function" &&
-    resolvedProvider?.modelId
-      ? {
-          model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-          contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
-        }
-      : undefined;
-
-  const {
-    mcpTools,
-    toolSourceMap,
-    toolServerIdMap,
-    toolRawNameMap,
-    mcpCleanup,
-  } = await registerMcpTools(
-    allServers as Parameters<typeof registerMcpTools>[0],
-  );
-
   if (effectiveArtifactToolSelected) {
     Object.assign(mcpTools, registerArtifactTool());
     toolSourceMap.manage_artifact = "Internal";
   }
 
-  if (hasKbIds && kbIds) {
+  if (readyStepKbIds.length > 0) {
+    const kbSubagentConfig =
+      typeof resolvedProvider?.sdkProvider?.chat === "function" &&
+      resolvedProvider?.modelId
+        ? {
+            model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+            contextWindow:
+              resolvedProvider.modelRow?.contextWindow ?? undefined,
+          }
+        : undefined;
     Object.assign(
       mcpTools,
-      registerKnowledgebaseTool(kbIds, true, userId, kbSubagentConfig),
+      registerKnowledgebaseTool(readyStepKbIds, true, userId, kbSubagentConfig),
     );
     toolSourceMap.search_knowledge_base = "System";
   }
-
-  const effectiveSubagentIds =
-    nodeOverride?.subagentIds && nodeOverride.subagentIds.length > 0
-      ? nodeOverride.subagentIds
-      : workflowRow.subagentIds;
-  const linkedSubagents =
-    effectiveSubagentIds && effectiveSubagentIds.length > 0
-      ? await resolveLinkedSubagents(userId, effectiveSubagentIds)
-      : [];
 
   return {
     allServers,

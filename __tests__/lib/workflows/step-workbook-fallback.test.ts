@@ -129,10 +129,16 @@ describe("applyDownloadFallbackIfMutated", () => {
       }),
     );
 
-    expect(execute).toHaveBeenCalledWith({
-      file_path: "/tmp/book.xlsx",
-      path: "/tmp/book.xlsx",
-    });
+    expect(execute).toHaveBeenCalledWith(
+      {
+        file_path: "/tmp/book.xlsx",
+        path: "/tmp/book.xlsx",
+      },
+      expect.objectContaining({
+        toolCallId: "fallback-0",
+        messages: [],
+      }),
+    );
     expect(result).not.toBeNull();
     expect(result?.artifact).toEqual(
       expect.objectContaining({
@@ -220,6 +226,26 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(mockLog.warn).toHaveBeenCalledWith(
       "download_file fallback persistence failed",
       expect.objectContaining({ error: "string failure" }),
+    );
+  });
+
+  it("rejects prefixed ZIP / oversized ZIP payloads via assertZipBufferWithinBounds before xlsx.read", async () => {
+    const validXlsx = Buffer.from(makeValidXlsxBase64(), "base64");
+    const prefixedZip = Buffer.concat([Buffer.from("GARBAGE"), validXlsx]);
+    mockExtractDownloadFilePayload.mockReturnValue({
+      fileContent: prefixedZip.toString("base64"),
+      filename: "prefixed.xlsx",
+    });
+    mockPersistWorkflowArtifact.mockResolvedValue({
+      attachmentRow: { id: "att-pref", name: "prefixed.xlsx" },
+      outputAttachmentIds: ["att-pref"],
+    });
+
+    const result = await applyDownloadFallbackIfMutated(makeBaseParams());
+    expect(result?.artifact).toBeNull();
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      "Failed to build spreadsheet artifact from downloaded workbook",
+      expect.objectContaining({ stepIndex: 0 }),
     );
   });
 });

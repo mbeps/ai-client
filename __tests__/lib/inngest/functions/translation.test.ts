@@ -5,6 +5,7 @@ const chainable = vi.hoisted(() => {
   for (const m of ["update", "set", "where"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.returning = vi.fn().mockResolvedValue([{ id: "trans-1" }]);
   return c;
 });
 
@@ -485,6 +486,124 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     expect(mockDeleteObject).toHaveBeenCalledWith(
       "translations/trans-no-vision/img.png",
     );
+  });
+
+  it("aborts early without emitting start/finish when cancelled before translating, skips finish if cancelled mid-stream, defines cancelOn/onFailure, and passes streamText timeout", async () => {
+    const fnConfig = (executeTranslationWorkflow as any).config ?? (executeTranslationWorkflow as any).opts ?? executeTranslationWorkflow;
+    expect(fnConfig.cancelOn).toEqual([
+      { event: "workflows/translate.cancel", match: "data.translationId" },
+    ]);
+    expect(typeof fnConfig.onFailure).toBe("function");
+
+    // 1. Pre-cancelled before translating
+    chainable.returning.mockResolvedValueOnce([]);
+    const fn = (executeTranslationWorkflow as any).fn;
+    const cancelledRes = await fn({
+      event: {
+        data: {
+          translationId: "trans-cancelled",
+          userId: "user-1",
+          sourceLanguage: "English",
+          targetLanguage: "French",
+          sourceText: "Hello",
+        },
+      },
+    });
+    expect(cancelledRes).toEqual({
+      success: false,
+      cancelled: true,
+      translationId: "trans-cancelled",
+    });
+    expect(inngest.realtime.publish).not.toHaveBeenCalled();
+    expect(mockStreamText).not.toHaveBeenCalled();
+
+    // 2. Cancelled mid-stream (completed .returning() is empty)
+    chainable.returning
+      .mockResolvedValueOnce([{ id: "trans-mid-cancel" }])
+      .mockResolvedValueOnce([]);
+    await fn({
+      event: {
+        data: {
+          translationId: "trans-mid-cancel",
+          userId: "user-1",
+          sourceLanguage: "English",
+          targetLanguage: "French",
+          sourceText: "Hello",
+        },
+      },
+    });
+    expect(mockStreamText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
+    const finishCalls = (inngest.realtime.publish as any).mock.calls.filter(
+      (call: any[]) => call[1]?.type === "finish",
+    );
+    expect(finishCalls).toHaveLength(0);
+
+    // 3. onFailure marks failed and cleans up S3 key (and tolerates deleteObject rejection)
+    mockDeleteObject.mockRejectedValueOnce(new Error("s3 cleanup err"));
+    await fnConfig.onFailure({
+      event: {
+        data: {
+          event: {
+            data: {
+              translationId: "trans-fail-hook",
+              attachmentS3Key: "translations/trans-fail-hook/img.png",
+            },
+          },
+        },
+      },
+      error: new Error("boom"),
+    });
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      "translations/trans-fail-hook/img.png",
+    );
+
+    await fnConfig.onFailure({
+      event: {
+        data: {
+          event: {
+            data: {
+              translationId: "trans-fail-no-img",
+            },
+          },
+        },
+      },
+      error: new Error("boom"),
+    });
+
+    // 4. finally block tolerates deleteObject rejection (both Error and non-Error)
+    mockDeleteObject.mockRejectedValueOnce(new Error("finally s3 err"));
+    await fn({
+      event: {
+        data: {
+          translationId: "trans-finally-err",
+          userId: "user-1",
+          sourceLanguage: "English",
+          targetLanguage: "French",
+          sourceText: "",
+          isImage: true,
+          attachmentS3Key: "translations/trans-finally-err/img.png",
+        },
+      },
+    });
+
+    mockDeleteObject.mockRejectedValueOnce("finally-str-err");
+    await fn({
+      event: {
+        data: {
+          translationId: "trans-finally-str",
+          userId: "user-1",
+          sourceLanguage: "English",
+          targetLanguage: "French",
+          sourceText: "",
+          isImage: true,
+          attachmentS3Key: "translations/trans-finally-str/img.png",
+        },
+      },
+    });
   });
 });
 

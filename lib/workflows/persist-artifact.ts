@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
@@ -135,6 +136,16 @@ export async function persistWorkflowArtifact(
   try {
     const payload = resolveArtifactPayload(input);
     if (!payload) return null;
+
+    if (payload.fileBuffer.length > MAX_SPREADSHEET_SIZE_BYTES) {
+      log.warn("Workflow artifact exceeds 50 MB size limit", {
+        kind: input.kind,
+        runId,
+        stepIndex: input.stepIndex,
+        size: payload.fileBuffer.length,
+      });
+      return null;
+    }
 
     const { fileBuffer, outputName, mimeType } = payload;
     const outputAttachmentId = randomUUID();

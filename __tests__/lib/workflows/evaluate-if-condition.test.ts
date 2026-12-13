@@ -232,10 +232,55 @@ describe("evaluateIfConditionNode", () => {
       [
         { id: "r1", leftTemplate: "aaaa", operator: "regex", rightValue: "(a+)+" },
         { id: "r2", leftTemplate: "aaaa", operator: "regex", rightValue: "a".repeat(250) },
+        { id: "r3", leftTemplate: "aaaa", operator: "regex", rightValue: "(a|a)+" },
+        { id: "r4", leftTemplate: "aaaa", operator: "regex", rightValue: "((a)+)+" },
+        { id: "r5", leftTemplate: "aaaa", operator: "regex", rightValue: "(a)\\1" },
+        {
+          id: "r6",
+          leftTemplate: "a".repeat(10_001),
+          operator: "regex",
+          rightValue: "^a+$",
+        },
+        { id: "r7", leftTemplate: "abc", operator: "regex", rightValue: "a)" },
       ],
       "or",
       {},
     );
     expect(res.matched).toBe(false);
+
+    const safeComplex = evaluateDeterministicRules(
+      [
+        { id: "r8", leftTemplate: "a12", operator: "regex", rightValue: "^\\w[a-z]+\\d+$" },
+        { id: "r9", leftTemplate: "cat", operator: "regex", rightValue: "^(cat|dog)$" },
+        { id: "r10", leftTemplate: "", operator: "regex" },
+      ],
+      "or",
+      {},
+    );
+    expect(safeComplex.matched).toBe(true);
+  });
+
+  it("passes workflow LLM timeout to generateStructuredObject", async () => {
+    mockGenerateStructuredObject.mockResolvedValueOnce({
+      result: true,
+      reasoning: "ok",
+    });
+    await evaluateIfConditionNode({
+      data: {
+        kind: "if_condition",
+        variableName: "b",
+        evaluationMode: "llm",
+        logic: "and",
+        rules: [],
+        llmConditionPrompt: "check",
+      },
+      context: {},
+      model: { modelId: "gpt-4o" } as any,
+    });
+    expect(mockGenerateStructuredObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
   });
 });

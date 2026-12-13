@@ -6,6 +6,7 @@ import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { getLogger } from "@/lib/logger";
+import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 
 const log = getLogger(["app", "chat", "provider"]);
@@ -23,6 +24,7 @@ const log = getLogger(["app", "chat", "provider"]);
  */
 export async function resolveDefaultChatProvider(
   userId: string,
+  reasoningEffort?: ReasoningEffort,
 ): Promise<ResolvedProvider> {
   const [settings] = await db
     .select({ defaultChatModelId: userSettings.defaultChatModelId })
@@ -31,11 +33,18 @@ export async function resolveDefaultChatProvider(
 
   if (settings?.defaultChatModelId) {
     try {
-      return await fetchProviderWithModel(
-        userId,
-        { recordId: settings.defaultChatModelId },
-        [inArray(aiModel.modelType, ["chat", "both"])],
-      );
+      return await (reasoningEffort
+        ? fetchProviderWithModel(
+            userId,
+            { recordId: settings.defaultChatModelId },
+            [inArray(aiModel.modelType, ["chat", "both"])],
+            reasoningEffort,
+          )
+        : fetchProviderWithModel(
+            userId,
+            { recordId: settings.defaultChatModelId },
+            [inArray(aiModel.modelType, ["chat", "both"])],
+          ));
     } catch (err) {
       log.warn("Failed to resolve default chat model, falling back: {error}", {
         error: err instanceof Error ? err.message : String(err),
@@ -67,5 +76,12 @@ export async function resolveDefaultChatProvider(
 
   log.warn("Falling back to first available chat model");
 
-  return fetchProviderWithModel(userId, { recordId: fallback.id });
+  return reasoningEffort
+    ? fetchProviderWithModel(
+        userId,
+        { recordId: fallback.id },
+        [],
+        reasoningEffort,
+      )
+    : fetchProviderWithModel(userId, { recordId: fallback.id });
 }

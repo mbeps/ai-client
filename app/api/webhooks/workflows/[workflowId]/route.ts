@@ -12,6 +12,7 @@ import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { idField } from "@/schemas/shared-fields";
 
 const log = getLogger(["app", "api", "webhooks", "workflow"]);
 
@@ -97,6 +98,9 @@ export async function POST(
   let workflowId = "";
   try {
     ({ workflowId } = await context.params);
+    if (!idField.safeParse(workflowId).success) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     const rate = checkRateLimit(
       `webhook:${workflowId}`,
@@ -119,10 +123,7 @@ export async function POST(
       .limit(1);
 
     if (!wf) {
-      return NextResponse.json(
-        { error: "Workflow not found" },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const [webhookNode] = await db
@@ -137,10 +138,7 @@ export async function POST(
       .limit(1);
 
     if (!webhookNode) {
-      return NextResponse.json(
-        { error: "Workflow has no active webhook trigger node" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const customHeaderName =

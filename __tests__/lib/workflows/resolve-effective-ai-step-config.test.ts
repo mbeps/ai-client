@@ -92,7 +92,14 @@ describe("resolveEffectiveAiStepConfig", () => {
       workflowRow: BASE_WORKFLOW,
     });
     expect(agentModelNullEffort.modelId).toBe("agent-model");
-    expect(agentModelNullEffort.reasoningEffort).toBeUndefined();
+    expect(agentModelNullEffort.reasoningEffort).toBe("medium");
+
+    const bothNullEffort = resolveEffectiveAiStepConfig({
+      nodeData: makeNodeData(),
+      linkedAgent: { ...BASE_AGENT, modelId: "agent-model", reasoningEffort: null },
+      workflowRow: BASE_WORKFLOW,
+    });
+    expect(bothNullEffort.reasoningEffort).toBeUndefined();
   });
 
   it("falls back to linked agent defaults and extracts non-internal server IDs", () => {

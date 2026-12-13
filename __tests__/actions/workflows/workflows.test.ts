@@ -93,6 +93,11 @@ import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { regenerateWebhookSecret } from "@/actions/workflows/regenerate-webhook-secret";
 import { renameWorkflow } from "@/actions/workflows/rename-workflow";
 import { updateWorkflow } from "@/actions/workflows/update-workflow";
+import {
+  createWorkflowRunSchema,
+  createWorkflowSchema,
+  updateWorkflowSchema,
+} from "@/schemas/workflows/workflow";
 
 const WF_ID = "11111111-1111-4111-8111-111111111111";
 const SUB_ID = "33333333-3333-4333-8333-333333333333";
@@ -520,5 +525,81 @@ describe("Workflow Server Actions", () => {
     });
     expect(foreignStepKbUpdate.ok).toBe(false);
     if (!foreignStepKbUpdate.ok) expect(foreignStepKbUpdate.error.code).toBe(ERROR_CODE.FORBIDDEN);
+  });
+
+  it("rejects non-UUID IDs in workflow actions and omits webhookSecret from listWorkflows", async () => {
+    for (const badRes of [
+      await getWorkflow("bad-id"),
+      await updateWorkflow("bad-id", { name: "X" }),
+      await deleteWorkflow("bad-id"),
+      await renameWorkflow("bad-id", { name: "X" }),
+      await regenerateWebhookSecret("bad-id"),
+    ]) {
+      expect(badRes.ok).toBe(false);
+      if (!badRes.ok) {
+        expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    }
+
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_ID, userId: "user-1", name: "WF", webhookSecret: "sec", tools: [], skillMode: "dynamic", skillIds: [], knowledgeBaseIds: [], subagentIds: [], requiresFileUpload: false, canvasConfig: {}, approvalConfig: {}, createdAt: new Date(), updatedAt: new Date() }])
+      .mockResolvedValueOnce([]);
+    const listed = await listWorkflows();
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value[0]).not.toHaveProperty("webhookSecret");
+    }
+
+    expect(
+      createWorkflowSchema.safeParse({
+        name: "BadKind",
+        description: null,
+        nodes: [
+          {
+            id: "n1",
+            type: "manual_trigger",
+            name: "N1",
+            position: { x: 0, y: 0 },
+            data: { kind: "webhook_trigger", variableName: "v1" },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createWorkflowSchema.safeParse({
+        name: "DupVar",
+        description: null,
+        nodes: [
+          {
+            id: "n1",
+            type: "manual_trigger",
+            name: "N1",
+            position: { x: 0, y: 0 },
+            data: { kind: "manual_trigger", variableName: "dup" },
+          },
+          {
+            id: "n2",
+            type: "manual_trigger",
+            name: "N2",
+            position: { x: 10, y: 0 },
+            data: { kind: "manual_trigger", variableName: "dup" },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateWorkflowSchema.safeParse({
+        edges: [{ id: "e1", sourceNodeId: "n1", targetNodeId: "n2" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createWorkflowRunSchema.safeParse({
+        workflowId: WF_ID,
+        initialData: { huge: "x".repeat(256 * 1024 + 1) },
+      }).success,
+    ).toBe(false);
   });
 });

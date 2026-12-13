@@ -38,6 +38,8 @@ vi.mock("@/drizzle/db", () => ({
 
 import { POST } from "@/app/api/webhooks/workflows/[workflowId]/route";
 
+const WF_UUID = "00000000-0000-4000-8000-000000000001";
+
 describe("POST /api/webhooks/workflows/[workflowId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -46,32 +48,43 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     mockCheckRateLimit.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
   });
 
-  it("returns 404 when workflow does not exist", async () => {
-    mockSelectLimit.mockResolvedValueOnce([]);
+  it("returns uniform 401 for non-UUID workflowId before rate-limiting or DB lookup", async () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
       method: "POST",
       body: "{}",
     });
     const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(401);
+    expect(mockCheckRateLimit).not.toHaveBeenCalled();
+    expect(mockSelectLimit).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when workflow has no webhook_trigger node", async () => {
-    mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "sec-123" }])
-      .mockResolvedValueOnce([]);
-
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+  it("returns uniform 401 when workflow does not exist", async () => {
+    mockSelectLimit.mockResolvedValueOnce([]);
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       body: "{}",
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
-    expect(res.status).toBe(400);
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("returns uniform 401 when workflow has no webhook_trigger node", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "sec-123" }])
+      .mockResolvedValueOnce([]);
+
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST",
+      body: "{}",
+    });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
+    expect(res.status).toBe(401);
   });
 
   it("returns 401 on missing or invalid webhook secret", async () => {
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -80,17 +93,17 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
         },
       ]);
 
-    const reqMissing = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const reqMissing = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       body: "{}",
     });
     const resMissing = await POST(reqMissing, {
-      params: Promise.resolve({ workflowId: "wf-1" }),
+      params: Promise.resolve({ workflowId: WF_UUID }),
     });
     expect(resMissing.status).toBe(401);
 
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -99,20 +112,20 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
         },
       ]);
 
-    const reqWrong = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const reqWrong = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       headers: { "x-webhook-secret": "wrong-secret" },
       body: "{}",
     });
     const resWrong = await POST(reqWrong, {
-      params: Promise.resolve({ workflowId: "wf-1" }),
+      params: Promise.resolve({ workflowId: WF_UUID }),
     });
     expect(resWrong.status).toBe(401);
   });
 
   it("returns 202 and dispatches workflows/execute.run with timing-safe verified secret (custom header & Bearer)", async () => {
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -138,20 +151,20 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
       },
     );
 
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(202);
     const body = await res.json();
     expect(body).toEqual({ ok: true, runId: "run-wh-1" });
     expect(inngest.send).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "workflows/execute.run",
-        data: { runId: "run-wh-1", workflowId: "wf-1", userId: "u1" },
+        data: { runId: "run-wh-1", workflowId: WF_UUID, userId: "u1" },
       }),
     );
 
     // Bearer token + non-JSON plain text body fallback
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -160,20 +173,20 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
         },
       ]);
 
-    const reqBearer = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const reqBearer = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       headers: { authorization: "Bearer super-secret" },
       body: "plain text payload",
     });
     const resBearer = await POST(reqBearer, {
-      params: Promise.resolve({ workflowId: "wf-1" }),
+      params: Promise.resolve({ workflowId: WF_UUID }),
     });
     expect(resBearer.status).toBe(202);
   });
 
   it("falls back to x-webhook-secret when secretHeaderName is invalid and marks run failed with 503 if inngest.send throws", async () => {
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -188,12 +201,12 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
 
     vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest unreachable"));
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       headers: { "x-webhook-secret": "super-secret" },
       body: "{}",
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(503);
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -208,18 +221,18 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
       allowed: false,
       retryAfterSeconds: 42,
     });
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       body: "{}",
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("42");
   });
 
   it("enforces 256 KB body cap returning 413", async () => {
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -229,19 +242,19 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
       ]);
 
     const hugeBody = "x".repeat(256 * 1024 + 1);
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       headers: { "x-webhook-secret": "super-secret" },
       body: hugeBody,
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(413);
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("scopes deliveryId idempotency key to workflowId and deletes orphaned run on Inngest dedup", async () => {
     mockSelectLimit
-      .mockResolvedValueOnce([{ id: "wf-1", userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
         {
           id: "n1",
@@ -251,7 +264,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
       ]);
     vi.mocked(inngest.send).mockResolvedValueOnce({ ids: [] });
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       headers: {
         "x-webhook-secret": "super-secret",
@@ -259,11 +272,11 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
       },
       body: JSON.stringify({ ok: true }),
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(202);
     expect(inngest.send).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: expect.stringMatching(/^webhook:wf-1:[0-9a-f]{32}$/),
+        id: expect.stringMatching(/^webhook:00000000-0000-4000-8000-000000000001:[0-9a-f]{32}$/),
       }),
     );
     expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
@@ -273,11 +286,11 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
 
   it("returns opaque 500 JSON with Ref on unexpected errors", async () => {
     mockSelectLimit.mockRejectedValueOnce(new Error("DB connection dropped"));
-    const req = new NextRequest("http://localhost:3000/api/webhooks/workflows/wf-1", {
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
       body: "{}",
     });
-    const res = await POST(req, { params: Promise.resolve({ workflowId: "wf-1" }) });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toMatch(/Ref: [0-9a-f]{8}/);

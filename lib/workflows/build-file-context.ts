@@ -18,6 +18,7 @@ export type FileContextResult = {
 export async function buildFileContext(
   inputAttachmentIds: string[],
   userId: string,
+  options?: { includePresignedUrls?: boolean },
 ): Promise<FileContextResult> {
   if (inputAttachmentIds.length === 0) {
     return { fileContext: "", attachmentRows: [] };
@@ -33,8 +34,8 @@ export async function buildFileContext(
       ),
     );
 
-  if (attachmentRows.length === 0) {
-    return { fileContext: "", attachmentRows: [] };
+  if (attachmentRows.length === 0 || options?.includePresignedUrls === false) {
+    return { fileContext: "", attachmentRows };
   }
 
   const urlResults = await Promise.allSettled(

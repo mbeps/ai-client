@@ -9,6 +9,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import { renameWorkflowSchema } from "@/schemas/workflows/workflow";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -22,6 +23,12 @@ export const renameWorkflow = defineAction(
     data: z.infer<typeof renameWorkflowSchema>,
   ): Promise<Result<WorkflowRow, CommonError>> => {
     const session = await requireSession();
+    if (!idField.safeParse(id).success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid ID format",
+      });
+    }
     const parsed = renameWorkflowSchema.safeParse(data);
     if (!parsed.success) {
       return fail({

@@ -1,5 +1,6 @@
 import { NonRetriableError } from "inngest";
 import { AppException } from "@/lib/error/app-exception";
+import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import { compileWorkflowTemplate } from "@/lib/workflows/compile-template";
@@ -93,6 +94,7 @@ export async function executeHttpRequestNode(params: {
   }
 
   if (response.status >= 400) {
+    await response.body?.cancel().catch(() => undefined);
     const isRetriable =
       response.status === 408 ||
       response.status === 429 ||
@@ -106,18 +108,14 @@ export async function executeHttpRequestNode(params: {
 
   const contentType = response.headers.get("content-type") ?? "";
   let parsedData: unknown = null;
-  if (response.status !== 204 && response.status !== 205) {
-    const contentLength = Number(response.headers.get("content-length") ?? "0");
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > MAX_HTTP_RESPONSE_BYTES
-    ) {
+  if (response.status === 204 || response.status === 205) {
+    await response.body?.cancel().catch(() => undefined);
+  } else {
+    const bodyResult = await readBoundedText(response, MAX_HTTP_RESPONSE_BYTES);
+    if (!bodyResult.ok) {
       throw new NonRetriableError("HTTP response exceeds 2 MB limit");
     }
-    const rawText = await response.text();
-    if (Buffer.byteLength(rawText, "utf8") > MAX_HTTP_RESPONSE_BYTES) {
-      throw new NonRetriableError("HTTP response exceeds 2 MB limit");
-    }
+    const rawText = bodyResult.text;
     if (rawText.trim() !== "") {
       if (contentType.includes("application/json")) {
         try {

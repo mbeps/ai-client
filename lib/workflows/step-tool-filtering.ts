@@ -243,7 +243,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
     Object.assign(
       filteredTools,
       registerSkillTool(userId, {
-        assistantId: step.agentId ?? undefined,
+        agentId: step.agentId ?? undefined,
       }),
     );
   }
@@ -308,6 +308,12 @@ export function filterStepTools(params: FilterStepToolsParams): {
   const toolSourceMap = Object.fromEntries(
     filteredEntries.map(([toolName]) => [toolName, runToolSourceMap[toolName]]),
   ) as Record<string, string>;
+  if ("load_skill" in filteredTools) {
+    toolSourceMap.load_skill = "Internal";
+  }
+  if ("manage_skill" in filteredTools) {
+    toolSourceMap.manage_skill = "Internal";
+  }
   if ("delegate_task" in filteredTools) {
     toolSourceMap.delegate_task = "Internal";
   }

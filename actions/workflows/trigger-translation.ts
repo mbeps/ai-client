@@ -1,8 +1,11 @@
 "use server";
 
+import { eq } from "drizzle-orm";
+import { ALLOWED_IMAGE_TYPES } from "@/config/attachments";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
+import { sniffMime } from "@/lib/attachments/resolve-mime-type";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -17,24 +20,22 @@ import { translateRequestSchema } from "@/schemas/workflows/workflows";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
+export type TriggerTranslationError =
+  | CommonError
+  | {
+      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
+      readonly message: string;
+    };
+
 /**
  * Decodes a base64 data URL into a Buffer and MIME type for S3 storage.
  */
-function decodeImageDataUrl(
-  dataUrl: string,
-  fallbackMimeType: string,
-): { buffer: Buffer; mimeType: string } {
+function decodeImageDataUrl(dataUrl: string): Buffer {
   const match = /^data:([^;,]+);base64,(.+)$/i.exec(dataUrl.trim());
   if (match) {
-    return {
-      mimeType: match[1] || fallbackMimeType,
-      buffer: Buffer.from(match[2], "base64"),
-    };
+    return Buffer.from(match[2], "base64");
   }
-  return {
-    mimeType: fallbackMimeType,
-    buffer: Buffer.from(dataUrl, "base64"),
-  };
+  return Buffer.from(dataUrl, "base64");
 }
 
 /**
@@ -49,10 +50,10 @@ function decodeImageDataUrl(
 export const triggerTranslation = defineAction(
   async (
     input: unknown,
-  ): Promise<Result<{ translationId: string }, CommonError>> => {
+  ): Promise<Result<{ translationId: string }, TriggerTranslationError>> => {
     const session = await requireSession();
 
-    const { allowed } = checkRateLimit(
+    const { allowed, retryAfterSeconds } = checkRateLimit(
       `translation:${session.user.id}`,
       env.RATE_LIMIT_CHAT_RPM,
     );
@@ -61,6 +62,7 @@ export const triggerTranslation = defineAction(
         code: ERROR_CODE.RATE_LIMIT,
         message:
           "Rate limit exceeded. Please wait a moment before trying again.",
+        retryAfterSeconds,
       });
     }
 
@@ -87,6 +89,22 @@ export const triggerTranslation = defineAction(
     const sourceText =
       originalText?.trim() || attachment?.extractedText?.trim() || "";
 
+    let decodedBuffer: Buffer | undefined;
+    let attachmentMimeType: string | undefined;
+    if (isImage && attachment?.dataUrl) {
+      const buffer = decodeImageDataUrl(attachment.dataUrl);
+      const sniffed = sniffMime(buffer);
+      if (!sniffed || !ALLOWED_IMAGE_TYPES.has(sniffed)) {
+        return fail({
+          code: ERROR_CODE.UNSUPPORTED_FILE_TYPE,
+          message:
+            "Unsupported image file. Only PNG, JPEG, GIF, and WebP images are allowed.",
+        });
+      }
+      decodedBuffer = buffer;
+      attachmentMimeType = sniffed;
+    }
+
     const [row] = await db
       .insert(workflowTranslation)
       .values({
@@ -100,18 +118,14 @@ export const triggerTranslation = defineAction(
       .returning();
 
     let attachmentS3Key: string | undefined;
-    let attachmentMimeType: string | undefined;
-    if (isImage && attachment?.dataUrl) {
-      const decoded = decodeImageDataUrl(
-        attachment.dataUrl,
-        attachment.mimeType || "image/png",
-      );
-      attachmentMimeType = decoded.mimeType;
-      attachmentS3Key = `translations/${row.id}/${sanitiseFilename(attachment.name)}`;
-      await uploadObject(attachmentS3Key, decoded.buffer, decoded.mimeType);
-    }
-
+    let uploadedToS3 = false;
     try {
+      if (decodedBuffer) {
+        attachmentS3Key = `translations/${row.id}/${sanitiseFilename(attachment!.name)}`;
+        await uploadObject(attachmentS3Key, decodedBuffer, attachmentMimeType!);
+        uploadedToS3 = true;
+      }
+
       await inngest.send({
         name: "workflows/translate.execute",
         data: {
@@ -128,9 +142,13 @@ export const triggerTranslation = defineAction(
         },
       });
     } catch (error) {
-      if (attachmentS3Key) {
-        await deleteObject(attachmentS3Key).catch(() => {});
+      if (uploadedToS3) {
+        await deleteObject(attachmentS3Key!).catch(() => {});
       }
+      await db
+        .delete(workflowTranslation)
+        .where(eq(workflowTranslation.id, row.id))
+        .catch(() => {});
       throw error;
     }
 

@@ -20,6 +20,10 @@ import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
 const MAX_TRANSLATION_IMAGE_BYTES = 15 * 1024 * 1024;
+const TRANSLATION_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
 
 const log = getLogger(["app", "inngest", "workflow", "translation"]);
 
@@ -93,7 +97,29 @@ export const executeTranslationWorkflow = inngest.createFunction(
     id: "execute-translation-workflow",
     retries: 0,
     concurrency: { limit: 1, key: "event.data.translationId" },
+    cancelOn: [
+      { event: "workflows/translate.cancel", match: "data.translationId" },
+    ],
     triggers: [{ event: "workflows/translate.execute" }],
+    onFailure: async ({ event, error }) => {
+      const data = event.data.event.data as TranslationWorkflowEventData;
+      const appErr = toAppError(error);
+      await db
+        .update(workflowTranslation)
+        .set({
+          status: "failed",
+          errorMessage: appErr.message,
+        })
+        .where(
+          and(
+            eq(workflowTranslation.id, data.translationId),
+            ne(workflowTranslation.status, "completed"),
+          ),
+        );
+      if (data.attachmentS3Key) {
+        await deleteObject(data.attachmentS3Key).catch(() => undefined);
+      }
+    },
   },
   async ({ event }) => {
     const {
@@ -128,10 +154,20 @@ export const executeTranslationWorkflow = inngest.createFunction(
     };
 
     try {
-      await db
+      const startedRows = await db
         .update(workflowTranslation)
         .set({ status: "translating" })
-        .where(eq(workflowTranslation.id, translationId));
+        .where(
+          and(
+            eq(workflowTranslation.id, translationId),
+            ne(workflowTranslation.status, "failed"),
+          ),
+        )
+        .returning({ id: workflowTranslation.id });
+
+      if (startedRows.length === 0) {
+        return { success: false, cancelled: true, translationId };
+      }
 
       await emit({
         type: "start",
@@ -174,6 +210,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
 
       const result = streamText({
         model: resolved.sdkProvider.chat(resolved.modelId),
+        timeout: TRANSLATION_LLM_TIMEOUT,
         headers: reasoningEffort
           ? { "x-ai-client-reasoning-effort": reasoningEffort }
           : undefined,
@@ -203,7 +240,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
 
       const finalTranslated = accumulated.trim();
 
-      await db
+      const completedRows = await db
         .update(workflowTranslation)
         .set({
           status: "completed",
@@ -214,12 +251,15 @@ export const executeTranslationWorkflow = inngest.createFunction(
             eq(workflowTranslation.id, translationId),
             ne(workflowTranslation.status, "failed"),
           ),
-        );
+        )
+        .returning({ id: workflowTranslation.id });
 
-      await emit({
-        type: "finish",
-        translatedText: finalTranslated,
-      });
+      if (completedRows.length > 0) {
+        await emit({
+          type: "finish",
+          translatedText: finalTranslated,
+        });
+      }
 
       return { success: true, translationId, translatedText: finalTranslated };
     } catch (error) {

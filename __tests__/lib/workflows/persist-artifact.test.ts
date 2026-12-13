@@ -273,4 +273,20 @@ describe("persistWorkflowArtifact", () => {
     );
     expect(nestedRes).not.toBeNull();
   });
+
+  it("rejects artifacts or downloads exceeding 50 MB without DB insert or S3 upload", async () => {
+    const oversizedMarkdown = "a".repeat(50 * 1024 * 1024 + 1);
+    const res = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 0,
+        artifact: { type: "markdown", content: oversizedMarkdown },
+      },
+      "u1",
+      "run-1",
+    );
+    expect(res).toBeNull();
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
+  });
 });

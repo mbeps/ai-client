@@ -400,4 +400,75 @@ describe("step-tool-filtering", () => {
 
     expect(Object.keys(res.filteredTools)).toEqual(["github_ns_create_issue"]);
   });
+
+  it("sets toolSourceMap.load_skill and manage_skill to Internal and passes agentId to registerSkillTool", () => {
+    const res = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s6",
+        agentId: "agent-42",
+        prompt: "Run",
+        mcpServerIds: [],
+        toolIds: [INTERNAL_TOOL_IDS.MANAGE_SKILL],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [],
+      runMcpTools: {},
+      runToolSourceMap: {},
+      userId: "u1",
+      skillCatalog: [{ id: "sk-1", name: "skill-1", description: "desc" } as any],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+
+    expect(res.filteredTools.load_skill).toBeDefined();
+    expect(res.filteredTools.manage_skill).toBeDefined();
+    expect(res.toolSourceMap.load_skill).toBe("Internal");
+    expect(res.toolSourceMap.manage_skill).toBe("Internal");
+
+    // Malformed toolId without :tool: and matching via prefix === source
+    const resMatch = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s7",
+        prompt: "Run",
+        mcpServerIds: ["srv-1"],
+        toolIds: ["bad-tool-id", "GitHub:tool:list_issues"],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [{ id: "srv-1", name: "GitHub" }],
+      runMcpTools: { list_issues: { execute: vi.fn() } },
+      runToolSourceMap: { list_issues: "GitHub" },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+    expect(Object.keys(resMatch.filteredTools)).toEqual(["list_issues"]);
+
+    // Vision check with attachment having type: "image" and no mimeType
+    expect(() =>
+      assertStepModelCapabilities(
+        {
+          modelId: "no-vision",
+          sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+          modelRow: { capTools: true, capVision: false },
+        } as any,
+        {},
+        [{ id: "a-img", name: "photo", type: "image" } as any],
+      ),
+    ).toThrow();
+  });
 });

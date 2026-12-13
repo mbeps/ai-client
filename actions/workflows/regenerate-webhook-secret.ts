@@ -9,6 +9,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -20,6 +21,12 @@ export const regenerateWebhookSecret = defineAction(
     id: string,
   ): Promise<Result<{ webhookSecret: string }, CommonError>> => {
     const session = await requireSession();
+    if (!idField.safeParse(id).success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid ID format",
+      });
+    }
     const nextSecret = randomBytes(32).toString("hex");
 
     const [updated] = await db

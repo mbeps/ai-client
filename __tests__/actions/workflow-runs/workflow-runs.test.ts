@@ -78,6 +78,7 @@ vi.mock("@/drizzle/db", () => ({
 }));
 
 import { approveWorkflowRunAction } from "@/actions/workflow-runs/approve-workflow-run";
+import { cleanupUnclaimedWorkflowInputs } from "@/actions/workflow-runs/cleanup-unclaimed-workflow-inputs";
 import { createWorkflowRun } from "@/actions/workflow-runs/create-workflow-run";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
@@ -546,5 +547,73 @@ describe("Workflow Run Server Actions", () => {
     const res = await uploadWorkflowRunInput(fd);
     expect(res.ok).toBe(false);
     expect(events).toEqual(["slow-upload-settled", "db-delete", "s3-sweep"]);
+  });
+
+  it("rejects non-UUID IDs in workflow-run actions, returns retryAfterSeconds on rate limit, and rejects >50 MB cumulative batch", async () => {
+    for (const badRes of [
+      await getWorkflowRun("bad-id"),
+      await listWorkflowRuns("bad-id"),
+      await startWorkflowRunAction("bad-id"),
+      await getWorkflowRunRealtimeToken("bad-id"),
+    ]) {
+      expect(badRes.ok).toBe(false);
+      if (!badRes.ok) {
+        expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    }
+
+    mockCheckRateLimit.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 42,
+    });
+    const fdRl = new FormData();
+    fdRl.append("files", new File(["a"], "a.xlsx"));
+    const rlRes = await uploadWorkflowRunInput(fdRl);
+    expect(rlRes.ok).toBe(false);
+    if (!rlRes.ok) {
+      expect(rlRes.error).toEqual(
+        expect.objectContaining({
+          code: ERROR_CODE.RATE_LIMIT,
+          retryAfterSeconds: 42,
+        }),
+      );
+    }
+
+    const batchFd = new FormData();
+    const f1 = new File(["a"], "a.xlsx");
+    const f2 = new File(["b"], "b.xlsx");
+    Object.defineProperty(f1, "size", { value: 30 * 1024 * 1024 });
+    Object.defineProperty(f2, "size", { value: 25 * 1024 * 1024 });
+    batchFd.append("files", f1);
+    batchFd.append("files", f2);
+    const batchRes = await uploadWorkflowRunInput(batchFd);
+    expect(batchRes.ok).toBe(false);
+    if (!batchRes.ok) {
+      expect(batchRes.error.code).toBe(ERROR_CODE.FILE_TOO_LARGE);
+    }
+  });
+
+  it("cleanupUnclaimedWorkflowInputs validates IDs, deletes owned unclaimed attachments, and sweeps S3 keys", async () => {
+    const ATT_UUID = "00000000-0000-4000-8000-0000000000a1";
+    const badRes = await cleanupUnclaimedWorkflowInputs(["not-a-uuid"]);
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    const emptyRes = await cleanupUnclaimedWorkflowInputs([]);
+    expect(emptyRes).toEqual({ ok: true, value: { deletedIds: [] } });
+
+    mockDeleteReturning.mockResolvedValueOnce([]);
+    const noneRes = await cleanupUnclaimedWorkflowInputs([ATT_UUID]);
+    expect(noneRes).toEqual({ ok: true, value: { deletedIds: [] } });
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
+
+    mockDeleteReturning.mockResolvedValueOnce([
+      { id: ATT_UUID, key: "workflow-inputs/user-1/a.xlsx" },
+    ]);
+    const okRes = await cleanupUnclaimedWorkflowInputs([ATT_UUID, ATT_UUID]);
+    expect(okRes).toEqual({ ok: true, value: { deletedIds: [ATT_UUID] } });
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "workflow-inputs/user-1/a.xlsx",
+    ]);
   });
 });

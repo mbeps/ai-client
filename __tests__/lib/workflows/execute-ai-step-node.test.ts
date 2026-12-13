@@ -1003,4 +1003,43 @@ describe("executeAiStepNode", () => {
     const callArgs = mockGenerateText.mock.calls[0][0];
     expect(callArgs.instructions).toContain("Tool Approval Policy");
   });
+
+  it("reuses prebuilt fileContext when activeWorkbookFilePath is null", async () => {
+    mockGenerateText.mockResolvedValueOnce({ text: "Done", steps: [] });
+    const res = await executeAiStepNode({
+      runId: "run-1",
+      nodeId: "node-1",
+      nodeName: "Prebuilt",
+      stepIndex: 0,
+      userId: "user-1",
+      data: baseNodeData,
+      workflow: {
+        globalContext: null,
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: defaultCanvas,
+        approvalConfig: {
+          defaultReviewGate: "none",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      context: {},
+      resolvedProvider: baseProvider,
+      allServers: [],
+      runMcpTools: {},
+      runToolSourceMap: {},
+      kbContext: "",
+      skillCatalog: [],
+      preloadedSkills: [],
+      linkedSubagents: [],
+      currentAttachmentRows: [],
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+      fileContext: "Prebuilt file context",
+    });
+    expect(res.status).toBe("completed");
+  });
 });

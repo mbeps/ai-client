@@ -561,4 +561,113 @@ describe("executeHttpRequestNode", () => {
       }),
     ).rejects.toThrow("HTTP response exceeds 2 MB limit");
   });
+
+  it("aborts chunked streaming responses > 2 MB via readBoundedText and cancels body on >= 400 status", async () => {
+    const cancelSpy = vi.fn().mockResolvedValue(undefined);
+    const errStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("error"));
+      },
+      cancel: cancelSpy,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(errStream, { status: 404, statusText: "Not Found" }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-404-cancel",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/missing",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(NonRetriableError);
+    expect(cancelSpy).toHaveBeenCalled();
+
+    const chunkCancelSpy = vi.fn().mockResolvedValue(undefined);
+    const bigChunkStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+      cancel: chunkCancelSpy,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      status: 200,
+      statusText: "OK",
+      headers: new Headers(),
+      body: bigChunkStream,
+    } as unknown as Response);
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-stream-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/chunked-big",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("HTTP response exceeds 2 MB limit");
+    expect(chunkCancelSpy).toHaveBeenCalled();
+
+    const rejectCancelBody = {
+      cancel: vi.fn().mockRejectedValue(new Error("cancel failed")),
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        status: 400,
+        statusText: "Bad",
+        headers: new Headers(),
+        body: rejectCancelBody,
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        status: 204,
+        statusText: "No Content",
+        headers: new Headers(),
+        body: rejectCancelBody,
+      } as unknown as Response);
+
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-400-reject-cancel",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/bad-cancel",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(NonRetriableError);
+
+    const res204 = await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-204-reject-cancel",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "GET",
+        url: "https://api.example.com/no-content",
+        headers: [],
+      },
+      context: {},
+      dryRun: false,
+    });
+    expect(res204.status).toBe(204);
+  });
 });

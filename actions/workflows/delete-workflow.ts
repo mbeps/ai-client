@@ -12,6 +12,7 @@ import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -30,6 +31,12 @@ const ACTIVE_RUN_STATUSES = new Set([
 export const deleteWorkflow = defineAction(
   async (id: string): Promise<Result<{ id: string }, CommonError>> => {
     const session = await requireSession();
+    if (!idField.safeParse(id).success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid ID format",
+      });
+    }
 
     const outcome = await db.transaction(async (tx) => {
       const chatKeys = await tx

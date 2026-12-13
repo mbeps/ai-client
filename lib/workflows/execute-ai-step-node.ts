@@ -43,6 +43,11 @@ import type {
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
 
+export const WORKFLOW_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
+
 /** Parameters for `executeAiStepNode`. */
 export interface ExecuteAiStepNodeParams {
   runId: string;
@@ -78,6 +83,7 @@ export interface ExecuteAiStepNodeParams {
   approvalResume?: WorkflowApprovalResume;
   agentPersonaPrompt?: string;
   effectiveTools?: string[];
+  fileContext?: string;
 }
 
 /** Result returned by `executeAiStepNode`. */
@@ -121,6 +127,7 @@ async function runStructuredExtraction(params: {
     schemaDescription: `Structured output for workflow step "${params.nodeName}"`,
     system: params.system,
     prompt: params.prompt,
+    timeout: WORKFLOW_LLM_TIMEOUT,
   })) as Record<string, unknown>;
 }
 
@@ -231,11 +238,14 @@ export async function executeAiStepNode(
       toolRawNameMap,
     );
 
-    const fileContext = await resolveStepFileContext(
-      activeWorkbookFilePath,
-      currentAttachmentRows,
-      userId,
-    );
+    const fileContext =
+      activeWorkbookFilePath || params.fileContext === undefined
+        ? await resolveStepFileContext(
+            activeWorkbookFilePath,
+            currentAttachmentRows,
+            userId,
+          )
+        : params.fileContext;
 
     const baseSystemPrompt = buildStepSystemPrompt({
       compiledPrompt,
@@ -324,6 +334,7 @@ export async function executeAiStepNode(
         : {}),
       stopWhen: isStepCount(env.CHAT_MAX_STEPS),
       maxRetries: 1,
+      timeout: WORKFLOW_LLM_TIMEOUT,
     });
 
     const { pendingApprovals, approvalMessages } =

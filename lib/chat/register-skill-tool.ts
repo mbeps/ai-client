@@ -14,6 +14,7 @@ import type { SkillBundledFile } from "@/types/skill/skill";
 export interface SkillToolScopeContext {
   projectId?: string | null;
   assistantId?: string | null;
+  agentId?: string | null;
 }
 
 /**
@@ -56,8 +57,9 @@ export function registerSkillTool(
         if (context?.projectId) {
           matchScope.push(sql`${context.projectId} = ANY(${skill.projectIds})`);
         }
-        if (context?.assistantId) {
-          matchScope.push(sql`${context.assistantId} = ANY(${skill.agentIds})`);
+        const scopedAgentId = context?.agentId ?? context?.assistantId;
+        if (scopedAgentId) {
+          matchScope.push(sql`${scopedAgentId} = ANY(${skill.agentIds})`);
         }
 
         if (matchScope.length > 0) {

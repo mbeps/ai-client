@@ -33,10 +33,6 @@ export type UploadWorkflowRunInputError =
   | {
       readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
       readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.RATE_LIMIT;
-      readonly message: string;
     };
 
 /**
@@ -59,6 +55,7 @@ export const uploadWorkflowRunInput = defineAction(
       return fail({
         code: ERROR_CODE.RATE_LIMIT,
         message: `Too many uploads. Retry in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
       });
     }
 
@@ -92,6 +89,7 @@ export const uploadWorkflowRunInput = defineAction(
       buffer: Buffer;
     }> = [];
 
+    let cumulativeBytes = 0;
     for (const file of files) {
       const resolvedMimeType = await resolveMimeType(file);
       if (!ALLOWED_SPREADSHEET_TYPES.has(resolvedMimeType)) {
@@ -104,6 +102,14 @@ export const uploadWorkflowRunInput = defineAction(
         return fail({
           code: ERROR_CODE.FILE_TOO_LARGE,
           message: `File "${file.name}" exceeds the maximum size of 50 MB.`,
+        });
+      }
+      cumulativeBytes += file.size;
+      if (cumulativeBytes > MAX_SPREADSHEET_SIZE_BYTES) {
+        return fail({
+          code: ERROR_CODE.FILE_TOO_LARGE,
+          message:
+            "Total uploaded input batch exceeds the maximum size of 50 MB.",
         });
       }
 

@@ -218,7 +218,7 @@ const ifConditionNodeDataSchema = z.object({
   variableName: variableNameField,
   evaluationMode: z.enum(["deterministic", "llm", "hybrid"]),
   logic: z.enum(["and", "or"]),
-  rules: z.array(ifConditionRuleSchema),
+  rules: z.array(ifConditionRuleSchema).max(50, "At most 50 rules are allowed"),
   llmConditionPrompt: z.string().max(4000).optional(),
   modelId: modelIdField.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
@@ -229,12 +229,14 @@ const httpRequestNodeDataSchema = z.object({
   variableName: variableNameField,
   method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   url: z.string().max(2000),
-  headers: z.array(
-    z.object({
-      key: z.string().max(200),
-      value: z.string().max(2000),
-    }),
-  ),
+  headers: z
+    .array(
+      z.object({
+        key: z.string().max(200),
+        value: z.string().max(2000),
+      }),
+    )
+    .max(50, "At most 50 headers are allowed"),
   body: z.string().max(20000).optional(),
   timeoutMs: z.number().int().min(100).max(60000).optional(),
   requiresReview: z.boolean().optional(),
@@ -246,7 +248,7 @@ const filterNodeDataSchema = z.object({
   itemsTemplate: z.string().max(2000),
   evaluationMode: z.enum(["deterministic", "llm"]),
   logic: z.enum(["and", "or"]),
-  rules: z.array(ifConditionRuleSchema),
+  rules: z.array(ifConditionRuleSchema).max(50, "At most 50 rules are allowed"),
   llmFilterPrompt: z.string().max(4000).optional(),
   modelId: modelIdField.optional(),
   reasoningEffort: reasoningEffortSchema.optional(),
@@ -355,8 +357,14 @@ const baseWorkflowSchema = z.object({
   approvalConfig: workflowApprovalConfigSchema
     .optional()
     .default(DEFAULT_WORKFLOW_APPROVAL_CONFIG),
-  nodes: z.array(workflowNodeSchema).optional(),
-  edges: z.array(workflowEdgeSchema).optional(),
+  nodes: z
+    .array(workflowNodeSchema)
+    .max(100, "A workflow can contain at most 100 nodes")
+    .optional(),
+  edges: z
+    .array(workflowEdgeSchema)
+    .max(250, "A workflow can contain at most 250 edges")
+    .optional(),
 });
 
 /**
@@ -394,8 +402,14 @@ export const updateWorkflowSchema = baseWorkflowSchema
     requiresFileUpload: z.boolean().optional(),
     canvasConfig: workflowCanvasConfigSchema.optional(),
     approvalConfig: workflowApprovalConfigSchema.optional(),
-    nodes: z.array(workflowNodeSchema).optional(),
-    edges: z.array(workflowEdgeSchema).optional(),
+    nodes: z
+      .array(workflowNodeSchema)
+      .max(100, "A workflow can contain at most 100 nodes")
+      .optional(),
+    edges: z
+      .array(workflowEdgeSchema)
+      .max(250, "A workflow can contain at most 250 edges")
+      .optional(),
   })
   .superRefine((data, ctx) => {
     if (data.edges !== undefined && data.nodes === undefined) {
@@ -418,10 +432,20 @@ export const renameWorkflowSchema = renameSchema;
  */
 export const createWorkflowRunSchema = z.object({
   workflowId: z.uuid(),
-  inputAttachmentIds: z.array(z.uuid()).optional().default([]),
+  inputAttachmentIds: z
+    .array(z.uuid())
+    .max(20, "At most 20 input attachments are allowed")
+    .optional()
+    .default([]),
   dryRun: z.boolean().optional().default(false),
   model: modelIdField.optional(),
-  initialData: z.record(z.string(), z.unknown()).optional(),
+  initialData: z
+    .record(z.string(), z.unknown())
+    .refine(
+      (val) => Buffer.byteLength(JSON.stringify(val), "utf8") <= 256 * 1024,
+      "Initial data exceeds 256 KB limit",
+    )
+    .optional(),
 });
 
 /**

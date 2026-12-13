@@ -47,7 +47,8 @@ function resolveModelAndEffort(
   if (linkedAgent?.modelId) {
     return {
       modelId: linkedAgent.modelId,
-      reasoningEffort: linkedAgent.reasoningEffort ?? undefined,
+      reasoningEffort:
+        nodeData.reasoningEffort ?? linkedAgent.reasoningEffort ?? undefined,
     };
   }
   return {

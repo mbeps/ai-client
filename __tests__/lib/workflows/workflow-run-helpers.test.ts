@@ -976,5 +976,281 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       emit: vi.fn(),
     });
     expect(outcomeDefaultErr.status).toBe("completed");
+
+    // resolveNodeChatModel forwards nodeReasoningEffort to resolveDefaultChatProvider when modelId is null
+    mockResolveDefaultChatProvider.mockResolvedValueOnce({
+      modelId: "gpt-4o",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+    });
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+    await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-6",
+        type: "filter",
+        name: "Filter 6",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f6",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          reasoningEffort: "high",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: { ...baseWorkflowRow, modelId: null, reasoningEffort: null },
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith("user-1", "high");
+
+    // Trigger nodes (manual_trigger & webhook_trigger) and if_condition (llm & deterministic)
+    const manualOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-1",
+        type: "manual_trigger",
+        name: "Manual",
+        position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "trigger" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { hello: "world" },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(manualOut.status).toBe("completed");
+
+    const webhookOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-2",
+        type: "webhook_trigger",
+        name: "Webhook",
+        position: { x: 0, y: 0 },
+        data: { kind: "webhook_trigger", variableName: "missingVar" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { webhook: { body: { ok: true } } },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(webhookOut.status).toBe("completed");
+
+    const webhookFallbackOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-3",
+        type: "webhook_trigger",
+        name: "Webhook 2",
+        position: { x: 0, y: 0 },
+        data: { kind: "webhook_trigger", variableName: "missingVar" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { raw: 1 },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(webhookFallbackOut.status).toBe("completed");
+
+    const ifDetOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "if-det",
+        type: "if_condition",
+        name: "If Det",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "if_condition",
+          variableName: "cond1",
+          evaluationMode: "deterministic",
+          logic: "and",
+          rules: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(ifDetOut.status).toBe("completed");
+
+    mockResolveProvider.mockResolvedValueOnce({
+      modelId: "gpt-4o",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+    });
+    await expect(
+      executeSingleWorkflowNode({
+        runId: "run-1",
+        userId: "user-1",
+        node: {
+          id: "if-llm",
+          type: "if_condition",
+          name: "If LLM",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "if_condition",
+            variableName: "cond2",
+            evaluationMode: "llm",
+            logic: "and",
+            rules: [],
+            llmConditionPrompt: "check",
+          },
+        } as WorkflowNode,
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        dryRun: false,
+        emit: vi.fn(),
+      }),
+    ).rejects.toThrow();
+
+    // Cancelled run (currentRun missing)
+    mockSelectFromWhere.mockResolvedValueOnce([]);
+    const cancelledOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(cancelledOut).toEqual({ status: "cancelled" });
+
+    // resolveNodeChatModel catch + outputAttachmentIds + sharedCanvas: false + ai_step failed
+    mockResolveProvider.mockRejectedValueOnce(new Error("bad model"));
+    await expect(
+      executeSingleWorkflowNode({
+        runId: "run-1",
+        userId: "user-1",
+        node: {
+          id: "if-err",
+          type: "if_condition",
+          name: "If Err",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "if_condition",
+            variableName: "condErr",
+            evaluationMode: "llm",
+            logic: "and",
+            rules: [],
+            llmConditionPrompt: "check",
+          },
+        } as WorkflowNode,
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        dryRun: false,
+        emit: vi.fn(),
+      }),
+    ).rejects.toThrow("No model configured");
+
+    mockExecuteAiStepNode.mockResolvedValueOnce({ status: "failed" });
+    const aiFailOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(aiFailOut).toEqual({ status: "failed" });
+
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "ok",
+      artifact: null,
+      currentOutputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      toolCalls: [],
+    });
+    const aiNoSharedCanvas = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: {
+        ...baseWorkflowRow,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"], sharedCanvas: false },
+      },
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(aiNoSharedCanvas.status).toBe("completed");
   });
 });
