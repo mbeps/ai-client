@@ -105,7 +105,6 @@ function buildTranscriptChunks(
  */
 export async function compactChatThread(params: {
   chatId: string;
-  userId: string;
   thread: ThreadMessage[];
   resolved: ResolvedProvider;
   auto?: boolean;
@@ -210,7 +209,12 @@ export async function compactChatThread(params: {
       await tx
         .update(message)
         .set({ parentId: checkpointId })
-        .where(eq(message.id, reparentUserMessageId));
+        .where(
+          and(
+            eq(message.id, reparentUserMessageId),
+            eq(message.chatId, chatId),
+          ),
+        );
     } else {
       const leafWhere = expectedLeafId
         ? and(eq(chat.id, chatId), eq(chat.currentLeafId, expectedLeafId))

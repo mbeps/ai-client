@@ -156,8 +156,11 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
   });
 
   it("1. deleteChat verifies ownership atomically and aborts stream upon deletion", async () => {
-    chainable.where.mockReturnValueOnce([]); // keys query
-    chainable.returning.mockReturnValueOnce([{ id: TEST_CHAT_ID }]); // delete chat query
+    chainable.limit.mockResolvedValueOnce([{ id: TEST_CHAT_ID }]); // findOwnedChat
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]); // keys query inside tx
+    chainable.returning.mockResolvedValueOnce([{ id: TEST_CHAT_ID }]); // delete chat query
 
     await deleteChat(TEST_CHAT_ID);
 
@@ -172,8 +175,7 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
   });
 
   it("2. deleteChat returns 'Not Found' error and does not abort stream on unauthorized or missing chat", async () => {
-    chainable.where.mockReturnValueOnce([]);
-    chainable.returning.mockReturnValueOnce([]); // no chat deleted
+    chainable.limit.mockResolvedValueOnce([]); // findOwnedChat -> missing
 
     const res = await deleteChat(TEST_CHAT_ID);
     expect(res).toEqual({

@@ -8,15 +8,11 @@ import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { chat } from "@/drizzle/schemas/chat-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
-import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
+import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { retrieveRelevantMemories } from "@/lib/memory/retrieve-relevant-memories";
 import {
   filterSkillRowsForScope,
@@ -25,7 +21,6 @@ import {
 import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
-import type { McpServerRow } from "@/types/mcp/mcp-server-row";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 
@@ -195,52 +190,7 @@ export async function loadChatContext(
   const [agentRow, servers, kbRows, userSkills, userMemories] =
     await Promise.all([
       loadAgentSummary(effectiveAgentId, userId),
-      Promise.all([
-        db
-          .select({
-            id: mcpServer.id,
-            name: mcpServer.name,
-            url: mcpServer.url,
-            headers: mcpServer.headers,
-            authType: mcpServer.authType,
-            oauthClientId: mcpServer.oauthClientId,
-            oauthClientSecret: mcpServer.oauthClientSecret,
-            oauthScope: mcpServer.oauthScope,
-            autoApprovedTools: mcpServer.autoApprovedTools,
-            blockedTools: mcpServer.blockedTools,
-          })
-          .from(mcpServer)
-          .where(
-            and(eq(mcpServer.userId, userId), eq(mcpServer.enabled, true)),
-          ),
-        db
-          .select({
-            id: mcpServer.id,
-            name: mcpServer.name,
-            url: mcpServer.url,
-            headers: userMcpServerInstall.headers,
-            authType: mcpServer.authType,
-            oauthClientId: userMcpServerInstall.oauthClientId,
-            oauthClientSecret: userMcpServerInstall.oauthClientSecret,
-            oauthScope: mcpServer.oauthScope,
-            autoApprovedTools: userMcpServerInstall.autoApprovedTools,
-            blockedTools: userMcpServerInstall.blockedTools,
-          })
-          .from(userMcpServerInstall)
-          .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
-          .where(
-            and(
-              eq(userMcpServerInstall.userId, userId),
-              eq(userMcpServerInstall.enabled, true),
-              eq(mcpServer.isPublic, true),
-              eq(mcpServer.enabled, true),
-            ),
-          ),
-      ]).then(([personal, installed]) =>
-        [...personal, ...installed].map((r) =>
-          mcpServerRowToConfig(r as McpServerRow, userId),
-        ),
-      ),
+      loadUserEnabledMcpServers(userId),
       (() => {
         if (candidateKbIds.length === 0) return Promise.resolve([]);
         if (candidateKbIds.length === 1) {
@@ -287,9 +237,18 @@ export async function loadChatContext(
       ? agentRow.knowledgebaseIds.filter((id) => !candidateKbIds.includes(id))
       : [];
 
-  const extraKbRows =
+  const targetSubagentIds: readonly string[] =
+    selectedSubagentIds !== undefined
+      ? selectedSubagentIds
+      : agentRow && agentRow.subagentIds?.length > 0
+        ? agentRow.subagentIds
+        : projectRow && projectRow.subagentIds.length > 0
+          ? projectRow.subagentIds
+          : LINKABLE_BUILT_IN_AGENT_IDS;
+
+  const [extraKbRows, linkedSubagents] = await Promise.all([
     extraAgentKbIds.length > 0
-      ? await db
+      ? db
           .select({
             id: knowledgebase.id,
             indexStatus: knowledgebase.indexStatus,
@@ -301,24 +260,11 @@ export async function loadChatContext(
               eq(knowledgebase.userId, userId),
             ),
           )
-      : [];
+      : Promise.resolve([]),
+    resolveLinkedSubagents(userId, targetSubagentIds),
+  ]);
 
-  const allCandidateKbIds = [...candidateKbIds, ...extraAgentKbIds];
   const allKbRows = [...kbRows, ...extraKbRows];
-
-  const targetSubagentIds: readonly string[] =
-    selectedSubagentIds !== undefined
-      ? selectedSubagentIds
-      : agentRow && agentRow.subagentIds?.length > 0
-        ? agentRow.subagentIds
-        : projectRow && projectRow.subagentIds.length > 0
-          ? projectRow.subagentIds
-          : LINKABLE_BUILT_IN_AGENT_IDS;
-
-  const linkedSubagents = await resolveLinkedSubagents(
-    userId,
-    targetSubagentIds,
-  );
 
   const skillMode: SkillMode =
     agentRow?.skillMode ?? row.projectSkillMode ?? "dynamic";
@@ -326,8 +272,7 @@ export async function loadChatContext(
 
   const activeKbIds = allKbRows
     .filter((k) => k.indexStatus === "ready")
-    .map((k, idx) => k.id ?? allCandidateKbIds[idx])
-    .filter(Boolean);
+    .map((k) => k.id);
   const kbIsReady = activeKbIds.length > 0;
 
   const filteredServers =

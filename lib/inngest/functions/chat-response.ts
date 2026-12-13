@@ -549,7 +549,6 @@ export const generateChatResponse = inngest.createFunction(
             await emit({ type: "compacting" });
             const compacted = await compactChatThread({
               chatId,
-              userId,
               thread,
               resolved,
               auto: true,

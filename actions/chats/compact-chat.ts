@@ -61,6 +61,7 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
     chatId,
     chatRow.currentLeafId,
     session.user.id,
+    { resolveImages: false },
   );
 
   const resolved = modelId
@@ -71,7 +72,6 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
   try {
     result = await compactChatThread({
       chatId,
-      userId: session.user.id,
       thread,
       resolved,
       auto: false,

@@ -111,6 +111,9 @@ function assembleUserMessageWithAttachments(m: HistoryMessage): ModelMessage {
       : [];
   const imageParts = buildImageParts(attachments);
   const parts = [...docParts, ...textParts, ...imageParts];
+  if (parts.length === 0) {
+    parts.push({ type: "text", text: "" });
+  }
 
   return {
     role: m.role,

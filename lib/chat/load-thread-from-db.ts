@@ -1,6 +1,9 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { MAX_IMAGE_SIZE_BYTES } from "@/config/attachments";
 import { db } from "@/drizzle/db";
-import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
+import { attachment, message } from "@/drizzle/schemas/chat-schema";
+import { classifyAttachmentType } from "@/lib/attachments/classify-attachment-type";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
 import { downloadObject } from "@/lib/storage/download-object";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
@@ -57,12 +60,12 @@ export async function loadThreadFromDb(
   chatId: string,
   userMessageId: string,
   userId: string,
+  options?: { resolveImages?: boolean },
 ): Promise<ThreadMessage[]> {
+  const resolveImages = options?.resolveImages ?? true;
+
   // 1. Ownership check — a missing row means "not yours or doesn't exist"
-  const [chatRow] = await db
-    .select({ id: chat.id })
-    .from(chat)
-    .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+  const chatRow = await findOwnedChat(chatId, userId);
 
   if (!chatRow) throw new ChatNotFoundError(chatId);
 
@@ -120,11 +123,13 @@ export async function loadThreadFromDb(
   await Promise.all(
     attRows.map(async (a) => {
       if (a.messageId === null) return;
-      const type = typeFromMime(a.mimeType);
+      const type = classifyAttachmentType(a.name, a.mimeType);
       // Only images need eager URLs for vision model messages; convert localhost
       // S3 endpoints to base64 so external cloud LLMs can view local images.
       const url =
-        type === "image" ? await resolveImageUrl(a.key, a.mimeType) : "";
+        resolveImages && type === "image"
+          ? await resolveImageUrl(a.key, a.mimeType)
+          : "";
       const list = byMessage.get(a.messageId) ?? [];
       list.push({
         id: a.id,
@@ -153,24 +158,6 @@ export async function loadThreadFromDb(
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function typeFromMime(mimeType: string): string {
-  if (mimeType.startsWith("image/")) return "image";
-  if (
-    mimeType.includes("spreadsheet") ||
-    mimeType.includes("excel") ||
-    mimeType.includes("csv")
-  ) {
-    return "spreadsheet";
-  }
-  return "document";
-}
-
-/**
- * Checks whether a URL targets a local or private address unreachable from cloud LLMs.
- *
- * @param urlStr - URL string to check
- * @returns True if the URL points to localhost or private network address
- */
 function isLocalUrl(urlStr: string): boolean {
   try {
     const parsed = new URL(urlStr);
@@ -178,6 +165,8 @@ function isLocalUrl(urlStr: string): boolean {
     return (
       host === "localhost" ||
       host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
       host === "0.0.0.0" ||
       host.endsWith(".localhost") ||
       host.startsWith("192.168.") ||
@@ -202,7 +191,9 @@ async function resolveImageUrl(key: string, mimeType: string): Promise<string> {
   const presigned = await getPresignedUrl(key);
   if (isLocalUrl(presigned)) {
     try {
-      const buffer = await downloadObject(key);
+      const buffer = await downloadObject(key, {
+        maxBytes: MAX_IMAGE_SIZE_BYTES,
+      });
       return `data:${mimeType};base64,${buffer.toString("base64")}`;
     } catch {
       return presigned;

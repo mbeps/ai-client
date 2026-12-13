@@ -286,5 +286,65 @@ describe("useChatArtifactPanel", () => {
       "Failed to save artifact changes",
     );
   });
+
+  it("updates artifact metadata when toolResult omits artifact.id and uses toolCallId fallback", () => {
+    const updateMessageMetadataDb = vi.fn();
+    const msg: Message = {
+      id: "msg-fallback",
+      chatId: "chat-1",
+      role: "assistant",
+      content: "Content",
+      parentId: null,
+      childrenIds: [],
+      createdAt: new Date(),
+      metadata: JSON.stringify({
+        toolResults: [
+          {
+            toolName: "manage_artifact",
+            toolCallId: "tc-no-id",
+            result: {
+              artifact: {
+                type: "markdown",
+                title: "Fallback Doc",
+                content: "# Initial",
+              },
+            },
+          },
+        ],
+      }),
+    };
+    const chat: Chat = {
+      id: "chat-1",
+      userId: "u-1",
+      title: "Chat",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      currentLeafId: "msg-fallback",
+      messages: { "msg-fallback": msg },
+    };
+
+    const { result } = renderHook(() =>
+      useChatArtifactPanel(
+        "chat-1",
+        chat,
+        [msg],
+        [],
+        null,
+        updateMessageMetadataDb,
+      ),
+    );
+
+    expect(result.current.activeArtifact?.id).toBe("tc-no-id-artifact");
+
+    act(() => {
+      result.current.handleUpdateArtifact("# Updated Fallback");
+    });
+
+    expect(updateMessageMetadataDb).toHaveBeenCalledWith(
+      "chat-1",
+      "msg-fallback",
+      expect.stringContaining("# Updated Fallback"),
+    );
+  });
 });
 

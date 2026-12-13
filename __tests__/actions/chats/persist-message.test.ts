@@ -22,6 +22,8 @@ const chainable = vi.hoisted(() => {
     "select",
     "from",
     "where",
+    "limit",
+    "for",
     "insert",
     "values",
     "onConflictDoUpdate",
@@ -56,6 +58,8 @@ describe("persistMessage - Conflict & Model Preservation", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockReturnValue(chainable);
@@ -68,10 +72,10 @@ describe("persistMessage - Conflict & Model Preservation", () => {
   });
 
   it("does not overwrite existing non-empty model when incoming metadata has empty model", async () => {
-    // 1. Chat ownership check
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    // 2. Existing message check - message already exists with model 'gpt-4o'
-    chainable.where.mockResolvedValueOnce([
+    // 1. Chat ownership check (findOwnedChat -> .limit(1))
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 2. Existing message check inside tx (.for("update")) - message already exists with model 'gpt-4o'
+    chainable.for.mockResolvedValueOnce([
       {
         id: MSG_UUID,
         metadata: JSON.stringify({
@@ -109,6 +113,8 @@ describe("persistMessage - Conflict & Model Preservation", () => {
       metadata: incomingMetadata,
     });
 
+    // Verify existingRows acquired a row lock via .for("update")
+    expect(chainable.for).toHaveBeenCalledWith("update");
     // Verify onConflictDoUpdate set does not set model to ""
     expect(chainable.onConflictDoUpdate).toHaveBeenCalled();
     const updateArgs = chainable.onConflictDoUpdate.mock.calls[0][0];
@@ -117,8 +123,8 @@ describe("persistMessage - Conflict & Model Preservation", () => {
   });
 
   it("allows empty content for assistant messages when stopped during tool calling", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([]); // no existing message
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([]); // no existing message
     chainable.returning.mockResolvedValueOnce([
       {
         id: MSG_UUID,
@@ -147,6 +153,8 @@ describe("persistMessage - metadata merge branches", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockReturnValue(chainable);
@@ -159,8 +167,8 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   function stubDb(returningRow: Record<string, unknown>) {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([]);
     chainable.returning.mockResolvedValueOnce([returningRow]);
   }
 
@@ -198,8 +206,8 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("keeps existing metadata when incoming is null", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "old" }) },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
@@ -218,8 +226,8 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("returns incoming metadata raw when existing metadata is not valid JSON", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: "not-json{{" },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
@@ -239,8 +247,8 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("preserves existing model when incoming model is falsy", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "gpt-4o" }) },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
@@ -260,8 +268,8 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("does not overwrite incoming model when it is present", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "old" }) },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
@@ -287,6 +295,8 @@ describe("persistMessage - preserveServerNames", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockReturnValue(chainable);
@@ -299,8 +309,8 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   function stubDb(existingMeta: unknown, incomingMeta: unknown) {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify(existingMeta) },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
@@ -413,8 +423,8 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("handles null metadata on existing row without crashing", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([{ id: MSG_UUID, metadata: null }]);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([{ id: MSG_UUID, metadata: null }]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
     const incoming = JSON.stringify({ model: "m" });
 
@@ -432,7 +442,7 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("returns NOT_FOUND when chat does not exist or is not owned", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.limit.mockResolvedValueOnce([]);
 
     const res = await persistMessage(CHAT_UUID, {
       id: MSG_UUID,
@@ -449,8 +459,8 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("treats non-array existing rows as no existing message", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce(undefined as unknown as never[]);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce(undefined as unknown as never[]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
     const incoming = JSON.stringify({ model: "m" });
 
@@ -476,6 +486,8 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
+    chainable.limit.mockReturnValue(chainable);
+    chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockReturnValue(chainable);
@@ -503,8 +515,9 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("rejects non-null parentId that does not exist in the target chat", async () => {
-    // 1. Chat ownership check
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 1. Chat ownership check (findOwnedChat -> .where().limit(1))
+    chainable.where.mockReturnValueOnce(chainable);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Parent message existence check in chat -> missing
     chainable.where.mockResolvedValueOnce([]);
 
@@ -523,12 +536,14 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("persists message when non-null parentId exists in the target chat", async () => {
-    // 1. Chat ownership check
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    // 1. Chat ownership check (findOwnedChat -> .where().limit(1))
+    chainable.where.mockReturnValueOnce(chainable);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Parent message existence check in chat -> found
     chainable.where.mockResolvedValueOnce([{ id: PARENT_UUID }]);
     // 3. Existing message in chat check -> none
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.where.mockReturnValueOnce(chainable);
+    chainable.for.mockResolvedValueOnce([]);
     // 4. Upsert returning
     chainable.returning.mockResolvedValueOnce([
       {
@@ -554,9 +569,9 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
 
   it("returns FORBIDDEN when conflict update yields 0 rows (cross-chat message ID collision)", async () => {
     // 1. Chat ownership check
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Existing message in chat check -> none
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.for.mockResolvedValueOnce([]);
     // 3. Upsert returning -> empty due to setWhere chatId mismatch
     chainable.returning.mockResolvedValueOnce([]);
 
@@ -597,8 +612,8 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("preserves longer content, longer reasoning, and unions toolCalls/toolResults on conflict", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockResolvedValueOnce([
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
       {
         id: MSG_UUID,
         content: "Much longer server content already persisted",
@@ -653,6 +668,59 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
     expect(savedMeta.toolCalls).toHaveLength(3);
     expect(savedMeta.toolCalls.find((t: any) => t.toolCallId === "tc-1").serverName).toBe("srv-1");
     expect(savedMeta.toolResults).toHaveLength(2);
+  });
+
+  it("handles non-object existing tool items, preserved results when incoming lacks result, and missing incoming reasoning", async () => {
+    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
+    chainable.for.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        content: "Existing",
+        metadata: JSON.stringify({
+          model: "gpt-4o",
+          reasoning: "Existing thought",
+          toolResults: [
+            "invalid-item",
+            { toolCallId: "tc-1", toolName: "search", result: "kept-result" },
+            { toolCallId: "tc-2", toolName: "fetch", result: "old-result" },
+          ],
+        }),
+      },
+    ]);
+    chainable.returning.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        chatId: CHAT_UUID,
+        role: "assistant",
+        content: "Existing",
+        parentId: null,
+        metadata: "{}",
+      },
+    ]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "assistant",
+      content: "Existing",
+      parentId: null,
+      metadata: JSON.stringify({
+        model: "gpt-4o",
+        toolResults: [
+          { toolCallId: "tc-1", toolName: "search" },
+          { toolCallId: "tc-2", toolName: "fetch", result: "new-result" },
+        ],
+      }),
+    });
+
+    expect(res.ok).toBe(true);
+    const savedMeta = JSON.parse(
+      (chainable.values.mock.calls[0][0] as { metadata: string }).metadata,
+    );
+    expect(savedMeta.reasoning).toBe("Existing thought");
+    expect(savedMeta.toolResults).toEqual([
+      { toolCallId: "tc-1", toolName: "search", result: "kept-result" },
+      { toolCallId: "tc-2", toolName: "fetch", result: "new-result" },
+    ]);
   });
 });
 

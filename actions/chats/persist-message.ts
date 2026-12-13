@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -199,12 +200,7 @@ export const persistMessage = defineAction(
       });
     }
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-      );
+    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
 
     if (!chatRow) {
       return fail({
@@ -245,7 +241,8 @@ export const persistMessage = defineAction(
             eq(message.id, validatedMsg.id),
             eq(message.chatId, validatedChatId),
           ),
-        );
+        )
+        .for("update");
 
       const existingMessage = Array.isArray(existingRows)
         ? existingRows[0]

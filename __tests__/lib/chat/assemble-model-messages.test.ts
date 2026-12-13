@@ -515,4 +515,23 @@ describe("assembleModelMessages — tool results (T10.4)", () => {
       { role: "assistant", content: "tool calls not array" },
     ]);
   });
+
+  it("guards empty parts array with empty text when user message has blank content and URL-less image", () => {
+    const messages = assembleModelMessages([
+      {
+        role: "user",
+        content: "   ",
+        attachments: [
+          {
+            id: "att-1",
+            name: "no-url.png",
+            type: "image",
+            mimeType: "image/png",
+          },
+        ],
+      },
+    ]);
+
+    expect(messages).toEqual([{ role: "user", content: "" }]);
+  });
 });

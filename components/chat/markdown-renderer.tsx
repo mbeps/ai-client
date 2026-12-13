@@ -95,14 +95,18 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
   const { resolvedTheme } = useTheme();
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const cleanChart = useMemo(
+    () =>
+      // ponytail: strip accidental enclosing code fences if model/caller nested them
+      chart
+        .replace(/^```(?:mermaid)?\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim(),
+    [chart],
+  );
 
   useEffect(() => {
     let isCancelled = false;
-    // ponytail: strip accidental enclosing code fences if model/caller nested them
-    const cleanChart = chart
-      .replace(/^```(?:mermaid)?\s*/i, "")
-      .replace(/\s*```$/, "")
-      .trim();
 
     if (!cleanChart) {
       setSvg("");
@@ -154,12 +158,7 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
     return () => {
       isCancelled = true;
     };
-  }, [chart, resolvedTheme]);
-
-  const cleanChart = chart
-    .replace(/^```(?:mermaid)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .trim();
+  }, [cleanChart, resolvedTheme]);
 
   if (error) {
     return (
@@ -275,7 +274,7 @@ const MarkdownPre: Components["pre"] = ({ node, children }) => {
     );
   }
 
-  const match = /language-(\w+)/.exec(cls);
+  const match = /language-([^\s]+)/.exec(cls);
   const language = match ? match[1] : undefined;
 
   return <CodeBlock language={language} value={rawCode} />;

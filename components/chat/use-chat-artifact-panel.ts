@@ -11,7 +11,7 @@ import type { Message } from "@/types/message/message";
 import type { Result } from "@/types/result";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
-type MutableToolResult = { result?: unknown };
+type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
 function parseArtifactResultPayload(raw: unknown): {
   parsed: { artifact?: { id?: string; content?: string } } | null;
@@ -60,7 +60,15 @@ function updateToolResultArtifact(
   const target = (parsed.artifact || parsed) as
     | { id?: string; content?: string }
     | undefined;
-  if (!target || target.id !== artifactId) return false;
+  if (!target) return false;
+
+  const resolvedId =
+    typeof target.id === "string" && target.id.trim()
+      ? target.id
+      : typeof tr.toolCallId === "string"
+        ? `${tr.toolCallId}-artifact`
+        : null;
+  if (resolvedId !== artifactId) return false;
 
   target.content = newContent;
   applyArtifactContent(tr, parsed, isString);

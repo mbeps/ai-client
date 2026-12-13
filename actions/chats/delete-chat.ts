@@ -6,6 +6,7 @@ import { db } from "@/drizzle/db";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -38,22 +39,8 @@ export const deleteChat = defineAction(
     }
     const validatedChatId = parsedId.data;
 
-    // Collect distinct attachment keys before rows cascade away (keys may be
-    // shared with cloned messages, so deletion is refcounted afterwards)
-    const keys = await db
-      .selectDistinct({ key: attachment.key })
-      .from(attachment)
-      .innerJoin(message, eq(attachment.messageId, message.id))
-      .where(eq(message.chatId, validatedChatId));
-
-    const [deleted] = await db
-      .delete(chat)
-      .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-      )
-      .returning({ id: chat.id });
-
-    if (!deleted) {
+    const owned = await findOwnedChat(validatedChatId, session.user.id);
+    if (!owned) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
         message: "Not Found",
@@ -62,7 +49,33 @@ export const deleteChat = defineAction(
 
     await abortChatStream(validatedChatId, session.user.id);
 
-    await sweepOrphanedAttachmentKeys(keys.map((k) => k.key));
+    // Collect distinct attachment keys and delete chat atomically inside one transaction
+    // so concurrent uploads cannot create orphaned S3 objects between select and delete.
+    const deletedKeys = await db.transaction(async (tx) => {
+      const keys = await tx
+        .selectDistinct({ key: attachment.key })
+        .from(attachment)
+        .innerJoin(message, eq(attachment.messageId, message.id))
+        .where(eq(message.chatId, validatedChatId));
+
+      const [deleted] = await tx
+        .delete(chat)
+        .where(
+          and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
+        )
+        .returning({ id: chat.id });
+
+      return deleted ? keys.map((k) => k.key) : null;
+    });
+
+    if (!deletedKeys) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
+    await sweepOrphanedAttachmentKeys(deletedKeys);
 
     log.info("Chat deleted successfully (id: {chatId})", {
       chatId: validatedChatId,

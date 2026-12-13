@@ -8,6 +8,7 @@ import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -56,13 +57,7 @@ export const deleteMessage = defineAction(
     const validatedNewLeafId = parsedNewLeafId.data;
 
     // Verify chat ownership
-    const [chatRow] = await db
-      .select({ id: chat.id, currentLeafId: chat.currentLeafId })
-      .from(chat)
-      .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-      );
-
+    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
     if (!chatRow) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
@@ -70,73 +65,72 @@ export const deleteMessage = defineAction(
       });
     }
 
-    // Fetch all message stubs (id + parentId) for the chat to build the subtree
-    const allMessages = await db
-      .select({ id: message.id, parentId: message.parentId })
-      .from(message)
-      .where(eq(message.chatId, validatedChatId));
-
-    if (!allMessages.some((m) => m.id === validatedMessageId)) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
-
-    // Build a children map: parentId → childIds[]
-    const childrenMap = new Map<string, string[]>();
-    for (const m of allMessages) {
-      if (m.parentId) {
-        const existing = childrenMap.get(m.parentId) ?? [];
-        existing.push(m.id);
-        childrenMap.set(m.parentId, existing);
-      }
-    }
-
-    // Collect the target message and ALL its descendants (depth-first) with cycle guard
-    const toDelete: string[] = [];
-    const seen = new Set<string>();
-    const collect = (id: string) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      toDelete.push(id);
-      for (const childId of childrenMap.get(id) ?? []) {
-        collect(childId);
-      }
-    };
-    collect(validatedMessageId);
-
-    const remainingIds = new Set(
-      allMessages.filter((m) => !seen.has(m.id)).map((m) => m.id),
-    );
-    if (validatedNewLeafId !== null && !remainingIds.has(validatedNewLeafId)) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid new leaf ID",
-      });
-    }
-
-    const affectsCurrentLeaf =
-      chatRow.currentLeafId != null && seen.has(chatRow.currentLeafId);
-
     if (chatAbortRegistry.has(validatedChatId)) {
       log.info(
-        "Aborting active stream due to message deletion (chatId: {chatId}, messageId: {messageId}, affectsLeaf: {affectsLeaf})",
+        "Aborting active stream due to message deletion (chatId: {chatId}, messageId: {messageId})",
         {
           chatId: validatedChatId,
           messageId: validatedMessageId,
-          affectsLeaf: affectsCurrentLeaf,
         },
       );
       await abortChatStream(validatedChatId, session.user.id);
     }
 
-    const keys = await db
-      .selectDistinct({ key: attachment.key })
-      .from(attachment)
-      .where(inArray(attachment.messageId, toDelete));
+    const txResult = await db.transaction(async (tx) => {
+      // Fetch all message stubs (id + parentId) for the chat to build the subtree
+      const allMessages = await tx
+        .select({ id: message.id, parentId: message.parentId })
+        .from(message)
+        .where(eq(message.chatId, validatedChatId));
 
-    await db.transaction(async (tx) => {
+      if (!allMessages.some((m) => m.id === validatedMessageId)) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Not Found",
+        });
+      }
+
+      // Build a children map: parentId → childIds[]
+      const childrenMap = new Map<string, string[]>();
+      for (const m of allMessages) {
+        if (m.parentId) {
+          const existing = childrenMap.get(m.parentId) ?? [];
+          existing.push(m.id);
+          childrenMap.set(m.parentId, existing);
+        }
+      }
+
+      // Collect the target message and ALL its descendants (depth-first) with cycle guard
+      const toDelete: string[] = [];
+      const seen = new Set<string>();
+      const collect = (id: string) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        toDelete.push(id);
+        for (const childId of childrenMap.get(id) ?? []) {
+          collect(childId);
+        }
+      };
+      collect(validatedMessageId);
+
+      const remainingIds = new Set(
+        allMessages.filter((m) => !seen.has(m.id)).map((m) => m.id),
+      );
+      if (
+        validatedNewLeafId !== null &&
+        !remainingIds.has(validatedNewLeafId)
+      ) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Invalid new leaf ID",
+        });
+      }
+
+      const keys = await tx
+        .selectDistinct({ key: attachment.key })
+        .from(attachment)
+        .where(inArray(attachment.messageId, toDelete));
+
       await tx
         .delete(subagentScratchpad)
         .where(
@@ -159,14 +153,23 @@ export const deleteMessage = defineAction(
         .where(
           and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
         );
+
+      return ok({
+        keys: keys.map((k) => k.key),
+        deletedCount: toDelete.length,
+      });
     });
 
-    await sweepOrphanedAttachmentKeys(keys.map((k) => k.key));
+    if (!txResult.ok) {
+      return txResult;
+    }
+
+    await sweepOrphanedAttachmentKeys(txResult.value.keys);
 
     log.info(
       "Message and descendants deleted (deletedCount: {count}, messageId: {messageId}, chatId: {chatId})",
       {
-        count: toDelete.length,
+        count: txResult.value.deletedCount,
         messageId: validatedMessageId,
         chatId: validatedChatId,
       },

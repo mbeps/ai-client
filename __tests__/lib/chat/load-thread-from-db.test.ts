@@ -15,6 +15,7 @@ const chainable = vi.hoisted(() => {
       const rows = queued.shift() ?? [];
       const p: any = Promise.resolve(rows);
       p.orderBy = () => Promise.resolve(rows);
+      p.limit = () => Promise.resolve(rows);
       return p;
     });
   };
@@ -42,6 +43,7 @@ vi.mock("@/lib/storage/download-object", () => ({
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_IMAGE_SIZE_BYTES } from "@/config/attachments";
 import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
 import { loadThreadFromDb } from "@/lib/chat/load-thread-from-db";
 
@@ -244,6 +246,7 @@ describe("loadThreadFromDb", () => {
     );
     expect(mockDownloadObject).toHaveBeenCalledWith(
       "attachments/user-1/att-img-cover.png",
+      { maxBytes: MAX_IMAGE_SIZE_BYTES },
     );
   });
 
@@ -294,5 +297,79 @@ describe("loadThreadFromDb", () => {
     const thread = await loadThreadFromDb("chat-1", "msg-1", "user-1");
     expect(thread).toHaveLength(1);
     expect(thread[0].attachments![0].url).toBe("not-a-valid-url");
+  });
+
+  it("skips S3 presign and image download when resolveImages is false", async () => {
+    chainable.__queueWhere([{ id: "chat-1" }]);
+    chainable.__queueWhere([
+      { id: "msg-1", role: "user", content: "Look", parentId: null },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "att-img",
+        messageId: "msg-1",
+        name: "cover.png",
+        mimeType: "image/png",
+        key: "attachments/user-1/cover.png",
+      },
+    ]);
+
+    const thread = await loadThreadFromDb("chat-1", "msg-1", "user-1", {
+      resolveImages: false,
+    });
+
+    expect(mockGetPresignedUrl).not.toHaveBeenCalled();
+    expect(mockDownloadObject).not.toHaveBeenCalled();
+    expect(thread[0].attachments![0].url).toBe("");
+  });
+
+  it("recognizes IPv6 localhost [::1] in isLocalUrl and inlines image", async () => {
+    mockGetPresignedUrl.mockResolvedValueOnce(
+      "http://[::1]:9000/bucket/cover.png?token=xyz",
+    );
+    mockDownloadObject.mockResolvedValueOnce(Buffer.from("ipv6-png"));
+
+    chainable.__queueWhere([{ id: "chat-1" }]);
+    chainable.__queueWhere([
+      { id: "msg-1", role: "user", content: "Look", parentId: null },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "att-img",
+        messageId: "msg-1",
+        name: "cover.png",
+        mimeType: "image/png",
+        key: "attachments/user-1/cover.png",
+      },
+    ]);
+
+    const thread = await loadThreadFromDb("chat-1", "msg-1", "user-1");
+
+    expect(mockDownloadObject).toHaveBeenCalledWith(
+      "attachments/user-1/cover.png",
+      { maxBytes: MAX_IMAGE_SIZE_BYTES },
+    );
+    expect(thread[0].attachments![0].url).toBe(
+      `data:image/png;base64,${Buffer.from("ipv6-png").toString("base64")}`,
+    );
+  });
+
+  it("classifies .csv with text/plain MIME as spreadsheet via classifyAttachmentType", async () => {
+    chainable.__queueWhere([{ id: "chat-1" }]);
+    chainable.__queueWhere([
+      { id: "msg-1", role: "user", content: "See csv", parentId: null },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "att-csv",
+        messageId: "msg-1",
+        name: "export.csv",
+        mimeType: "text/plain",
+        key: "uploads/user-1/export.csv",
+      },
+    ]);
+
+    const thread = await loadThreadFromDb("chat-1", "msg-1", "user-1");
+    expect(thread[0].attachments![0].type).toBe("spreadsheet");
   });
 });
