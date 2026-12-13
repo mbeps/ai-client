@@ -196,4 +196,16 @@ describe("filterAccessibleSkills", () => {
     });
     expect(result.map((s) => s.id)).toEqual(["s-global-1", "s-agent-only"]);
   });
+
+  it("handles undefined assistantIds and agentIds as global", () => {
+    const legacySkill = {
+      ...mockSkills[0],
+      id: "s-legacy-undef",
+      agentIds: undefined,
+      assistantIds: undefined as unknown as string[],
+    };
+    expect(filterAccessibleSkills([legacySkill]).map((s) => s.id)).toEqual([
+      "s-legacy-undef",
+    ]);
+  });
 });

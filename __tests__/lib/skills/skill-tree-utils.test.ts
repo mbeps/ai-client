@@ -140,6 +140,16 @@ describe("skill-tree-utils", () => {
       expect(skillNodes).toHaveLength(1);
       expect(tree.some((n) => n.path === "")).toBe(false);
     });
+
+    it("maintains comparator anti-symmetry keeping SKILL.md first regardless of folder/file order", () => {
+      const files: SkillBundledFile[] = Array.from({ length: 20 }, (_, i) => ({
+        path: i % 2 === 0 ? `dir-${i}/a.md` : `file-${i}.md`,
+        content: "x",
+      }));
+      const tree = buildSkillTree(files);
+      expect(tree[0].name).toBe("SKILL.md");
+      expect(tree[0].isRootSkillMd).toBe(true);
+    });
   });
 
   describe("renameFilePath", () => {

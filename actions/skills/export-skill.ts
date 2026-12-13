@@ -6,7 +6,6 @@ import { ok } from "@/lib/result/ok";
 import { createSkillZip } from "@/lib/skills/create-skill-zip";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-import type { SkillBundledFile } from "@/types/skill/skill";
 
 /**
  * Generates and returns a base64-encoded ZIP archive of an Agent Skill and its bundled subfiles.
@@ -30,7 +29,7 @@ export const exportSkillZip = defineAction(
       displayName: skill.displayName,
       description: skill.description,
       content: skill.content,
-      files: (skill.files as SkillBundledFile[]) || [],
+      files: skill.files ?? [],
     });
 
     return ok({

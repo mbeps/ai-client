@@ -34,11 +34,18 @@ export const toggleSkillEnabled = defineAction(
         message: "Invalid skill ID",
       });
     }
+    const validatedEnabled = z.boolean().safeParse(enabled);
+    if (!validatedEnabled.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid enabled flag",
+      });
+    }
 
     const [row] = await db
       .update(skill)
       .set({
-        enabled,
+        enabled: validatedEnabled.data,
         updatedAt: new Date(),
       })
       .where(

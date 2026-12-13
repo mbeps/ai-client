@@ -34,6 +34,7 @@ vi.mock("@/drizzle/db", () => ({ db: chainable }));
 import {
   createSkillForUser,
   deleteSkillForUser,
+  deleteSkillsForUser,
   getSkillForUser,
   listSkillsForUser,
   updateSkillForUser,
@@ -152,6 +153,43 @@ describe("createSkillForUser", () => {
       }),
     ).rejects.toThrow(SkillBundleBudgetError);
   });
+
+  it("verifies scoped projectIds and agentIds ownership and rejects missing entities", async () => {
+    chainable.where.mockResolvedValueOnce([{ id: "proj-1" }]);
+    chainable.where.mockResolvedValueOnce([{ id: "agent-1" }]);
+    limitQueue.rows = [[]];
+    await createSkillForUser("user-1", {
+      name: "scoped-skill",
+      displayName: "Scoped Skill",
+      description: "d",
+      content: "c",
+      projectIds: ["proj-1"],
+      agentIds: ["agent-1"],
+    });
+    expect(chainable.insert).toHaveBeenCalled();
+
+    chainable.where.mockResolvedValueOnce([]);
+    await expect(
+      createSkillForUser("user-1", {
+        name: "bad-proj",
+        displayName: "Bad Proj",
+        description: "d",
+        content: "c",
+        projectIds: ["missing-proj"],
+      }),
+    ).rejects.toThrow("One or more projects not found");
+
+    chainable.where.mockResolvedValueOnce([]);
+    await expect(
+      createSkillForUser("user-1", {
+        name: "bad-agent",
+        displayName: "Bad Agent",
+        description: "d",
+        content: "c",
+        agentIds: ["missing-agent"],
+      }),
+    ).rejects.toThrow("One or more agents not found");
+  });
 });
 
 describe("updateSkillForUser", () => {
@@ -251,6 +289,32 @@ describe("updateSkillForUser", () => {
       expect.objectContaining({ files: [{ path: "a.md", content: "A" }] }),
     );
   });
+
+  it("acquires a single FOR UPDATE row lock and passes tx to assertNameAvailable", async () => {
+    limitQueue.rows = [[row], []];
+    await updateSkillForUser("user-1", "clean-code", { name: "renamed-skill" });
+    expect(chainable.for).toHaveBeenCalledTimes(1);
+    expect(chainable.for).toHaveBeenCalledWith("update");
+    expect(chainable.select).toHaveBeenCalledTimes(2);
+  });
+
+  it("updates projectIds and agentIds when supplied", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: "proj-1" }])
+      .mockResolvedValueOnce([{ id: "agent-1" }])
+      .mockReturnValue(chainable);
+    limitQueue.rows = [[row]];
+    await updateSkillForUser("user-1", "clean-code", {
+      projectIds: ["proj-1"],
+      agentIds: ["agent-1"],
+    });
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectIds: ["proj-1"],
+        agentIds: ["agent-1"],
+      }),
+    );
+  });
 });
 
 describe("deleteSkillForUser", () => {
@@ -263,6 +327,20 @@ describe("deleteSkillForUser", () => {
   it("deletes nothing when the skill is not visible to the user", async () => {
     limitQueue.rows = [[]];
     expect(await deleteSkillForUser("user-1", "clean-code")).toEqual({
+      deletedCount: 0,
+    });
+  });
+
+  it("returns deletedCount 0 when concurrent delete removes the row before tx delete", async () => {
+    chainable.returning.mockResolvedValueOnce([]);
+    expect(await deleteSkillForUser("user-1", "clean-code")).toEqual({
+      deletedCount: 0,
+    });
+    chainable.returning.mockResolvedValueOnce([]);
+    expect(await deleteSkillsForUser("user-1", ["id-1"])).toEqual({
+      deletedCount: 0,
+    });
+    expect(await deleteSkillsForUser("user-1", [])).toEqual({
       deletedCount: 0,
     });
   });
@@ -383,6 +461,47 @@ describe("writeSkillFileForUser", () => {
       { error: expect.any(String) },
     );
   });
+
+  it("rejects ancestor/descendant path collisions in both directions", async () => {
+    limitQueue.rows = [
+      [{ ...row, files: [{ path: "references/guide.md", content: "g" }] }],
+    ];
+    const fileOverFolder = await writeSkillFileForUser(
+      "user-1",
+      "clean-code",
+      "references",
+      "x",
+    );
+    expect(fileOverFolder).toEqual({ error: expect.stringContaining("conflicts") });
+    expect(chainable.update).not.toHaveBeenCalled();
+
+    limitQueue.rows = [
+      [{ ...row, files: [{ path: "references", content: "r" }] }],
+    ];
+    const nestedUnderFile = await writeSkillFileForUser(
+      "user-1",
+      "clean-code",
+      "references/guide.md",
+      "x",
+    );
+    expect(nestedUnderFile).toEqual({ error: expect.stringContaining("conflicts") });
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
+  it("rethrows unexpected non-budget errors during writeSkillFileForUser", async () => {
+    limitQueue.rows = [[row]];
+    chainable.returning.mockRejectedValueOnce(new Error("DB write failure"));
+    await expect(
+      writeSkillFileForUser("user-1", "clean-code", "a.md", "ok"),
+    ).rejects.toThrow("DB write failure");
+  });
+
+  it("refuses whitespace-only SKILL.md content", async () => {
+    limitQueue.rows = [[row]];
+    const res = await writeSkillFileForUser("user-1", "clean-code", "SKILL.md", "   ");
+    expect(res).toEqual({ error: "SKILL.md content cannot be empty." });
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
 });
 
 describe("readSkillFileForUser", () => {
@@ -415,6 +534,32 @@ describe("readSkillFileForUser", () => {
     limitQueue.rows = [[]];
     expect(await readSkillFileForUser("user-1", "missing", "a.md")).toBeNull();
   });
+
+  it("reports UTF-8 byte length rather than UTF-16 code unit length", async () => {
+    limitQueue.rows = [
+      [
+        {
+          ...row,
+          content: "😀",
+          files: [{ path: "emoji.md", content: "😀" }],
+        },
+      ],
+    ];
+    const bodyRes = await readSkillFileForUser("user-1", "clean-code", "SKILL.md");
+    expect(bodyRes?.bytes).toBe(4);
+
+    limitQueue.rows = [
+      [
+        {
+          ...row,
+          content: "😀",
+          files: [{ path: "emoji.md", content: "😀" }],
+        },
+      ],
+    ];
+    const fileRes = await readSkillFileForUser("user-1", "clean-code", "emoji.md");
+    expect(fileRes?.bytes).toBe(4);
+  });
 });
 
 describe("deleteSkillFileForUser", () => {
@@ -426,9 +571,8 @@ describe("deleteSkillFileForUser", () => {
   });
 
   it("refuses to delete SKILL.md", async () => {
-    expect(
-      await deleteSkillFileForUser("user-1", "clean-code", "SKILL.md"),
-    ).toEqual({ error: expect.any(String) });
+    const res = await deleteSkillFileForUser("user-1", "clean-code", "SKILL.md");
+    expect(res).toEqual({ error: expect.stringContaining("manage_skill") });
     expect(chainable.update).not.toHaveBeenCalled();
   });
 

@@ -16,6 +16,10 @@ import {
 } from "@/lib/skills/parse-skill-markdown";
 import { sanitizeSkillSlug } from "@/lib/skills/sanitize-skill-slug";
 import {
+  bundledFilesSchema,
+  SKILL_DESCRIPTION_MAX_LENGTH,
+} from "@/schemas/skill/skill";
+import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
   SkillBundleBudgetError,
@@ -69,6 +73,13 @@ export const importSkillFile = defineAction(
     const fileName = file.name.toLowerCase();
     const buffer = Buffer.from(await file.arrayBuffer());
 
+    if (buffer.byteLength > MAX_SKILL_IMPORT_FILE_BYTES) {
+      return fail({
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Skill import file must be 2 MB or smaller",
+      });
+    }
+
     let parsedSkill: ParsedSkill;
 
     try {
@@ -97,10 +108,25 @@ export const importSkillFile = defineAction(
         });
       }
 
-      parsedSkill.files = parsedSkill.files.map((f) => ({
-        ...f,
-        path: skillBundledFilePathSchema.parse(f.path),
-      }));
+      parsedSkill.files = bundledFilesSchema.parse(
+        parsedSkill.files.map((f) => ({
+          ...f,
+          path: skillBundledFilePathSchema.parse(f.path),
+        })),
+      );
+
+      const hasNulByte =
+        parsedSkill.name.includes("\u0000") ||
+        parsedSkill.displayName.includes("\u0000") ||
+        parsedSkill.description.includes("\u0000") ||
+        parsedSkill.content.includes("\u0000") ||
+        parsedSkill.files.some((f) => f.content.includes("\u0000"));
+      if (hasNulByte) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Imported skill contains invalid NUL bytes.",
+        });
+      }
 
       assertSkillBodyWithinBudget(parsedSkill.content);
       assertSkillBundleWithinBudget(parsedSkill.files);
@@ -139,8 +165,11 @@ export const importSkillFile = defineAction(
       .values({
         userId: session.user.id,
         name: finalSlug,
-        displayName: parsedSkill.displayName,
-        description: parsedSkill.description.slice(0, 500),
+        displayName: parsedSkill.displayName.slice(0, 100),
+        description: parsedSkill.description.slice(
+          0,
+          SKILL_DESCRIPTION_MAX_LENGTH,
+        ),
         content: parsedSkill.content,
         files: parsedSkill.files,
         enabled: true,

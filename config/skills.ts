@@ -39,3 +39,12 @@ export const SKILL_BODY_MAX_BYTES = 262144;
  * are already filtered on zip import and are noise anywhere else.
  */
 export const SKILL_RESERVED_PATHS = ["SKILL.md", "__MACOSX", ".DS_Store"];
+
+/**
+ * Maximum characters emitted by `load_skill` `toModelOutput` before truncating
+ * with an `inspect_workspace` pointer.
+ *
+ * @decision Caps single-skill bundle injection at 64,000 chars (~16k tokens) per UG-14
+ * while preserving full per-file access via `inspect_workspace(filePath)`.
+ */
+export const MAX_SKILL_MODEL_OUTPUT_CHARS = 64_000;

@@ -11,10 +11,10 @@ import {
 import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
- * Renders the not  found  error component.
+ * Formats the not-found error message for a missing skill.
  *
  * @param name - Target name
- * @returns The rendered JSX element.
+ * @returns Formatted error string
  * @author Maruf Bepary
  */
 const NOT_FOUND_ERROR = (name: string) => `Skill "${name}" not found.`;
@@ -42,7 +42,7 @@ export async function deleteSkillFileForUser(
   if (isSkillBodyPath(cleanPathValue)) {
     return {
       error:
-        'SKILL.md cannot be deleted. Use update_skill with a "content" value to replace the body instead.',
+        'SKILL.md cannot be deleted. Use manage_skill (action: "update" or "write_file") with a "content" value to replace the body instead.',
     };
   }
 

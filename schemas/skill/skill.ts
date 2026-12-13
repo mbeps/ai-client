@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { dateField, idField, nameField } from "@/schemas/shared-fields";
-import { skillBundledFilePathSchema } from "@/schemas/skill/skill-file";
+import {
+  hasSkillPathCollision,
+  skillBundledFilePathSchema,
+} from "@/schemas/skill/skill-file";
 
 /**
  * Maximum character length allowed for skill descriptions across schemas and database records.
@@ -41,20 +44,12 @@ export const skillFileSchema = z.object({
   content: z.string(),
 });
 
-const bundledFilesSchema = z.array(skillFileSchema).refine(
-  (files) => {
-    const seen = new Set<string>();
-    for (const file of files) {
-      const lower = file.path.toLowerCase();
-      if (seen.has(lower)) return false;
-      seen.add(lower);
-    }
-    return true;
-  },
-  {
-    message: "Duplicate bundled file paths (case-insensitive) are not allowed",
-  },
-);
+export const bundledFilesSchema = z
+  .array(skillFileSchema)
+  .refine((files) => !hasSkillPathCollision(files.map((file) => file.path)), {
+    message:
+      "Bundled file paths must be unique (case-insensitive) and cannot conflict with parent folders",
+  });
 
 const baseSkillFields = {
   name: skillSlugSchema,

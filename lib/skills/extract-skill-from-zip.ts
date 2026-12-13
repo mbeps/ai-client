@@ -6,6 +6,18 @@ import {
 import { parseZipBuffer, type ZipEntry } from "@/lib/skills/parse-zip-buffer";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
+interface NormalizedZipEntry {
+  entry: ZipEntry;
+  normalizedPath: string;
+}
+
+function normalizeZipPath(raw: string): string {
+  return raw
+    .replace(/\\/g, "/")
+    .replace(/^(\.\/)+/, "")
+    .replace(/^\/+/, "");
+}
+
 /**
  * Determines whether os artifact.
  *
@@ -14,11 +26,10 @@ import type { SkillBundledFile } from "@/types/skill/skill";
  * @author Maruf Bepary
  */
 function isOsArtifact(cleanPath: string): boolean {
-  return (
-    cleanPath.startsWith("__MACOSX") ||
-    cleanPath.includes("/.DS_Store") ||
-    cleanPath.endsWith(".DS_Store")
-  );
+  return cleanPath.split("/").some((segment) => {
+    const lower = segment.toLowerCase();
+    return lower === "__macosx" || lower === ".ds_store";
+  });
 }
 
 /**
@@ -30,20 +41,21 @@ function isOsArtifact(cleanPath: string): boolean {
  * @author Maruf Bepary
  */
 function determineRootPrefix(
-  entries: ZipEntry[],
-  skillEntry?: ZipEntry,
+  entries: NormalizedZipEntry[],
+  skillEntry?: NormalizedZipEntry,
 ): string {
   if (!skillEntry) return "";
-  const slashIdx = skillEntry.path.indexOf("/");
+  const slashIdx = skillEntry.normalizedPath.lastIndexOf("/");
   if (slashIdx === -1) return "";
-  const prefix = skillEntry.path.substring(0, slashIdx + 1);
+  const prefix = skillEntry.normalizedPath.substring(0, slashIdx + 1);
 
-  const nonOsEntries = entries.filter((e) => {
-    const clean = e.path.replace(/^(\.\/|\/)/, "");
-    return !isOsArtifact(clean) && !clean.endsWith("/");
-  });
+  const nonOsEntries = entries.filter(
+    (e) => !isOsArtifact(e.normalizedPath) && !e.normalizedPath.endsWith("/"),
+  );
 
-  return nonOsEntries.every((e) => e.path.startsWith(prefix)) ? prefix : "";
+  return nonOsEntries.every((e) => e.normalizedPath.startsWith(prefix))
+    ? prefix
+    : "";
 }
 
 /**
@@ -77,28 +89,43 @@ function resolveEntryRelativePath(
  * @author Maruf Bepary
  */
 function resolveBundledFiles(
-  entries: ZipEntry[],
-  skillEntry?: ZipEntry,
+  entries: NormalizedZipEntry[],
+  skillEntry?: NormalizedZipEntry,
 ): SkillBundledFile[] {
   const rootPrefix = determineRootPrefix(entries, skillEntry);
   const files: SkillBundledFile[] = [];
 
-  for (const entry of entries) {
-    if (entry.isDirectory || (skillEntry && entry.path === skillEntry.path)) {
+  for (const item of entries) {
+    if (
+      item.entry.isDirectory ||
+      (skillEntry && item.entry.path === skillEntry.entry.path)
+    ) {
       continue;
     }
 
-    const cleanPath = entry.path.replace(/^(\.\/|\/)/, "");
-    const relativePath = resolveEntryRelativePath(cleanPath, rootPrefix);
+    const relativePath = resolveEntryRelativePath(
+      item.normalizedPath,
+      rootPrefix,
+    );
     if (relativePath) {
       files.push({
         path: relativePath,
-        content: entry.data.toString("utf8"),
+        content: item.entry.data.toString("utf8"),
       });
     }
   }
 
   return files;
+}
+
+function selectShallowestEntry(
+  entries: NormalizedZipEntry[],
+): NormalizedZipEntry | undefined {
+  if (entries.length <= 1) return entries[0];
+  return [...entries].sort(
+    (a, b) =>
+      a.normalizedPath.split("/").length - b.normalizedPath.split("/").length,
+  )[0];
 }
 
 /**
@@ -116,27 +143,33 @@ export function extractSkillFromZip(
   if (!entriesRes.ok) {
     throw new AppException(entriesRes.error);
   }
-  const entries = entriesRes.value;
-  const candidateEntries = entries.filter(
-    (e) => !e.isDirectory && !isOsArtifact(e.path.replace(/^(\.\/|\/)/, "")),
+  const normalizedEntries: NormalizedZipEntry[] = entriesRes.value.map(
+    (entry) => ({
+      entry,
+      normalizedPath: normalizeZipPath(entry.path),
+    }),
+  );
+  const candidateEntries = normalizedEntries.filter(
+    (e) => !e.entry.isDirectory && !isOsArtifact(e.normalizedPath),
   );
 
-  // Locate primary SKILL.md (case-insensitive) or any root .md file
-  let skillEntry = candidateEntries.find(
-    (e) =>
-      e.path.toLowerCase() === "skill.md" ||
-      e.path.toLowerCase().endsWith("/skill.md"),
-  );
+  // Locate shallowest SKILL.md (case-insensitive) or any shallowest .md file
+  const skillEntries = candidateEntries.filter((e) => {
+    const lower = e.normalizedPath.toLowerCase();
+    return lower === "skill.md" || lower.endsWith("/skill.md");
+  });
 
-  if (!skillEntry) {
-    skillEntry = candidateEntries.find((e) =>
-      e.path.toLowerCase().endsWith(".md"),
+  const skillEntry =
+    selectShallowestEntry(skillEntries) ??
+    selectShallowestEntry(
+      candidateEntries.filter((e) =>
+        e.normalizedPath.toLowerCase().endsWith(".md"),
+      ),
     );
-  }
 
-  const rawMarkdown = skillEntry ? skillEntry.data.toString("utf8") : "";
+  const rawMarkdown = skillEntry ? skillEntry.entry.data.toString("utf8") : "";
   const parsed = parseSkillMarkdown(rawMarkdown, fallbackName);
-  const files = resolveBundledFiles(entries, skillEntry);
+  const files = resolveBundledFiles(normalizedEntries, skillEntry);
 
   return {
     ...parsed,

@@ -7,6 +7,7 @@ import {
 import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
+  hasSkillPathCollision,
   isSkillBodyPath,
   SKILL_FILE_PATH_ERROR,
   skillBundledFilePathSchema,
@@ -82,6 +83,34 @@ describe("skillFilePathSchema", () => {
 
   it("rejects a path that is nothing but whitespace", () => {
     expect(skillFilePathSchema.safeParse("  ").success).toBe(false);
+  });
+
+  it("rejects whitespace-padded traversal, dot, empty, and reserved segments", () => {
+    expect(skillFilePathSchema.safeParse("foo/ .. /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/ . /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/   /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/ __MACOSX /bar.md").success).toBe(
+      false,
+    );
+  });
+});
+
+describe("hasSkillPathCollision", () => {
+  it("returns false for disjoint paths", () => {
+    expect(
+      hasSkillPathCollision(["references/guide.md", "references/api.md", "scripts/run.sh"]),
+    ).toBe(false);
+  });
+
+  it("detects case-insensitive duplicate paths", () => {
+    expect(
+      hasSkillPathCollision(["references/Guide.md", "references/guide.md"]),
+    ).toBe(true);
+  });
+
+  it("detects file/folder ancestor collisions in both directions", () => {
+    expect(hasSkillPathCollision(["references", "references/guide.md"])).toBe(true);
+    expect(hasSkillPathCollision(["references/guide.md", "References"])).toBe(true);
   });
 });
 

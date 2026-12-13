@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -8,6 +9,8 @@ import { ok } from "@/lib/result/ok";
 import { deleteSkillsForUser } from "@/lib/skills/skill-crud-service";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+const deleteSkillIdsSchema = z.array(z.uuid()).max(100);
 
 /**
  * Deletes one or more Agent Skills, verifying ownership by the authenticated user.
@@ -21,13 +24,24 @@ export const deleteSkill = defineAction(
     idOrIds: string | string[],
   ): Promise<Result<{ deletedCount: number }, CommonError>> => {
     const session = await requireSession();
-    const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+    const rawIds = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 
-    if (ids.length === 0) {
+    if (rawIds.length === 0) {
       return ok({ deletedCount: 0 });
     }
 
-    const { deletedCount } = await deleteSkillsForUser(session.user.id, ids);
+    const validatedIds = deleteSkillIdsSchema.safeParse(rawIds);
+    if (!validatedIds.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid skill ID",
+      });
+    }
+
+    const { deletedCount } = await deleteSkillsForUser(
+      session.user.id,
+      validatedIds.data,
+    );
 
     if (deletedCount === 0) {
       return fail({

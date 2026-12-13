@@ -1,10 +1,10 @@
 import { tool } from "ai";
 import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import { db } from "@/drizzle/db";
 import { skill } from "@/drizzle/schemas/skill-schema";
-import { fenceBlock } from "@/lib/skills/fence-block";
-import type { SkillBundledFile } from "@/types/skill/skill";
+import { formatBundledFilesSection } from "@/lib/skills/format-active-skill";
 
 /**
  * Scope context used to constrain dynamic skill loading to active entity or global skills.
@@ -78,21 +78,43 @@ export function registerSkillTool(
           return { error: `Skill "${skillName}" not found.` };
         }
 
-        const files = (found.files as SkillBundledFile[]) ?? [];
-        let filesText = "";
-        if (files.length > 0) {
-          filesText =
-            "\n\n### Bundled Reference Files:\n" +
-            files
-              .map((f) => `#### File: ${f.path}\n${fenceBlock(f.content)}`)
-              .join("\n\n");
-        }
+        const filesText = formatBundledFilesSection(found.files);
 
         return {
           name: found.name,
           displayName: found.displayName,
           description: found.description,
           instructions: found.content + filesText,
+        };
+      },
+      toModelOutput: ({ output }: { output: unknown }) => {
+        const out = output as
+          | { error: string }
+          | {
+              name: string;
+              displayName: string;
+              description: string;
+              instructions: string;
+            };
+        if ("error" in out) {
+          return { type: "text", value: out.error };
+        }
+        if (out.instructions.length <= MAX_SKILL_MODEL_OUTPUT_CHARS) {
+          return { type: "json", value: out };
+        }
+        const notice =
+          `\n\n[Truncated: skill bundle exceeded ${MAX_SKILL_MODEL_OUTPUT_CHARS.toLocaleString("en-US")} characters. ` +
+          `Use inspect_workspace(action: "get", resource: "skills", identifier: "${out.name}", filePath: "<path>") to read specific bundled files.]`;
+        const maxBody = Math.max(
+          0,
+          MAX_SKILL_MODEL_OUTPUT_CHARS - notice.length,
+        );
+        return {
+          type: "json",
+          value: {
+            ...out,
+            instructions: out.instructions.slice(0, maxBody) + notice,
+          },
         };
       },
     }),

@@ -125,7 +125,7 @@ describe("Agent Skill Server Actions", () => {
     chainable.delete.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
     chainable.orderBy.mockReturnValue(chainable);
-    chainable.for.mockResolvedValue([]);
+    chainable.for.mockReturnValue(chainable);
     chainable.transaction.mockImplementation(
       async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
     );
@@ -254,6 +254,16 @@ describe("Agent Skill Server Actions", () => {
   describe("toggleSkillEnabled", () => {
     it("returns INVALID_INPUT for non-UUID skill id", async () => {
       const res = await toggleSkillEnabled("invalid-uuid", true);
+      expect(res.ok).toBe(false);
+      if (res.ok) return;
+      expect(res.error.code).toBe("INVALID_INPUT");
+    });
+
+    it("returns INVALID_INPUT for non-boolean enabled flag", async () => {
+      const res = await toggleSkillEnabled(
+        SKILL_ID,
+        "true" as unknown as boolean,
+      );
       expect(res.ok).toBe(false);
       if (res.ok) return;
       expect(res.error.code).toBe("INVALID_INPUT");
@@ -441,6 +451,21 @@ describe("Agent Skill Server Actions", () => {
     it("returns zero without a query when given no ids", async () => {
       expect(await deleteSkill([])).toEqual({ ok: true, value: { deletedCount: 0 } });
       expect(chainable.limit).not.toHaveBeenCalled();
+    });
+
+    it("returns INVALID_INPUT for non-UUID or >100 skill ids", async () => {
+      const badUuid = await deleteSkill("not-a-uuid");
+      expect(badUuid.ok).toBe(false);
+      if (!badUuid.ok) {
+        expect(badUuid.error.code).toBe("INVALID_INPUT");
+      }
+
+      const tooMany = Array.from({ length: 101 }, () => SKILL_ID);
+      const overCap = await deleteSkill(tooMany);
+      expect(overCap.ok).toBe(false);
+      if (!overCap.ok) {
+        expect(overCap.error.code).toBe("INVALID_INPUT");
+      }
     });
   });
 
@@ -644,6 +669,112 @@ describe("Agent Skill Server Actions", () => {
       if (res.ok) return;
       expect(res.error.code).toBe("INVALID_INPUT");
       expect(res.error.message).toBe("Failed to parse file");
+    });
+
+    it("rejects duplicate case-insensitive or ancestor-colliding bundled paths", async () => {
+      mockParser.extractSkillFromZip.mockReturnValueOnce({
+        name: "dup-bundle",
+        displayName: "Dup Bundle",
+        description: "desc",
+        content: "# Valid",
+        files: [
+          { path: "references", content: "a" },
+          { path: "references/guide.md", content: "b" },
+        ],
+      });
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new File([new Uint8Array(10)], "dup.zip", { type: "application/zip" }),
+      );
+      const res = await importSkillFile(fd);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+    });
+
+    it("rejects NUL bytes in imported skill content or files", async () => {
+      mockParser.parseSkillMarkdown.mockReturnValueOnce({
+        name: "nul-skill",
+        displayName: "Nul Skill",
+        description: "desc",
+        content: "hello\u0000world",
+        files: [],
+      });
+      const fd = new FormData();
+      fd.append("file", new File(["hello"], "nul.md", { type: "text/markdown" }));
+      const res = await importSkillFile(fd);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+    });
+
+    it("caps displayName at 100 chars and description at 500 chars", async () => {
+      mockParser.parseSkillMarkdown.mockReturnValueOnce({
+        name: "long-meta",
+        displayName: "D".repeat(150),
+        description: "E".repeat(600),
+        content: "# Valid",
+        files: [],
+      });
+      chainable.limit.mockResolvedValueOnce([]);
+      chainable.returning.mockResolvedValueOnce([SAMPLE_SKILL]);
+
+      const fd = new FormData();
+      fd.append("file", new File(["# Valid"], "long.md", { type: "text/markdown" }));
+      await importSkillFile(fd);
+
+      expect(chainable.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          displayName: "D".repeat(100),
+          description: "E".repeat(500),
+        }),
+      );
+    });
+
+    it("rejects when buffer.byteLength exceeds MAX_SKILL_IMPORT_FILE_BYTES even if file.size is spoofed", async () => {
+      const bigBytes = new Uint8Array(2 * 1024 * 1024 + 10);
+      const fakeFile = new File([bigBytes], "spoof.md", {
+        type: "text/markdown",
+      });
+      Object.defineProperty(fakeFile, "size", { value: 100 });
+      const fd = new FormData();
+      fd.append("file", fakeFile);
+
+      const res = await importSkillFile(fd);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("FILE_TOO_LARGE");
+      }
+    });
+
+    it("rejects when file.size exceeds MAX_SKILL_IMPORT_FILE_BYTES and rejects empty SKILL.md content", async () => {
+      const bigFile = new File(["x"], "huge.md", { type: "text/markdown" });
+      Object.defineProperty(bigFile, "size", { value: 2 * 1024 * 1024 + 1 });
+      const fdBig = new FormData();
+      fdBig.append("file", bigFile);
+      const resBig = await importSkillFile(fdBig);
+      expect(resBig.ok).toBe(false);
+      if (!resBig.ok) {
+        expect(resBig.error.code).toBe("FILE_TOO_LARGE");
+      }
+
+      mockParser.parseSkillMarkdown.mockReturnValueOnce({
+        name: "empty-body",
+        displayName: "Empty Body",
+        description: "desc",
+        content: "   ",
+        files: [],
+      });
+      const fdEmpty = new FormData();
+      fdEmpty.append("file", new File(["   "], "empty.md", { type: "text/markdown" }));
+      const resEmpty = await importSkillFile(fdEmpty);
+      expect(resEmpty.ok).toBe(false);
+      if (!resEmpty.ok) {
+        expect(resEmpty.error.code).toBe("INVALID_INPUT");
+      }
     });
   });
 

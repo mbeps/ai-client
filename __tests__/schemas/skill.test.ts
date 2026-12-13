@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bundledFilesSchema,
   createSkillSchema,
   skillSchema,
   updateSkillSchema,
@@ -180,6 +181,12 @@ describe("updateSkillSchema", () => {
       ],
     });
     expect(withDupes.success).toBe(false);
+
+    const withAncestor = bundledFilesSchema.safeParse([
+      { path: "references", content: "a" },
+      { path: "references/guide.md", content: "b" },
+    ]);
+    expect(withAncestor.success).toBe(false);
   });
 
   it("validates slug if name is provided in update", () => {

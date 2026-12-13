@@ -1,5 +1,9 @@
 import type { SkillSummary } from "@/types/skill/skill";
 
+function escapeXmlText(value: string): string {
+  return value.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 /**
  * Formats the skills catalog that advertises dynamically loadable skills.
  *
@@ -11,7 +15,7 @@ export function formatSkillCatalog(availableSkills: SkillSummary[]): string {
   const catalogXml = availableSkills
     .map(
       (s) =>
-        `  <skill>\n    <name>${s.name}</name>\n    <description>${s.description}</description>\n  </skill>`,
+        `  <skill>\n    <name>${s.name}</name>\n    <description>${escapeXmlText(s.description)}</description>\n  </skill>`,
     )
     .join("\n");
 

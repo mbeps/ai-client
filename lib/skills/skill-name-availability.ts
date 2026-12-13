@@ -20,8 +20,9 @@ export async function assertNameAvailable(
   userId: string,
   name: string,
   excludeId?: string,
+  executor: Pick<typeof db, "select"> = db,
 ): Promise<Result<void, CommonError>> {
-  const existing = await db
+  const existing = await executor
     .select({ id: skill.id })
     .from(skill)
     .where(

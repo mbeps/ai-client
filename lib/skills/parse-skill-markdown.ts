@@ -1,4 +1,5 @@
 import { sanitizeSkillSlug } from "@/lib/skills/sanitize-skill-slug";
+import { SKILL_DESCRIPTION_MAX_LENGTH } from "@/schemas/skill/skill";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
 /**
@@ -43,7 +44,13 @@ function parseFrontmatterBlock(yamlText: string): FrontmatterMeta {
 
   const flushKey = () => {
     if (!currentKey) return;
-    const cleanVal = currentVal.trim().replace(/^["']|["']$/g, "");
+    const trimmed = currentVal.trim();
+    const hasMatchingDouble =
+      trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"');
+    const hasMatchingSingle =
+      trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'");
+    const cleanVal =
+      hasMatchingDouble || hasMatchingSingle ? trimmed.slice(1, -1) : trimmed;
     if (currentKey === "name") {
       name = cleanVal;
     } else if (currentKey === "description") {
@@ -121,8 +128,8 @@ export function parseSkillMarkdown(
 
   return {
     name: finalName,
-    displayName: finalDisplayName,
-    description: finalDescription.slice(0, 1024),
+    displayName: finalDisplayName.slice(0, 100),
+    description: finalDescription.slice(0, SKILL_DESCRIPTION_MAX_LENGTH),
     content,
     files: [],
   };

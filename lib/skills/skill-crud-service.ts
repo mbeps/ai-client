@@ -165,17 +165,16 @@ export async function updateSkillForUser(
   }
 
   return db.transaction(async (tx) => {
-    const existing = await resolveSkillRow(userId, idOrName);
+    const existing = await resolveSkillRow(userId, idOrName, tx, true);
     if (!existing) return null;
 
-    await tx
-      .select({ id: skill.id })
-      .from(skill)
-      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-      .for("update");
-
     if (data.name) {
-      const nameRes = await assertNameAvailable(userId, data.name, existing.id);
+      const nameRes = await assertNameAvailable(
+        userId,
+        data.name,
+        existing.id,
+        tx,
+      );
       if (!nameRes.ok) {
         throw new AppException(nameRes.error);
       }
