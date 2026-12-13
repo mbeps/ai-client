@@ -150,7 +150,7 @@ function DocumentDetailsContent({ doc }: { doc: KbDocumentRow }) {
  * Renders a scrollable list of uploaded documents in a knowledgebase.
  * Shows document name, processing status, and chunk/size line (or failure message).
  * A details button opens a responsive dialog/drawer with full document metadata.
- * Includes delete button with confirmation for each document.
+ * Includes a delete button for each document.
  *
  * @param props - Component properties
  * @param props.documents - Array of uploaded documents to display
@@ -252,7 +252,7 @@ export function DocumentList({ documents, onDeleted }: DocumentListProps) {
                     size="icon"
                     className="h-6 w-6 shrink-0"
                     aria-label={`Delete ${doc.name}`}
-                    disabled={isPending}
+                    disabled={isPending || !doc.s3Key}
                     onClick={() => handleDelete(doc.id)}
                   >
                     <Trash2 className="h-3 w-3" />

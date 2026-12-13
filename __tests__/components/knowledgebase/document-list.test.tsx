@@ -371,4 +371,19 @@ describe("DocumentList", () => {
     expect(screen.queryByText("Uploading document")).not.toBeInTheDocument();
     expect(screen.queryByText("Extracting & chunking text")).not.toBeInTheDocument();
   });
+
+  it("disables Delete button on synthetic pending upload rows with empty s3Key", () => {
+    const syntheticDoc = createMockDoc({
+      id: "temp-upload-1",
+      name: "uploading-file.pdf",
+      s3Key: "",
+      status: "pending",
+    });
+
+    render(<DocumentList documents={[syntheticDoc]} onDeleted={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", { name: "Delete uploading-file.pdf" }),
+    ).toBeDisabled();
+  });
 });

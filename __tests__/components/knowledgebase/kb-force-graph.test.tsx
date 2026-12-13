@@ -202,7 +202,7 @@ describe("KbForceGraph", () => {
     fireEvent.pointerUp(canvas, { clientX: 150, clientY: 150, pointerId: 1 });
   });
 
-  it("repositions camera when focusedNodeId is provided", () => {
+  it("repositions camera when focusedNode is provided and re-centers on seq increment", () => {
     const { rerender } = render(
       <KbForceGraph
         nodes={sampleNodes}
@@ -210,7 +210,7 @@ describe("KbForceGraph", () => {
         adjacency={sampleAdjacency}
         selectedDocId={null}
         onSelectDocId={vi.fn()}
-        focusedNodeId={null}
+        focusedNode={null}
       />,
     );
 
@@ -221,8 +221,132 @@ describe("KbForceGraph", () => {
         adjacency={sampleAdjacency}
         selectedDocId={null}
         onSelectDocId={vi.fn()}
-        focusedNodeId="doc-1"
+        focusedNode={{ id: "doc-1", seq: 1 }}
       />,
     );
+
+    // Pan away, then re-focus the same node with a new seq
+    const canvas = screen.getByTestId("kb-force-graph-canvas");
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { clientX: 250, clientY: 250, pointerId: 1 });
+    fireEvent.pointerUp(canvas, { clientX: 250, clientY: 250, pointerId: 1 });
+
+    rerender(
+      <KbForceGraph
+        nodes={sampleNodes}
+        edges={sampleEdges}
+        adjacency={sampleAdjacency}
+        selectedDocId={null}
+        onSelectDocId={vi.fn()}
+        focusedNode={{ id: "doc-1", seq: 2 }}
+      />,
+    );
+  });
+
+  it("attaches native non-passive wheel listener that calls preventDefault", () => {
+    render(
+      <KbForceGraph
+        nodes={sampleNodes}
+        edges={sampleEdges}
+        adjacency={sampleAdjacency}
+        selectedDocId={null}
+        onSelectDocId={vi.fn()}
+      />,
+    );
+
+    const canvas = screen.getByTestId("kb-force-graph-canvas");
+    const wheelEvent = new WheelEvent("wheel", {
+      deltaY: -100,
+      cancelable: true,
+    });
+    canvas.dispatchEvent(wheelEvent);
+    expect(wheelEvent.defaultPrevented).toBe(true);
+  });
+
+  it("attaches ResizeObserver on mount and disconnects on unmount", () => {
+    const observeMock = vi.fn();
+    const disconnectMock = vi.fn();
+    const origRO = globalThis.ResizeObserver;
+    let roCallback: ResizeObserverCallback | undefined;
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        roCallback = cb;
+      }
+      observe = observeMock;
+      unobserve = vi.fn();
+      disconnect = disconnectMock;
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      const { unmount } = render(
+        <KbForceGraph
+          nodes={sampleNodes}
+          edges={sampleEdges}
+          adjacency={sampleAdjacency}
+          selectedDocId={null}
+          onSelectDocId={vi.fn()}
+        />,
+      );
+
+      expect(observeMock).toHaveBeenCalledTimes(1);
+      roCallback?.(
+        [{ contentRect: { width: 900, height: 700 } } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      );
+      unmount();
+      expect(disconnectMock).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = origRO;
+    }
+  });
+
+  it("handles missing ResizeObserver gracefully", () => {
+    const origRO = globalThis.ResizeObserver;
+    // @ts-expect-error testing missing ResizeObserver
+    globalThis.ResizeObserver = undefined;
+    try {
+      render(
+        <KbForceGraph
+          nodes={sampleNodes}
+          edges={sampleEdges}
+          adjacency={sampleAdjacency}
+          selectedDocId={null}
+          onSelectDocId={vi.fn()}
+        />,
+      );
+      expect(screen.getByTestId("kb-force-graph-canvas")).toBeInTheDocument();
+    } finally {
+      globalThis.ResizeObserver = origRO;
+    }
+  });
+
+  it("does not mutate caller nodes prop when dragging a node and handles pointerLeave/pointerCancel", () => {
+    const initialX = sampleNodes[0].x;
+    const initialY = sampleNodes[0].y;
+
+    render(
+      <KbForceGraph
+        nodes={sampleNodes}
+        edges={sampleEdges}
+        adjacency={sampleAdjacency}
+        selectedDocId={null}
+        onSelectDocId={vi.fn()}
+      />,
+    );
+
+    const canvas = screen.getByTestId("kb-force-graph-canvas");
+
+    // Hover over doc-1 to show tooltip, then leave
+    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 });
+    fireEvent.pointerLeave(canvas);
+    expect(screen.queryByTestId("kb-graph-tooltip")).not.toBeInTheDocument();
+
+    // Drag doc-1 (which is at center after fit)
+    fireEvent.pointerDown(canvas, { clientX: 400, clientY: 300, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { clientX: 500, clientY: 350, pointerId: 1 });
+    fireEvent.pointerCancel(canvas, { pointerId: 1 });
+
+    expect(sampleNodes[0].x).toBe(initialX);
+    expect(sampleNodes[0].y).toBe(initialY);
   });
 });

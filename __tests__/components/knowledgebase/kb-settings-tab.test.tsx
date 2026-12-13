@@ -84,12 +84,8 @@ describe("KbSettingsTab", () => {
       />,
     );
 
-    expect(screen.getByPlaceholderText("Knowledge base name")).toHaveValue(
-      "Maruf Credentials",
-    );
-    expect(
-      screen.getByPlaceholderText("Describe what this knowledge base contains..."),
-    ).toHaveValue("Credentials");
+    expect(screen.getByLabelText("Name")).toHaveValue("Maruf Credentials");
+    expect(screen.getByLabelText("Description")).toHaveValue("Credentials");
     expect(screen.getByText("Metadata & Relations Model")).toBeInTheDocument();
     expect(
       screen.getByText("Use Global Default (GPT-4o Mini)"),
@@ -166,7 +162,10 @@ describe("KbSettingsTab", () => {
     );
 
     expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: /re-index now/i }));
+    const reindexBtn = screen.getByRole("button", { name: /re-index now/i });
+    expect(reindexBtn.parentElement).toHaveClass("dark:text-amber-300");
+    expect(reindexBtn.parentElement).not.toHaveClass("dark:text-blue-300");
+    fireEvent.click(reindexBtn);
     expect(onReindex).toHaveBeenCalledTimes(1);
 
     rerender(

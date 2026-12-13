@@ -87,16 +87,22 @@ export function KbSettingsTab({
 
       <div className="max-w-2xl space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium">Name</label>
+          <label htmlFor="kb-name" className="text-sm font-medium">
+            Name
+          </label>
           <Input
+            id="kb-name"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Knowledge base name"
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium">Description</label>
+          <label htmlFor="kb-description" className="text-sm font-medium">
+            Description
+          </label>
           <Textarea
+            id="kb-description"
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
             placeholder="Describe what this knowledge base contains..."
@@ -174,7 +180,7 @@ export function KbSettingsTab({
           </div>
 
           {kb.indexStatus === "stale" && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-blue-300">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
               <div className="flex items-center gap-1.5 font-semibold">
                 <AlertTriangle className="h-4 w-4" />
                 Re-index required

@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getKnowledgebaseGraph } from "@/actions/knowledgebases/get-knowledgebase-graph";
 import { KbForceGraph } from "@/components/knowledgebase/kb-force-graph";
 import { KbGraphNodeDetails } from "@/components/knowledgebase/kb-graph-node-details";
@@ -61,31 +61,49 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
 
   // Interaction states
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+  const [focusedNode, setFocusedNode] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [relationFilter, setRelationFilter] = useState<string>("all");
   const [disabledTypes, setDisabledTypes] = useState<Set<string>>(new Set());
+  const requestIdRef = useRef(0);
+  const focusSeqRef = useRef(0);
+
+  const focusNode = useCallback((docId: string) => {
+    focusSeqRef.current += 1;
+    setFocusedNode({ id: docId, seq: focusSeqRef.current });
+  }, []);
 
   const fetchGraph = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
       const res = await getKnowledgebaseGraph(kbId);
+      if (requestId !== requestIdRef.current) return;
       if (res.ok) {
         setGraphData(res.value);
       } else {
         setError(res.error.message || "Failed to load document graph");
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setError("Failed to load document graph");
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [kbId]);
 
   useEffect(() => {
     fetchGraph();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [fetchGraph]);
 
   // Distinct document types present in this knowledge base
@@ -167,7 +185,7 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
 
   const handleSelectSearchItem = (docId: string) => {
     setSelectedDocId(docId);
-    setFocusedNodeId(docId);
+    focusNode(docId);
     setIsSearchOpen(false);
     setSearchQuery("");
   };
@@ -219,7 +237,14 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
       {/* Top Filter and Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Search Input with Autocomplete Dropdown */}
-        <div className="relative w-full max-w-sm">
+        <div
+          className="relative w-full max-w-sm"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsSearchOpen(false);
+            }
+          }}
+        >
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-3.5 w-3.5" />
           <Input
             placeholder="Search documents or entities..."
@@ -229,6 +254,11 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
               setIsSearchOpen(true);
             }}
             onFocus={() => setIsSearchOpen(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setIsSearchOpen(false);
+              }
+            }}
             className="h-8 pl-8 text-xs"
           />
           {searchQuery && (
@@ -310,7 +340,7 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
           adjacency={layout.adjacency}
           selectedDocId={selectedDocId}
           onSelectDocId={setSelectedDocId}
-          focusedNodeId={focusedNodeId}
+          focusedNode={focusedNode}
         />
 
         {/* Floating Stats Pill */}
@@ -339,7 +369,7 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
                 relations={graphData.relations}
                 onSelectDocument={(id) => {
                   setSelectedDocId(id);
-                  setFocusedNodeId(id);
+                  focusNode(id);
                 }}
                 onClose={() => setSelectedDocId(null)}
               />

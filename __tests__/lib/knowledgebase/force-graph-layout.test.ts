@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DOCUMENT_TYPE_COLORS,
   computeFitCamera,
@@ -195,5 +195,29 @@ describe("force-graph-layout", () => {
 
     const layoutMany = computeForceGraphLayout(manyDocs, []);
     expect(layoutMany.nodes).toHaveLength(155);
+  });
+
+  it("clamps coincident repulsion distance to >= 1 and yields finite coordinates", () => {
+    const origHypot = Math.hypot;
+    const hypotSpy = vi
+      .spyOn(Math, "hypot")
+      .mockImplementation((...args: number[]) => {
+        // Return 0 on first call to simulate coincident coordinates during repulsion
+        if (hypotSpy.mock.calls.length <= 10) return 0;
+        return origHypot(...args);
+      });
+
+    try {
+      const layout = computeForceGraphLayout(sampleDocs, sampleRelations, {
+        iterations: 5,
+      });
+      expect(layout.nodes).toHaveLength(3);
+      for (const node of layout.nodes) {
+        expect(Number.isFinite(node.x)).toBe(true);
+        expect(Number.isFinite(node.y)).toBe(true);
+      }
+    } finally {
+      hypotSpy.mockRestore();
+    }
   });
 });

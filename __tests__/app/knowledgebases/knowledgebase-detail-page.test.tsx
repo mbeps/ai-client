@@ -595,4 +595,101 @@ describe("KnowledgebasePage - In-Flight Document Polling & Lifecycle (Task 5)", 
       screen.queryByText("Metadata & Relations Model"),
     ).not.toBeInTheDocument();
   });
+
+  it("does not duplicate document row when 1s poll returns uploaded doc before ingest resolves, and makes 0 listModels/extra getUserSettings calls on 3s poll", async () => {
+    const nuqs = await import("nuqs");
+    vi.mocked(nuqs.useQueryState).mockReturnValue([
+      "documents",
+      vi.fn(),
+    ] as unknown as ReturnType<typeof nuqs.useQueryState>);
+    vi.useFakeTimers();
+
+    const indexingKb: KnowledgebaseRow = {
+      ...baseKb,
+      indexStatus: "indexing",
+    };
+    mockGetKnowledgebase.mockResolvedValue({ ok: true, value: indexingKb });
+    mockListDocuments.mockResolvedValueOnce({ ok: true, value: [] });
+
+    const uploadedDoc: KbDocumentRow = {
+      id: "doc-race-1",
+      kbId: "kb-1",
+      userId: "user-1",
+      name: "race-doc.pdf",
+      mimeType: "application/pdf",
+      size: 1024,
+      s3Key: "kb/kb-1/doc-race-1/race-doc.pdf",
+      status: "pending",
+      statusMessage: null,
+      chunkCount: 0,
+      tokenCount: 0,
+      truncated: false,
+      documentType: "general",
+      summary: "",
+      keyEntities: [],
+      tableOfContents: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    mockUploadKbDocument.mockResolvedValueOnce({ ok: true, value: uploadedDoc });
+
+    let resolveIngest!: (val: {
+      ok: false;
+      error: { code: string; message: string };
+    }) => void;
+    mockIngestKbDocument.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveIngest = resolve;
+        }),
+    );
+
+    render(<KnowledgebasePage />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    expect(mockListModels).toHaveBeenCalledTimes(0);
+    expect(mockGetUserSettings).toHaveBeenCalledTimes(1);
+
+    // Trigger upload
+    fireEvent.click(screen.getByRole("button", { name: /upload/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("simulate-upload-success"));
+    });
+
+    // While ingest is still pending, 1s poll returns the same uploadedDoc
+    mockListDocuments.mockResolvedValueOnce({
+      ok: true,
+      value: [{ ...uploadedDoc, status: "processing" }],
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    // Must appear only ONCE (no duplicate row)
+    expect(screen.getAllByText("race-doc.pdf")).toHaveLength(1);
+
+    // Advance to 3s indexing poll
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    expect(mockListModels).toHaveBeenCalledTimes(0);
+    expect(mockGetUserSettings).toHaveBeenCalledTimes(1);
+
+    // Now ingest fails -> updates existing row in place without duplicating
+    await act(async () => {
+      resolveIngest({
+        ok: false,
+        error: { code: "INTERNAL", message: "Ingest failed in-place" },
+      });
+    });
+
+    expect(screen.getAllByText("race-doc.pdf")).toHaveLength(1);
+    expect(screen.getByText("Ingest failed in-place")).toBeInTheDocument();
+  });
 });

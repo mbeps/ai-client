@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteKnowledgebase } from "@/actions/knowledgebases/delete-knowledgebase";
 import { getKnowledgebase } from "@/actions/knowledgebases/get-knowledgebase";
@@ -9,7 +9,6 @@ import { listDocuments } from "@/actions/knowledgebases/list-documents";
 import { reindexKnowledgebase } from "@/actions/knowledgebases/reindex-knowledgebase";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { uploadKbDocument } from "@/actions/knowledgebases/upload-kb-document";
-import { listModels } from "@/actions/models/list-models";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
@@ -18,62 +17,59 @@ import { useUserModels } from "@/hooks/use-user-models";
 import { logger } from "@/lib/logger";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
+import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
-type KbModelLabels = {
-  embeddingModelLabel: string;
-  globalKbModelLabel?: string;
-};
-
-async function resolveKbModelLabels(): Promise<KbModelLabels> {
-  const [settingsRes, embeddingModelsRes, chatModelsRes] = await Promise.all([
-    getUserSettings(),
-    listModels({ type: "embedding", isEnabled: true }),
-    listModels({ type: "chat", isEnabled: true }),
-  ]);
-
-  const settings = settingsRes.ok ? settingsRes.value : null;
-  const embeddingModels = embeddingModelsRes.ok ? embeddingModelsRes.value : [];
-  const chatModels = chatModelsRes.ok ? chatModelsRes.value : [];
-
-  const activeEmbedding =
-    embeddingModels.find((m) => m.id === settings?.defaultEmbeddingModelId) ||
-    embeddingModels[0];
-
-  const kbDefaultId =
-    settings?.defaultKbModelId ?? settings?.defaultChatModelId ?? null;
-  const activeKbModel =
-    chatModels.find((m) => m.id === kbDefaultId) || chatModels[0];
-
-  return {
-    embeddingModelLabel: activeEmbedding?.label ?? "Not configured",
-    globalKbModelLabel: activeKbModel?.label,
-  };
+function upsertDocument(
+  prev: KbDocumentRow[],
+  doc: KbDocumentRow,
+): KbDocumentRow[] {
+  const index = prev.findIndex((item) => item.id === doc.id);
+  if (index === -1) {
+    return [doc, ...prev];
+  }
+  const next = [...prev];
+  next[index] = doc;
+  return next;
 }
 
 function useKnowledgebaseDetail(kbId: string) {
   const [kb, setKb] = useState<KnowledgebaseRow | null>(null);
-  const [embeddingModelLabel, setEmbeddingModelLabel] =
-    useState<string>("Not configured");
-  const [globalKbModelLabel, setGlobalKbModelLabel] = useState<
-    string | undefined
-  >(undefined);
   const [isLoading, setIsLoading] = useState(true);
+  const activeKbIdRef = useRef(kbId);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeKbIdRef.current = kbId;
+    setIsLoading(true);
+    setKb(null);
+  }, [kbId]);
 
   const fetchKb = useCallback(async () => {
+    const requestKbId = kbId;
     try {
-      const [res, labels] = await Promise.all([
-        getKnowledgebase(kbId),
-        resolveKbModelLabels(),
-      ]);
+      const res = await getKnowledgebase(requestKbId);
+      if (!isMountedRef.current || activeKbIdRef.current !== requestKbId) {
+        return;
+      }
       if (res.ok) {
         setKb(res.value);
       }
-      setEmbeddingModelLabel(labels.embeddingModelLabel);
-      setGlobalKbModelLabel(labels.globalKbModelLabel);
     } catch (error) {
+      if (!isMountedRef.current || activeKbIdRef.current !== requestKbId) {
+        return;
+      }
       logger.error("Failed to fetch knowledgebase", error);
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current && activeKbIdRef.current === requestKbId) {
+        setIsLoading(false);
+      }
     }
   }, [kbId]);
 
@@ -84,7 +80,7 @@ function useKnowledgebaseDetail(kbId: string) {
       const res = await reindexKnowledgebase(kbId);
       if (res.ok) {
         toast.success("Indexing started");
-        fetchKb();
+        void fetchKb();
       } else {
         toast.error(res.error.message || "Failed to start re-indexing");
       }
@@ -95,23 +91,30 @@ function useKnowledgebaseDetail(kbId: string) {
   }, [kbId, kb?.indexStatus, fetchKb]);
 
   useEffect(() => {
-    fetchKb();
+    void fetchKb();
   }, [fetchKb]);
 
   useEffect(() => {
     if (kb?.indexStatus !== "indexing") return;
 
+    let cancelled = false;
+    let inFlight = false;
     const interval = setInterval(() => {
-      fetchKb();
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void fetchKb().finally(() => {
+        inFlight = false;
+      });
     }, 3000);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [kb?.indexStatus, fetchKb]);
 
   return {
     kb,
-    embeddingModelLabel,
-    globalKbModelLabel,
     isLoading,
     fetchKb,
     handleReindex,
@@ -128,19 +131,39 @@ function useKnowledgebaseDocuments(
   const [pendingUploads, setPendingUploads] = useState<
     { tempId: string; name: string }[]
   >([]);
+  const activeKbIdRef = useRef(kbId);
+  const isMountedRef = useRef(true);
 
-  const fetchDocuments = useCallback(() => {
-    listDocuments(kbId)
-      .then((res) => {
-        if (res.ok) {
-          setDocuments(res.value);
-        }
-      })
-      .catch(() => {});
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeKbIdRef.current = kbId;
+    setDocuments([]);
+    setPendingUploads([]);
+  }, [kbId]);
+
+  const fetchDocuments = useCallback(async () => {
+    const requestKbId = kbId;
+    try {
+      const res = await listDocuments(requestKbId);
+      if (!isMountedRef.current || activeKbIdRef.current !== requestKbId) {
+        return;
+      }
+      if (res.ok) {
+        setDocuments(res.value);
+      }
+    } catch {
+      // Polling errors are retried on the next tick
+    }
   }, [kbId]);
 
   useEffect(() => {
-    fetchDocuments();
+    void fetchDocuments();
   }, [fetchDocuments]);
 
   const hasInFlightDocs =
@@ -151,11 +174,20 @@ function useKnowledgebaseDocuments(
   useEffect(() => {
     if (indexStatus !== "indexing" && !hasInFlightDocs) return;
 
+    let cancelled = false;
+    let inFlight = false;
     const interval = setInterval(() => {
-      fetchDocuments();
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void fetchDocuments().finally(() => {
+        inFlight = false;
+      });
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [indexStatus, hasInFlightDocs, fetchDocuments]);
 
   const prevInFlightRef = useRef(false);
@@ -195,23 +227,23 @@ function useKnowledgebaseDocuments(
         setPendingUploads((prev) =>
           prev.filter((item) => item.tempId !== tempId),
         );
+        // Upsert immediately so a concurrent 1s poll cannot create a duplicate row
+        setDocuments((prev) => upsertDocument(prev, doc));
 
         const ingestRes = await ingestKbDocument(doc.id);
         if (!ingestRes.ok) {
           const errMsg = ingestRes.error.message || "Ingestion failed";
-          setDocuments((prev) => [
-            {
+          setDocuments((prev) =>
+            upsertDocument(prev, {
               ...doc,
               status: "failed",
               statusMessage: errMsg,
-            },
-            ...prev,
-          ]);
+            }),
+          );
           return;
         }
 
         toast.success(`"${file.name}" uploaded and queued for processing`);
-        setDocuments((prev) => [doc, ...prev]);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Upload failed";
         toast.error(msg);
@@ -361,24 +393,70 @@ export function useKnowledgebasePageState(kbId: string) {
   const { ragMode, requiresEmbedding } = useRagConfig();
   const { models, isLoading: isModelsLoading } = useUserModels("embedding");
   const { models: chatModels } = useUserModels("chat");
+  const [userSettings, setUserSettings] = useState<UserSettingsRow | null>(
+    null,
+  );
+
+  // Fetch user settings once on mount; model lists come from useUserModels
+  useEffect(() => {
+    let cancelled = false;
+    getUserSettings()
+      .then((res) => {
+        if (!cancelled && res.ok) {
+          setUserSettings(res.value);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const { embeddingModelLabel, globalKbModelLabel } = useMemo(() => {
+    const activeEmbedding =
+      models.find((m) => m.id === userSettings?.defaultEmbeddingModelId) ||
+      models[0];
+
+    const kbDefaultId =
+      userSettings?.defaultKbModelId ??
+      userSettings?.defaultChatModelId ??
+      null;
+    const activeKbModel =
+      chatModels.find((m) => m.id === kbDefaultId) || chatModels[0];
+
+    return {
+      embeddingModelLabel: activeEmbedding?.label ?? "Not configured",
+      globalKbModelLabel: activeKbModel?.label,
+    };
+  }, [models, chatModels, userSettings]);
+
   const hasNoModels =
     requiresEmbedding && !isModelsLoading && models.length === 0;
 
-  const hasAutoTriggeredReindexRef = useRef(false);
+  const autoReindexedKbIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (
-      detail.kb?.indexStatus === "stale" &&
-      !hasAutoTriggeredReindexRef.current &&
+      detail.kb?.id === kbId &&
+      detail.kb.indexStatus === "stale" &&
+      autoReindexedKbIdRef.current !== kbId &&
       !docs.hasInFlightDocs
     ) {
-      hasAutoTriggeredReindexRef.current = true;
-      detail.handleReindex();
+      autoReindexedKbIdRef.current = kbId;
+      void detail.handleReindex();
     }
-  }, [detail.kb?.indexStatus, detail.handleReindex, docs.hasInFlightDocs]);
+  }, [
+    kbId,
+    detail.kb?.id,
+    detail.kb?.indexStatus,
+    detail.handleReindex,
+    docs.hasInFlightDocs,
+  ]);
 
   return {
     ...detail,
+    embeddingModelLabel,
+    globalKbModelLabel,
     docs,
     settings,
     deletion,

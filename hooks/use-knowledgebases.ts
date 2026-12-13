@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type KnowledgebaseWithCount,
   listKnowledgebases,
@@ -58,6 +58,15 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
     KnowledgebaseWithCount[]
   >([]);
   const [isLoading, setIsLoading] = useState(enabled);
+  const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const normalizedKnowledgebases = useMemo<Knowledgebase[]>(() => {
     return knowledgebases.map((kb) => ({
@@ -67,14 +76,20 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
   }, [knowledgebases]);
 
   const refresh = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
     try {
       const value = await fetchKnowledgebasesDeduped();
+      if (!mountedRef.current) return;
+      hasLoadedRef.current = true;
       if (value) {
         setKnowledgebases(value);
       }
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 

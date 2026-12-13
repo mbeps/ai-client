@@ -264,8 +264,10 @@ export function computeForceGraphLayout(
     };
   });
 
-  const nodeMap = new Map<string, PositionedGraphNode>();
-  for (const n of nodes) nodeMap.set(n.id, n);
+  const nodeIndexMap = new Map<string, number>();
+  nodes.forEach((n, index) => {
+    nodeIndexMap.set(n.id, index);
+  });
 
   const iterations = options?.iterations ?? (nodes.length > 150 ? 120 : 180);
   const k = Math.max(40, 300 / Math.sqrt(nodes.length));
@@ -284,7 +286,7 @@ export function computeForceGraphLayout(
         const v = nodes[j];
         const dx = u.x - v.x;
         const dy = u.y - v.y;
-        const d = Math.hypot(dx, dy);
+        const d = Math.max(1, Math.hypot(dx, dy));
 
         const force = repulsionStrength / (d * d);
         const fX = (dx / d) * force;
@@ -299,11 +301,11 @@ export function computeForceGraphLayout(
 
     // Edge spring attraction
     for (const edge of validEdges) {
-      const u = nodeMap.get(edge.sourceDocId)!;
-      const v = nodeMap.get(edge.targetDocId)!;
+      const idxU = nodeIndexMap.get(edge.sourceDocId)!;
+      const idxV = nodeIndexMap.get(edge.targetDocId)!;
+      const u = nodes[idxU];
+      const v = nodes[idxV];
 
-      const idxU = nodes.indexOf(u);
-      const idxV = nodes.indexOf(v);
       const dx = v.x - u.x;
       const dy = v.y - u.y;
       const d = Math.max(1, Math.hypot(dx, dy));
