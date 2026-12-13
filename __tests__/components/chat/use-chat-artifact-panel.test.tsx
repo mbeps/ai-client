@@ -346,5 +346,117 @@ describe("useChatArtifactPanel", () => {
       expect.stringContaining("# Updated Fallback"),
     );
   });
+
+  it("preserves allArtifacts and handleToggleArtifact identity across streaming text deltas with activeToolCalls", () => {
+    const updateMessageMetadataDb = vi.fn();
+    const thread: Message[] = [];
+    const activeToolCalls: any[] = [
+      {
+        toolCallId: "tc-stream-1",
+        toolName: "manage_artifact",
+        state: "done",
+        args: { title: "Stream Doc", type: "markdown" },
+        result: {
+          artifact: {
+            id: "art-stream-1",
+            type: "markdown",
+            title: "Stream Doc",
+            content: "# Streamed",
+          },
+        },
+      },
+    ];
+
+    const { result, rerender } = renderHook(
+      ({ streamingContent }: { streamingContent: string | null }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          activeToolCalls,
+          streamingContent,
+          updateMessageMetadataDb,
+        ),
+      { initialProps: { streamingContent: "Hello" } },
+    );
+
+    const initialArtifacts = result.current.allArtifacts;
+    const initialToggle = result.current.handleToggleArtifact;
+    expect(initialArtifacts).toHaveLength(1);
+
+    rerender({ streamingContent: "Hello world! More tokens..." });
+
+    expect(result.current.allArtifacts).toBe(initialArtifacts);
+    expect(result.current.handleToggleArtifact).toBe(initialToggle);
+  });
+
+  it("extracts closed streaming Mermaid blocks even when activeToolCalls is empty and keeps ref stable on plain text", () => {
+    const updateMessageMetadataDb = vi.fn();
+    const thread: Message[] = [];
+    const activeToolCalls: any[] = [];
+    const mermaidContent = "Intro\n```mermaid\ngraph TD\nA-->B\n```\n";
+
+    const { result, rerender } = renderHook(
+      ({ streamingContent }: { streamingContent: string | null }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          activeToolCalls,
+          streamingContent,
+          updateMessageMetadataDb,
+        ),
+      { initialProps: { streamingContent: mermaidContent } },
+    );
+
+    expect(result.current.allArtifacts).toHaveLength(1);
+    expect(result.current.allArtifacts[0]).toMatchObject({
+      type: "mermaid",
+      content: "graph TD\nA-->B",
+    });
+    const firstArtifacts = result.current.allArtifacts;
+
+    // Appending plain text after the closed mermaid fence preserves allArtifacts reference
+    rerender({ streamingContent: `${mermaidContent}\nMore explanation text.` });
+    expect(result.current.allArtifacts).toBe(firstArtifacts);
+
+    // Clicking the streaming Mermaid artifact toggles it closed/open
+    act(() => {
+      result.current.handleToggleArtifact(result.current.allArtifacts[0]);
+    });
+    expect(result.current.isArtifactOpen).toBe(false);
+
+    act(() => {
+      result.current.handleToggleArtifact(result.current.allArtifacts[0]);
+    });
+    expect(result.current.isArtifactOpen).toBe(true);
+  });
+
+  it("ignores handleToggleArtifact when the target artifact is not found", () => {
+    const updateMessageMetadataDb = vi.fn();
+    const { result } = renderHook(() =>
+      useChatArtifactPanel(
+        "chat-1",
+        undefined,
+        [],
+        [],
+        null,
+        updateMessageMetadataDb,
+      ),
+    );
+
+    act(() => {
+      result.current.handleToggleArtifact({
+        id: "non-existent",
+        type: "markdown",
+        title: "Missing",
+        content: "",
+        messageId: "msg-missing",
+      });
+    });
+
+    expect(result.current.isArtifactOpen).toBe(false);
+    expect(result.current.artifactIndex).toBe(-1);
+  });
 });
 

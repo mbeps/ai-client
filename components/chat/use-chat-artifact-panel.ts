@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { logger } from "@/lib/logger";
@@ -153,20 +153,23 @@ function collectMessageArtifacts(thread: Message[]): {
 }
 
 const EMPTY_ARTIFACTS: ArtifactData[] = [];
+const MERMAID_FENCE_REGEX = /```mermaid\s*\n([\s\S]*?)```/g;
 
-/**
- * Performs collect streaming artifacts.
- *
- * @param activeToolCalls - Target active tool calls
- * @param streamingContent - Target streaming content
- * @param persistedSeenIds - IDs already present in persisted message artifacts
- * @param startIndex - Starting artifact count for fallback IDs
- * @returns Streaming-only artifacts not yet persisted in the thread
- * @author Maruf Bepary
- */
-function collectStreamingArtifacts(
-  activeToolCalls: ToolCallState[] | undefined,
+function extractClosedMermaidBlocksKey(
   streamingContent: string | null,
+): string {
+  if (!streamingContent?.includes("```mermaid")) {
+    return "";
+  }
+  const contents: string[] = [];
+  for (const match of streamingContent.matchAll(MERMAID_FENCE_REGEX)) {
+    contents.push(match[1].trim());
+  }
+  return contents.length > 0 ? JSON.stringify(contents) : "";
+}
+
+function collectStreamingToolArtifacts(
+  activeToolCalls: ToolCallState[] | undefined,
   persistedSeenIds: Set<string>,
   startIndex: number,
 ): ArtifactData[] {
@@ -177,7 +180,7 @@ function collectStreamingArtifacts(
   const streamingMsg: Message = {
     id: "streaming",
     role: "assistant",
-    content: streamingContent ?? "",
+    content: "",
     createdAt: new Date(),
     parentId: null,
     childrenIds: [],
@@ -196,6 +199,32 @@ function collectStreamingArtifacts(
   return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
 }
 
+function buildStreamingMermaidArtifacts(
+  closedMermaidBlocksKey: string,
+  existingArtifacts: ArtifactData[],
+  seenIds: Set<string>,
+): ArtifactData[] {
+  if (!closedMermaidBlocksKey) return EMPTY_ARTIFACTS;
+  const blocks = JSON.parse(closedMermaidBlocksKey) as string[];
+  const result: ArtifactData[] = [];
+  blocks.forEach((content, i) => {
+    const id = `streaming-mermaid-${i}`;
+    const alreadyExists =
+      seenIds.has(id) ||
+      existingArtifacts.some((a) => a.content.trim() === content);
+    if (!alreadyExists) {
+      result.push({
+        id,
+        type: "mermaid",
+        title: i === 0 ? "Mermaid Diagram" : `Mermaid Diagram ${i + 1}`,
+        content,
+        messageId: "streaming",
+      });
+    }
+  });
+  return result.length > 0 ? result : EMPTY_ARTIFACTS;
+}
+
 /**
  * Finds artifact index.
  *
@@ -211,7 +240,11 @@ function findArtifactIndex(
   return artifacts.findIndex(
     (a) =>
       a.id === target.id ||
-      (a.messageId === target.messageId && a.title === target.title),
+      (a.messageId === target.messageId && a.title === target.title) ||
+      (a.messageId === "streaming" &&
+        a.type === target.type &&
+        a.title === target.title &&
+        a.content === target.content),
   );
 }
 
@@ -365,29 +398,64 @@ export function useChatArtifactPanel(
     [thread],
   );
 
-  const streamingArtifacts = useMemo(
+  const streamingToolArtifacts = useMemo(
     () =>
-      collectStreamingArtifacts(
+      collectStreamingToolArtifacts(
         activeToolCalls,
-        streamingContent,
         persistedArtifacts.seenIds,
         persistedArtifacts.artifacts.length,
       ),
     [
       activeToolCalls,
-      streamingContent,
       persistedArtifacts.seenIds,
       persistedArtifacts.artifacts.length,
     ],
   );
 
-  const allArtifacts = useMemo(
-    () =>
-      streamingArtifacts.length === 0
-        ? persistedArtifacts.artifacts
-        : [...persistedArtifacts.artifacts, ...streamingArtifacts],
-    [persistedArtifacts.artifacts, streamingArtifacts],
+  const closedMermaidBlocksKey = useMemo(
+    () => extractClosedMermaidBlocksKey(streamingContent),
+    [streamingContent],
   );
+
+  const streamingMermaidArtifacts = useMemo(() => {
+    const existing =
+      streamingToolArtifacts.length === 0
+        ? persistedArtifacts.artifacts
+        : [...persistedArtifacts.artifacts, ...streamingToolArtifacts];
+    return buildStreamingMermaidArtifacts(
+      closedMermaidBlocksKey,
+      existing,
+      persistedArtifacts.seenIds,
+    );
+  }, [
+    closedMermaidBlocksKey,
+    persistedArtifacts.artifacts,
+    persistedArtifacts.seenIds,
+    streamingToolArtifacts,
+  ]);
+
+  const allArtifacts = useMemo(() => {
+    if (
+      streamingToolArtifacts.length === 0 &&
+      streamingMermaidArtifacts.length === 0
+    ) {
+      return persistedArtifacts.artifacts;
+    }
+    return [
+      ...persistedArtifacts.artifacts,
+      ...streamingToolArtifacts,
+      ...streamingMermaidArtifacts,
+    ];
+  }, [
+    persistedArtifacts.artifacts,
+    streamingToolArtifacts,
+    streamingMermaidArtifacts,
+  ]);
+
+  const allArtifactsRef = useRef(allArtifacts);
+  useEffect(() => {
+    allArtifactsRef.current = allArtifacts;
+  }, [allArtifacts]);
 
   const activeArtifact =
     artifactIndex >= 0 && artifactIndex < allArtifacts.length
@@ -407,18 +475,17 @@ export function useChatArtifactPanel(
 
   const handleToggleArtifact = useCallback(
     (artifact: ArtifactData) => {
-      const targetIdx = findArtifactIndex(allArtifacts, artifact);
+      const targetIdx = findArtifactIndex(allArtifactsRef.current, artifact);
+      if (targetIdx < 0) return;
 
       if (isArtifactOpen && artifactIndex === targetIdx) {
         setIsArtifactOpen(false);
         return;
       }
-      if (targetIdx >= 0) {
-        setArtifactIndex(targetIdx);
-      }
+      setArtifactIndex(targetIdx);
       setIsArtifactOpen(true);
     },
-    [allArtifacts, isArtifactOpen, artifactIndex],
+    [isArtifactOpen, artifactIndex],
   );
 
   const handleUpdateArtifact = useCallback(

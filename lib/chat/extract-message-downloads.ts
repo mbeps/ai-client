@@ -10,6 +10,7 @@ import {
   getExtension,
   inferDownloadType,
 } from "@/lib/chat/downloads/download-type-inference";
+import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
 import type { Message } from "@/types/message/message";
@@ -84,25 +85,11 @@ function processToolOutput(
   }
 }
 
-function parseMetadataObject(
-  metadata: unknown,
-): Record<string, unknown> | null {
-  if (!metadata) return null;
-  try {
-    const meta = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
-    return typeof meta === "object" && meta !== null
-      ? (meta as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function extractDownloadsFromPersistedMetadata(
   metadata: unknown,
   registerItem: RegisterDownloadFn,
 ): void {
-  const meta = parseMetadataObject(metadata);
+  const meta = parseJsonRecord(metadata);
   if (!meta || !Array.isArray(meta.toolResults)) return;
 
   const toolCallsList = Array.isArray(meta.toolCalls) ? meta.toolCalls : [];

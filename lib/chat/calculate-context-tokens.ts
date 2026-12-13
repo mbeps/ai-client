@@ -122,7 +122,9 @@ function estimateSingleToolResultTokens(tr: {
     return estimateTokens(`Artifact "${artTitle}" created successfully.`);
   }
   const rawStr =
-    typeof tr.result === "string" ? tr.result : JSON.stringify(tr.result);
+    typeof tr.result === "string"
+      ? tr.result
+      : (JSON.stringify(tr.result) ?? "");
   // Cap estimate to bounded representation (max 8000 chars)
   return estimateTokens(rawStr.slice(0, 8000));
 }
@@ -139,7 +141,7 @@ function estimateToolCallsTokens(toolCalls?: Array<{ args: unknown }>): number {
   let tokens = 0;
   for (const tc of toolCalls) {
     tokens += estimateTokens(
-      typeof tc.args === "string" ? tc.args : JSON.stringify(tc.args),
+      typeof tc.args === "string" ? tc.args : (JSON.stringify(tc.args) ?? ""),
     );
   }
   return tokens;

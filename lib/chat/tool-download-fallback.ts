@@ -1,4 +1,4 @@
-import type { ToolSet } from "ai";
+import type { ToolExecutionOptions, ToolSet } from "ai";
 import { randomUUID } from "crypto";
 import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
@@ -7,6 +7,8 @@ import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutati
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 const log = getLogger(["app", "chat", "download-fallback"]);
+
+export const MAX_FALLBACK_DOWNLOADS_PER_TURN = 10;
 
 /**
  * Represents execute tool download fallback params.
@@ -162,7 +164,7 @@ export function isStagingTool(toolName: string): boolean {
  * @returns True if the tool is an internal non-producer tool
  * @author Maruf Bepary
  */
-function isInternalNonProducerTool(toolName: string): boolean {
+export function isInternalNonProducerTool(toolName: string): boolean {
   const lower = toolName.toLowerCase();
   return (
     INTERNAL_NON_PRODUCER_TOOLS.has(lower) || lower.startsWith("scratchpad_")
@@ -205,7 +207,7 @@ export function isFileProducerOrMutationTool(toolName: string): boolean {
  * @returns True if the result indicates an error
  * @author Maruf Bepary
  */
-function isToolErrorResult(result: unknown): boolean {
+export function isToolErrorResult(result: unknown): boolean {
   if (!result || typeof result !== "object") return false;
   const obj = result as Record<string, unknown>;
   return Boolean(obj.error) || obj.isError === true;
@@ -268,84 +270,45 @@ function extractFilePathFromRecord(record: unknown): string | null {
   return null;
 }
 
-/**
- * Checks if a completed tool call was a download/export call targeting the file.
- *
- * @param tc - Completed tool record
- * @param targetBasename - Lowercase normalized basename
- * @returns True if matched
- * @author Maruf Bepary
- */
-function isDownloadCallMatchingFile(
-  tc: CompletedToolRecord,
-  targetBasename: string,
-): boolean {
-  const isDownload =
-    tc.toolName.toLowerCase().includes("download") ||
-    tc.toolName.toLowerCase().includes("export");
-  if (!isDownload || !tc.args || typeof tc.args !== "object") return false;
-
-  const callPath = extractFilePathFromRecord(tc.args);
-  if (!callPath) return false;
-  return callPath.toLowerCase().replace(/\\/g, "/").endsWith(targetBasename);
+function getNormalizedBasename(filePath: string): string {
+  const segments = filePath.trim().toLowerCase().replace(/\\/g, "/").split("/");
+  return segments[segments.length - 1];
 }
 
-/**
- * Checks if a completed tool result already contains file payload or URL.
- *
- * @param tc - Completed tool record
- * @param targetBasename - Lowercase normalized basename
- * @returns True if matched
- * @author Maruf Bepary
- */
-function isToolResultContainingFile(
-  tc: CompletedToolRecord,
-  targetBasename: string,
-): boolean {
-  if (!tc.result || typeof tc.result !== "object") return false;
-  const res = tc.result as Record<string, unknown>;
-  const hasContentOrUrl = Boolean(
-    res.file_content ||
-      res.fileContent ||
-      res.content_base64 ||
-      res.base64 ||
-      res.file_data ||
-      res.url ||
-      res.download_url ||
-      res.downloadUrl ||
-      res.file_url,
-  );
-  if (!hasContentOrUrl) return false;
-
-  const resPath =
-    extractFilePathFromRecord(res) ?? extractFilePathFromRecord(tc.args);
-  if (!resPath) return false;
-  return resPath.toLowerCase().replace(/\\/g, "/").endsWith(targetBasename);
-}
-
-/**
- * Checks whether a file path has already been downloaded or exported in completedTools.
- *
- * @param filePath - Target file path
- * @param completedTools - Target completed tools
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function isFileAlreadyDownloaded(
-  filePath: string,
+function collectDownloadedBasenames(
   completedTools: CompletedToolRecord[],
-): boolean {
-  const targetBasename = filePath
-    .toLowerCase()
-    .replace(/\\/g, "/")
-    .split("/")
-    .pop()!;
+): Set<string> {
+  const downloaded = new Set<string>();
+  for (const tc of completedTools) {
+    const isDownload =
+      tc.toolName.toLowerCase().includes("download") ||
+      tc.toolName.toLowerCase().includes("export");
+    if (isDownload && tc.args && typeof tc.args === "object") {
+      const callPath = extractFilePathFromRecord(tc.args);
+      if (callPath) downloaded.add(getNormalizedBasename(callPath));
+    }
 
-  return completedTools.some(
-    (tc) =>
-      isDownloadCallMatchingFile(tc, targetBasename) ||
-      isToolResultContainingFile(tc, targetBasename),
-  );
+    if (tc.result && typeof tc.result === "object") {
+      const res = tc.result as Record<string, unknown>;
+      const hasContentOrUrl = Boolean(
+        res.file_content ||
+          res.fileContent ||
+          res.content_base64 ||
+          res.base64 ||
+          res.file_data ||
+          res.url ||
+          res.download_url ||
+          res.downloadUrl ||
+          res.file_url,
+      );
+      if (hasContentOrUrl) {
+        const resPath =
+          extractFilePathFromRecord(res) ?? extractFilePathFromRecord(tc.args);
+        if (resPath) downloaded.add(getNormalizedBasename(resPath));
+      }
+    }
+  }
+  return downloaded;
 }
 
 /**
@@ -484,6 +447,7 @@ function collectCandidateFiles(
 ): Map<string, CandidateFile> {
   const candidateFiles = new Map<string, CandidateFile>();
   const latestStagedByServer = new Map<string, string>();
+  const downloadedBasenames = collectDownloadedBasenames(completedTools);
 
   for (const tc of completedTools) {
     if (isToolErrorResult(tc.result)) continue;
@@ -508,7 +472,7 @@ function collectCandidateFiles(
       pathInResult || pathInArgs || latestStagedByServer.get(serverName);
     if (!targetPath) continue;
 
-    if (!isFileAlreadyDownloaded(targetPath, completedTools)) {
+    if (!downloadedBasenames.has(getNormalizedBasename(targetPath))) {
       candidateFiles.set(targetPath, {
         serverName,
         argKey: findArgKeyForPath(tc.args, targetPath),
@@ -586,19 +550,13 @@ async function executeSingleFallbackDownload(
       { filePath, downloadToolName, serverName },
     );
 
-    const executeFn = downloadTool.execute as unknown as (
-      args: Record<string, string>,
-      opts: {
-        toolCallId: string;
-        messages: never[];
-        abortSignal?: AbortSignal;
-      },
-    ) => Promise<unknown>;
-    const downloadResult = await executeFn(toolArgs, {
+    const opts: ToolExecutionOptions<undefined> = {
       toolCallId: fallbackToolCallId,
       messages: [],
       abortSignal,
-    });
+      context: undefined,
+    };
+    const downloadResult = await downloadTool.execute(toolArgs, opts);
 
     if (!downloadResult) return null;
 
@@ -673,8 +631,21 @@ export async function executeToolDownloadFallback(
   }
 
   const addedRecords: CompletedToolRecord[] = [];
+  let attempted = 0;
 
   for (const [filePath, { serverName, argKey }] of candidateFiles.entries()) {
+    if (attempted >= MAX_FALLBACK_DOWNLOADS_PER_TURN) {
+      log.warn(
+        "Fallback download cap ({max}) reached; skipping remaining {remaining} files",
+        {
+          max: MAX_FALLBACK_DOWNLOADS_PER_TURN,
+          remaining: candidateFiles.size - attempted,
+        },
+      );
+      break;
+    }
+    attempted += 1;
+
     const fallbackRecord = await executeSingleFallbackDownload({
       filePath,
       serverName,

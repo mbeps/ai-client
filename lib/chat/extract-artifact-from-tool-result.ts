@@ -1,30 +1,8 @@
 import { ARTIFACT_TYPES, type ArtifactType } from "@/config/artifacts";
+import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 
 const VALID_ARTIFACT_TYPES: ReadonlySet<string> = new Set(ARTIFACT_TYPES);
-
-/**
- * Parses tool output payload if stringified JSON or validates object shape.
- *
- * @param raw - Raw input data to process
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function parseToolResultObject(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw === "string") {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object"
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  }
-  return raw && typeof raw === "object"
-    ? (raw as Record<string, unknown>)
-    : null;
-}
 
 /**
  * Resolves valid artifact type from raw artifact properties.
@@ -144,7 +122,7 @@ export function extractArtifactFromToolResult(
 
   if (record.toolName !== "manage_artifact") return null;
 
-  const parsedRecord = parseToolResultObject(record.result);
+  const parsedRecord = parseJsonRecord(record.result);
   if (!parsedRecord) return null;
 
   const rawArtifact = resolveRawArtifact(parsedRecord);

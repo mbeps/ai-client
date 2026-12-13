@@ -12,6 +12,7 @@ import {
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { filterAccessibleSkills } from "@/lib/skills/filter-accessible-skills";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -78,14 +79,21 @@ export interface ChatInteractionProps {
  * @author Maruf Bepary
  */
 function calculateSkillTokens(
-  skills: Skill[],
+  accessibleSkills: Skill[],
   selectedSkills: Set<string>,
   supportsTools: boolean,
+  skillMode?: "dynamic" | "none" | "specific",
 ): { selectedSkillTokens: number; availableSkillCount: number } {
-  const enabledSkills = skills.filter((s) => s.enabled);
+  if (skillMode === "none") {
+    return { selectedSkillTokens: 0, availableSkillCount: 0 };
+  }
   let injected = 0;
-  for (const skill of enabledSkills) {
-    if (!selectedSkills.has(skill.id)) continue;
+  let unselectedCount = 0;
+  for (const skill of accessibleSkills) {
+    if (!selectedSkills.has(skill.id)) {
+      unselectedCount += 1;
+      continue;
+    }
     injected += estimateTokens(skill.content);
     if (skill.files) {
       for (const f of skill.files) {
@@ -93,7 +101,7 @@ function calculateSkillTokens(
       }
     }
   }
-  const catalog = supportsTools ? enabledSkills.length : 0;
+  const catalog = supportsTools ? unselectedCount : 0;
   return { selectedSkillTokens: injected, availableSkillCount: catalog };
 }
 
@@ -165,14 +173,35 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
 
   const selections = useChatInputSelections(props);
 
+  const skillScopeContext = useMemo(
+    () => ({
+      projectId: props.projectId,
+      assistantId: props.assistantId,
+      skillMode: props.skillMode,
+      skillIds: props.skillIds,
+    }),
+    [props.projectId, props.assistantId, props.skillMode, props.skillIds],
+  );
+
+  const accessibleSkills = useMemo(
+    () => filterAccessibleSkills(services.skills, skillScopeContext),
+    [services.skills, skillScopeContext],
+  );
+
   const { selectedSkillTokens, availableSkillCount } = useMemo(
     () =>
       calculateSkillTokens(
-        services.skills,
+        accessibleSkills,
         selections.selectedSkills,
         services.supportsTools,
+        props.skillMode,
       ),
-    [services.skills, selections.selectedSkills, services.supportsTools],
+    [
+      accessibleSkills,
+      selections.selectedSkills,
+      services.supportsTools,
+      props.skillMode,
+    ],
   );
 
   const promptScopeContext = useMemo(
@@ -183,16 +212,6 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
       allowedPromptIds: props.promptIds,
     }),
     [props.projectId, props.assistantId, props.promptMode, props.promptIds],
-  );
-
-  const skillScopeContext = useMemo(
-    () => ({
-      projectId: props.projectId,
-      assistantId: props.assistantId,
-      skillMode: props.skillMode,
-      skillIds: props.skillIds,
-    }),
-    [props.projectId, props.assistantId, props.skillMode, props.skillIds],
   );
 
   const canCompact = useMemo(

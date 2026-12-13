@@ -558,5 +558,25 @@ describe("calculate-context-tokens utility", () => {
         baseline.breakdown.toolDefinitions + 180,
       );
     });
+
+    it("does not throw when toolResults.result or toolCalls.args is undefined", () => {
+      const result = calculateContextUsage({
+        selectedModel: mockModel,
+        thread: [
+          {
+            id: "m-undef",
+            role: "assistant",
+            content: "Done",
+            metadata: JSON.stringify({
+              toolCalls: [{ toolCallId: "tc-1", toolName: "some_tool" }],
+              toolResults: [{ toolCallId: "tc-1", toolName: "some_tool" }],
+            }),
+          },
+        ] as any,
+      });
+
+      expect(Number.isNaN(result.totalTokens)).toBe(false);
+      expect(result.breakdown.toolResults).toBe(0);
+    });
   });
 });

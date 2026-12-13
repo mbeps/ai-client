@@ -437,7 +437,10 @@ export function ChatUI({
   const chatAssistantId = chat?.agentId ?? chat?.assistantId;
   const activeArtifactId = activeArtifact?.id;
   const assistantName = currentAssistant?.name;
-  const assistantPrompt = currentAssistant?.prompt ?? undefined;
+  const combinedSystemPrompt =
+    [currentProject?.globalPrompt, currentAssistant?.prompt]
+      .filter(Boolean)
+      .join("\n\n") || undefined;
   const canMentionAssistant = checkCanMentionAssistant(
     thread.length,
     chatAssistantId,
@@ -519,7 +522,7 @@ export function ChatUI({
                 onStop={stopStream}
                 servers={allEnabledServers}
                 activeChatAssistantId={chatAssistantId}
-                systemPrompt={assistantPrompt}
+                systemPrompt={combinedSystemPrompt}
                 canMentionAssistant={canMentionAssistant}
                 initialSelectedServerIds={effectiveInitialServerIds}
                 initialSelectedTools={effectiveInitialSelectedTools}

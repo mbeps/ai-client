@@ -12,6 +12,33 @@ describe("resolveActiveContextToolNames", () => {
     ).toEqual([]);
   });
 
+  it("retains INTERACTIVE_UI when supportsTools is false unless blocked", () => {
+    expect(
+      resolveActiveContextToolNames({
+        selectedTools: [
+          INTERNAL_TOOL_IDS.INTERACTIVE_UI,
+          INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
+        ],
+        supportsTools: false,
+      }),
+    ).toEqual([INTERNAL_TOOL_IDS.INTERACTIVE_UI]);
+
+    expect(
+      resolveActiveContextToolNames({
+        selectedTools: ["interactive_ui"],
+        supportsTools: false,
+      }),
+    ).toEqual([INTERNAL_TOOL_IDS.INTERACTIVE_UI]);
+
+    expect(
+      resolveActiveContextToolNames({
+        selectedTools: [INTERNAL_TOOL_IDS.INTERACTIVE_UI],
+        supportsTools: false,
+        internalToolOverrides: { interactive_ui: "block" },
+      }),
+    ).toEqual([]);
+  });
+
   it("strips MANAGE_SKILL and deferred tools and appends app_help + search_app_tools", () => {
     const result = resolveActiveContextToolNames({
       selectedTools: [
