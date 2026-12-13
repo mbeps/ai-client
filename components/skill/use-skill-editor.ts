@@ -127,47 +127,71 @@ function useSkillDirectoryState(
   const handleRenameFolder = (oldPrefix: string, newPrefix: string) => {
     onMarkDirty();
     setFiles((prev) => renameFolderPath(prev, oldPrefix, newPrefix));
+    const cleanedOld = cleanPath(oldPrefix);
+    const cleanedNew = cleanPath(newPrefix);
+    const oldWithSlash = `${cleanedOld}/`;
     setEmptyFolders((prev) =>
-      prev.map((f) => (f === oldPrefix ? newPrefix : f)),
+      Array.from(
+        new Set(
+          prev.map((f) => {
+            const cleanedF = cleanPath(f);
+            if (cleanedF === cleanedOld) return cleanedNew;
+            if (cleanedF.startsWith(oldWithSlash)) {
+              return `${cleanedNew}/${cleanedF.slice(oldWithSlash.length)}`;
+            }
+            return cleanedF;
+          }),
+        ),
+      ),
     );
-    const oldWithSlash = `${cleanPath(oldPrefix)}/`;
     if (cleanPath(selectedFilePath).startsWith(oldWithSlash)) {
       const rest = cleanPath(selectedFilePath).slice(oldWithSlash.length);
-      setSelectedFilePath(`${cleanPath(newPrefix)}/${rest}`);
+      setSelectedFilePath(`${cleanedNew}/${rest}`);
     }
   };
 
   const handleDeleteFolder = (folderPath: string) => {
     onMarkDirty();
     setFiles((prev) => deleteFolderPath(prev, folderPath));
-    setEmptyFolders((prev) => prev.filter((f) => f !== cleanPath(folderPath)));
-    const folderWithSlash = `${cleanPath(folderPath)}/`;
+    const cleanedFolder = cleanPath(folderPath);
+    const folderWithSlash = `${cleanedFolder}/`;
+    setEmptyFolders((prev) =>
+      prev.filter((f) => {
+        const cleanedF = cleanPath(f);
+        return (
+          cleanedF !== cleanedFolder && !cleanedF.startsWith(folderWithSlash)
+        );
+      }),
+    );
     if (cleanPath(selectedFilePath).startsWith(folderWithSlash)) {
       setSelectedFilePath("SKILL.md");
     }
   };
 
+  const resetDirectory = useCallback((nextFiles: SkillBundledFile[]) => {
+    setFiles(nextFiles);
+    setEmptyFolders([]);
+    setSelectedFilePath("SKILL.md");
+    setFileToMove(null);
+    setFileToRename(null);
+  }, []);
+
   const handleMoveFile = (
     sourcePath: string,
     targetFolder: string,
   ): boolean => {
-    try {
-      const res = moveFile(files, sourcePath, targetFolder);
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to move file");
-        return false;
-      }
-      const { files: updated, newPath } = res.value;
-      onMarkDirty();
-      setFiles(updated);
-      if (cleanPath(selectedFilePath) === cleanPath(sourcePath)) {
-        setSelectedFilePath(newPath);
-      }
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to move file");
+    const res = moveFile(files, sourcePath, targetFolder);
+    if (!res.ok) {
+      toast.error(res.error.message);
       return false;
     }
+    const { files: updated, newPath } = res.value;
+    onMarkDirty();
+    setFiles(updated);
+    if (cleanPath(selectedFilePath) === cleanPath(sourcePath)) {
+      setSelectedFilePath(newPath);
+    }
+    return true;
   };
 
   return {
@@ -190,6 +214,7 @@ function useSkillDirectoryState(
     handleRenameFolder,
     handleDeleteFolder,
     handleMoveFile,
+    resetDirectory,
   };
 }
 
@@ -226,7 +251,9 @@ function buildInitialSkillForm(skill?: Skill): SkillFormState {
     content: skill.content,
     enabled: skill.enabled,
     projectIds: skill.projectIds ?? [],
-    assistantIds: skill.assistantIds ?? [],
+    assistantIds: skill.agentIds?.length
+      ? skill.agentIds
+      : (skill.assistantIds ?? []),
   };
 }
 
@@ -260,15 +287,18 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
     buildInitialSkillForm(initialSkill),
   );
   const isDirtyRef = useRef(false);
+  const editVersionRef = useRef(0);
   const lastSyncedSkillIdRef = useRef<string | undefined>(initialSkill?.id);
 
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
+    editVersionRef.current += 1;
   }, []);
 
   const setForm: React.Dispatch<React.SetStateAction<SkillFormState>> =
     useCallback((updater) => {
       isDirtyRef.current = true;
+      editVersionRef.current += 1;
       setFormState(updater);
     }, []);
 
@@ -290,7 +320,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const { setFiles } = directory;
+  const { setFiles, resetDirectory } = directory;
 
   useEffect(() => {
     if (!initialSkill) return;
@@ -298,14 +328,14 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
       lastSyncedSkillIdRef.current = initialSkill.id;
       isDirtyRef.current = false;
       setFormState(buildInitialSkillForm(initialSkill));
-      setFiles(initialSkill.files || []);
+      resetDirectory(initialSkill.files || []);
       return;
     }
     if (!isDirtyRef.current) {
       setFormState(buildInitialSkillForm(initialSkill));
       setFiles(initialSkill.files || []);
     }
-  }, [initialSkill, setFiles]);
+  }, [initialSkill, resetDirectory, setFiles]);
 
   const handleSave = async (updatedFiles?: SkillBundledFile[]) => {
     const validationError = validateSkillDraft(
@@ -318,6 +348,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
       return;
     }
 
+    const saveVersion = editVersionRef.current;
     setSavingSettings(true);
     try {
       const filesToSave = updatedFiles ? updatedFiles : directory.files;
@@ -328,8 +359,10 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
         return;
       }
 
-      isDirtyRef.current = false;
-      if (updatedFiles) directory.setFiles(updatedFiles);
+      if (editVersionRef.current === saveVersion) {
+        isDirtyRef.current = false;
+        if (updatedFiles) directory.setFiles(updatedFiles);
+      }
       await loadSkills();
       toast.success("Skill saved");
       router.refresh();

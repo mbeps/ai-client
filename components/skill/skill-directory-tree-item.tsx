@@ -107,11 +107,13 @@ export function SkillDirectoryTreeItem({
           style={indentStyle}
           onDragOver={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(true);
           }}
           onDragLeave={() => setIsDragOver(false)}
           onDrop={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(false);
             const source = e.dataTransfer.getData("text/plain");
             if (source && onMoveFile) {

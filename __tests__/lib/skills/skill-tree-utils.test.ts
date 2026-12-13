@@ -294,6 +294,65 @@ describe("skill-tree-utils", () => {
         expect(res.value.files).toBe(files);
       }
     });
+
+    it("rejects traversal, backslashes, control chars, depth > 5, reserved segments, and root SKILL.md", () => {
+      const files: SkillBundledFile[] = [
+        { path: "guide.md", content: "guide" },
+        { path: "SKILL.md", content: "root" },
+      ];
+
+      const invalidCases: Array<[string, string]> = [
+        ["guide.md", "../evil"],
+        ["guide.md", "a/../b"],
+        ["guide.md", "a\\b"],
+        ["guide.md", "a/b/c/d/e"],
+        ["guide.md", "__MACOSX"],
+        ["guide.md", "bad\u0000dir"],
+        ["SKILL.md", ""],
+        ["", "references"],
+        ["a\\b.md", "references"],
+      ];
+
+      for (const [src, dest] of invalidCases) {
+        const res = moveFile(files, src, dest);
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.error.code).toBe("INVALID_INPUT");
+        }
+      }
+    });
+
+    it("rejects case-insensitive duplicates and ancestor/descendant collisions", () => {
+      const caseDupFiles: SkillBundledFile[] = [
+        { path: "guide.md", content: "1" },
+        { path: "references/GUIDE.md", content: "2" },
+      ];
+      const caseRes = moveFile(caseDupFiles, "guide.md", "references");
+      expect(caseRes.ok).toBe(false);
+      if (!caseRes.ok) {
+        expect(caseRes.error.code).toBe("CONFLICT");
+      }
+
+      const fileAsFolderFiles: SkillBundledFile[] = [
+        { path: "guide.md", content: "1" },
+        { path: "references", content: "file named references" },
+      ];
+      const ancRes = moveFile(fileAsFolderFiles, "guide.md", "references");
+      expect(ancRes.ok).toBe(false);
+      if (!ancRes.ok) {
+        expect(ancRes.error.code).toBe("CONFLICT");
+      }
+
+      const folderAsFileFiles: SkillBundledFile[] = [
+        { path: "sub/references", content: "1" },
+        { path: "references/guide.md", content: "2" },
+      ];
+      const descRes = moveFile(folderAsFileFiles, "sub/references", "");
+      expect(descRes.ok).toBe(false);
+      if (!descRes.ok) {
+        expect(descRes.error.code).toBe("CONFLICT");
+      }
+    });
   });
 
   describe("getAllFolders", () => {

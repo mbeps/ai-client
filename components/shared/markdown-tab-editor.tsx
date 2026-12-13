@@ -56,11 +56,13 @@ export interface MarkdownTabEditorProps {
  */
 function InnerBlockNoteEditor({
   blocks,
+  parsedContent,
   content,
   onChange,
   disabled,
 }: {
   blocks: Block[];
+  parsedContent: string;
   content: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -71,11 +73,16 @@ function InnerBlockNoteEditor({
 
   const { resolvedTheme } = useTheme();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const latestMarkdownRef = useRef<string | null>(content);
+  const latestMarkdownRef = useRef<string | null>(parsedContent);
   const pendingBlocksRef = useRef<Block[] | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -87,12 +94,12 @@ function InnerBlockNoteEditor({
           const result = editor.blocksToMarkdownLossy(blocksToFlush);
           if (typeof result === "string") {
             latestMarkdownRef.current = result;
-            onChange(result);
+            onChangeRef.current(result);
           } else {
             void Promise.resolve(result).then((md) => {
               if (typeof md === "string") {
                 latestMarkdownRef.current = md;
-                onChange(md);
+                onChangeRef.current(md);
               }
             });
           }
@@ -101,7 +108,7 @@ function InnerBlockNoteEditor({
         }
       }
     };
-  }, [editor, onChange]);
+  }, [editor]);
 
   // Synchronize external markdown updates into the active BlockNote document
   useEffect(() => {
@@ -151,9 +158,10 @@ function InnerBlockNoteEditor({
               const markdown = await editor.blocksToMarkdownLossy(
                 editor.document,
               );
+              if (!mountedRef.current) return;
               latestMarkdownRef.current = markdown;
               pendingBlocksRef.current = null;
-              onChange(markdown);
+              onChangeRef.current(markdown);
             } catch (err) {
               logger.error(
                 "Failed to serialize BlockNote blocks to markdown",
@@ -183,7 +191,10 @@ function BlockNoteTabContent({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const [parsedBlocks, setParsedBlocks] = useState<Block[] | null>(null);
+  const [parsedState, setParsedState] = useState<{
+    blocks: Block[];
+    parsedContent: string;
+  } | null>(null);
   const initialContentRef = useRef(content);
 
   useEffect(() => {
@@ -197,12 +208,18 @@ function BlockNoteTabContent({
           initialContentRef.current,
         );
         if (!cancelled) {
-          setParsedBlocks(blocks);
+          setParsedState({
+            blocks,
+            parsedContent: initialContentRef.current,
+          });
         }
       } catch (err) {
         logger.error("Failed to parse markdown to BlockNote blocks", err);
         if (!cancelled) {
-          setParsedBlocks([]);
+          setParsedState({
+            blocks: [],
+            parsedContent: initialContentRef.current,
+          });
         }
       }
     }
@@ -213,7 +230,7 @@ function BlockNoteTabContent({
     };
   }, []);
 
-  if (!parsedBlocks) {
+  if (!parsedState) {
     return (
       <div className="text-muted-foreground flex h-full min-h-[200px] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin" />
@@ -223,7 +240,8 @@ function BlockNoteTabContent({
 
   return (
     <InnerBlockNoteEditor
-      blocks={parsedBlocks}
+      blocks={parsedState.blocks}
+      parsedContent={parsedState.parsedContent}
       content={content}
       onChange={onChange}
       disabled={disabled}

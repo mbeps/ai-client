@@ -16,6 +16,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { getAllFolders } from "@/lib/skills/get-all-folders";
 import { cleanPath } from "@/lib/skills/skill-tree-utils";
+import {
+  hasSkillPathCollision,
+  isSkillBodyPath,
+  SKILL_FILE_PATH_ERROR,
+  skillBundledFilePathSchema,
+} from "@/schemas/skill/skill-file";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
 /**
@@ -57,12 +63,50 @@ export interface SkillDirectoryModalsProps {
   onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
 }
 
+function hasEmptyFolderConflict(
+  candidatePath: string,
+  emptyFolders: string[] = [],
+): boolean {
+  const lower = candidatePath.toLowerCase();
+  return emptyFolders.some((ef) => {
+    const efLower = cleanPath(ef).toLowerCase();
+    return efLower === lower || efLower.startsWith(`${lower}/`);
+  });
+}
+
+type PathCheckResult =
+  | { ok: true; path: string }
+  | { ok: false; error: string };
+
+function validateFolderCandidate(raw: string, parent: string): PathCheckResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Folder name is required" };
+  }
+  if (trimmed.includes("\\") || parent.includes("\\")) {
+    return { ok: false, error: SKILL_FILE_PATH_ERROR };
+  }
+  const candidate = parent ? `${cleanPath(parent)}/${trimmed}` : trimmed;
+  const cleaned = cleanPath(candidate);
+  if (!cleaned) {
+    return { ok: false, error: "Folder name is required" };
+  }
+  const parsed = skillBundledFilePathSchema.safeParse(
+    `${cleaned}/placeholder.md`,
+  );
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+  return { ok: true, path: cleaned };
+}
+
 /**
  * Validates new skill file path.
  *
  * @param raw - Raw input data to process
  * @param targetParent - Target target parent
  * @param files - Target files
+ * @param emptyFolders - Empty folders in the directory
  * @returns The resolved result
  * @author Maruf Bepary
  */
@@ -70,25 +114,31 @@ function validateNewSkillFilePath(
   raw: string,
   targetParent: string,
   files: SkillBundledFile[],
-): { error?: string; fullPath?: string } {
+  emptyFolders: string[],
+): PathCheckResult {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { error: "File name is required" };
+    return { ok: false, error: "File name is required" };
   }
-  const fullPath = targetParent
-    ? cleanPath(`${targetParent}/${trimmed}`)
-    : cleanPath(trimmed);
-
-  if (fullPath.toLowerCase() === "skill.md") {
-    return { error: "SKILL.md is the main instruction file at root" };
+  const candidate = targetParent ? `${targetParent}/${trimmed}` : trimmed;
+  if (isSkillBodyPath(candidate)) {
+    return {
+      ok: false,
+      error: "SKILL.md is the main instruction file at root",
+    };
   }
-  const exists = files.some(
-    (f) => cleanPath(f.path).toLowerCase() === fullPath.toLowerCase(),
-  );
-  if (exists) {
-    return { error: `File "${fullPath}" already exists` };
+  const parsed = skillBundledFilePathSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
   }
-  return { fullPath };
+  const fullPath = parsed.data;
+  if (
+    hasSkillPathCollision([...files.map((f) => f.path), fullPath]) ||
+    hasEmptyFolderConflict(fullPath, emptyFolders)
+  ) {
+    return { ok: false, error: `File or folder "${fullPath}" already exists` };
+  }
+  return { ok: true, path: fullPath };
 }
 
 /**
@@ -97,6 +147,7 @@ function validateNewSkillFilePath(
  * @param newInput - Target new input
  * @param fileToRename - Target file to rename
  * @param files - Target files
+ * @param emptyFolders - Empty folders in the directory
  * @returns The resolved result
  * @author Maruf Bepary
  */
@@ -104,23 +155,92 @@ function validateRenamedSkillFilePath(
   newInput: string,
   fileToRename: string,
   files: SkillBundledFile[],
-): { error?: string; cleaned?: string } {
-  const cleaned = cleanPath(newInput || fileToRename);
-  if (!cleaned) {
-    return { error: "New file path is required" };
+  emptyFolders: string[],
+): PathCheckResult {
+  const trimmed = newInput.trim();
+  if (!trimmed) {
+    return { ok: false, error: "New file path is required" };
   }
-  if (cleaned.toLowerCase() === "skill.md") {
-    return { error: "Cannot rename to SKILL.md" };
+  if (isSkillBodyPath(trimmed)) {
+    return { ok: false, error: "Cannot rename to SKILL.md" };
   }
+  const parsed = skillBundledFilePathSchema.safeParse(trimmed);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+  const cleaned = parsed.data;
   const targetLower = cleanPath(fileToRename).toLowerCase();
-  const exists = files.some((f) => {
-    const p = cleanPath(f.path).toLowerCase();
-    return p === cleaned.toLowerCase() && p !== targetLower;
-  });
-  if (exists) {
-    return { error: `File "${cleaned}" already exists` };
+  const otherPaths = files
+    .filter((f) => cleanPath(f.path).toLowerCase() !== targetLower)
+    .map((f) => f.path);
+
+  if (
+    hasSkillPathCollision([...otherPaths, cleaned]) ||
+    hasEmptyFolderConflict(cleaned, emptyFolders)
+  ) {
+    return { ok: false, error: `File or folder "${cleaned}" already exists` };
   }
-  return { cleaned };
+  return { ok: true, path: cleaned };
+}
+
+/**
+ * Validates renamed skill folder path.
+ */
+function validateRenamedSkillFolderPath(
+  newInput: string,
+  folderToRename: string,
+  files: SkillBundledFile[],
+  availableFolders: string[],
+): PathCheckResult {
+  const folderCheck = validateFolderCandidate(newInput, "");
+  if (!folderCheck.ok) {
+    return folderCheck;
+  }
+  const cleanedNew = folderCheck.path;
+  const cleanedOld = cleanPath(folderToRename);
+  const newLower = cleanedNew.toLowerCase();
+  const oldLower = cleanedOld.toLowerCase();
+
+  if (newLower.startsWith(`${oldLower}/`)) {
+    return { ok: false, error: "Cannot move a folder into itself" };
+  }
+  if (newLower !== oldLower) {
+    const existingFolderConflict = availableFolders.some((f) => {
+      const fLower = cleanPath(f).toLowerCase();
+      if (fLower === oldLower || fLower.startsWith(`${oldLower}/`)) {
+        return false;
+      }
+      return fLower === newLower || fLower.startsWith(`${newLower}/`);
+    });
+    if (existingFolderConflict) {
+      return { ok: false, error: `Folder "${cleanedNew}" already exists` };
+    }
+
+    const oldSlash = `${oldLower}/`;
+    const nextPaths: string[] = [];
+    for (const f of files) {
+      const fp = cleanPath(f.path);
+      if (fp.toLowerCase().startsWith(oldSlash)) {
+        const remapped = `${cleanedNew}/${fp.slice(oldSlash.length)}`;
+        const parsed = skillBundledFilePathSchema.safeParse(remapped);
+        if (!parsed.success) {
+          return { ok: false, error: parsed.error.issues[0].message };
+        }
+        nextPaths.push(parsed.data);
+      } else {
+        nextPaths.push(fp);
+      }
+    }
+    if (
+      hasSkillPathCollision([...nextPaths, `${cleanedNew}/__folder_check__`])
+    ) {
+      return {
+        ok: false,
+        error: `Folder "${cleanedNew}" conflicts with an existing path`,
+      };
+    }
+  }
+  return { ok: true, path: cleanedNew };
 }
 
 /**
@@ -315,22 +435,35 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
       fileNameInput,
       props.targetFileParent,
       props.files,
+      props.emptyFolders ?? [],
     );
-    if (res.error) return toast.error(res.error);
-    if (!res.fullPath) return;
+    if (!res.ok) {
+      return toast.error(res.error);
+    }
 
-    props.onCreateFile(res.fullPath, `# ${res.fullPath}\n\n`);
+    props.onCreateFile(res.path, `# ${res.path}\n\n`);
     setFileNameInput("");
     props.onCloseFileDialog();
-    toast.success(`Created file "${res.fullPath}"`);
+    toast.success(`Created file "${res.path}"`);
   };
 
   const handleCreateFolder = () => {
-    const raw = folderNameInput.trim();
-    if (!raw) return toast.error("Folder name is required");
-    const fullFolderPath = props.targetFolderParent
-      ? cleanPath(`${props.targetFolderParent}/${raw}`)
-      : cleanPath(raw);
+    const res = validateFolderCandidate(
+      folderNameInput,
+      props.targetFolderParent,
+    );
+    if (!res.ok) {
+      return toast.error(res.error);
+    }
+    const fullFolderPath = res.path;
+    if (
+      hasSkillPathCollision([
+        ...props.files.map((f) => f.path),
+        `${fullFolderPath}/__folder_check__`,
+      ])
+    ) {
+      return toast.error(`Folder "${fullFolderPath}" conflicts with a file`);
+    }
 
     props.onCreateFolder(fullFolderPath);
     setFolderNameInput("");
@@ -343,19 +476,28 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
       newFilePathInput,
       props.fileToRename,
       props.files,
+      props.emptyFolders ?? [],
     );
-    if (res.error) return toast.error(res.error);
-    if (!res.cleaned) return;
+    if (!res.ok) {
+      return toast.error(res.error);
+    }
 
-    props.onRenameFile(props.fileToRename, res.cleaned);
+    props.onRenameFile(props.fileToRename, res.path);
     props.onCloseRenameFileDialog();
     toast.success("File renamed");
   };
 
   const handleRenameFolder = () => {
-    const cleaned = cleanPath(newFolderPathInput || props.folderToRename);
-    if (!cleaned) return toast.error("New folder name is required");
-    props.onRenameFolder(props.folderToRename, cleaned);
+    const res = validateRenamedSkillFolderPath(
+      newFolderPathInput,
+      props.folderToRename,
+      props.files,
+      availableFolders,
+    );
+    if (!res.ok) {
+      return toast.error(res.error);
+    }
+    props.onRenameFolder(props.folderToRename, res.path);
     props.onCloseRenameFolderDialog();
     toast.success("Folder renamed");
   };
