@@ -197,7 +197,9 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     );
   });
 
-  it("handles image attachments with dataUrl and mimeType", async () => {
+  it("handles image attachments with attachmentS3Key and mimeType", async () => {
+    const imageBuf = Buffer.from("png-bytes-1");
+    mockDownloadObject.mockResolvedValueOnce(imageBuf);
     const fn = (executeTranslationWorkflow as any).fn;
 
     await fn({
@@ -209,12 +211,16 @@ describe("executeTranslationWorkflow Inngest Function", () => {
           targetLanguage: "French",
           sourceText: "",
           isImage: true,
-          attachmentDataUrl: "data:image/png;base64,123",
+          attachmentS3Key: "translations/user-1/img1.png",
           attachmentMimeType: "image/png",
         },
       },
     });
 
+    expect(mockDownloadObject).toHaveBeenCalledWith(
+      "translations/user-1/img1.png",
+      expect.objectContaining({ maxBytes: 15 * 1024 * 1024 }),
+    );
     expect(mockStreamText).toHaveBeenCalledWith(
       expect.objectContaining({
         messages: [
@@ -223,7 +229,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
               expect.objectContaining({ type: "text" }),
               expect.objectContaining({
                 type: "file",
-                data: "data:image/png;base64,123",
+                data: imageBuf,
                 mediaType: "image/png",
               }),
             ]),
@@ -233,7 +239,9 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     );
   });
 
-  it("forwards an empty mime type unchanged when the event omits one", async () => {
+  it("defaults mime type to image/png when the event omits attachmentMimeType", async () => {
+    const imageBuf = Buffer.from("png-bytes-2");
+    mockDownloadObject.mockResolvedValueOnce(imageBuf);
     const fn = (executeTranslationWorkflow as any).fn;
 
     await fn({
@@ -245,9 +253,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
           targetLanguage: "Dutch",
           sourceText: "",
           isImage: true,
-          attachmentDataUrl: "data:image/png;base64,456",
-          // attachmentMimeType is deliberately omitted. The `?? "image"`
-          // fallback supplies the media type for the provider.
+          attachmentS3Key: "translations/user-1/img2.png",
           attachmentMimeType: undefined,
         },
       },
@@ -261,7 +267,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
               expect.objectContaining({ type: "text" }),
               expect.objectContaining({
                 type: "file",
-                data: "data:image/png;base64,456",
+                data: imageBuf,
                 mediaType: "image/png",
               }),
             ]),

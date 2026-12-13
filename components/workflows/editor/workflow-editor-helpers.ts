@@ -2,6 +2,8 @@ import {
   type UploadWorkflowRunInputError,
   uploadWorkflowRunInput,
 } from "@/actions/workflow-runs/upload-workflow-run-input";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
@@ -125,7 +127,6 @@ export function createDefaultWorkflowNode(
         data: {
           kind: "manual_trigger",
           variableName: buildUniqueVarName("trigger", existingNodes),
-          requiresFileUpload: false,
         },
       };
     case "webhook_trigger":
@@ -276,22 +277,8 @@ export function hydrateWorkflowFormState(
   workflow: WorkflowWithGraph,
   setters: WorkflowFormSetters,
 ): void {
-  const rawNodes = workflow.nodes ?? [];
-  const hasTriggerFileUpload = rawNodes.some(
-    (node) =>
-      node.data.kind === "manual_trigger" &&
-      Boolean(node.data.requiresFileUpload),
-  );
-  // Keep workflow-level flag and manual_trigger node flag in sync for legacy saved workflows
-  const requiresFileUpload =
-    Boolean(workflow.requiresFileUpload) || hasTriggerFileUpload;
-  const nodes = requiresFileUpload
-    ? rawNodes.map((node) =>
-        node.data.kind === "manual_trigger" && !node.data.requiresFileUpload
-          ? { ...node, data: { ...node.data, requiresFileUpload: true } }
-          : node,
-      )
-    : rawNodes;
+  const requiresFileUpload = Boolean(workflow.requiresFileUpload);
+  const nodes = workflow.nodes ?? [];
 
   setters.setName(workflow.name);
   setters.setDescription(workflow.description ?? "");
@@ -345,6 +332,13 @@ export async function uploadWorkflowRunFiles(
   files: File[],
 ): Promise<Result<string[], UploadWorkflowRunInputError>> {
   if (files.length === 0) return ok([]);
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  if (totalBytes > MAX_SPREADSHEET_SIZE_BYTES) {
+    return fail({
+      code: ERROR_CODE.FILE_TOO_LARGE,
+      message: "Total input file size exceeds the 50 MB limit.",
+    });
+  }
   const formData = new FormData();
   for (const file of files) {
     formData.append("files", file);

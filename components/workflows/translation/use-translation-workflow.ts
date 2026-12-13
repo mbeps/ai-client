@@ -49,6 +49,7 @@ export function useTranslationWorkflow() {
     null,
   );
   const hasUserInteractedRef = useRef(false);
+  const requestGenRef = useRef(0);
 
   useEffect(() => {
     if (chatModels.length === 0) return;
@@ -112,6 +113,7 @@ export function useTranslationWorkflow() {
       selected?.reasoningEffortFormat !== "none";
 
     hasUserInteractedRef.current = true;
+    const gen = ++requestGenRef.current;
     setActiveTranslationId(null);
     setIsLoading(true);
     form.setTranslatedText("");
@@ -125,8 +127,14 @@ export function useTranslationWorkflow() {
         : undefined,
       attachment: form.attachment,
       handleApiError,
-      onSuccess: setActiveTranslationId,
-      onError: () => setIsLoading(false),
+      onSuccess: (translationId) => {
+        if (gen !== requestGenRef.current) return;
+        setActiveTranslationId(translationId);
+      },
+      onError: () => {
+        if (gen !== requestGenRef.current) return;
+        setIsLoading(false);
+      },
     });
   }, [
     chatModels,
@@ -161,6 +169,7 @@ export function useTranslationWorkflow() {
 
   const handleReset = () => {
     hasUserInteractedRef.current = true;
+    requestGenRef.current += 1;
     setIsLoading(false);
     form.handleReset();
     setActiveTranslationId(null);

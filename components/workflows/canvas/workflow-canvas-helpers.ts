@@ -21,6 +21,7 @@ export function toReactFlowNodes(params: {
   agentById: Map<string, Agent>;
   selectedNodeId: string | null;
   nodeStates?: Record<string, WorkflowNodeRunState>;
+  requiresFileUpload?: boolean;
   readOnly: boolean;
   onConfigure?: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -31,6 +32,7 @@ export function toReactFlowNodes(params: {
     agentById,
     selectedNodeId,
     nodeStates,
+    requiresFileUpload,
     readOnly,
     onConfigure,
     onDelete,
@@ -51,6 +53,9 @@ export function toReactFlowNodes(params: {
         label: node.name,
         nodeData: node.data,
         status: mapRunStatus(nodeStates?.[node.id]),
+        ...(node.data.kind === "manual_trigger"
+          ? { requiresFileUpload: Boolean(requiresFileUpload) }
+          : {}),
         ...(agentId
           ? {
               linkedAgent: matchedAgent

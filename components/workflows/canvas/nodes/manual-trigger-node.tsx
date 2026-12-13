@@ -6,7 +6,6 @@ import {
   BaseWorkflowNode,
   type WorkflowCanvasNodeData,
 } from "@/components/workflows/canvas/base-workflow-node";
-import type { ManualTriggerNodeData } from "@/types/workflows/workflow";
 
 /**
  * Custom React Flow node for Manual Workflow Triggers.
@@ -20,8 +19,6 @@ export function ManualTriggerNode({
   selected?: boolean;
   data: WorkflowCanvasNodeData;
 }) {
-  const nodeData = data.nodeData as ManualTriggerNodeData;
-
   return (
     <BaseWorkflowNode
       id={id}
@@ -35,7 +32,7 @@ export function ManualTriggerNode({
         <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
           Trigger
         </Badge>
-        {nodeData.requiresFileUpload && (
+        {data.requiresFileUpload && (
           <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
             Files
           </Badge>

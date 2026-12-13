@@ -62,24 +62,14 @@ const sampleNodes: WorkflowNode[] = [
 ];
 
 describe("Workflow Editor Tabs & Canvas Config", () => {
-  it("renders WorkflowCanvasConfigTab, toggles format selection, and previews latest artifact", () => {
+  it("renders WorkflowCanvasConfigTab and toggles format selection and shared canvas", () => {
     const onCanvasConfigChange = vi.fn();
 
     render(
       <WorkflowCanvasConfigTab
         canvasConfig={DEFAULT_WORKFLOW_CANVAS_CONFIG}
         onCanvasConfigChange={onCanvasConfigChange}
-        latestArtifact={{
-          id: "art-1",
-          type: "markdown",
-          title: "Latest Report",
-          content: "# Summary",
-        }}
       />,
-    );
-
-    expect(screen.getByTestId("mock-artifact-panel")).toHaveTextContent(
-      "Latest Report",
     );
 
     fireEvent.click(screen.getByLabelText("Spreadsheet"));

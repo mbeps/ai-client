@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { cleanupUnclaimedWorkflowInputs } from "@/actions/workflow-runs/cleanup-unclaimed-workflow-inputs";
 import { createWorkflowRun } from "@/actions/workflow-runs/create-workflow-run";
 import { uploadWorkflowRunFiles } from "@/components/workflows/editor/workflow-editor-helpers";
 import { ROUTES } from "@/config/routes";
@@ -51,20 +52,27 @@ export function useWorkflowRunDialog({
     }
 
     setIsStartingRun(true);
+    let uploadedIds: string[] = [];
     try {
       const uploadRes = await uploadWorkflowRunFiles(runFiles);
       if (!uploadRes.ok) {
         handleApiError(uploadRes.error, "Failed to upload files");
         return;
       }
+      uploadedIds = uploadRes.value;
 
       const res = await createWorkflowRun({
         workflowId,
         dryRun,
         initialData,
-        inputAttachmentIds: uploadRes.value,
+        inputAttachmentIds: uploadedIds,
       });
       if (!res.ok) {
+        if (uploadedIds.length > 0) {
+          void cleanupUnclaimedWorkflowInputs(uploadedIds).catch(
+            () => undefined,
+          );
+        }
         handleApiError(res.error, "Failed to start workflow run");
         return;
       }
@@ -75,6 +83,9 @@ export function useWorkflowRunDialog({
       setInitialInputJson("");
       router.push(ROUTES.WORKFLOWS.AUTOMATIONS.runs(workflowId, res.value.id));
     } catch (err) {
+      if (uploadedIds.length > 0) {
+        void cleanupUnclaimedWorkflowInputs(uploadedIds).catch(() => undefined);
+      }
       handleApiError(err, "Failed to start workflow run");
     } finally {
       setIsStartingRun(false);

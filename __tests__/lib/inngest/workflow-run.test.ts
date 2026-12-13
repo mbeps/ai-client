@@ -1420,4 +1420,119 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       }),
     );
   });
+
+  it("wraps WorkflowGraphError as NonRetriableError and rethrows unexpected errors during init", async () => {
+    const runRow = {
+      id: "run-cycle",
+      workflowId: "wf-cycle",
+      userId: "user-1",
+      triggerType: "manual",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+    };
+    const nodes = [
+      { id: "n1", workflowId: "wf-cycle", type: "ai_step", name: "A", position: { x: 0, y: 0 }, data: { kind: "ai_step", variableName: "a", prompt: "", mcpServerIds: [], toolIds: [], requiresReview: false } },
+      { id: "n2", workflowId: "wf-cycle", type: "ai_step", name: "B", position: { x: 100, y: 0 }, data: { kind: "ai_step", variableName: "b", prompt: "", mcpServerIds: [], toolIds: [], requiresReview: false } },
+    ];
+    const edges = [
+      { id: "e1", workflowId: "wf-cycle", sourceNodeId: "n1", targetNodeId: "n2", sourceHandle: "main", targetHandle: "main" },
+      { id: "e2", workflowId: "wf-cycle", sourceNodeId: "n2", targetNodeId: "n1", sourceHandle: "main", targetHandle: "main" },
+    ];
+
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce(nodes)
+      .mockResolvedValueOnce(edges);
+
+    const fn = (executeWorkflowRun as any).fn;
+    await expect(
+      fn({
+        event: { data: { runId: "run-cycle", workflowId: "wf-cycle", userId: "user-1" } },
+        step: createStepMock(),
+      }),
+    ).rejects.toThrow(NonRetriableError);
+
+    // Non-WorkflowGraphError thrown inside validateAndSortWorkflowGraph rethrows as-is (line 143)
+    const dagPlanner = await import("@/lib/workflows/dag-planner");
+    const sortSpy = vi
+      .spyOn(dagPlanner, "validateAndSortWorkflowGraph")
+      .mockImplementationOnce(() => {
+        throw new RangeError("unexpected graph error");
+      });
+
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    try {
+      await expect(
+        fn({
+          event: { data: { runId: "run-cycle", workflowId: "wf-cycle", userId: "user-1" } },
+          step: createStepMock(),
+        }),
+      ).rejects.toThrow(RangeError);
+    } finally {
+      sortSpy.mockRestore();
+    }
+  });
+
+  it("emits workflow-node-skipped for loop body nodes when the loop itself is skipped", async () => {
+    const runRow = {
+      id: "run-skip-loop",
+      workflowId: "wf-skip-loop",
+      userId: "user-1",
+      triggerType: "manual",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+    };
+    const nodes = [
+      { id: "t-webhook", workflowId: "wf-skip-loop", type: "webhook_trigger", name: "Webhook", position: { x: 0, y: 0 }, data: { kind: "webhook_trigger", variableName: "webhook" } },
+      { id: "loop-1", workflowId: "wf-skip-loop", type: "loop", name: "Loop", position: { x: 200, y: 0 }, data: { kind: "loop", variableName: "loop1", mode: "count", count: 2, maxIterations: 10 } },
+      { id: "body-1", workflowId: "wf-skip-loop", type: "http_request", name: "Body", position: { x: 400, y: 0 }, data: { kind: "http_request", variableName: "body1", method: "GET", url: "https://example.com", headers: [] } },
+    ];
+    const edges = [
+      { id: "e1", workflowId: "wf-skip-loop", sourceNodeId: "t-webhook", targetNodeId: "loop-1", sourceHandle: "main", targetHandle: "main" },
+      { id: "e2", workflowId: "wf-skip-loop", sourceNodeId: "loop-1", targetNodeId: "body-1", sourceHandle: "body", targetHandle: "main" },
+    ];
+
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce(nodes)
+      .mockResolvedValueOnce(edges)
+      .mockResolvedValue([{ id: "run-skip-loop", status: "running" }]);
+
+    const fn = (executeWorkflowRun as any).fn;
+    const res = await fn({
+      event: { data: { runId: "run-skip-loop", workflowId: "wf-skip-loop", userId: "user-1" } },
+      step: createStepMock(),
+    });
+
+    expect(res).toEqual({ success: true, completed: true });
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: "workflow-node-skipped", nodeId: "loop-1" }),
+    );
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: "workflow-node-skipped", nodeId: "body-1" }),
+    );
+  });
 });

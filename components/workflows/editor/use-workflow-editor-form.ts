@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
 import { hydrateWorkflowFormState } from "@/components/workflows/editor/workflow-editor-helpers";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
@@ -36,7 +37,6 @@ function createInitialGraph(): {
         data: {
           kind: "manual_trigger",
           variableName: "trigger",
-          requiresFileUpload: false,
         },
       },
       {
@@ -82,12 +82,10 @@ export function useWorkflowEditorForm({
   handleApiError,
 }: UseWorkflowEditorFormParams) {
   const mcpServers = useAppStore((s) => s.mcpServers);
-  const loadMcpServers = useAppStore((s) => s.loadMcpServers);
   const skills = useAppStore((s) => s.skills);
-  const loadSkills = useAppStore((s) => s.loadSkills);
   const agents = useAppStore((s) => s.agents);
-  const loadAgents = useAppStore((s) => s.loadAgents);
   const { normalizedKnowledgebases: knowledgebases } = useKnowledgebases();
+  useResourceHydration(["mcpServers", "skills", "agents"]);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -117,19 +115,6 @@ export function useWorkflowEditorForm({
   const [edges, setEdges] = useState<WorkflowEdge[]>(initialGraph.edges);
   const [isLoading, setIsLoading] = useState(!isNew);
   const [isNotFound, setIsNotFound] = useState(false);
-
-  useEffect(() => {
-    if (mcpServers.length === 0) loadMcpServers();
-    if (skills.length === 0) loadSkills();
-    if (agents.length === 0) loadAgents();
-  }, [
-    mcpServers.length,
-    loadMcpServers,
-    skills.length,
-    loadSkills,
-    agents.length,
-    loadAgents,
-  ]);
 
   useEffect(() => {
     if (isNew) return;

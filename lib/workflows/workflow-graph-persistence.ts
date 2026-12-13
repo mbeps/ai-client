@@ -34,7 +34,6 @@ export function buildDefaultWorkflowGraph(): {
         data: {
           kind: "manual_trigger",
           variableName: "trigger",
-          requiresFileUpload: false,
         },
       },
       {

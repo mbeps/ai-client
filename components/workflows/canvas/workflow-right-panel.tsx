@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -26,6 +26,8 @@ export interface WorkflowRightPanelProps {
   allNodes: WorkflowNode[];
   edges: WorkflowEdge[];
   webhookSecret?: string | null;
+  requiresFileUpload?: boolean;
+  onRequiresFileUploadChange?: (requires: boolean) => void;
   mcpServers: McpServer[];
   knowledgebases?: Knowledgebase[];
   skills?: Skill[];
@@ -55,6 +57,8 @@ export function WorkflowRightPanel({
   allNodes,
   edges,
   webhookSecret,
+  requiresFileUpload,
+  onRequiresFileUploadChange,
   mcpServers,
   knowledgebases = [],
   skills = [],
@@ -73,6 +77,21 @@ export function WorkflowRightPanel({
   onDeleteNode,
   onRegenerateWebhookSecret,
 }: WorkflowRightPanelProps) {
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined"
+      ? Boolean(window.matchMedia?.("(max-width: 1023px)")?.matches)
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mql = window.matchMedia("(max-width: 1023px)");
+    const onChange = () => setIsMobileViewport(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
   const content = (
     <div className="flex h-full min-h-0 flex-col">
       {(headerSlot || onPanelModeChange) && (
@@ -124,6 +143,8 @@ export function WorkflowRightPanel({
             edges={edges}
             workflowId={workflowId}
             webhookSecret={webhookSecret}
+            requiresFileUpload={requiresFileUpload}
+            onRequiresFileUploadChange={onRequiresFileUploadChange}
             mcpServers={mcpServers}
             knowledgebases={knowledgebases}
             skills={skills}
@@ -146,7 +167,7 @@ export function WorkflowRightPanel({
 
   return (
     <>
-      {open && (
+      {!isMobileViewport && open && (
         <aside
           aria-label="Workflow studio panel"
           className="bg-background hidden h-full w-[420px] shrink-0 flex-col border-l lg:flex xl:w-[460px]"
@@ -155,7 +176,7 @@ export function WorkflowRightPanel({
         </aside>
       )}
 
-      {onMobileOpenChange && (
+      {isMobileViewport && onMobileOpenChange && (
         <Sheet open={mobileOpen} onOpenChange={onMobileOpenChange}>
           <SheetContent className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-md lg:hidden">
             <SheetHeader className="sr-only">

@@ -20,7 +20,6 @@ import { Badge } from "@/components/ui/badge";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
@@ -73,7 +72,6 @@ export interface WorkflowEditorTabsProps {
   ) => void;
   canvasConfig: WorkflowCanvasConfig;
   onCanvasConfigChange: (config: WorkflowCanvasConfig) => void;
-  latestArtifact?: ArtifactData | null;
   skillMode: SkillMode;
   onSkillModeChange: (mode: SkillMode) => void;
   skillIds: Set<string>;

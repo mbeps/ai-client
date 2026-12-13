@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Copy, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,8 @@ import type {
 export interface TriggerConfigProps {
   workflowId: string;
   webhookSecret?: string | null;
+  requiresFileUpload?: boolean;
+  onRequiresFileUploadChange?: (requires: boolean) => void;
   data: ManualTriggerNodeData | WebhookTriggerNodeData;
   onChange: (
     updates: Partial<ManualTriggerNodeData> | Partial<WebhookTriggerNodeData>,
@@ -30,12 +33,23 @@ export interface TriggerConfigProps {
 export function TriggerConfig({
   workflowId,
   webhookSecret,
+  requiresFileUpload,
+  onRequiresFileUploadChange,
   data,
   onChange,
   onRegenerateWebhookSecret,
 }: TriggerConfigProps) {
   const [copied, setCopied] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   if (data.kind === "manual_trigger") {
     return (
@@ -50,10 +64,8 @@ export function TriggerConfig({
         </div>
         <Switch
           id="manual-trigger-file-upload"
-          checked={Boolean(data.requiresFileUpload)}
-          onCheckedChange={(checked) =>
-            onChange({ requiresFileUpload: checked })
-          }
+          checked={Boolean(requiresFileUpload)}
+          onCheckedChange={(checked) => onRequiresFileUploadChange?.(checked)}
         />
       </div>
     );
@@ -63,9 +75,19 @@ export function TriggerConfig({
 
   const handleCopySecret = async () => {
     if (!webhookSecret) return;
-    await navigator.clipboard?.writeText(webhookSecret);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard?.writeText(webhookSecret);
+      setCopied(true);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimeoutRef.current = null;
+      }, 1500);
+    } catch {
+      toast.error("Failed to copy webhook secret");
+    }
   };
 
   const handleRegenerate = async () => {

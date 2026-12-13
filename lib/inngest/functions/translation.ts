@@ -42,7 +42,6 @@ interface TranslationWorkflowEventData {
   reasoningEffort?: ReasoningEffort;
   isImage?: boolean;
   attachmentS3Key?: string;
-  attachmentDataUrl?: string;
   attachmentMimeType?: string;
 }
 
@@ -132,7 +131,6 @@ export const executeTranslationWorkflow = inngest.createFunction(
       reasoningEffort,
       isImage,
       attachmentS3Key,
-      attachmentDataUrl,
       attachmentMimeType,
     } = event.data as TranslationWorkflowEventData;
 
@@ -186,13 +184,12 @@ export const executeTranslationWorkflow = inngest.createFunction(
         });
       }
 
-      const imagePayload: Buffer | string | undefined = isImage
-        ? attachmentS3Key
+      const imagePayload: Buffer | undefined =
+        isImage && attachmentS3Key
           ? await downloadObject(attachmentS3Key, {
               maxBytes: MAX_TRANSLATION_IMAGE_BYTES,
             })
-          : attachmentDataUrl
-        : undefined;
+          : undefined;
 
       const sourceDesc =
         sourceLanguage === "auto" ||

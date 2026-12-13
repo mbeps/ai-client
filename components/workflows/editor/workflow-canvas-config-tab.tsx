@@ -1,6 +1,5 @@
 "use client";
 
-import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -11,7 +10,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {
   ArtifactCanvasType,
   WorkflowCanvasConfig,
@@ -31,16 +29,14 @@ const CANVAS_FORMAT_OPTIONS: Array<{
 export interface WorkflowCanvasConfigTabProps {
   canvasConfig: WorkflowCanvasConfig;
   onCanvasConfigChange: (config: WorkflowCanvasConfig) => void;
-  latestArtifact?: ArtifactData | null;
 }
 
 /**
- * Configures Canvas artifact output permissions and renders the latest run preview.
+ * Configures Canvas artifact output permissions for workflow AI steps.
  */
 export function WorkflowCanvasConfigTab({
   canvasConfig,
   onCanvasConfigChange,
-  latestArtifact,
 }: WorkflowCanvasConfigTabProps) {
   const toggleAllowedType = (type: ArtifactCanvasType, checked: boolean) => {
     const next = checked
@@ -169,20 +165,6 @@ export function WorkflowCanvasConfigTab({
           </Select>
         </div>
       </div>
-
-      {latestArtifact && (
-        <div className="space-y-2">
-          <Label>Latest Run Artifact Preview</Label>
-          <div className="h-[480px] overflow-hidden rounded-lg border">
-            <ArtifactPanel
-              artifact={latestArtifact}
-              isOpen={true}
-              onClose={() => {}}
-              isFullWidth={true}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

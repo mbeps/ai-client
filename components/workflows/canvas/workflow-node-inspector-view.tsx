@@ -116,6 +116,8 @@ export interface WorkflowNodeInspectorViewProps {
   edges: WorkflowEdge[];
   workflowId: string;
   webhookSecret?: string | null;
+  requiresFileUpload?: boolean;
+  onRequiresFileUploadChange?: (requires: boolean) => void;
   mcpServers: McpServer[];
   knowledgebases?: Knowledgebase[];
   skills?: Skill[];
@@ -135,6 +137,8 @@ export function WorkflowNodeInspectorView({
   edges,
   workflowId,
   webhookSecret,
+  requiresFileUpload,
+  onRequiresFileUploadChange,
   mcpServers,
   knowledgebases = [],
   skills = [],
@@ -247,6 +251,8 @@ export function WorkflowNodeInspectorView({
             <TriggerConfig
               workflowId={workflowId}
               webhookSecret={webhookSecret}
+              requiresFileUpload={requiresFileUpload}
+              onRequiresFileUploadChange={onRequiresFileUploadChange}
               data={node.data}
               onChange={updateData}
               onRegenerateWebhookSecret={onRegenerateWebhookSecret}

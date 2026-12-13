@@ -10,9 +10,13 @@ import {
 } from "@/types/workflows/workflow";
 
 const mockCreateWorkflow = vi.fn();
+const mockUpdateWorkflow = vi.fn();
 const mockGetWorkflow = vi.fn();
 vi.mock("@/actions/workflows/create-workflow", () => ({
   createWorkflow: (...args: unknown[]) => mockCreateWorkflow(...args),
+}));
+vi.mock("@/actions/workflows/update-workflow", () => ({
+  updateWorkflow: (...args: unknown[]) => mockUpdateWorkflow(...args),
 }));
 vi.mock("@/actions/workflows/get-workflow", () => ({
   getWorkflow: (...args: unknown[]) => mockGetWorkflow(...args),
@@ -106,7 +110,7 @@ vi.mock("@/components/workflows/editor/use-workflow-editor-form", () => ({
   useWorkflowEditorForm: () => mockFormState,
 }));
 
-function makeTriggerNode(requiresFileUpload: boolean): WorkflowNode {
+function makeTriggerNode(): WorkflowNode {
   return {
     id: "trigger-1",
     type: "manual_trigger",
@@ -115,16 +119,15 @@ function makeTriggerNode(requiresFileUpload: boolean): WorkflowNode {
     data: {
       kind: "manual_trigger",
       variableName: "trigger",
-      requiresFileUpload,
     },
   };
 }
 
-describe("workflow requiresFileUpload synchronization", () => {
+describe("workflow requiresFileUpload single source of truth", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFormState.requiresFileUpload = false;
-    mockFormState.nodes = [makeTriggerNode(false)];
+    mockFormState.nodes = [makeTriggerNode()];
     mockFormState.setRequiresFileUpload = vi.fn((val: boolean) => {
       mockFormState.requiresFileUpload = val;
     });
@@ -133,7 +136,7 @@ describe("workflow requiresFileUpload synchronization", () => {
     });
   });
 
-  it("hydrates requiresFileUpload as true when manual_trigger node has requiresFileUpload true", () => {
+  it("hydrates requiresFileUpload strictly from workflow.requiresFileUpload without mutating nodes", () => {
     const setters = {
       setName: vi.fn(),
       setDescription: vi.fn(),
@@ -163,46 +166,21 @@ describe("workflow requiresFileUpload synchronization", () => {
       skillIds: [],
       knowledgeBaseIds: [],
       subagentIds: [],
-      requiresFileUpload: false,
+      requiresFileUpload: true,
       canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
       approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
       webhookSecret: null,
-      nodes: [makeTriggerNode(true)],
+      nodes: [makeTriggerNode()],
       edges: [],
     } as unknown as WorkflowWithGraph;
 
     hydrateWorkflowFormState(workflow, setters);
 
     expect(setters.setRequiresFileUpload).toHaveBeenCalledWith(true);
+    expect(setters.setNodes).toHaveBeenCalledWith([makeTriggerNode()]);
   });
 
-  it("syncs requiresFileUpload when manual_trigger node is updated on canvas", () => {
-    const { result, rerender } = renderHook(() =>
-      useWorkflowEditor({
-        id: "wf-1",
-        isNew: false,
-        handleApiError: vi.fn(),
-      }),
-    );
-
-    act(() => {
-      result.current.handleUpdateNode("trigger-1", {
-        data: {
-          kind: "manual_trigger",
-          variableName: "trigger",
-          requiresFileUpload: true,
-        },
-      });
-    });
-    rerender();
-
-    expect(mockFormState.setRequiresFileUpload).toHaveBeenCalledWith(true);
-    expect(mockUseWorkflowRunDialog).toHaveBeenLastCalledWith(
-      expect.objectContaining({ requiresFileUpload: true }),
-    );
-  });
-
-  it("syncs manual_trigger node when setRequiresFileUpload is called from settings", () => {
+  it("toggles requiresFileUpload via form state without writing JSONB keys to manual_trigger node", () => {
     const { result } = renderHook(() =>
       useWorkflowEditor({
         id: "wf-1",
@@ -216,12 +194,7 @@ describe("workflow requiresFileUpload synchronization", () => {
     });
 
     expect(mockFormState.setRequiresFileUpload).toHaveBeenCalledWith(true);
-    expect(mockFormState.setNodes).toHaveBeenCalledWith([
-      expect.objectContaining({
-        id: "trigger-1",
-        data: expect.objectContaining({ requiresFileUpload: true }),
-      }),
-    ]);
+    expect(mockFormState.setNodes).not.toHaveBeenCalled();
   });
 
   it("blocks repeated handleCreateDraftForBuilderChat calls while handleSave is pending", async () => {
@@ -387,5 +360,53 @@ describe("workflow requiresFileUpload synchronization", () => {
       await p3;
     });
     expect(mockFormState.setName).not.toHaveBeenCalled();
+  });
+
+  it("syncs server-remapped nodes and edges via getWorkflow after updateWorkflow succeeds", async () => {
+    const remappedNodes = [
+      {
+        id: "remapped-node-1",
+        type: "manual_trigger" as const,
+        name: "Manual Trigger",
+        position: { x: 80, y: 180 },
+        data: { kind: "manual_trigger" as const, variableName: "trigger" },
+      },
+    ];
+    const remappedEdges = [
+      {
+        id: "remapped-edge-1",
+        sourceNodeId: "remapped-node-1",
+        targetNodeId: "remapped-node-1",
+        sourceHandle: "main",
+        targetHandle: "main",
+      },
+    ];
+    mockUpdateWorkflow.mockResolvedValue({ ok: true, value: { id: "wf-1" } });
+    mockGetWorkflow.mockResolvedValue({
+      ok: true,
+      value: {
+        id: "wf-1",
+        name: "Spreadsheets",
+        nodes: remappedNodes,
+        edges: remappedEdges,
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useWorkflowEditor({
+        id: "wf-1",
+        isNew: false,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.handleSave();
+    });
+
+    expect(mockUpdateWorkflow).toHaveBeenCalledTimes(1);
+    expect(mockGetWorkflow).toHaveBeenCalledWith("wf-1");
+    expect(mockFormState.setNodes).toHaveBeenCalledWith(remappedNodes);
+    expect(mockFormState.setEdges).toHaveBeenCalledWith(remappedEdges);
   });
 });

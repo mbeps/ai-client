@@ -36,20 +36,19 @@ export interface UseTranslationRealtimeStreamParams {
  */
 function processNewRealtimeMessages(
   allMessages: readonly unknown[],
-  lastIndex: number,
+  processedMessages: WeakSet<object>,
   setTranslatedText: React.Dispatch<React.SetStateAction<string>>,
   setIsLoading: (loading: boolean) => void,
-): number {
-  const startIndex = allMessages.length < lastIndex ? 0 : lastIndex;
-  for (let i = startIndex; i < allMessages.length; i++) {
-    const msg = allMessages[i] as
-      | { data?: RealtimeTranslationEvent }
-      | undefined;
-    if (msg?.data) {
+): void {
+  for (const rawMsg of allMessages) {
+    if (!rawMsg || typeof rawMsg !== "object") continue;
+    if (processedMessages.has(rawMsg)) continue;
+    processedMessages.add(rawMsg);
+    const msg = rawMsg as { data?: RealtimeTranslationEvent };
+    if (msg.data) {
       applyTranslationRealtimeEvent(msg.data, setTranslatedText, setIsLoading);
     }
   }
-  return allMessages.length;
 }
 
 /**
@@ -64,7 +63,8 @@ export function useTranslationRealtimeStream(
 ) {
   const { activeTranslationId, isLoading, setTranslatedText, setIsLoading } =
     params;
-  const lastProcessedIndexRef = useRef(0);
+  const processedMessagesRef = useRef(new WeakSet<object>());
+  const prevIdRef = useRef<string | null>(activeTranslationId);
   const apiBaseUrl = useMemo(() => getRealtimeApiBaseUrl(), []);
 
   const fetchTranslationToken = useCallback(async () => {
@@ -113,7 +113,9 @@ export function useTranslationRealtimeStream(
 
   useEffect(() => {
     if (!error || !isLoading) return;
+    let cancelled = false;
     void reconcileFromDb().then((settled) => {
+      if (cancelled) return;
       if (!settled) {
         setIsLoading(false);
         toast.error(
@@ -121,30 +123,44 @@ export function useTranslationRealtimeStream(
         );
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [error, isLoading, reconcileFromDb, setIsLoading]);
 
   useEffect(() => {
     if (!isLoading || !activeTranslationId) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const runCheck = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void reconcileFromDb().finally(() => {
+        inFlight = false;
+      });
+    };
+
     if (connectionStatus === "open") {
-      void reconcileFromDb();
+      runCheck();
     }
-    const timer = setInterval(() => {
-      void reconcileFromDb();
-    }, 15_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(runCheck, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [isLoading, activeTranslationId, connectionStatus, reconcileFromDb]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset pointer on translationId change
   useEffect(() => {
-    lastProcessedIndexRef.current = 0;
-  }, [activeTranslationId]);
-
-  useEffect(() => {
-    lastProcessedIndexRef.current = processNewRealtimeMessages(
+    if (prevIdRef.current !== activeTranslationId) {
+      prevIdRef.current = activeTranslationId;
+      processedMessagesRef.current = new WeakSet();
+    }
+    processNewRealtimeMessages(
       messages.all,
-      lastProcessedIndexRef.current,
+      processedMessagesRef.current,
       setTranslatedText,
       setIsLoading,
     );
-  }, [messages.all, setTranslatedText, setIsLoading]);
+  }, [activeTranslationId, messages.all, setTranslatedText, setIsLoading]);
 }

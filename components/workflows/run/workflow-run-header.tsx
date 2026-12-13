@@ -68,11 +68,14 @@ export function WorkflowRunHeader({
 
   return (
     <div className="border-border bg-background flex flex-wrap items-center gap-4 border-b px-6 py-3">
-      <Link href={ROUTES.WORKFLOWS.AUTOMATIONS.detail(workflowId)}>
-        <Button variant="ghost" size="icon">
+      <Button variant="ghost" size="icon" asChild>
+        <Link
+          href={ROUTES.WORKFLOWS.AUTOMATIONS.detail(workflowId)}
+          aria-label="Back to workflow"
+        >
           <ArrowLeft className="h-4 w-4" />
-        </Button>
-      </Link>
+        </Link>
+      </Button>
 
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">

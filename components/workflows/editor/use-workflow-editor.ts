@@ -36,14 +36,6 @@ export interface UseWorkflowEditorParams {
   handleApiError: (err: unknown, fallbackMessage?: string) => boolean;
 }
 
-function hasManualTriggerFileUpload(nodes: WorkflowNode[]): boolean {
-  return nodes.some(
-    (node) =>
-      node.data.kind === "manual_trigger" &&
-      Boolean(node.data.requiresFileUpload),
-  );
-}
-
 /**
  * Orchestrates visual DAG workflow graph manipulation, validation, saving, runs, and deletion.
  */
@@ -72,13 +64,10 @@ export function useWorkflowEditor({
     };
   }, []);
 
-  const requiresFileUpload =
-    form.requiresFileUpload || hasManualTriggerFileUpload(form.nodes);
-
   const { runs, isLoadingRuns } = useWorkflowRuns(id, isNew, handleApiError);
   const runDialog = useWorkflowRunDialog({
     workflowId: id,
-    requiresFileUpload,
+    requiresFileUpload: form.requiresFileUpload,
     handleApiError,
   });
 
@@ -89,47 +78,25 @@ export function useWorkflowEditor({
   ) => {
     const newNode =
       configuredNode ?? createDefaultWorkflowNode(type, position, form.nodes);
-    const nextNodes = [...form.nodes, newNode];
-    form.setNodes(nextNodes);
-    if (newNode.data.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
+    form.setNodes([...form.nodes, newNode]);
     if (!configuredNode) {
       setSelectedNodeId(newNode.id);
     }
   };
 
   const handleUpdateNode = (nodeId: string, updates: Partial<WorkflowNode>) => {
-    const nextNodes = form.nodes.map((node) =>
-      node.id === nodeId ? { ...node, ...updates } : node,
+    form.setNodes(
+      form.nodes.map((node) =>
+        node.id === nodeId ? { ...node, ...updates } : node,
+      ),
     );
-    form.setNodes(nextNodes);
-    if (updates.data?.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
   };
 
   const handleDeleteNode = (nodeId: string) => {
-    const deletedNode = form.nodes.find((node) => node.id === nodeId);
-    const nextNodes = form.nodes.filter((node) => node.id !== nodeId);
-    form.setNodes(nextNodes);
+    form.setNodes(form.nodes.filter((node) => node.id !== nodeId));
     form.setEdges(
       form.edges.filter(
         (edge) => edge.sourceNodeId !== nodeId && edge.targetNodeId !== nodeId,
-      ),
-    );
-    if (deletedNode?.data.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
-  };
-
-  const handleRequiresFileUploadChange = (requires: boolean) => {
-    form.setRequiresFileUpload(requires);
-    form.setNodes(
-      form.nodes.map((node) =>
-        node.data.kind === "manual_trigger"
-          ? { ...node, data: { ...node.data, requiresFileUpload: requires } }
-          : node,
       ),
     );
   };
@@ -178,12 +145,20 @@ export function useWorkflowEditor({
       skillIds: form.skillIds,
       knowledgeBaseIds: form.knowledgeBaseIds,
       subagentIds: form.subagentIds,
-      requiresFileUpload,
+      requiresFileUpload: form.requiresFileUpload,
       canvasConfig: form.canvasConfig,
       approvalConfig: form.approvalConfig,
       nodes: form.nodes,
       edges: form.edges,
     });
+  };
+
+  const syncRemappedGraphIds = async () => {
+    const refreshed = await getWorkflow(id).catch(() => null);
+    if (refreshed?.ok && refreshed.value && mountedRef.current) {
+      form.setNodes(refreshed.value.nodes);
+      form.setEdges(refreshed.value.edges);
+    }
   };
 
   const handleSave = async (redirectQuery?: string) => {
@@ -210,6 +185,7 @@ export function useWorkflowEditor({
           handleApiError(res.error, "Failed to update workflow");
           return;
         }
+        await syncRemappedGraphIds();
         toast.success("Workflow updated successfully");
       }
     } catch (err) {
@@ -230,6 +206,7 @@ export function useWorkflowEditor({
       handleApiError(res.error, "Failed to save workflow before chat");
       return false;
     }
+    await syncRemappedGraphIds();
     return true;
   };
 
@@ -291,8 +268,6 @@ export function useWorkflowEditor({
 
   return {
     ...form,
-    requiresFileUpload,
-    setRequiresFileUpload: handleRequiresFileUploadChange,
     hasNoModels,
     isSaving,
     isDeleting,

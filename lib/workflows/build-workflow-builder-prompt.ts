@@ -70,7 +70,7 @@ export async function buildWorkflowBuilderSystemPrompt(
     `- Always call \`manage_workflow\` with \`action: "update"\` and \`id: "${wf.id}"\`. Never attempt \`action: "create"\` or edit any other workflow.`,
     `- Keep the graph a valid DAG (no cycles).`,
     `- Supported node types (7):`,
-    `  1. \`manual_trigger\`: { kind: "manual_trigger", variableName, requiresFileUpload? }`,
+    `  1. \`manual_trigger\`: { kind: "manual_trigger", variableName }`,
     `  2. \`webhook_trigger\`: { kind: "webhook_trigger", variableName, secretHeaderName? }`,
     `  3. \`ai_step\`: { kind: "ai_step", variableName, prompt, agentId?, modelId?, mcpServerIds: [], toolIds: [], requiresReview: boolean, reviewTiming?, outputMode?, structuredOutputSchema? }`,
     `  4. \`if_condition\`: { kind: "if_condition", variableName, evaluationMode: "deterministic"|"llm"|"hybrid", logic: "and"|"or", rules, llmConditionPrompt? } (handles: "true", "false")`,

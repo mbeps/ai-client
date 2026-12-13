@@ -86,6 +86,9 @@ export default function WorkflowRunDetailPage() {
 
   const currentNode =
     workflow.nodes.find((n) => n.id === run.currentNodeId) ?? null;
+  const currentNodeState = run.currentNodeId
+    ? nodeStates[run.currentNodeId]
+    : undefined;
   const progress = calculateWorkflowProgress(
     run.status,
     nodeStates,
@@ -132,11 +135,10 @@ export default function WorkflowRunDetailPage() {
       )}
 
       <WorkflowRunApprovalBanner
+        key={`${run.currentNodeId ?? ""}-${run.status}-${currentNodeState?.gateId ?? ""}`}
         status={run.status}
         currentNode={currentNode}
-        nodeState={
-          run.currentNodeId ? nodeStates[run.currentNodeId] : undefined
-        }
+        nodeState={currentNodeState}
         onSubmitReview={handleSubmitReview}
         onSubmitToolDecisions={handleSubmitToolDecisions}
         isSubmitting={isApproving}

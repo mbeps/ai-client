@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { useMemo } from "react";
 import { KnowledgebasePicker } from "@/components/chat/knowledgebase-picker";
 import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
@@ -62,7 +63,6 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
     onBulkSelectTools,
     canvasConfig,
     onCanvasConfigChange,
-    latestArtifact,
     skillMode,
     onSkillModeChange,
     skillIds,
@@ -88,6 +88,11 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
     onDelete,
     isDeleting,
   } = props;
+
+  const enabledServers = useMemo(
+    () => mcpServers.filter((s) => s.enabled),
+    [mcpServers],
+  );
 
   return (
     <SidebarTabs
@@ -118,6 +123,8 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
           onAutoLayout={onAutoLayout}
           onRunWorkflow={isNew ? undefined : onRunWorkflow}
           onRegenerateWebhookSecret={onRegenerateWebhookSecret}
+          requiresFileUpload={requiresFileUpload}
+          onRequiresFileUploadChange={onRequiresFileUploadChange}
           isNew={isNew}
           onBeforeBuilderChatSend={onBeforeBuilderChatSend}
           onCreateDraftForBuilderChat={onCreateDraftForBuilderChat}
@@ -183,7 +190,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
         </div>
         <div className="flex max-h-[500px] flex-col overflow-hidden">
           <ToolPickerList
-            servers={mcpServers.filter((s) => s.enabled)}
+            servers={enabledServers}
             selectedTools={tools}
             onToggleTool={onToggleTool}
             onBulkSelect={onBulkSelectTools}
@@ -198,7 +205,6 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
         <WorkflowCanvasConfigTab
           canvasConfig={canvasConfig}
           onCanvasConfigChange={onCanvasConfigChange}
-          latestArtifact={latestArtifact}
         />
       </SidebarTabsContent>
 

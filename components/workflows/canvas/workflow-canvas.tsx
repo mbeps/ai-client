@@ -67,6 +67,8 @@ export interface WorkflowCanvasProps {
   onAutoLayout?: () => void;
   onRunWorkflow?: () => void;
   onRegenerateWebhookSecret?: () => Promise<void> | void;
+  requiresFileUpload?: boolean;
+  onRequiresFileUploadChange?: (requires: boolean) => void;
   nodeStates?: Record<string, WorkflowNodeRunState>;
   mcpServers?: McpServer[];
   knowledgebases?: Knowledgebase[];
@@ -96,6 +98,8 @@ function WorkflowCanvasInner({
   onAutoLayout,
   onRunWorkflow,
   onRegenerateWebhookSecret,
+  requiresFileUpload,
+  onRequiresFileUploadChange,
   nodeStates,
   mcpServers = [],
   knowledgebases = [],
@@ -168,6 +172,7 @@ function WorkflowCanvasInner({
         agentById,
         selectedNodeId,
         nodeStates,
+        requiresFileUpload,
         readOnly,
         onConfigure: (id) => {
           setSelectedNodeId(id);
@@ -180,6 +185,7 @@ function WorkflowCanvasInner({
       nodes,
       selectedNodeId,
       nodeStates,
+      requiresFileUpload,
       readOnly,
       setSelectedNodeId,
       agentById,
@@ -358,6 +364,8 @@ function WorkflowCanvasInner({
           allNodes={nodes}
           edges={edges}
           webhookSecret={webhookSecret}
+          requiresFileUpload={requiresFileUpload}
+          onRequiresFileUploadChange={onRequiresFileUploadChange}
           mcpServers={mcpServers}
           knowledgebases={knowledgebases}
           skills={skills}

@@ -82,7 +82,6 @@ const ifConditionRuleSchema = z.object({
 const manualTriggerNodeDataSchema = z.object({
   kind: z.literal("manual_trigger"),
   variableName: variableNameField,
-  requiresFileUpload: z.boolean().optional(),
 });
 
 const webhookTriggerNodeDataSchema = z.object({
@@ -438,7 +437,6 @@ export const createWorkflowRunSchema = z.object({
     .optional()
     .default([]),
   dryRun: z.boolean().optional().default(false),
-  model: modelIdField.optional(),
   initialData: z
     .record(z.string(), z.unknown())
     .refine(

@@ -14,6 +14,7 @@ export interface WorkflowCanvasNodeData {
   label: string;
   nodeData: WorkflowNodeData;
   status?: WorkflowVisualNodeStatus;
+  requiresFileUpload?: boolean;
   linkedAgent?: { id: string; name: string } | null;
   missingAgent?: boolean;
   onConfigure?: (nodeId: string) => void;

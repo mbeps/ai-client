@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildWorkflowPayload,
   createAgentWorkflowNode,
   createDefaultWorkflowNode,
+  uploadWorkflowRunFiles,
 } from "@/components/workflows/editor/workflow-editor-helpers";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
@@ -109,5 +112,25 @@ describe("buildWorkflowPayload", () => {
     expect(payload.globalContext).toBeNull();
     expect(payload.modelId).toBeNull();
     expect(payload.reasoningEffort).toBeNull();
+  });
+
+  it("uploadWorkflowRunFiles rejects cumulative file batches exceeding 50 MB client-side", async () => {
+    const oversizedA = new File(["a"], "a.csv", { type: "text/csv" });
+    const oversizedB = new File(["b"], "b.csv", { type: "text/csv" });
+    Object.defineProperty(oversizedA, "size", {
+      value: MAX_SPREADSHEET_SIZE_BYTES / 2 + 1,
+    });
+    Object.defineProperty(oversizedB, "size", {
+      value: MAX_SPREADSHEET_SIZE_BYTES / 2 + 1,
+    });
+
+    const res = await uploadWorkflowRunFiles([oversizedA, oversizedB]);
+    expect(res).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Total input file size exceeds the 50 MB limit.",
+      },
+    });
   });
 });

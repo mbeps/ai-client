@@ -15,6 +15,9 @@ vi.mock("@/actions/workflows/get-workflow", () => ({
 vi.mock("@/hooks/use-knowledgebases", () => ({
   useKnowledgebases: () => ({ normalizedKnowledgebases: [] }),
 }));
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: vi.fn(),
+}));
 
 import { useWorkflowEditorForm } from "@/components/workflows/editor/use-workflow-editor-form";
 

@@ -19,6 +19,7 @@ import {
   isInactiveTriggerNode,
   resolveNodeExecutionEligibility,
   validateAndSortWorkflowGraph,
+  WorkflowGraphError,
 } from "@/lib/workflows/dag-planner";
 import { executeLoopNode } from "@/lib/workflows/execute-loop-node";
 import {
@@ -130,8 +131,17 @@ export const executeWorkflowRun = inngest.createFunction(
         targetHandle: e.targetHandle,
       }));
 
-      const sortedNodes = validateAndSortWorkflowGraph(nodes, edges);
-      const loopBodyMap = extractLoopBodyMap(nodes, edges);
+      let sortedNodes: WorkflowNode[];
+      let loopBodyMap: Map<string, Set<string>>;
+      try {
+        sortedNodes = validateAndSortWorkflowGraph(nodes, edges);
+        loopBodyMap = extractLoopBodyMap(nodes, edges);
+      } catch (err) {
+        if (err instanceof WorkflowGraphError) {
+          throw new NonRetriableError(err.message);
+        }
+        throw err;
+      }
       const serializedLoopBodyMap: Record<string, string[]> = {};
       for (const [loopId, bodyIds] of loopBodyMap.entries()) {
         serializedLoopBodyMap[loopId] = Array.from(bodyIds);
@@ -220,6 +230,15 @@ export const executeWorkflowRun = inngest.createFunction(
         await step.run(`skip-node-${node.id}`, async () => {
           await updateActiveWorkflowRun(runId, { nodeStates });
           await emit({ type: "workflow-node-skipped", runId, nodeId: node.id });
+          if (bodyIds) {
+            for (const bodyId of bodyIds) {
+              await emit({
+                type: "workflow-node-skipped",
+                runId,
+                nodeId: bodyId,
+              });
+            }
+          }
         });
         continue;
       }

@@ -32,12 +32,14 @@ export function useWorkflowRunData(runId: string) {
     Record<string, { url: string; name: string }>
   >({});
   const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
 
   const loadAttachmentUrls = useCallback(async (ids: string[]) => {
     if (ids.length === 0) return;
     const results = await Promise.allSettled(
       ids.map((id) => getAttachmentUrl(id)),
     );
+    if (!mountedRef.current) return;
     const meta: Record<string, { url: string; name: string }> = {};
     results.forEach((res, idx) => {
       if (res.status === "fulfilled" && res.value.ok) {
@@ -51,11 +53,12 @@ export function useWorkflowRunData(runId: string) {
   }, []);
 
   const loadRunData = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setLoadError(null);
     try {
       const runRes = await getWorkflowRun(runId);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       if (!runRes.ok || !runRes.value) {
         if (!runRes.ok && runRes.error.code !== ERROR_CODE.NOT_FOUND) {
           setLoadError(runRes.error.message || "Failed to load workflow run");
@@ -65,7 +68,7 @@ export function useWorkflowRunData(runId: string) {
 
       const mapped = mapRunRowToWorkflowRun(runRes.value);
       const wfRes = await getWorkflow(mapped.workflowId);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
 
       if (!wfRes.ok && wfRes.error.code !== ERROR_CODE.NOT_FOUND) {
         setLoadError(wfRes.error.message || "Failed to load workflow");
@@ -95,13 +98,13 @@ export function useWorkflowRunData(runId: string) {
       ];
       void loadAttachmentUrls(attachmentIds);
     } catch (err) {
-      if (mountedRef.current) {
+      if (mountedRef.current && requestId === requestIdRef.current) {
         setLoadError(
           err instanceof Error ? err.message : "Failed to load workflow run",
         );
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && requestId === requestIdRef.current) {
         setIsLoading(false);
       }
     }
