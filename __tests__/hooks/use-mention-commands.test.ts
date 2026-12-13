@@ -1727,6 +1727,75 @@ describe("useMentionCommands", () => {
       });
       expect(onSelectAction).toHaveBeenCalledWith(sampleAction);
     });
+
+    it("persists manual removal of initialSelectedAssistantId across subsequent agents store updates", () => {
+      useAppStore.setState({ agents: [] });
+
+      const { result } = renderHook(() =>
+        useMentionCommands(
+          "",
+          vi.fn(),
+          createRef<HTMLTextAreaElement>(),
+          null,
+          undefined,
+          "a1",
+        ),
+      );
+
+      expect(result.current.selectedAssistant).toBeNull();
+
+      // Delayed store hydration populates matching agent
+      act(() => {
+        useAppStore.setState({ agents: SAMPLE_ASSISTANTS as any });
+      });
+      expect(result.current.selectedAssistant?.id).toBe("a1");
+
+      // User removes the assistant chip
+      act(() => {
+        result.current.setSelectedAssistant(null);
+      });
+      expect(result.current.selectedAssistant).toBeNull();
+
+      // Subsequent store updates to agents must NOT re-hydrate the removed assistant
+      act(() => {
+        useAppStore.setState({
+          agents: [...SAMPLE_ASSISTANTS, { id: "a3", name: "Extra" }] as any,
+        });
+      });
+      expect(result.current.selectedAssistant).toBeNull();
+    });
+
+    it("hydrates initialSelectedPromptId when prompts load asynchronously after mount", () => {
+      useAppStore.setState({ prompts: [] });
+
+      const { result } = renderHook(() =>
+        useMentionCommands(
+          "",
+          vi.fn(),
+          createRef<HTMLTextAreaElement>(),
+          null,
+          ["p1"],
+        ),
+      );
+
+      expect(result.current.selectedPrompts).toEqual([]);
+
+      act(() => {
+        useAppStore.setState({ prompts: SAMPLE_PROMPTS as any });
+      });
+
+      expect(result.current.selectedPrompts.map((p) => p.id)).toEqual(["p1"]);
+    });
+
+    it("handles empty array initialSelectedPromptId without hydrating", () => {
+      useAppStore.setState({ prompts: SAMPLE_PROMPTS as any });
+
+      const { result } = renderHook(() =>
+        useMentionCommands("", vi.fn(), createRef<HTMLTextAreaElement>(), null, []),
+      );
+
+      expect(result.current.selectedPrompts).toEqual([]);
+    });
   });
 });
 

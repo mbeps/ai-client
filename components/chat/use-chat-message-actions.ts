@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { toast } from "sonner";
 import type { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { extractCitations } from "@/lib/chat/extract-citations";
@@ -27,30 +27,6 @@ export function scrollElementToBottom(container: HTMLElement | null): void {
   }
 }
 
-/**
- * Performs clear msg query param from url.
- *
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function clearMsgQueryParamFromUrl(): void {
-  if (typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has("msg")) return;
-  url.searchParams.delete("msg");
-  window.history.replaceState({}, "", url.pathname + (url.search || ""));
-}
-
-/**
- * Performs navigate to sibling leaf.
- *
- * @param chat - Target chat
- * @param chatId - Chat session identifier
- * @param siblingId - Target sibling id
- * @param setCurrentLeafDb - Target set current leaf db
- * @returns The resolved result
- * @author Maruf Bepary
- */
 function navigateToSiblingLeaf(
   chat: Chat | undefined,
   chatId: string,
@@ -260,101 +236,6 @@ export function useChatMessageActions({
     handleDelete,
     handleNavigateBranch,
   };
-}
-
-/**
- * Automatically sends an initial message once when a newly created chat mounts with empty history.
- * Forwards resolved entity skills, subagent enablement, and active agent/assistant IDs so
- * the first turn executes with the full orchestrator configuration.
- *
- * @param chat - Target chat
- * @param initialMessage - Target initial message
- * @param onInitialMessageSent - Target on initial message sent
- * @param handleSend - Target handle send
- * @param initialModelId - Target initial model id
- * @param initialServerIds - Target initial server ids
- * @param initialSelectedTools - Target initial selected tools
- * @param initialKbIds - Target initial kb ids
- * @param initialSkillIds - Target initial skill ids
- * @param initialSubagentsEnabled - Target initial subagents enabled flag
- * @param initialSubagentModelId - Target initial subagent model id
- * @author Maruf Bepary
- */
-export function useInitialChatAutoSend(
-  chat: Chat | undefined,
-  initialMessage: string | undefined,
-  onInitialMessageSent: (() => void) | undefined,
-  handleSend: (
-    content: string,
-    attachments?: Attachment[],
-    model?: string,
-    serverIds?: string[],
-    toolIds?: string[],
-    promptId?: string | string[],
-    assistantId?: string,
-    kbIds?: string[],
-    skillIds?: string[],
-    subagentsEnabled?: boolean,
-    subagentModelId?: string,
-    reasoningEffort?: ReasoningEffort,
-    subagentIds?: string[],
-    approvalMode?: ApprovalMode,
-  ) => void,
-  initialModelId: string | undefined,
-  initialServerIds: string[],
-  initialSelectedTools: string[],
-  initialKbIds: string[],
-  initialSkillIds?: string[],
-  initialSubagentsEnabled?: boolean,
-  initialSubagentModelId?: string,
-  initialSubagentIds?: string[],
-  isReady = true,
-  initialReasoningEffort?: ReasoningEffort,
-  initialApprovalMode?: ApprovalMode,
-) {
-  const sentInitial = useRef(false);
-
-  useEffect(() => {
-    if (!initialMessage || !chat || !isReady || sentInitial.current) return;
-    sentInitial.current = true;
-    onInitialMessageSent?.();
-    clearMsgQueryParamFromUrl();
-
-    if (Object.keys(chat.messages).length > 0) return;
-
-    handleSend(
-      initialMessage,
-      [],
-      initialModelId ?? "",
-      initialServerIds,
-      initialSelectedTools,
-      undefined,
-      chat.agentId ?? chat.assistantId ?? undefined,
-      initialKbIds,
-      initialSkillIds ?? [],
-      initialSubagentsEnabled,
-      initialSubagentModelId,
-      initialReasoningEffort,
-      initialSubagentIds,
-      initialApprovalMode,
-    );
-  }, [
-    chat,
-    initialMessage,
-    handleSend,
-    onInitialMessageSent,
-    initialModelId,
-    initialServerIds,
-    initialSelectedTools,
-    initialKbIds,
-    initialSkillIds,
-    initialSubagentsEnabled,
-    initialSubagentModelId,
-    initialSubagentIds,
-    isReady,
-    initialReasoningEffort,
-    initialApprovalMode,
-  ]);
 }
 
 /**

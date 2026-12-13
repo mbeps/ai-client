@@ -1,44 +1,31 @@
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPageClient } from "@/components/chat/chat-page-client";
 import type { Chat } from "@/types/chat/chat";
 
-let lastChatUiProps: any = null;
+let lastChatUiProps: Record<string, unknown> | null = null;
 
 vi.mock("@/components/chat/chat-ui", () => ({
-  ChatUI: (props: any) => {
+  ChatUI: (props: Record<string, unknown>) => {
     lastChatUiProps = props;
-    return (
-      <div data-testid="chat-ui">
-        <span>{props.initialMessage ?? "no-initial-message"}</span>
-        <button
-          type="button"
-          data-testid="send-initial-btn"
-          onClick={() => props.onInitialMessageSent?.()}
-        >
-          Mark Initial Sent
-        </button>
-      </div>
-    );
+    return <div data-testid="chat-ui" />;
   },
 }));
 
 const mockUpsertChat = vi.fn();
 vi.mock("@/lib/store/use-app-store", () => ({
-  useAppStore: (selector: any) => selector({ upsertChat: mockUpsertChat }),
+  useAppStore: (selector: (s: { upsertChat: typeof mockUpsertChat }) => unknown) =>
+    selector({ upsertChat: mockUpsertChat }),
 }));
 
-function createMockChat(id: string, messageCount = 0): Chat {
-  const messages: Record<string, any> = {};
-  for (let i = 0; i < messageCount; i++) {
-    messages[`msg-${i}`] = { id: `msg-${i}`, role: "user", content: "hi" };
-  }
+function createMockChat(id: string): Chat {
   return {
     id,
     title: "Test Chat",
     createdAt: new Date(),
     updatedAt: new Date(),
-    messages,
+    messages: {},
+    currentLeafId: null,
   } as unknown as Chat;
 }
 
@@ -46,71 +33,32 @@ describe("ChatPageClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lastChatUiProps = null;
-    window.history.replaceState({}, "", "/chats/test-chat");
   });
 
-  it("strips ?msg= from URL on mount using window.history.replaceState", () => {
-    window.history.replaceState({}, "", "/chats/test-chat?msg=hello%20world");
-    const replaceSpy = vi.spyOn(window.history, "replaceState");
+  it("upserts initialChat on mount and passes hasHydrated=true to ChatUI", () => {
+    const chat = createMockChat("chat-1");
+    render(<ChatPageClient initialChat={chat} />);
 
-    render(
-      <ChatPageClient
-        initialChat={createMockChat("chat-clean-url")}
-        initialMessage="hello world"
-      />,
-    );
-
-    expect(replaceSpy).toHaveBeenCalled();
-    expect(window.location.search).toBe("");
+    expect(mockUpsertChat).toHaveBeenCalledWith(chat);
+    expect(lastChatUiProps?.chatId).toBe("chat-1");
+    expect(lastChatUiProps?.initialChat).toBe(chat);
+    expect(lastChatUiProps?.hasHydrated).toBe(true);
+    expect(lastChatUiProps?.initialMessage).toBeUndefined();
+    expect(lastChatUiProps?.onInitialMessageSent).toBeUndefined();
   });
 
-  it("passes initialMessage to ChatUI when chat is empty and has not been handled", () => {
-    render(
-      <ChatPageClient
-        initialChat={createMockChat("chat-first-mount")}
-        initialMessage="First prompt"
-      />,
-    );
+  it("re-hydrates and updates hasHydrated when initialChat.id changes", () => {
+    const chat1 = createMockChat("chat-1");
+    const chat2 = createMockChat("chat-2");
+    const { rerender } = render(<ChatPageClient initialChat={chat1} />);
 
-    expect(lastChatUiProps.initialMessage).toBe("First prompt");
-  });
+    expect(mockUpsertChat).toHaveBeenCalledWith(chat1);
+    expect(lastChatUiProps?.hasHydrated).toBe(true);
 
-  it("does not pass initialMessage if chat already has existing messages", () => {
-    render(
-      <ChatPageClient
-        initialChat={createMockChat("chat-with-messages", 2)}
-        initialMessage="Ignored prompt"
-      />,
-    );
+    rerender(<ChatPageClient initialChat={chat2} />);
 
-    expect(lastChatUiProps.initialMessage).toBeUndefined();
-  });
-
-  it("deduplicates initialMessage on remount after onInitialMessageSent is called", () => {
-    const { unmount } = render(
-      <ChatPageClient
-        initialChat={createMockChat("chat-dedup")}
-        initialMessage="Only send once"
-      />,
-    );
-
-    expect(lastChatUiProps.initialMessage).toBe("Only send once");
-
-    // Simulate ChatUI reporting initial message sent
-    act(() => {
-      lastChatUiProps.onInitialMessageSent();
-    });
-
-    unmount();
-
-    // Remount the same chat (e.g. user navigated back in SPA)
-    render(
-      <ChatPageClient
-        initialChat={createMockChat("chat-dedup")}
-        initialMessage="Only send once"
-      />,
-    );
-
-    expect(lastChatUiProps.initialMessage).toBeUndefined();
+    expect(mockUpsertChat).toHaveBeenCalledWith(chat2);
+    expect(lastChatUiProps?.chatId).toBe("chat-2");
+    expect(lastChatUiProps?.hasHydrated).toBe(true);
   });
 });

@@ -159,4 +159,21 @@ describe("ChatsClient", () => {
       screen.queryByTestId("chat-card-c-legacy-assistant"),
     ).not.toBeInTheDocument();
   });
+
+  it("renders empty state after hydration when all chats are deleted from store instead of resurrecting initialChats", () => {
+    mockStoreChats = {};
+    const { rerender } = render(<ChatsClient initialChats={sampleChats} />);
+
+    // After mount useEffect runs upsertChats + sets hasHydrated=true, storeChats is still {}
+    rerender(<ChatsClient initialChats={sampleChats} />);
+
+    expect(
+      screen.getByText(
+        "No chats yet. Start a new conversation from the home page.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-standalone"),
+    ).not.toBeInTheDocument();
+  });
 });

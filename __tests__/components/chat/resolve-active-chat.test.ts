@@ -89,4 +89,14 @@ describe("resolveActiveChat", () => {
     const result = resolveActiveChat(undefined, undefined, "chat-1");
     expect(result).toBeUndefined();
   });
+
+  it("returns storeChatEmpty without resurrecting initialChat when hasHydrated is true", () => {
+    const result = resolveActiveChat(storeChatEmpty, initialChat, "chat-1", true);
+    expect(result).toBe(storeChatEmpty);
+  });
+
+  it("returns undefined without resurrecting initialChat when hasHydrated is true and storeChat is deleted", () => {
+    const result = resolveActiveChat(undefined, initialChat, "chat-1", true);
+    expect(result).toBeUndefined();
+  });
 });

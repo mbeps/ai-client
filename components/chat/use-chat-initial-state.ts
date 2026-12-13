@@ -287,10 +287,13 @@ export function resolveInitialChatConfig(
 
 /**
  * Resolves the active chat prioritizing hydrated store state over pre-fetched chat.
+ * Once hydrated, returns the store entry directly so deleting the last message or
+ * deleting the chat never resurrects stale SSR data.
  *
  * @param storeChat - Target store chat
  * @param initialChat - Target initial chat
  * @param chatId - Chat session identifier
+ * @param hasHydrated - Whether the store has been hydrated with the SSR chat
  * @returns The resolved result
  * @author Maruf Bepary
  */
@@ -298,7 +301,11 @@ export function resolveActiveChat(
   storeChat: Chat | undefined,
   initialChat: Chat | undefined,
   chatId: string,
+  hasHydrated = false,
 ): Chat | undefined {
+  if (hasHydrated) {
+    return storeChat;
+  }
   if (storeChat && Object.keys(storeChat.messages).length > 0) {
     return storeChat;
   }

@@ -12,6 +12,7 @@ import type { Chat } from "@/types/chat/chat";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { ApprovalMode } from "@/types/tool/approval";
 
 /**
  * Props for the MessageThread component.
@@ -37,6 +38,7 @@ interface MessageThreadProps {
     subagentModelId?: string,
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
+    approvalMode?: ApprovalMode,
   ) => void;
   /** Callback to delete a message. */
   onDelete?: (id: string) => void;

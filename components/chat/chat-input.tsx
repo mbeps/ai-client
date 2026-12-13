@@ -12,6 +12,7 @@ import { MentionCommands } from "@/components/chat/mention-commands";
 import { filterAccessiblePrompts } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { SubagentConfigDialog } from "@/components/chat/subagent-config-dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { CHAT_ATTACHMENT_ACCEPT } from "@/config/attachments";
 import type {
   MentionItem,
   MentionTrigger,
@@ -329,10 +330,18 @@ function ChatInputMentionCommands(props: {
 export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const isMinimal = props.minimalMode ?? false;
   const defaults = resolveInputDefaults(props);
+  const seededReasoningEffort = props.initialReasoningEffort ?? "medium";
   const [input, setInput] = useState(defaults.initialValue);
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
-    props.initialReasoningEffort ?? "medium",
+    seededReasoningEffort,
   );
+  const lastReasoningSeedRef = useRef(seededReasoningEffort);
+  useEffect(() => {
+    if (seededReasoningEffort !== lastReasoningSeedRef.current) {
+      lastReasoningSeedRef.current = seededReasoningEffort;
+      setReasoningEffort(seededReasoningEffort);
+    }
+  }, [seededReasoningEffort]);
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -480,7 +489,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
           type="file"
           className="hidden"
           multiple
-          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,.xlsx,.xlsm,.xls,.csv"
+          accept={CHAT_ATTACHMENT_ACCEPT}
           onChange={interaction.attachments.handleFileInputChange}
         />
       )}

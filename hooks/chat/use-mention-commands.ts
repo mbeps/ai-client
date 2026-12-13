@@ -271,13 +271,16 @@ export function useMentionCommands(
       : null,
   );
 
+  const hasHydratedInitialAssistantRef = useRef(selectedAssistant !== null);
   useEffect(() => {
-    if (!initialSelectedAssistantId) return;
-    setSelectedAssistant(
-      (prev) =>
-        prev ??
-        (agents.find((a) => a.id === initialSelectedAssistantId) || null),
-    );
+    if (hasHydratedInitialAssistantRef.current || !initialSelectedAssistantId) {
+      return;
+    }
+    const resolved = agents.find((a) => a.id === initialSelectedAssistantId);
+    if (resolved) {
+      hasHydratedInitialAssistantRef.current = true;
+      setSelectedAssistant(resolved);
+    }
   }, [initialSelectedAssistantId, agents]);
 
   const parsedQuery = useMemo(

@@ -40,14 +40,17 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
     useShallow((s) => ({ chats: s.chats, upsertChats: s.upsertChats })),
   );
   const [filter, setFilter] = useState("all");
+  const [hasHydrated, setHasHydrated] = useState(false);
 
   // Sync initial server data into the store on mount
   useEffect(() => {
     upsertChats(initialChats);
+    setHasHydrated(true);
   }, [initialChats, upsertChats]);
 
   const storeChatValues = Object.values(storeChats);
-  const allChats = storeChatValues.length > 0 ? storeChatValues : initialChats;
+  const allChats =
+    hasHydrated || storeChatValues.length > 0 ? storeChatValues : initialChats;
 
   const customFilterFn = (chat: Chat) => {
     const resolvedAgentId = chat.agentId ?? chat.assistantId;

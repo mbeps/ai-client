@@ -1,12 +1,5 @@
 "use client";
 
-import { flexRender } from "@tanstack/react-table";
-import {
-  legacyCreateColumnHelper as createColumnHelper,
-  getCoreRowModel,
-  getFilteredRowModel,
-  useLegacyTable as useReactTable,
-} from "@tanstack/react-table/legacy";
 import {
   AlertCircle,
   ChevronLeft,
@@ -76,6 +69,33 @@ function getCellStyle(style?: CellStyle) {
   });
 
   return { styles, classes };
+}
+
+/**
+ * Extracts plain display text from a raw cell value or styled CellObject.
+ * Prevents substring search from matching "[object Object]" on styled cells.
+ */
+function extractCellDisplayText(val: unknown): string {
+  if (val && typeof val === "object" && "v" in val) {
+    return String((val as CellObject).v ?? "");
+  }
+  return String(val ?? "");
+}
+
+/**
+ * Renders a cell value, applying CellStyle formatting when the cell is a CellObject.
+ */
+function renderCellValue(val: unknown): React.ReactNode {
+  if (val && typeof val === "object" && "v" in val) {
+    const cellObj = val as CellObject;
+    const { styles, classes } = getCellStyle(cellObj.s);
+    return (
+      <div style={styles} className={cn("rounded px-1 py-0.5", classes)}>
+        {String(cellObj.v ?? "")}
+      </div>
+    );
+  }
+  return String(val ?? "");
 }
 
 /**
@@ -287,49 +307,16 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     }
   }, [activeSheet, isAOA]);
 
-  const columnHelper = createColumnHelper<Record<string, unknown>>();
-  const columns = useMemo(() => {
-    return [
-      columnHelper.display({
-        id: "index",
-        header: "#",
-        cell: (info) => info.row.index + 1,
-      }),
-      ...headers.map((header) =>
-        columnHelper.accessor(header.id, {
-          id: header.id,
-          header: header.title,
-          cell: (info) => {
-            const val = info.getValue();
-            if (val && typeof val === "object" && "v" in val) {
-              const cellObj = val as CellObject;
-              const { styles, classes } = getCellStyle(cellObj.s);
-              return (
-                <div
-                  style={styles}
-                  className={cn("rounded px-1 py-0.5", classes)}
-                >
-                  {String(cellObj.v ?? "")}
-                </div>
-              );
-            }
-            return String(val ?? "");
-          },
-        }),
+  const filteredRows = useMemo(() => {
+    const indexed = rows.map((data, idx) => ({ rowNumber: idx + 1, data }));
+    const query = globalFilter.trim().toLowerCase();
+    if (!query) return indexed;
+    return indexed.filter(({ data }) =>
+      headers.some((h) =>
+        extractCellDisplayText(data[h.id]).toLowerCase().includes(query),
       ),
-    ];
-  }, [headers, columnHelper]);
-
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: {
-      globalFilter,
-    },
-    onGlobalFilterChange: setGlobalFilter,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-  });
+    );
+  }, [rows, headers, globalFilter]);
 
   const handleDownload = async () => {
     try {
@@ -405,51 +392,42 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           <div className="min-w-max p-4">
             <Table className="bg-card border">
               <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-sm">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header, i) => (
-                      <TableHead
-                        key={header.id}
-                        className={cn(
-                          "border-r px-4 py-2 font-semibold whitespace-nowrap",
-                          i === 0 && "bg-muted/50 w-[50px] text-center",
-                        )}
-                      >
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
+                <TableRow>
+                  <TableHead className="bg-muted/50 w-[50px] border-r px-4 py-2 text-center font-semibold whitespace-nowrap">
+                    #
+                  </TableHead>
+                  {headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      className="border-r px-4 py-2 font-semibold whitespace-nowrap"
+                    >
+                      {header.title}
+                    </TableHead>
+                  ))}
+                </TableRow>
               </TableHeader>
               <TableBody>
-                {table.getRowModel().rows.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={columns.length}
+                      colSpan={headers.length + 1}
                       className="text-muted-foreground py-8 text-center"
                     >
                       No matching results.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
-                    <TableRow key={row.id}>
-                      {row.getVisibleCells().map((cell, i) => (
+                  filteredRows.map(({ rowNumber, data }) => (
+                    <TableRow key={rowNumber}>
+                      <TableCell className="bg-muted/10 text-muted-foreground border-r px-4 py-2 text-center text-xs font-medium whitespace-nowrap">
+                        {rowNumber}
+                      </TableCell>
+                      {headers.map((header) => (
                         <TableCell
-                          key={cell.id}
-                          className={cn(
-                            "border-r px-4 py-2 whitespace-nowrap",
-                            i === 0 &&
-                              "bg-muted/10 text-muted-foreground text-center text-xs font-medium",
-                          )}
+                          key={header.id}
+                          className="border-r px-4 py-2 whitespace-nowrap"
                         >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
+                          {renderCellValue(data[header.id])}
                         </TableCell>
                       ))}
                     </TableRow>

@@ -34,7 +34,6 @@ import {
 import {
   extractActiveStreamingCitations,
   useChatMessageActions,
-  useInitialChatAutoSend,
 } from "@/components/chat/use-chat-message-actions";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ROUTES } from "@/config/routes";
@@ -43,7 +42,6 @@ import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
@@ -64,10 +62,8 @@ interface ChatUIProps {
   chatId?: string;
   /** Pre-fetched chat data from server for immediate rendering before store hydration. */
   initialChat?: Chat;
-  /** Optional message to send on component mount. Typically from query parameters. */
-  initialMessage?: string;
-  /** Callback invoked after the initial message is successfully sent. */
-  onInitialMessageSent?: () => void;
+  /** Whether the initialChat has been hydrated into the client store. */
+  hasHydrated?: boolean;
   /** Optional empty-state content rendered when the thread has no messages yet. */
   emptyState?: React.ReactNode;
 }
@@ -75,15 +71,14 @@ interface ChatUIProps {
 /**
  * Main chat interface component rendering messages, input, and artifacts.
  *
- * @param props - Configuration for the chat session ID and optional auto-messaging.
+ * @param props - Configuration for the chat session ID and hydration state.
  * @returns Chat UI with ScrollArea, MessageThread, StreamingSection, ChatInput, and ArtifactPanel.
  * @author Maruf Bepary
  */
 export function ChatUI({
   chatId: chatIdProp,
   initialChat,
-  initialMessage,
-  onInitialMessageSent,
+  hasHydrated = false,
   emptyState,
 }: ChatUIProps) {
   const pathname = usePathname();
@@ -118,9 +113,9 @@ export function ChatUI({
   const updateMessageMetadataDb = useAppStore(
     (state) => state.updateMessageMetadataDb,
   );
-  const chat = resolveActiveChat(storeChat, initialChat, storeKey);
+  const chat = resolveActiveChat(storeChat, initialChat, storeKey, hasHydrated);
 
-  const hydration = useResourceHydration([
+  useResourceHydration([
     "mcpServers",
     "publicMcpServers",
     "agents",
@@ -305,36 +300,6 @@ export function ChatUI({
 
   const scrollRef = useChatScrollToBottom();
   const { isCompacting, handleCompact } = useCompactChat(streamChatId);
-
-  const chatAgentId = chat?.agentId ?? chat?.assistantId;
-  const isAgentsReady =
-    !chatAgentId ||
-    Boolean(currentAssistant) ||
-    hydratedResources.has("agents");
-  const isProjectsReady =
-    !chat?.projectId ||
-    Boolean(currentProject) ||
-    hydratedResources.has("projects");
-  const isInitialContextReady =
-    !hydration?.isLoading && isAgentsReady && isProjectsReady;
-
-  useInitialChatAutoSend(
-    chat,
-    initialMessage,
-    onInitialMessageSent,
-    handleSend,
-    initialModelId,
-    effectiveInitialServerIds,
-    effectiveInitialSelectedTools,
-    initialKbIds,
-    initialSkillIds,
-    initialSubagentsEnabled,
-    initialSubagentModelId,
-    initialSubagentIds,
-    isInitialContextReady,
-    initialReasoningEffort,
-    effectiveInitialApprovalMode,
-  );
 
   const parkedPending = useMemo(() => {
     for (let i = thread.length - 1; i >= 0; i--) {

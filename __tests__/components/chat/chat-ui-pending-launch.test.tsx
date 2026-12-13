@@ -102,7 +102,7 @@ function buildChat(overrides: Partial<Chat> = {}): Chat {
   } as Chat;
 }
 
-describe("ChatUI draft mode (HomePage) and initialMessage", () => {
+describe("ChatUI draft mode (HomePage)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lastChatInputProps = null;
@@ -298,40 +298,5 @@ describe("ChatUI draft mode (HomePage) and initialMessage", () => {
     });
 
     expect(result).toBe(false);
-  });
-
-  it("uses persisted chat tools from useChatToolsStore when ?msg= is used", () => {
-    useChatToolsStore
-      .getState()
-      .setChatTools("chat-home-1", ["srv-1:tool:list_projects"]);
-    useChatToolsStore.getState().setChatApprovalMode("chat-home-1", "auto");
-
-    const chat = buildChat();
-    render(
-      <ChatUI
-        chatId="chat-home-1"
-        initialChat={chat}
-        initialMessage="Direct query param message"
-      />,
-    );
-
-    expect(mockStreamResponse).toHaveBeenCalledWith(
-      expect.any(String),
-      "Direct query param message",
-      null,
-      [],
-      "openrouter/free",
-      ["srv-1"],
-      ["srv-1:tool:list_projects"],
-      undefined,
-      undefined,
-      [],
-      [],
-      false,
-      undefined,
-      "medium",
-      expect.any(Array),
-      "auto",
-    );
   });
 });
