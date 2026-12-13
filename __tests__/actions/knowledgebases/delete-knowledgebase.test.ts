@@ -290,4 +290,21 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     const res2 = await deleteKnowledgebase(KB_1);
     expect(res2).toEqual({ ok: true, value: { deletedCount: 1 } });
   });
+
+  it("rejects invalid UUIDs and batches exceeding MAX_DELETE_BATCH_SIZE (50)", async () => {
+    const invalidRes = await deleteKnowledgebase("not-a-uuid");
+    expect(invalidRes.ok).toBe(false);
+    if (!invalidRes.ok) {
+      expect(invalidRes.error.code).toBe("INVALID_INPUT");
+    }
+
+    const tooMany = Array.from({ length: 51 }, (_, i) =>
+      `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    const batchRes = await deleteKnowledgebase(tooMany);
+    expect(batchRes.ok).toBe(false);
+    if (!batchRes.ok) {
+      expect(batchRes.error.code).toBe("INVALID_INPUT");
+    }
+  });
 });

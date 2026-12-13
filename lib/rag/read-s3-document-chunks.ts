@@ -1,3 +1,4 @@
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { chunkText } from "@/lib/rag/chunk-text";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
 import { downloadObject } from "@/lib/storage/download-object";
@@ -25,6 +26,8 @@ export interface ReadS3DocumentChunksParams {
   endIndex?: number;
   /** Optional per-turn cache mapping documentId to extracted chunks. */
   cache?: Map<string, string[]>;
+  /** Optional in-flight promise map to coalesce concurrent S3 reads for the same documentId. */
+  inFlight?: Map<string, Promise<string[]>>;
 }
 
 /**
@@ -48,14 +51,27 @@ export async function readS3DocumentChunksByRange(
     startIndex,
     endIndex,
     cache,
+    inFlight,
   } = params;
 
   let chunks = cache?.get(documentId);
   if (!chunks) {
-    const buffer = await downloadObject(s3Key);
-    const text = await extractTextFromBuffer(buffer, mimeType);
-    chunks = chunkText(text);
-    cache?.set(documentId, chunks);
+    let pending = inFlight?.get(documentId);
+    if (!pending) {
+      pending = (async () => {
+        const buffer = await downloadObject(s3Key, {
+          maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
+        });
+        const text = await extractTextFromBuffer(buffer, mimeType);
+        const parsedChunks = chunkText(text);
+        cache?.set(documentId, parsedChunks);
+        return parsedChunks;
+      })().finally(() => {
+        inFlight?.delete(documentId);
+      });
+      inFlight?.set(documentId, pending);
+    }
+    chunks = await pending;
   }
 
   if (chunks.length === 0) {

@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
@@ -16,9 +16,9 @@ import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { ensureBucket } from "@/lib/storage/ensure-bucket";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { Result } from "@/types/result";
@@ -64,7 +64,7 @@ export const uploadKbDocument = defineAction(
     }
 
     const rawFile = formData.get("file");
-    const kbId = formData.get("kbId") as string | null;
+    const rawKbId = formData.get("kbId");
 
     if (!(rawFile instanceof File)) {
       return fail({
@@ -73,16 +73,35 @@ export const uploadKbDocument = defineAction(
       });
     }
     const file = rawFile;
-    if (!kbId) {
+    if (typeof rawKbId !== "string" || !rawKbId) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No kbId provided",
       });
     }
+    const kbIdParsed = idField.safeParse(rawKbId);
+    if (!kbIdParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
+      });
+    }
+    const kbId = kbIdParsed.data;
 
     const kbRes = await requireOwnedKb(kbId, session.user.id);
     if (!kbRes.ok) {
       return kbRes;
+    }
+
+    const [countRow] = await db
+      .select({ docCount: count() })
+      .from(kbDocument)
+      .where(eq(kbDocument.kbId, kbId));
+    if (countRow.docCount >= KB_CONFIG.MAX_DOCS_PER_KB) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Knowledge base cannot exceed ${KB_CONFIG.MAX_DOCS_PER_KB} documents.`,
+      });
     }
 
     // Magic-byte-sniffed type is authoritative; rejects spoofed Content-Type.
@@ -106,7 +125,6 @@ export const uploadKbDocument = defineAction(
     const safeName = sanitiseFilename(file.name);
     const s3Key = `kb/${kbId}/${documentId}/${safeName}`;
 
-    await ensureBucket();
     const buffer = Buffer.from(await file.arrayBuffer());
 
     // DB-first: insert the row, then upload; compensate by deleting the row if

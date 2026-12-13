@@ -161,11 +161,9 @@ export async function ingestDocumentPipeline(
   onStepChange?.("extracting");
   const text = await extractTextFromBuffer(buffer, doc.mimeType);
   if (!text.trim()) {
-    const error = new RagExtractionEmptyError(
+    throw new RagExtractionEmptyError(
       `Document "${doc.name}" contains no readable text.`,
     );
-    Object.assign(error, { documentName: doc.name, mimeType: doc.mimeType });
-    throw error;
   }
 
   // Truncation detected when extraction hit the character limit

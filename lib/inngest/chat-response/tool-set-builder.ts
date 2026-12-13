@@ -217,16 +217,10 @@ function buildSubagentDispatchTools(params: {
         if (readyKbIds.length === 0) {
           return {};
         }
-        return registerKnowledgebaseTool(
-          readyKbIds,
-          true,
-          params.userId,
-          undefined,
-          {
-            model: params.kbSubagentModel,
-            contextWindow: params.kbSubagentContextWindow,
-          },
-        );
+        return registerKnowledgebaseTool(readyKbIds, true, params.userId, {
+          model: params.kbSubagentModel,
+          contextWindow: params.kbSubagentContextWindow,
+        });
       },
       wrapSubagentTools: params.wrapSubagentTools,
       internalToolOverrides: params.internalToolOverrides,
@@ -329,16 +323,10 @@ export function buildOrchestratorToolSet(
     internalToolOverrides,
   )
     ? {}
-    : registerKnowledgebaseTool(
-        targetKbIds,
-        ctx.kbIsReady ?? false,
-        userId,
-        selectedTools,
-        {
-          model: kbSubagentModel,
-          contextWindow: kbSubagentContextWindow,
-        },
-      );
+    : registerKnowledgebaseTool(targetKbIds, ctx.kbIsReady ?? false, userId, {
+        model: kbSubagentModel,
+        contextWindow: kbSubagentContextWindow,
+      });
   const hasKbTool = Object.keys(kbTools).length > 0;
 
   const isArtifactSelected =

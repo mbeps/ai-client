@@ -1,13 +1,17 @@
 "use server";
 
 import { desc, eq } from "drizzle-orm";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
+import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { Result } from "@/types/result";
@@ -25,6 +29,14 @@ import type { Result } from "@/types/result";
  */
 export const listDocuments = defineAction(
   async (kbId: string): Promise<Result<KbDocumentRow[], CommonError>> => {
+    const idParsed = idField.safeParse(kbId);
+    if (!idParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
+      });
+    }
+
     const session = await requireSession();
 
     const kbRes = await requireOwnedKb(kbId, session.user.id);
@@ -38,7 +50,7 @@ export const listDocuments = defineAction(
         .from(kbDocument)
         .where(eq(kbDocument.kbId, kbId))
         .orderBy(desc(kbDocument.createdAt))
-        .limit(500),
+        .limit(KB_CONFIG.MAX_DOCS_PER_KB),
       db
         .select({
           sourceDocId: kbDocumentRelation.sourceDocId,

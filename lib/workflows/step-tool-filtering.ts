@@ -298,7 +298,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
           },
         ),
       buildKnowledgebaseTools: (kbIds) =>
-        registerKnowledgebaseTool(kbIds, true, userId, undefined, {
+        registerKnowledgebaseTool(kbIds, true, userId, {
           model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
           contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
         }),

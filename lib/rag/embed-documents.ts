@@ -1,5 +1,6 @@
 import { embedMany } from "ai";
 import { env } from "@/config/env";
+import { RAG_CONFIG } from "@/config/rag";
 import { getLogger } from "@/lib/logger";
 import { resolveEmbeddingProvider } from "@/lib/providers/resolve-embedding-provider";
 import { PREFIXED_EMBEDDING_MODELS } from "@/lib/rag/prefixed-embedding-models";
@@ -39,7 +40,11 @@ export async function embedDocuments(
   const embeddings: number[][] = [];
   for (let i = 0; i < values.length; i += env.EMBEDDING_BATCH_SIZE) {
     const batch = values.slice(i, i + env.EMBEDDING_BATCH_SIZE);
-    const result = await embedMany({ model: embeddingModel, values: batch });
+    const result = await embedMany({
+      model: embeddingModel,
+      values: batch,
+      abortSignal: AbortSignal.timeout(RAG_CONFIG.EMBEDDING_TIMEOUT_MS),
+    });
     embeddings.push(...result.embeddings);
   }
 

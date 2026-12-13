@@ -165,5 +165,14 @@ describe("reindexKnowledgebase action", () => {
     });
     expect(sendMock).not.toHaveBeenCalled();
   });
+
+  it("rejects invalid UUID with INVALID_INPUT before querying database", async () => {
+    const result = await reindexKnowledgebase("not-a-uuid");
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+  });
 });
 

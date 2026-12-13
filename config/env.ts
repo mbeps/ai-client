@@ -64,7 +64,6 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   CLIENT_SECRET_GOOGLE: z.string().optional(),
 
   // AI
-  EMBEDDING_DIMENSIONS: positiveIntEnv(2048, 1),
   EMBEDDING_BATCH_SIZE: positiveIntEnv(96, 1),
   CHAT_MAX_HISTORY_TURNS: positiveIntEnv(50, 1),
   RAG_TOP_K: positiveIntEnv(5, 1),
@@ -190,7 +189,6 @@ export function validateEnv(
         CLIENT_SECRET_DISCORD: process.env.CLIENT_SECRET_DISCORD,
         CLIENT_ID_GOOGLE: process.env.CLIENT_ID_GOOGLE,
         CLIENT_SECRET_GOOGLE: process.env.CLIENT_SECRET_GOOGLE,
-        EMBEDDING_DIMENSIONS: process.env.EMBEDDING_DIMENSIONS,
         EMBEDDING_BATCH_SIZE: process.env.EMBEDDING_BATCH_SIZE,
         CHAT_MAX_HISTORY_TURNS: process.env.CHAT_MAX_HISTORY_TURNS,
         RAG_TOP_K: process.env.RAG_TOP_K,

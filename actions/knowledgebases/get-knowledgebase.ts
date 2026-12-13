@@ -8,6 +8,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 import type { Result } from "@/types/result";
@@ -26,6 +27,14 @@ import type { Result } from "@/types/result";
  */
 export const getKnowledgebase = defineAction(
   async (id: string): Promise<Result<KnowledgebaseRow, CommonError>> => {
+    const idParsed = idField.safeParse(id);
+    if (!idParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
+      });
+    }
+
     const session = await requireSession();
 
     const [row] = await db

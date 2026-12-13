@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
   const mockDeleteWhere = vi.fn();
-  const mockSelectWhere = vi.fn();
+  const mockSelectLimit = vi.fn();
+  const mockSelectWhere = vi.fn(() => ({ limit: mockSelectLimit }));
   const mockSelectFrom = vi.fn();
   const mockInsertReturning = vi.fn();
   const mockInsertConflict = vi.fn();
@@ -12,6 +13,7 @@ const dbMock = vi.hoisted(() => {
 
   return {
     mockDeleteWhere,
+    mockSelectLimit,
     mockSelectWhere,
     mockSelectFrom,
     mockInsertReturning,
@@ -81,6 +83,9 @@ describe("generateDocumentRelations", () => {
 
     dbMock.mockDeleteWhere.mockReset();
     dbMock.mockDeleteWhere.mockResolvedValue([]);
+    dbMock.mockSelectWhere.mockReturnValue({
+      limit: dbMock.mockSelectLimit,
+    });
     dbMock.mockSelectFrom.mockReturnValue({
       where: dbMock.mockSelectWhere,
     });
@@ -108,7 +113,7 @@ describe("generateDocumentRelations", () => {
   });
 
   it("preserves existing edges and early returns 0 without calling LLM when no other ready documents exist", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([]);
+    dbMock.mockSelectLimit.mockResolvedValueOnce([]);
 
     const count = await generateDocumentRelations({
       doc: targetDoc,
@@ -152,7 +157,7 @@ describe("generateDocumentRelations", () => {
       };
     });
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockResolvedValueOnce({
       output: { relations: [] },
     });
@@ -190,7 +195,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockResolvedValueOnce({
       output: {
         relations: [
@@ -265,7 +270,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockRejectedValueOnce(
       new NoObjectGeneratedError({
         message: "No object generated: response did not match schema.",
@@ -373,7 +378,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockResolvedValueOnce({
       output: {
         relations: [
@@ -407,7 +412,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockRejectedValueOnce(
       new NoObjectGeneratedError({
         message: "No object generated: response did not match schema.",
@@ -471,7 +476,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockRejectedValueOnce(
       new NoObjectGeneratedError({
         message: "No object generated: response did not match schema.",
@@ -505,7 +510,7 @@ describe("generateDocumentRelations", () => {
   });
 
   it("returns 0 gracefully when resolveDefaultChatProvider throws Error", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-1",
         name: "Other doc",
@@ -528,7 +533,7 @@ describe("generateDocumentRelations", () => {
   });
 
   it("returns 0 gracefully when generateText throws a non-Error string", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-1",
         name: "Other doc",
@@ -549,7 +554,7 @@ describe("generateDocumentRelations", () => {
   });
 
   it("returns 0 gracefully when LLM emits malformed JSON syntax", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-1",
         name: "Other doc",
@@ -592,7 +597,7 @@ describe("generateDocumentRelations", () => {
   });
 
   it("returns 0 gracefully when LLM emits valid JSON but unexpected primitive", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-1",
         name: "Other doc",
@@ -656,7 +661,7 @@ describe("generateDocumentRelations", () => {
       },
     ];
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce(existingDocs);
+    dbMock.mockSelectLimit.mockResolvedValueOnce(existingDocs);
     generateTextMock.mockResolvedValueOnce({
       output: {
         relations: [
@@ -681,6 +686,36 @@ describe("generateDocumentRelations", () => {
     });
 
     expect(count).toBe(1);
+    const { db } = await import("@/drizzle/db");
+    (db as unknown as { execute?: ReturnType<typeof vi.fn> }).execute = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ now: "2026-01-01T00:00:00.000Z" }] });
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
+      {
+        id: "doc-c1",
+        name: "Doc C1",
+        documentType: "general",
+        summary: "Summary",
+        keyEntities: [],
+      },
+    ]);
+    resolveKbModelProviderMock.mockResolvedValueOnce({
+      sdkProvider: { chat: vi.fn().mockReturnValue("mock-chat-model") },
+      modelId: "gpt-4o",
+    });
+    generateTextMock.mockResolvedValueOnce({ output: { relations: [] } });
+
+    await generateDocumentRelations({
+      doc: { id: "doc-target", kbId: "kb-1", name: "Target" },
+      userId: "user-1",
+    });
+    delete (db as unknown as { execute?: unknown }).execute;
+    expect(dbMock.mockSelectLimit).toHaveBeenCalledWith(500);
+    expect(generateTextMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
   });
 });
 
@@ -741,7 +776,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
       keyEntities: [],
     };
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce([candidateB, candidateA]);
+    dbMock.mockSelectLimit.mockResolvedValueOnce([candidateB, candidateA]);
     generateTextMock.mockResolvedValueOnce({
       output: { relations: [] },
     });
@@ -763,7 +798,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
 
   it("invokes onError when relation generation fails", async () => {
     const onError = vi.fn();
-    dbMock.mockSelectWhere.mockRejectedValueOnce(new Error("DB offline"));
+    dbMock.mockSelectLimit.mockRejectedValueOnce(new Error("DB offline"));
 
     const count = await generateDocumentRelations({
       doc: { id: "doc-target", kbId: "kb-1", name: "Target" },
@@ -775,7 +810,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
     expect(onError).toHaveBeenCalledWith("DB offline");
 
     onError.mockClear();
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-1",
         name: "Other",
@@ -796,7 +831,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
 
   it("recovers relations via fallback & tolerant payload salvage when NoObjectGeneratedError has empty text or alias keys", async () => {
     const onError = vi.fn();
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-peer-1",
         name: "Student Completion Letter",
@@ -866,7 +901,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
 
   it("salvages single-edge object payloads, empty objects {}, and skips non-string relationType items", async () => {
     const onError = vi.fn();
-    dbMock.mockSelectWhere
+    dbMock.mockSelectLimit
       .mockResolvedValueOnce([
         {
           id: "doc-peer-1",
@@ -951,7 +986,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
     expect(emptyObjCount).toBe(0);
     expect(onError).not.toHaveBeenCalled();
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-peer-1",
         name: "Peer 1",
@@ -996,7 +1031,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
     expect(badTypeCount).toBe(0);
     expect(onError).not.toHaveBeenCalled();
 
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-peer-1",
         name: "Peer 1",
@@ -1038,7 +1073,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
   });
 
   it("preserves existing relations when LLM generation throws an error", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-peer-1",
         name: "Peer 1",
@@ -1064,7 +1099,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
   });
 
   it("scopes relation deletion to createdAt < startedAt to preserve concurrent peer inserts", async () => {
-    dbMock.mockSelectWhere.mockResolvedValueOnce([
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
       {
         id: "doc-peer-1",
         name: "Peer 1",
@@ -1098,5 +1133,35 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
     const inspected = inspect(whereArg, { depth: 8 });
     expect(inspected).toContain("created_at");
     expect(inspected).toContain("<");
+    const { db } = await import("@/drizzle/db");
+    (db as unknown as { execute?: ReturnType<typeof vi.fn> }).execute = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ now: "2026-01-01T00:00:00.000Z" }] });
+    dbMock.mockSelectLimit.mockResolvedValueOnce([
+      {
+        id: "doc-c1",
+        name: "Doc C1",
+        documentType: "general",
+        summary: "Summary",
+        keyEntities: [],
+      },
+    ]);
+    resolveKbModelProviderMock.mockResolvedValueOnce({
+      sdkProvider: { chat: vi.fn().mockReturnValue("mock-chat-model") },
+      modelId: "gpt-4o",
+    });
+    generateTextMock.mockResolvedValueOnce({ output: { relations: [] } });
+
+    await generateDocumentRelations({
+      doc: { id: "doc-target", kbId: "kb-1", name: "Target" },
+      userId: "user-1",
+    });
+    delete (db as unknown as { execute?: unknown }).execute;
+    expect(dbMock.mockSelectLimit).toHaveBeenCalledWith(500);
+    expect(generateTextMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
   });
 });

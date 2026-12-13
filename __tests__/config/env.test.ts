@@ -17,7 +17,6 @@ const baseRequiredServerEnv = {
 };
 
 const newVars = [
-  "EMBEDDING_DIMENSIONS",
   "EMBEDDING_BATCH_SIZE",
   "CHAT_MAX_HISTORY_TURNS",
   "RAG_TOP_K",
@@ -33,7 +32,6 @@ const newVars = [
 ] as const;
 
 const expectedDefaults: Record<(typeof newVars)[number], number | boolean> = {
-  EMBEDDING_DIMENSIONS: 2048,
   EMBEDDING_BATCH_SIZE: 96,
   CHAT_MAX_HISTORY_TURNS: 50,
   RAG_TOP_K: 5,
@@ -65,12 +63,12 @@ describe("env configuration and validation", () => {
       const parsed = validateEnv(
         {
           ...baseRequiredServerEnv,
-          EMBEDDING_DIMENSIONS: "1536",
+          EMBEDDING_BATCH_SIZE: "64",
           CHAT_MAX_APPROVAL_ROUNDS: "5",
         },
         true,
       );
-      expect(parsed.EMBEDDING_DIMENSIONS).toBe(1536);
+      expect(parsed.EMBEDDING_BATCH_SIZE).toBe(64);
       expect(parsed.CHAT_MAX_APPROVAL_ROUNDS).toBe(5);
     });
 

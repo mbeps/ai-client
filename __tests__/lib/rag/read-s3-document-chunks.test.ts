@@ -16,6 +16,7 @@ vi.mock("@/lib/rag/chunk-text", () => ({
   chunkText: mockChunkText,
 }));
 
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { readS3DocumentChunksByRange } from "@/lib/rag/read-s3-document-chunks";
 
 describe("readS3DocumentChunksByRange", () => {
@@ -39,7 +40,9 @@ describe("readS3DocumentChunksByRange", () => {
 
     const result = await readS3DocumentChunksByRange(baseParams);
 
-    expect(mockDownloadObject).toHaveBeenCalledWith("uploads/guide.md");
+    expect(mockDownloadObject).toHaveBeenCalledWith("uploads/guide.md", {
+      maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
+    });
     expect(mockExtractTextFromBuffer).toHaveBeenCalledWith(
       buffer,
       "text/markdown",
@@ -152,5 +155,54 @@ describe("readS3DocumentChunksByRange", () => {
     await expect(readS3DocumentChunksByRange(baseParams)).rejects.toThrow(
       'Empty body for key "uploads/guide.md"',
     );
+  });
+
+  it("coalesces concurrent S3 reads via inFlight map and cleans up on error", async () => {
+    const cache = new Map<string, string[]>();
+    const inFlight = new Map<string, Promise<string[]>>();
+    let resolveDownload!: (buf: Buffer) => void;
+    mockDownloadObject.mockImplementationOnce(
+      () =>
+        new Promise<Buffer>((resolve) => {
+          resolveDownload = resolve;
+        }),
+    );
+    mockExtractTextFromBuffer.mockResolvedValueOnce("c0 c1");
+    mockChunkText.mockReturnValueOnce(["c0", "c1"]);
+
+    const p1 = readS3DocumentChunksByRange({
+      ...baseParams,
+      startIndex: 0,
+      endIndex: 0,
+      cache,
+      inFlight,
+    });
+    const p2 = readS3DocumentChunksByRange({
+      ...baseParams,
+      startIndex: 1,
+      endIndex: 1,
+      cache,
+      inFlight,
+    });
+
+    resolveDownload(Buffer.from("c0 c1"));
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(mockDownloadObject).toHaveBeenCalledTimes(1);
+    expect(r1.map((r) => r.content)).toEqual(["c0"]);
+    expect(r2.map((r) => r.content)).toEqual(["c1"]);
+    expect(inFlight.size).toBe(0);
+
+    // Error cleans up inFlight
+    mockDownloadObject.mockRejectedValueOnce(new Error("S3 error"));
+    const emptyCache = new Map<string, string[]>();
+    await expect(
+      readS3DocumentChunksByRange({
+        ...baseParams,
+        cache: emptyCache,
+        inFlight,
+      }),
+    ).rejects.toThrow("S3 error");
+    expect(inFlight.size).toBe(0);
   });
 });

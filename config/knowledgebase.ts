@@ -12,6 +12,8 @@ export const KB_CONFIG = {
   ]),
   MAX_FILE_SIZE_MB: 50,
   MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024,
+  MAX_DOCS_PER_KB: 500,
+  MAX_DELETE_BATCH_SIZE: 50,
 } as const;
 
 /**

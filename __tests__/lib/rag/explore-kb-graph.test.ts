@@ -331,4 +331,74 @@ describe("exploreKbGraph", () => {
 
     expect(eq).toHaveBeenCalledWith(kbDocument.userId, "user-1");
   });
+
+  it("filters self-loops and dangling relations, enforces 30-doc / 60-edge caps, and supports padWithCatalog", async () => {
+    const manyDocs = Array.from({ length: 35 }, (_, i) => ({
+      id: `doc-${i + 1}`,
+      kbId: "kb-1",
+      name: `Doc${i + 1}.md`,
+      status: "ready",
+      documentType: i === 1 ? null : "general",
+      summary: i === 0 ? "Target keyword" : i === 1 ? null : "Other",
+      keyEntities: i === 1 ? null : [],
+      chunkCount: 1,
+      tokenCount: 100,
+      tableOfContents: [],
+    }));
+    const manyRelations = [
+      // Self-loop and dangling edges should be filtered out
+      { id: "self", kbId: "kb-1", sourceDocId: "doc-1", targetDocId: "doc-1", relationType: "references", reason: "self" },
+      { id: "dangling", kbId: "kb-1", sourceDocId: "doc-1", targetDocId: "missing-doc", relationType: "references", reason: "dangling" },
+      // Cycle between doc-1, doc-2, doc-3
+      { id: "c1", kbId: "kb-1", sourceDocId: "doc-1", targetDocId: "doc-2", relationType: "references", reason: "r1" },
+      { id: "c2", kbId: "kb-1", sourceDocId: "doc-2", targetDocId: "doc-3", relationType: "references", reason: "r2" },
+      { id: "c3", kbId: "kb-1", sourceDocId: "doc-3", targetDocId: "doc-1", relationType: "references", reason: "r3" },
+      // Star edges from doc-1 to doc-4..doc-34 (hits 30-doc cap mid-loop and on next queue item)
+      ...Array.from({ length: 31 }, (_, i) => ({
+        id: `star-${i}`,
+        kbId: "kb-1",
+        sourceDocId: "doc-1",
+        targetDocId: `doc-${i + 4}`,
+        relationType: "references",
+        reason: `Star ${i}`,
+      })),
+      // Generate > 60 edges across doc-1..doc-30
+      ...Array.from({ length: 65 }, (_, i) => ({
+        id: `rel-${i}`,
+        kbId: "kb-1",
+        sourceDocId: `doc-${(i % 29) + 1}`,
+        targetDocId: `doc-${(i % 29) + 2}`,
+        relationType: "supplements",
+        reason: `Reason ${i}`,
+      })),
+    ];
+
+    setupDbMocks(manyDocs, manyRelations);
+    const padded = await exploreKbGraph({
+      kbIds: ["kb-1"],
+      query: "Target keyword",
+      padWithCatalog: true,
+    });
+    expect(padded.documents).toHaveLength(30);
+    expect(padded.relations).toHaveLength(60);
+
+    // padWithCatalog pads smaller catalogs up to all available docs
+    setupDbMocks(mockDocs, mockRelations);
+    const smallPadded = await exploreKbGraph({
+      kbIds: ["kb-1"],
+      query: "Isolated",
+      padWithCatalog: true,
+    });
+    expect(smallPadded.documents).toHaveLength(4);
+
+    // BFS capped at 30 docs when traversing dense graph
+    setupDbMocks(manyDocs, manyRelations);
+    const bfs = await exploreKbGraph({
+      kbIds: ["kb-1"],
+      startDocId: "doc-1",
+      depth: 3,
+    });
+    expect(bfs.documents.length).toBeLessThanOrEqual(30);
+    expect(bfs.relations.length).toBeLessThanOrEqual(60);
+  });
 });

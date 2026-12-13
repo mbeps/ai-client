@@ -26,6 +26,7 @@ vi.mock("@/config/knowledgebase", () => ({
   KB_CONFIG: {
     ALLOWED_MIME_TYPES: new Set(["application/pdf", "text/plain", "text/markdown"]),
     MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024,
+    MAX_DOCS_PER_KB: 500,
   },
 }));
 
@@ -34,8 +35,9 @@ vi.mock("@/lib/storage/upload-object", () => ({
   uploadObject: uploadObjectMock,
 }));
 
+const ensureBucketMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/storage/ensure-bucket", () => ({
-  ensureBucket: vi.fn().mockResolvedValue(undefined),
+  ensureBucket: ensureBucketMock,
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -66,12 +68,12 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 
 const DOC_ROW = {
   id: "doc_test_1",
-  kbId: "kb_test_1",
+  kbId: "11111111-1111-4111-8111-111111111111",
   userId: "user_test_1",
   name: "guide.txt",
   mimeType: "text/plain",
   size: 1024,
-  s3Key: "kb/kb_test_1/doc_test_1/guide.txt",
+  s3Key: "kb/11111111-1111-4111-8111-111111111111/doc_test_1/guide.txt",
   status: "pending",
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -90,9 +92,17 @@ function makeFormData(): FormData {
 describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    chainable.where.mockImplementation(() =>
-      Promise.resolve([{ id: DOC_ROW.kbId }]),
-    );
+    let whereCall = 0;
+    chainable.where.mockImplementation(() => {
+      whereCall++;
+      if (whereCall === 1) {
+        return Promise.resolve([{ id: DOC_ROW.kbId }]);
+      }
+      if (whereCall === 2) {
+        return Promise.resolve([{ docCount: 0 }]);
+      }
+      return Promise.resolve([DOC_ROW]);
+    });
     chainable.returning.mockImplementation(() => Promise.resolve([DOC_ROW]));
     uploadObjectMock.mockResolvedValue(undefined);
     checkRateLimitMock.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
@@ -219,5 +229,37 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
       expect(result.error.code).toBe(ERROR_CODE.FILE_TOO_LARGE);
       expect(result.error.message).toBe("File exceeds the 50 MB size limit.");
     }
+  });
+
+  it("returns INVALID_INPUT when kbId is not a valid UUID and never calls ensureBucket", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array(10)], "guide.txt", { type: "text/plain" }));
+    fd.append("kbId", "not-a-uuid");
+
+    const result = await uploadKbDocument(fd);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      expect(result.error.message).toBe("Invalid knowledge base ID");
+    }
+    expect(ensureBucketMock).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_INPUT when knowledge base already has MAX_DOCS_PER_KB documents", async () => {
+    let whereCall = 0;
+    chainable.where.mockImplementation(() => {
+      whereCall++;
+      if (whereCall === 1) return Promise.resolve([{ id: DOC_ROW.kbId }]);
+      return Promise.resolve([{ docCount: 500 }]);
+    });
+
+    const result = await uploadKbDocument(makeFormData());
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      expect(result.error.message).toBe("Knowledge base cannot exceed 500 documents.");
+    }
+    expect(uploadObjectMock).not.toHaveBeenCalled();
+    expect(ensureBucketMock).not.toHaveBeenCalled();
   });
 });

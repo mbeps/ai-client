@@ -1,4 +1,5 @@
 import { embed } from "ai";
+import { RAG_CONFIG } from "@/config/rag";
 import { resolveEmbeddingProvider } from "@/lib/providers/resolve-embedding-provider";
 import { PREFIXED_EMBEDDING_MODELS } from "@/lib/rag/prefixed-embedding-models";
 
@@ -15,6 +16,7 @@ import { PREFIXED_EMBEDDING_MODELS } from "@/lib/rag/prefixed-embedding-models";
 export async function embedQuery(
   text: string,
   userId: string,
+  abortSignal?: AbortSignal,
 ): Promise<number[]> {
   const resolved = await resolveEmbeddingProvider(userId);
   const embeddingModel = resolved.sdkProvider.embeddingModel(resolved.modelId);
@@ -23,9 +25,15 @@ export async function embedQuery(
     ? `query: ${text}`
     : text;
 
+  const timeoutSignal = AbortSignal.timeout(RAG_CONFIG.EMBEDDING_TIMEOUT_MS);
+  const signal = abortSignal
+    ? AbortSignal.any([abortSignal, timeoutSignal])
+    : timeoutSignal;
+
   const { embedding } = await embed({
     model: embeddingModel,
     value,
+    abortSignal: signal,
   });
   return embedding;
 }

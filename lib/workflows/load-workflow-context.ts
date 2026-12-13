@@ -249,13 +249,7 @@ export async function loadWorkflowContext({
   if (hasKbIds && kbIds) {
     Object.assign(
       mcpTools,
-      registerKnowledgebaseTool(
-        kbIds,
-        true,
-        userId,
-        undefined,
-        kbSubagentConfig,
-      ),
+      registerKnowledgebaseTool(kbIds, true, userId, kbSubagentConfig),
     );
     toolSourceMap.search_knowledge_base = "System";
   }

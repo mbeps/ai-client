@@ -20,6 +20,10 @@ export interface GenerateStructuredObjectParams<T extends z.ZodTypeAny> {
   system: string;
   prompt: string;
   temperature?: number;
+  /** Optional timeout configuration passed to `generateText`. */
+  timeout?: { firstChunkMs?: number; stepMs?: number } | number;
+  /** Optional abort signal passed to `generateText`. */
+  abortSignal?: AbortSignal;
   /** Optional fallback transformer when JSON parses cleanly but misses strict schema constraints. */
   salvage?: (parsed: unknown) => z.infer<T> | null;
 }
@@ -187,6 +191,8 @@ export async function generateStructuredObject<T extends z.ZodTypeAny>({
   system,
   prompt,
   temperature = 0,
+  timeout,
+  abortSignal,
   salvage,
 }: GenerateStructuredObjectParams<T>): Promise<z.infer<T>> {
   try {
@@ -200,6 +206,8 @@ export async function generateStructuredObject<T extends z.ZodTypeAny>({
       instructions: system,
       prompt,
       temperature,
+      ...(timeout !== undefined ? { timeout } : {}),
+      ...(abortSignal !== undefined ? { abortSignal } : {}),
     });
     return result.output as z.infer<T>;
   } catch (error) {
@@ -220,6 +228,8 @@ export async function generateStructuredObject<T extends z.ZodTypeAny>({
         instructions: `${system}\n\nRespond with ONLY valid JSON matching this JSON Schema (no markdown fences or commentary):\n${JSON.stringify(jsonSchema)}`,
         prompt,
         temperature,
+        ...(timeout !== undefined ? { timeout } : {}),
+        ...(abortSignal !== undefined ? { abortSignal } : {}),
       });
       const recovered = fallback?.text
         ? tryParseTextOutput(fallback.text, schema, salvage)

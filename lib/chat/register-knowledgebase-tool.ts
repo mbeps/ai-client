@@ -19,6 +19,17 @@ export interface KnowledgebaseSubagentConfig {
   contextWindow?: number;
 }
 
+const MAX_KB_TOOL_OUTPUT_CHARS = 8_000;
+const TRUNCATION_NOTICE = "\n\n[Output truncated at 8,000 characters]";
+
+function truncateToolOutput(text: string): string {
+  if (text.length <= MAX_KB_TOOL_OUTPUT_CHARS) {
+    return text;
+  }
+  const budget = MAX_KB_TOOL_OUTPUT_CHARS - TRUNCATION_NOTICE.length;
+  return `${text.slice(0, budget)}${TRUNCATION_NOTICE}`;
+}
+
 /**
  * Registers the internal search_knowledge_base tool for semantic, keyword,
  * and graph-guided retrieval across active knowledge bases attached to the conversation.
@@ -32,7 +43,6 @@ export interface KnowledgebaseSubagentConfig {
  * @param targetKbIds - List of knowledge base IDs attached to the chat
  * @param kbIsReady - Whether the knowledge bases have finished indexing
  * @param userId - ID of the authenticated user
- * @param selectedTools - Optional list of tool IDs selected for this chat
  * @param subagentConfig - Optional model and context window config for isolated subagent execution
  * @returns Object with search_knowledge_base tool if eligible, empty object otherwise
  * @author Maruf Bepary
@@ -41,7 +51,6 @@ export function registerKnowledgebaseTool(
   targetKbIds: string[],
   kbIsReady: boolean,
   userId: string,
-  _selectedTools?: string[],
   subagentConfig?: KnowledgebaseSubagentConfig,
 ): ToolSet {
   // search_knowledge_base is an automatic capability when KBs are attached and ready,
@@ -76,6 +85,8 @@ export function registerKnowledgebaseTool(
             normalizedQuery,
             userId,
             env.RAG_TOP_K,
+            undefined,
+            options?.abortSignal,
           );
 
           if (hits.length === 0) {
@@ -178,25 +189,43 @@ export function registerKnowledgebaseTool(
           }
 
           if (output.results && output.results.length > 0) {
-            text += `\nSOURCES:\n${output.results
-              .map((r) => `- "${r.documentName}"`)
-              .join("\n")}`;
+            const uniqueDocNames: string[] = [];
+            const seenNames = new Set<string>();
+            for (const r of output.results) {
+              const name = r.documentName;
+              if (name && !seenNames.has(name)) {
+                seenNames.add(name);
+                uniqueDocNames.push(name);
+              }
+            }
+            if (uniqueDocNames.length > 0) {
+              text += `\nSOURCES:\n${uniqueDocNames
+                .map((name) => `- "${name}"`)
+                .join("\n")}`;
+            }
           }
 
           return {
             type: "text",
-            value: text.trim(),
+            value: truncateToolOutput(text.trim()),
           };
         }
 
+        const rawText = (
+          output.results as Array<{
+            documentName?: string;
+            content?: string;
+          }>
+        )
+          .map(
+            (r, i: number) =>
+              `[Source ${i + 1}: ${r.documentName}]\n${r.content}`,
+          )
+          .join("\n\n");
+
         return {
           type: "text",
-          value: (output.results ?? [])
-            .map(
-              (r, i: number) =>
-                `[Source ${i + 1}: ${r.documentName}]\n${r.content}`,
-            )
-            .join("\n\n"),
+          value: truncateToolOutput(rawText),
         };
       },
     }),

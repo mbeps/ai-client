@@ -418,4 +418,24 @@ describe("hybridSearch", () => {
     await Promise.resolve();
     await Promise.resolve();
   });
+
+  it("returns empty array when topK <= 0 and forwards abortSignal when provided", async () => {
+    expect(await hybridSearch("kb-1", "test query", "user-1", 0)).toEqual([]);
+    expect(await hybridSearch("kb-1", "test query", "user-1", -1)).toEqual([]);
+    expect(dbMock.select).not.toHaveBeenCalled();
+
+    setupKbMock([{ id: "kb-1", indexStatus: "ready" }]);
+    embedQueryMock.mockResolvedValue([0.1]);
+    searchSemanticVectorsMock.mockResolvedValue([]);
+    searchKeywordChunksMock.mockResolvedValue([]);
+    applyRRFMock.mockReturnValue([]);
+
+    const controller = new AbortController();
+    await hybridSearch("kb-1", "test query", "user-1", 5, undefined, controller.signal);
+    expect(embedQueryMock).toHaveBeenCalledWith(
+      "test query",
+      "user-1",
+      controller.signal,
+    );
+  });
 });

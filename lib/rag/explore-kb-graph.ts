@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { RAG_CONFIG } from "@/config/rag";
 import { db } from "@/drizzle/db";
 import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -20,6 +21,8 @@ export interface ExploreKbGraphParams {
   startDocId?: string;
   /** Hop depth for BFS traversal (clamped between 1 and 3, defaults to 1). */
   depth?: number;
+  /** When true with `query`, pads remaining slots up to MAX_GRAPH_DOCS from the catalog in memory. */
+  padWithCatalog?: boolean;
 }
 
 /**
@@ -78,6 +81,178 @@ export interface ExploreKbGraphResult {
   relations: KbGraphRelationEdge[];
 }
 
+interface ProjectedKbDoc {
+  id: string;
+  name: string;
+  documentType: string | null;
+  summary: string | null;
+  keyEntities: string[] | null;
+  chunkCount: number | null;
+  tokenCount: number | null;
+  tableOfContents: KbTocEntry[] | null;
+}
+
+interface ProjectedKbRelation {
+  sourceDocId: string;
+  targetDocId: string;
+  relationType: string;
+  reason: string;
+}
+
+function mapDocumentNode(doc: ProjectedKbDoc): KbGraphDocumentNode {
+  return {
+    id: doc.id,
+    name: doc.name,
+    documentType: doc.documentType ?? "general",
+    summary: doc.summary ?? "",
+    keyEntities: doc.keyEntities ?? [],
+    chunkCount: doc.chunkCount ?? 0,
+    tokenCount: doc.tokenCount ?? 0,
+    tableOfContents: doc.tableOfContents ?? [],
+  };
+}
+
+function buildValidEdges(
+  rawRelations: ProjectedKbRelation[],
+  docMap: Map<string, ProjectedKbDoc>,
+): KbGraphRelationEdge[] {
+  const edges: KbGraphRelationEdge[] = [];
+  for (const rel of rawRelations) {
+    if (rel.sourceDocId === rel.targetDocId) continue;
+    const sourceDoc = docMap.get(rel.sourceDocId);
+    const targetDoc = docMap.get(rel.targetDocId);
+    if (!sourceDoc || !targetDoc) continue;
+    edges.push({
+      sourceDocId: rel.sourceDocId,
+      sourceDocName: sourceDoc.name,
+      targetDocId: rel.targetDocId,
+      targetDocName: targetDoc.name,
+      relationType: rel.relationType,
+      reason: rel.reason,
+    });
+  }
+  return edges;
+}
+
+function buildGraphResult(
+  docIds: Iterable<string>,
+  docMap: Map<string, ProjectedKbDoc>,
+  validEdges: KbGraphRelationEdge[],
+): ExploreKbGraphResult {
+  const selectedIds = new Set<string>();
+  const documents: KbGraphDocumentNode[] = [];
+
+  for (const id of docIds) {
+    if (documents.length >= RAG_CONFIG.MAX_GRAPH_DOCS) break;
+    const doc = docMap.get(id) as ProjectedKbDoc;
+    selectedIds.add(id);
+    documents.push(mapDocumentNode(doc));
+  }
+
+  const relations: KbGraphRelationEdge[] = [];
+  for (const edge of validEdges) {
+    if (relations.length >= RAG_CONFIG.MAX_GRAPH_RELATIONS) break;
+    if (
+      selectedIds.has(edge.sourceDocId) &&
+      selectedIds.has(edge.targetDocId)
+    ) {
+      relations.push(edge);
+    }
+  }
+
+  return { documents, relations };
+}
+
+function traverseNeighborhood(
+  startDocId: string,
+  depth: number,
+  docMap: Map<string, ProjectedKbDoc>,
+  validEdges: KbGraphRelationEdge[],
+): ExploreKbGraphResult {
+  if (!docMap.has(startDocId)) {
+    return { documents: [], relations: [] };
+  }
+
+  const adjacency = new Map<string, string[]>();
+  for (const edge of validEdges) {
+    const srcList = adjacency.get(edge.sourceDocId) ?? [];
+    srcList.push(edge.targetDocId);
+    adjacency.set(edge.sourceDocId, srcList);
+
+    const dstList = adjacency.get(edge.targetDocId) ?? [];
+    dstList.push(edge.sourceDocId);
+    adjacency.set(edge.targetDocId, dstList);
+  }
+
+  const maxDepth = Math.min(Math.max(depth, 1), 3);
+  const visitedDocIds = new Set<string>([startDocId]);
+  const queue: Array<{ docId: string; currentDepth: number }> = [
+    { docId: startDocId, currentDepth: 0 },
+  ];
+
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head];
+    if (current.currentDepth >= maxDepth) continue;
+    if (visitedDocIds.size >= RAG_CONFIG.MAX_GRAPH_DOCS) break;
+
+    for (const neighborId of adjacency.get(current.docId) ?? []) {
+      if (visitedDocIds.has(neighborId)) continue;
+      visitedDocIds.add(neighborId);
+      if (visitedDocIds.size >= RAG_CONFIG.MAX_GRAPH_DOCS) break;
+      queue.push({
+        docId: neighborId,
+        currentDepth: current.currentDepth + 1,
+      });
+    }
+  }
+
+  return buildGraphResult(visitedDocIds, docMap, validEdges);
+}
+
+function matchesDocumentQuery(doc: ProjectedKbDoc, q: string): boolean {
+  if (doc.name.toLowerCase().includes(q)) return true;
+  if ((doc.summary ?? "").toLowerCase().includes(q)) return true;
+  if ((doc.documentType ?? "").toLowerCase().includes(q)) return true;
+  return (doc.keyEntities ?? []).some((e) => e.toLowerCase().includes(q));
+}
+
+function searchGraphByQuery(
+  query: string,
+  rawDocs: ProjectedKbDoc[],
+  docMap: Map<string, ProjectedKbDoc>,
+  validEdges: KbGraphRelationEdge[],
+  padWithCatalog: boolean,
+): ExploreKbGraphResult {
+  const q = query.trim().toLowerCase();
+  const matchedDocIds = new Set<string>();
+
+  for (const doc of rawDocs) {
+    if (matchesDocumentQuery(doc, q)) {
+      matchedDocIds.add(doc.id);
+    }
+  }
+
+  const finalDocIds = new Set<string>(matchedDocIds);
+  for (const edge of validEdges) {
+    if (
+      matchedDocIds.has(edge.sourceDocId) ||
+      matchedDocIds.has(edge.targetDocId)
+    ) {
+      finalDocIds.add(edge.sourceDocId);
+      finalDocIds.add(edge.targetDocId);
+    }
+  }
+
+  if (padWithCatalog) {
+    for (const doc of rawDocs) {
+      if (finalDocIds.size >= RAG_CONFIG.MAX_GRAPH_DOCS) break;
+      finalDocIds.add(doc.id);
+    }
+  }
+
+  return buildGraphResult(finalDocIds, docMap, validEdges);
+}
+
 /**
  * Traverses or queries the Knowledge Base document relationship graph.
  * Supports undirected BFS neighborhood traversal from a start document,
@@ -90,7 +265,14 @@ export interface ExploreKbGraphResult {
 export async function exploreKbGraph(
   params: ExploreKbGraphParams,
 ): Promise<ExploreKbGraphResult> {
-  const { kbIds, userId, query, startDocId, depth = 1 } = params;
+  const {
+    kbIds,
+    userId,
+    query,
+    startDocId,
+    depth = 1,
+    padWithCatalog = false,
+  } = params;
 
   if (kbIds.length === 0) {
     return { documents: [], relations: [] };
@@ -98,7 +280,16 @@ export async function exploreKbGraph(
 
   const [rawDocs, rawRelations] = await Promise.all([
     db
-      .select()
+      .select({
+        id: kbDocument.id,
+        name: kbDocument.name,
+        documentType: kbDocument.documentType,
+        summary: kbDocument.summary,
+        keyEntities: kbDocument.keyEntities,
+        chunkCount: kbDocument.chunkCount,
+        tokenCount: kbDocument.tokenCount,
+        tableOfContents: kbDocument.tableOfContents,
+      })
       .from(kbDocument)
       .where(
         and(
@@ -108,164 +299,38 @@ export async function exploreKbGraph(
         ),
       ),
     db
-      .select()
+      .select({
+        sourceDocId: kbDocumentRelation.sourceDocId,
+        targetDocId: kbDocumentRelation.targetDocId,
+        relationType: kbDocumentRelation.relationType,
+        reason: kbDocumentRelation.reason,
+      })
       .from(kbDocumentRelation)
       .where(inArray(kbDocumentRelation.kbId, kbIds)),
   ]);
 
-  const docMap = new Map<string, (typeof rawDocs)[0]>();
-  const docNameMap = new Map<string, string>();
-
-  for (const doc of rawDocs) {
-    docMap.set(doc.id, doc);
-    docNameMap.set(doc.id, doc.name);
-  }
-
-  const mapRelationEdge = (
-    rel: (typeof rawRelations)[0],
-  ): KbGraphRelationEdge => ({
-    sourceDocId: rel.sourceDocId,
-    sourceDocName: docNameMap.get(rel.sourceDocId) as string,
-    targetDocId: rel.targetDocId,
-    targetDocName: docNameMap.get(rel.targetDocId) as string,
-    relationType: rel.relationType,
-    reason: rel.reason,
-  });
-
-  const mapDocumentNode = (doc: (typeof rawDocs)[0]): KbGraphDocumentNode => ({
-    id: doc.id,
-    name: doc.name,
-    documentType: doc.documentType ?? "general",
-    summary: doc.summary ?? "",
-    keyEntities: (doc.keyEntities as string[]) ?? [],
-    chunkCount: doc.chunkCount ?? 0,
-    tokenCount: doc.tokenCount ?? 0,
-    tableOfContents: (doc.tableOfContents as KbTocEntry[]) ?? [],
-  });
+  const docMap = new Map<string, ProjectedKbDoc>(
+    rawDocs.map((doc) => [doc.id, doc]),
+  );
+  const validEdges = buildValidEdges(rawRelations, docMap);
 
   if (startDocId) {
-    if (!docMap.has(startDocId)) {
-      return { documents: [], relations: [] };
-    }
-
-    const adjacency = new Map<string, typeof rawRelations>();
-    for (const rel of rawRelations) {
-      for (const id of [rel.sourceDocId, rel.targetDocId]) {
-        const list = adjacency.get(id) ?? [];
-        list.push(rel);
-        adjacency.set(id, list);
-      }
-    }
-
-    const maxDepth = Math.min(Math.max(depth, 1), 3);
-    const visitedDocIds = new Set<string>([startDocId]);
-    const queue: Array<{ docId: string; currentDepth: number }> = [
-      { docId: startDocId, currentDepth: 0 },
-    ];
-    const visitedRelations = new Set<(typeof rawRelations)[0]>();
-
-    for (let head = 0; head < queue.length; head++) {
-      const current = queue[head];
-      if (current.currentDepth >= maxDepth) {
-        continue;
-      }
-
-      for (const rel of adjacency.get(current.docId) ?? []) {
-        const neighborId =
-          rel.sourceDocId === current.docId ? rel.targetDocId : rel.sourceDocId;
-        if (docMap.has(neighborId)) {
-          visitedRelations.add(rel);
-          if (!visitedDocIds.has(neighborId)) {
-            visitedDocIds.add(neighborId);
-            queue.push({
-              docId: neighborId,
-              currentDepth: current.currentDepth + 1,
-            });
-          }
-        }
-      }
-    }
-
-    // Include any existing relations between all visited docs
-    for (const rel of rawRelations) {
-      if (
-        visitedDocIds.has(rel.sourceDocId) &&
-        visitedDocIds.has(rel.targetDocId)
-      ) {
-        visitedRelations.add(rel);
-      }
-    }
-
-    const documents = Array.from(visitedDocIds)
-      .map((id) => docMap.get(id))
-      .filter((d): d is (typeof rawDocs)[0] => d !== undefined)
-      .map(mapDocumentNode);
-
-    return {
-      documents,
-      relations: Array.from(visitedRelations).map(mapRelationEdge),
-    };
+    return traverseNeighborhood(startDocId, depth, docMap, validEdges);
   }
 
   if (query && query.trim().length > 0) {
-    const q = query.trim().toLowerCase();
-    const matchedDocIds = new Set<string>();
-
-    for (const doc of rawDocs) {
-      const nameMatch = doc.name.toLowerCase().includes(q);
-      const summaryMatch = (doc.summary ?? "").toLowerCase().includes(q);
-      const typeMatch = (doc.documentType ?? "").toLowerCase().includes(q);
-      const entityMatch = Array.isArray(doc.keyEntities)
-        ? (doc.keyEntities as string[]).some((e) => e.toLowerCase().includes(q))
-        : false;
-
-      if (nameMatch || summaryMatch || typeMatch || entityMatch) {
-        matchedDocIds.add(doc.id);
-      }
-    }
-
-    const finalDocIds = new Set<string>(matchedDocIds);
-    const finalRelations = new Set<(typeof rawRelations)[0]>();
-
-    // 1-hop expansion for matched documents
-    for (const rel of rawRelations) {
-      const sourceMatched = matchedDocIds.has(rel.sourceDocId);
-      const targetMatched = matchedDocIds.has(rel.targetDocId);
-
-      if (sourceMatched || targetMatched) {
-        if (docMap.has(rel.sourceDocId) && docMap.has(rel.targetDocId)) {
-          finalDocIds.add(rel.sourceDocId);
-          finalDocIds.add(rel.targetDocId);
-          finalRelations.add(rel);
-        }
-      }
-    }
-
-    const documents = Array.from(finalDocIds)
-      .map((id) => docMap.get(id))
-      .filter((d): d is (typeof rawDocs)[0] => d !== undefined)
-      .map(mapDocumentNode);
-
-    return {
-      documents,
-      relations: Array.from(finalRelations).map(mapRelationEdge),
-    };
+    return searchGraphByQuery(
+      query,
+      rawDocs,
+      docMap,
+      validEdges,
+      padWithCatalog,
+    );
   }
 
-  // Tier 1 catalog overview (up to 30 documents)
-  const selectedDocs = rawDocs.slice(0, 30);
-  const selectedDocIds = new Set(selectedDocs.map((d) => d.id));
-
-  const relations = rawRelations
-    .filter(
-      (rel) =>
-        selectedDocIds.has(rel.sourceDocId) &&
-        selectedDocIds.has(rel.targetDocId),
-    )
-    .map(mapRelationEdge);
-
-  return {
-    documents: selectedDocs.map(mapDocumentNode),
-    relations,
-  };
+  return buildGraphResult(
+    rawDocs.map((d) => d.id),
+    docMap,
+    validEdges,
+  );
 }

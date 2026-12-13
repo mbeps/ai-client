@@ -45,4 +45,23 @@ describe("embedQuery", () => {
       }),
     );
   });
+
+  it("combines caller abortSignal with timeout signal when abortSignal is provided", async () => {
+    resolveEmbeddingProviderMock.mockResolvedValue({
+      sdkProvider: { embeddingModel: vi.fn().mockReturnValue("model-inst") },
+      modelId: "openai/text-embedding-3-small",
+    });
+    embedMock.mockResolvedValue({ embedding: [0.9] });
+
+    const controller = new AbortController();
+    const result = await embedQuery("test query", "user-1", controller.signal);
+
+    expect(result).toEqual([0.9]);
+    expect(embedMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        value: "test query",
+        abortSignal: expect.any(AbortSignal),
+      }),
+    );
+  });
 });

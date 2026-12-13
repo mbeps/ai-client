@@ -10,6 +10,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -29,6 +30,14 @@ export const reindexKnowledgebase = defineAction(
   ): Promise<
     Result<{ processedCount: number; failedCount: number }, CommonError>
   > => {
+    const idParsed = idField.safeParse(kbId);
+    if (!idParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
+      });
+    }
+
     const session = await requireSession();
 
     // 1. Lock KB, verify ownership & in-flight docs, and mark indexing atomically

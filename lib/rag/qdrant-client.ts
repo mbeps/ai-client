@@ -11,6 +11,7 @@ const bm25UnsupportedCollections = new Set<string>();
 const pendingCollectionEnsures = new Map<string, Promise<string>>();
 
 const QDRANT_UPSERT_BATCH_SIZE = 150;
+const MAX_SCROLL_PAGES = 20;
 
 /** Clears the in-memory verified collections cache and resets the Qdrant client (used in tests). */
 export function clearCollectionCache(): void {
@@ -162,17 +163,25 @@ export async function ensureQdrantCollection(
         await client.createPayloadIndex(collectionName, idx);
       }
     } else {
-      await client
-        .createPayloadIndex(collectionName, {
-          field_name: "content",
-          field_schema: {
-            type: "text",
-            tokenizer: "word",
-            lowercase: true,
-            scoring: true,
-          },
-        })
-        .catch(() => {});
+      await Promise.all([
+        client
+          .createPayloadIndex(collectionName, {
+            field_name: "content",
+            field_schema: {
+              type: "text",
+              tokenizer: "word",
+              lowercase: true,
+              scoring: true,
+            },
+          })
+          .catch(() => {}),
+        client
+          .createPayloadIndex(collectionName, {
+            field_name: "chunkIndex",
+            field_schema: "integer",
+          })
+          .catch(() => {}),
+      ]);
     }
 
     verifiedCollections.add(collectionName);
@@ -288,7 +297,11 @@ export async function searchKeywordChunks(
         with_payload: true,
       });
       return (res.points || []).map(pointToScoredChunk);
-    } catch {
+    } catch (err) {
+      const status = (err as { status?: number } | null)?.status;
+      if (status !== 400 && status !== 422) {
+        throw err;
+      }
       bm25UnsupportedCollections.add(collectionName);
     }
   }
@@ -302,6 +315,66 @@ export async function searchKeywordChunks(
   });
 
   return (fallbackRes.points || []).map(pointToScoredChunk);
+}
+
+async function getKbChunkCollectionNames(
+  client: QdrantClient,
+): Promise<string[]> {
+  const collectionsRes = await client.getCollections();
+  return collectionsRes.collections
+    .map((col) => col.name)
+    .filter((name) => name.startsWith("kb_chunks_"));
+}
+
+async function deletePointsByFilter(
+  filter: Record<string, unknown>,
+): Promise<void> {
+  if (isQdrantDisabled()) return;
+
+  const client = getQdrantClient();
+  const targetCols = await getKbChunkCollectionNames(client);
+  await Promise.all(
+    targetCols.map((colName) =>
+      client.delete(colName, {
+        wait: true,
+        filter,
+      }),
+    ),
+  );
+}
+
+async function scrollCollectionChunks(
+  client: QdrantClient,
+  colName: string,
+  must: Record<string, unknown>[],
+  startIndex?: number,
+  endIndex?: number,
+): Promise<ScoredChunk[]> {
+  const colChunks: ScoredChunk[] = [];
+  let offset: string | number | Record<string, unknown> | null | undefined;
+  let page = 0;
+
+  while (page < MAX_SCROLL_PAGES) {
+    const res = await client.scroll(colName, {
+      filter: { must },
+      limit: 250,
+      ...(offset !== undefined ? { offset } : {}),
+      with_payload: true,
+    });
+
+    for (const point of res.points || []) {
+      const chunk = pointToScoredChunk(point);
+      if (startIndex !== undefined && chunk.chunkIndex < startIndex) continue;
+      if (endIndex !== undefined && chunk.chunkIndex > endIndex) continue;
+      colChunks.push(chunk);
+    }
+
+    offset = res.next_page_offset;
+    page++;
+    if (offset === null || offset === undefined) break;
+  }
+
+  return colChunks;
 }
 
 /**
@@ -323,7 +396,7 @@ export async function getDocumentChunksByRange(
   if (isQdrantDisabled() || kbIds.length === 0) return [];
 
   const client = getQdrantClient();
-  const collectionsRes = await client.getCollections();
+  const colNames = await getKbChunkCollectionNames(client);
   const chunks: ScoredChunk[] = [];
 
   const must: Record<string, unknown>[] = [
@@ -340,26 +413,18 @@ export async function getDocumentChunksByRange(
     });
   }
 
-  for (const col of collectionsRes.collections) {
-    if (!col.name.startsWith("kb_chunks_")) continue;
-
-    let offset: string | number | Record<string, unknown> | null | undefined;
-    do {
-      const res = await client.scroll(col.name, {
-        filter: { must },
-        limit: 250,
-        ...(offset !== undefined ? { offset } : {}),
-        with_payload: true,
-      });
-
-      for (const point of res.points || []) {
-        const chunk = pointToScoredChunk(point);
-        if (startIndex !== undefined && chunk.chunkIndex < startIndex) continue;
-        if (endIndex !== undefined && chunk.chunkIndex > endIndex) continue;
-        chunks.push(chunk);
-      }
-      offset = res.next_page_offset;
-    } while (offset !== null && offset !== undefined);
+  for (const colName of colNames) {
+    const colChunks = await scrollCollectionChunks(
+      client,
+      colName,
+      must,
+      startIndex,
+      endIndex,
+    );
+    if (colChunks.length > 0) {
+      chunks.push(...colChunks);
+      break;
+    }
   }
 
   return chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
@@ -373,21 +438,9 @@ export async function getDocumentChunksByRange(
 export async function deletePointsByDocumentId(
   documentId: string,
 ): Promise<void> {
-  if (isQdrantDisabled()) return;
-
-  const client = getQdrantClient();
-  const collectionsRes = await client.getCollections();
-  const targetCols = collectionsRes.collections.filter((col) =>
-    col.name.startsWith("kb_chunks_"),
-  );
-  await Promise.all(
-    targetCols.map((col) =>
-      client.delete(col.name, {
-        wait: true,
-        filter: { must: [{ key: "documentId", match: { value: documentId } }] },
-      }),
-    ),
-  );
+  await deletePointsByFilter({
+    must: [{ key: "documentId", match: { value: documentId } }],
+  });
 }
 
 /**
@@ -396,19 +449,9 @@ export async function deletePointsByDocumentId(
  * @param kbIds Knowledge base UUIDs
  */
 export async function deletePointsByKbIds(kbIds: string[]): Promise<void> {
-  if (isQdrantDisabled() || kbIds.length === 0) return;
+  if (kbIds.length === 0) return;
 
-  const client = getQdrantClient();
-  const collectionsRes = await client.getCollections();
-  const targetCols = collectionsRes.collections.filter((col) =>
-    col.name.startsWith("kb_chunks_"),
-  );
-  await Promise.all(
-    targetCols.map((col) =>
-      client.delete(col.name, {
-        wait: true,
-        filter: { must: [{ key: "kbId", match: { any: kbIds } }] },
-      }),
-    ),
-  );
+  await deletePointsByFilter({
+    must: [{ key: "kbId", match: { any: kbIds } }],
+  });
 }

@@ -394,4 +394,39 @@ describe("generateStructuredObject", () => {
       count: 11,
     });
   });
+
+  it("forwards optional timeout and abortSignal to both primary and fallback generateText calls", async () => {
+    const controller = new AbortController();
+    const timeout = { firstChunkMs: 180_000, stepMs: 300_000 };
+
+    generateTextMock
+      .mockRejectedValueOnce(
+        new NoObjectGeneratedErrorMock({
+          message: "No object",
+          text: "",
+        }),
+      )
+      .mockResolvedValueOnce({
+        text: '{"title":"Fallback","count":1}',
+      });
+
+    const result = await generateStructuredObject({
+      model,
+      schema: sampleSchema,
+      system: "System",
+      prompt: "Prompt",
+      timeout,
+      abortSignal: controller.signal,
+    });
+
+    expect(result).toEqual({ title: "Fallback", count: 1 });
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ timeout, abortSignal: controller.signal }),
+    );
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ timeout, abortSignal: controller.signal }),
+    );
+  });
 });

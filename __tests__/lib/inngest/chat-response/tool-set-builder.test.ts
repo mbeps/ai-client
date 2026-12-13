@@ -114,7 +114,6 @@ describe("buildOrchestratorToolSet", () => {
       ["kb-1"],
       true,
       "user-1",
-      undefined,
       {
         model: { modelId: "main-model-id" },
         contextWindow: 16_384,
@@ -147,7 +146,6 @@ describe("buildOrchestratorToolSet", () => {
       ["kb-single"],
       true,
       "user-1",
-      undefined,
       {
         model: { modelId: "custom-worker-model", isWorker: true },
         contextWindow: 32_768,
@@ -259,7 +257,6 @@ describe("buildOrchestratorToolSet", () => {
       ["kb-sub"],
       true,
       "user-1",
-      undefined,
       expect.anything(),
     );
 

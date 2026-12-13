@@ -1,6 +1,8 @@
 "use server";
 
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -21,6 +23,7 @@ import { deletePointsByKbIds } from "@/lib/rag/qdrant-client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObjects } from "@/lib/storage/delete-object";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -44,6 +47,20 @@ export const deleteKnowledgebase = defineAction(
     const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 
     if (ids.length === 0) return ok({ deletedCount: 0 });
+
+    const parsedIds = z
+      .array(idField)
+      .max(
+        KB_CONFIG.MAX_DELETE_BATCH_SIZE,
+        `Cannot delete more than ${KB_CONFIG.MAX_DELETE_BATCH_SIZE} knowledge bases at once`,
+      )
+      .safeParse(ids);
+    if (!parsedIds.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: parsedIds.error.issues[0].message,
+      });
+    }
 
     const ownedRows = await db
       .select({ id: knowledgebase.id })
