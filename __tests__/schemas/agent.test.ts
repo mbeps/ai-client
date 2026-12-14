@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agentGuardrailsSchema,
+  agentGuardrailsUpdateSchema,
   agentIdOrBuiltInField,
   createAgentSchema,
   renameAgentSchema,
@@ -139,6 +140,20 @@ describe("createAgentSchema & updateAgentSchema", () => {
         modelId: null,
       }).success,
     ).toBe(true);
+  });
+
+  it("does not inject default guardrails on partial guardrails update", () => {
+    const partial = updateAgentSchema.safeParse({
+      guardrails: { maxSteps: 5 },
+    });
+    expect(partial.success).toBe(true);
+    if (partial.success) {
+      expect(partial.data).toEqual({ guardrails: { maxSteps: 5 } });
+      expect(partial.data.guardrails).not.toHaveProperty("scratchpadAccess");
+      expect(partial.data.guardrails).not.toHaveProperty("isolateTools");
+    }
+
+    expect(agentGuardrailsUpdateSchema.parse({})).toEqual({});
   });
 });
 

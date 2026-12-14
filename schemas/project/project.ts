@@ -32,7 +32,10 @@ export const createProjectSchema = z.object({
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
   subagentIds: z.array(subagentTargetIdField).max(20).optional(),
-  knowledgebaseId: z.string().nullable().optional(),
+  knowledgebaseId: z
+    .union([idField, z.literal("")])
+    .nullable()
+    .optional(),
 });
 
 /**

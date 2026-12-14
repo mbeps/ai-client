@@ -65,9 +65,9 @@ export const updatePromptSchema = z
   .omit({ projectIds: true, agentIds: true, assistantIds: true })
   .partial()
   .extend({
-    projectIds: z.array(z.string()).optional(),
-    agentIds: z.array(z.string()).optional(),
-    assistantIds: z.array(z.string()).optional(),
+    projectIds: z.array(z.string().max(100)).max(100).optional(),
+    agentIds: z.array(z.string().max(100)).max(100).optional(),
+    assistantIds: z.array(z.string().max(100)).max(100).optional(),
   });
 
 /**

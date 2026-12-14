@@ -47,7 +47,12 @@ export default function AgentDetailPage() {
   const params = useParams();
   const router = useRouter();
   const rawId = typeof params.id === "string" ? params.id : "";
-  const agentId = decodeURIComponent(rawId);
+  let agentId: string;
+  try {
+    agentId = decodeURIComponent(rawId);
+  } catch {
+    notFound();
+  }
   if (agentId === "new") notFound();
 
   const agents = useAppStore((state) => state.agents);

@@ -32,6 +32,39 @@ describe("resolveLinkedSubagents", () => {
     expect(selectMock).not.toHaveBeenCalled();
   });
 
+  it("deduplicates repeated IDs in targetIds", async () => {
+    whereMock.mockResolvedValueOnce([
+      {
+        id: "agent-1",
+        userId: "user-1",
+        name: "Leaf",
+        description: null,
+        prompt: null,
+        subagentPrompt: null,
+        modelId: null,
+        knowledgebaseIds: [],
+        tools: [],
+        skillMode: "dynamic",
+        skillIds: [],
+        promptMode: "all",
+        promptIds: [],
+        subagentIds: [],
+        guardrails: DEFAULT_AGENT_GUARDRAILS,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ]);
+
+    const result = await resolveLinkedSubagents("user-1", [
+      "builtin:researcher",
+      "agent-1",
+      "builtin:researcher",
+      "agent-1",
+    ]);
+
+    expect(result.map((a) => a.id)).toEqual(["builtin:researcher", "agent-1"]);
+  });
+
   it("resolves built-in agents without querying DB", async () => {
     const result = await resolveLinkedSubagents("user-1", [
       "builtin:researcher",

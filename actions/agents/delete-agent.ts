@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
@@ -53,12 +54,21 @@ export const deleteAgent = defineAction(
       });
     }
 
+    const parsedIds = z.array(z.uuid()).max(100).safeParse(ids);
+    if (!parsedIds.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid agent IDs",
+      });
+    }
+    const uniqueIds = [...new Set(parsedIds.data)];
+
     const deletedCount = await db.transaction(async (tx) => {
       await acquireSubagentLinkLock(tx, session.user.id);
 
       const deleted = await tx
         .delete(agent)
-        .where(whereOwner(agent, ids, session.user.id))
+        .where(whereOwner(agent, uniqueIds, session.user.id))
         .returning({ id: agent.id });
 
       if (deleted.length === 0) {

@@ -61,11 +61,12 @@ export async function resolveLinkedSubagents(
     return [];
   }
 
+  const uniqueTargetIds = [...new Set(targetIds)];
   const allowUnlinkable = options?.allowUnlinkable === true;
   const builtInMap = new Map<string, Agent>();
   const customIds: string[] = [];
 
-  for (const id of targetIds) {
+  for (const id of uniqueTargetIds) {
     if (isBuiltInAgentId(id)) {
       if (allowUnlinkable || isLinkableBuiltInAgentId(id)) {
         builtInMap.set(id, getBuiltInAgentById(id)!);
@@ -91,7 +92,7 @@ export async function resolveLinkedSubagents(
     }
   }
 
-  return targetIds
+  return uniqueTargetIds
     .map((id) => builtInMap.get(id) ?? customMap.get(id))
     .filter((a): a is Agent => Boolean(a));
 }

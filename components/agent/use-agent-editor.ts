@@ -81,6 +81,7 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
   );
   const [saving, setSaving] = useState(false);
   const isDirtyRef = useRef(false);
+  const editVersionRef = useRef(0);
   const lastSyncedAgentIdRef = useRef<string | undefined>(agent?.id);
 
   useEffect(() => {
@@ -99,6 +100,7 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
   const setForm: React.Dispatch<React.SetStateAction<AgentFormState>> =
     useCallback((updater) => {
       isDirtyRef.current = true;
+      editVersionRef.current += 1;
       setFormState(updater);
     }, []);
 
@@ -106,6 +108,7 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
     patch: Parameters<typeof updateAgent>[1],
     successMessage: string,
   ) => {
+    const saveVersion = editVersionRef.current;
     setSaving(true);
     try {
       const res = await updateAgent(agentId, patch);
@@ -113,7 +116,9 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
         toast.error(res.error.message || "Failed to update agent");
         return;
       }
-      isDirtyRef.current = false;
+      if (editVersionRef.current === saveVersion) {
+        isDirtyRef.current = false;
+      }
       await loadAgents();
       toast.success(successMessage);
     } catch {

@@ -187,6 +187,22 @@ describe("updatePromptSchema", () => {
     });
     expect(result.success).toBe(true);
   });
+
+  it("enforces max 100 items and max 100 chars per ID on updatePromptSchema", () => {
+    expect(
+      updatePromptSchema.safeParse({ projectIds: Array(101).fill("p") }).success,
+    ).toBe(false);
+    expect(
+      updatePromptSchema.safeParse({ agentIds: Array(101).fill("a") }).success,
+    ).toBe(false);
+    expect(
+      updatePromptSchema.safeParse({ assistantIds: Array(101).fill("a") })
+        .success,
+    ).toBe(false);
+    expect(
+      updatePromptSchema.safeParse({ projectIds: ["x".repeat(101)] }).success,
+    ).toBe(false);
+  });
 });
 
 describe("promptSchema, promptModeSchema, promptIdsSchema", () => {

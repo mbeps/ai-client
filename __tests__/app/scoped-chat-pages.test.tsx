@@ -182,5 +182,37 @@ describe("Scoped Chat Pages", () => {
       expect(mockRedirect).not.toHaveBeenCalled();
       expect(mockNotFound).not.toHaveBeenCalled();
     });
+
+    it("renders ChatPageClient for URL-encoded built-in agent IDs", async () => {
+      mockGetChat.mockResolvedValueOnce({ ok: true, value: { id: "chat-1" } });
+      mockBuildChatFromRows.mockReturnValueOnce({
+        id: "chat-1",
+        projectId: null,
+        agentId: "builtin:researcher",
+        assistantId: "builtin:researcher",
+      });
+
+      const element = await AgentChatPage({
+        params: Promise.resolve({
+          id: "builtin%3Aresearcher",
+          chatId: "chat-1",
+        }),
+      });
+
+      expect(element).toBeTruthy();
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(mockNotFound).not.toHaveBeenCalled();
+    });
+
+    it("calls notFound on malformed percent-encoded agent ID", async () => {
+      await expect(
+        AgentChatPage({
+          params: Promise.resolve({ id: "%E0%A4%A", chatId: "chat-1" }),
+        }),
+      ).rejects.toThrow("NEXT_NOT_FOUND");
+
+      expect(mockNotFound).toHaveBeenCalled();
+      expect(mockGetChat).not.toHaveBeenCalled();
+    });
   });
 });

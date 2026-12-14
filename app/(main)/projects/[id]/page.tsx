@@ -59,7 +59,12 @@ function useProjectDeletion(projectId: string) {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await deleteProject(projectId);
+      const res = await deleteProject(projectId);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to delete project");
+        setDeleting(false);
+        return;
+      }
       toast.success("Project deleted");
       await loadProjects();
       router.refresh();

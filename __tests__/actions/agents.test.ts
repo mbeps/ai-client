@@ -174,6 +174,7 @@ beforeEach(() => {
 
 describe("createAgent", () => {
   it("creates an agent with defaults when minimal fields are provided", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([AGENT_ROW]);
     const res = await createAgent({ name: "Test Agent" });
     expect(res).toEqual({ ok: true, value: AGENT_ROW });
@@ -190,6 +191,7 @@ describe("createAgent", () => {
   });
 
   it("validates subagentIds when creating an orchestrator agent", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([
       { ...AGENT_ROW, subagentIds: [SUBAGENT_ID] },
     ]);
@@ -214,6 +216,7 @@ describe("createAgent", () => {
   });
 
   it("returns validation failure when validateTargetSubagentIds rejects", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     mockValidateTargetSubagentIds.mockResolvedValueOnce({
       ok: false,
       error: {
@@ -383,6 +386,22 @@ describe("deleteAgent", () => {
     expect(chainable.transaction).not.toHaveBeenCalled();
   });
 
+  it("rejects non-UUID IDs and >100 IDs", async () => {
+    const badId = await deleteAgent("not-a-uuid");
+    expect(badId).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+
+    const tooMany = await deleteAgent(Array(101).fill(AGENT_ID));
+    expect(tooMany).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+  });
+
   it("deletes multiple agents with set-based array unbinds and clears workflow_node.data in transaction (DB-08, ET-04)", async () => {
     chainable.returning.mockResolvedValueOnce([
       { id: AGENT_ID },
@@ -445,7 +464,7 @@ describe("listAgents", () => {
     }
   });
 
-  it("counts references from workflow_node data.agentId and data.subagentIds", async () => {
+  it("counts references from workflow_node subagentIds only (ignores data.agentId)", async () => {
     const leafAgent = { ...AGENT_ROW, id: SUBAGENT_ID, name: "Leaf" };
     chainable.orderBy.mockResolvedValueOnce([AGENT_ROW, leafAgent]);
     chainable.where
@@ -453,15 +472,15 @@ describe("listAgents", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
-        { data: { agentId: AGENT_ID, subagentIds: [SUBAGENT_ID] } },
-        { data: { agentId: "", subagentIds: [SUBAGENT_ID, ""] } },
-        { data: null },
+        { subagentIds: [SUBAGENT_ID] },
+        { subagentIds: [SUBAGENT_ID, ""] },
+        { subagentIds: null },
       ]);
 
     const res = await listAgents();
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value[0].usedByCount).toBe(1);
+      expect(res.value[0].usedByCount).toBe(0);
       expect(res.value[1].usedByCount).toBe(2);
     }
   });

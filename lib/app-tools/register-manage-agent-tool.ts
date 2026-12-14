@@ -7,7 +7,7 @@ import {
 } from "@/lib/agents/agent-service";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
-import { agentGuardrailsSchema } from "@/schemas/agent/agent";
+import { agentGuardrailsUpdateSchema } from "@/schemas/agent/agent";
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
 
 const agentFieldsSchema = {
@@ -24,7 +24,7 @@ const agentFieldsSchema = {
   promptMode: z.enum(["all", "none", "specific"]).optional(),
   promptIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
-  guardrails: agentGuardrailsSchema.optional(),
+  guardrails: agentGuardrailsUpdateSchema.optional(),
 };
 
 const AGENT_JSON_FIELDS = [

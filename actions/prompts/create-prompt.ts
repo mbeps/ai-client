@@ -17,7 +17,7 @@ import type { Result } from "@/types/result";
  */
 export const createPrompt = defineAction(
   async (
-    data: z.infer<typeof createPromptSchema>,
+    data: z.input<typeof createPromptSchema>,
   ): Promise<Result<PromptRow, CommonError>> => {
     const session = await requireSession();
     return createPromptForUser(session.user.id, data);

@@ -64,6 +64,7 @@ describe("prompt-service", () => {
 
   describe("createPromptForUser", () => {
     it("creates a global prompt", async () => {
+      mockSelectWhere.mockResolvedValueOnce([{ total: 0 }]);
       mockInsertReturning.mockResolvedValueOnce([SAMPLE_PROMPT]);
 
       const res = await createPromptForUser(USER_ID, {
@@ -133,6 +134,7 @@ describe("prompt-service", () => {
     it("accepts owned projectIds and assistantIds", async () => {
       mockSelectWhere.mockResolvedValueOnce([{ id: PROJECT_ID }]);
       mockSelectWhere.mockResolvedValueOnce([{ id: AGENT_ID }]);
+      mockSelectWhere.mockResolvedValueOnce([{ total: 0 }]);
       mockInsertReturning.mockResolvedValueOnce([SAMPLE_PROMPT]);
 
       const res = await createPromptForUser(USER_ID, {
@@ -143,6 +145,44 @@ describe("prompt-service", () => {
         assistantIds: [AGENT_ID],
       } as any);
       expect(res).toEqual({ ok: true, value: SAMPLE_PROMPT });
+    });
+
+    it("enforces per-user prompt cap (UG-16) and deduplicates IDs", async () => {
+      mockSelectWhere.mockResolvedValueOnce([{ total: 200 }]);
+      const capped = await createPromptForUser(USER_ID, {
+        title: "Capped",
+        shortcut: "capped",
+        content: "Content",
+        projectIds: [],
+        agentIds: [],
+      });
+      expect(capped).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: expect.stringContaining("200"),
+        }),
+      });
+      expect(mockInsertValues).not.toHaveBeenCalled();
+
+      mockSelectWhere.mockResolvedValueOnce([{ id: PROJECT_ID }]);
+      mockSelectWhere.mockResolvedValueOnce([{ id: AGENT_ID }]);
+      mockSelectWhere.mockResolvedValueOnce([{ total: 0 }]);
+      mockInsertReturning.mockResolvedValueOnce([SAMPLE_PROMPT]);
+
+      await createPromptForUser(USER_ID, {
+        title: "Dedup",
+        shortcut: "dedup",
+        content: "Content",
+        projectIds: [PROJECT_ID, PROJECT_ID],
+        agentIds: [AGENT_ID, AGENT_ID],
+      });
+      expect(mockInsertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectIds: [PROJECT_ID],
+          agentIds: [AGENT_ID],
+        }),
+      );
     });
   });
 
@@ -208,10 +248,16 @@ describe("prompt-service", () => {
         title: "New",
         shortcut: "new",
         content: "New body",
-        projectIds: [PROJECT_ID],
-        agentIds: [AGENT_ID],
+        projectIds: [PROJECT_ID, PROJECT_ID],
+        agentIds: [AGENT_ID, AGENT_ID],
       });
       expect(res).toEqual({ ok: true, value: SAMPLE_PROMPT });
+      expect(mockUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectIds: [PROJECT_ID],
+          agentIds: [AGENT_ID],
+        }),
+      );
     });
   });
 });

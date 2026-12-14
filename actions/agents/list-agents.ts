@@ -1,6 +1,6 @@
 "use server";
 
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
@@ -45,7 +45,9 @@ export const listAgents = defineAction(
           .from(workflow)
           .where(eq(workflow.userId, session.user.id)),
         db
-          .select({ data: workflowNode.data })
+          .select({
+            subagentIds: sql<unknown>`${workflowNode.data}->'subagentIds'`,
+          })
           .from(workflowNode)
           .innerJoin(workflow, eq(workflowNode.workflowId, workflow.id))
           .where(eq(workflow.userId, session.user.id)),
@@ -68,15 +70,8 @@ export const listAgents = defineAction(
     countRefs(workflowRefs);
 
     for (const node of workflowNodeRefs) {
-      const data = node.data as {
-        agentId?: unknown;
-        subagentIds?: unknown;
-      } | null;
-      if (typeof data?.agentId === "string" && data.agentId.length > 0) {
-        addUsage(data.agentId);
-      }
-      if (Array.isArray(data?.subagentIds)) {
-        for (const subId of data.subagentIds) {
+      if (Array.isArray(node.subagentIds)) {
+        for (const subId of node.subagentIds) {
           if (typeof subId === "string" && subId.length > 0) {
             addUsage(subId);
           }

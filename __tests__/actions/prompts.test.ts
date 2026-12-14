@@ -129,6 +129,7 @@ beforeEach(() => {
 // ── createPrompt ──────────────────────────────────────────────────────────────
 describe("createPrompt", () => {
   it("inserts a prompt and returns the new row", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([PROMPT_ROW]);
     const result = await createPrompt({
       title: "Code Review",
@@ -208,7 +209,9 @@ describe("createPrompt", () => {
   });
 
   it("inserts a scoped prompt with projectIds when project exists", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: "proj-1" }]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "proj-1" }])
+      .mockResolvedValueOnce([{ total: 0 }]);
     const scopedRow = { ...PROMPT_ROW, projectIds: ["proj-1"] };
     chainable.returning.mockResolvedValueOnce([scopedRow]);
     const result = await createPrompt({
@@ -239,7 +242,9 @@ describe("createPrompt", () => {
   });
 
   it("inserts a scoped prompt with assistantIds when assistant exists", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: "asst-1" }]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "asst-1" }])
+      .mockResolvedValueOnce([{ total: 0 }]);
     const scopedRow = { ...PROMPT_ROW, assistantIds: ["asst-1"] };
     chainable.returning.mockResolvedValueOnce([scopedRow]);
     const result = await createPrompt({
@@ -272,7 +277,8 @@ describe("createPrompt", () => {
   it("inserts a prompt when both projectIds and assistantIds are provided", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "proj-1" }])
-      .mockResolvedValueOnce([{ id: "asst-1" }]);
+      .mockResolvedValueOnce([{ id: "asst-1" }])
+      .mockResolvedValueOnce([{ total: 0 }]);
     const dualRow = {
       ...PROMPT_ROW,
       projectIds: ["proj-1"],

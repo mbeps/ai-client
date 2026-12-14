@@ -12,7 +12,13 @@ export default async function AgentChatPage({
 }: {
   params: Promise<{ id: string; chatId: string }>;
 }) {
-  const { id, chatId } = await params;
+  const { id: rawId, chatId } = await params;
+  let id: string;
+  try {
+    id = decodeURIComponent(rawId);
+  } catch {
+    notFound();
+  }
 
   const res = await getChat(chatId);
   if (!res.ok) {

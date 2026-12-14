@@ -1,3 +1,4 @@
+import { count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
@@ -24,6 +25,8 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "services", "project"]);
 
+const MAX_PROJECTS_PER_USER = 100;
+
 function normalizeKnowledgebaseId(
   value: string | null | undefined,
 ): string | null | undefined {
@@ -37,12 +40,15 @@ function buildProjectUpdateValues(
   if (data.name !== undefined) values.name = data.name;
   if (data.description !== undefined) values.description = data.description;
   if (data.globalPrompt !== undefined) values.globalPrompt = data.globalPrompt;
-  if (data.tools !== undefined) values.tools = data.tools;
+  if (data.tools !== undefined) values.tools = [...new Set(data.tools)];
   if (data.skillMode !== undefined) values.skillMode = data.skillMode;
-  if (data.skillIds !== undefined) values.skillIds = data.skillIds;
+  if (data.skillIds !== undefined)
+    values.skillIds = [...new Set(data.skillIds)];
   if (data.promptMode !== undefined) values.promptMode = data.promptMode;
-  if (data.promptIds !== undefined) values.promptIds = data.promptIds;
-  if (data.subagentIds !== undefined) values.subagentIds = data.subagentIds;
+  if (data.promptIds !== undefined)
+    values.promptIds = [...new Set(data.promptIds)];
+  if (data.subagentIds !== undefined)
+    values.subagentIds = [...new Set(data.subagentIds)];
   if (data.knowledgebaseId !== undefined)
     values.knowledgebaseId =
       normalizeKnowledgebaseId(data.knowledgebaseId) ?? null;
@@ -94,7 +100,25 @@ export async function createProjectForUser(
     return kbCheck;
   }
 
-  const subagentIds = validated.subagentIds ?? [];
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(project)
+    .where(eq(project.userId, userId));
+
+  if (total >= MAX_PROJECTS_PER_USER) {
+    return fail({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: `Maximum of ${MAX_PROJECTS_PER_USER} projects per user reached`,
+    });
+  }
+
+  const subagentIds = [...new Set(validated.subagentIds ?? [])];
+  const tools = validated.tools
+    ? [...new Set(validated.tools)]
+    : [...DEFAULT_ENABLED_TOOLS];
+  const skillIds = [...new Set(validated.skillIds)];
+  const promptIds = [...new Set(validated.promptIds)];
+
   const insertProject = async (executor: SubagentLinkTx) => {
     const [inserted] = await executor
       .insert(project)
@@ -102,11 +126,11 @@ export async function createProjectForUser(
         name: validated.name,
         description: validated.description ?? null,
         globalPrompt: validated.globalPrompt ?? null,
-        tools: validated.tools ?? [...DEFAULT_ENABLED_TOOLS],
+        tools,
         skillMode: validated.skillMode,
-        skillIds: validated.skillIds,
+        skillIds,
         promptMode: validated.promptMode,
-        promptIds: validated.promptIds,
+        promptIds,
         subagentIds,
         knowledgebaseId: normalizedKbId ?? null,
         userId,
@@ -198,7 +222,7 @@ export async function updateProjectForUser(
 
   let row: ProjectRow | undefined;
   if (validatedData.subagentIds && validatedData.subagentIds.length > 0) {
-    const subagentIds = validatedData.subagentIds;
+    const subagentIds = [...new Set(validatedData.subagentIds)];
     const txResult = await withSubagentLinkLock(userId, async (tx) => {
       const linkCheck = await validateTargetSubagentIds(
         userId,

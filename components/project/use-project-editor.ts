@@ -83,6 +83,7 @@ export function useProjectEditor(projectId: string, project?: Project) {
   const [savingSubagents, setSavingSubagents] = useState(false);
   const [savingKb, setSavingKb] = useState(false);
   const isDirtyRef = useRef(false);
+  const editVersionRef = useRef(0);
   const lastSyncedProjectIdRef = useRef<string | undefined>(project?.id);
 
   useEffect(() => {
@@ -101,102 +102,78 @@ export function useProjectEditor(projectId: string, project?: Project) {
   const setForm: React.Dispatch<React.SetStateAction<ProjectFormState>> =
     useCallback((updater) => {
       isDirtyRef.current = true;
+      editVersionRef.current += 1;
       setFormState(updater);
     }, []);
 
-  const handleSaveSkills = async () => {
-    setSavingSkills(true);
+  const savePatch = async (
+    setSaving: (saving: boolean) => void,
+    patch: Parameters<typeof updateProject>[1],
+    successMessage: string,
+    errorMessage: string,
+  ) => {
+    const saveVersion = editVersionRef.current;
+    setSaving(true);
     try {
-      const res = await updateProject(projectId, {
+      const res = await updateProject(projectId, patch);
+      if (!res.ok) {
+        toast.error(res.error.message || errorMessage);
+        return;
+      }
+      if (editVersionRef.current === saveVersion) {
+        isDirtyRef.current = false;
+      }
+      toast.success(successMessage);
+      await loadProjects();
+      router.refresh();
+    } catch {
+      toast.error(errorMessage);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveSkills = () =>
+    savePatch(
+      setSavingSkills,
+      {
         skillMode: formState.skillMode,
         skillIds: Array.from(formState.selectedSkillIds),
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to save project skills");
-        return;
-      }
-      isDirtyRef.current = false;
-      toast.success("Project skills saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project skills");
-    } finally {
-      setSavingSkills(false);
-    }
-  };
+      },
+      "Project skills saved",
+      "Failed to save project skills",
+    );
 
-  const handleSaveSubagents = async () => {
-    setSavingSubagents(true);
-    try {
-      const res = await updateProject(projectId, {
-        subagentIds: formState.selectedSubagentIds,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to save project subagents");
-        return;
-      }
-      isDirtyRef.current = false;
-      toast.success("Project subagents saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project subagents");
-    } finally {
-      setSavingSubagents(false);
-    }
-  };
+  const handleSaveSubagents = () =>
+    savePatch(
+      setSavingSubagents,
+      { subagentIds: formState.selectedSubagentIds },
+      "Project subagents saved",
+      "Failed to save project subagents",
+    );
 
-  const handleSaveSettings = async () => {
-    setSavingSettings(true);
-    try {
-      const res = await updateProject(projectId, {
-        name: formState.name,
-        description: formState.description,
+  const handleSaveSettings = () =>
+    savePatch(
+      setSavingSettings,
+      {
+        name: formState.name.trim(),
+        description: formState.description.trim(),
         globalPrompt: formState.globalPrompt,
         tools: Array.from(formState.selectedTools),
         promptMode: formState.promptMode,
         promptIds: Array.from(formState.selectedPromptIds),
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to save project settings");
-        return;
-      }
-      isDirtyRef.current = false;
-      toast.success("Project settings saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project settings");
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+      },
+      "Project settings saved",
+      "Failed to save project settings",
+    );
 
-  const handleSaveKb = async () => {
-    setSavingKb(true);
-    try {
-      const res = await updateProject(projectId, {
-        name: formState.name,
-        description: formState.description,
-        globalPrompt: formState.globalPrompt,
-        knowledgebaseId: formState.selectedKbId,
-        tools: Array.from(formState.selectedTools),
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to associate knowledge base");
-        return;
-      }
-      isDirtyRef.current = false;
-      toast.success("Knowledge base associated");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to associate knowledge base");
-    } finally {
-      setSavingKb(false);
-    }
-  };
+  const handleSaveKb = () =>
+    savePatch(
+      setSavingKb,
+      { knowledgebaseId: formState.selectedKbId },
+      "Knowledge base associated",
+      "Failed to associate knowledge base",
+    );
 
   const onToggleTool = (serverId: string, toolName: string) => {
     const toolId = `${serverId}:tool:${toolName}`;

@@ -31,16 +31,28 @@ export const subagentTargetIdField = z.union([
   z.enum(LINKABLE_BUILT_IN_AGENT_IDS),
 ]);
 
+const agentGuardrailsBaseShape = {
+  maxSteps: z.number().int().min(1).max(30),
+  scratchpadAccess: z.enum(["read_write", "read_only", "none"]),
+  isolateTools: z.boolean(),
+};
+
 /**
  * Validates execution guardrails for a delegated Layer-2 subagent run.
  */
 export const agentGuardrailsSchema = z.object({
-  maxSteps: z.number().int().min(1).max(30).default(10),
-  scratchpadAccess: z
-    .enum(["read_write", "read_only", "none"])
-    .default("read_write"),
-  isolateTools: z.boolean().default(true),
+  maxSteps: agentGuardrailsBaseShape.maxSteps.default(10),
+  scratchpadAccess:
+    agentGuardrailsBaseShape.scratchpadAccess.default("read_write"),
+  isolateTools: agentGuardrailsBaseShape.isolateTools.default(true),
 });
+
+/**
+ * Validates partial updates to subagent execution guardrails without re-applying defaults.
+ */
+export const agentGuardrailsUpdateSchema = z
+  .object(agentGuardrailsBaseShape)
+  .partial();
 
 /**
  * Validates creation of a new unified Agent.
@@ -79,7 +91,7 @@ export const updateAgentSchema = createAgentSchema
     skillIds: z.array(z.string().max(100)).max(100).optional(),
     promptMode: z.enum(["all", "none", "specific"]).optional(),
     promptIds: z.array(z.string().max(100)).max(100).optional(),
-    guardrails: agentGuardrailsSchema.partial().optional(),
+    guardrails: agentGuardrailsUpdateSchema.optional(),
   });
 
 /**

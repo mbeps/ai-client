@@ -105,5 +105,23 @@ describe("registerManageAgentTool", () => {
       name: "SQL Pro",
       route: ROUTES.AGENTS.detail(AGENT_ID),
     });
+
+    const parsed = manage_agent.inputSchema.safeParse({
+      action: "update",
+      id: AGENT_ID,
+      guardrails: { maxSteps: 5 },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.guardrails).toEqual({ maxSteps: 5 });
+    }
+
+    expect(
+      manage_agent.inputSchema.safeParse({ action: "create" }).success,
+    ).toBe(false);
+    expect(
+      manage_agent.inputSchema.safeParse({ action: "update", name: "X" })
+        .success,
+    ).toBe(false);
   });
 });
