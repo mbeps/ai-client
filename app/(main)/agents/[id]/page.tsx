@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -73,6 +74,13 @@ export default function AgentDetailPage() {
 
   const agent =
     agents.find((a) => a.id === agentId) ?? getBuiltInAgentById(agentId);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: agentId,
+    hasEntity: Boolean(agent),
+    isHydrating: hydrationLoading,
+    refresh: loadAgents,
+    resourceKey: "agents",
+  });
 
   const [tab, setTab] = useQueryState(
     "tab",
@@ -117,7 +125,7 @@ export default function AgentDetailPage() {
   }, [chats, agentId, searchQuery]);
 
   if (!agent) {
-    if (hydrationLoading || agents.length === 0) {
+    if (hydrationLoading || isWaitingForRefresh) {
       return <EntityDetailSkeleton />;
     }
     notFound();

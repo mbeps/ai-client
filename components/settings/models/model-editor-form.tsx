@@ -36,6 +36,30 @@ import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registr
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
+const MIN_CONTEXT_WINDOW = 1;
+const MAX_CONTEXT_WINDOW = 10_000_000;
+const MIN_EMBEDDING_DIMENSIONS = 1;
+const MAX_EMBEDDING_DIMENSIONS = 100_000;
+
+/**
+ * Parses and validates a positive integer string within inclusive bounds.
+ *
+ * @param raw - Raw string input
+ * @param min - Minimum inclusive integer
+ * @param max - Maximum inclusive integer
+ * @returns Validated integer or null when invalid
+ * @author Maruf Bepary
+ */
+function parseBoundedInt(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    return null;
+  }
+  return parsed;
+}
+
 /**
  * Constructs initial model form state from an existing model or defaults.
  *
@@ -144,7 +168,35 @@ export function ModelEditorForm({
     !isSaving;
 
   const handleSave = async (): Promise<void> => {
-    if (!canSave) return;
+    const parsedContextWindow = parseBoundedInt(
+      form.contextWindow,
+      MIN_CONTEXT_WINDOW,
+      MAX_CONTEXT_WINDOW,
+    );
+    if (parsedContextWindow === null) {
+      toast.error(
+        `Context window must be an integer between ${MIN_CONTEXT_WINDOW} and ${MAX_CONTEXT_WINDOW.toLocaleString()}`,
+      );
+      return;
+    }
+
+    let parsedEmbeddingDimensions: number | null = null;
+    if (
+      requiresEmbeddingDimension &&
+      form.embeddingDimensions.trim().length > 0
+    ) {
+      parsedEmbeddingDimensions = parseBoundedInt(
+        form.embeddingDimensions,
+        MIN_EMBEDDING_DIMENSIONS,
+        MAX_EMBEDDING_DIMENSIONS,
+      );
+      if (parsedEmbeddingDimensions === null) {
+        toast.error(
+          `Embedding dimensions must be an integer between ${MIN_EMBEDDING_DIMENSIONS} and ${MAX_EMBEDDING_DIMENSIONS.toLocaleString()}`,
+        );
+        return;
+      }
+    }
 
     let parsedOptions: Record<string, unknown> | null = null;
     if (form.modelOptions.trim().length > 0) {
@@ -172,12 +224,8 @@ export function ModelEditorForm({
         modelId: form.modelId.trim(),
         label: form.label.trim(),
         modelType: form.modelType,
-        contextWindow: Number(form.contextWindow) || 128000,
-        embeddingDimensions:
-          requiresEmbeddingDimension &&
-          form.embeddingDimensions.trim().length > 0
-            ? Number(form.embeddingDimensions)
-            : null,
+        contextWindow: parsedContextWindow,
+        embeddingDimensions: parsedEmbeddingDimensions,
         capTools: form.capTools,
         capVision: form.capVision,
         capReasoning: form.capReasoning,

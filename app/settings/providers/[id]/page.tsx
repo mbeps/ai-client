@@ -4,7 +4,7 @@ import { ChevronLeft, Database, Save, Settings, Shield } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteProvider } from "@/actions/providers/delete-provider";
 import { updateProvider } from "@/actions/providers/update-provider";
@@ -24,28 +24,9 @@ import { Label } from "@/components/ui/label";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { Switch } from "@/components/ui/switch";
 import { ROUTES } from "@/config/routes";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useProviders } from "@/hooks/use-providers";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-
-/**
- * Converts a stored JSON headers string into key-value rows.
- *
- * @param raw - Raw input data to process
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function parseHeaderRows(raw: string | null): { key: string; value: string }[] {
-  if (!raw) return [{ key: "", value: "" }];
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const rows = Object.entries(parsed)
-      .filter(([, v]) => typeof v === "string")
-      .map(([k, v]) => ({ key: k, value: String(v) }));
-    return rows.length > 0 ? rows : [{ key: "", value: "" }];
-  } catch {
-    return [{ key: "", value: "" }];
-  }
-}
 
 /**
  * Dedicated detail/edit page for an existing AI provider.
@@ -60,9 +41,16 @@ export default function ProviderDetailPage() {
   const params = useParams();
   const router = useRouter();
   const providerId = params.id as string;
+  if (providerId === "new") notFound();
 
   const { providers, isLoading, refresh } = useProviders();
   const provider = providers.find((p) => p.id === providerId);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: providerId,
+    hasEntity: Boolean(provider),
+    isHydrating: isLoading,
+    refresh,
+  });
 
   const [tab, setTab] = useQueryState(
     "tab",
@@ -84,22 +72,34 @@ export default function ProviderDetailPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Sync form state when provider loads
+  const syncedProviderKeyRef = useRef<string | null>(null);
+  const providerSyncKey = provider
+    ? `${provider.id}:${new Date(provider.updatedAt).getTime()}`
+    : null;
+
+  // Sync form state only when provider identity or server updatedAt changes
   useEffect(() => {
-    if (!provider) return;
+    if (
+      !provider ||
+      !providerSyncKey ||
+      syncedProviderKeyRef.current === providerSyncKey
+    ) {
+      return;
+    }
+    syncedProviderKeyRef.current = providerSyncKey;
     setName(provider.name);
     setBaseUrl(provider.baseUrl);
     setApiKey("");
     setRequiresKey(provider.requiresKey);
     setIsEnabled(provider.isEnabled);
-    setHeaderRows(parseHeaderRows(provider.headers ?? null));
-  }, [provider]);
-
-  if (isLoading) {
-    return <EntityDetailSkeleton />;
-  }
+    setHeaderRows([{ key: "", value: "" }]);
+    setClearHeaders(false);
+  }, [provider, providerSyncKey]);
 
   if (!provider) {
+    if (isLoading || isWaitingForRefresh) {
+      return <EntityDetailSkeleton />;
+    }
     notFound();
   }
 
@@ -107,8 +107,6 @@ export default function ProviderDetailPage() {
     name.trim().length > 0 && baseUrl.trim().length > 0 && !isSaving;
 
   const handleSave = async (): Promise<void> => {
-    if (!canSave) return;
-
     setIsSaving(true);
     try {
       const headers = Object.fromEntries(

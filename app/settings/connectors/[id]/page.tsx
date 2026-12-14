@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
 import { EditServerForm } from "@/components/mcp/edit-server-form";
@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ROUTES } from "@/config/routes";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 /**
@@ -48,18 +49,18 @@ export default function McpServerPage() {
   const params = useParams();
   const router = useRouter();
   const serverId = params.id as string;
+  if (serverId === "new") notFound();
 
   const mcpServers = useAppStore((state) => state.mcpServers);
   const server = mcpServers.find((s) => s.id === serverId);
   const loadMcpServers = useAppStore((state) => state.loadMcpServers);
 
-  const [loading, setLoading] = useState(mcpServers.length === 0);
-
-  useEffect(() => {
-    if (mcpServers.length === 0) {
-      loadMcpServers().finally(() => setLoading(false));
-    }
-  }, [loadMcpServers, mcpServers.length]);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: serverId,
+    hasEntity: Boolean(server),
+    isHydrating: false,
+    refresh: loadMcpServers,
+  });
 
   const [activeTab, setActiveTab] = useQueryState(
     "tab",
@@ -102,11 +103,10 @@ export default function McpServerPage() {
     });
   }, [router, serverId]);
 
-  if (loading) {
-    return <EntityDetailSkeleton />;
-  }
-
   if (!server) {
+    if (isWaitingForRefresh) {
+      return <EntityDetailSkeleton />;
+    }
     notFound();
   }
 

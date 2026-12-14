@@ -129,6 +129,9 @@ const mockServer: McpServer = {
 
 describe("McpServerPage (Connector Detail Page)", () => {
   beforeEach(() => {
+    mockNotFound.mockImplementation(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
     currentParamId = "server-1";
     useAppStore.setState({
       chats: {},
@@ -213,13 +216,69 @@ describe("McpServerPage (Connector Detail Page)", () => {
     });
   });
 
-  it("triggers notFound() when server is not found in non-empty mcpServers", () => {
+  it("calls notFound immediately when id is 'new'", () => {
+    currentParamId = "new";
+    expect(() => render(<McpServerPage />)).toThrow("NEXT_NOT_FOUND");
+    expect(mockNotFound).toHaveBeenCalled();
+  });
+
+  it("triggers notFound() after 1 refresh when server is not found in non-empty mcpServers", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listMcpServers).mockResolvedValue({ ok: true, value: [] } as any);
     useAppStore.setState({
       mcpServers: [{ ...mockServer, id: "other-server" }],
     });
 
-    expect(() => render(<McpServerPage />)).toThrow("NEXT_NOT_FOUND");
-    expect(mockNotFound).toHaveBeenCalled();
+    render(
+      <TestErrorBoundary>
+        <McpServerPage />
+      </TestErrorBoundary>,
+    );
+
+    expect(screen.getByTestId("entity-detail-skeleton")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listMcpServers).toHaveBeenCalledTimes(1);
+      expect(mockNotFound).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId("error-boundary")).toHaveTextContent(
+      "NEXT_NOT_FOUND",
+    );
+    consoleSpy.mockRestore();
+  });
+
+  it("refreshes again when navigating from unseen ID A to unseen ID B", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listMcpServers)
+      .mockResolvedValueOnce({
+        ok: true,
+        value: [{ ...mockServer, id: "unseen-a", name: "Server A" }],
+      } as any)
+      .mockResolvedValueOnce({ ok: true, value: [] } as any);
+    currentParamId = "unseen-a";
+
+    const { rerender } = render(
+      <TestErrorBoundary>
+        <McpServerPage />
+      </TestErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(listMcpServers).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Server A")).toBeInTheDocument();
+    });
+
+    currentParamId = "unseen-b";
+    rerender(
+      <TestErrorBoundary>
+        <McpServerPage />
+      </TestErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(listMcpServers).toHaveBeenCalledTimes(2);
+      expect(mockNotFound).toHaveBeenCalled();
+    });
+    consoleSpy.mockRestore();
   });
 
   it("triggers notFound() when loadMcpServers completes and server is not found", async () => {
@@ -242,6 +301,38 @@ describe("McpServerPage (Connector Detail Page)", () => {
     consoleSpy.mockRestore();
   });
 
+  it("toasts OAuth error and handles toggle failures", async () => {
+    const { toast } = await import("sonner");
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connectors/server-1?error=access_denied&error_description=Denied&ref=ref-1",
+    );
+    useAppStore.setState({ mcpServers: [mockServer] });
+    vi.mocked(toggleMcpServer).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "" },
+    } as any);
+
+    render(<McpServerPage />);
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "OAuth connection failed: Denied (Ref: ref-1)",
+    );
+
+    const switchEl = screen.getByRole("switch");
+    fireEvent.click(switchEl);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("Failed to toggle server state");
+    });
+
+    vi.mocked(toggleMcpServer).mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(switchEl);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledTimes(3);
+    });
+  });
+
   it("toasts OAuth success and strips oauth params while preserving tab", () => {
     window.history.replaceState(
       {},
@@ -256,5 +347,57 @@ describe("McpServerPage (Connector Detail Page)", () => {
       "/settings/connectors/server-1?tab=config",
       { scroll: false },
     );
+  });
+
+  it("ignores non-oauth query params and handles oauth error without description/ref and toggle message", async () => {
+    const { toast } = await import("sonner");
+    window.history.replaceState({}, "", "/settings/connectors/server-1?tab=tools");
+    useAppStore.setState({ mcpServers: [mockServer] });
+
+    const { rerender } = render(<McpServerPage />);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connectors/server-1?error=server_error",
+    );
+    rerender(<McpServerPage />);
+    expect(toast.error).toHaveBeenCalledWith(
+      "OAuth connection failed: server_error",
+    );
+
+    vi.mocked(toggleMcpServer).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Custom toggle error" },
+    } as any);
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("Custom toggle error");
+    });
+
+    // Toggle disabled server to enabled + error_description without error param
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connectors/server-1?error_description=OnlyDesc",
+    );
+    useAppStore.setState({
+      mcpServers: [{ ...mockServer, enabled: false }],
+    });
+    vi.mocked(toggleMcpServer).mockResolvedValueOnce({
+      ok: true,
+      value: { ...mockServer, enabled: true },
+    } as any);
+    vi.mocked(listMcpServers).mockResolvedValueOnce({
+      ok: true,
+      value: [{ ...mockServer, enabled: true }],
+    } as any);
+
+    rerender(<McpServerPage />);
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("GitHub Tools enabled");
+    });
   });
 });

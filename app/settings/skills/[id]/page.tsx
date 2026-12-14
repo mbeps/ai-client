@@ -17,6 +17,7 @@ import { SkillEditorTab } from "@/components/skill/skill-editor-tab";
 import { SkillExportTab } from "@/components/skill/skill-export-tab";
 import { SkillScopeTab } from "@/components/skill/skill-scope-tab";
 import { useSkillEditor } from "@/components/skill/use-skill-editor";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Skill } from "@/types/skill/skill";
@@ -119,10 +120,10 @@ function SkillDetailPageContent({
             emptyFolders={directory.emptyFolders}
             fileToMove={directory.fileToMove}
             onClearFileToMove={() => directory.setFileToMove(null)}
-            onRequestMoveFile={(path) => directory.setFileToMove(path)}
+            onRequestMoveFile={directory.setFileToMove}
             fileToRename={directory.fileToRename}
             onClearFileToRename={() => directory.setFileToRename(null)}
-            onRequestRenameFile={(path) => directory.setFileToRename(path)}
+            onRequestRenameFile={directory.setFileToRename}
             isSkillMd={directory.isSkillMd}
             onSave={() => handleSave()}
             isSaving={savingSettings}
@@ -175,6 +176,7 @@ function SkillDetailPageContent({
 export default function SkillDetailPage() {
   const params = useParams();
   const skillId = params.id as string;
+  if (skillId === "new") notFound();
 
   const { isLoading: hydrationLoading } = useResourceHydration([
     "projects",
@@ -183,13 +185,22 @@ export default function SkillDetailPage() {
   ]);
 
   const skills = useAppStore((state) => state.skills);
+  const loadSkills = useAppStore((state) => state.loadSkills);
   const skill = skills.find((s) => s.id === skillId);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: skillId,
+    hasEntity: Boolean(skill),
+    isHydrating: hydrationLoading,
+    refresh: loadSkills,
+    resourceKey: "skills",
+  });
 
-  if (hydrationLoading && skills.length === 0) {
-    return <EntityDetailSkeleton />;
+  if (!skill) {
+    if (hydrationLoading || isWaitingForRefresh) {
+      return <EntityDetailSkeleton />;
+    }
+    notFound();
   }
-
-  if (!skill) notFound();
 
   return <SkillDetailPageContent skillId={skillId} skill={skill} />;
 }

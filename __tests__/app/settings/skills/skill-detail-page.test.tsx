@@ -79,10 +79,27 @@ vi.mock("@/actions/skills/export-skill", () => ({
   exportSkillZip: vi.fn(),
 }));
 
+import React from "react";
 import { deleteSkill } from "@/actions/skills/delete-skill";
 import { updateSkill } from "@/actions/skills/update-skill";
 import SkillDetailPage from "@/app/settings/skills/[id]/page";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+class TestErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return <div data-testid="error-boundary">{this.state.error.message}</div>;
+    }
+    return this.props.children;
+  }
+}
 
 describe("SkillDetailPage", () => {
   const mockSkill = {
@@ -140,15 +157,84 @@ describe("SkillDetailPage", () => {
     },
   ];
 
+  const mockLoadSkills = vi.fn().mockResolvedValue(true);
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNotFound.mockImplementation(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
     currentParamId = "skill-1";
     currentQueryTab = "details";
     useAppStore.setState({
       skills: [mockSkill],
       projects: mockProjects,
-      assistants: mockAssistants,
+      agents: mockAssistants as any,
+      loadSkills: mockLoadSkills,
     });
+  });
+
+  it("calls notFound immediately when id is 'new'", () => {
+    currentParamId = "new";
+    expect(() => render(<SkillDetailPage />)).toThrow("NEXT_NOT_FOUND");
+    expect(mockNotFound).toHaveBeenCalled();
+  });
+
+  it("refreshes once for unseen ID in populated store, then calls notFound when still absent", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    currentParamId = "unseen-skill";
+
+    render(
+      <TestErrorBoundary>
+        <SkillDetailPage />
+      </TestErrorBoundary>,
+    );
+
+    expect(screen.getByTestId("entity-detail-skeleton")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockLoadSkills).toHaveBeenCalledTimes(1);
+      expect(mockNotFound).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId("error-boundary")).toHaveTextContent(
+      "NEXT_NOT_FOUND",
+    );
+    consoleSpy.mockRestore();
+  });
+
+  it("refreshes again when navigating from unseen ID A to unseen ID B", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    currentParamId = "unseen-a";
+    useAppStore.setState({ skills: [] });
+    mockLoadSkills.mockImplementationOnce(async () => {
+      useAppStore.setState({
+        skills: [{ ...mockSkill, id: "unseen-a", displayName: "Skill A" }],
+      });
+      return true;
+    });
+
+    const { rerender } = render(
+      <TestErrorBoundary>
+        <SkillDetailPage />
+      </TestErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(mockLoadSkills).toHaveBeenCalledTimes(1);
+      expect(screen.getByDisplayValue("Skill A")).toBeInTheDocument();
+    });
+
+    currentParamId = "unseen-b";
+    rerender(
+      <TestErrorBoundary>
+        <SkillDetailPage />
+      </TestErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(mockLoadSkills).toHaveBeenCalledTimes(2);
+      expect(mockNotFound).toHaveBeenCalled();
+    });
+    consoleSpy.mockRestore();
   });
 
   it("renders tabs correctly with Details active initially", () => {
@@ -273,5 +359,37 @@ describe("SkillDetailPage", () => {
       expect(deleteSkill).toHaveBeenCalledWith("skill-1");
       expect(mockPush).toHaveBeenCalledWith("/settings/skills");
     });
+  });
+
+  it("edits details, editor, and scope fields and saves", async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateSkill).mockResolvedValue({
+      ok: true,
+      value: mockSkill as any,
+    });
+
+    const { rerender } = render(<SkillDetailPage />);
+
+    await user.type(screen.getByDisplayValue("AI SDK Nextjs"), " v2");
+    await user.type(screen.getByDisplayValue("ai-sdk-nextjs"), "-v2");
+    await user.type(
+      screen.getByDisplayValue("Helper skill for Next.js AI SDK"),
+      "!",
+    );
+    await user.click(screen.getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(updateSkill).toHaveBeenCalled();
+    });
+
+    currentQueryTab = "editor";
+    rerender(<SkillDetailPage />);
+    await user.click(screen.getAllByRole("button", { name: /save/i })[0]);
+
+    currentQueryTab = "scope";
+    rerender(<SkillDetailPage />);
+    await user.click(screen.getByRole("radio", { name: /scoped/i }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
   });
 });

@@ -12,6 +12,7 @@ import { PageContainer } from "@/components/shared/page-container";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useProviders } from "@/hooks/use-providers";
 import { useUserModels } from "@/hooks/use-user-models";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
@@ -26,6 +27,7 @@ export default function ModelDetailPage() {
   const params = useParams();
   const router = useRouter();
   const modelId = params.id as string;
+  if (modelId === "new") notFound();
 
   const { providers, isLoading: providersLoading } = useProviders();
   const {
@@ -36,16 +38,20 @@ export default function ModelDetailPage() {
 
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const isLoading = providersLoading || modelsLoading;
   const model = rawModels.find((m) => m.id === modelId);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: modelId,
+    hasEntity: Boolean(model),
+    isHydrating: modelsLoading,
+    refresh: refreshModels,
+  });
 
-  if (isLoading) {
+  if (providersLoading || (!model && (modelsLoading || isWaitingForRefresh))) {
     return <EntityDetailSkeleton />;
   }
 
   if (!model) {
     notFound();
-    return null;
   }
 
   const handleDelete = async () => {
@@ -89,6 +95,7 @@ export default function ModelDetailPage() {
       />
 
       <ModelEditorForm
+        key={model.id}
         model={model}
         providers={providers}
         onDelete={handleDelete}

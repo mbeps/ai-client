@@ -44,6 +44,7 @@ import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
@@ -345,6 +346,7 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
  */
 function useProjectPageResources(projectId: string) {
   const projects = useAppStore((state) => state.projects);
+  const loadProjects = useAppStore((state) => state.loadProjects);
   const mcpServers = useAppStore((state) => state.mcpServers);
   const skills = useAppStore((state) => state.skills);
   const { normalizedKnowledgebases } = useKnowledgebases();
@@ -357,7 +359,14 @@ function useProjectPageResources(projectId: string) {
   ]);
 
   const project = projects.find((p) => p.id === projectId);
-  const isLoading = hydrationLoading || (projects.length === 0 && !project);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: projectId,
+    hasEntity: Boolean(project),
+    isHydrating: hydrationLoading,
+    refresh: loadProjects,
+    resourceKey: "projects",
+  });
+  const isLoading = !project && (hydrationLoading || isWaitingForRefresh);
 
   return {
     project,

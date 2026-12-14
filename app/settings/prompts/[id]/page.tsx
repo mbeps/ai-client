@@ -29,6 +29,7 @@ import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skele
 import { Form } from "@/components/ui/form";
 import { PROMPTS } from "@/config/prompts";
 import { ROUTES } from "@/config/routes";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -45,6 +46,7 @@ export default function PromptDetailPage() {
   const params = useParams();
   const router = useRouter();
   const promptId = params.id as string;
+  if (promptId === "new") notFound();
 
   const [tab, setTab] = useQueryState(
     "tab",
@@ -58,9 +60,19 @@ export default function PromptDetailPage() {
   const prompt = prompts.find((p) => p.id === promptId);
   const loadPrompts = useAppStore((state) => state.loadPrompts);
 
-  useResourceHydration(["projects", "agents", "prompts"]);
+  const { isLoading: hydrationLoading } = useResourceHydration([
+    "projects",
+    "agents",
+    "prompts",
+  ]);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: promptId,
+    hasEntity: Boolean(prompt),
+    isHydrating: hydrationLoading,
+    refresh: loadPrompts,
+    resourceKey: "prompts",
+  });
 
-  const [loading, setLoading] = useState(prompts.length === 0);
   const [savingSettings, setSavingSettings] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -76,12 +88,13 @@ export default function PromptDetailPage() {
   });
 
   const syncedPromptIdRef = useRef<string | undefined>(undefined);
+  const { isDirty } = form.formState;
 
   // Sync form state when prompt is available or changes, without clobbering unsaved edits
   useEffect(() => {
     if (!prompt) return;
     const isDifferentPrompt = syncedPromptIdRef.current !== prompt.id;
-    if (isDifferentPrompt || !form.formState.isDirty) {
+    if (isDifferentPrompt || !isDirty) {
       syncedPromptIdRef.current = prompt.id;
       form.reset({
         title: prompt.title,
@@ -91,36 +104,31 @@ export default function PromptDetailPage() {
         agentIds: prompt.agentIds ?? [],
       });
     }
-  }, [prompt, form]);
-
-  useEffect(() => {
-    if (prompts.length === 0) {
-      loadPrompts().finally(() => setLoading(false));
-    }
-  }, [loadPrompts, prompts.length]);
-
-  if (loading) {
-    return <EntityDetailSkeleton />;
-  }
+  }, [prompt, form, isDirty]);
 
   if (!prompt) {
+    if (hydrationLoading || isWaitingForRefresh) {
+      return <EntityDetailSkeleton />;
+    }
     notFound();
   }
 
   const handleSave = async (values: PromptFormValues) => {
     setSavingSettings(true);
     try {
-      const res = await updatePrompt(promptId, {
+      const trimmedValues = {
         title: values.title.trim(),
         shortcut: values.shortcut.trim(),
         content: values.content.trim(),
         projectIds: values.projectIds,
         agentIds: values.agentIds,
-      });
+      };
+      const res = await updatePrompt(promptId, trimmedValues);
       if (!res.ok) {
         toast.error(res.error.message || "Failed to save prompt");
         return;
       }
+      form.reset(trimmedValues);
       toast.success("Prompt saved");
       await loadPrompts();
       router.refresh();
