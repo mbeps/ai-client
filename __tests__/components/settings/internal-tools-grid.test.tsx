@@ -1,5 +1,5 @@
 const mockUpdateInternalToolApproval = vi.hoisted(() => vi.fn());
-const mockLoadUserSettings = vi.hoisted(() => vi.fn());
+const mockUseResourceHydration = vi.hoisted(() => vi.fn());
 const mockUpdateUserSettingsState = vi.hoisted(() => vi.fn());
 const mockToastSuccess = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
@@ -10,17 +10,19 @@ vi.mock("@/actions/user-settings/update-internal-tool-approval", () => ({
   updateInternalToolApproval: mockUpdateInternalToolApproval,
 }));
 
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: mockUseResourceHydration,
+}));
+
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: (
     selector: (s: {
       userSettings: typeof mockUserSettings;
-      loadUserSettings: typeof mockLoadUserSettings;
       updateUserSettingsState: typeof mockUpdateUserSettingsState;
     }) => unknown,
   ) =>
     selector({
       userSettings: mockUserSettings,
-      loadUserSettings: mockLoadUserSettings,
       updateUserSettingsState: mockUpdateUserSettingsState,
     }),
 }));
@@ -43,12 +45,15 @@ describe("InternalToolsGrid", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUserSettings = null;
-    mockLoadUserSettings.mockResolvedValue(undefined);
+    mockUseResourceHydration.mockReturnValue({
+      isLoading: false,
+      loadingResources: [],
+    });
   });
 
-  it("loads userSettings on mount when null", () => {
+  it("hydrates userSettings via useResourceHydration on mount", () => {
     render(<InternalToolsGrid groups={groups} />);
-    expect(mockLoadUserSettings).toHaveBeenCalledTimes(1);
+    expect(mockUseResourceHydration).toHaveBeenCalledWith(["userSettings"]);
   });
 
   it("applies overrides from userSettings and updates approval on toggle", async () => {
@@ -61,8 +66,6 @@ describe("InternalToolsGrid", () => {
     });
 
     render(<InternalToolsGrid groups={groups} />);
-
-    expect(mockLoadUserSettings).not.toHaveBeenCalled();
 
     // manage_skill is overridden to auto, so clicking Require approval toggles it back to ask
     const autoRadio = screen.getByRole("radio", {
@@ -133,5 +136,18 @@ describe("InternalToolsGrid", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith("Failed to save");
     });
+
+    mockUpdateInternalToolApproval.mockRejectedValueOnce(
+      new Error("Network error"),
+    );
+
+    fireEvent.click(autoRadio);
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Failed to update tool approval",
+      );
+    });
+    expect(autoRadio).not.toBeDisabled();
   });
 });

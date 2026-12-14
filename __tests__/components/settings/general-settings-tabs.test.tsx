@@ -130,4 +130,25 @@ describe("GeneralSettingsTabs", () => {
       "Auto-approve disabled by default",
     );
   });
+
+  it("shows error toast and re-enables switch when toggleDefaultAutoApprove throws", async () => {
+    currentQueryTab = "auto-approve";
+    mockUserSettings = { defaultAutoApprove: false };
+    mockToggleDefaultAutoApprove.mockRejectedValueOnce(new Error("Network error"));
+
+    render(<GeneralSettingsTabs initialSettings={{ defaultAutoApprove: false }} />);
+
+    const defaultSwitch = screen.getByRole("switch", {
+      name: "Auto-approve by default for all chats",
+    });
+
+    fireEvent.click(defaultSwitch);
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Failed to update auto-approve setting",
+      );
+    });
+    expect(defaultSwitch).not.toBeDisabled();
+  });
 });

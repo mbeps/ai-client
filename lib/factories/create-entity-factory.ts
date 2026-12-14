@@ -36,7 +36,8 @@ export interface CreateEntityConfig<
    */
   mapValues?: (validated: TSchema, userId: string) => Record<string, unknown>;
   /**
-   * Optional async hook that runs **before** schema validation.
+   * Optional async hook that runs **after** schema validation and **before** database insertion.
+   * Receives the validated payload and the authenticated user's ID.
    * Useful for side-effect pre-checks (e.g. verifying a provider is configured).
    */
   beforeValidate?: (data: TSchema, userId: string) => Promise<void>;

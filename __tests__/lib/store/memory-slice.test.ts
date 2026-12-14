@@ -74,6 +74,21 @@ describe("EntitySlice Memory State", () => {
   });
 
   it("updates userSettings state using updateUserSettingsState", () => {
+    useAppStore.setState({
+      userSettings: {
+        id: "settings-1",
+        userId: "user-1",
+        globalSystemPrompt: null,
+        memoryEnabled: true,
+        defaultAutoApprove: false,
+        defaultChatModelId: null,
+        defaultEmbeddingModelId: null,
+        defaultKbModelId: null,
+        internalToolApprovals: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
     useAppStore.getState().updateUserSettingsState({ memoryEnabled: false });
     expect(useAppStore.getState().userSettings?.memoryEnabled).toBe(false);
 

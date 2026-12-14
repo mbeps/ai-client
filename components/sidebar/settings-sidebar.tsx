@@ -55,13 +55,13 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
   },
 ];
 
-const SETTINGS_PREFIX_ROUTES: Record<string, string> = {
-  Connectors: ROUTES.SETTINGS.CONNECTORS.path,
-  Providers: ROUTES.SETTINGS.PROVIDERS.path,
-  Prompts: ROUTES.SETTINGS.PROMPTS.path,
-  Skills: ROUTES.SETTINGS.SKILLS.path,
-  Tools: ROUTES.SETTINGS.TOOLS.path,
-  Memory: ROUTES.SETTINGS.MEMORY.path,
+const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
+  Connectors: [ROUTES.SETTINGS.CONNECTORS.path],
+  Providers: [ROUTES.SETTINGS.PROVIDERS.path, "/settings/models"],
+  Prompts: [ROUTES.SETTINGS.PROMPTS.path],
+  Skills: [ROUTES.SETTINGS.SKILLS.path],
+  Tools: [ROUTES.SETTINGS.TOOLS.path],
+  Memory: [ROUTES.SETTINGS.MEMORY.path],
 };
 
 /**
@@ -80,8 +80,10 @@ export function SettingsSidebar({
       navigation={SETTINGS_NAVIGATION}
       isItemActive={(item, pathname) => {
         if (pathname === item.href) return true;
-        const prefix = SETTINGS_PREFIX_ROUTES[item.name];
-        return prefix ? pathname.startsWith(prefix) : false;
+        const prefixes = SETTINGS_PREFIX_ROUTES[item.name];
+        return prefixes
+          ? prefixes.some((prefix) => pathname.startsWith(prefix))
+          : false;
       }}
       headerContent={
         <div className="px-3 py-2">

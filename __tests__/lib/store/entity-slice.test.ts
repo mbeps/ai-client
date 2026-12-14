@@ -614,6 +614,7 @@ describe("T5.4 resetEntityState clears entity state", () => {
         nodeCount: 2,
         hasManualTrigger: true,
         hasWebhookTrigger: false,
+        webhookSecret: "super-secret",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } as any,
@@ -639,6 +640,8 @@ describe("T5.4 resetEntityState clears entity state", () => {
     const workflows = useAppStore.getState().workflows;
     expect(workflows).toHaveLength(2);
     expect(workflows[0].nodeCount).toBe(2);
+    expect("webhookSecret" in workflows[0]).toBe(false);
+    expect(workflows[0].webhookSecret).toBeUndefined();
     expect(workflows[1].description).toBe("");
     expect(workflows[1].tools).toEqual([]);
   });
@@ -945,6 +948,40 @@ describe("T5.4 resetEntityState clears entity state", () => {
           updatedAt: new Date(),
         },
       ],
+      workflows: [
+        {
+          id: "wf-with-sub",
+          userId: "u1",
+          name: "WF 1",
+          description: "",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: ["leaf-1", "other"],
+          requiresFileUpload: false,
+          canvasConfig: { enabled: true, allowedTypes: ["markdown"], defaultType: "any" },
+          approvalConfig: { defaultReviewGate: "none", toolApprovalMode: "auto", autoApprovedTools: [] },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: "wf-no-sub",
+          userId: "u1",
+          name: "WF 2",
+          description: "",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: ["other"],
+          requiresFileUpload: false,
+          canvasConfig: { enabled: true, allowedTypes: ["markdown"], defaultType: "any" },
+          approvalConfig: { defaultReviewGate: "none", toolApprovalMode: "auto", autoApprovedTools: [] },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
       chats: {
         c1: {
           id: "c1",
@@ -982,8 +1019,54 @@ describe("T5.4 resetEntityState clears entity state", () => {
     expect(
       state.projects.find((p) => p.id === "proj-no-sub")?.subagentIds,
     ).toEqual([]);
+    expect(
+      state.workflows.find((w) => w.id === "wf-with-sub")?.subagentIds,
+    ).toEqual(["other"]);
+    expect(
+      state.workflows.find((w) => w.id === "wf-no-sub")?.subagentIds,
+    ).toEqual(["other"]);
     expect(state.chats.c1.agentId).toBeUndefined();
     expect(state.chats.c1.assistantId).toBeUndefined();
     expect(state.chats.c2.agentId).toBe("other");
+  });
+
+  describe("updateUserSettingsState", () => {
+    it("does not fabricate a partial row when userSettings is null", () => {
+      useAppStore.setState({ userSettings: null });
+      useAppStore.getState().updateUserSettingsState({ memoryEnabled: false });
+      expect(useAppStore.getState().userSettings).toBeNull();
+    });
+
+    it("stores a full row when userSettings is null and id + userId are provided", () => {
+      useAppStore.setState({ userSettings: null });
+      const fullRow = {
+        id: "s-1",
+        userId: "u-1",
+        globalSystemPrompt: "Hi",
+        memoryEnabled: true,
+        defaultAutoApprove: false,
+      } as any;
+      useAppStore.getState().updateUserSettingsState(fullRow);
+      expect(useAppStore.getState().userSettings).toEqual(fullRow);
+    });
+
+    it("merges partial updates into an existing userSettings row", () => {
+      useAppStore.setState({
+        userSettings: {
+          id: "s-1",
+          userId: "u-1",
+          globalSystemPrompt: "Existing",
+          memoryEnabled: true,
+          defaultAutoApprove: false,
+        } as any,
+      });
+      useAppStore.getState().updateUserSettingsState({ memoryEnabled: false });
+      expect(useAppStore.getState().userSettings).toMatchObject({
+        id: "s-1",
+        userId: "u-1",
+        globalSystemPrompt: "Existing",
+        memoryEnabled: false,
+      });
+    });
   });
 });

@@ -64,6 +64,8 @@ export function GeneralSettingsTabs({
             ? "Auto-approve enabled by default for all chats"
             : "Auto-approve disabled by default",
         );
+      } catch {
+        toast.error("Failed to update auto-approve setting");
       } finally {
         setIsTogglingDefault(false);
       }

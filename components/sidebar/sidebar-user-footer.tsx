@@ -60,8 +60,11 @@ export function SidebarUserFooter(
 ) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { theme, setTheme } = useTheme();
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   const handleSignOut = async () => {
     try {
@@ -136,6 +139,7 @@ export function SidebarUserFooter(
                   <Link
                     href={ROUTES.PROFILE.path}
                     className="w-full cursor-pointer"
+                    onClick={closeMobileSidebar}
                   >
                     <User className="mr-2 h-4 w-4" />
                     <span>Profile</span>
@@ -145,6 +149,7 @@ export function SidebarUserFooter(
                   <Link
                     href={ROUTES.SETTINGS.path}
                     className="w-full cursor-pointer"
+                    onClick={closeMobileSidebar}
                   >
                     <Settings className="mr-2 h-4 w-4" />
                     <span>Settings</span>

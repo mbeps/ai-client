@@ -23,11 +23,11 @@ const CSP = [
   `default-src 'self'`,
   `script-src 'self' 'unsafe-inline' 'unsafe-eval'`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob: https: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:*" : ""}`
+  `img-src 'self' data: blob: https: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* http://[::1]:*" : ""}`
     .trim()
     .replace(/\s+/g, " "),
   `font-src 'self' data:`,
-  `connect-src 'self' https: ws: wss: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*" : ""}`
+  `connect-src 'self' https: ws: wss: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*" : ""}`
     .trim()
     .replace(/\s+/g, " "),
   `frame-src 'self'`,

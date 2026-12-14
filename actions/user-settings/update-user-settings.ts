@@ -44,6 +44,9 @@ export const updateUserSettings = defineAction(
       ...(validated.memoryEnabled !== undefined
         ? { memoryEnabled: validated.memoryEnabled }
         : {}),
+      ...(validated.defaultAutoApprove !== undefined
+        ? { defaultAutoApprove: validated.defaultAutoApprove }
+        : {}),
     };
 
     const [row] = await db

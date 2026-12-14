@@ -5,6 +5,22 @@ import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 
+let mockIsMobile = false;
+const mockSetOpenMobile = vi.fn();
+
+vi.mock("@/components/ui/sidebar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui/sidebar")>();
+  return {
+    ...actual,
+    useSidebar: () => {
+      const ctx = actual.useSidebar();
+      return mockIsMobile
+        ? { ...ctx, isMobile: true, setOpenMobile: mockSetOpenMobile }
+        : ctx;
+    },
+  };
+});
+
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -92,6 +108,8 @@ afterEach(async () => {
 
 describe("SidebarUserFooter", () => {
   beforeEach(() => {
+    mockIsMobile = false;
+    mockSetOpenMobile.mockClear();
     mockUseSession.mockReturnValue({
       data: {
         user: {
@@ -245,5 +263,27 @@ describe("SidebarUserFooter", () => {
 
     expect(mockToastError).toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("closes mobile sidebar when clicking Profile or Settings on mobile", async () => {
+    mockIsMobile = true;
+    const user = userEvent.setup();
+
+    render(
+      <SidebarProvider>
+        <SidebarUserFooter />
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button"));
+    const profileLink = await screen.findByRole("menuitem", { name: /profile/i });
+    fireEvent.click(profileLink);
+    expect(mockSetOpenMobile).toHaveBeenCalledWith(false);
+
+    mockSetOpenMobile.mockClear();
+    await user.click(screen.getByRole("button"));
+    const settingsLink = await screen.findByRole("menuitem", { name: /settings/i });
+    fireEvent.click(settingsLink);
+    expect(mockSetOpenMobile).toHaveBeenCalledWith(false);
   });
 });

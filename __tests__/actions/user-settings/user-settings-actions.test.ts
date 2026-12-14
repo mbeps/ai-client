@@ -172,6 +172,59 @@ describe("user settings actions", () => {
         }),
       );
     });
+
+    it("upserts settings with defaultAutoApprove true when provided", async () => {
+      const updatedRow = {
+        id: "settings-1",
+        userId,
+        defaultAutoApprove: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      chainable.returning.mockResolvedValueOnce([updatedRow]);
+
+      const result = await updateUserSettings({
+        defaultAutoApprove: true,
+      });
+
+      expect(result).toEqual({ ok: true, value: updatedRow });
+      expect(chainable.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          defaultAutoApprove: true,
+        }),
+      );
+      expect(chainable.onConflictDoUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          set: expect.objectContaining({
+            defaultAutoApprove: true,
+          }),
+        }),
+      );
+    });
+
+    it("upserts settings with defaultAutoApprove false when provided as false", async () => {
+      const updatedRow = {
+        id: "settings-1",
+        userId,
+        defaultAutoApprove: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      chainable.returning.mockResolvedValueOnce([updatedRow]);
+
+      const result = await updateUserSettings({
+        defaultAutoApprove: false,
+      });
+
+      expect(result).toEqual({ ok: true, value: updatedRow });
+      expect(chainable.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          defaultAutoApprove: false,
+        }),
+      );
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
@@ -84,13 +84,20 @@ export function ResourceListPage<T extends SortableResource>({
     onMount?.();
   }, [onMount]);
 
-  const filtered = items.filter((item) => {
-    const matchesSearch = !search || !filterFn || filterFn(item, search);
-    const matchesCustom = !customFilterFn || customFilterFn(item);
-    return matchesSearch && matchesCustom;
-  });
+  const filtered = useMemo(
+    () =>
+      items.filter((item) => {
+        const matchesSearch = !search || !filterFn || filterFn(item, search);
+        const matchesCustom = !customFilterFn || customFilterFn(item);
+        return matchesSearch && matchesCustom;
+      }),
+    [items, search, filterFn, customFilterFn],
+  );
 
-  const sorted = sortFn ? sortFn(filtered) : sortByUpdatedAt(filtered);
+  const sorted = useMemo(
+    () => (sortFn ? sortFn(filtered) : sortByUpdatedAt(filtered)),
+    [filtered, sortFn],
+  );
   const gridColsClass =
     columns === 2
       ? "grid grid-cols-1 gap-4 md:grid-cols-2"

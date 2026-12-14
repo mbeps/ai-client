@@ -39,22 +39,30 @@ interface GlobalPromptFormProps {
  * @author Maruf Bepary
  */
 export function GlobalPromptForm({ initialSettings }: GlobalPromptFormProps) {
+  const userSettings = useAppStore((s) => s.userSettings);
   const updateUserSettingsState = useAppStore((s) => s.updateUserSettingsState);
   const form = useForm<UserSettings>({
     resolver: zodResolver(userSettingsSchema),
     defaultValues: {
-      globalSystemPrompt: initialSettings.globalSystemPrompt ?? "",
+      globalSystemPrompt:
+        userSettings?.globalSystemPrompt ??
+        initialSettings.globalSystemPrompt ??
+        "",
     },
   });
 
   const onSubmit = async (values: UserSettings) => {
-    const res = await updateUserSettings(values);
-    if (!res.ok) {
-      toast.error(res.error.message || "Failed to update settings");
-      return;
+    try {
+      const res = await updateUserSettings(values);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to update settings");
+        return;
+      }
+      updateUserSettingsState(res.value);
+      toast.success("Settings updated successfully");
+    } catch {
+      toast.error("Failed to update settings");
     }
-    updateUserSettingsState(res.value);
-    toast.success("Settings updated successfully");
   };
 
   return (

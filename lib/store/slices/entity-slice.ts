@@ -156,11 +156,22 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   },
 
   updateUserSettingsState: (settings) => {
-    set((state) => ({
-      userSettings: state.userSettings
-        ? ({ ...state.userSettings, ...settings } as UserSettingsRow)
-        : ({ ...settings } as UserSettingsRow),
-    }));
+    set((state) => {
+      if (state.userSettings) {
+        return {
+          userSettings: {
+            ...state.userSettings,
+            ...settings,
+          } as UserSettingsRow,
+        };
+      }
+      if (settings.id && settings.userId) {
+        return {
+          userSettings: { ...settings } as UserSettingsRow,
+        };
+      }
+      return { userSettings: null };
+    });
   },
 
   loadProjects: createEntityLoader(set, "projects", listProjects, (row) => ({
@@ -195,7 +206,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     requiresFileUpload: Boolean(row.requiresFileUpload),
     canvasConfig: row.canvasConfig ?? DEFAULT_WORKFLOW_CANVAS_CONFIG,
     approvalConfig: row.approvalConfig ?? DEFAULT_WORKFLOW_APPROVAL_CONFIG,
-    webhookSecret: row.webhookSecret,
     nodeCount: row.nodeCount ?? 0,
     hasManualTrigger: Boolean(row.hasManualTrigger),
     hasWebhookTrigger: Boolean(row.hasWebhookTrigger),
@@ -317,9 +327,18 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         };
       });
 
+      const nextWorkflows = state.workflows.map((w) => {
+        if (!w.subagentIds?.includes(agentId)) return w;
+        return {
+          ...w,
+          subagentIds: w.subagentIds.filter((id) => id !== agentId),
+        };
+      });
+
       return {
         agents: nextAgents,
         projects: nextProjects,
+        workflows: nextWorkflows,
         chats: nextChats,
         prompts: nextPrompts,
         skills: nextSkills,
