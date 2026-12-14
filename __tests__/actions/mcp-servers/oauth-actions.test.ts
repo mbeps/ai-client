@@ -35,8 +35,13 @@ vi.mock("@/lib/mcp/oauth/mcp-oauth-credentials", () => ({
   saveMcpOAuthCredential: vi.fn(),
 }));
 
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { initiateMcpOAuth } from "@/actions/mcp-servers/initiate-mcp-oauth";
 import { disconnectMcpOAuth } from "@/actions/mcp-servers/disconnect-mcp-oauth";
+
+const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
+const MISSING_SRV_UUID = "99999999-9999-4999-8999-999999999999";
 
 describe("MCP OAuth Server Actions", () => {
   beforeEach(() => {
@@ -62,6 +67,14 @@ describe("MCP OAuth Server Actions", () => {
       }
     });
 
+    it("returns error when serverId is not a valid UUID", async () => {
+      const res = await initiateMcpOAuth({ serverId: "not-a-uuid" });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+    });
+
     it("returns NOT_FOUND when server is not found", async () => {
       dbSelectMock
         .mockReturnValueOnce({
@@ -75,7 +88,7 @@ describe("MCP OAuth Server Actions", () => {
           }),
         });
 
-      const res = await initiateMcpOAuth({ serverId: "missing-srv" });
+      const res = await initiateMcpOAuth({ serverId: MISSING_SRV_UUID });
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.message).toBe("MCP Server not found");
@@ -84,7 +97,7 @@ describe("MCP OAuth Server Actions", () => {
 
     it("returns authorizationUrl on REDIRECT response", async () => {
       const serverRow = {
-        id: "srv-1",
+        id: SRV_UUID_1,
         userId: "user-1",
         name: "OAuth Server",
         url: "https://example.com/sse",
@@ -111,7 +124,7 @@ describe("MCP OAuth Server Actions", () => {
         return "REDIRECT";
       });
 
-      const res = await initiateMcpOAuth({ serverId: "srv-1" });
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.value.authorizationUrl).toContain("https://auth.example.com/oauth/authorize");
@@ -142,7 +155,7 @@ describe("MCP OAuth Server Actions", () => {
 
       mcpAuthMock.mockResolvedValueOnce("AUTHORIZED");
 
-      const res = await initiateMcpOAuth({ serverId: "srv-1" });
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.value.alreadyAuthorized).toBe(true);
@@ -173,16 +186,16 @@ describe("MCP OAuth Server Actions", () => {
 
       mcpAuthMock.mockResolvedValueOnce("REDIRECT");
 
-      const res = await initiateMcpOAuth({ serverId: "srv-1" });
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.message).toContain("Failed to generate OAuth authorization URL");
       }
     });
 
-    it("returns error when mcpAuth throws an Error instance with no stack", async () => {
+    it("sanitizes unexpected Error behind ref when mcpAuth throws", async () => {
       const serverRow = {
-        id: "srv-1",
+        id: SRV_UUID_1,
         userId: "user-1",
         name: "OAuth Server",
         url: "https://example.com/sse",
@@ -202,20 +215,21 @@ describe("MCP OAuth Server Actions", () => {
           }),
         });
 
-      const errWithoutStack = new Error("Network discovery error");
+      const errWithoutStack = new Error("Internal secret detail");
       errWithoutStack.stack = undefined;
       mcpAuthMock.mockRejectedValueOnce(errWithoutStack);
 
-      const res = await initiateMcpOAuth({ serverId: "srv-1" });
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
       expect(res.ok).toBe(false);
       if (!res.ok) {
-        expect(res.error.message).toContain("Network discovery error");
+        expect(res.error.message).toBe("Failed to initiate OAuth flow");
+        expect(res.error.ref).toBeDefined();
       }
     });
 
     it("returns error when mcpAuth throws a non-Error object", async () => {
       const serverRow = {
-        id: "srv-1",
+        id: SRV_UUID_1,
         userId: "user-1",
         name: "OAuth Server",
         url: "https://example.com/sse",
@@ -237,10 +251,75 @@ describe("MCP OAuth Server Actions", () => {
 
       mcpAuthMock.mockRejectedValueOnce("String error reason");
 
-      const res = await initiateMcpOAuth({ serverId: "srv-1" });
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.message).toBe("Failed to initiate OAuth flow");
+      }
+    });
+
+    it("propagates AppException error directly from mcpAuth", async () => {
+      const serverRow = {
+        id: SRV_UUID_1,
+        userId: "user-1",
+        name: "OAuth Server",
+        url: "https://example.com/sse",
+        authType: "oauth",
+        enabled: true,
+      };
+      dbSelectMock
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue(Promise.resolve([serverRow])),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue(Promise.resolve([])),
+          }),
+        });
+
+      mcpAuthMock.mockRejectedValueOnce(
+        new AppException({ code: ERROR_CODE.FORBIDDEN, message: "Blocked SSRF" }),
+      );
+
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+        expect(res.error.message).toBe("Blocked SSRF");
+      }
+    });
+
+    it("returns FORBIDDEN when server is disabled", async () => {
+      dbSelectMock
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue(
+              Promise.resolve([
+                {
+                  id: SRV_UUID_1,
+                  userId: "user-1",
+                  name: "Disabled",
+                  url: "https://example.com/sse",
+                  authType: "oauth",
+                  enabled: false,
+                },
+              ]),
+            ),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue(Promise.resolve([])),
+          }),
+        });
+
+      const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+        expect(res.error.message).toBe("MCP server is disabled");
       }
     });
   });

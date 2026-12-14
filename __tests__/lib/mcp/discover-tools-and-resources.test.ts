@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { discoverToolsAndResources } from "@/lib/mcp/discover-tools-and-resources";
+import {
+  discoverServerPromptsOnly,
+  discoverToolsAndResources,
+} from "@/lib/mcp/discover-tools-and-resources";
 
 const withMcpServerMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mcp/with-mcp-server", () => ({
@@ -193,5 +196,46 @@ describe("discoverToolsAndResources", () => {
     expect(res.tools).toHaveLength(20);
     expect(listResources).toHaveBeenCalledTimes(2);
     expect(listPrompts).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps discovered items at MAX_MCP_ITEMS_PER_SERVER (500)", async () => {
+    const manyTools = Array.from({ length: 300 }, (_, i) => ({
+      name: `tool_${i}`,
+      inputSchema: {},
+    }));
+    const listTools = vi
+      .fn()
+      .mockResolvedValueOnce({ tools: manyTools, nextCursor: "c1" })
+      .mockResolvedValueOnce({ tools: manyTools, nextCursor: "c2" });
+    const listResources = vi.fn().mockResolvedValue({ resources: [] });
+    const listResourceTemplates = vi.fn().mockResolvedValue({ resourceTemplates: [] });
+    const listPrompts = vi.fn().mockResolvedValue({ prompts: [] });
+
+    withMcpServerMock.mockImplementationOnce(async (_srv, cb) =>
+      cb({ listTools, listResources, listResourceTemplates, listPrompts } as any),
+    );
+
+    const res = await discoverToolsAndResources({ id: "s1", name: "Server" } as any);
+    expect(listTools).toHaveBeenCalledTimes(2);
+    expect(res.tools).toHaveLength(500);
+  });
+
+  it("discoverServerPromptsOnly lists only prompts without listing tools or resources", async () => {
+    const client = {
+      listTools: vi.fn(),
+      listResources: vi.fn(),
+      listResourceTemplates: vi.fn(),
+      listPrompts: vi.fn().mockResolvedValue({
+        prompts: [{ name: "only-prompt", description: "Desc" }],
+      }),
+    };
+    withMcpServerMock.mockImplementationOnce(async (_srv, cb) => cb(client as any));
+
+    const prompts = await discoverServerPromptsOnly({ id: "s1", name: "Server" } as any);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0].name).toBe("only-prompt");
+    expect(client.listTools).not.toHaveBeenCalled();
+    expect(client.listResources).not.toHaveBeenCalled();
+    expect(client.listResourceTemplates).not.toHaveBeenCalled();
   });
 });

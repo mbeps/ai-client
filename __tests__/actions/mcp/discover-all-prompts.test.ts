@@ -16,15 +16,10 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
-const chainable = vi.hoisted(() => {
-  const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where", "innerJoin"]) {
-    c[m] = vi.fn().mockImplementation(() => c);
-  }
-  return c;
-});
-
-vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const loadUserEnabledMcpServersMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/mcp/load-user-enabled-mcp-servers", () => ({
+  loadUserEnabledMcpServers: loadUserEnabledMcpServersMock,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -33,16 +28,9 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
-const discoverToolsMock = vi.hoisted(() => vi.fn());
+const discoverServerPromptsOnlyMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mcp/discover-tools-and-resources", () => ({
-  discoverToolsAndResources: discoverToolsMock,
-}));
-
-const mcpServerRowToConfigMock = vi.hoisted(() =>
-  vi.fn((row) => ({ id: row.id, name: row.name, headers: row.headers })),
-);
-vi.mock("@/lib/mcp/mcp-server-row-to-config", () => ({
-  mcpServerRowToConfig: mcpServerRowToConfigMock,
+  discoverServerPromptsOnly: discoverServerPromptsOnlyMock,
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,42 +39,17 @@ import { discoverAllPrompts } from "@/actions/mcp/discover-all-prompts";
 describe("discoverAllPrompts action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    chainable.select.mockReturnValue(chainable);
-    chainable.from.mockReturnValue(chainable);
-    chainable.innerJoin.mockReturnValue(chainable);
   });
 
-  it("successfully discovers prompts from owned servers and installed public servers with subscriber headers", async () => {
-    // 1. Personal servers owned by user
-    chainable.where.mockResolvedValueOnce([
-      {
-        id: "server-1",
-        name: "Personal Server",
-        enabled: true,
-        userId: "user-1",
-        headers: "personal-headers",
-      },
-    ]);
-    // 2. Installed public servers
-    chainable.where.mockResolvedValueOnce([
-      {
-        server: {
-          id: "server-2",
-          name: "Installed Public Server",
-          enabled: true,
-          userId: "other-user",
-          headers: "author-secret-headers",
-        },
-        installHeaders: "subscriber-headers",
-      },
+  it("successfully discovers prompts using loadUserEnabledMcpServers and discoverServerPromptsOnly", async () => {
+    loadUserEnabledMcpServersMock.mockResolvedValueOnce([
+      { id: "server-1", name: "Personal Server", headers: "personal-headers" },
+      { id: "server-2", name: "Installed Public Server", headers: "subscriber-headers" },
     ]);
 
-    discoverToolsMock.mockResolvedValueOnce({
-      prompts: [{ name: "prompt-1", description: "Desc 1" }],
-    });
-    discoverToolsMock.mockResolvedValueOnce({
-      prompts: [{ name: "prompt-2", description: "Desc 2" }],
-    });
+    discoverServerPromptsOnlyMock
+      .mockResolvedValueOnce([{ name: "prompt-1", description: "Desc 1" }])
+      .mockResolvedValueOnce([{ name: "prompt-2", description: "Desc 2" }]);
 
     const result = await discoverAllPrompts();
 
@@ -97,52 +60,57 @@ describe("discoverAllPrompts action", () => {
         { name: "prompt-2", description: "Desc 2" },
       ],
     });
+    expect(loadUserEnabledMcpServersMock).toHaveBeenCalledWith("user-1");
+    expect(discoverServerPromptsOnlyMock).toHaveBeenCalledTimes(2);
+  });
 
-    // Check mapper calls
-    expect(mcpServerRowToConfigMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "server-1",
-        headers: "personal-headers",
-      }),
-      "user-1",
-    );
-    expect(mcpServerRowToConfigMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "server-2",
-        headers: "subscriber-headers",
-      }),
-      "user-1",
-    );
+  it("bounds concurrent prompt discovery to PROMPT_DISCOVERY_CONCURRENCY (5)", async () => {
+    const servers = Array.from({ length: 8 }, (_, i) => ({
+      id: `srv-${i}`,
+      name: `Server ${i}`,
+    }));
+    loadUserEnabledMcpServersMock.mockResolvedValueOnce(servers);
+
+    let active = 0;
+    let maxActive = 0;
+    discoverServerPromptsOnlyMock.mockImplementation(async (srv: { id: string }) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((r) => setTimeout(r, 10));
+      active--;
+      return [{ name: `p-${srv.id}`, description: "" }];
+    });
+
+    const result = await discoverAllPrompts();
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toHaveLength(8);
+    expect(maxActive).toBeLessThanOrEqual(5);
   });
 
   it("handles per-server discovery failure gracefully without failing all", async () => {
-    chainable.where.mockResolvedValueOnce([
-      { id: "server-1", name: "Server One", enabled: true, userId: "user-1", headers: null },
+    loadUserEnabledMcpServersMock.mockResolvedValueOnce([
+      { id: "server-1", name: "Server One", headers: null },
     ]);
-    chainable.where.mockResolvedValueOnce([]);
 
-    discoverToolsMock.mockRejectedValueOnce(new Error("Server timeout"));
+    discoverServerPromptsOnlyMock.mockRejectedValueOnce(new Error("Server timeout"));
 
     const result = await discoverAllPrompts();
-
     expect(result).toEqual({ ok: true, value: [] });
   });
 
   it("handles non-Error server rejection gracefully", async () => {
-    chainable.where.mockResolvedValueOnce([
-      { id: "server-1", name: "Server One", enabled: true, userId: "user-1", headers: null },
+    loadUserEnabledMcpServersMock.mockResolvedValueOnce([
+      { id: "server-1", name: "Server One", headers: null },
     ]);
-    chainable.where.mockResolvedValueOnce([]);
 
-    discoverToolsMock.mockRejectedValueOnce("Non-error string rejection");
+    discoverServerPromptsOnlyMock.mockRejectedValueOnce("Non-error string rejection");
 
     const result = await discoverAllPrompts();
     expect(result).toEqual({ ok: true, value: [] });
   });
 
   it("returns empty array if no servers are enabled", async () => {
-    chainable.where.mockResolvedValueOnce([]);
-    chainable.where.mockResolvedValueOnce([]);
+    loadUserEnabledMcpServersMock.mockResolvedValueOnce([]);
 
     const result = await discoverAllPrompts();
     expect(result).toEqual({ ok: true, value: [] });

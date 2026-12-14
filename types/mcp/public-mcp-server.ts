@@ -12,7 +12,11 @@ import type { McpServer } from "@/types/mcp/mcp-server";
  */
 export type PublicMcpServer = Omit<
   McpServer,
-  "headers" | "oauthClientId" | "oauthClientSecret"
+  | "headers"
+  | "oauthClientId"
+  | "oauthClientSecret"
+  | "autoApprovedTools"
+  | "blockedTools"
 > & {
   /** The id of the user who owns/shares this server */
   userId: string;

@@ -6,9 +6,51 @@ import type { McpConnection } from "@/types/mcp/mcp-connection";
 const log = getLogger(["app", "mcp", "connect"]);
 
 import { cleanToolSchema } from "@/lib/mcp/clean-tool-schema";
-import { createConnectedClient } from "@/lib/mcp/create-connected-client";
+import {
+  closeMcpClientSafely,
+  createConnectedClient,
+} from "@/lib/mcp/create-connected-client";
 import { withTimeout } from "@/lib/mcp/with-timeout";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+
+type ConnectedClient = Awaited<ReturnType<typeof createConnectedClient>>;
+type ListedTool = Awaited<
+  ReturnType<ConnectedClient["listTools"]>
+>["tools"][number];
+
+async function collectBoundedTools(
+  client: ConnectedClient,
+  serverName: string,
+): Promise<ListedTool[]> {
+  const collected: ListedTool[] = [];
+  let cursor: string | undefined;
+  const seenCursors = new Set<string>();
+  let page = 0;
+
+  do {
+    if (cursor) {
+      if (seenCursors.has(cursor)) break;
+      seenCursors.add(cursor);
+    }
+    if (++page > MCP_SETTINGS.MAX_DISCOVERY_PAGES) break;
+
+    const result = await withTimeout(
+      client.listTools({
+        params: cursor ? { cursor } : undefined,
+      }),
+      MCP_SETTINGS.MCP_TIMEOUT_MS,
+      `list tools from ${serverName}`,
+    );
+
+    const remaining = MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER - collected.length;
+    collected.push(...result.tools.slice(0, remaining));
+    if (collected.length >= MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER) break;
+
+    cursor = result.nextCursor;
+  } while (cursor);
+
+  return collected;
+}
 
 /**
  * Connects to a single MCP server and retrieves its tools.
@@ -26,11 +68,8 @@ export async function connectServer(
   const client = await createConnectedClient(server);
 
   try {
-    const rawTools = await withTimeout(
-      client.tools(),
-      MCP_SETTINGS.MCP_TIMEOUT_MS,
-      `list tools from ${server.name}`,
-    );
+    const listedTools = await collectBoundedTools(client, server.name);
+    const rawTools = client.toolsFromDefinitions({ tools: listedTools });
 
     const boundedTools: ToolSet = {};
     for (const [toolName, rawToolDef] of Object.entries(rawTools)) {
@@ -95,11 +134,11 @@ export async function connectServer(
       serverId: server.id,
       serverName: server.name,
       tools: boundedTools,
-      close: () => client.close(),
+      close: () => closeMcpClientSafely(client),
     };
   } catch (error) {
     // Connection or tool discovery failed — close client before throwing
-    await Promise.resolve(client.close()).catch(() => {});
+    await closeMcpClientSafely(client);
     throw error;
   }
 }

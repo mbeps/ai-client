@@ -2,6 +2,7 @@
 
 import { CheckSquare, Search, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { InternalToolsSection } from "@/components/chat/tool-picker/internal-tools-section";
 import {
   type ServerContentState,
@@ -10,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PICKER_INTERNAL_TOOLS, type PickerInternalTool } from "@/config/tools";
-import { discoverMcpServerTools } from "@/lib/mcp/discover-mcp-server-tools";
 import { cn } from "@/lib/utils";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
@@ -176,12 +176,23 @@ export function ToolPickerList({
     }));
 
     try {
-      const result = await discoverMcpServerTools(server.id);
+      const res = await discoverMcpServerTools(server.id);
       if (!mountedRef.current) return;
+      if (!res.ok) {
+        setServerContent((prev) => ({
+          ...prev,
+          [server.id]: {
+            tools: [],
+            loading: false,
+            error: res.error.message || "Failed to load",
+          },
+        }));
+        return;
+      }
 
       setServerContent((prev) => ({
         ...prev,
-        [server.id]: { tools: result.tools, loading: false, error: null },
+        [server.id]: { tools: res.value.tools, loading: false, error: null },
       }));
     } catch (err) {
       if (!mountedRef.current) return;

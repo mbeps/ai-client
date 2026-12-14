@@ -39,8 +39,6 @@ export const listPublicMcpServers = defineAction(
           oauthScope: mcpServer.oauthScope,
           enabled: mcpServer.enabled,
           isPublic: mcpServer.isPublic,
-          autoApprovedTools: mcpServer.autoApprovedTools,
-          blockedTools: mcpServer.blockedTools,
           createdAt: mcpServer.createdAt,
           updatedAt: mcpServer.updatedAt,
         })
@@ -74,8 +72,6 @@ export const listPublicMcpServers = defineAction(
       oauthScope: row.oauthScope ?? undefined,
       enabled: row.enabled,
       isPublic: true,
-      autoApprovedTools: row.autoApprovedTools,
-      blockedTools: row.blockedTools,
       isInstalled: installMap.has(row.id),
       installId: installMap.get(row.id),
       createdAt: row.createdAt,

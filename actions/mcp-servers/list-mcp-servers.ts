@@ -9,6 +9,7 @@ import {
 } from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
@@ -40,15 +41,13 @@ export const listMcpServers = defineAction(
               .from(mcpOAuthCredential)
               .where(eq(mcpOAuthCredential.userId, session.user.id));
 
-            if (Array.isArray(rawCreds)) {
-              return new Set(
-                rawCreds
-                  .filter((c: { accessToken?: string | null }) =>
-                    Boolean(c?.accessToken),
-                  )
-                  .map((c: { serverId: string }) => c.serverId),
-              );
-            }
+            return new Set(
+              rawCreds
+                .filter((c: { accessToken?: string | null }) =>
+                  Boolean(c.accessToken),
+                )
+                .map((c: { serverId: string }) => c.serverId),
+            );
           } catch {
             // Safe fallback when mock DB harness in tests doesn't support separate query
           }
@@ -91,34 +90,36 @@ export const listMcpServers = defineAction(
       ],
     );
 
-    const personal: McpServerRow[] = personalRows.map((r) => ({
-      ...r,
-      headers: r.headers ? "[REDACTED]" : null,
-      oauthClientSecret: r.oauthClientSecret ? "[REDACTED]" : null,
-      oauthConnected: connectedServerIds.has(r.id),
-      isInstalled: false,
-    }));
+    const personal: McpServerRow[] = personalRows.map((r) =>
+      redactMcpServerRow({
+        ...r,
+        oauthConnected: connectedServerIds.has(r.id),
+        isInstalled: false,
+      }),
+    );
 
-    const installed: McpServerRow[] = installedRows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      name: r.name,
-      url: r.url,
-      headers: r.headers ? "[REDACTED]" : null,
-      enabled: r.enabled,
-      isPublic: false, // Subscriber cannot publish someone else's public tool
-      authType: (r.authType as "headers" | "oauth" | "none") ?? "none",
-      oauthClientId: r.oauthClientId ?? null,
-      oauthClientSecret: r.oauthClientSecret ? "[REDACTED]" : null,
-      oauthScope: r.oauthScope ?? null,
-      autoApprovedTools: r.autoApprovedTools ?? [],
-      blockedTools: r.blockedTools ?? [],
-      oauthConnected: connectedServerIds.has(r.id),
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-      isInstalled: true,
-      installId: r.installId,
-    }));
+    const installed: McpServerRow[] = installedRows.map((r) =>
+      redactMcpServerRow({
+        id: r.id,
+        userId: r.userId,
+        name: r.name,
+        url: r.url,
+        headers: r.headers,
+        enabled: r.enabled,
+        isPublic: false, // Subscriber cannot publish someone else's public tool
+        authType: (r.authType as "headers" | "oauth" | "none") ?? "none",
+        oauthClientId: r.oauthClientId ?? null,
+        oauthClientSecret: r.oauthClientSecret,
+        oauthScope: r.oauthScope ?? null,
+        autoApprovedTools: r.autoApprovedTools ?? [],
+        blockedTools: r.blockedTools ?? [],
+        oauthConnected: connectedServerIds.has(r.id),
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        isInstalled: true,
+        installId: r.installId,
+      }),
+    );
 
     const sorted = [...personal, ...installed].sort(
       (a, b) =>

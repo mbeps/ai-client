@@ -46,7 +46,7 @@ export function ServerCard({ server }: ServerCardProps) {
   const [isToggling, setIsToggling] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const detailUrl = ROUTES.CONNECTORS.detail(server.id);
+  const detailUrl = ROUTES.SETTINGS.CONNECTORS.detail(server.id);
 
   const handleToggle = async (checked: boolean) => {
     setIsToggling(true);

@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -190,7 +191,7 @@ function renderToolContent(tool: DiscoveredTool) {
               {Object.entries(
                 (tool.inputSchema.properties as Record<
                   string,
-                  { type?: string; description?: string }
+                  { type?: string | string[]; description?: string }
                 >) || {},
               ).map(([propName, prop]) => (
                 <div
@@ -202,7 +203,9 @@ function renderToolContent(tool: DiscoveredTool) {
                       {propName}
                     </code>
                     <Badge variant="outline" className="h-4 text-[10px]">
-                      {prop.type}
+                      {Array.isArray(prop.type)
+                        ? prop.type.join(" | ")
+                        : prop.type}
                       {(tool.inputSchema.required as string[])?.includes(
                         propName,
                       ) && <span className="text-destructive ml-1">*</span>}
@@ -246,6 +249,12 @@ export function ToolList({ server }: ToolListProps) {
     setBlockedTools(server.blockedTools ?? []);
   }, [server.autoApprovedTools, server.blockedTools]);
 
+  const autoApprovedSet = useMemo(
+    () => new Set(autoApprovedTools),
+    [autoApprovedTools],
+  );
+  const blockedSet = useMemo(() => new Set(blockedTools), [blockedTools]);
+
   const persistApprovals = useCallback(
     async (
       nextAutoApproved: string[],
@@ -253,9 +262,9 @@ export function ToolList({ server }: ToolListProps) {
       _discoveredTools: DiscoveredTool[],
     ) => {
       const preservedBlocked = [...new Set(nextBlocked)];
-      const blockedSet = new Set(preservedBlocked);
+      const nextBlockedSet = new Set(preservedBlocked);
       const preservedAutoApproved = [...new Set(nextAutoApproved)].filter(
-        (name) => !blockedSet.has(name),
+        (name) => !nextBlockedSet.has(name),
       );
       const previousAutoApproved = autoApprovedTools;
       const previousBlocked = blockedTools;
@@ -279,6 +288,10 @@ export function ToolList({ server }: ToolListProps) {
         setBlockedTools(res.value.blockedTools ?? []);
         await loadMcpServers();
         toast.success("Tool approval settings updated");
+      } catch {
+        setAutoApprovedTools(previousAutoApproved);
+        setBlockedTools(previousBlocked);
+        toast.error("Failed to update tool approval settings");
       } finally {
         setIsSaving(false);
       }
@@ -342,18 +355,14 @@ export function ToolList({ server }: ToolListProps) {
         const allApproved =
           items.length > 0 &&
           items.every(
-            (t) =>
-              autoApprovedTools.includes(t.name) &&
-              !blockedTools.includes(t.name),
+            (t) => autoApprovedSet.has(t.name) && !blockedSet.has(t.name),
           );
         const allBlocked =
-          items.length > 0 && items.every((t) => blockedTools.includes(t.name));
+          items.length > 0 && items.every((t) => blockedSet.has(t.name));
         const noneApprovedOrBlocked =
           items.length === 0 ||
           items.every(
-            (t) =>
-              !autoApprovedTools.includes(t.name) &&
-              !blockedTools.includes(t.name),
+            (t) => !autoApprovedSet.has(t.name) && !blockedSet.has(t.name),
           );
         const batchState = allApproved
           ? "always_allow"
@@ -459,8 +468,8 @@ export function ToolList({ server }: ToolListProps) {
         );
       }}
       renderItemActions={(tool, items) => {
-        const isBlocked = blockedTools.includes(tool.name);
-        const isApproved = !isBlocked && autoApprovedTools.includes(tool.name);
+        const isBlocked = blockedSet.has(tool.name);
+        const isApproved = !isBlocked && autoApprovedSet.has(tool.name);
         const currentMode: ToolPermissionMode = isBlocked
           ? "block"
           : isApproved

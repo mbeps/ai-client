@@ -55,6 +55,11 @@ import { deleteMcpServer } from "@/actions/mcp-servers/delete-mcp-server";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
 import { updateMcpServer } from "@/actions/mcp-servers/update-mcp-server";
 
+const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
+const INST_UUID_1 = "22222222-2222-4222-8222-222222222222";
+const SRC_UUID_1 = "33333333-3333-4333-8333-333333333333";
+const MISSING_UUID = "99999999-9999-4999-8999-999999999999";
+
 describe("mcp server personal actions", () => {
   const userId = "user-123";
 
@@ -110,6 +115,23 @@ describe("mcp server personal actions", () => {
       const passedValues = chainable.values.mock.calls[0][0];
       expect(decrypt(passedValues.headers)).toBe('{"auth":"token"}');
     });
+
+    it("rejects creation when user reaches MAX_MCP_SERVERS_PER_USER (50)", async () => {
+      const fiftyRows = Array.from({ length: 50 }, (_, i) => ({ id: `id-${i}` }));
+      chainable.where.mockResolvedValueOnce(fiftyRows).mockResolvedValueOnce([]);
+
+      const result = await createMcpServer({
+        name: "Too Many",
+        url: "https://example.com/mcp",
+        isPublic: false,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("INVALID_INPUT");
+      }
+      expect(chainable.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("deleteMcpServer", () => {
@@ -118,24 +140,34 @@ describe("mcp server personal actions", () => {
       expect(result).toEqual({ ok: true, value: { deletedCount: 0 } });
     });
 
-    it("deletes personal owned server", async () => {
-      chainable.returning
-        .mockResolvedValueOnce([{ id: "srv-1" }]) // personal delete
-        .mockResolvedValueOnce([]); // install delete
-
-      const result = await deleteMcpServer("srv-1");
-      expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
+    it("rejects invalid UUIDs", async () => {
+      const result = await deleteMcpServer("not-a-uuid");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("INVALID_INPUT");
+      }
     });
 
-    it("deletes installed community server and cleans subscriber mcp_oauth_credential in transaction (DB-08)", async () => {
+    it("deletes personal owned server and unbinds tool/workflow refs globally", async () => {
+      chainable.returning
+        .mockResolvedValueOnce([{ id: SRV_UUID_1 }]) // personal delete
+        .mockResolvedValueOnce([]); // install delete
+
+      const result = await deleteMcpServer(SRV_UUID_1);
+      expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
+      expect(chainable.update).toHaveBeenCalled();
+    });
+
+    it("deletes installed community server, cleans subscriber mcp_oauth_credential, and unbinds user-scoped refs", async () => {
       chainable.returning
         .mockResolvedValueOnce([]) // personal delete
-        .mockResolvedValueOnce([{ id: "inst-1", serverId: "src-1" }]); // install delete
+        .mockResolvedValueOnce([{ id: INST_UUID_1, serverId: SRC_UUID_1 }]); // install delete
 
-      const result = await deleteMcpServer("inst-1");
+      const result = await deleteMcpServer(INST_UUID_1);
       expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
       expect(chainable.transaction).toHaveBeenCalledOnce();
       expect(chainable.delete).toHaveBeenCalledTimes(3);
+      expect(chainable.update).toHaveBeenCalled();
     });
 
     it("throws Not Found when neither personal nor installed matches", async () => {
@@ -143,7 +175,7 @@ describe("mcp server personal actions", () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
-      const res = await deleteMcpServer("missing-id");
+      const res = await deleteMcpServer(MISSING_UUID);
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.message).toBe("Not Found");
@@ -235,17 +267,38 @@ describe("mcp server personal actions", () => {
   });
 
   describe("updateMcpServer", () => {
+    it("rejects invalid server UUID", async () => {
+      const res = await updateMcpServer("not-a-uuid", {
+        name: "Bad",
+        url: "https://example.com/mcp",
+        isPublic: false,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+    });
+
     it("updates MCP server with new config and encrypts headers", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/old",
+        authType: "headers",
+        oauthClientId: null,
+        oauthClientSecret: null,
+        oauthScope: null,
+      };
       const updated = {
-        id: "srv-1",
+        id: SRV_UUID_1,
         name: "Updated",
         url: "https://example.com/new",
-        headers: 'encrypted-headers',
+        headers: "encrypted-headers",
         isPublic: true,
       };
+      chainable.where.mockResolvedValueOnce([existing]);
       chainable.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateMcpServer("srv-1", {
+      const result = await updateMcpServer(SRV_UUID_1, {
         name: "Updated",
         url: "https://example.com/new",
         headers: '{"auth":"new"}',
@@ -260,16 +313,59 @@ describe("mcp server personal actions", () => {
       expect(decrypt(passedSet.headers)).toBe('{"auth":"new"}');
     });
 
-    it("preserves headers when headers is empty string and authType is headers", async () => {
+    it("clears headers and deletes mcpOAuthCredential when switching headers -> oauth", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/mcp",
+        authType: "headers",
+        oauthClientId: null,
+        oauthClientSecret: null,
+        oauthScope: null,
+      };
       const updated = {
-        id: "srv-1",
+        id: SRV_UUID_1,
+        name: "OAuth Now",
+        url: "https://example.com/mcp",
+        authType: "oauth",
+        headers: null,
+        isPublic: false,
+      };
+      chainable.where.mockResolvedValueOnce([existing]);
+      chainable.returning.mockResolvedValueOnce([updated]);
+
+      const result = await updateMcpServer(SRV_UUID_1, {
+        name: "OAuth Now",
+        url: "https://example.com/mcp",
+        authType: "oauth",
+        isPublic: false,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(chainable.set).toHaveBeenCalledWith(
+        expect.objectContaining({ headers: null }),
+      );
+      expect(chainable.delete).toHaveBeenCalled();
+    });
+
+    it("preserves headers when headers is empty string and authType is headers", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/new",
+        authType: "headers",
+        oauthClientId: null,
+        oauthClientSecret: null,
+        oauthScope: null,
+      };
+      const updated = {
+        id: SRV_UUID_1,
         name: "Updated",
         url: "https://example.com/new",
         isPublic: false,
       };
+      chainable.where.mockResolvedValueOnce([existing]);
       chainable.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateMcpServer("srv-1", {
+      const result = await updateMcpServer(SRV_UUID_1, {
         name: "Updated",
         url: "https://example.com/new",
         authType: "headers",
@@ -287,15 +383,24 @@ describe("mcp server personal actions", () => {
     });
 
     it("preserves oauthClientSecret when oauthClientSecret is empty string", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/new",
+        authType: "none",
+        oauthClientId: null,
+        oauthClientSecret: null,
+        oauthScope: null,
+      };
       const updated = {
-        id: "srv-1",
+        id: SRV_UUID_1,
         name: "Updated",
         url: "https://example.com/new",
         isPublic: false,
       };
+      chainable.where.mockResolvedValueOnce([existing]);
       chainable.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateMcpServer("srv-1", {
+      const result = await updateMcpServer(SRV_UUID_1, {
         name: "Updated",
         url: "https://example.com/new",
         oauthClientSecret: "",
@@ -311,10 +416,118 @@ describe("mcp server personal actions", () => {
       );
     });
 
-    it("throws Not Found when update returns empty array", async () => {
+    it("preserves oauthClientSecret when authType is oauth and secret is empty", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "enc-secret",
+        oauthScope: "read",
+      };
+      const updated = {
+        id: SRV_UUID_1,
+        name: "Updated",
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "enc-secret",
+        oauthScope: "read",
+        isPublic: false,
+      };
+      chainable.where.mockResolvedValueOnce([existing]);
+      chainable.returning.mockResolvedValueOnce([updated]);
+
+      const result = await updateMcpServer(SRV_UUID_1, {
+        name: "Updated",
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "",
+        oauthScope: "read",
+        isPublic: false,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(chainable.set).toHaveBeenCalledWith(
+        expect.not.objectContaining({ oauthClientSecret: expect.anything() }),
+      );
+      expect(chainable.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes mcpOAuthCredential when oauthScope or oauthClientSecret changes on oauth server", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "enc-secret",
+        oauthScope: "read",
+      };
+      chainable.where.mockResolvedValueOnce([existing]);
+      chainable.returning.mockResolvedValueOnce([{ ...existing, oauthScope: "write" }]);
+
+      const res = await updateMcpServer(SRV_UUID_1, {
+        name: "Updated",
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "new-secret",
+        oauthScope: "write",
+        isPublic: false,
+      });
+      expect(res.ok).toBe(true);
+      expect(chainable.delete).toHaveBeenCalled();
+    });
+
+    it("deletes mcpOAuthCredential when oauthClientId changes on oauth server", async () => {
+      const existing = {
+        id: SRV_UUID_1,
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-1",
+        oauthClientSecret: "enc-secret",
+        oauthScope: "read",
+      };
+      chainable.where.mockResolvedValueOnce([existing]);
+      chainable.returning.mockResolvedValueOnce([{ ...existing, oauthClientId: "cid-2" }]);
+
+      const res = await updateMcpServer(SRV_UUID_1, {
+        name: "Updated",
+        url: "https://example.com/new",
+        authType: "oauth",
+        oauthClientId: "cid-2",
+        oauthClientSecret: "",
+        oauthScope: "read",
+        isPublic: false,
+      });
+      expect(res.ok).toBe(true);
+      expect(chainable.delete).toHaveBeenCalled();
+    });
+
+    it("returns Not Found when update returning is empty", async () => {
+      chainable.where.mockResolvedValueOnce([
+        {
+          id: SRV_UUID_1,
+          url: "https://example.com/new",
+          authType: "none",
+        },
+      ]);
       chainable.returning.mockResolvedValueOnce([]);
 
-      const res = await updateMcpServer("missing-id", {
+      const res = await updateMcpServer(SRV_UUID_1, {
+        name: "Missing",
+        url: "https://example.com/mcp",
+        isPublic: false,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe("NOT_FOUND");
+    });
+
+    it("throws Not Found when existing row is missing", async () => {
+      chainable.where.mockResolvedValueOnce([]);
+
+      const res = await updateMcpServer(MISSING_UUID, {
         name: "Missing",
         url: "https://example.com/mcp",
         isPublic: false,

@@ -117,10 +117,41 @@ describe("EditServerForm — submission", () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(updateInstalledServerHeaders).toHaveBeenCalledWith("srv-1", "");
+      expect(updateInstalledServerHeaders).toHaveBeenCalledWith(
+        "srv-1",
+        "",
+        false,
+        undefined,
+      );
       expect(updateMcpServer).not.toHaveBeenCalled();
       expect(mockLoadMcpServers).toHaveBeenCalled();
       expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("supports clearHeaders and subscriber OAuth credentials on installed servers (UG-13)", async () => {
+    const installedOAuthServer: McpServer = {
+      ...serverWithAuthHeader,
+      authType: "oauth",
+      headers: null,
+      oauthClientId: "sub-id",
+      isInstalled: true,
+      installId: "inst-1",
+    };
+    render(<EditServerForm server={installedOAuthServer} />);
+
+    // authType tabs should be disabled when isInstalled
+    const noAuthTab = screen.getByRole("tab", { name: /no auth/i });
+    expect(noAuthTab).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => {
+      expect(updateInstalledServerHeaders).toHaveBeenCalledWith(
+        "srv-1",
+        "",
+        false,
+        { oauthClientId: "sub-id", oauthClientSecret: undefined },
+      );
     });
   });
 

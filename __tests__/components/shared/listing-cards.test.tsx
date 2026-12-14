@@ -235,26 +235,26 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       updatedAt: new Date(),
     };
 
-    it("renders top section inside Link with ROUTES.CONNECTORS.detail", () => {
+    it("renders top section inside Link with ROUTES.SETTINGS.CONNECTORS.detail", () => {
       render(<ServerCard server={mockServer} />);
 
       const titleLink = screen.getByRole("link", { name: /github tools/i });
       expect(titleLink).toHaveAttribute(
         "href",
-        ROUTES.CONNECTORS.detail("server-123"),
+        ROUTES.SETTINGS.CONNECTORS.detail("server-123"),
       );
       expect(screen.getByText("GitHub Tools")).toBeInTheDocument();
       expect(screen.getByText("https://api.github.com")).toBeInTheDocument();
       expect(screen.getByText("https://api.github.com").closest("a")).toBe(titleLink);
     });
 
-    it("renders dedicated redirect button with ROUTES.CONNECTORS.detail", () => {
+    it("renders dedicated redirect button with ROUTES.SETTINGS.CONNECTORS.detail", () => {
       render(<ServerCard server={mockServer} />);
 
       const redirectBtn = screen.getByRole("link", { name: /open connector/i });
       expect(redirectBtn).toHaveAttribute(
         "href",
-        ROUTES.CONNECTORS.detail("server-123"),
+        ROUTES.SETTINGS.CONNECTORS.detail("server-123"),
       );
     });
 

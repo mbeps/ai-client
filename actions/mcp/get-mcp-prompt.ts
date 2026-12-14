@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -15,6 +16,15 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp"]);
+
+const getMcpPromptInputSchema = z.object({
+  serverId: z.uuid(),
+  promptName: z.string().min(1).max(200),
+  args: z
+    .record(z.string().max(100), z.string().max(10_000))
+    .refine((r) => Object.keys(r).length <= 50, "Too many prompt arguments")
+    .optional(),
+});
 
 /**
  * Retrieves a specific prompt from an MCP server.
@@ -35,8 +45,20 @@ export const getMcpPrompt = defineAction(
   ): Promise<Result<unknown, CommonError>> => {
     const session = await requireSession();
 
-    const resolved = await resolveEffectiveMcpServerRow(
+    const parsed = getMcpPromptInputSchema.safeParse({
       serverId,
+      promptName,
+      args,
+    });
+    if (!parsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: parsed.error.issues[0].message,
+      });
+    }
+
+    const resolved = await resolveEffectiveMcpServerRow(
+      parsed.data.serverId,
       session.user.id,
     );
     if (!resolved.ok) {

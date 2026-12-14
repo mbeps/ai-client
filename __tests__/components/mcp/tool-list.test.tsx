@@ -4,7 +4,7 @@ const mockLoadMcpServers = vi.hoisted(() => vi.fn());
 const mockToastSuccess = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/mcp/discover-mcp-server-tools", () => ({
+vi.mock("@/actions/mcp/discover-mcp-server-tools", () => ({
   discoverMcpServerTools: mockDiscoverMcpServerTools,
 }));
 
@@ -49,26 +49,29 @@ describe("ToolList", () => {
     vi.clearAllMocks();
     mockLoadMcpServers.mockResolvedValue(undefined);
     mockDiscoverMcpServerTools.mockResolvedValue({
-      tools: [
-        {
-          name: "search",
-          description: "Search docs",
-          inputSchema: {
-            type: "object",
-            properties: {
-              query: { type: "string", description: "Search query" },
+      ok: true,
+      value: {
+        tools: [
+          {
+            name: "search",
+            description: "Search docs",
+            inputSchema: {
+              type: "object",
+              properties: {
+                query: { type: ["string", "null"], description: "Search query" },
+              },
+              required: ["query"],
             },
-            required: ["query"],
           },
-        },
-        {
-          name: "delete_item",
-          description: "Delete an item",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ],
-      resources: [],
-      prompts: [],
+          {
+            name: "delete_item",
+            description: "Delete an item",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+        resources: [],
+        prompts: [],
+      },
     });
   });
 
@@ -497,5 +500,29 @@ describe("ToolList", () => {
       });
       expect(searchNeedsApproval).not.toBeDisabled();
     });
+  });
+
+  it("rolls back approval state and shows toast.error when updateMcpToolApprovals throws", async () => {
+    mockUpdateMcpToolApprovals.mockRejectedValueOnce(new Error("Network failure"));
+
+    render(<ToolList server={createServer({ autoApprovedTools: ["search"] })} />);
+
+    const deleteAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow delete_item",
+    });
+    fireEvent.click(deleteAlwaysAllow);
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Failed to update tool approval settings",
+      );
+      expect(deleteAlwaysAllow).toHaveAttribute("aria-checked", "false");
+    });
+  });
+
+  it("formats array prop.type as union string", async () => {
+    render(<ToolList server={createServer()} />);
+    fireEvent.click(await screen.findByText("search"));
+    expect(screen.getByText("string | null")).toBeInTheDocument();
   });
 });

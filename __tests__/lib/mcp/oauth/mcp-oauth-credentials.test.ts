@@ -211,7 +211,7 @@ describe("mcp-oauth-credentials", () => {
       const set = vi.fn().mockReturnValue({ where });
       mockDb.update = vi.fn().mockReturnValue({ set });
 
-      const res = await claimMcpOAuthCredentialByState(mockDb, "state-1");
+      const res = await claimMcpOAuthCredentialByState(mockDb, "state-1", "user-1");
       expect(res?.accessToken).toBe("acc");
       expect(res?.codeVerifier).toBe("ver");
       expect(set).toHaveBeenCalledWith(
@@ -219,14 +219,16 @@ describe("mcp-oauth-credentials", () => {
       );
     });
 
-    it("returns null when state is already claimed or expired", async () => {
+    it("returns null when state is already claimed, expired, or owned by another user", async () => {
       const returning = vi.fn().mockResolvedValue([]);
       mockDb.update = vi.fn().mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({ returning }),
         }),
       });
-      expect(await claimMcpOAuthCredentialByState(mockDb, "used")).toBeNull();
+      expect(
+        await claimMcpOAuthCredentialByState(mockDb, "used", "foreign-user"),
+      ).toBeNull();
     });
   });
 
@@ -293,6 +295,119 @@ describe("mcp-oauth-credentials", () => {
           accessTokenExpiresAt: null,
         }),
       );
+    });
+
+    it("uses AND semantics: non-rotating { old_at, same_rt } does NOT wipe { new_at, same_rt }", async () => {
+      const updateFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  accessToken: encrypt("new-access"),
+                  refreshToken: encrypt("same-refresh"),
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: updateFn,
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+        expectedAccessToken: "old-access",
+        expectedRefreshToken: "same-refresh",
+      });
+
+      expect(updateFn).not.toHaveBeenCalled();
+    });
+
+    it("skips clearing when only expectedRefreshToken differs", async () => {
+      const updateFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  accessToken: encrypt("same-access"),
+                  refreshToken: encrypt("new-refresh"),
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: updateFn,
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+        expectedAccessToken: "same-access",
+        expectedRefreshToken: "old-refresh",
+      });
+
+      expect(updateFn).not.toHaveBeenCalled();
+    });
+
+    it("clears tokens unconditionally when neither expected token is provided", async () => {
+      const whereUpdate = vi.fn().mockResolvedValue(undefined);
+      const setUpdate = vi.fn().mockReturnValue({ where: whereUpdate });
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  accessToken: encrypt("any-access"),
+                  refreshToken: encrypt("any-refresh"),
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: vi.fn().mockReturnValue({ set: setUpdate }),
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+      });
+
+      expect(setUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessToken: null,
+          refreshToken: null,
+        }),
+      );
+    });
+
+    it("returns early when no credential row exists", async () => {
+      const updateFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        }),
+        update: updateFn,
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+      });
+
+      expect(updateFn).not.toHaveBeenCalled();
     });
   });
 });

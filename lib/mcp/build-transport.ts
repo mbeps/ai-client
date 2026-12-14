@@ -48,7 +48,9 @@ export async function buildTransport(
   }
 
   let headers: Record<string, string> | undefined;
-  if (server.headers) {
+  const shouldAttachStaticHeaders =
+    !server.authType || server.authType === "headers";
+  if (shouldAttachStaticHeaders && server.headers) {
     let rawHeaders = server.headers;
     try {
       rawHeaders = decrypt(server.headers);
@@ -70,12 +72,19 @@ export async function buildTransport(
       ? new McpOAuthProvider({ server, userId: server.userId })
       : undefined;
 
+  const extraStrippedHeaders = headers
+    ? new Set(Object.keys(headers).map((key) => key.toLowerCase()))
+    : undefined;
+  const fetchFn: typeof safeMcpFetch = extraStrippedHeaders
+    ? (input, init) => safeMcpFetch(input, init, { extraStrippedHeaders })
+    : safeMcpFetch;
+
   return ok({
     type: "http" as const,
     url: server.url,
     // Safe redirect handling with SSRF re-validation on every redirect hop.
     redirect: "follow" as const,
-    fetch: safeMcpFetch,
+    fetch: fetchFn,
     ...(headers && { headers }),
     ...(authProvider && { authProvider }),
   });

@@ -69,6 +69,10 @@ export interface ServerFormFieldsProps<T extends FieldValues> {
   isOAuthConnecting?: boolean;
   /** Whether OAuth disconnect action is pending. */
   isOAuthDisconnecting?: boolean;
+  /** Whether to clear saved custom headers on installed servers. */
+  clearHeaders?: boolean;
+  /** Callback when clearHeaders toggle changes. */
+  onClearHeadersChange?: (clear: boolean) => void;
 }
 
 /**
@@ -202,6 +206,8 @@ export function ServerFormFields<T extends FieldValues>({
   onOAuthDisconnect,
   isOAuthConnecting = false,
   isOAuthDisconnecting = false,
+  clearHeaders = false,
+  onClearHeadersChange,
 }: ServerFormFieldsProps<T>) {
   const inputClass = styled ? "bg-background font-mono" : undefined;
 
@@ -306,6 +312,7 @@ export function ServerFormFields<T extends FieldValues>({
               <Tabs
                 value={field.value ?? "none"}
                 onValueChange={(val) => {
+                  if (isInstalled) return;
                   field.onChange(val);
                   if (val === "none") {
                     form.setValue(
@@ -324,6 +331,7 @@ export function ServerFormFields<T extends FieldValues>({
                 <TabsList className="bg-muted grid h-auto w-full grid-cols-3 p-1">
                   <TabsTrigger
                     value="none"
+                    disabled={isInstalled}
                     className="data-[state=active]:bg-background flex flex-col items-center gap-1 py-2 text-xs sm:flex-row sm:gap-2 sm:py-1.5 sm:text-sm"
                   >
                     <ShieldOff className="size-4 shrink-0" />
@@ -331,6 +339,7 @@ export function ServerFormFields<T extends FieldValues>({
                   </TabsTrigger>
                   <TabsTrigger
                     value="headers"
+                    disabled={isInstalled}
                     className="data-[state=active]:bg-background flex flex-col items-center gap-1 py-2 text-xs sm:flex-row sm:gap-2 sm:py-1.5 sm:text-sm"
                   >
                     <Key className="size-4 shrink-0" />
@@ -338,6 +347,7 @@ export function ServerFormFields<T extends FieldValues>({
                   </TabsTrigger>
                   <TabsTrigger
                     value="oauth"
+                    disabled={isInstalled}
                     className="data-[state=active]:bg-background flex flex-col items-center gap-1 py-2 text-xs sm:flex-row sm:gap-2 sm:py-1.5 sm:text-sm"
                   >
                     <ShieldCheck className="size-4 shrink-0" />
@@ -442,6 +452,21 @@ export function ServerFormFields<T extends FieldValues>({
                 ? "Your API key is saved. Enter a new key only if you want to replace it."
                 : "Enter your secret API key or token used to authenticate requests to this MCP server."}
             </FormDescription>
+            {isInstalled && headerPlaceholder && onClearHeadersChange && (
+              <div className="flex items-center gap-2 pt-1">
+                <Switch
+                  id="clear-installed-headers"
+                  checked={clearHeaders}
+                  onCheckedChange={onClearHeadersChange}
+                />
+                <label
+                  htmlFor="clear-installed-headers"
+                  className="text-muted-foreground cursor-pointer text-xs"
+                >
+                  Clear saved headers on save
+                </label>
+              </div>
+            )}
             <FormMessage />
           </FormItem>
 
@@ -499,7 +524,6 @@ export function ServerFormFields<T extends FieldValues>({
                         placeholder="Leave empty for dynamic client registration"
                         {...field}
                         value={field.value ?? ""}
-                        disabled={isInstalled}
                         className={inputClass}
                       />
                     </FormControl>

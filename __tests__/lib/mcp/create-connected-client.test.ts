@@ -16,7 +16,10 @@ vi.mock("@/lib/mcp/with-timeout", () => ({
   withTimeout: withTimeoutMock,
 }));
 
-import { createConnectedClient } from "@/lib/mcp/create-connected-client";
+import {
+  closeMcpClientSafely,
+  createConnectedClient,
+} from "@/lib/mcp/create-connected-client";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
 describe("createConnectedClient", () => {
@@ -113,6 +116,32 @@ describe("createConnectedClient", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(closeMock).toHaveBeenCalledOnce();
+  });
+
+  describe("closeMcpClientSafely", () => {
+    it("closes client via withTimeout with MCP_CLOSE_TIMEOUT_MS", async () => {
+      const closeMock = vi.fn().mockResolvedValue(undefined);
+      withTimeoutMock.mockResolvedValueOnce(undefined);
+
+      await closeMcpClientSafely({ close: closeMock });
+
+      expect(closeMock).toHaveBeenCalledOnce();
+      expect(withTimeoutMock).toHaveBeenCalledWith(
+        expect.any(Promise),
+        3_000,
+        "close MCP client",
+      );
+    });
+
+    it("swallows close timeout or rejection and handles null client", async () => {
+      withTimeoutMock.mockRejectedValueOnce(new Error("close timeout"));
+      await expect(
+        closeMcpClientSafely({ close: vi.fn().mockResolvedValue(undefined) }),
+      ).resolves.toBeUndefined();
+
+      await expect(closeMcpClientSafely(null)).resolves.toBeUndefined();
+      await expect(closeMcpClientSafely({})).resolves.toBeUndefined();
+    });
   });
 });
 

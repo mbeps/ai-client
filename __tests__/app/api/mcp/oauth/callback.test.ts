@@ -103,18 +103,20 @@ describe("GET /api/mcp/oauth/callback", () => {
     expect(res.headers.get("location")).toContain("error=invalid_or_expired_state");
   });
 
-  it("redirects to error=forbidden when state userId does not match session", async () => {
+  it("passes session.user.id to claimMcpOAuthCredentialByState and redirects on null", async () => {
     getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
-    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce({
-      userId: "user-attacker",
-      serverId: "srv-1",
-    });
+    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce(null);
 
     const req = new Request("http://localhost:3000/api/mcp/oauth/callback?code=c1&state=s1");
     const res = await GET(req);
 
+    expect(getMcpOAuthCredentialByStateMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "s1",
+      "user-1",
+    );
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toContain("error=forbidden");
+    expect(res.headers.get("location")).toContain("error=invalid_or_expired_state");
   });
 
   it("redirects to error=server_not_found when server row does not exist", async () => {

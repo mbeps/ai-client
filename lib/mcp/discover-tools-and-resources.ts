@@ -149,37 +149,57 @@ function mapPrompt(
  * @returns The resolved result
  * @author Maruf Bepary
  */
-const MAX_DISCOVERY_PAGES = 20;
+/**
+ * Collects paginated MCP discovery results up to `MAX_DISCOVERY_PAGES` and
+ * `MAX_MCP_ITEMS_PER_SERVER`, breaking on repeated cursors.
+ */
+async function collectPaginated<TRaw, TMapped>(
+  fetchPage: (
+    cursor?: string,
+  ) => Promise<{ items: TRaw[]; nextCursor?: string }>,
+  mapItem: (item: TRaw) => TMapped,
+): Promise<TMapped[]> {
+  const collected: TMapped[] = [];
+  let cursor: string | undefined;
+  const seenCursors = new Set<string>();
+  let page = 0;
+
+  do {
+    if (cursor) {
+      if (seenCursors.has(cursor)) break;
+      seenCursors.add(cursor);
+    }
+    if (++page > MCP_SETTINGS.MAX_DISCOVERY_PAGES) break;
+
+    const { items, nextCursor } = await fetchPage(cursor);
+    const remaining = MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER - collected.length;
+
+    for (const item of items.slice(0, remaining)) {
+      collected.push(mapItem(item));
+    }
+    if (collected.length >= MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER) break;
+
+    cursor = nextCursor;
+  } while (cursor);
+
+  return collected;
+}
 
 async function discoverServerTools(
   client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredTool[]> {
-  const tools: DiscoveredTool[] = [];
   try {
-    let toolCursor: string | undefined;
-    const seenCursors = new Set<string>();
-    let page = 0;
-    do {
-      if (toolCursor) {
-        if (seenCursors.has(toolCursor)) break;
-        seenCursors.add(toolCursor);
-      }
-      if (++page > MAX_DISCOVERY_PAGES) break;
-
+    return await collectPaginated(async (cursor) => {
       const result = (await withTimeout(
         client.listTools({
-          params: toolCursor ? { cursor: toolCursor } : undefined,
+          params: cursor ? { cursor } : undefined,
         }),
         MCP_SETTINGS.MCP_TIMEOUT_MS,
         `discoverTools listTools: ${server.name}`,
       )) as { tools: RawMcpTool[]; nextCursor?: string };
-
-      for (const tool of result.tools) {
-        tools.push(mapTool(tool));
-      }
-      toolCursor = result.nextCursor;
-    } while (toolCursor);
+      return { items: result.tools, nextCursor: result.nextCursor };
+    }, mapTool);
   } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "tools")) {
       log.error("Failed to list tools for server {serverName}: {error}", {
@@ -188,8 +208,8 @@ async function discoverServerTools(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return tools;
 }
 
 /**
@@ -204,33 +224,17 @@ async function fetchDirectResources(
   client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredResource[]> {
-  const resources: DiscoveredResource[] = [];
   try {
-    let resCursor: string | undefined;
-    const seenCursors = new Set<string>();
-    let page = 0;
-    do {
-      if (resCursor) {
-        if (seenCursors.has(resCursor)) break;
-        seenCursors.add(resCursor);
-      }
-      if (++page > MAX_DISCOVERY_PAGES) break;
-
+    return await collectPaginated(async (cursor) => {
       const result = (await withTimeout(
         client.listResources({
-          params: resCursor ? { cursor: resCursor } : undefined,
+          params: cursor ? { cursor } : undefined,
         }),
         MCP_SETTINGS.MCP_TIMEOUT_MS,
         `discoverTools listResources: ${server.name}`,
       )) as { resources?: RawMcpResource[]; nextCursor?: string };
-
-      if (result.resources) {
-        for (const res of result.resources) {
-          resources.push(mapResource(res));
-        }
-      }
-      resCursor = result.nextCursor;
-    } while (resCursor);
+      return { items: result.resources ?? [], nextCursor: result.nextCursor };
+    }, mapResource);
   } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "resources")) {
       log.error("Failed to list resources for server {serverName}: {error}", {
@@ -239,8 +243,8 @@ async function fetchDirectResources(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return resources;
 }
 
 /**
@@ -295,9 +299,14 @@ async function discoverServerResources(
   client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredResource[]> {
-  const directResources = await fetchDirectResources(client, server);
-  const resourceTemplates = await fetchResourceTemplates(client, server);
-  return [...directResources, ...resourceTemplates];
+  const [directResources, resourceTemplates] = await Promise.all([
+    fetchDirectResources(client, server),
+    fetchResourceTemplates(client, server),
+  ]);
+  return [...directResources, ...resourceTemplates].slice(
+    0,
+    MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER,
+  );
 }
 
 /**
@@ -312,33 +321,20 @@ async function discoverServerPrompts(
   client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredPrompt[]> {
-  const prompts: DiscoveredPrompt[] = [];
   try {
-    let promptCursor: string | undefined;
-    const seenCursors = new Set<string>();
-    let page = 0;
-    do {
-      if (promptCursor) {
-        if (seenCursors.has(promptCursor)) break;
-        seenCursors.add(promptCursor);
-      }
-      if (++page > MAX_DISCOVERY_PAGES) break;
-
-      const result = (await withTimeout(
-        client.listPrompts({
-          params: promptCursor ? { cursor: promptCursor } : undefined,
-        }),
-        MCP_SETTINGS.MCP_TIMEOUT_MS,
-        `discoverTools listPrompts: ${server.name}`,
-      )) as { prompts?: RawMcpPrompt[]; nextCursor?: string };
-
-      if (result.prompts) {
-        for (const prompt of result.prompts) {
-          prompts.push(mapPrompt(prompt, server));
-        }
-      }
-      promptCursor = result.nextCursor;
-    } while (promptCursor);
+    return await collectPaginated(
+      async (cursor) => {
+        const result = (await withTimeout(
+          client.listPrompts({
+            params: cursor ? { cursor } : undefined,
+          }),
+          MCP_SETTINGS.MCP_TIMEOUT_MS,
+          `discoverTools listPrompts: ${server.name}`,
+        )) as { prompts?: RawMcpPrompt[]; nextCursor?: string };
+        return { items: result.prompts ?? [], nextCursor: result.nextCursor };
+      },
+      (prompt) => mapPrompt(prompt, server),
+    );
   } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "prompts")) {
       log.error("Failed to list prompts for server {serverName}: {error}", {
@@ -347,8 +343,22 @@ async function discoverServerPrompts(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return prompts;
+}
+
+/**
+ * Discovers only prompts exposed by an MCP server without listing tools or resources.
+ *
+ * @param server - MCP server configuration with connection details
+ * @returns Array of discovered prompts
+ */
+export async function discoverServerPromptsOnly(
+  server: McpServerConfig,
+): Promise<DiscoveredPrompt[]> {
+  return withMcpServer(server, (client) =>
+    discoverServerPrompts(client, server),
+  );
 }
 
 /**

@@ -12,6 +12,7 @@ beforeAll(() => {
 
 // ─── Hoisted Mocks ─────────────────────────────────────────────────────────
 const mockPush = vi.hoisted(() => vi.fn());
+const mockReplace = vi.hoisted(() => vi.fn());
 const mockRefresh = vi.hoisted(() => vi.fn());
 const mockNotFound = vi.hoisted(() =>
   vi.fn(() => {
@@ -22,7 +23,7 @@ let currentParamId = "server-1";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: currentParamId }),
-  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace, refresh: mockRefresh }),
   notFound: () => mockNotFound(),
 }));
 
@@ -239,5 +240,21 @@ describe("McpServerPage (Connector Detail Page)", () => {
     );
 
     consoleSpy.mockRestore();
+  });
+
+  it("toasts OAuth success and strips oauth params while preserving tab", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connectors/server-1?tab=config&oauth=connected",
+    );
+    useAppStore.setState({ mcpServers: [mockServer] });
+
+    render(<McpServerPage />);
+
+    expect(mockReplace).toHaveBeenCalledWith(
+      "/settings/connectors/server-1?tab=config",
+      { scroll: false },
+    );
   });
 });

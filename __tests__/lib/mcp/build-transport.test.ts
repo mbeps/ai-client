@@ -6,6 +6,13 @@ vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
   isBlockedUrl: isBlockedUrlMock,
 }));
 
+const safeMcpFetchSpy = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(new Response("ok")),
+);
+vi.mock("@/lib/mcp/safe-mcp-fetch", () => ({
+  safeMcpFetch: safeMcpFetchSpy,
+}));
+
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 import { buildTransport } from "@/lib/mcp/build-transport";
 
@@ -90,6 +97,15 @@ describe("buildTransport — SSRF redirect hardening (T9.5)", () => {
       url: "https://example.com/mcp",
       headers: { Authorization: "Bearer token-123" },
     });
+    await (res.value as { fetch: typeof safeMcpFetch }).fetch(
+      "https://example.com/mcp",
+      { method: "GET" },
+    );
+    expect(safeMcpFetchSpy).toHaveBeenCalledWith(
+      "https://example.com/mcp",
+      { method: "GET" },
+      { extraStrippedHeaders: new Set(["authorization"]) },
+    );
   });
 
   it("returns error if headers JSON is invalid or does not match schema", async () => {
@@ -134,5 +150,34 @@ describe("buildTransport — SSRF redirect hardening (T9.5)", () => {
       url: "https://example.com/mcp",
     });
     expect((res.value as any).authProvider).toBeDefined();
+  });
+
+  it("ignores static headers when authType is oauth or none", async () => {
+    isBlockedUrlMock.mockResolvedValue(false);
+    const resOauth = await buildTransport({
+      id: "srv-oauth-hdr",
+      name: "oauth-test",
+      url: "https://example.com/mcp",
+      authType: "oauth",
+      headers: JSON.stringify({ Authorization: "Bearer stale" }),
+      userId: "user-1",
+    });
+    expect(resOauth.ok).toBe(true);
+    if (resOauth.ok) {
+      expect((resOauth.value as any).headers).toBeUndefined();
+    }
+
+    const resNone = await buildTransport({
+      id: "srv-none-hdr",
+      name: "none-test",
+      url: "https://example.com/mcp",
+      authType: "none",
+      headers: JSON.stringify({ Authorization: "Bearer stale" }),
+      userId: "user-1",
+    });
+    expect(resNone.ok).toBe(true);
+    if (resNone.ok) {
+      expect((resNone.value as any).headers).toBeUndefined();
+    }
   });
 });

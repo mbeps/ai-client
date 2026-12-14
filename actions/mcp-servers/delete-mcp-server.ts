@@ -1,13 +1,21 @@
 "use server";
 
 import { and, eq, inArray, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import {
   mcpOAuthCredential,
   mcpServer,
   userMcpServerInstall,
 } from "@/drizzle/schemas/mcp-server-schema";
+import { project } from "@/drizzle/schemas/project-schema";
+import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import {
+  unbindToolPrefixesFromArrayColumn,
+  unbindWorkflowNodeMcpRefs,
+} from "@/lib/db/unbind-array-refs";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -16,9 +24,12 @@ import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
+const deleteMcpServerIdsSchema = z.array(z.uuid()).max(100);
+
 /**
  * Deletes one or more MCP server configurations for the authenticated user,
- * or uninstalls subscribed public MCP servers along with any subscriber OAuth credentials.
+ * or uninstalls subscribed public MCP servers along with subscriber OAuth credentials,
+ * and transactionally unbinds stale tool/workflow references.
  *
  * @param idOrIds - UUID or array of UUIDs of the MCP servers / installs to delete.
  * @returns Result with the number of MCP servers/subscriptions successfully deleted.
@@ -29,11 +40,20 @@ export const deleteMcpServer = defineAction(
     idOrIds: string | string[],
   ): Promise<Result<{ deletedCount: number }, CommonError>> => {
     const session = await requireSession();
-    const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+    const rawIds = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 
-    if (ids.length === 0) {
+    if (rawIds.length === 0) {
       return ok({ deletedCount: 0 });
     }
+
+    const parsedIds = deleteMcpServerIdsSchema.safeParse(rawIds);
+    if (!parsedIds.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid MCP server ID",
+      });
+    }
+    const ids = parsedIds.data;
 
     const totalDeleted = await db.transaction(async (tx) => {
       // 1. Delete owned personal servers (cascades installs and credentials)
@@ -41,6 +61,16 @@ export const deleteMcpServer = defineAction(
         .delete(mcpServer)
         .where(whereOwner(mcpServer, ids, session.user.id))
         .returning({ id: mcpServer.id });
+
+      const deletedOwnedIds = ownedResults.map((r) => r.id);
+      if (deletedOwnedIds.length > 0) {
+        await Promise.all([
+          unbindToolPrefixesFromArrayColumn(tx, agent, deletedOwnedIds),
+          unbindToolPrefixesFromArrayColumn(tx, project, deletedOwnedIds),
+          unbindToolPrefixesFromArrayColumn(tx, workflow, deletedOwnedIds),
+          unbindWorkflowNodeMcpRefs(tx, deletedOwnedIds),
+        ]);
+      }
 
       // 2. Delete installed public servers and their subscriber OAuth credentials
       const installResults = await tx
@@ -59,16 +89,41 @@ export const deleteMcpServer = defineAction(
           serverId: userMcpServerInstall.serverId,
         });
 
-      if (installResults.length > 0) {
-        const uninstalledServerIds = installResults.map((r) => r.serverId);
-        await tx
-          .delete(mcpOAuthCredential)
-          .where(
-            and(
-              eq(mcpOAuthCredential.userId, session.user.id),
-              inArray(mcpOAuthCredential.serverId, uninstalledServerIds),
+      const ownedIdSet = new Set(deletedOwnedIds);
+      const uninstalledOnlyIds = installResults
+        .map((r) => r.serverId)
+        .filter((serverId) => !ownedIdSet.has(serverId));
+
+      if (uninstalledOnlyIds.length > 0) {
+        await Promise.all([
+          tx
+            .delete(mcpOAuthCredential)
+            .where(
+              and(
+                eq(mcpOAuthCredential.userId, session.user.id),
+                inArray(mcpOAuthCredential.serverId, uninstalledOnlyIds),
+              ),
             ),
-          );
+          unbindToolPrefixesFromArrayColumn(
+            tx,
+            agent,
+            uninstalledOnlyIds,
+            session.user.id,
+          ),
+          unbindToolPrefixesFromArrayColumn(
+            tx,
+            project,
+            uninstalledOnlyIds,
+            session.user.id,
+          ),
+          unbindToolPrefixesFromArrayColumn(
+            tx,
+            workflow,
+            uninstalledOnlyIds,
+            session.user.id,
+          ),
+          unbindWorkflowNodeMcpRefs(tx, uninstalledOnlyIds, session.user.id),
+        ]);
       }
 
       return ownedResults.length + installResults.length;

@@ -3,7 +3,10 @@
 import { and, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { userMcpServerInstall } from "@/drizzle/schemas/mcp-server-schema";
+import {
+  mcpOAuthCredential,
+  userMcpServerInstall,
+} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { encrypt } from "@/lib/encryption/encrypt";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -14,12 +17,24 @@ import { mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
+const installedOAuthConfigSchema = z.object({
+  oauthClientId: z.string().max(512).nullable().optional(),
+  oauthClientSecret: z.string().max(2048).nullable().optional(),
+  clearOAuthClientSecret: z.boolean().optional(),
+});
+
+export type InstalledServerOAuthConfig = z.infer<
+  typeof installedOAuthConfigSchema
+>;
+
 /**
- * Updates the custom headers for an installed public MCP server.
- * Runs on server only — invoked from client via Server Action.
+ * Updates the custom headers and/or subscriber OAuth credentials for an installed
+ * public MCP server. Runs on server only — invoked from client via Server Action.
  *
  * @param installOrServerId - Installation ID or Server ID.
  * @param headers - Optional custom headers JSON string configured by subscriber.
+ * @param clearHeaders - When true, clears saved custom headers even if `headers` is empty.
+ * @param oauthConfig - Optional subscriber OAuth client ID / secret overrides.
  * @returns Result void.
  * @author Maruf Bepary
  */
@@ -28,6 +43,7 @@ export const updateInstalledServerHeaders = defineAction(
     installOrServerId: string,
     headers?: string | null,
     clearHeaders = false,
+    oauthConfig?: InstalledServerOAuthConfig,
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
@@ -45,31 +61,85 @@ export const updateInstalledServerHeaders = defineAction(
       if (!parsedHeaders.success) {
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
-          message: parsedHeaders.error.issues[0]?.message ?? "Invalid headers",
+          message: parsedHeaders.error.issues[0].message,
         });
       }
     }
 
-    if (!trimmedHeaders && !clearHeaders) {
+    let parsedOAuth: InstalledServerOAuthConfig | undefined;
+    if (oauthConfig !== undefined) {
+      const result = installedOAuthConfigSchema.safeParse(oauthConfig);
+      if (!result.success) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: result.error.issues[0].message,
+        });
+      }
+      parsedOAuth = result.data;
+    }
+
+    const setFields: Partial<typeof userMcpServerInstall.$inferInsert> = {};
+    if (trimmedHeaders) {
+      setFields.headers = encrypt(trimmedHeaders);
+    } else if (clearHeaders) {
+      setFields.headers = null;
+    }
+
+    let hasOAuthChange = false;
+    if (parsedOAuth) {
+      if (parsedOAuth.oauthClientId !== undefined) {
+        const trimmedClientId = parsedOAuth.oauthClientId?.trim() ?? "";
+        setFields.oauthClientId = trimmedClientId || null;
+        hasOAuthChange = true;
+      }
+      const trimmedSecret = parsedOAuth.oauthClientSecret?.trim() ?? "";
+      if (trimmedSecret) {
+        setFields.oauthClientSecret = encrypt(trimmedSecret);
+        hasOAuthChange = true;
+      } else if (parsedOAuth.clearOAuthClientSecret) {
+        setFields.oauthClientSecret = null;
+        hasOAuthChange = true;
+      }
+    }
+
+    if (Object.keys(setFields).length === 0) {
       return ok(undefined);
     }
 
-    const updated = await db
-      .update(userMcpServerInstall)
-      .set({
-        headers: trimmedHeaders ? encrypt(trimmedHeaders) : null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          or(
-            eq(userMcpServerInstall.id, parsedId.data),
-            eq(userMcpServerInstall.serverId, parsedId.data),
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(userMcpServerInstall)
+        .set({
+          ...setFields,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(userMcpServerInstall.userId, session.user.id),
+            or(
+              eq(userMcpServerInstall.id, parsedId.data),
+              eq(userMcpServerInstall.serverId, parsedId.data),
+            ),
           ),
-        ),
-      )
-      .returning({ id: userMcpServerInstall.id });
+        )
+        .returning({
+          id: userMcpServerInstall.id,
+          serverId: userMcpServerInstall.serverId,
+        });
+
+      if (rows.length > 0 && hasOAuthChange) {
+        await tx
+          .delete(mcpOAuthCredential)
+          .where(
+            and(
+              eq(mcpOAuthCredential.userId, session.user.id),
+              eq(mcpOAuthCredential.serverId, rows[0].serverId),
+            ),
+          );
+      }
+
+      return rows;
+    });
 
     if (updated.length === 0) {
       return fail({

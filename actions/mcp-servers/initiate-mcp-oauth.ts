@@ -2,6 +2,7 @@
 
 import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { z } from "zod";
+import { MCP_SETTINGS } from "@/config/mcp";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
@@ -12,6 +13,7 @@ import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
 import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
+import { withTimeout } from "@/lib/mcp/with-timeout";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -20,7 +22,10 @@ import type { Result } from "@/types/result";
 const log = getLogger(["app", "actions", "mcp", "oauth", "initiate"]);
 
 const initiateMcpOAuthSchema = z.object({
-  serverId: z.string().min(1, "Server ID is required"),
+  serverId: z
+    .string()
+    .min(1, "Server ID is required")
+    .pipe(z.uuid("Invalid MCP server ID")),
 });
 
 export type InitiateMcpOAuthInput = z.infer<typeof initiateMcpOAuthSchema>;
@@ -81,11 +86,15 @@ export const initiateMcpOAuth = defineAction(
     });
 
     try {
-      const authResult = await mcpAuth(provider, {
-        serverUrl: effectiveRow.url,
-        scope: serverConfig.oauthScope ?? undefined,
-        fetchFn: safeMcpFetch,
-      });
+      const authResult = await withTimeout(
+        mcpAuth(provider, {
+          serverUrl: effectiveRow.url,
+          scope: serverConfig.oauthScope ?? undefined,
+          fetchFn: safeMcpFetch,
+        }),
+        MCP_SETTINGS.MCP_TIMEOUT_MS,
+        "OAuth authorization initiation",
+      );
 
       if (authResult === "AUTHORIZED") {
         return ok({ alreadyAuthorized: true });
@@ -116,10 +125,7 @@ export const initiateMcpOAuth = defineAction(
 
       return fail({
         code: ERROR_CODE.INTERNAL,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Failed to initiate OAuth flow",
+        message: "Failed to initiate OAuth flow",
         ref,
       });
     }

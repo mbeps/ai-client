@@ -15,7 +15,11 @@ vi.mock("@/lib/mcp/discover-tools-and-resources", () => ({
   discoverToolsAndResources: discoverToolsAndResourcesMock,
 }));
 
-import { discoverMcpServerTools } from "@/lib/mcp/discover-mcp-server-tools";
+import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
+
+const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
+const SRV_UUID_DISABLED = "22222222-2222-4222-8222-222222222222";
+const SRV_UUID_PUB = "33333333-3333-4333-8333-333333333333";
 
 describe("discoverMcpServerTools", () => {
   beforeEach(() => {
@@ -23,7 +27,15 @@ describe("discoverMcpServerTools", () => {
     requireSessionMock.mockResolvedValue({ user: { id: "user-1" } });
   });
 
-  it("throws Not Found when server does not exist", async () => {
+  it("returns INVALID_INPUT when serverId is not a valid UUID", async () => {
+    const res = await discoverMcpServerTools("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("INVALID_INPUT");
+    }
+  });
+
+  it("returns NOT_FOUND when server does not exist", async () => {
     const mockSelectServer = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockResolvedValue([]),
@@ -37,7 +49,11 @@ describe("discoverMcpServerTools", () => {
       .mockReturnValueOnce(mockSelectServer)
       .mockReturnValueOnce(mockSelectInstall);
 
-    await expect(discoverMcpServerTools("srv-1")).rejects.toThrow("Not Found");
+    const res = await discoverMcpServerTools(SRV_UUID_1);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.message).toBe("Not Found");
+    }
   });
 
   it("returns empty tools, resources, and prompts without calling discoverToolsAndResources when server is disabled", async () => {
@@ -65,8 +81,11 @@ describe("discoverMcpServerTools", () => {
       .mockReturnValueOnce(mockSelectServer)
       .mockReturnValueOnce(mockSelectInstall);
 
-    const result = await discoverMcpServerTools("srv-disabled");
-    expect(result).toEqual({ tools: [], resources: [], prompts: [] });
+    const result = await discoverMcpServerTools(SRV_UUID_DISABLED);
+    expect(result).toEqual({
+      ok: true,
+      value: { tools: [], resources: [], prompts: [] },
+    });
     expect(discoverToolsAndResourcesMock).not.toHaveBeenCalled();
   });
 
@@ -102,8 +121,8 @@ describe("discoverMcpServerTools", () => {
     };
     discoverToolsAndResourcesMock.mockResolvedValue(mockDiscovered);
 
-    const result = await discoverMcpServerTools("srv-1");
-    expect(result).toEqual(mockDiscovered);
+    const result = await discoverMcpServerTools(SRV_UUID_1);
+    expect(result).toEqual({ ok: true, value: mockDiscovered });
     expect(discoverToolsAndResourcesMock).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "srv-1",
@@ -148,8 +167,8 @@ describe("discoverMcpServerTools", () => {
     };
     discoverToolsAndResourcesMock.mockResolvedValue(mockDiscovered);
 
-    const result = await discoverMcpServerTools("srv-pub");
-    expect(result).toEqual(mockDiscovered);
+    const result = await discoverMcpServerTools(SRV_UUID_PUB);
+    expect(result).toEqual({ ok: true, value: mockDiscovered });
     expect(discoverToolsAndResourcesMock).toHaveBeenCalledWith(
       expect.objectContaining({
         headers: JSON.stringify({ "X-Custom": "install-header" }),
@@ -182,9 +201,11 @@ describe("discoverMcpServerTools", () => {
       .mockReturnValueOnce(mockSelectServer)
       .mockReturnValueOnce(mockSelectInstall);
 
-    await expect(
-      discoverMcpServerTools("srv-pub-publisher-headers"),
-    ).rejects.toThrow("Not Found");
+    const res = await discoverMcpServerTools(SRV_UUID_PUB);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.message).toBe("Not Found");
+    }
     expect(discoverToolsAndResourcesMock).not.toHaveBeenCalled();
   });
 });

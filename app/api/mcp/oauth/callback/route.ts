@@ -2,6 +2,7 @@ import { auth as mcpAuth } from "@ai-sdk/mcp";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { env } from "@/config/env";
+import { MCP_SETTINGS } from "@/config/mcp";
 import { ROUTES } from "@/config/routes";
 import { db } from "@/drizzle/db";
 import { auth } from "@/lib/auth/auth";
@@ -14,6 +15,7 @@ import {
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
 import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
+import { withTimeout } from "@/lib/mcp/with-timeout";
 
 const log = getLogger(["app", "api", "mcp", "oauth", "callback"]);
 
@@ -81,7 +83,11 @@ export async function GET(req: Request) {
       );
     }
 
-    const credential = await claimMcpOAuthCredentialByState(db, state);
+    const credential = await claimMcpOAuthCredentialByState(
+      db,
+      state,
+      session.user.id,
+    );
     if (!credential) {
       log.warn("OAuth callback received with invalid or expired state");
       return NextResponse.redirect(
@@ -89,16 +95,6 @@ export async function GET(req: Request) {
           `${ROUTES.SETTINGS.CONNECTORS.path}?error=invalid_or_expired_state`,
           baseUrl,
         ),
-      );
-    }
-
-    if (credential.userId !== session.user.id) {
-      log.warn(
-        "OAuth callback state userId mismatch (expected: {expected}, actual: {actual})",
-        { expected: credential.userId, actual: session.user.id },
-      );
-      return NextResponse.redirect(
-        new URL(`${ROUTES.SETTINGS.CONNECTORS.path}?error=forbidden`, baseUrl),
       );
     }
 
@@ -132,13 +128,17 @@ export async function GET(req: Request) {
     });
 
     try {
-      await mcpAuth(provider, {
-        serverUrl: serverRow.url,
-        authorizationCode: code,
-        callbackState: state,
-        callbackIssuer: iss,
-        fetchFn: safeMcpFetch,
-      });
+      await withTimeout(
+        mcpAuth(provider, {
+          serverUrl: serverRow.url,
+          authorizationCode: code,
+          callbackState: state,
+          callbackIssuer: iss,
+          fetchFn: safeMcpFetch,
+        }),
+        MCP_SETTINGS.MCP_TIMEOUT_MS,
+        "OAuth token exchange",
+      );
 
       log.info("OAuth exchange completed successfully for server {serverId}", {
         serverId: serverRow.id,

@@ -7,6 +7,7 @@ import type {
 } from "@ai-sdk/mcp";
 import crypto from "crypto";
 import { env } from "@/config/env";
+import { ROUTES } from "@/config/routes";
 import type { db as defaultDb } from "@/drizzle/db";
 import {
   deleteMcpOAuthCredential,
@@ -50,14 +51,17 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   get redirectUrl(): string | URL {
     const baseUrl = env.BETTER_AUTH_URL;
-    return new URL("/api/mcp/oauth/callback", baseUrl).toString();
+    return new URL(ROUTES.API.MCP_OAUTH.CALLBACK.path, baseUrl).toString();
   }
 
   get clientMetadata(): OAuthClientMetadata {
     const baseUrl = env.BETTER_AUTH_URL;
-    const redirectUri = new URL("/api/mcp/oauth/callback", baseUrl).toString();
+    const redirectUri = new URL(
+      ROUTES.API.MCP_OAUTH.CALLBACK.path,
+      baseUrl,
+    ).toString();
     const clientUri = new URL(
-      "/api/mcp/oauth/client-metadata",
+      ROUTES.API.MCP_OAUTH.CLIENT_METADATA.path,
       baseUrl,
     ).toString();
 
@@ -155,16 +159,6 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   async clientInformation(): Promise<OAuthClientInformation | undefined> {
-    if (this.userId) {
-      const cred = await getMcpOAuthCredential(this.db, {
-        userId: this.userId,
-        serverId: this.server.id,
-      });
-      if (cred?.clientInformation?.client_id) {
-        return cred.clientInformation as OAuthClientInformation;
-      }
-    }
-
     if (this.server.oauthClientId) {
       const hasStoredAs = Boolean(
         this.userId && (await this.authorizationServerInformation()),
@@ -178,6 +172,16 @@ export class McpOAuthProvider implements OAuthClientProvider {
           }),
         }),
       };
+    }
+
+    if (this.userId) {
+      const cred = await getMcpOAuthCredential(this.db, {
+        userId: this.userId,
+        serverId: this.server.id,
+      });
+      if (cred?.clientInformation?.client_id) {
+        return cred.clientInformation as OAuthClientInformation;
+      }
     }
 
     return undefined;

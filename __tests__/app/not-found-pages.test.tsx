@@ -76,7 +76,7 @@ describe("Not Found Pages", () => {
     render(<ConnectorNotFound />);
     expect(screen.getByText("Connector not found")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /back to connectors/i });
-    expect(link).toHaveAttribute("href", ROUTES.CONNECTORS.path);
+    expect(link).toHaveAttribute("href", ROUTES.SETTINGS.CONNECTORS.path);
   });
 
   it("renders PromptNotFound with link to prompts", () => {

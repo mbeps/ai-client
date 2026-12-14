@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -20,7 +21,7 @@ import type { Result } from "@/types/result";
 const log = getLogger(["app", "actions", "mcp", "tool-approvals"]);
 
 const updateMcpToolApprovalsSchema = z.object({
-  serverId: z.string().min(1),
+  serverId: z.uuid(),
   autoApprovedTools: z.array(z.string().max(200)).max(200),
   blockedTools: z.array(z.string().max(200)).max(200).optional(),
 });
@@ -44,7 +45,7 @@ export const updateMcpToolApprovals = defineAction(
     if (!parsed.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
-        message: parsed.error.issues[0]?.message ?? "Invalid input",
+        message: parsed.error.issues[0].message,
       });
     }
     const { serverId, autoApprovedTools, blockedTools } = parsed.data;
@@ -77,14 +78,12 @@ export const updateMcpToolApprovals = defineAction(
         count: cleaned.length,
         blockedCount: cleanedBlocked?.length,
       });
-      return ok({
-        ...updatedPersonal,
-        headers: updatedPersonal.headers ? "[REDACTED]" : null,
-        oauthClientSecret: updatedPersonal.oauthClientSecret
-          ? "[REDACTED]"
-          : null,
-        isInstalled: false,
-      });
+      return ok(
+        redactMcpServerRow({
+          ...updatedPersonal,
+          isInstalled: false,
+        }),
+      );
     }
 
     const [updatedInstall] = await db
@@ -120,24 +119,26 @@ export const updateMcpToolApprovals = defineAction(
       blockedCount: cleanedBlocked?.length,
     });
 
-    return ok({
-      id: sourceServer.id,
-      userId: sourceServer.userId,
-      name: sourceServer.name,
-      url: sourceServer.url,
-      headers: updatedInstall.headers ? "[REDACTED]" : null,
-      enabled: updatedInstall.enabled,
-      isPublic: false,
-      authType: sourceServer.authType,
-      oauthClientId: updatedInstall.oauthClientId,
-      oauthClientSecret: updatedInstall.oauthClientSecret ? "[REDACTED]" : null,
-      oauthScope: sourceServer.oauthScope,
-      autoApprovedTools: updatedInstall.autoApprovedTools,
-      blockedTools: updatedInstall.blockedTools ?? [],
-      createdAt: updatedInstall.createdAt,
-      updatedAt: updatedInstall.updatedAt,
-      isInstalled: true,
-      installId: updatedInstall.id,
-    });
+    return ok(
+      redactMcpServerRow({
+        id: sourceServer.id,
+        userId: sourceServer.userId,
+        name: sourceServer.name,
+        url: sourceServer.url,
+        headers: updatedInstall.headers,
+        enabled: updatedInstall.enabled,
+        isPublic: false,
+        authType: sourceServer.authType,
+        oauthClientId: updatedInstall.oauthClientId,
+        oauthClientSecret: updatedInstall.oauthClientSecret,
+        oauthScope: sourceServer.oauthScope,
+        autoApprovedTools: updatedInstall.autoApprovedTools,
+        blockedTools: updatedInstall.blockedTools ?? [],
+        createdAt: updatedInstall.createdAt,
+        updatedAt: updatedInstall.updatedAt,
+        isInstalled: true,
+        installId: updatedInstall.id,
+      }),
+    );
   },
 );

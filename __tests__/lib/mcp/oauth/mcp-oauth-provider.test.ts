@@ -193,6 +193,17 @@ describe("McpOAuthProvider", () => {
     expect(await unauthProvider.authorizationServerInformation()).toBeUndefined();
     expect(await unauthProvider.storedState()).toBeUndefined();
 
+    const unauthNoClientId = new McpOAuthProvider({
+      server: { ...server, oauthClientId: undefined, oauthClientSecret: undefined },
+    });
+    expect(await unauthNoClientId.clientInformation()).toBeUndefined();
+
+    const withInitialState = new McpOAuthProvider({
+      server,
+      initialStoredState: "preset-state",
+    });
+    expect(await withInitialState.storedState()).toBe("preset-state");
+
     // No-op methods
     await unauthProvider.saveClientInformation({ client_id: "c" });
     await unauthProvider.saveAuthorizationServerInformation({ authorizationServerUrl: "https://auth", tokenEndpoint: "https://token" });
@@ -207,7 +218,11 @@ describe("McpOAuthProvider", () => {
       oauthState: "active-state",
     });
 
-    const provider = new McpOAuthProvider({ server, userId: "user-1", db: mockDb });
+    const provider = new McpOAuthProvider({
+      server: { ...server, oauthClientId: undefined, oauthClientSecret: undefined },
+      userId: "user-1",
+      db: mockDb,
+    });
 
     const clientInfo = await provider.clientInformation();
     expect(clientInfo?.client_id).toBe("dyn-client-id");
@@ -225,8 +240,33 @@ describe("McpOAuthProvider", () => {
     expect(mockDb.insert).toHaveBeenCalled();
   });
 
+  it("prefers explicit server.oauthClientId over stored DCR clientInformation", async () => {
+    mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValue({
+      clientInformation: { client_id: "dyn-client-id" },
+      authorizationServerInfo: null,
+    });
+
+    const provider = new McpOAuthProvider({
+      server: {
+        ...server,
+        oauthClientId: "explicit-client-id",
+        oauthClientSecret: "explicit-secret",
+      },
+      userId: "user-1",
+      db: mockDb,
+    });
+
+    const clientInfo = await provider.clientInformation();
+    expect(clientInfo?.client_id).toBe("explicit-client-id");
+    expect(clientInfo?.client_secret).toBe("explicit-secret");
+  });
+
   it("invalidates credentials by scope", async () => {
-    const provider = new McpOAuthProvider({ server, userId: "user-1", db: mockDb });
+    const provider = new McpOAuthProvider({
+      server: { ...server, oauthClientId: undefined, oauthClientSecret: undefined },
+      userId: "user-1",
+      db: mockDb,
+    });
 
     await provider.invalidateCredentials("all");
     expect(mockDb.delete).toHaveBeenCalled();
@@ -336,9 +376,9 @@ describe("McpOAuthProvider", () => {
       expect(await fallbackProvider.authorizationServerInformation()).toBeUndefined();
 
       // 11. Decision #6 Option A: confidential client binds issuer to server origin when no stored AS info
-      mockDb.query.mcpOAuthCredential.findFirst
-        .mockResolvedValueOnce({ clientInformation: null })
-        .mockResolvedValueOnce({ authorizationServerInfo: null });
+      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
+        authorizationServerInfo: null,
+      });
       const confidentialProvider = new McpOAuthProvider({
         server,
         userId: "user-1",

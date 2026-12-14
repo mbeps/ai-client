@@ -46,11 +46,8 @@ function formatToolArgs(args: unknown): string {
  * server permissions.
  */
 function resolveExistingServerAllowlist(serverId: string): string[] {
-  const { mcpServers, publicMcpServers } = useAppStore.getState();
-  const match =
-    mcpServers.find((s) => s.id === serverId) ??
-    publicMcpServers.find((s) => s.id === serverId);
-  return match?.autoApprovedTools ?? [];
+  const { mcpServers } = useAppStore.getState();
+  return mcpServers.find((s) => s.id === serverId)?.autoApprovedTools ?? [];
 }
 
 /**

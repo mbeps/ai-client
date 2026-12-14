@@ -28,7 +28,7 @@ function safeDecryptJson<T = Record<string, unknown>>(
   val?: string | null | Record<string, unknown>,
 ): T | null {
   if (!val) return null;
-  if (typeof val === "object") return val as unknown as T;
+  if (typeof val === "object") return val as T;
   const decrypted = safeDecrypt(val);
   if (!decrypted) return null;
   try {
@@ -130,6 +130,7 @@ export async function getMcpOAuthCredentialByState(
 export async function claimMcpOAuthCredentialByState(
   db: Database = defaultDb,
   state: string,
+  userId: string,
 ): Promise<DecryptedMcpOAuthCredential | null> {
   const now = new Date();
   const [row] = await db
@@ -143,6 +144,7 @@ export async function claimMcpOAuthCredentialByState(
       and(
         eq(mcpOAuthCredential.oauthState, state),
         gt(mcpOAuthCredential.stateExpiresAt, now),
+        eq(mcpOAuthCredential.userId, userId),
       ),
     )
     .returning();
@@ -314,13 +316,16 @@ export async function invalidateMcpOAuthTokensIfMatching(
     ) {
       const currentAccess = safeDecrypt(row.accessToken);
       const currentRefresh = safeDecrypt(row.refreshToken);
-      const accessMatches =
+      if (
         expectedAccessToken !== undefined &&
-        currentAccess === expectedAccessToken;
-      const refreshMatches =
+        currentAccess !== expectedAccessToken
+      ) {
+        return;
+      }
+      if (
         expectedRefreshToken !== undefined &&
-        currentRefresh === expectedRefreshToken;
-      if (!accessMatches && !refreshMatches) {
+        currentRefresh !== expectedRefreshToken
+      ) {
         return;
       }
     }

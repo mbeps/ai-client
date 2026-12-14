@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Globe, Loader2, Plus, Search, Server, X } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { addPublicServer } from "@/actions/mcp-servers/add-public-server";
 import { Badge } from "@/components/ui/badge";
@@ -47,67 +47,65 @@ export function PublicServerDiscovery({
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [addingId, setAddingId] = useState<string | null>(null);
-  const [_isPending, startTransition] = useTransition();
+  const mountedRef = useRef(true);
 
-  // Load public servers on mount
   useEffect(() => {
+    mountedRef.current = true;
     const init = async () => {
       try {
         await loadPublicMcpServers();
       } finally {
-        setIsLoading(false);
+        if (mountedRef.current) {
+          setIsLoading(false);
+        }
       }
     };
-    init();
+    void init();
+    return () => {
+      mountedRef.current = false;
+    };
   }, [loadPublicMcpServers]);
 
-  // Filter public servers by search and exclude those the user already has
+  const installedServerIds = useMemo(
+    () => new Set(mcpServers.map((s) => s.id)),
+    [mcpServers],
+  );
+
+  // Filter public servers by search
   const filteredServers = useMemo(() => {
-    // Get existing personal servers as a set for quick lookup
-    const existingServerNames = new Set(
-      mcpServers.map((s) => s.name.toLowerCase()),
+    const lowerSearch = search.toLowerCase();
+    return publicMcpServers.filter((server) =>
+      server.name.toLowerCase().includes(lowerSearch),
     );
-
-    return publicMcpServers.filter((server) => {
-      const matchesSearch = server.name
-        .toLowerCase()
-        .includes(search.toLowerCase());
-      const _alreadyAdded = existingServerNames.has(server.name.toLowerCase());
-
-      // We show servers even if they match names of existing ones,
-      // but maybe highlight them or prevent double-adding.
-      // addPublicServer action also handles validation.
-      return matchesSearch;
-    });
-  }, [publicMcpServers, mcpServers, search]);
+  }, [publicMcpServers, search]);
 
   /**
    * Handles adding a public server to the user's personal list.
    */
-  const handleAddServer = (serverId: string, serverName: string) => {
+  const handleAddServer = async (serverId: string, serverName: string) => {
     setAddingId(serverId);
-    startTransition(async () => {
-      try {
-        const res = await addPublicServer(serverId);
-        if (!res.ok) {
-          toast.error(res.error.message || "Failed to add server");
-          return;
-        }
-        toast.success(`Succesfully added "${serverName}"`);
+    try {
+      const res = await addPublicServer(serverId);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to add server");
+        return;
+      }
+      toast.success(`Successfully added "${serverName}"`);
 
-        // Refresh local lists
-        await Promise.all([loadMcpServers(), loadPublicMcpServers()]);
+      // Refresh local lists
+      await Promise.all([loadMcpServers(), loadPublicMcpServers()]);
 
-        onSuccess?.();
-        onClose?.();
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to add server",
-        );
-      } finally {
+      onSuccess?.();
+      onClose?.();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to add server",
+      );
+    } finally {
+      if (mountedRef.current) {
         setAddingId(null);
       }
-    });
+    }
   };
 
   return (
@@ -149,7 +147,7 @@ export function PublicServerDiscovery({
               const isAdding = addingId === server.id;
               const isAlreadyAdded =
                 Boolean(server.isInstalled) ||
-                mcpServers.some((s) => s.id === server.id);
+                installedServerIds.has(server.id);
 
               return (
                 <Card

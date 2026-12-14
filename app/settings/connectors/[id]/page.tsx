@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
 import { EditServerForm } from "@/components/mcp/edit-server-form";
@@ -69,16 +69,38 @@ export default function McpServerPage() {
     }),
   );
 
-  const [oauthStatus] = useQueryState("oauth");
-  const [oauthError] = useQueryState("error");
+  const handledOAuthQueryRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const search = window.location.search;
+    if (!search || handledOAuthQueryRef.current === search) return;
+    const params = new URLSearchParams(search);
+    const oauthStatus = params.get("oauth");
+    const oauthError = params.get("error");
+    const errorDescription = params.get("error_description");
+    const ref = params.get("ref");
+    if (!oauthStatus && !oauthError && !errorDescription && !ref) return;
+
+    handledOAuthQueryRef.current = search;
     if (oauthStatus === "connected") {
       toast.success("OAuth 2.1 connected successfully!");
     } else if (oauthError) {
-      toast.error(`OAuth connection failed: ${oauthError}`);
+      const detail = errorDescription || oauthError;
+      toast.error(
+        `OAuth connection failed: ${detail}${ref ? ` (Ref: ${ref})` : ""}`,
+      );
     }
-  }, [oauthStatus, oauthError]);
+
+    params.delete("oauth");
+    params.delete("error");
+    params.delete("error_description");
+    params.delete("ref");
+    const nextSearch = params.toString();
+    const basePath = ROUTES.SETTINGS.CONNECTORS.detail(serverId);
+    router.replace(nextSearch ? `${basePath}?${nextSearch}` : basePath, {
+      scroll: false,
+    });
+  }, [router, serverId]);
 
   if (loading) {
     return <EntityDetailSkeleton />;
@@ -113,7 +135,7 @@ export default function McpServerPage() {
         asChild
         className="text-muted-foreground hover:text-foreground mb-4 -ml-2 transition-colors"
       >
-        <Link href={ROUTES.CONNECTORS.path}>
+        <Link href={ROUTES.SETTINGS.CONNECTORS.path}>
           <ChevronLeft className="mr-1 h-4 w-4" />
           Back to Connectors
         </Link>

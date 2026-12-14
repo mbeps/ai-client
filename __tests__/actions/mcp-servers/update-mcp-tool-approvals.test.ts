@@ -43,6 +43,12 @@ vi.mock("next/cache", () => ({
 
 import { updateMcpToolApprovals } from "@/actions/mcp-servers/update-mcp-tool-approvals";
 
+const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
+
+const SRV_UUID_PUB = "22222222-2222-4222-8222-222222222222";
+const SRV_UUID_PUB_SECRET = "33333333-3333-4333-8333-333333333333";
+const SRV_UUID_MISSING = "99999999-9999-4999-8999-999999999999";
+
 describe("updateMcpToolApprovals", () => {
   const userId = "user-123";
 
@@ -53,9 +59,20 @@ describe("updateMcpToolApprovals", () => {
     mockSelectWhere.mockResolvedValue([]);
   });
 
+  it("rejects invalid serverId UUID", async () => {
+    const result = await updateMcpToolApprovals({
+      serverId: "not-a-uuid",
+      autoApprovedTools: ["search"],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+  });
+
   it("updates autoApprovedTools on an owned personal server, trimming and deduplicating", async () => {
     const updatedRow = {
-      id: "srv-1",
+      id: SRV_UUID_1,
       userId,
       name: "My Server",
       url: "https://example.com/mcp",
@@ -73,7 +90,7 @@ describe("updateMcpToolApprovals", () => {
     mockUpdateReturning.mockResolvedValueOnce([updatedRow]);
 
     const result = await updateMcpToolApprovals({
-      serverId: "srv-1",
+      serverId: SRV_UUID_1,
       autoApprovedTools: [" search ", "fetch", "search", "", "  "],
     });
 
@@ -86,7 +103,7 @@ describe("updateMcpToolApprovals", () => {
     expect(result).toEqual({
       ok: true,
       value: expect.objectContaining({
-        id: "srv-1",
+        id: SRV_UUID_1,
         autoApprovedTools: ["search", "fetch"],
         isInstalled: false,
       }),
@@ -123,7 +140,7 @@ describe("updateMcpToolApprovals", () => {
     mockSelectWhere.mockResolvedValueOnce([sourceServer]);
 
     const result = await updateMcpToolApprovals({
-      serverId: "srv-pub",
+      serverId: SRV_UUID_PUB,
       autoApprovedTools: ["read_docs"],
     });
 
@@ -176,7 +193,7 @@ describe("updateMcpToolApprovals", () => {
       .mockResolvedValueOnce([{ ...sourceServer, oauthClientSecret: null }]);
 
     const fromSource = await updateMcpToolApprovals({
-      serverId: "srv-pub-secret",
+      serverId: SRV_UUID_PUB_SECRET,
       autoApprovedTools: ["read_docs"],
     });
     expect(fromSource.ok).toBe(true);
@@ -186,7 +203,7 @@ describe("updateMcpToolApprovals", () => {
     }
 
     const fromInstall = await updateMcpToolApprovals({
-      serverId: "srv-pub-secret",
+      serverId: SRV_UUID_PUB_SECRET,
       autoApprovedTools: ["read_docs"],
     });
     expect(fromInstall.ok).toBe(true);
@@ -217,7 +234,7 @@ describe("updateMcpToolApprovals", () => {
     mockUpdateReturning.mockResolvedValueOnce([updatedRow]);
 
     const result = await updateMcpToolApprovals({
-      serverId: "srv-1",
+      serverId: SRV_UUID_1,
       autoApprovedTools: ["search", "fetch"],
       blockedTools: [" search ", "search", ""],
     });
@@ -244,7 +261,7 @@ describe("updateMcpToolApprovals", () => {
     mockUpdateReturning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
     const result = await updateMcpToolApprovals({
-      serverId: "missing-srv",
+      serverId: SRV_UUID_MISSING,
       autoApprovedTools: ["tool_a"],
     });
 
@@ -263,7 +280,7 @@ describe("updateMcpToolApprovals", () => {
     mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await updateMcpToolApprovals({
-      serverId: "srv-gone",
+      serverId: SRV_UUID_MISSING,
       autoApprovedTools: ["tool_a"],
     });
 
