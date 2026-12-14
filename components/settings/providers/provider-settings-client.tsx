@@ -2,7 +2,7 @@
 
 import { Boxes, Database, FileJson, Loader2, Settings2 } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { DefaultModelPicker } from "@/components/settings/providers/default-model-picker";
 import { ImportExportPanel } from "@/components/settings/providers/import-export-panel";
@@ -15,7 +15,7 @@ import {
   SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { useProviders } from "@/hooks/use-providers";
-import { useUserModels } from "@/hooks/use-user-models";
+import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
@@ -60,7 +60,10 @@ export function ProviderSettingsClient({
     isLoading: modelsLoading,
     refresh: refreshModels,
   } = useUserModels("chat");
-  const { models: embeddingModels } = useUserModels("embedding");
+  const embeddingModels = useMemo(
+    () => filterUserModelOptions(rawModels, "embedding"),
+    [rawModels],
+  );
 
   const isLoading = providersLoading || modelsLoading;
 

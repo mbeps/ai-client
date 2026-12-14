@@ -169,7 +169,9 @@ describe("ImportExportPanel UI component", () => {
       expect(importProviderRegistry).toHaveBeenCalledTimes(1);
     });
 
-    expect(invalidateProviderRegistryCache).toHaveBeenCalledTimes(1);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("Imported: 1 providers, 2 models");
     expect(fileInput.value).toBe("");

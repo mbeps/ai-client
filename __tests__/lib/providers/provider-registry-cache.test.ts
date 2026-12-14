@@ -136,5 +136,28 @@ describe("provider-registry-cache lib", () => {
     // Cache data was not populated because generation mismatched
     expect(getProviderRegistryCachedData("providers")).toBeNull();
   });
+
+  it("sweeps expired GC entries silently when { silent: true } is passed", async () => {
+    vi.useFakeTimers();
+    const startTime = new Date("2026-01-01T00:00:00Z").getTime();
+    vi.setSystemTime(startTime);
+
+    await fetchProviderRegistryWithCache("providers", async () => [{ id: "p1" }]);
+    const listener = vi.fn();
+    subscribeProviderRegistryCache("providers", listener);
+
+    // Advance past GC threshold (2 hours + 1 minute)
+    vi.setSystemTime(startTime + 2 * 60 * 60 * 1000 + 60 * 1000);
+
+    expect(getProviderRegistryCachedData("providers", { silent: true })).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+
+    // Re-populate and verify default non-silent sweep still emits
+    await fetchProviderRegistryWithCache("providers", async () => [{ id: "p2" }]);
+    listener.mockClear();
+    vi.setSystemTime(startTime + 4 * 60 * 60 * 1000 + 120 * 1000);
+    expect(getProviderRegistryCachedData("providers")).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 });
 

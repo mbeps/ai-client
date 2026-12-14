@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
@@ -60,6 +61,11 @@ vi.mock("@/actions/user-settings/get-user-settings", () => ({
   getUserSettings: vi.fn(),
 }));
 
+// Memories
+vi.mock("@/actions/memories/list-memories", () => ({
+  listMemories: vi.fn(),
+}));
+
 // Discover All Prompts
 vi.mock("@/actions/mcp/discover-all-prompts", () => ({
   discoverAllPrompts: vi.fn(),
@@ -73,6 +79,7 @@ import { listPublicMcpServers as listPublicMcpServersAction } from "@/actions/mc
 import { listSkills as listSkillsAction } from "@/actions/skills/list-skills";
 import { listWorkflows as listWorkflowsAction } from "@/actions/workflows/list-workflows";
 import { getUserSettings as getUserSettingsAction } from "@/actions/user-settings/get-user-settings";
+import { listMemories as listMemoriesAction } from "@/actions/memories/list-memories";
 import { discoverAllPrompts as discoverAllPromptsAction } from "@/actions/mcp/discover-all-prompts";
 // ─── Import mocked modules for per-test configuration ─────────────────────
 import { listProjects as listProjectsAction } from "@/actions/projects/list-projects";
@@ -493,7 +500,197 @@ describe("EntitySlice — loadError", () => {
     vi.mocked(listAgentsAction).mockRejectedValueOnce(new Error("boom"));
     await expect(
       useAppStore.getState().loadAgents(),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
+  });
+
+  it("loaders return true on success and false on { ok: false } or thrown error", async () => {
+    vi.mocked(listProjectsAction).mockResolvedValueOnce([makeProjectRow("p1")]);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(true);
+
+    vi.mocked(listProjectsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [makeProjectRow("p2")],
+    } as never);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(true);
+    expect(useAppStore.getState().projects[0]?.id).toBe("p2");
+
+    vi.mocked(listProjectsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(false);
+
+    vi.mocked(listProjectsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(false);
+
+    vi.mocked(listAgentsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [],
+    } as never);
+    await expect(useAppStore.getState().loadAgents()).resolves.toBe(true);
+
+    vi.mocked(listAgentsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadAgents()).resolves.toBe(false);
+
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [],
+    } as never);
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(true);
+
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(false);
+
+    vi.mocked(discoverAllPromptsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(false);
+
+    vi.mocked(getUserSettingsAction).mockResolvedValueOnce({
+      ok: true,
+      value: { id: "us-1", userId: "u1" },
+    } as never);
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(true);
+
+    vi.mocked(getUserSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(false);
+
+    vi.mocked(getUserSettingsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(false);
+  });
+
+  it("discards stale resolved data and caught errors when clearHydrationState() runs mid-flight", async () => {
+    useAppStore.setState({ ...RESET_STATE, loadError: null, userSettings: null });
+    let resolveProjects!: (v: unknown[]) => void;
+    vi.mocked(listProjectsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveProjects = r;
+      }) as never,
+    );
+
+    const pPromise = useAppStore.getState().loadProjects();
+    clearHydrationState();
+    resolveProjects([makeProjectRow("stale-p")]);
+    await expect(pPromise).resolves.toBe(false);
+    expect(useAppStore.getState().projects).toEqual([]);
+    expect(useAppStore.getState().loadError).toBeNull();
+
+    let rejectAgents!: (e: Error) => void;
+    vi.mocked(listAgentsAction).mockReturnValueOnce(
+      new Promise((_r, rej) => {
+        rejectAgents = rej;
+      }) as never,
+    );
+    const aPromise = useAppStore.getState().loadAgents();
+    clearHydrationState();
+    rejectAgents(new Error("stale error"));
+    await expect(aPromise).resolves.toBe(false);
+    expect(useAppStore.getState().loadError).toBeNull();
+
+    let resolveAgents!: (v: unknown) => void;
+    vi.mocked(listAgentsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveAgents = r;
+      }) as never,
+    );
+    const aResolvePromise = useAppStore.getState().loadAgents();
+    clearHydrationState();
+    resolveAgents({ ok: true, value: [] });
+    await expect(aResolvePromise).resolves.toBe(false);
+    expect(useAppStore.getState().agents).toEqual([]);
+
+    let resolveMcp!: (v: unknown) => void;
+    vi.mocked(discoverAllPromptsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveMcp = r;
+      }) as never,
+    );
+    const mPromise = useAppStore.getState().loadMcpPrompts();
+    clearHydrationState();
+    resolveMcp({ ok: true, value: [{ name: "stale" }] });
+    await expect(mPromise).resolves.toBe(false);
+    expect(useAppStore.getState().mcpPrompts).toEqual([]);
+
+    let resolveSettings!: (v: unknown) => void;
+    vi.mocked(getUserSettingsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveSettings = r;
+      }) as never,
+    );
+    const sPromise = useAppStore.getState().loadUserSettings();
+    clearHydrationState();
+    resolveSettings({ ok: true, value: { id: "stale", userId: "u1" } });
+    await expect(sPromise).resolves.toBe(false);
+    expect(useAppStore.getState().userSettings).toBeNull();
+  });
+
+  it("loads, updates, and removes memories and preserves unrelated prompts on deleteAgent", async () => {
+    useAppStore.setState({
+      ...RESET_STATE,
+      prompts: [
+        {
+          id: "pr-unrelated",
+          userId: "u1",
+          title: "Unrelated",
+          shortcut: "/u",
+          content: "hi",
+          projectIds: [],
+          agentIds: ["other-agent"],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+    useAppStore.getState().deleteAgent("missing-agent");
+    expect(useAppStore.getState().prompts[0]?.agentIds).toEqual(["other-agent"]);
+
+    vi.mocked(listMemoriesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "mem-1",
+          userId: "u1",
+          content: "Likes TypeScript",
+          createdAt: new Date("2026-01-01"),
+          updatedAt: new Date("2026-01-01"),
+        },
+      ],
+    } as never);
+    await expect(useAppStore.getState().loadMemories()).resolves.toBe(true);
+    expect(useAppStore.getState().memories).toHaveLength(1);
+
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Loves TypeScript",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-02"),
+    });
+    expect(useAppStore.getState().memories[0]?.content).toBe("Loves TypeScript");
+
+    useAppStore.getState().addMemory({
+      id: "mem-2",
+      userId: "u1",
+      content: "Uses Podman",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-01"),
+    });
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Updated again",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-03"),
+    });
+    useAppStore.getState().removeMemories(["mem-1"]);
+    expect(useAppStore.getState().memories.map((m) => m.id)).toEqual(["mem-2"]);
   });
 });
 
@@ -529,6 +726,68 @@ describe("T5.4 resetEntityState clears entity state", () => {
     expect(useAppStore.getState().workflows).toHaveLength(0);
     expect(useAppStore.getState().mcpPrompts).toHaveLength(0);
     expect(useAppStore.getState().userSettings).toBeNull();
+  });
+
+  it("loads, updates, and removes memories and preserves unrelated prompts on deleteAgent", async () => {
+    useAppStore.setState({
+      ...RESET_STATE,
+      prompts: [
+        {
+          id: "pr-unrelated",
+          userId: "u1",
+          title: "Unrelated",
+          shortcut: "/u",
+          content: "hi",
+          projectIds: [],
+          agentIds: ["other-agent"],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+    useAppStore.getState().deleteAgent("missing-agent");
+    expect(useAppStore.getState().prompts[0]?.agentIds).toEqual(["other-agent"]);
+
+    vi.mocked(listMemoriesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "mem-1",
+          userId: "u1",
+          content: "Likes TypeScript",
+          createdAt: new Date("2026-01-01"),
+          updatedAt: new Date("2026-01-01"),
+        },
+      ],
+    } as never);
+    await expect(useAppStore.getState().loadMemories()).resolves.toBe(true);
+    expect(useAppStore.getState().memories).toHaveLength(1);
+
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Loves TypeScript",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-02"),
+    });
+    expect(useAppStore.getState().memories[0]?.content).toBe("Loves TypeScript");
+
+    useAppStore.getState().addMemory({
+      id: "mem-2",
+      userId: "u1",
+      content: "Uses Podman",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-01"),
+    });
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Updated again",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-03"),
+    });
+    useAppStore.getState().removeMemories(["mem-1"]);
+    expect(useAppStore.getState().memories.map((m) => m.id)).toEqual(["mem-2"]);
   });
 
   it("resetChatState clears chats", () => {

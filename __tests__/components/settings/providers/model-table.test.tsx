@@ -8,8 +8,13 @@ import { ModelTableFilterToolbar } from "@/components/settings/providers/model-t
 import { ModelTableRow } from "@/components/settings/providers/model-table/model-table-row";
 import { useModelTableActions } from "@/components/settings/providers/model-table/use-model-table-actions";
 import { Table, TableBody } from "@/components/ui/table";
+import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+
+vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
+  invalidateProviderRegistryCache: vi.fn(),
+}));
 
 vi.mock("@/actions/models/delete-model", () => ({
   deleteModel: vi.fn(),
@@ -274,7 +279,11 @@ describe("ModelTable", () => {
     expect(updateModels).toHaveBeenCalledTimes(2);
     expect(vi.mocked(updateModels).mock.calls[0]?.[0]).toHaveLength(1000);
     expect(vi.mocked(updateModels).mock.calls[1]?.[0]).toHaveLength(5);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
 
+    vi.mocked(invalidateProviderRegistryCache).mockClear();
     await act(async () => {
       await result.current.executeBulkDelete();
     });
@@ -282,5 +291,8 @@ describe("ModelTable", () => {
     expect(deleteModel).toHaveBeenCalledTimes(2);
     expect(vi.mocked(deleteModel).mock.calls[0]?.[0]).toHaveLength(1000);
     expect(vi.mocked(deleteModel).mock.calls[1]?.[0]).toHaveLength(5);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
   });
 });

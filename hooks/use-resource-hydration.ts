@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "@/lib/logger";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
+import {
+  getHydrationEpoch,
+  hydratedResources,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 /**
@@ -10,7 +14,7 @@ import { useAppStore } from "@/lib/store/use-app-store";
  *
  * @author Maruf Bepary
  */
-type HydratableResource =
+export type HydratableResource =
   | "projects"
   | "agents"
   | "prompts"
@@ -21,8 +25,6 @@ type HydratableResource =
   | "mcpPrompts"
   | "userSettings"
   | "memories";
-
-const inFlightHydrations = new Map<string, Promise<boolean>>();
 
 /**
  * Orchestrates hydration of multiple resources into Zustand store during layout/page mounts.
@@ -95,23 +97,33 @@ export function useResourceHydration(resources: HydratableResource[]) {
         return;
       }
 
+      const epoch = getHydrationEpoch();
+
       try {
         let inFlight = inFlightHydrations.get(res);
         if (!inFlight) {
-          inFlight = (async () => {
-            await (loader as () => Promise<void>)();
+          const requestPromise = (async () => {
+            const loaderResult = await (
+              loader as () => Promise<boolean | undefined>
+            )();
+            if (epoch !== getHydrationEpoch()) return false;
+            if (loaderResult === false) return false;
+            if (loaderResult === true) return true;
             const loadErr = useAppStore.getState().loadError;
             return (
               loadErr?.toLowerCase() !== `failed to load ${res.toLowerCase()}`
             );
           })().finally(() => {
-            inFlightHydrations.delete(res);
+            if (inFlightHydrations.get(res) === requestPromise) {
+              inFlightHydrations.delete(res);
+            }
           });
+          inFlight = requestPromise;
           inFlightHydrations.set(res, inFlight);
         }
 
         const succeeded = await inFlight;
-        if (succeeded) {
+        if (succeeded && epoch === getHydrationEpoch()) {
           hydratedResources.add(res);
         } else {
           allSucceeded = false;

@@ -47,12 +47,32 @@ vi.mock("@/actions/providers/list-providers", () => ({
   listProviders: (...args: any[]) => mockListProviders(...args),
 }));
 
+const mockGetKnowledgebase = vi.fn();
+vi.mock("@/actions/knowledgebases/get-knowledgebase", () => ({
+  getKnowledgebase: (...args: any[]) => mockGetKnowledgebase(...args),
+}));
+
+const mockGetWorkflow = vi.fn();
+vi.mock("@/actions/workflows/get-workflow", () => ({
+  getWorkflow: (...args: any[]) => mockGetWorkflow(...args),
+}));
+
+const mockLoadProjects = vi.fn().mockResolvedValue(true);
+const mockLoadAgents = vi.fn().mockResolvedValue(true);
+const mockLoadPrompts = vi.fn().mockResolvedValue(true);
+const mockLoadSkills = vi.fn().mockResolvedValue(true);
+const mockLoadMcpServers = vi.fn().mockResolvedValue(true);
+const mockLoadPublicMcpServers = vi.fn().mockResolvedValue(true);
+const mockLoadWorkflows = vi.fn().mockResolvedValue(true);
+
 import { DynamicBreadcrumbs } from "@/components/shared/dynamic-breadcrumbs";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 describe("DynamicBreadcrumbs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearHydrationState();
     useAppStore.setState({
       projects: [],
       agents: [],
@@ -74,6 +94,13 @@ describe("DynamicBreadcrumbs", () => {
       publicMcpServers: [],
       workflows: [],
       chats: {},
+      loadProjects: mockLoadProjects,
+      loadAgents: mockLoadAgents,
+      loadPrompts: mockLoadPrompts,
+      loadSkills: mockLoadSkills,
+      loadMcpServers: mockLoadMcpServers,
+      loadPublicMcpServers: mockLoadPublicMcpServers,
+      loadWorkflows: mockLoadWorkflows,
     });
   });
 
@@ -228,5 +255,61 @@ describe("DynamicBreadcrumbs", () => {
     expect(screen.getByText("Coding Assistant")).toBeDefined();
     expect(screen.getByText("Assistant Chat Session")).toBeDefined();
     expect(mockGetWorkflowRun).not.toHaveBeenCalled();
+  });
+
+  it("fetches a 404/null dynamic UUID at most once per pathname across store re-renders", async () => {
+    const missingKbId = "55555555-5555-4555-8555-555555555555";
+    mockGetKnowledgebase.mockResolvedValue({ ok: false, error: { message: "Not Found" } });
+    mockPathname.mockReturnValue(`/knowledgebases/${missingKbId}`);
+
+    const { rerender } = render(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockGetKnowledgebase).toHaveBeenCalledTimes(1);
+
+    // Trigger store re-render with updated projects/agents
+    useAppStore.setState({ projects: [{ id: "p-new", name: "New" } as any] });
+    rerender(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockGetKnowledgebase).toHaveBeenCalledTimes(1);
+
+    // Navigating away and back resets per-pathname attempted segments
+    mockPathname.mockReturnValue("/knowledgebases");
+    rerender(<DynamicBreadcrumbs />);
+    mockPathname.mockReturnValue(`/knowledgebases/${missingKbId}`);
+    rerender(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockGetKnowledgebase).toHaveBeenCalledTimes(2);
+  });
+
+  it("hydrates mcpServers on /settings/connectors and never calls loadPublicMcpServers", async () => {
+    mockPathname.mockReturnValue("/settings/connectors");
+
+    render(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(mockLoadMcpServers).toHaveBeenCalledTimes(1);
+    expect(mockLoadPublicMcpServers).not.toHaveBeenCalled();
+  });
+
+  it("resolves workflow and workflow run labels dynamically and handles thrown errors", async () => {
+    const wfId = "66666666-6666-4666-8666-666666666666";
+    const runId = "77777777-7777-4777-8777-777777777777";
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: { name: "ETL Flow" } });
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: { createdAt: "2026-01-15T10:30:00Z" },
+    });
+    mockPathname.mockReturnValue(`/workflows/${wfId}/${runId}`);
+
+    render(<DynamicBreadcrumbs />);
+    expect(await screen.findByText("ETL Flow")).toBeDefined();
+
+    // Error branch in dynamic resolver
+    const errKbId = "88888888-8888-4888-8888-888888888888";
+    mockGetKnowledgebase.mockRejectedValueOnce(new Error("Network down"));
+    mockPathname.mockReturnValue(`/knowledgebases/${errKbId}`);
+    render(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockGetKnowledgebase).toHaveBeenCalledWith(errKbId);
   });
 });

@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
 import { cn } from "@/lib/utils";
@@ -79,10 +80,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
   const [isChatsCollapsed, setIsChatsCollapsed] = React.useState(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Load chats once on sidebar mount
   React.useEffect(() => {
+    let cancelled = false;
+    const epoch = getHydrationEpoch();
+
     listChats()
       .then((res) => {
+        if (cancelled || epoch !== getHydrationEpoch()) return;
         if (res.ok) {
           loadChats(res.value, []);
         }
@@ -90,7 +94,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       .catch(() => {
         // silently ignore — sidebar will show empty state
       });
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadChats]);
 
   const closeMobileSidebar = () => {
     if (isMobile) setOpenMobile(false);

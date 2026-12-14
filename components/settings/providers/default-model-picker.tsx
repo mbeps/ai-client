@@ -219,7 +219,7 @@ export function DefaultModelPicker({
         toast.error(res.error.message || fallbackError);
         return;
       }
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
       toast.success(successMessage);
     } catch (error) {

@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/sidebar/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 
 // Mutable store state — mutate per test in beforeEach
 const mockStoreState = {
@@ -362,5 +363,52 @@ describe("AppSidebar", () => {
     const inactiveCall = calls.find((c) => c.chat.id === "chat-plain");
     expect(activeCall?.redirectPath).toBe(ROUTES.CHATS.path);
     expect(inactiveCall?.redirectPath).toBe("");
+  });
+
+  it("discards listChats() result when clearHydrationState() runs or component unmounts mid-flight", async () => {
+    const { listChats } = await import("@/actions/chats/list-chats");
+    let resolveList!: (val: unknown) => void;
+    vi.mocked(listChats).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }) as never,
+    );
+
+    render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+
+    clearHydrationState();
+    await act(async () => {
+      resolveList({ ok: true, value: [{ id: "stale-chat" }] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(mockStoreState.loadChats).not.toHaveBeenCalled();
+
+    let resolveUnmount!: (val: unknown) => void;
+    vi.mocked(listChats).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveUnmount = resolve;
+      }) as never,
+    );
+    const { unmount } = render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+    unmount();
+    await act(async () => {
+      resolveUnmount({ ok: true, value: [{ id: "unmounted-chat" }] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(mockStoreState.loadChats).not.toHaveBeenCalled();
   });
 });

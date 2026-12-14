@@ -1,7 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
+import {
+  clearHydrationState,
+  hydratedResources,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 // Safety-net mocks
@@ -283,10 +287,10 @@ describe("useResourceHydration", () => {
 
   it("deduplicates concurrent sibling hydrations via module-level in-flight map", async () => {
     hydratedResources.clear();
-    let resolveLoad!: () => void;
+    let resolveLoad!: (ok: boolean) => void;
     const loadProjects = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<boolean>((resolve) => {
           resolveLoad = resolve;
         }),
     );
@@ -298,10 +302,85 @@ describe("useResourceHydration", () => {
     expect(loadProjects).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      resolveLoad();
+      resolveLoad(true);
       await new Promise((r) => setTimeout(r, 20));
     });
 
     expect(hydratedResources.has("projects")).toBe(true);
+  });
+
+  it("does not add resource to hydratedResources when loader returns false and retries on remount", async () => {
+    clearHydrationState();
+    const loadProjects = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    useAppStore.setState({ loadProjects });
+
+    const { unmount } = renderHook(() => useResourceHydration(["projects"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(hydratedResources.has("projects")).toBe(false);
+    unmount();
+
+    renderHook(() => useResourceHydration(["projects"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(loadProjects).toHaveBeenCalledTimes(2);
+    expect(hydratedResources.has("projects")).toBe(true);
+  });
+
+  it("sibling success does not mask sibling failure when both load concurrently", async () => {
+    clearHydrationState();
+    const loadProjects = vi.fn().mockResolvedValueOnce(false);
+    const loadAgents = vi.fn().mockResolvedValueOnce(true);
+    useAppStore.setState({ loadProjects, loadAgents, loadError: null });
+
+    renderHook(() => useResourceHydration(["projects", "agents"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("agents")).toBe(true);
+    expect(hydratedResources.has("projects")).toBe(false);
+  });
+
+  it("discards stale mid-flight hydration when clearHydrationState() runs and preserves newer epoch inFlightHydrations", async () => {
+    clearHydrationState();
+    let resolveOld!: (ok: boolean) => void;
+    const loadProjects = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () => new Promise<boolean>(() => {}), // stays pending in new epoch
+      );
+    useAppStore.setState({ loadProjects });
+
+    renderHook(() => useResourceHydration(["projects"]));
+    expect(inFlightHydrations.has("projects")).toBe(true);
+
+    // Simulate sign-out / account switch
+    clearHydrationState();
+    expect(inFlightHydrations.has("projects")).toBe(false);
+
+    // Start new epoch load before old resolves
+    renderHook(() => useResourceHydration(["projects"]));
+    const newEntry = inFlightHydrations.get("projects");
+    expect(newEntry).toBeDefined();
+
+    await act(async () => {
+      resolveOld(true);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("projects")).toBe(false);
+    expect(inFlightHydrations.get("projects")).toBe(newEntry);
   });
 });

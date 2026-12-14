@@ -115,7 +115,7 @@ export function ImportExportPanel({
         return;
       }
       const result = res.value;
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
 
       const message =

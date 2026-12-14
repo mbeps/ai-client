@@ -109,15 +109,15 @@ export type AppState = {
   /**
    * Loads all visual DAG workflows for the current user from the server.
    */
-  loadWorkflows: () => Promise<void>;
+  loadWorkflows: () => Promise<boolean>;
 
   /**
    * Triggers discovery of prompts from all enabled MCP servers.
    * Populates mcpPrompts array with discovered prompt definitions from active servers.
    *
-   * @returns Promise resolving when prompt discovery completes
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadMcpPrompts: () => Promise<void>;
+  loadMcpPrompts: () => Promise<boolean>;
 
   // ---- Chat Message Actions ----
 
@@ -231,15 +231,15 @@ export type AppState = {
    *
    * @returns Promise resolving when projects are loaded
    */
-  loadProjects: () => Promise<void>;
+  loadProjects: () => Promise<boolean>;
 
   /**
    * Loads all unified AI Agents (custom + built-in) for the current user from the server.
    * Populates agents array on app startup.
    *
-   * @returns Promise resolving when agents are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadAgents: () => Promise<void>;
+  loadAgents: () => Promise<boolean>;
 
   /**
    * Removes an agent from the in-memory store and unbinds its ID from
@@ -255,23 +255,23 @@ export type AppState = {
    *
    * @returns Promise resolving when prompts are loaded
    */
-  loadPrompts: () => Promise<void>;
+  loadPrompts: () => Promise<boolean>;
 
   /**
    * Loads all Agent Skills for the current user from the server.
    * Populates skills array for skill catalog, mention commands, and management.
    *
-   * @returns Promise resolving when skills are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadSkills: () => Promise<void>;
+  loadSkills: () => Promise<boolean>;
 
   /**
    * Loads user-wide settings (global prompt, default model, preferences) from the server.
    * Initializes userSettings on app startup.
    *
-   * @returns Promise resolving when user settings are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadUserSettings: () => Promise<void>;
+  loadUserSettings: () => Promise<boolean>;
 
   /**
    * Partially updates the in-memory user settings state.
@@ -282,17 +282,17 @@ export type AppState = {
    * Loads all MCP servers configured by the current user.
    * Populates mcpServers array with user's tool provider integrations.
    *
-   * @returns Promise resolving when MCP servers are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadMcpServers: () => Promise<void>;
+  loadMcpServers: () => Promise<boolean>;
 
   /**
    * Loads all publicly shared MCP servers available to the user.
    * Populates publicMcpServers with community-curated tool providers.
    *
-   * @returns Promise resolving when public servers are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadPublicMcpServers: () => Promise<void>;
+  loadPublicMcpServers: () => Promise<boolean>;
 
   // ---- Chat Loading & Creation Actions ----
 
@@ -363,7 +363,7 @@ export type AppState = {
   /**
    * Loads all memories for the current user.
    */
-  loadMemories: () => Promise<void>;
+  loadMemories: () => Promise<boolean>;
 
   /**
    * Optimistically adds a memory to the local store.

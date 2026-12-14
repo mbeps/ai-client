@@ -92,7 +92,7 @@ function emit(key: "providers" | "models"): void {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function sweep(): void {
+function sweep(options?: { silent?: boolean }): void {
   const ts = now();
   for (const key of ["providers", "models"] as const) {
     const entry = cache[key];
@@ -100,7 +100,9 @@ function sweep(): void {
       entry.data = null;
       entry.fetchedAt = 0;
       entry.updatedAt = ts;
-      emit(key);
+      if (!options?.silent) {
+        emit(key);
+      }
     }
   }
 }

@@ -86,7 +86,7 @@ export function useModelTableActions(
         );
         return;
       }
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
     } catch (error) {
       toast.error(
@@ -121,7 +121,7 @@ export function useModelTableActions(
             });
             if (!res.ok) throw new Error(res.error.message);
           }
-          invalidateProviderRegistryCache();
+          invalidateProviderRegistryCache(undefined, { silent: true });
           await onRefresh();
           setSelectedIds(new Set());
         })(),
@@ -155,7 +155,7 @@ export function useModelTableActions(
             const res = await deleteModel(chunk);
             if (!res.ok) throw new Error(res.error.message);
           }
-          invalidateProviderRegistryCache();
+          invalidateProviderRegistryCache(undefined, { silent: true });
           await onRefresh();
           setSelectedIds(new Set());
           setIsBulkDeleteConfirmOpen(false);

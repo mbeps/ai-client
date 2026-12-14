@@ -25,7 +25,8 @@ vi.mock("@/actions/models/set-default-kb-model", () => ({
 }));
 
 vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
-  invalidateProviderRegistryCache: () => mockInvalidateCache(),
+  invalidateProviderRegistryCache: (...args: unknown[]) =>
+    mockInvalidateCache(...args),
 }));
 
 vi.mock("sonner", () => ({
@@ -179,7 +180,9 @@ describe("DefaultModelPicker", () => {
 
     await waitFor(() => {
       expect(mockSetDefaultChatModel).toHaveBeenCalledWith("chat-2");
-      expect(mockInvalidateCache).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateCache).toHaveBeenCalledWith(undefined, {
+        silent: true,
+      });
       expect(onRefresh).toHaveBeenCalledTimes(1);
       expect(mockToastSuccess).toHaveBeenCalledWith(
         "Default chat model updated",

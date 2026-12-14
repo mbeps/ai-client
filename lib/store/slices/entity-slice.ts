@@ -14,6 +14,7 @@ import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
 import type { AppError } from "@/types/error/app-error";
@@ -25,13 +26,32 @@ import {
 } from "@/types/workflows/workflow";
 
 /**
+ * Runs an async store loader guarded by the current hydration epoch so stale
+ * responses or errors from a pre-sign-out session never mutate the new session.
+ */
+async function runEpochGuardedLoad(
+  load: (isStale: () => boolean) => Promise<boolean>,
+  onError: () => void,
+): Promise<boolean> {
+  const epoch = getHydrationEpoch();
+  const isStale = () => epoch !== getHydrationEpoch();
+  try {
+    return await load(isStale);
+  } catch {
+    if (isStale()) return false;
+    onError();
+    return false;
+  }
+}
+
+/**
  * Helper to generate standard CRUD loader methods (fetch -> map -> set). Centralises the logic for loading database entries into the Zustand store.
  *
  * @param set - Target set
  * @param key - Target key
  * @param listAction - Target list action
  * @param mapper - Target mapper
- * @returns The resolved result
+ * @returns Loader returning true on success or false on failure/stale epoch
  * @author Maruf Bepary
  */
 const createEntityLoader = <K extends keyof AppState, R>(
@@ -40,31 +60,35 @@ const createEntityLoader = <K extends keyof AppState, R>(
   listAction: () => Promise<R[] | Result<R[], AppError>>,
   mapper: (row: R) => AppState[K] extends (infer T)[] ? T : never,
 ) => {
-  return async () => {
-    try {
-      const res = await listAction();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
+  return () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await listAction();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({
+              loadError: res.error?.message || `Failed to load ${String(key)}`,
+            });
+            return false;
+          }
           set({
-            loadError: res.error?.message || `Failed to load ${String(key)}`,
-          });
-          return;
+            [key]: res.value.map(mapper),
+            loadError: null,
+          } as Partial<AppState>);
+          return true;
         }
         set({
-          [key]: res.value.map(mapper),
+          [key]: (res as R[]).map(mapper),
           loadError: null,
         } as Partial<AppState>);
-        return;
-      }
-      set({
-        [key]: (res as R[]).map(mapper),
-        loadError: null,
-      } as Partial<AppState>);
-    } catch {
-      // ponytail: single shared error field; per-entity errors only if needed later
-      set({ loadError: `Failed to load ${String(key)}` });
-    }
-  };
+        return true;
+      },
+      () => {
+        // ponytail: single shared error field; per-entity errors only if needed later
+        set({ loadError: `Failed to load ${String(key)}` });
+      },
+    );
 };
 
 /**
@@ -125,35 +149,47 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   mcpPrompts: [],
   loadError: null,
 
-  loadMcpPrompts: async () => {
-    try {
-      const res = await discoverAllPrompts();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
-          set({ loadError: res.error.message || "Failed to load mcpPrompts" });
-          return;
+  loadMcpPrompts: () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await discoverAllPrompts();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({
+              loadError: res.error.message || "Failed to load mcpPrompts",
+            });
+            return false;
+          }
+          set({ mcpPrompts: res.value, loadError: null });
+          return true;
         }
-        set({ mcpPrompts: res.value, loadError: null });
-        return;
-      }
-      set({ mcpPrompts: res as AppState["mcpPrompts"], loadError: null });
-    } catch {
-      set({ loadError: "Failed to load mcpPrompts" });
-    }
-  },
+        set({ mcpPrompts: res as AppState["mcpPrompts"], loadError: null });
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load mcpPrompts" });
+      },
+    ),
 
-  loadUserSettings: async () => {
-    try {
-      const res = await getUserSettings();
-      if (!res.ok) {
-        set({ loadError: res.error.message || "Failed to load userSettings" });
-        return;
-      }
-      set({ userSettings: res.value, loadError: null });
-    } catch {
-      set({ loadError: "Failed to load userSettings" });
-    }
-  },
+  loadUserSettings: () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await getUserSettings();
+        if (isStale()) return false;
+        if (!res.ok) {
+          set({
+            loadError: res.error.message || "Failed to load userSettings",
+          });
+          return false;
+        }
+        set({ userSettings: res.value, loadError: null });
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load userSettings" });
+      },
+    ),
 
   updateUserSettingsState: (settings) => {
     set((state) => {
@@ -213,7 +249,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     updatedAt: new Date(row.updatedAt),
   })),
 
-  loadAgents: async () => {
+  loadAgents: () => {
     const mapAgentRow = (row: AgentRowWithUsage): Agent => {
       const subagentIds = row.subagentIds ?? [];
       return {
@@ -241,29 +277,34 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       };
     };
 
-    try {
-      const res = await listAgents();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
-          set({ loadError: res.error?.message || "Failed to load agents" });
-          return;
+    return runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await listAgents();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({ loadError: res.error?.message || "Failed to load agents" });
+            return false;
+          }
+          set({
+            agents: [...res.value.map(mapAgentRow), ...BUILT_IN_AGENTS],
+            loadError: null,
+          });
+          return true;
         }
         set({
-          agents: [...res.value.map(mapAgentRow), ...BUILT_IN_AGENTS],
+          agents: [
+            ...(res as AgentRowWithUsage[]).map(mapAgentRow),
+            ...BUILT_IN_AGENTS,
+          ],
           loadError: null,
         });
-        return;
-      }
-      set({
-        agents: [
-          ...(res as AgentRowWithUsage[]).map(mapAgentRow),
-          ...BUILT_IN_AGENTS,
-        ],
-        loadError: null,
-      });
-    } catch {
-      set({ loadError: "Failed to load agents" });
-    }
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load agents" });
+      },
+    );
   },
 
   deleteAgent: (agentId) => {

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listProviders } from "@/actions/providers/list-providers";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { invalidateProviderCache } from "@/lib/providers/invalidate-provider-cache";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
+import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
@@ -42,20 +43,36 @@ export type UseProvidersResult = {
  * @author Maruf Bepary
  */
 export function useProviders(): UseProvidersResult {
-  const [providers, setProviders] = useState<AiProviderRow[]>(
-    () => getProviderRegistryCachedData<AiProviderRow[]>("providers") ?? [],
+  const [initialCached] = useState(() =>
+    getProviderRegistryCachedData<AiProviderRow[]>("providers", {
+      silent: true,
+    }),
   );
-  const [isLoading, setIsLoading] = useState(providers.length === 0);
+  const [providers, setProviders] = useState<AiProviderRow[]>(
+    () => initialCached ?? [],
+  );
+  const [isLoading, setIsLoading] = useState(() => initialCached == null);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadProviders = useCallback(async (force?: boolean) => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
 
     let attempts = 0;
     while (true) {
+      let expectedGen = providerRegistryCacheStore.cache.providers.generation;
       try {
-        const data = await fetchProviderRegistryWithCache(
+        const fetchPromise = fetchProviderRegistryWithCache(
           "providers",
           async () => {
             const res = await listProviders();
@@ -64,10 +81,26 @@ export function useProviders(): UseProvidersResult {
           },
           { force: force ?? false },
         );
+        expectedGen = providerRegistryCacheStore.cache.providers.generation;
+        const data = await fetchPromise;
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current ||
+          providerRegistryCacheStore.cache.providers.generation !== expectedGen
+        ) {
+          return;
+        }
         setProviders(data);
         setIsLoading(false);
         return;
       } catch (err) {
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current ||
+          providerRegistryCacheStore.cache.providers.generation !== expectedGen
+        ) {
+          return;
+        }
         if (attempts >= RETRY_COUNT) {
           setError(
             err instanceof Error ? err.message : "Failed to load providers",
@@ -82,10 +115,12 @@ export function useProviders(): UseProvidersResult {
 
   useEffect(() => {
     const unsubscribe = subscribeProviderRegistryCache("providers", () => {
-      const cached =
-        getProviderRegistryCachedData<AiProviderRow[]>("providers");
+      const cached = getProviderRegistryCachedData<AiProviderRow[]>(
+        "providers",
+        { silent: true },
+      );
       if (cached === null) {
-        void loadProviders(true);
+        void loadProviders(false);
       } else {
         setProviders(cached);
       }
@@ -96,8 +131,9 @@ export function useProviders(): UseProvidersResult {
 
   useEffect(() => {
     const hasCached =
-      (getProviderRegistryCachedData<AiProviderRow[]>("providers")?.length ??
-        0) > 0;
+      getProviderRegistryCachedData<AiProviderRow[]>("providers", {
+        silent: true,
+      }) != null;
 
     if (!hasCached || !isProviderRegistryCacheFresh("providers")) {
       void Promise.resolve().then(() => loadProviders());
