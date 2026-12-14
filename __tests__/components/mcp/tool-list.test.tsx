@@ -25,6 +25,7 @@ vi.mock("sonner", () => ({
 }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolList } from "@/components/mcp/tool-list";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -524,5 +525,97 @@ describe("ToolList", () => {
     render(<ToolList server={createServer()} />);
     fireEvent.click(await screen.findByText("search"));
     expect(screen.getByText("string | null")).toBeInTheDocument();
+  });
+
+  it("handles undefined approval arrays, scalar prop types, missing inputSchema properties, and keyboard no-ops", async () => {
+    mockDiscoverMcpServerTools.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        tools: [
+          {
+            name: "ping",
+            description: "Ping server",
+            inputSchema: {
+              type: "object",
+              properties: {
+                target: { type: "string", description: "Target host" },
+              },
+            },
+          },
+          {
+            name: "status",
+            description: "",
+            inputSchema: { type: "object" },
+          },
+        ],
+        resources: [],
+        prompts: [],
+      },
+    });
+
+    const { rerender } = render(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: undefined,
+          blockedTools: undefined,
+        })}
+      />,
+    );
+
+    const pingNeedsApproval = await screen.findByRole("radio", {
+      name: "Needs approval ping",
+    });
+
+    // Non-arrow key is ignored
+    fireEvent.keyDown(pingNeedsApproval, { key: "Enter" });
+    expect(mockUpdateMcpToolApprovals).not.toHaveBeenCalled();
+
+    // Clicking already selected radio is a no-op
+    fireEvent.click(pingNeedsApproval);
+    expect(mockUpdateMcpToolApprovals).not.toHaveBeenCalled();
+
+    // Expand ping to verify scalar prop.type rendering
+    fireEvent.click(screen.getByText("ping"));
+    expect(screen.getByText("string")).toBeInTheDocument();
+
+    // Expand status (no properties)
+    fireEvent.click(screen.getByText("status"));
+
+    // Simulate disabled radio group keyDown while saving
+    let resolveSave!: (v: unknown) => void;
+    mockUpdateMcpToolApprovals.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const pingAlwaysAllow = screen.getByRole("radio", {
+      name: "Always allow ping",
+    });
+    fireEvent.click(pingAlwaysAllow);
+    expect(pingAlwaysAllow).toBeDisabled();
+    fireEvent.keyDown(pingAlwaysAllow, { key: "ArrowRight" });
+    expect(mockUpdateMcpToolApprovals).toHaveBeenCalledTimes(1);
+
+    resolveSave({ ok: true, value: { autoApprovedTools: ["ping"], blockedTools: [] } });
+    await waitFor(() => {
+      expect(pingAlwaysAllow).not.toBeDisabled();
+    });
+
+    // Trigger batch dropdown clicking already-active state ("Always allow") -> no-op
+    rerender(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: ["ping", "status"],
+          blockedTools: [],
+        })}
+      />,
+    );
+    const user = userEvent.setup();
+    const batchTrigger = screen.getByRole("button", { name: /always allow/i });
+    await user.click(batchTrigger);
+    const menuItems = screen.getAllByRole("menuitem");
+    await user.click(menuItems[1]);
+    expect(mockUpdateMcpToolApprovals).toHaveBeenCalledTimes(1);
   });
 });

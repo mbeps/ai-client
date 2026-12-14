@@ -149,4 +149,140 @@ describe("SkillCard", () => {
       expect(mockDeleteSkill).toHaveBeenCalledWith("sk-1");
     });
   });
+
+  it("renders multi-project, multi-agent, fallback names, file count badges, and disabled state", () => {
+    const multiProjectSkill: Skill = {
+      ...baseSkill,
+      displayName: "",
+      description: "",
+      enabled: false,
+      projectIds: ["proj-1", "proj-2"],
+      agentIds: [],
+      files: [{ path: "a.md", content: "A" }],
+    };
+    const { rerender } = render(<SkillCard skill={multiProjectSkill} />);
+    expect(screen.getByText("test-skill")).toBeInTheDocument();
+    expect(screen.getByText("2 Projects")).toBeInTheDocument();
+    expect(screen.getByText("1 file")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /toggle skill/i })).not.toBeChecked();
+
+    rerender(
+      <SkillCard
+        skill={{
+          ...baseSkill,
+          projectIds: [],
+          agentIds: ["asst-1", "asst-2"],
+          files: [
+            { path: "a.md", content: "A" },
+            { path: "b.md", content: "B" },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("2 Agents")).toBeInTheDocument();
+    expect(screen.getByText("2 files")).toBeInTheDocument();
+
+    rerender(
+      <SkillCard
+        skill={{
+          ...baseSkill,
+          projectIds: ["unknown-proj"],
+          agentIds: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("Project: Project")).toBeInTheDocument();
+
+    rerender(
+      <SkillCard
+        skill={{
+          ...baseSkill,
+          projectIds: [],
+          agentIds: ["unknown-agent"],
+        }}
+      />,
+    );
+    expect(screen.getByText("Agent: Agent")).toBeInTheDocument();
+
+    rerender(
+      <SkillCard
+        skill={{
+          ...baseSkill,
+          projectIds: undefined as unknown as string[],
+          agentIds: undefined as unknown as string[],
+        }}
+      />,
+    );
+    expect(screen.getByText("Global")).toBeInTheDocument();
+  });
+
+  it("handles toggleSkillEnabled error results and thrown errors", async () => {
+    const user = userEvent.setup();
+    const disabledSkill = { ...baseSkill, enabled: false };
+
+    mockToggleSkillEnabled.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Toggle failed" },
+    });
+    const { rerender } = render(<SkillCard skill={disabledSkill} />);
+    await user.click(screen.getByRole("switch", { name: /toggle skill/i }));
+    await waitFor(() => {
+      expect(mockToggleSkillEnabled).toHaveBeenCalledWith("sk-1", true);
+    });
+
+    mockToggleSkillEnabled.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    await user.click(screen.getByRole("switch", { name: /toggle skill/i }));
+
+    mockToggleSkillEnabled.mockRejectedValueOnce(new Error("Boom"));
+    await user.click(screen.getByRole("switch", { name: /toggle skill/i }));
+
+    mockToggleSkillEnabled.mockRejectedValueOnce("raw-err");
+    await user.click(screen.getByRole("switch", { name: /toggle skill/i }));
+
+    mockToggleSkillEnabled.mockResolvedValueOnce({ ok: true });
+    rerender(<SkillCard skill={disabledSkill} />);
+    await user.click(screen.getByRole("switch", { name: /toggle skill/i }));
+    await waitFor(() => {
+      expect(mockToggleSkillEnabled).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  it("handles deleteSkill error results and thrown errors", async () => {
+    const user = userEvent.setup();
+    const skillNoDisplay = { ...baseSkill, displayName: "" };
+    render(<SkillCard skill={skillNoDisplay} />);
+
+    // !res.ok with message
+    mockDeleteSkill.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Delete failed" },
+    });
+    await user.click(screen.getByLabelText("Delete skill"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    await waitFor(() => expect(mockDeleteSkill).toHaveBeenCalledTimes(1));
+
+    // !res.ok with empty message
+    mockDeleteSkill.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    await user.click(screen.getByLabelText("Delete skill"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    await waitFor(() => expect(mockDeleteSkill).toHaveBeenCalledTimes(2));
+
+    // Error throw
+    mockDeleteSkill.mockRejectedValueOnce(new Error("Delete boom"));
+    await user.click(screen.getByLabelText("Delete skill"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    await waitFor(() => expect(mockDeleteSkill).toHaveBeenCalledTimes(3));
+
+    // non-Error throw
+    mockDeleteSkill.mockRejectedValueOnce("non-error");
+    await user.click(screen.getByLabelText("Delete skill"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    await waitFor(() => expect(mockDeleteSkill).toHaveBeenCalledTimes(4));
+  });
 });

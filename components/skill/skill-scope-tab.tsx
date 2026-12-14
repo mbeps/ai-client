@@ -1,7 +1,7 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { SkillScopeSelector } from "@/components/skill/skill-scope-selector";
+import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 
@@ -41,7 +41,7 @@ export function SkillScopeTab({
         </p>
       </div>
 
-      <SkillScopeSelector
+      <ScopeConfigurator
         projectIds={projectIds}
         onProjectIdsChange={onProjectIdsChange}
         agentIds={agentIds}

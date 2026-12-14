@@ -28,6 +28,34 @@ interface SkillCardProps {
   skill: Skill;
 }
 
+function getSkillScopeLabel(
+  skill: Skill,
+  projects: Array<{ id: string; name: string }>,
+  agents: Array<{ id: string; name: string }>,
+): string {
+  const projectIds = skill.projectIds ?? [];
+  const agentIds = skill.agentIds ?? [];
+  const projectCount = projectIds.length;
+  const agentCount = agentIds.length;
+
+  if (projectCount > 0 && agentCount > 0) {
+    return `${projectCount} Proj, ${agentCount} Agent`;
+  }
+  if (projectCount === 1) {
+    return `Project: ${projects.find((p) => p.id === projectIds[0])?.name || "Project"}`;
+  }
+  if (projectCount > 1) {
+    return `${projectCount} Projects`;
+  }
+  if (agentCount === 1) {
+    return `Agent: ${agents.find((a) => a.id === agentIds[0])?.name || "Agent"}`;
+  }
+  if (agentCount > 1) {
+    return `${agentCount} Agents`;
+  }
+  return "Global";
+}
+
 /**
  * Card displaying Agent Skill summary, toggle switch, and delete action.
  * The top section uses Next.js Link for navigation; the bottom section houses metadata badges and actions.
@@ -42,23 +70,7 @@ export function SkillCard({ skill }: SkillCardProps) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const detailUrl = ROUTES.SETTINGS.SKILLS.detail(skill.id);
-
-  const projectCount = skill.projectIds?.length ?? 0;
-  const resolvedAgentIds = skill.agentIds ?? [];
-  const agentCount = resolvedAgentIds.length;
-
-  let scopeLabel = "Global";
-  if (projectCount > 0 && agentCount > 0) {
-    scopeLabel = `${projectCount} Proj, ${agentCount} Agent`;
-  } else if (projectCount === 1) {
-    scopeLabel = `Project: ${projects.find((p) => p.id === skill.projectIds[0])?.name || "Project"}`;
-  } else if (projectCount > 1) {
-    scopeLabel = `${projectCount} Projects`;
-  } else if (agentCount === 1) {
-    scopeLabel = `Agent: ${agents.find((a) => a.id === resolvedAgentIds[0])?.name || "Agent"}`;
-  } else if (agentCount > 1) {
-    scopeLabel = `${agentCount} Agents`;
-  }
+  const scopeLabel = getSkillScopeLabel(skill, projects, agents);
 
   const handleToggle = async (checked: boolean) => {
     setIsToggling(true);
@@ -138,11 +150,7 @@ export function SkillCard({ skill }: SkillCardProps) {
           )}
         </div>
 
-        <div
-          className="flex shrink-0 items-center gap-1.5"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
+        <div className="flex shrink-0 items-center gap-1.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <div className="flex items-center">

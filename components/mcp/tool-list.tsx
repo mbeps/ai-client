@@ -92,9 +92,7 @@ function ToolApprovalRadioGroup({
     const nextIndex = (index + delta + count) % count;
     const nextOption = MCP_TOOL_PERMISSION_OPTIONS[nextIndex];
     radioRefs.current[nextIndex]?.focus();
-    if (currentMode !== nextOption.mode) {
-      onSelect(nextOption.mode);
-    }
+    onSelect(nextOption.mode);
   };
 
   return (
@@ -189,10 +187,10 @@ function renderToolContent(tool: DiscoveredTool) {
             </h4>
             <div className="grid gap-2">
               {Object.entries(
-                (tool.inputSchema.properties as Record<
+                tool.inputSchema.properties as Record<
                   string,
                   { type?: string | string[]; description?: string }
-                >) || {},
+                >,
               ).map(([propName, prop]) => (
                 <div
                   key={propName}
@@ -222,6 +220,111 @@ function renderToolContent(tool: DiscoveredTool) {
           </div>
         )}
     </>
+  );
+}
+
+type BatchPermissionState =
+  | "always_allow"
+  | "needs_approval"
+  | "blocked"
+  | "custom";
+
+const BATCH_PERMISSION_CONFIG: Record<
+  BatchPermissionState,
+  { icon: typeof CircleCheck; label: string }
+> = {
+  always_allow: { icon: CircleCheck, label: "Always allow" },
+  needs_approval: { icon: Hand, label: "Needs approval" },
+  blocked: { icon: Ban, label: "Blocked" },
+  custom: { icon: MoreHorizontal, label: "Custom" },
+};
+
+const BATCH_PERMISSION_MENU_OPTIONS: Array<{
+  state: Exclude<BatchPermissionState, "custom">;
+  mode: ToolPermissionMode;
+}> = [
+  { state: "needs_approval", mode: "ask" },
+  { state: "always_allow", mode: "auto" },
+  { state: "blocked", mode: "block" },
+];
+
+function ToolBatchPermissionMenu({
+  items,
+  autoApprovedSet,
+  blockedSet,
+  isSaving,
+  onSetAll,
+}: {
+  items: DiscoveredTool[];
+  autoApprovedSet: Set<string>;
+  blockedSet: Set<string>;
+  isSaving: boolean;
+  onSetAll: (mode: ToolPermissionMode, items: DiscoveredTool[]) => void;
+}) {
+  const allApproved =
+    items.length > 0 &&
+    items.every((t) => autoApprovedSet.has(t.name) && !blockedSet.has(t.name));
+  const allBlocked =
+    items.length > 0 && items.every((t) => blockedSet.has(t.name));
+  const noneApprovedOrBlocked =
+    items.length === 0 ||
+    items.every((t) => !autoApprovedSet.has(t.name) && !blockedSet.has(t.name));
+
+  const batchState: BatchPermissionState = allApproved
+    ? "always_allow"
+    : allBlocked
+      ? "blocked"
+      : noneApprovedOrBlocked
+        ? "needs_approval"
+        : "custom";
+
+  const triggerConfig = BATCH_PERMISSION_CONFIG[batchState];
+  const TriggerIcon = triggerConfig.icon;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={isSaving || items.length === 0}
+          className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+        >
+          <TriggerIcon className="size-3.5" />
+          <span>{triggerConfig.label}</span>
+          <ChevronDown className="text-muted-foreground size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        {BATCH_PERMISSION_MENU_OPTIONS.map(({ state, mode }) => {
+          const { icon: OptionIcon, label } = BATCH_PERMISSION_CONFIG[state];
+          const isCurrent = batchState === state;
+          return (
+            <DropdownMenuItem
+              key={state}
+              onClick={() => {
+                if (!isCurrent) onSetAll(mode, items);
+              }}
+              className="justify-between"
+            >
+              <span className="flex items-center gap-2">
+                <OptionIcon className="size-4" />
+                <span>{label}</span>
+              </span>
+              {isCurrent && <Check className="text-primary size-4" />}
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuItem disabled className="justify-between opacity-100">
+          <span className="flex items-center gap-2">
+            <MoreHorizontal className="size-4" />
+            <span>Custom</span>
+          </span>
+          {batchState === "custom" && <Check className="text-primary size-4" />}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -351,122 +454,15 @@ export function ToolList({ server }: ToolListProps) {
       itemKind="tool"
       emptyMessage="No tools discovered from this server."
       renderContent={renderToolContent}
-      headerActions={(items) => {
-        const allApproved =
-          items.length > 0 &&
-          items.every(
-            (t) => autoApprovedSet.has(t.name) && !blockedSet.has(t.name),
-          );
-        const allBlocked =
-          items.length > 0 && items.every((t) => blockedSet.has(t.name));
-        const noneApprovedOrBlocked =
-          items.length === 0 ||
-          items.every(
-            (t) => !autoApprovedSet.has(t.name) && !blockedSet.has(t.name),
-          );
-        const batchState = allApproved
-          ? "always_allow"
-          : allBlocked
-            ? "blocked"
-            : noneApprovedOrBlocked
-              ? "needs_approval"
-              : "custom";
-
-        const triggerConfig = {
-          always_allow: {
-            icon: CircleCheck,
-            label: "Always allow",
-          },
-          needs_approval: {
-            icon: Hand,
-            label: "Needs approval",
-          },
-          blocked: {
-            icon: Ban,
-            label: "Blocked",
-          },
-          custom: {
-            icon: MoreHorizontal,
-            label: "Custom",
-          },
-        }[batchState];
-
-        const TriggerIcon = triggerConfig.icon;
-
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isSaving || items.length === 0}
-                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
-              >
-                <TriggerIcon className="size-3.5" />
-                <span>{triggerConfig.label}</span>
-                <ChevronDown className="text-muted-foreground size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!noneApprovedOrBlocked) handleSetAll("ask", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <Hand className="size-4" />
-                  <span>Needs approval</span>
-                </span>
-                {batchState === "needs_approval" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!allApproved) handleSetAll("auto", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <CircleCheck className="size-4" />
-                  <span>Always allow</span>
-                </span>
-                {batchState === "always_allow" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!allBlocked) handleSetAll("block", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <Ban className="size-4" />
-                  <span>Blocked</span>
-                </span>
-                {batchState === "blocked" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled
-                className="justify-between opacity-100"
-              >
-                <span className="flex items-center gap-2">
-                  <MoreHorizontal className="size-4" />
-                  <span>Custom</span>
-                </span>
-                {batchState === "custom" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      }}
+      headerActions={(items) => (
+        <ToolBatchPermissionMenu
+          items={items}
+          autoApprovedSet={autoApprovedSet}
+          blockedSet={blockedSet}
+          isSaving={isSaving}
+          onSetAll={handleSetAll}
+        />
+      )}
       renderItemActions={(tool, items) => {
         const isBlocked = blockedSet.has(tool.name);
         const isApproved = !isBlocked && autoApprovedSet.has(tool.name);
