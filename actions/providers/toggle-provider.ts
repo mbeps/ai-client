@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -8,6 +9,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -26,13 +28,15 @@ export const toggleProvider = defineAction(
     enabled: boolean,
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
+    const validatedEnabled = z.boolean().parse(enabled);
 
     const [updated] = await db
       .update(aiProvider)
-      .set({ isEnabled: enabled, updatedAt: new Date() })
+      .set({ isEnabled: validatedEnabled, updatedAt: new Date() })
       .where(
         and(
-          eq(aiProvider.id, providerId),
+          eq(aiProvider.id, validatedProviderId),
           eq(aiProvider.userId, session.user.id),
         ),
       )

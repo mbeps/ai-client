@@ -10,7 +10,7 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["insert", "values", "returning"]) {
+  for (const m of ["select", "from", "where", "insert", "values", "returning"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
@@ -23,6 +23,11 @@ vi.mock("@/lib/auth/require-session", () => ({
     user: { id: "user-1", name: "Test User", email: "test@example.com" },
     session: { id: "session-1" },
   }),
+}));
+
+const isBlockedUrlMock = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
+  isBlockedUrl: isBlockedUrlMock,
 }));
 
 vi.mock("@/lib/encryption/encrypt", () => ({
@@ -39,10 +44,14 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createProvider } from "@/actions/providers/create-provider";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 describe("createProvider action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    chainable.select.mockReturnValue(chainable);
+    chainable.from.mockReturnValue(chainable);
+    chainable.where.mockResolvedValue([{ total: 0 }]);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
   });
@@ -52,13 +61,48 @@ describe("createProvider action", () => {
     expect(res.ok).toBe(false);
   });
 
+  it("rejects blocked SSRF baseUrl", async () => {
+    isBlockedUrlMock.mockResolvedValueOnce(true);
+
+    const res = await createProvider({
+      name: "Local",
+      apiKey: "sk-proj-123",
+      baseUrl: "http://127.0.0.1:8000",
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+    }
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects when user already has 100 providers", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 100 }]);
+
+    const res = await createProvider({
+      name: "OpenAI",
+      apiKey: "sk-proj-123",
+      baseUrl: "https://api.openai.com/v1",
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
   it("encrypts api key and creates provider record", async () => {
-    const created = { id: "prov-1", name: "OpenAI", providerType: "openai" };
+    const created = {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "OpenAI",
+      providerType: "openai",
+    };
     chainable.returning.mockResolvedValueOnce([created]);
 
     const res = await createProvider({
       name: "OpenAI",
-      providerType: "openai",
       apiKey: "sk-proj-123",
       baseUrl: "https://api.openai.com/v1",
     });

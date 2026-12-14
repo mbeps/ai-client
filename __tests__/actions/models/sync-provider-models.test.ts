@@ -46,6 +46,8 @@ vi.mock("@/lib/db/unbind-array-refs", () => ({
 import { syncProviderModels } from "@/actions/models/sync-provider-models";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
+const PROV_ID = "11111111-1111-4111-8111-111111111111";
+
 describe("syncProviderModels action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -67,17 +69,26 @@ describe("syncProviderModels action", () => {
       apiKey: "test-api-key",
       headers: { "X-Custom": "custom-val" },
       row: {
-        id: "prov-1",
+        id: PROV_ID,
         name: "Test Provider",
         baseUrl: "https://api.openai.com/v1",
       },
     });
   });
 
+  it("returns INVALID_INPUT for non-UUID providerId", async () => {
+    const res = await syncProviderModels("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.select).not.toHaveBeenCalled();
+  });
+
   it("returns NOT_FOUND if provider does not exist or user does not own it", async () => {
     chainable.where.mockResolvedValueOnce([]);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.NOT_FOUND);
@@ -87,11 +98,11 @@ describe("syncProviderModels action", () => {
 
   it("returns FORBIDDEN if provider URL is blocked by SSRF guard", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "http://127.0.0.1:8000" },
+      { id: PROV_ID, baseUrl: "http://127.0.0.1:8000" },
     ]);
     isBlockedUrlMock.mockResolvedValueOnce(true);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.FORBIDDEN);
@@ -101,7 +112,7 @@ describe("syncProviderModels action", () => {
 
   it("returns UPSTREAM_HTTP when primary /models endpoint returns HTTP error and does not wipe models", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1/" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1/" },
     ]);
 
     const fetchMock = vi
@@ -114,7 +125,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -130,7 +141,7 @@ describe("syncProviderModels action", () => {
 
   it("returns tailored 404 message when endpoint returns 404", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://openrouter.ai/api/fs" },
+      { id: PROV_ID, baseUrl: "https://openrouter.ai/api/fs" },
     ]);
 
     const fetchMock = vi
@@ -143,7 +154,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -157,7 +168,7 @@ describe("syncProviderModels action", () => {
 
   it("returns UPSTREAM_HTTP when primary /models endpoint throws network error and does not wipe models", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1/" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1/" },
     ]);
 
     const fetchMock = vi
@@ -167,7 +178,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -181,7 +192,7 @@ describe("syncProviderModels action", () => {
 
   it("continues sync when optional /embeddings/models fails but primary /models succeeds", async () => {
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1/",
     };
 
@@ -202,7 +213,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -229,7 +240,7 @@ describe("syncProviderModels action", () => {
   it("handles Error thrown during optional endpoint fetch", async () => {
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([]);
 
@@ -240,7 +251,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -258,7 +269,7 @@ describe("syncProviderModels action", () => {
   it("handles non-Error thrown during optional endpoint fetch", async () => {
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([]);
 
@@ -269,7 +280,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -286,7 +297,7 @@ describe("syncProviderModels action", () => {
 
   it("returns MODEL_MALFORMED_ID if standard or embedding endpoints return empty or missing model IDs", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
     ]);
 
     const fetchMock = vi
@@ -300,7 +311,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.MODEL_MALFORMED_ID);
@@ -312,7 +323,7 @@ describe("syncProviderModels action", () => {
 
   it("returns UPSTREAM_HTTP when primary /models endpoint throws non-Error and does not wipe models", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1/" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1/" },
     ]);
 
     const fetchMock = vi
@@ -322,7 +333,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -338,7 +349,7 @@ describe("syncProviderModels action", () => {
 
   it("fetches and synchronizes models with chat, embedding, both types, existing updates, and manual skips using batch operations", async () => {
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1/",
     };
 
@@ -379,7 +390,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -421,7 +432,7 @@ describe("syncProviderModels action", () => {
 
   it("deletes synced models that have been removed from the provider API, preserving manual models", async () => {
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1/",
     };
 
@@ -459,7 +470,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -479,7 +490,7 @@ describe("syncProviderModels action", () => {
 
   it("caps inserted models at 1000 while keeping full discoveredModelIds so models #1001+ are not deleted (PE-05)", async () => {
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1",
     };
 
@@ -508,7 +519,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual({
@@ -535,7 +546,7 @@ describe("syncProviderModels action", () => {
     });
 
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1",
     };
 
@@ -552,7 +563,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.added).toBe(1);
@@ -563,7 +574,7 @@ describe("syncProviderModels action", () => {
 
   it("skips stale deletion when upstream returns empty model list (PE-05)", async () => {
     const providerRow = {
-      id: "prov-1",
+      id: PROV_ID,
       baseUrl: "https://api.openai.com/v1",
     };
 
@@ -585,7 +596,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.deleted).toBe(0);
@@ -598,7 +609,7 @@ describe("syncProviderModels action", () => {
   it("handles unexpected error rethrown as INTERNAL via defineAction", async () => {
     chainable.where.mockRejectedValueOnce(new Error("Unexpected DB crash"));
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result).toEqual({
       ok: false,
       error: expect.objectContaining({ code: "INTERNAL" }),
@@ -608,7 +619,7 @@ describe("syncProviderModels action", () => {
   it("detects reasoning effort format for openrouter, openai, and pattern-matched models", async () => {
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://openrouter.ai/api/v1" },
+        { id: PROV_ID, baseUrl: "https://openrouter.ai/api/v1" },
       ])
       .mockResolvedValueOnce([]); // No existing models
 
@@ -634,7 +645,7 @@ describe("syncProviderModels action", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     expect(chainable.values).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -665,7 +676,7 @@ describe("syncProviderModels action", () => {
     );
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([]);
 
@@ -675,17 +686,17 @@ describe("syncProviderModels action", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(({ data: "not-an-array" })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const okRes = await syncProviderModels("prov-1");
+    const okRes = await syncProviderModels(PROV_ID);
     expect(okRes.ok).toBe(true);
 
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
     ]);
     decodeProviderRecordMock.mockImplementationOnce(() => {
       throw new ProviderKeyCorruptedError("Corrupted key");
     });
 
-    const corruptedRes = await syncProviderModels("prov-1");
+    const corruptedRes = await syncProviderModels(PROV_ID);
     expect(corruptedRes.ok).toBe(false);
     if (!corruptedRes.ok) {
       expect(corruptedRes.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
@@ -696,7 +707,7 @@ describe("syncProviderModels action", () => {
 
   it("rejects non-array payload.data with UPSTREAM_HTTP instead of wiping models", async () => {
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
     ]);
 
     const fetchMock = vi
@@ -705,7 +716,7 @@ describe("syncProviderModels action", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -716,7 +727,7 @@ describe("syncProviderModels action", () => {
   it("counts only actually inserted rows from onConflictDoNothing().returning() on concurrent conflicts", async () => {
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([]);
     // 2 models discovered, but only 1 inserted due to concurrent conflict
@@ -730,7 +741,7 @@ describe("syncProviderModels action", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncProviderModels("prov-1");
+    const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.added).toBe(1);
@@ -742,7 +753,7 @@ describe("syncProviderModels action", () => {
   it("rejects oversized /models response, cancels non-ok body, and rejects malformed/control-char model IDs", async () => {
     const cancelBody = vi.fn().mockResolvedValue(undefined);
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1///" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1///" },
     ]);
 
     const fetchMockOversized = vi
@@ -760,7 +771,7 @@ describe("syncProviderModels action", () => {
       });
     vi.stubGlobal("fetch", fetchMockOversized);
 
-    const oversizedRes = await syncProviderModels("prov-1");
+    const oversizedRes = await syncProviderModels(PROV_ID);
     expect(oversizedRes.ok).toBe(false);
     if (!oversizedRes.ok) {
       expect(oversizedRes.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
@@ -770,7 +781,7 @@ describe("syncProviderModels action", () => {
     // Optional /embeddings/models oversized response returns [] and allows primary sync
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([]);
     chainable.returning.mockResolvedValueOnce([{ id: "m-1" }]);
@@ -788,18 +799,18 @@ describe("syncProviderModels action", () => {
         }),
       );
     vi.stubGlobal("fetch", fetchMockOptionalOversized);
-    const optOversizedRes = await syncProviderModels("prov-1");
+    const optOversizedRes = await syncProviderModels(PROV_ID);
     expect(optOversizedRes.ok).toBe(true);
 
     // Malformed IDs: numeric, >255 chars, \0
     chainable.where.mockResolvedValueOnce([
-      { id: "prov-1", baseUrl: "https://api.openai.com/v1///" },
+      { id: PROV_ID, baseUrl: "https://api.openai.com/v1///" },
     ]);
     decodeProviderRecordMock.mockReturnValueOnce({
       apiKey: "test-api-key",
       headers: { authorization: "Bearer override-key" },
       row: {
-        id: "prov-1",
+        id: PROV_ID,
         name: "Test Provider",
         baseUrl: "https://api.openai.com/v1///",
       },
@@ -819,7 +830,7 @@ describe("syncProviderModels action", () => {
       );
     vi.stubGlobal("fetch", fetchMockMalformed);
 
-    const malformedRes = await syncProviderModels("prov-1");
+    const malformedRes = await syncProviderModels(PROV_ID);
     expect(malformedRes.ok).toBe(false);
     if (!malformedRes.ok) {
       expect(malformedRes.error.code).toBe(ERROR_CODE.MODEL_MALFORMED_ID);
@@ -840,7 +851,7 @@ describe("syncProviderModels action", () => {
   it("unbinds deleted stale synced models via unbindDeletedModelRefs", async () => {
     chainable.where
       .mockResolvedValueOnce([
-        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+        { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
       ])
       .mockResolvedValueOnce([
         {
@@ -866,7 +877,7 @@ describe("syncProviderModels action", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const res = await syncProviderModels("prov-1");
+    const res = await syncProviderModels(PROV_ID);
     expect(res.ok).toBe(true);
     expect(unbindDeletedModelRefsMock).toHaveBeenCalledWith(
       chainable,

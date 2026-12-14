@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -13,11 +14,14 @@ import {
   type UpdateModelInput,
   updateModelSchema,
 } from "@/schemas/providers/provider-registry";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
+
+const updateModelIdsSchema = z.array(idField).max(1000);
 
 /**
  * Updates one or more AI models with partial field updates (label, type, context window, capabilities, enabled status).
@@ -43,6 +47,8 @@ export const updateModels = defineAction(
     if (ids.length === 0) {
       return ok([]);
     }
+
+    const validatedIds = updateModelIdsSchema.parse(ids);
 
     const updated = await db
       .update(aiModel)
@@ -82,12 +88,17 @@ export const updateModels = defineAction(
           : {}),
         updatedAt: new Date(),
       })
-      .where(and(inArray(aiModel.id, ids), eq(aiModel.userId, session.user.id)))
+      .where(
+        and(
+          inArray(aiModel.id, validatedIds),
+          eq(aiModel.userId, session.user.id),
+        ),
+      )
       .returning();
 
     log.info("Models updated successfully (count: {count})", {
       count: updated.length,
-      ids,
+      ids: validatedIds,
       userId: session.user.id,
     });
 

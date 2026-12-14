@@ -11,12 +11,13 @@ import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
 
-const deleteModelIdsSchema = z.array(z.uuid()).max(100);
+const deleteModelIdsSchema = z.array(idField).max(1000);
 
 /**
  * Deletes one or more AI models belonging to the authenticated user and

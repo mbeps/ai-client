@@ -18,6 +18,7 @@ import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -487,14 +488,18 @@ export const syncProviderModels = defineAction(
     providerId: string,
   ): Promise<Result<SyncProviderModelsResult, SyncProviderModelsError>> => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
 
     log.info("Starting provider model sync (providerId: {providerId})", {
-      providerId,
+      providerId: validatedProviderId,
       userId: session.user.id,
     });
 
     try {
-      const provider = await loadValidatedProvider(providerId, session.user.id);
+      const provider = await loadValidatedProvider(
+        validatedProviderId,
+        session.user.id,
+      );
       const decoded = decodeProviderRecord(provider);
       const baseUrl = provider.baseUrl.replace(/\/+$/, "");
       const commonHeaders = buildProviderRequestHeaders(decoded);

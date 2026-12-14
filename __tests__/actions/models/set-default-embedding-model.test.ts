@@ -38,6 +38,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultEmbeddingModel } from "@/actions/models/set-default-embedding-model";
+import { ERROR_CODE } from "@/lib/error/error-code";
+
+const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("setDefaultEmbeddingModel action", () => {
   beforeEach(() => {
@@ -55,10 +58,19 @@ describe("setDefaultEmbeddingModel action", () => {
     chainable.set.mockReturnValue(chainable);
   });
 
+  it("returns INVALID_INPUT for non-UUID model ID", async () => {
+    const res = await setDefaultEmbeddingModel("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.select).not.toHaveBeenCalled();
+  });
+
   it("throws NotFound if model does not exist or lacks embedding capability", async () => {
     chainable.limit.mockResolvedValueOnce([]);
 
-    const res = await setDefaultEmbeddingModel("model-1");
+    const res = await setDefaultEmbeddingModel(MODEL_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -66,12 +78,12 @@ describe("setDefaultEmbeddingModel action", () => {
   });
 
   it("sets default embedding model successfully and marks KBs stale in hybrid mode", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: MODEL_ID }]);
     chainable.where
       .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ defaultEmbeddingModelId: "old-model" }]);
 
-    const res = await setDefaultEmbeddingModel("model-1");
+    const res = await setDefaultEmbeddingModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.insert).toHaveBeenCalled();
     expect(chainable.update).toHaveBeenCalled();
@@ -79,12 +91,12 @@ describe("setDefaultEmbeddingModel action", () => {
 
   it("skips marking knowledgebases stale when RAG_MODE is file_read", async () => {
     mockEnv.RAG_MODE = "file_read";
-    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: MODEL_ID }]);
     chainable.where
       .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ defaultEmbeddingModelId: "old-model" }]);
 
-    const res = await setDefaultEmbeddingModel("model-1");
+    const res = await setDefaultEmbeddingModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.insert).toHaveBeenCalled();
     expect(chainable.update).not.toHaveBeenCalled();
@@ -92,12 +104,12 @@ describe("setDefaultEmbeddingModel action", () => {
 
   it("does not mark knowledgebases stale when defaultEmbeddingModelId is unchanged", async () => {
     mockEnv.RAG_MODE = "hybrid";
-    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: MODEL_ID }]);
     chainable.where
       .mockReturnValueOnce(chainable)
-      .mockResolvedValueOnce([{ defaultEmbeddingModelId: "model-1" }]);
+      .mockResolvedValueOnce([{ defaultEmbeddingModelId: MODEL_ID }]);
 
-    const res = await setDefaultEmbeddingModel("model-1");
+    const res = await setDefaultEmbeddingModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.update).not.toHaveBeenCalled();
   });

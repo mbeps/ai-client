@@ -11,7 +11,6 @@ const log = getLogger(["app", "chat", "provider"]);
  * @param fallback - Default value to return if field is empty (e.g., "{}" for headers)
  * @param field - Field name for error logging context
  * @param providerId - Provider ID for error context
- * @param _userId - The user id parameter.
  * @returns Decrypted field value or fallback
  * @author Maruf Bepary
  */
@@ -20,7 +19,6 @@ export function decryptProviderField(
   fallback: string | null,
   field: string,
   providerId: string,
-  _userId?: string,
 ): string | null {
   if (!value) return fallback;
 

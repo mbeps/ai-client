@@ -99,6 +99,34 @@ describe("deleteModel action", () => {
     expect(chainable.delete).not.toHaveBeenCalled();
   });
 
+  it("deletes 250 valid UUIDs in a single batch", async () => {
+    const ids = Array.from(
+      { length: 250 },
+      (_, i) => `11111111-1111-4111-8111-${String(i).padStart(12, "0")}`,
+    );
+    chainable.returning.mockResolvedValueOnce(
+      ids.map((id, i) => ({ id, modelId: `m-${i}` })),
+    );
+
+    const res = await deleteModel(ids);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 250 } });
+    expect(chainable.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns INVALID_INPUT when batch exceeds 1000 IDs", async () => {
+    const ids = Array.from(
+      { length: 1001 },
+      (_, i) => `11111111-1111-4111-8111-${String(i).padStart(12, "0")}`,
+    );
+
+    const res = await deleteModel(ids);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("INVALID_INPUT");
+    }
+    expect(chainable.delete).not.toHaveBeenCalled();
+  });
+
   it("rejects deletion if model does not exist or belongs to another user", async () => {
     chainable.returning.mockResolvedValueOnce([]);
 

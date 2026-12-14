@@ -1,5 +1,6 @@
 "use server";
 
+import { count, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -17,6 +18,8 @@ import {
 import type { CommonError } from "@/types/error/common-error";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { Result } from "@/types/result";
+
+const MAX_PROVIDERS_PER_USER = 100;
 
 /**
  * Creates a new AI provider configuration for the authenticated user.
@@ -39,6 +42,18 @@ export const createProvider = defineAction(
       return fail({
         code: ERROR_CODE.FORBIDDEN,
         message: "Provider URL is blocked by SSRF protection",
+      });
+    }
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(aiProvider)
+      .where(eq(aiProvider.userId, session.user.id));
+
+    if (total >= MAX_PROVIDERS_PER_USER) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Maximum of ${MAX_PROVIDERS_PER_USER} providers per user reached`,
       });
     }
 

@@ -43,6 +43,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteProvider } from "@/actions/providers/delete-provider";
+import { ERROR_CODE } from "@/lib/error/error-code";
+
+const PROV_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("deleteProvider action", () => {
   beforeEach(() => {
@@ -54,17 +57,26 @@ describe("deleteProvider action", () => {
     chainable.transaction.mockImplementation(
       async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
     );
-    chainable.returning.mockReset().mockResolvedValue([{ id: "prov-1" }]);
+    chainable.returning.mockReset().mockResolvedValue([{ id: PROV_ID }]);
     unbindDeletedModelRefsMock.mockResolvedValue(undefined);
+  });
+
+  it("returns INVALID_INPUT for non-UUID providerId", async () => {
+    const res = await deleteProvider("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.transaction).not.toHaveBeenCalled();
   });
 
   it("deletes user provider and unbinds snapshotted models inside transaction", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "m-1", modelId: "gpt-4o" }])
       .mockReturnValueOnce(chainable);
-    chainable.returning.mockResolvedValueOnce([{ id: "prov-1" }]);
+    chainable.returning.mockResolvedValueOnce([{ id: PROV_ID }]);
 
-    const res = await deleteProvider("prov-1");
+    const res = await deleteProvider(PROV_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.transaction).toHaveBeenCalled();
     expect(unbindDeletedModelRefsMock).toHaveBeenCalledWith(
@@ -80,7 +92,7 @@ describe("deleteProvider action", () => {
       .mockReturnValueOnce(chainable);
     chainable.returning.mockResolvedValueOnce([]);
 
-    const res = await deleteProvider("prov-1");
+    const res = await deleteProvider(PROV_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");

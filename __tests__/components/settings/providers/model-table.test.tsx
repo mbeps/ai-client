@@ -1,12 +1,31 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { deleteModel } from "@/actions/models/delete-model";
+import { updateModels } from "@/actions/models/update-model";
 import { ModelTable } from "@/components/settings/providers/model-table";
 import { ModelTableFilterToolbar } from "@/components/settings/providers/model-table/model-table-filter-toolbar";
 import { ModelTableRow } from "@/components/settings/providers/model-table/model-table-row";
+import { useModelTableActions } from "@/components/settings/providers/model-table/use-model-table-actions";
 import { Table, TableBody } from "@/components/ui/table";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+
+vi.mock("@/actions/models/delete-model", () => ({
+  deleteModel: vi.fn(),
+}));
+
+vi.mock("@/actions/models/update-model", () => ({
+  updateModels: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    promise: vi.fn((promise: Promise<unknown>) => promise),
+  },
+}));
 
 describe("ModelTableFilterToolbar", () => {
   const dummyProviders: AiProviderRow[] = [
@@ -203,5 +222,65 @@ describe("ModelTable", () => {
 
     const addModelLink = screen.getByRole("link", { name: /add model/i });
     expect(addModelLink.parentElement).toHaveClass("shrink-0");
+  });
+
+  it("renders disabled Add Model button (not a link) when providers is empty", () => {
+    render(
+      <ModelTable
+        models={[]}
+        providers={[]}
+        onRefresh={vi.fn(async () => {})}
+      />,
+    );
+
+    const addModelBtn = screen.getByRole("button", { name: /add model/i });
+    expect(addModelBtn).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /add model/i })).toBeNull();
+  });
+
+  it("chunks >1000 selected IDs into 1000-item batches for bulk delete and enable/disable", async () => {
+    vi.mocked(deleteModel).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 1000 },
+    });
+    vi.mocked(updateModels).mockResolvedValue({
+      ok: true,
+      value: [],
+    });
+
+    const ids = new Set(
+      Array.from(
+        { length: 1005 },
+        (_, i) => `11111111-1111-4111-8111-${String(i).padStart(12, "0")}`,
+      ),
+    );
+    const onRefresh = vi.fn(async () => {});
+    const setSelectedIds = vi.fn();
+    const setIsBulkDeleteConfirmOpen = vi.fn();
+
+    const { result } = renderHook(() =>
+      useModelTableActions(
+        onRefresh,
+        ids,
+        setSelectedIds,
+        setIsBulkDeleteConfirmOpen,
+      ),
+    );
+
+    await act(async () => {
+      await result.current.handleBulkAction("enable");
+    });
+
+    expect(updateModels).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateModels).mock.calls[0]?.[0]).toHaveLength(1000);
+    expect(vi.mocked(updateModels).mock.calls[1]?.[0]).toHaveLength(5);
+
+    await act(async () => {
+      await result.current.executeBulkDelete();
+    });
+
+    expect(deleteModel).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(deleteModel).mock.calls[0]?.[0]).toHaveLength(1000);
+    expect(vi.mocked(deleteModel).mock.calls[1]?.[0]).toHaveLength(5);
   });
 });

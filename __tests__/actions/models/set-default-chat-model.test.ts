@@ -35,6 +35,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultChatModel } from "@/actions/models/set-default-chat-model";
+import { ERROR_CODE } from "@/lib/error/error-code";
+
+const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("setDefaultChatModel action", () => {
   beforeEach(() => {
@@ -48,10 +51,19 @@ describe("setDefaultChatModel action", () => {
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);
   });
 
+  it("returns INVALID_INPUT for non-UUID model ID", async () => {
+    const res = await setDefaultChatModel("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.select).not.toHaveBeenCalled();
+  });
+
   it("throws NotFound if model does not exist or lacks chat capability", async () => {
     chainable.limit.mockResolvedValueOnce([]);
 
-    const res = await setDefaultChatModel("model-1");
+    const res = await setDefaultChatModel(MODEL_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -59,9 +71,9 @@ describe("setDefaultChatModel action", () => {
   });
 
   it("sets default chat model successfully", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: MODEL_ID }]);
 
-    const res = await setDefaultChatModel("model-1");
+    const res = await setDefaultChatModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.insert).toHaveBeenCalled();
   });

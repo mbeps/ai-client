@@ -10,6 +10,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -24,6 +25,7 @@ import type { Result } from "@/types/result";
 export const deleteProvider = defineAction(
   async (providerId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
 
     const wasDeleted = await db.transaction(async (tx) => {
       // Snapshot models before cascade delete removes ai_model rows so unbindDeletedModelRefs
@@ -33,7 +35,7 @@ export const deleteProvider = defineAction(
         .from(aiModel)
         .where(
           and(
-            eq(aiModel.providerId, providerId),
+            eq(aiModel.providerId, validatedProviderId),
             eq(aiModel.userId, session.user.id),
           ),
         );
@@ -42,7 +44,7 @@ export const deleteProvider = defineAction(
         .delete(aiProvider)
         .where(
           and(
-            eq(aiProvider.id, providerId),
+            eq(aiProvider.id, validatedProviderId),
             eq(aiProvider.userId, session.user.id),
           ),
         )

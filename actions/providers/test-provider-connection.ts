@@ -13,6 +13,7 @@ import { buildProviderRequestHeaders } from "@/lib/providers/build-provider-requ
 import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -54,13 +55,14 @@ export const testProviderConnection = defineAction(
     Result<TestProviderConnectionSuccess, TestProviderConnectionError>
   > => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
 
     const [provider] = await db
       .select()
       .from(aiProvider)
       .where(
         and(
-          eq(aiProvider.id, providerId),
+          eq(aiProvider.id, validatedProviderId),
           eq(aiProvider.userId, session.user.id),
         ),
       );

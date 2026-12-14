@@ -9,6 +9,7 @@ import { getLogger } from "@/lib/logger";
 import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -25,13 +26,15 @@ const log = getLogger(["app", "actions", "model"]);
 export const setDefaultKbModel = defineAction(
   async (modelId: string | null): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
+    const validatedModelId = idField.nullable().parse(modelId);
     let resolvedId: string | null = null;
 
-    if (modelId !== null) {
-      const model = await findOwnedEnabledModel(session.user.id, modelId, [
-        "chat",
-        "both",
-      ]);
+    if (validatedModelId !== null) {
+      const model = await findOwnedEnabledModel(
+        session.user.id,
+        validatedModelId,
+        ["chat", "both"],
+      );
 
       if (!model) {
         return fail({

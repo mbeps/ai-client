@@ -201,12 +201,19 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Button size="sm" asChild disabled={providers.length === 0}>
-            <Link href={ROUTES.SETTINGS.MODELS.new}>
+          {providers.length === 0 ? (
+            <Button size="sm" disabled>
               <Plus className="mr-2 h-4 w-4" />
               Add Model
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button size="sm" asChild>
+              <Link href={ROUTES.SETTINGS.MODELS.new}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add Model
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

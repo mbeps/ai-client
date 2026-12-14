@@ -35,6 +35,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toggleProvider } from "@/actions/providers/toggle-provider";
+import { ERROR_CODE } from "@/lib/error/error-code";
+
+const PROV_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("toggleProvider action", () => {
   beforeEach(() => {
@@ -46,10 +49,25 @@ describe("toggleProvider action", () => {
     chainable.where.mockReturnValue(chainable);
   });
 
+  it("returns INVALID_INPUT for non-UUID providerId or non-boolean enabled", async () => {
+    const badId = await toggleProvider("not-a-uuid", true);
+    expect(badId.ok).toBe(false);
+    if (!badId.ok) {
+      expect(badId.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+
+    const badEnabled = await toggleProvider(PROV_ID, "yes" as any);
+    expect(badEnabled.ok).toBe(false);
+    if (!badEnabled.ok) {
+      expect(badEnabled.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
   it("throws NotFound if provider does not exist", async () => {
     chainable.returning.mockResolvedValueOnce([]);
 
-    const res = await toggleProvider("prov-1", true);
+    const res = await toggleProvider(PROV_ID, true);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -57,9 +75,9 @@ describe("toggleProvider action", () => {
   });
 
   it("toggles provider enabled flag successfully", async () => {
-    chainable.returning.mockResolvedValueOnce([{ id: "prov-1", isEnabled: true }]);
+    chainable.returning.mockResolvedValueOnce([{ id: PROV_ID, isEnabled: true }]);
 
-    const res = await toggleProvider("prov-1", true);
+    const res = await toggleProvider(PROV_ID, true);
     expect(res).toEqual({ ok: true, value: undefined });
   });
 });

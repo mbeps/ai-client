@@ -44,6 +44,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setDefaultKbModel } from "@/actions/models/set-default-kb-model";
+import { ERROR_CODE } from "@/lib/error/error-code";
+
+const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("setDefaultKbModel action", () => {
   beforeEach(() => {
@@ -57,10 +60,19 @@ describe("setDefaultKbModel action", () => {
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);
   });
 
+  it("returns INVALID_INPUT for non-UUID model ID", async () => {
+    const res = await setDefaultKbModel("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.select).not.toHaveBeenCalled();
+  });
+
   it("returns NotFound if non-null modelId does not exist or lacks chat capability", async () => {
     chainable.limit.mockResolvedValueOnce([]);
 
-    const res = await setDefaultKbModel("model-1");
+    const res = await setDefaultKbModel(MODEL_ID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -69,13 +81,13 @@ describe("setDefaultKbModel action", () => {
   });
 
   it("sets default KB model successfully for an owned chat-capable model", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: MODEL_ID }]);
 
-    const res = await setDefaultKbModel("model-1");
+    const res = await setDefaultKbModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: undefined });
     expect(chainable.values).toHaveBeenCalledWith({
       userId: "user-1",
-      defaultKbModelId: "model-1",
+      defaultKbModelId: MODEL_ID,
     });
   });
 

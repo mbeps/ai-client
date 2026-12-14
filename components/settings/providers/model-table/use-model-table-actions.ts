@@ -8,6 +8,8 @@ import { logger } from "@/lib/logger";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 
+const MODEL_BULK_ACTION_CHUNK_SIZE = 1000;
+
 /**
  * Custom hook that provides use model table filters functionality.
  *
@@ -108,10 +110,17 @@ export function useModelTableActions(
     try {
       await toast.promise(
         (async () => {
-          const res = await updateModels(targetIds, {
-            isEnabled: action === "enable",
-          });
-          if (!res.ok) throw new Error(res.error.message);
+          for (
+            let i = 0;
+            i < targetIds.length;
+            i += MODEL_BULK_ACTION_CHUNK_SIZE
+          ) {
+            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
+            const res = await updateModels(chunk, {
+              isEnabled: action === "enable",
+            });
+            if (!res.ok) throw new Error(res.error.message);
+          }
           invalidateProviderRegistryCache();
           await onRefresh();
           setSelectedIds(new Set());
@@ -137,8 +146,15 @@ export function useModelTableActions(
     try {
       await toast.promise(
         (async () => {
-          const res = await deleteModel(targetIds);
-          if (!res.ok) throw new Error(res.error.message);
+          for (
+            let i = 0;
+            i < targetIds.length;
+            i += MODEL_BULK_ACTION_CHUNK_SIZE
+          ) {
+            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
+            const res = await deleteModel(chunk);
+            if (!res.ok) throw new Error(res.error.message);
+          }
           invalidateProviderRegistryCache();
           await onRefresh();
           setSelectedIds(new Set());

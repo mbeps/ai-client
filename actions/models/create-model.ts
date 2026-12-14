@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -19,6 +19,8 @@ import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
+
+const MAX_MODELS_PER_PROVIDER = 1000;
 
 /**
  * Registers a new AI model under an existing provider configuration.
@@ -48,6 +50,23 @@ export const createModel = defineAction(
       return fail({
         code: ERROR_CODE.NOT_FOUND,
         message: "Not Found",
+      });
+    }
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(aiModel)
+      .where(
+        and(
+          eq(aiModel.providerId, parsed.providerId),
+          eq(aiModel.userId, session.user.id),
+        ),
+      );
+
+    if (total >= MAX_MODELS_PER_PROVIDER) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Maximum of ${MAX_MODELS_PER_PROVIDER} models per provider reached`,
       });
     }
 

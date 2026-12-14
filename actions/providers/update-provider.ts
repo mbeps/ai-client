@@ -15,6 +15,7 @@ import {
   type UpdateProviderInput,
   updateProviderSchema,
 } from "@/schemas/providers/provider-registry";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { Result } from "@/types/result";
@@ -37,6 +38,7 @@ export const updateProvider = defineAction(
     input: UpdateProviderInput,
   ): Promise<Result<AiProviderRow, CommonError>> => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
     const parsed = updateProviderSchema.parse(input);
 
     if (parsed.baseUrl !== undefined && (await isBlockedUrl(parsed.baseUrl))) {
@@ -51,7 +53,7 @@ export const updateProvider = defineAction(
       .from(aiProvider)
       .where(
         and(
-          eq(aiProvider.id, providerId),
+          eq(aiProvider.id, validatedProviderId),
           eq(aiProvider.userId, session.user.id),
         ),
       );
@@ -107,7 +109,7 @@ export const updateProvider = defineAction(
       })
       .where(
         and(
-          eq(aiProvider.id, providerId),
+          eq(aiProvider.id, validatedProviderId),
           eq(aiProvider.userId, session.user.id),
         ),
       )
