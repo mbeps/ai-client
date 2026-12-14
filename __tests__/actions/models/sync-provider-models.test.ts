@@ -38,6 +38,11 @@ vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
   invalidateProviderRegistryCache: vi.fn(),
 }));
 
+const unbindDeletedModelRefsMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db/unbind-array-refs", () => ({
+  unbindDeletedModelRefs: unbindDeletedModelRefsMock,
+}));
+
 import { syncProviderModels } from "@/actions/models/sync-provider-models";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
@@ -46,14 +51,14 @@ describe("syncProviderModels action", () => {
     vi.clearAllMocks();
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
-    chainable.where.mockReturnValue(chainable);
+    chainable.where.mockReset().mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoNothing.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    chainable.returning.mockResolvedValue([]);
+    chainable.returning.mockReset().mockResolvedValue([]);
     chainable.transaction.mockImplementation(
       async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
     );
@@ -105,10 +110,7 @@ describe("syncProviderModels action", () => {
         ok: false,
         status: 500,
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -137,10 +139,7 @@ describe("syncProviderModels action", () => {
         ok: false,
         status: 404,
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -164,10 +163,7 @@ describe("syncProviderModels action", () => {
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new Error("Network timeout"))
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -196,12 +192,9 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: "gpt-4o" }],
-        }),
-      })
+        })), { status: 200 }))
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
@@ -242,10 +235,7 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      })
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }))
       .mockRejectedValueOnce(new Error("Optional network fail"));
 
     vi.stubGlobal("fetch", fetchMock);
@@ -274,10 +264,7 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      })
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }))
       .mockRejectedValueOnce("String error in optional probe");
 
     vi.stubGlobal("fetch", fetchMock);
@@ -304,18 +291,12 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: undefined }, { id: "   " }, { id: "gpt-4o" }],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+        })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: "" }, { id: undefined }, { id: "   " }],
-        }),
-      });
+        })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -337,10 +318,7 @@ describe("syncProviderModels action", () => {
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce("Connection refused")
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -387,23 +365,17 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [
             { id: "gpt-4o" },
             { id: "existing-chat-model" },
             { id: "dual-model" },
             { id: "manual-model" },
           ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+        })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: "existing-chat-model" }, { id: "dual-model" }],
-        }),
-      });
+        })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -480,16 +452,10 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: "gpt-4o" }],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+        })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -537,14 +503,8 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: largeModelList }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: largeModelList })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -587,14 +547,8 @@ describe("syncProviderModels action", () => {
     // standard models returns embedding model id to trigger isEmbeddingModelId branch
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [{ id: "text-embedding-3-small" }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [{ id: "text-embedding-3-small" }] })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -626,14 +580,8 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -666,9 +614,7 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [
             {
               id: "openrouter/model-a",
@@ -683,12 +629,8 @@ describe("syncProviderModels action", () => {
               supported_parameters: [],
             },
           ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+        })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -729,14 +671,8 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [{ id: "gpt-4o" }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: "not-an-array" }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [{ id: "gpt-4o" }] })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: "not-an-array" })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const okRes = await syncProviderModels("prov-1");
@@ -765,14 +701,8 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: "not-an-array" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: "not-an-array" })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await syncProviderModels("prov-1");
@@ -794,16 +724,10 @@ describe("syncProviderModels action", () => {
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
+      .mockResolvedValueOnce(new Response(JSON.stringify(({
           data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [] }),
-      });
+        })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await syncProviderModels("prov-1");
@@ -812,6 +736,143 @@ describe("syncProviderModels action", () => {
       expect(result.value.added).toBe(1);
       expect(result.value.unchanged).toBe(0);
     }
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects oversized /models response, cancels non-ok body, and rejects malformed/control-char model IDs", async () => {
+    const cancelBody = vi.fn().mockResolvedValue(undefined);
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1///" },
+    ]);
+
+    const fetchMockOversized = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("{}", {
+          status: 200,
+          headers: { "content-length": String(11 * 1024 * 1024) },
+        }),
+      )
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        body: { cancel: cancelBody },
+      });
+    vi.stubGlobal("fetch", fetchMockOversized);
+
+    const oversizedRes = await syncProviderModels("prov-1");
+    expect(oversizedRes.ok).toBe(false);
+    if (!oversizedRes.ok) {
+      expect(oversizedRes.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
+    }
+    expect(cancelBody).toHaveBeenCalledTimes(1);
+
+    // Optional /embeddings/models oversized response returns [] and allows primary sync
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      ])
+      .mockResolvedValueOnce([]);
+    chainable.returning.mockResolvedValueOnce([{ id: "m-1" }]);
+    const fetchMockOptionalOversized = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [{ id: "gpt-4o" }] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("{}", {
+          status: 200,
+          headers: { "content-length": String(11 * 1024 * 1024) },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMockOptionalOversized);
+    const optOversizedRes = await syncProviderModels("prov-1");
+    expect(optOversizedRes.ok).toBe(true);
+
+    // Malformed IDs: numeric, >255 chars, \0
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1///" },
+    ]);
+    decodeProviderRecordMock.mockReturnValueOnce({
+      apiKey: "test-api-key",
+      headers: { authorization: "Bearer override-key" },
+      row: {
+        id: "prov-1",
+        name: "Test Provider",
+        baseUrl: "https://api.openai.com/v1///",
+      },
+    });
+    const fetchMockMalformed = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [{ id: 123 }, { id: "a".repeat(256) }, { id: "bad\0id" }],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMockMalformed);
+
+    const malformedRes = await syncProviderModels("prov-1");
+    expect(malformedRes.ok).toBe(false);
+    if (!malformedRes.ok) {
+      expect(malformedRes.error.code).toBe(ERROR_CODE.MODEL_MALFORMED_ID);
+      if ("invalidCount" in malformedRes.error) {
+        expect(malformedRes.error.invalidCount).toBe(3);
+      }
+    }
+    expect(fetchMockMalformed).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/models",
+      expect.objectContaining({
+        headers: { authorization: "Bearer override-key" },
+      }),
+    );
+
+    vi.unstubAllGlobals();
+  });
+
+  it("unbinds deleted stale synced models via unbindDeletedModelRefs", async () => {
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "stale-1",
+          modelId: "old-model",
+          modelType: "chat",
+          isManuallyAdded: false,
+        },
+      ]);
+    chainable.returning
+      .mockResolvedValueOnce([{ id: "new-1" }])
+      .mockResolvedValueOnce([{ id: "stale-1", modelId: "old-model" }]);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [{ id: "gpt-4o" }] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await syncProviderModels("prov-1");
+    expect(res.ok).toBe(true);
+    expect(unbindDeletedModelRefsMock).toHaveBeenCalledWith(
+      chainable,
+      "user_test_1",
+      [{ id: "stale-1", modelId: "old-model" }],
+    );
     vi.unstubAllGlobals();
   });
 });

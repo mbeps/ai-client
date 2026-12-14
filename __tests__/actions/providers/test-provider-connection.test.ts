@@ -28,6 +28,7 @@ vi.mock("@/lib/providers/decode-provider-record", () => ({
 
 import { testProviderConnection } from "@/actions/providers/test-provider-connection";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 
 describe("testProviderConnection action", () => {
   beforeEach(() => {
@@ -201,5 +202,72 @@ describe("testProviderConnection action", () => {
       expect(res.error.message).toBe("Connection test failed");
     }
     vi.unstubAllGlobals();
+  });
+
+  it("cancels response.body on both ok and non-ok responses", async () => {
+    const cancelOk = vi.fn().mockResolvedValue(undefined);
+    const cancelErr = vi.fn().mockRejectedValue(new Error("cancel failed"));
+    chainable.where
+      .mockResolvedValueOnce([{ id: "prov-1", baseUrl: "https://api.openai.com/v1///" }])
+      .mockResolvedValueOnce([{ id: "prov-1", baseUrl: "https://api.openai.com/v1///" }]);
+    decodeProviderRecordMock.mockReturnValue({
+      apiKey: "sk-test",
+      headers: { authorization: "Bearer custom-override" },
+      row: { id: "prov-1", baseUrl: "https://api.openai.com/v1///" },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { cancel: cancelOk } })
+      .mockResolvedValueOnce({ ok: false, status: 500, body: { cancel: cancelErr } });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const okRes = await testProviderConnection("prov-1");
+      expect(okRes.ok).toBe(true);
+      expect(cancelOk).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.openai.com/v1/models",
+        expect.objectContaining({
+          headers: { authorization: "Bearer custom-override" },
+        }),
+      );
+
+      const errRes = await testProviderConnection("prov-1");
+      expect(errRes.ok).toBe(false);
+      expect(cancelErr).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns PROVIDER_KEY_CORRUPTED when decodeProviderRecord throws ProviderKeyCorruptedError", async () => {
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+    ]);
+    decodeProviderRecordMock.mockImplementationOnce(() => {
+      throw new ProviderKeyCorruptedError("Corrupted key");
+    });
+
+    const res = await testProviderConnection("prov-1");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
+    }
+  });
+
+  it("handles unexpected error from decodeProviderRecord via defineAction", async () => {
+    chainable.where.mockResolvedValueOnce([
+      { id: "prov-1", baseUrl: "https://api.openai.com/v1" },
+    ]);
+    decodeProviderRecordMock.mockImplementationOnce(() => {
+      throw new Error("Unexpected decode failure");
+    });
+
+    const res = await testProviderConnection("prov-1");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INTERNAL);
+    }
   });
 });

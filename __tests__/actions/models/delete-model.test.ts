@@ -8,11 +8,27 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
+const unbindDeletedModelRefsMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db/unbind-array-refs", () => ({
+  unbindDeletedModelRefs: unbindDeletedModelRefsMock,
+}));
+
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where", "delete", "returning"]) {
+  for (const m of [
+    "select",
+    "from",
+    "where",
+    "delete",
+    "update",
+    "set",
+    "returning",
+  ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(async (cb: (tx: typeof c) => Promise<unknown>) =>
+    cb(c),
+  );
   return c;
 });
 
@@ -44,14 +60,43 @@ describe("deleteModel action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
+    chainable.update.mockReturnValue(chainable);
+    chainable.set.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
-    chainable.returning.mockResolvedValue([{ id: MODEL_ID }]);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
+    chainable.returning.mockResolvedValue([
+      { id: MODEL_ID, modelId: "gpt-4o" },
+    ]);
+    unbindDeletedModelRefsMock.mockResolvedValue(undefined);
   });
 
-  it("deletes model owned by user", async () => {
+  it("deletes model owned by user and unbinds deleted model refs", async () => {
     const res = await deleteModel(MODEL_ID);
     expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
     expect(chainable.delete).toHaveBeenCalled();
+    expect(unbindDeletedModelRefsMock).toHaveBeenCalledWith(
+      chainable,
+      "user-1",
+      [{ id: MODEL_ID, modelId: "gpt-4o" }],
+    );
+  });
+
+  it("returns deletedCount 0 for empty id array", async () => {
+    const res = await deleteModel([]);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 0 } });
+    expect(chainable.delete).not.toHaveBeenCalled();
+    expect(unbindDeletedModelRefsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_INPUT for non-UUID model ID", async () => {
+    const res = await deleteModel("not-a-uuid");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("INVALID_INPUT");
+    }
+    expect(chainable.delete).not.toHaveBeenCalled();
   });
 
   it("rejects deletion if model does not exist or belongs to another user", async () => {
@@ -62,5 +107,6 @@ describe("deleteModel action", () => {
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
     }
+    expect(unbindDeletedModelRefsMock).not.toHaveBeenCalled();
   });
 });

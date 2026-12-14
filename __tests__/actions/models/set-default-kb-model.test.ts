@@ -15,6 +15,7 @@ const chainable = vi.hoisted(() => {
     "from",
     "innerJoin",
     "where",
+    "limit",
     "insert",
     "values",
     "onConflictDoUpdate",
@@ -50,13 +51,14 @@ describe("setDefaultKbModel action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.innerJoin.mockReturnValue(chainable);
+    chainable.where.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);
   });
 
   it("returns NotFound if non-null modelId does not exist or lacks chat capability", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.limit.mockResolvedValueOnce([]);
 
     const res = await setDefaultKbModel("model-1");
     expect(res.ok).toBe(false);
@@ -67,7 +69,7 @@ describe("setDefaultKbModel action", () => {
   });
 
   it("sets default KB model successfully for an owned chat-capable model", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
 
     const res = await setDefaultKbModel("model-1");
     expect(res).toEqual({ ok: true, value: undefined });

@@ -5,12 +5,15 @@ import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
+import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import { buildProviderRequestHeaders } from "@/lib/providers/build-provider-request-headers";
 import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -19,6 +22,8 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
+
+const MAX_PROVIDER_MODELS_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export type SyncProviderModelsResult = {
   added: number;
@@ -53,7 +58,7 @@ export type SyncProviderModelsError =
  */
 type ProviderModelsResponse = {
   data?: Array<{
-    id?: string;
+    id?: unknown;
   }>;
 };
 
@@ -122,7 +127,10 @@ async function fetchProviderEndpointModels(
   headers: Record<string, string>,
   userId: string,
   isRequired = false,
-): Promise<Array<{ id?: string }>> {
+): Promise<Array<{ id?: unknown }>> {
+  const parsedUrl = new URL(url);
+  const cleanUrl = `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
+
   try {
     const response = await fetch(url, {
       method: "GET",
@@ -131,45 +139,60 @@ async function fetchProviderEndpointModels(
       signal: AbortSignal.timeout(10_000),
     });
 
-    if (!response.ok) {
-      const parsed = new URL(url);
-      const cleanUrl = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+    try {
+      if (!response.ok) {
+        log.warn(
+          "Provider endpoint returned non-OK status (status: {status}, url: {url})",
+          {
+            url: cleanUrl,
+            status: response.status,
+            userId,
+          },
+        );
 
-      log.warn(
-        "Provider endpoint returned non-OK status (status: {status}, url: {url})",
-        {
-          url: cleanUrl,
-          status: response.status,
-          userId,
-        },
+        if (isRequired) {
+          const message =
+            response.status === 404
+              ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
+              : `Failed to fetch models from provider (HTTP ${response.status})`;
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message,
+            status: response.status,
+            url: cleanUrl,
+          });
+        }
+        return [];
+      }
+
+      const bounded = await readBoundedText(
+        response,
+        MAX_PROVIDER_MODELS_RESPONSE_BYTES,
       );
-
-      if (isRequired) {
-        const message =
-          response.status === 404
-            ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
-            : `Failed to fetch models from provider (HTTP ${response.status})`;
-        throw new AppException({
-          code: ERROR_CODE.UPSTREAM_HTTP,
-          message,
-          status: response.status,
-          url: cleanUrl,
-        });
+      if (!bounded.ok) {
+        if (isRequired) {
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message: bounded.error,
+          });
+        }
+        return [];
       }
-      return [];
-    }
 
-    const payload = (await response.json()) as ProviderModelsResponse;
-    if (!Array.isArray(payload?.data)) {
-      if (isRequired) {
-        throw new AppException({
-          code: ERROR_CODE.UPSTREAM_HTTP,
-          message: "Invalid /models response format from provider",
-        });
+      const payload = JSON.parse(bounded.text) as ProviderModelsResponse;
+      if (!Array.isArray(payload?.data)) {
+        if (isRequired) {
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message: "Invalid /models response format from provider",
+          });
+        }
+        return [];
       }
-      return [];
+      return payload.data;
+    } finally {
+      await response.body?.cancel().catch(() => undefined);
     }
-    return payload.data;
   } catch (err) {
     if (err instanceof AppException) {
       throw err;
@@ -185,7 +208,7 @@ async function fetchProviderEndpointModels(
     }
     log.error("Failed to fetch models from endpoint: {error}", {
       error: err instanceof Error ? err.message : String(err),
-      url,
+      url: cleanUrl,
       userId,
     });
     return [];
@@ -204,7 +227,7 @@ async function fetchProviderEndpointModels(
  * @author Maruf Bepary
  */
 function collectDiscoveredModels(
-  list: Array<{ id?: string }>,
+  list: Array<{ id?: unknown }>,
   endpoint: string,
   sourcePrefix: string,
   resolveType: (modelId: string) => "chat" | "embedding",
@@ -212,13 +235,13 @@ function collectDiscoveredModels(
   invalidModels: InvalidModel[],
 ): void {
   for (const m of list) {
-    if (!m.id) {
+    if (typeof m.id !== "string") {
       invalidModels.push({ endpoint, source: sourcePrefix });
       continue;
     }
     const modelId = m.id.trim();
-    if (!modelId) {
-      invalidModels.push({ endpoint, source: `${sourcePrefix} (empty)` });
+    if (!modelId || modelId.length > 255 || modelId.includes("\0")) {
+      invalidModels.push({ endpoint, source: `${sourcePrefix} (invalid)` });
       continue;
     }
     if (!modelsMap.has(modelId)) {
@@ -416,30 +439,6 @@ async function loadValidatedProvider(providerId: string, userId: string) {
   return provider;
 }
 
-/**
- * Builds HTTP headers including bearer auth if apiKey is present.
- *
- * @param decoded - Decrypted provider credentials and configuration
- * @returns Header dictionary
- * @author Maruf Bepary
- */
-function buildProviderHeaders(
-  decoded: ReturnType<typeof decodeProviderRecord>,
-): Record<string, string> {
-  return {
-    ...(decoded.apiKey ? { Authorization: `Bearer ${decoded.apiKey}` } : {}),
-    ...decoded.headers,
-  };
-}
-
-/**
- * Removes synced models that are no longer returned by the provider API.
- *
- * @param existingModels - Existing models loaded for the provider
- * @param discoveredModelIds - Set of model identifiers discovered in latest sync
- * @returns Number of removed stale models
- * @author Maruf Bepary
- */
 async function deleteStaleSyncedModels(
   tx: SyncTx,
   userId: string,
@@ -469,7 +468,9 @@ async function deleteStaleSyncedModels(
         eq(aiModel.userId, userId),
       ),
     )
-    .returning({ id: aiModel.id });
+    .returning({ id: aiModel.id, modelId: aiModel.modelId });
+
+  await unbindDeletedModelRefs(tx, userId, deletedRows);
   return deletedRows.length;
 }
 
@@ -495,8 +496,8 @@ export const syncProviderModels = defineAction(
     try {
       const provider = await loadValidatedProvider(providerId, session.user.id);
       const decoded = decodeProviderRecord(provider);
-      const baseUrl = provider.baseUrl.replace(/\/$/, "");
-      const commonHeaders = buildProviderHeaders(decoded);
+      const baseUrl = provider.baseUrl.replace(/\/+$/, "");
+      const commonHeaders = buildProviderRequestHeaders(decoded);
 
       // Probe both endpoints
       const [standardList, embeddingList] = await Promise.all([

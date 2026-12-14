@@ -1,14 +1,12 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import { aiModel } from "@/drizzle/schemas/ai-model-schema";
-import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -30,19 +28,10 @@ export const setDefaultChatModel = defineAction(
   async (modelId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const [model] = await db
-      .select({ id: aiModel.id })
-      .from(aiModel)
-      .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
-      .where(
-        and(
-          eq(aiModel.id, modelId),
-          eq(aiModel.userId, session.user.id),
-          eq(aiModel.isEnabled, true),
-          eq(aiProvider.isEnabled, true),
-          inArray(aiModel.modelType, ["chat", "both"]),
-        ),
-      );
+    const model = await findOwnedEnabledModel(session.user.id, modelId, [
+      "chat",
+      "both",
+    ]);
 
     if (!model) {
       return fail({

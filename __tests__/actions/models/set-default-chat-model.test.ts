@@ -10,7 +10,7 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "innerJoin", "where", "insert", "values", "onConflictDoUpdate", "update", "set"]) {
+  for (const m of ["select", "from", "innerJoin", "where", "limit", "insert", "values", "onConflictDoUpdate", "update", "set"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
@@ -42,13 +42,14 @@ describe("setDefaultChatModel action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.innerJoin.mockReturnValue(chainable);
+    chainable.where.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.onConflictDoUpdate.mockResolvedValue(undefined);
   });
 
   it("throws NotFound if model does not exist or lacks chat capability", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.limit.mockResolvedValueOnce([]);
 
     const res = await setDefaultChatModel("model-1");
     expect(res.ok).toBe(false);
@@ -58,7 +59,7 @@ describe("setDefaultChatModel action", () => {
   });
 
   it("sets default chat model successfully", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: "model-1" }]);
+    chainable.limit.mockResolvedValueOnce([{ id: "model-1" }]);
 
     const res = await setDefaultChatModel("model-1");
     expect(res).toEqual({ ok: true, value: undefined });

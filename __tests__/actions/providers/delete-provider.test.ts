@@ -8,11 +8,19 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
+const unbindDeletedModelRefsMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db/unbind-array-refs", () => ({
+  unbindDeletedModelRefs: unbindDeletedModelRefsMock,
+}));
+
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
   for (const m of ["select", "from", "where", "delete", "returning"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.transaction = vi.fn(async (cb: (tx: typeof c) => Promise<unknown>) =>
+    cb(c),
+  );
   return c;
 });
 
@@ -42,18 +50,34 @@ describe("deleteProvider action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    chainable.where.mockReturnValue(chainable);
-    chainable.returning.mockResolvedValue([{ id: "prov-1" }]);
+    chainable.where.mockReset().mockReturnValue(chainable);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
+    );
+    chainable.returning.mockReset().mockResolvedValue([{ id: "prov-1" }]);
+    unbindDeletedModelRefsMock.mockResolvedValue(undefined);
   });
 
-  it("deletes user provider successfully", async () => {
+  it("deletes user provider and unbinds snapshotted models inside transaction", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: "m-1", modelId: "gpt-4o" }])
+      .mockReturnValueOnce(chainable);
     chainable.returning.mockResolvedValueOnce([{ id: "prov-1" }]);
 
     const res = await deleteProvider("prov-1");
     expect(res).toEqual({ ok: true, value: undefined });
+    expect(chainable.transaction).toHaveBeenCalled();
+    expect(unbindDeletedModelRefsMock).toHaveBeenCalledWith(
+      chainable,
+      "user-1",
+      [{ id: "m-1", modelId: "gpt-4o" }],
+    );
   });
 
   it("throws NotFound if provider does not exist", async () => {
+    chainable.where
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(chainable);
     chainable.returning.mockResolvedValueOnce([]);
 
     const res = await deleteProvider("prov-1");
@@ -61,5 +85,6 @@ describe("deleteProvider action", () => {
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
     }
+    expect(unbindDeletedModelRefsMock).not.toHaveBeenCalled();
   });
 });

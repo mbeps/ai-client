@@ -201,14 +201,21 @@ export const importProviderRegistry = defineAction(
         if (duplicateModelIds.length > 0) {
           throw new AppException({
             code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
-            message: `${duplicateModelIds.length} model(s) skipped (already exist). Force import to overwrite?`,
+            message: `Import aborted: ${duplicateModelIds.length} duplicate model(s) already exist. No changes were saved.`,
             duplicateCount: duplicateModelIds.length,
             duplicateModelIds,
           });
         }
 
-        if (modelsToInsert.length > 0) {
-          await tx.insert(aiModel).values(modelsToInsert);
+        const MODEL_INSERT_BATCH_SIZE = 500;
+        for (
+          let i = 0;
+          i < modelsToInsert.length;
+          i += MODEL_INSERT_BATCH_SIZE
+        ) {
+          await tx
+            .insert(aiModel)
+            .values(modelsToInsert.slice(i, i + MODEL_INSERT_BATCH_SIZE));
         }
       });
     } catch (err) {

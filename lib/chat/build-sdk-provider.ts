@@ -40,13 +40,20 @@ export function buildSdkProvider(input: {
   }
 
   const isKeyless = input.requiresKey === false && !input.apiKey;
-  const baseFetch = input.fetch ?? fetchWithSsrfGuard;
+  const headerNames = Object.keys(input.headers);
+  const extraStrippedHeaders =
+    !input.fetch && headerNames.length > 0
+      ? new Set(headerNames.map((key) => key.toLowerCase()))
+      : undefined;
+  const baseFetch: typeof fetch =
+    input.fetch ??
+    (extraStrippedHeaders
+      ? (reqInput, reqInit) =>
+          fetchWithSsrfGuard(reqInput, reqInit, { extraStrippedHeaders })
+      : fetchWithSsrfGuard);
   const keylessFetch: typeof fetch = isKeyless
     ? async (reqInput, reqInit) => {
-        const headers = new Headers(
-          reqInit?.headers ??
-            (reqInput instanceof Request ? reqInput.headers : undefined),
-        );
+        const headers = new Headers(reqInit?.headers);
         if (headers.get("authorization") === "Bearer not-required") {
           headers.delete("authorization");
         }
@@ -63,9 +70,7 @@ export function buildSdkProvider(input: {
 
   const provider = createOpenAI({
     baseURL: input.baseUrl,
-    apiKey:
-      input.apiKey ||
-      (input.requiresKey === false ? "not-required" : undefined),
+    apiKey: input.apiKey || "not-required",
     headers: input.headers,
     fetch: customFetch,
   });

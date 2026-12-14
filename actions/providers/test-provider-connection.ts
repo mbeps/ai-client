@@ -9,6 +9,7 @@ import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-er
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import { buildProviderRequestHeaders } from "@/lib/providers/build-provider-request-headers";
 import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -90,47 +91,46 @@ export const testProviderConnection = defineAction(
       }
       throw err;
     }
-    const targetUrl = `${decoded.row.baseUrl.replace(/\/$/, "")}/models`;
+    const targetUrl = `${decoded.row.baseUrl.replace(/\/+$/, "")}/models`;
 
     try {
       const response = await fetch(targetUrl, {
         method: "GET",
-        headers: {
-          ...(decoded.apiKey
-            ? { Authorization: `Bearer ${decoded.apiKey}` }
-            : {}),
-          ...decoded.headers,
-        },
+        headers: buildProviderRequestHeaders(decoded),
         redirect: "error",
         signal: AbortSignal.timeout(10_000),
       });
 
-      if (!response.ok) {
-        log.warn(
-          "Provider connection test failed (status: {status}, providerId: {providerId})",
-          { providerId, status: response.status, userId: session.user.id },
-        );
-        const parsed = new URL(targetUrl);
-        const cleanUrl = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-        return fail({
-          code: ERROR_CODE.UPSTREAM_HTTP,
-          message:
-            response.status === 404
-              ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
-              : `Provider responded with status ${response.status}`,
-          status: response.status,
-          url: cleanUrl,
-        });
-      }
+      try {
+        if (!response.ok) {
+          log.warn(
+            "Provider connection test failed (status: {status}, providerId: {providerId})",
+            { providerId, status: response.status, userId: session.user.id },
+          );
+          const parsed = new URL(targetUrl);
+          const cleanUrl = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+          return fail({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message:
+              response.status === 404
+                ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
+                : `Provider responded with status ${response.status}`,
+            status: response.status,
+            url: cleanUrl,
+          });
+        }
 
-      log.info(
-        "Provider connection test successful (providerId: {providerId})",
-        {
-          providerId,
-          userId: session.user.id,
-        },
-      );
-      return ok({ connected: true });
+        log.info(
+          "Provider connection test successful (providerId: {providerId})",
+          {
+            providerId,
+            userId: session.user.id,
+          },
+        );
+        return ok({ connected: true });
+      } finally {
+        await response.body?.cancel().catch(() => undefined);
+      }
     } catch (error) {
       log.error(
         "Provider connection test failed (providerId: {providerId}): {error}",

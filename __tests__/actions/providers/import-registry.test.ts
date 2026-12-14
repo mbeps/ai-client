@@ -797,4 +797,116 @@ describe("importProviderRegistry action", () => {
     expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
     expect(transactionMock).not.toHaveBeenCalled();
   });
+
+  it("rejects duplicate provider names before starting a transaction", async () => {
+    const payload = {
+      version: "1" as const,
+      exportedAt: new Date().toISOString(),
+      providers: [
+        {
+          name: "OpenAI",
+          baseUrl: "https://api.openai.com/v1",
+          requiresKey: false,
+          models: [],
+        },
+        {
+          name: "OpenAI",
+          baseUrl: "https://api2.openai.com/v1",
+          requiresKey: false,
+          models: [],
+        },
+      ],
+    };
+
+    const res = await importProviderRegistry(payload);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(transactionMock).not.toHaveBeenCalled();
+  });
+
+  it("chunks model inserts into batches of 500 rows", async () => {
+    selectWhereMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    insertReturningMock.mockResolvedValueOnce([{ id: "prov-batch-1" }]);
+
+    const models = Array.from({ length: 600 }, (_, i) => ({
+      modelId: `model-${i}`,
+      label: `Model ${i}`,
+      modelType: "chat" as const,
+      contextWindow: 8192,
+      embeddingDimensions: null,
+      capabilities: {
+        tools: false,
+        vision: false,
+        reasoning: false,
+        structuredOutput: false,
+      },
+      isManuallyAdded: false,
+    }));
+
+    const payload = {
+      version: "1" as const,
+      exportedAt: new Date().toISOString(),
+      providers: [
+        {
+          name: "BigProvider",
+          baseUrl: "https://big.example.com/v1",
+          requiresKey: false,
+          models,
+        },
+      ],
+    };
+
+    const res = await importProviderRegistry(payload);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.value.modelsCreated).toBe(600);
+    // 1 insert for provider + 2 batched inserts for models (500 + 100)
+    expect(insertValuesMock).toHaveBeenCalledTimes(3);
+    expect(insertValuesMock.mock.calls[1][0]).toHaveLength(500);
+    expect(insertValuesMock.mock.calls[2][0]).toHaveLength(100);
+  });
+
+  it("reports transaction rollback message on duplicate model import", async () => {
+    selectWhereMock
+      .mockResolvedValueOnce([{ id: "prov-1", apiKey: "enc-key", name: "OpenAI" }])
+      .mockResolvedValueOnce([{ providerId: "prov-1", modelId: "gpt-4o" }]);
+    updateReturningMock.mockResolvedValueOnce([{ id: "prov-1" }]);
+
+    const res = await importProviderRegistry({
+      version: "1" as const,
+      exportedAt: new Date().toISOString(),
+      providers: [
+        {
+          name: "OpenAI",
+          baseUrl: "https://api.openai.com/v1",
+          requiresKey: true,
+          apiKey: "sk-123",
+          models: [
+            {
+              modelId: "gpt-4o",
+              label: "GPT-4o",
+              modelType: "chat" as const,
+              contextWindow: 128000,
+              embeddingDimensions: null,
+              capabilities: {
+                tools: true,
+                vision: true,
+                reasoning: false,
+                structuredOutput: true,
+              },
+              isManuallyAdded: false,
+            },
+          ],
+        },
+      ],
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.MODEL_DUPLICATE_IMPORT);
+      expect(res.error.message).toContain("No changes were saved");
+      expect(res.error.message).not.toContain("Force import");
+    }
+  });
 });

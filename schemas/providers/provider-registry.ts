@@ -67,7 +67,12 @@ export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
  *
  * @author Maruf Bepary
  */
-export const modelOptionsSchema = z.record(z.string(), z.unknown());
+export const modelOptionsSchema = z
+  .record(z.string(), z.unknown())
+  .refine(
+    (val) => JSON.stringify(val).length <= 16_384,
+    "Model options payload must not exceed 16,384 characters",
+  );
 
 const providerBaseUrlSchema = z
   .url("Invalid provider URL")
@@ -85,23 +90,44 @@ const providerBaseUrlSchema = z
     }
   }, "Provider URL must use http(s) without credentials");
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Validates custom HTTP headers as key-value pairs for provider endpoints.
- * Rejects CRLF characters to prevent header injection.
+ * Rejects control characters (and `:` in header names) to prevent header injection.
  *
  * @author Maruf Bepary
  */
-const providerHeadersSchema = z.record(
-  z
-    .string()
-    .min(1)
-    .max(256)
-    .refine((k) => !/[\r\n:]/.test(k), "Invalid header name"),
-  z
-    .string()
-    .max(4096)
-    .refine((v) => !/[\r\n]/.test(v), "Header value must not contain newlines"),
-);
+const providerHeadersSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(256)
+      .refine(
+        (k) => !hasControlChar(k) && !k.includes(":"),
+        "Invalid header name",
+      ),
+    z
+      .string()
+      .max(4096)
+      .refine(
+        (v) => !hasControlChar(v),
+        "Header value must not contain control characters",
+      ),
+  )
+  .refine(
+    (headers) => Object.keys(headers).length <= 50,
+    "Provider headers must not exceed 50 entries",
+  );
 
 /**
  * Validates creation of a new OpenAI-compatible AI provider.
@@ -180,7 +206,7 @@ export const createModelSchema = z.object({
  * @author Maruf Bepary
  */
 export const updateModelSchema = createModelSchema
-  .omit({ contextWindow: true })
+  .omit({ providerId: true, modelId: true, contextWindow: true })
   .partial()
   .extend({
     contextWindow: z.number().int().positive().max(10_000_000).optional(),
@@ -233,25 +259,50 @@ const registryProviderSchema = z.object({
   name: z.string().min(1).max(100),
   baseUrl: providerBaseUrlSchema,
   requiresKey: z.boolean(),
-  apiKey: z.string().nullable().optional(),
+  apiKey: z.string().max(4096).nullable().optional(),
   headers: providerHeadersSchema.optional(),
   isEnabled: z.boolean().optional(),
-  models: z.array(registryModelSchema).max(500),
+  models: z.array(registryModelSchema).max(1000),
 });
 
 /**
  * Validates the complete provider registry export format.
  * Includes version for future compatibility and export timestamp.
- * Providers array capped at 100 for practical limits.
+ * Providers array capped at 100 for practical limits and total models at 5,000.
  * Use for exporting and importing the entire provider and model registry.
  *
  * @author Maruf Bepary
  */
-export const registryExportSchema = z.object({
-  version: z.literal("1"),
-  exportedAt: z.iso.datetime(),
-  providers: z.array(registryProviderSchema).max(100),
-});
+export const registryExportSchema = z
+  .object({
+    version: z.literal("1"),
+    exportedAt: z.iso.datetime(),
+    providers: z.array(registryProviderSchema).max(100),
+  })
+  .superRefine((data, ctx) => {
+    const seenNames = new Set<string>();
+    let totalModels = 0;
+
+    data.providers.forEach((provider, index) => {
+      if (seenNames.has(provider.name)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["providers", index, "name"],
+          message: `Duplicate provider name "${provider.name}" in import payload`,
+        });
+      }
+      seenNames.add(provider.name);
+      totalModels += provider.models.length;
+    });
+
+    if (totalModels > 5000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["providers"],
+        message: "Total imported models must not exceed 5,000",
+      });
+    }
+  });
 
 /**
  * Validates input parameters for exporting provider registries.
