@@ -281,4 +281,35 @@ describe("registerManageWorkflowTool", () => {
     const invalidWholeString = await toolSchema.validate!("{not-valid-json");
     expect(invalidWholeString.success).toBe(false);
   });
+
+  it("preserves null modelId/globalContext and enforces 4000-char globalContext & 255-char modelId", async () => {
+    const { manage_workflow } = registerManageWorkflowTool("user-1");
+    const toolSchema = asSchema(manage_workflow.inputSchema);
+
+    const cleared = await toolSchema.validate!({
+      action: "update",
+      id: WF_ID,
+      modelId: null,
+      globalContext: null,
+    });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) {
+      expect(cleared.value.modelId).toBeNull();
+      expect(cleared.value.globalContext).toBeNull();
+    }
+
+    const tooLongContext = await toolSchema.validate!({
+      action: "create",
+      name: "WF",
+      globalContext: "g".repeat(4001),
+    });
+    expect(tooLongContext.success).toBe(false);
+
+    const tooLongModel = await toolSchema.validate!({
+      action: "create",
+      name: "WF",
+      modelId: "m".repeat(256),
+    });
+    expect(tooLongModel.success).toBe(false);
+  });
 });

@@ -56,7 +56,7 @@ describe("registerManagePromptTool", () => {
       id: PROMPT_ID,
       title: "Review",
       shortcut: "review",
-      route: ROUTES.PROMPTS.detail(PROMPT_ID),
+      route: ROUTES.SETTINGS.PROMPTS.detail(PROMPT_ID),
     });
 
     mockCreatePromptForUser.mockResolvedValueOnce({
@@ -110,7 +110,26 @@ describe("registerManagePromptTool", () => {
       id: PROMPT_ID,
       title: "Review v2",
       shortcut: "review",
-      route: ROUTES.PROMPTS.detail(PROMPT_ID),
+      route: ROUTES.SETTINGS.PROMPTS.detail(PROMPT_ID),
     });
+  });
+
+  it("enforces aligned 10k content bound and required create/update fields", () => {
+    const { manage_prompt } = registerManagePromptTool("user-1");
+    expect(
+      manage_prompt.inputSchema.safeParse({
+        action: "create",
+        title: "Long",
+        shortcut: "long",
+        content: "x".repeat(10_001),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      manage_prompt.inputSchema.safeParse({ action: "create" }).success,
+    ).toBe(false);
+    expect(
+      manage_prompt.inputSchema.safeParse({ action: "update" }).success,
+    ).toBe(false);
   });
 });

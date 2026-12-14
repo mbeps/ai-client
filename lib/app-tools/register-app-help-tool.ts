@@ -18,6 +18,7 @@ export function registerAppHelpTool() {
       inputSchema: z.object({
         topic: z
           .string()
+          .max(200)
           .optional()
           .describe(
             "Optional topic slug (e.g. 'connectors', 'providers', 'workflows', 'tools') or keyword query. Omit for an overview.",

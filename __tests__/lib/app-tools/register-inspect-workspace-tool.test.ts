@@ -82,4 +82,118 @@ describe("registerInspectWorkspaceTool", () => {
       error: 'projects "missing" not found.',
     });
   });
+
+  it("catches unexpected errors in execute and caps toModelOutput (8k non-skill, 64k skill)", async () => {
+    const { inspect_workspace } = registerInspectWorkspaceTool("user-1");
+
+    mockListWorkspaceResource.mockRejectedValueOnce(new Error("DB down"));
+    const errRes = await inspect_workspace.execute!(
+      { action: "list", resource: "projects" },
+      { toolCallId: "tc-err", messages: [] },
+    );
+    expect(errRes).toEqual({
+      success: false,
+      error: "Failed to inspect workspace resource.",
+    });
+
+    const smallOutput = {
+      success: true,
+      action: "get",
+      resource: "projects",
+      item: { id: "p1", name: "Small" },
+    };
+    expect(
+      inspect_workspace.toModelOutput!({
+        toolCallId: "tc-small",
+        input: { action: "get", resource: "projects", identifier: "p1" },
+        output: smallOutput,
+      }),
+    ).toEqual({ type: "json", value: smallOutput });
+
+    const largeNonSkill = {
+      success: true,
+      action: "get",
+      resource: "projects",
+      item: { id: "p1", globalPrompt: "x".repeat(10_000) },
+    };
+    const truncatedNonSkill = inspect_workspace.toModelOutput!({
+      toolCallId: "tc-large",
+      input: { action: "get", resource: "projects", identifier: "p1" },
+      output: largeNonSkill,
+    }) as { type: string; value: string };
+    expect(truncatedNonSkill.type).toBe("text");
+    expect(truncatedNonSkill.value.length).toBeLessThanOrEqual(8_000);
+    expect(truncatedNonSkill.value).toContain("exceeded 8,000 characters");
+
+    const mediumSkill = {
+      success: true,
+      action: "get",
+      resource: "skills",
+      item: { id: "s1", name: "big-skill", content: "y".repeat(20_000) },
+    };
+    expect(
+      inspect_workspace.toModelOutput!({
+        toolCallId: "tc-skill-ok",
+        input: { action: "get", resource: "skills", identifier: "big-skill" },
+        output: mediumSkill,
+      }),
+    ).toEqual({ type: "json", value: mediumSkill });
+
+    const hugeSkill = {
+      success: true,
+      action: "get",
+      resource: "skills",
+      item: { id: "s1", name: "huge-skill", content: "z".repeat(70_000) },
+    };
+    const truncatedSkill = inspect_workspace.toModelOutput!({
+      toolCallId: "tc-skill-big",
+      input: { action: "get", resource: "skills", identifier: "huge-skill" },
+      output: hugeSkill,
+    }) as { type: string; value: string };
+    expect(truncatedSkill.type).toBe("text");
+    expect(truncatedSkill.value.length).toBeLessThanOrEqual(64_000);
+    expect(truncatedSkill.value).toContain("filePath");
+
+    const hugeSkillNoName = {
+      success: true,
+      action: "get",
+      resource: "skills",
+      item: { content: "z".repeat(70_000) },
+    };
+    const truncatedNoName = inspect_workspace.toModelOutput!({
+      toolCallId: "tc-skill-noname",
+      input: { action: "get", resource: "skills", identifier: "unknown" },
+      output: hugeSkillNoName,
+    }) as { type: string; value: string };
+    expect(truncatedNoName.value).toContain("<skill-name>");
+
+    expect(
+      inspect_workspace.toModelOutput!({
+        toolCallId: "tc-null",
+        input: { action: "list", resource: "projects" },
+        output: null,
+      }),
+    ).toEqual({ type: "json", value: null });
+
+    expect(
+      inspect_workspace.inputSchema.safeParse({
+        action: "get",
+        resource: "projects",
+      }).success,
+    ).toBe(false);
+    expect(
+      inspect_workspace.toModelOutput!({
+        toolCallId: "tc-null",
+        input: { action: "list", resource: "projects" },
+        output: null,
+      }),
+    ).toEqual({ type: "json", value: null });
+
+    expect(
+      inspect_workspace.inputSchema.safeParse({
+        action: "list",
+        resource: "projects",
+      }).success,
+    ).toBe(true);
+  });
 });

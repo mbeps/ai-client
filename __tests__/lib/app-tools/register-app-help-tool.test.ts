@@ -32,5 +32,9 @@ describe("registerAppHelpTool", () => {
         route: ROUTES.SETTINGS.CONNECTORS.path,
       }),
     );
+
+    expect(
+      app_help.inputSchema.safeParse({ topic: "t".repeat(201) }).success,
+    ).toBe(false);
   });
 });

@@ -5,8 +5,8 @@ import {
 import { listChats } from "@/actions/chats/list-chats";
 import { listProjects } from "@/actions/projects/list-projects";
 import { SearchClient } from "@/app/(main)/search/_components/search-client";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { mapAgentRowToEntity } from "@/lib/agents/resolve-linked-subagents";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { ProjectRow } from "@/types/project/project-row";
 
@@ -21,9 +21,9 @@ import type { ProjectRow } from "@/types/project/project-row";
  */
 export default async function SearchPage() {
   const [chatRes, projectRes, agentRes] = await Promise.all([
-    listChats().catch(() => ({ ok: false }) as const),
-    listProjects().catch(() => ({ ok: false }) as const),
-    listAgents().catch(() => ({ ok: false }) as const),
+    listChats(),
+    listProjects(),
+    listAgents(),
   ]);
 
   const chatRows: ChatRow[] = chatRes.ok ? chatRes.value : [];
@@ -36,6 +36,7 @@ export default async function SearchPage() {
     projectId: row.projectId ?? undefined,
     agentId: row.agentId ?? undefined,
     assistantId: row.agentId ?? undefined,
+    workflowId: row.workflowId ?? undefined,
     knowledgebaseId: row.knowledgebaseId ?? null,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -59,24 +60,7 @@ export default async function SearchPage() {
     updatedAt: new Date(row.updatedAt),
   }));
   const userAgents = agentRows.map((row) => ({
-    id: row.id,
-    userId: row.userId,
-    name: row.name,
-    description: row.description ?? "",
-    prompt: row.prompt ?? "",
-    tools: row.tools ?? [],
-    skillMode: row.skillMode as "dynamic" | "none" | "specific",
-    skillIds: row.skillIds ?? [],
-    promptMode: (row.promptMode ?? "all") as "all" | "none" | "specific",
-    promptIds: row.promptIds ?? [],
-    subagentPrompt: row.subagentPrompt ?? "",
-    modelId: row.modelId ?? null,
-    reasoningEffort: row.reasoningEffort ?? null,
-    knowledgebaseIds: row.knowledgebaseIds ?? [],
-    subagentIds: row.subagentIds ?? [],
-    guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-    isBuiltIn: false,
-    isOrchestrator: (row.subagentIds?.length ?? 0) > 0,
+    ...mapAgentRowToEntity(row),
     usedByCount: row.usedByCount ?? 0,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),

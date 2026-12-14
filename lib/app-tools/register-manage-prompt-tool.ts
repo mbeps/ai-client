@@ -18,9 +18,9 @@ const promptFieldsSchema = {
       /^[a-zA-Z0-9._-]+$/,
       "Shortcuts can only contain letters, numbers, dots, underscores, and hyphens",
     ),
-  content: z.string().min(1).max(50_000),
-  projectIds: z.array(z.uuid()).optional(),
-  agentIds: z.array(z.uuid()).optional(),
+  content: z.string().min(1).max(10_000),
+  projectIds: z.array(z.uuid()).max(100).optional(),
+  agentIds: z.array(z.uuid()).max(100).optional(),
 };
 
 const PROMPT_JSON_FIELDS = ["projectIds", "agentIds"] as const;
@@ -110,7 +110,7 @@ export function registerManagePromptTool(
             id: res.value.id,
             title: res.value.title,
             shortcut: res.value.shortcut,
-            route: ROUTES.PROMPTS.detail(res.value.id),
+            route: ROUTES.SETTINGS.PROMPTS.detail(res.value.id),
           };
         }
 
@@ -123,7 +123,7 @@ export function registerManagePromptTool(
           id: res.value.id,
           title: res.value.title,
           shortcut: res.value.shortcut,
-          route: ROUTES.PROMPTS.detail(res.value.id),
+          route: ROUTES.SETTINGS.PROMPTS.detail(res.value.id),
         };
       },
     }),

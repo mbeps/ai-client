@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type React from "react";
 import type { PromptGroup } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -118,8 +117,7 @@ export function PromptGroupSection({
     selectedPromptIds?.has(item.id),
   ).length;
 
-  const handleGroupCheckboxClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleGroupCheckboxChange = () => {
     if (onBulkToggleGroup) {
       onBulkToggleGroup(group, selectedInGroup === 0);
     } else if (onTogglePrompt) {
@@ -146,14 +144,16 @@ export function PromptGroupSection({
     >
       <div
         className={cn(
-          "flex shrink-0 cursor-pointer items-center justify-between p-3 transition-colors",
+          "flex shrink-0 items-center justify-between p-3 transition-colors",
           isInternal
             ? "bg-primary/5 hover:bg-primary/10"
             : "bg-muted/30 hover:bg-muted/50",
         )}
-        onClick={() => onToggleExpand(group.id)}
       >
-        <div className="flex items-center gap-3">
+        <div
+          className="flex flex-1 cursor-pointer items-center gap-3"
+          onClick={() => onToggleExpand(group.id)}
+        >
           {isExpanded ? (
             <ChevronDown
               className={cn("h-4 w-4", isInternal && "text-primary")}
@@ -173,14 +173,13 @@ export function PromptGroupSection({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center" onClick={handleGroupCheckboxClick}>
-            <Checkbox
-              checked={selectedInGroup > 0}
-              disabled={group.items.length === 0}
-              aria-label={`Select all from ${group.name}`}
-              className="h-4 w-4"
-            />
-          </div>
+          <Checkbox
+            checked={selectedInGroup > 0}
+            disabled={group.items.length === 0}
+            onCheckedChange={handleGroupCheckboxChange}
+            aria-label={`Select all from ${group.name}`}
+            className="h-4 w-4"
+          />
         </div>
       </div>
 

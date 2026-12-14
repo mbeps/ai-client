@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, Save } from "lucide-react";
+import { useMemo } from "react";
 import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { Button } from "@/components/ui/button";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -38,6 +39,11 @@ export function ToolsConfigTab({
   description = "Select tools and resources enabled by default.",
   disabled = false,
 }: ToolsConfigTabProps) {
+  const enabledServers = useMemo(
+    () => mcpServers.filter((s) => s.enabled),
+    [mcpServers],
+  );
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -54,7 +60,7 @@ export function ToolsConfigTab({
           }
         >
           <ToolPickerList
-            servers={mcpServers.filter((s) => s.enabled)}
+            servers={enabledServers}
             selectedTools={selectedTools}
             onToggleTool={onToggleTool}
             onBulkSelect={onBulkSelect}

@@ -53,8 +53,11 @@ export function AgentSettingsTab({
       </div>
       <div className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium">Agent Name</label>
+          <label htmlFor="agent-name-input" className="text-sm font-medium">
+            Agent Name
+          </label>
           <Input
+            id="agent-name-input"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Agent name"
@@ -62,8 +65,14 @@ export function AgentSettingsTab({
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium">Description</label>
+          <label
+            htmlFor="agent-description-input"
+            className="text-sm font-medium"
+          >
+            Description
+          </label>
           <Textarea
+            id="agent-description-input"
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
             placeholder="Describe this agent and when an orchestrator should delegate tasks to it..."
@@ -72,11 +81,15 @@ export function AgentSettingsTab({
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium">
+          <label
+            htmlFor="agent-default-model-select"
+            className="text-sm font-medium"
+          >
             Default Model (Optional)
           </label>
           <div className="flex items-center gap-2">
             <ModelSelector
+              id="agent-default-model-select"
               value={modelId ?? ""}
               onValueChange={(val) => onModelIdChange(val || null)}
               disabled={disabled}

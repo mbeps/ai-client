@@ -27,17 +27,24 @@ import { PromptMetadataFields } from "./prompt-metadata-fields";
  * @author Maruf Bepary
  */
 export const promptFormSchema = z.object({
-  title: z.string().min(1, "Title is required"),
+  title: z
+    .string()
+    .min(1, "Title is required")
+    .max(100, "Title must be less than 100 characters"),
   shortcut: z
     .string()
     .min(1, "Shortcut is required")
+    .max(50, "Shortcut must be at most 50 characters")
     .regex(
       /^[a-zA-Z0-9._-]+$/,
       "Only letters, numbers, '.', '-', and '_' are allowed",
     ),
-  content: z.string().min(1, "Content is required"),
-  projectIds: z.array(z.string()),
-  assistantIds: z.array(z.string()),
+  content: z
+    .string()
+    .min(1, "Content is required")
+    .max(10000, "Content must be less than 10,000 characters"),
+  projectIds: z.array(z.string().max(100)).max(100),
+  assistantIds: z.array(z.string().max(100)).max(100),
 });
 
 /**

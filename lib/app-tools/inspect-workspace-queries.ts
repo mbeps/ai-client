@@ -22,8 +22,8 @@ import {
   listWorkspaceResourceItems,
   sanitizeConnectorUrl,
 } from "@/lib/app-tools/inspect-workspace-list";
+import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
-import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 
 const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
 
@@ -35,10 +35,17 @@ function truncateInspectText(value: unknown): unknown {
 }
 
 function sanitizeWorkflowNodeForInspect<
-  T extends { type: string; data: Record<string, unknown> },
+  T extends { type: string; data: unknown },
 >(node: T): T {
-  if (node.type !== "http_request" || !node.data) return node;
-  const rawHeaders = Array.isArray(node.data.headers) ? node.data.headers : [];
+  if (
+    node.type !== "http_request" ||
+    !node.data ||
+    typeof node.data !== "object"
+  ) {
+    return node;
+  }
+  const data = node.data as Record<string, unknown>;
+  const rawHeaders = Array.isArray(data.headers) ? data.headers : [];
   const redactedHeaders = rawHeaders.map((h) =>
     h && typeof h === "object"
       ? { ...(h as Record<string, unknown>), value: "[REDACTED]" }
@@ -47,9 +54,9 @@ function sanitizeWorkflowNodeForInspect<
   return {
     ...node,
     data: {
-      ...node.data,
-      url: truncateInspectText(node.data.url),
-      body: truncateInspectText(node.data.body),
+      ...data,
+      url: truncateInspectText(data.url),
+      body: truncateInspectText(data.body),
       headers: redactedHeaders,
     },
   };
@@ -127,7 +134,7 @@ export async function getWorkspaceResource(
         content: row.content,
         files: (row.files ?? []).map((f) => ({
           path: f.path,
-          sizeBytes: f.content.length,
+          sizeBytes: Buffer.byteLength(f.content, "utf8"),
         })),
         updatedAt: row.updatedAt,
       };
@@ -230,42 +237,38 @@ export async function getWorkspaceResource(
         .where(and(eq(workflow.id, identifier), eq(workflow.userId, userId)));
       if (!wfRow) return null;
 
-      const nodes = await db
-        .select({
-          id: workflowNode.id,
-          type: workflowNode.type,
-          name: workflowNode.name,
-          position: workflowNode.position,
-          data: workflowNode.data,
-        })
-        .from(workflowNode)
-        .where(eq(workflowNode.workflowId, wfRow.id));
-
-      const edges = await db
-        .select({
-          id: workflowEdge.id,
-          sourceNodeId: workflowEdge.sourceNodeId,
-          targetNodeId: workflowEdge.targetNodeId,
-          sourceHandle: workflowEdge.sourceHandle,
-          targetHandle: workflowEdge.targetHandle,
-        })
-        .from(workflowEdge)
-        .where(eq(workflowEdge.workflowId, wfRow.id));
+      const [nodes, edges] = await Promise.all([
+        db
+          .select({
+            id: workflowNode.id,
+            type: workflowNode.type,
+            name: workflowNode.name,
+            position: workflowNode.position,
+            data: workflowNode.data,
+          })
+          .from(workflowNode)
+          .where(eq(workflowNode.workflowId, wfRow.id)),
+        db
+          .select({
+            id: workflowEdge.id,
+            sourceNodeId: workflowEdge.sourceNodeId,
+            targetNodeId: workflowEdge.targetNodeId,
+            sourceHandle: workflowEdge.sourceHandle,
+            targetHandle: workflowEdge.targetHandle,
+          })
+          .from(workflowEdge)
+          .where(eq(workflowEdge.workflowId, wfRow.id)),
+      ]);
 
       return {
         ...wfRow,
-        nodes: nodes.map((n) =>
-          sanitizeWorkflowNodeForInspect(
-            n as unknown as { type: string; data: Record<string, unknown> },
-          ),
-        ),
+        nodes: nodes.map((n) => sanitizeWorkflowNodeForInspect(n)),
         edges,
       };
     }
 
     case "memories": {
-      const settings = await getUserSettingsByUserId(userId);
-      if (settings?.memoryEnabled !== true) {
+      if (!(await isMemoryEnabledForUser(userId))) {
         return null;
       }
       const [row] = await db
@@ -320,42 +323,42 @@ export async function getWorkspaceResource(
     }
 
     case "connectors": {
-      const [owned] = await db
-        .select({
-          id: mcpServer.id,
-          name: mcpServer.name,
-          url: mcpServer.url,
-          enabled: mcpServer.enabled,
-          authType: mcpServer.authType,
-          isPublic: mcpServer.isPublic,
-        })
-        .from(mcpServer)
-        .where(and(eq(mcpServer.id, identifier), eq(mcpServer.userId, userId)));
-      if (owned) {
-        return { ...owned, url: sanitizeConnectorUrl(owned.url) };
-      }
-      const [installed] = await db
-        .select({
-          id: mcpServer.id,
-          name: mcpServer.name,
-          url: mcpServer.url,
-          enabled: userMcpServerInstall.enabled,
-          authType: mcpServer.authType,
-          isPublic: mcpServer.isPublic,
-        })
-        .from(userMcpServerInstall)
-        .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
-        .where(
-          and(
-            eq(userMcpServerInstall.serverId, identifier),
-            eq(userMcpServerInstall.userId, userId),
-            eq(mcpServer.isPublic, true),
-            eq(mcpServer.enabled, true),
+      const [[owned], [installed]] = await Promise.all([
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: mcpServer.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(mcpServer)
+          .where(
+            and(eq(mcpServer.id, identifier), eq(mcpServer.userId, userId)),
           ),
-        );
-      return installed
-        ? { ...installed, url: sanitizeConnectorUrl(installed.url) }
-        : null;
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: userMcpServerInstall.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(userMcpServerInstall)
+          .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+          .where(
+            and(
+              eq(userMcpServerInstall.serverId, identifier),
+              eq(userMcpServerInstall.userId, userId),
+              eq(mcpServer.isPublic, true),
+              eq(mcpServer.enabled, true),
+            ),
+          ),
+      ]);
+      const match = owned ?? installed;
+      return match ? { ...match, url: sanitizeConnectorUrl(match.url) } : null;
     }
   }
 }

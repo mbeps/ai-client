@@ -27,6 +27,8 @@ import { cn } from "@/lib/utils";
  * Props for the ModelSelector component.
  */
 interface ModelSelectorProps {
+  /** Optional DOM id forwarded to the combobox trigger for label association. */
+  id?: string;
   /** The value (ID) of the currently selected model. */
   value: string;
   /** Callback invoked when the selection changes. */
@@ -78,6 +80,7 @@ function resolveTriggerLabel(
  * @returns A read-only combobox trigger with a searchable, provider-grouped popup.
  */
 export function ModelSelector({
+  id,
   value,
   onValueChange,
   className,
@@ -130,6 +133,7 @@ export function ModelSelector({
         disabled={disabled || isLoading || isEmpty}
       >
         <ComboboxTrigger
+          id={id}
           ref={triggerRef}
           aria-label="Select model"
           className={cn(

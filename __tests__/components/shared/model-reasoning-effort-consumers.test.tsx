@@ -58,6 +58,10 @@ describe("Model picker reasoning effort integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear default model" }));
     expect(onModelIdChange).toHaveBeenCalledWith(null);
     expect(onReasoningEffortChange).toHaveBeenCalledWith(null);
+
+    expect(screen.getByLabelText("Agent Name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Description")).toBeInTheDocument();
+    expect(screen.getByLabelText("Default Model (Optional)")).toBeInTheDocument();
   });
 
   it("renders reasoning effort slider in WorkflowConfigTab for reasoning models", () => {

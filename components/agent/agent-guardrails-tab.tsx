@@ -77,7 +77,12 @@ export function AgentGuardrailsTab({
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium">Scratchpad Access</label>
+          <label
+            htmlFor="scratchpad-access-select"
+            className="text-sm font-medium"
+          >
+            Scratchpad Access
+          </label>
           <Select
             value={guardrails.scratchpadAccess}
             onValueChange={(value) =>
@@ -88,7 +93,7 @@ export function AgentGuardrailsTab({
             }
             disabled={disabled}
           >
-            <SelectTrigger className="max-w-xs">
+            <SelectTrigger id="scratchpad-access-select" className="max-w-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -7,6 +7,7 @@ import { PromptCard } from "@/components/prompt/prompt-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByTitle } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -20,7 +21,7 @@ import { useAppStore } from "@/lib/store/use-app-store";
  */
 export default function PromptsPage() {
   const prompts = useAppStore((state) => state.prompts);
-  const loadPrompts = useAppStore((state) => state.loadPrompts);
+  const { isLoading } = useResourceHydration(["prompts", "projects", "agents"]);
   const [scopeFilter, setScopeFilter] = useState<
     "all" | "global" | "project" | "agent"
   >("all");
@@ -35,7 +36,7 @@ export default function PromptsPage() {
       renderCard={(prompt) => <PromptCard prompt={prompt} />}
       emptyStateMessage="No prompts yet. Create one to define a custom prompt shortcut."
       searchPlaceholder="Search prompts..."
-      onMount={loadPrompts}
+      isLoading={isLoading && prompts.length === 0}
       sortFn={sortByTitle}
       action={
         <Button asChild className="w-full md:w-auto">

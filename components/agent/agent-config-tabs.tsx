@@ -197,13 +197,8 @@ export function AgentConfigTabPanels({
       <SidebarTabsContent value="knowledgebases">
         <AgentKnowledgebasesTab
           selectedKbIds={form.selectedKbIds}
-          onToggleKb={(kbId) =>
-            setForm((p) => ({
-              ...p,
-              selectedKbIds: p.selectedKbIds.includes(kbId)
-                ? p.selectedKbIds.filter((id) => id !== kbId)
-                : [...p.selectedKbIds, kbId],
-            }))
+          onSelectKbIds={(selectedKbIds) =>
+            setForm((p) => ({ ...p, selectedKbIds }))
           }
           onSave={resolveSave("knowledgebases")}
           isSaving={isSaving}

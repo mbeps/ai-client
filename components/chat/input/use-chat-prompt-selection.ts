@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from "react";
 import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 
+const EMPTY_PROMPTS: MentionPromptItem[] = [];
+
 /**
  * Manages selection and toggle state for multiple prompt items.
  *
@@ -15,7 +17,7 @@ export function useChatPromptSelection(
     | React.Dispatch<React.SetStateAction<MentionPromptItem[]>>
     | undefined,
 ) {
-  const promptList = selectedPrompts || [];
+  const promptList = selectedPrompts ?? EMPTY_PROMPTS;
   const selectedPromptIds = useMemo(
     () => new Set(promptList.map((p) => p.id)),
     [promptList],

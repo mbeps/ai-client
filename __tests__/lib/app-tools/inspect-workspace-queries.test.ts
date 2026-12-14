@@ -129,13 +129,14 @@ describe("inspect-workspace-queries", () => {
       );
     });
 
-    it("lists models and connectors without secret fields", async () => {
+    it("lists models with modelType and connectors without secret fields", async () => {
       mockSelectQueue.push(
         [
           {
             id: UUID,
             modelId: "gpt-4o",
             name: "GPT-4o",
+            modelType: "chat",
             providerName: "OpenAI",
             capTools: true,
             capVision: true,
@@ -157,6 +158,7 @@ describe("inspect-workspace-queries", () => {
       );
 
       const models = await listWorkspaceResource(USER_ID, "models");
+      expect(models[0]).toHaveProperty("modelType", "chat");
       expect(models[0]).not.toHaveProperty("apiKey");
       expect(models[0]).not.toHaveProperty("headers");
 
@@ -276,6 +278,7 @@ describe("inspect-workspace-queries", () => {
         [],
         [],
         [],
+        [],
         [{ id: UUID, name: "empty-files", displayName: "Empty", description: "D", content: "C", files: null, enabled: true }],
       );
 
@@ -370,6 +373,108 @@ describe("inspect-workspace-queries", () => {
       ]);
       expect((httpNode.data.body as string).length).toBeLessThanOrEqual(4003);
       expect((httpNode.data.url as string).length).toBeLessThanOrEqual(4003);
+    });
+
+    it("deduplicates installed connectors already owned and handles non-string URLs / non-array headers", async () => {
+      mockSelectQueue.push(
+        [{ id: UUID, name: "Owned", url: "https://mcp.example.com/a", enabled: true, authType: "none", isPublic: true }],
+        [{ id: UUID, name: "Owned", url: "https://mcp.example.com/a", enabled: true, authType: "none", isPublic: true }],
+      );
+      const connectors = await listWorkspaceResource(USER_ID, "connectors");
+      expect(connectors).toHaveLength(1);
+
+      mockSelectQueue.push(
+        [{ id: UUID, name: "Bad URL", url: 123 as unknown as string, enabled: true, authType: "none", isPublic: false }],
+        [],
+      );
+      const badUrlConnectors = await listWorkspaceResource(USER_ID, "connectors");
+      expect(badUrlConnectors[0].url).toBe(123);
+
+      mockSelectQueue.push(
+        [{ id: UUID, name: "WF", description: null, globalContext: null, modelId: null, reasoningEffort: null, tools: [], skillMode: "dynamic", skillIds: [], knowledgeBaseIds: [], subagentIds: [], requiresFileUpload: false, canvasConfig: null, approvalConfig: null, updatedAt: new Date() }],
+        [
+          {
+            id: "node-http-2",
+            type: "http_request",
+            name: "Call API 2",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "http_request",
+              url: "https://api.example.com/ok",
+              headers: "not-an-array",
+              body: "short",
+            },
+          },
+          {
+            id: "node-http-3",
+            type: "http_request",
+            name: "Call API 3",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "http_request",
+              url: "https://api.example.com/ok",
+              headers: [null, "bad-header"],
+              body: "short",
+            },
+          },
+        ],
+        [],
+      );
+      const wf = await getWorkspaceResource(USER_ID, "workflows", UUID);
+      const nodes = (wf as { nodes: Array<{ data: Record<string, unknown> }> }).nodes;
+      expect(nodes[0].data.headers).toEqual([]);
+      expect(nodes[1].data.headers).toEqual([null, "bad-header"]);
+    });
+
+    it("uses isMemoryEnabledForUser semantics (null settings enables memories; false or error disables)", async () => {
+      mockGetUserSettingsByUserId.mockResolvedValueOnce(null);
+      mockSelectQueue.push([{ id: UUID, content: "Default enabled" }]);
+      expect(await listWorkspaceResource(USER_ID, "memories")).toEqual([
+        { id: UUID, content: "Default enabled" },
+      ]);
+
+      mockGetUserSettingsByUserId.mockResolvedValueOnce(null);
+      mockSelectQueue.push([{ id: UUID, content: "Default enabled" }]);
+      expect(await getWorkspaceResource(USER_ID, "memories", UUID)).toEqual({
+        id: UUID,
+        content: "Default enabled",
+      });
+
+      mockGetUserSettingsByUserId.mockResolvedValueOnce({ memoryEnabled: false });
+      expect(await listWorkspaceResource(USER_ID, "memories")).toEqual([]);
+
+      mockGetUserSettingsByUserId.mockRejectedValueOnce(new Error("DB error"));
+      expect(await getWorkspaceResource(USER_ID, "memories", UUID)).toBeNull();
+    });
+
+    it("computes UTF-8 byte length for skill files and handles non-object workflow node data", async () => {
+      const multiByte = "🚀 café";
+      mockSelectQueue.push([
+        {
+          id: UUID,
+          name: "utf8-skill",
+          displayName: "UTF8",
+          description: "Desc",
+          content: "# Body",
+          files: [{ path: "notes.md", content: multiByte }],
+          enabled: true,
+        },
+      ]);
+
+      const skill = await getWorkspaceResource(USER_ID, "skills", "utf8-skill");
+      expect(skill).toEqual(
+        expect.objectContaining({
+          files: [{ path: "notes.md", sizeBytes: Buffer.byteLength(multiByte, "utf8") }],
+        }),
+      );
+
+      mockSelectQueue.push(
+        [{ id: UUID, name: "WF", description: null, globalContext: null, modelId: null, reasoningEffort: null, tools: [], skillMode: "dynamic", skillIds: [], knowledgeBaseIds: [], subagentIds: [], requiresFileUpload: false, canvasConfig: null, approvalConfig: null, updatedAt: new Date() }],
+        [{ id: "n-bad", type: "http_request", name: "Bad", position: { x: 0, y: 0 }, data: null }],
+        [],
+      );
+      const wf = await getWorkspaceResource(USER_ID, "workflows", UUID);
+      expect((wf as { nodes: Array<{ data: unknown }> }).nodes[0].data).toBeNull();
     });
   });
 });

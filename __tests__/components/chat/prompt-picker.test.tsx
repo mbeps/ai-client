@@ -185,6 +185,69 @@ describe("PromptPicker", () => {
       }),
     );
   });
+
+  it("preserves off-filter selections on filtered Select All and Deselect All", () => {
+    const onSelectAll = vi.fn();
+    const onClearAll = vi.fn();
+
+    const { rerender } = render(
+      <PromptPicker
+        prompts={mockPrompts}
+        mcpPrompts={mockMcpPrompts}
+        selectedPromptIds={new Set(["p1"])}
+        onSelectAll={onSelectAll}
+        onClearAll={onClearAll}
+      />,
+    );
+
+    const searchInput = screen.getByPlaceholderText("Search prompts...");
+    fireEvent.change(searchInput, { target: { value: "grammar" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Select All/i }));
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+    const selectArg = onSelectAll.mock.calls[0][0] as MentionPromptItem[];
+    expect(selectArg.map((i) => i.id).sort()).toEqual(["p1", "p2"]);
+    expect(onClearAll).not.toHaveBeenCalled();
+
+    onSelectAll.mockClear();
+    rerender(
+      <PromptPicker
+        prompts={mockPrompts}
+        mcpPrompts={mockMcpPrompts}
+        selectedPromptIds={new Set(["p1", "p2"])}
+        onSelectAll={onSelectAll}
+        onClearAll={onClearAll}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Deselect All/i }));
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+    const deselectArg = onSelectAll.mock.calls[0][0] as MentionPromptItem[];
+    expect(deselectArg.map((i) => i.id)).toEqual(["p1"]);
+    expect(onClearAll).not.toHaveBeenCalled();
+  });
+
+  it("calls onClearAll on Deselect All when no off-filter selections exist", () => {
+    const onSelectAll = vi.fn();
+    const onClearAll = vi.fn();
+
+    render(
+      <PromptPicker
+        prompts={mockPrompts}
+        mcpPrompts={mockMcpPrompts}
+        selectedPromptIds={new Set(["p2"])}
+        onSelectAll={onSelectAll}
+        onClearAll={onClearAll}
+      />,
+    );
+
+    const searchInput = screen.getByPlaceholderText("Search prompts...");
+    fireEvent.change(searchInput, { target: { value: "grammar" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Deselect All/i }));
+    expect(onClearAll).toHaveBeenCalledTimes(1);
+    expect(onSelectAll).not.toHaveBeenCalled();
+  });
 });
 
 describe("PromptPickerDialog", () => {

@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import PromptsPage from "@/app/settings/prompts/page";
 import type { Prompt } from "@/types/prompt/prompt";
 
-const mockLoadPrompts = vi.fn();
+const mockUseResourceHydration = vi.hoisted(() =>
+  vi.fn(() => ({ isLoading: false, loadingResources: [] })),
+);
+
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: mockUseResourceHydration,
+}));
 
 const mockPrompts: Prompt[] = [
   {
@@ -48,7 +54,6 @@ vi.mock("@/lib/store/use-app-store", () => ({
       prompts: mockPrompts,
       projects: [{ id: "proj-1", name: "Alpha Project" }],
       agents: [{ id: "asst-1", name: "Beta Assistant" }],
-      loadPrompts: mockLoadPrompts,
       loadError: null,
     }),
 }));
@@ -58,7 +63,11 @@ describe("PromptsPage", () => {
     const { container } = render(<PromptsPage />);
 
     expect(screen.getByText("Prompts")).toBeInTheDocument();
-    expect(mockLoadPrompts).toHaveBeenCalled();
+    expect(mockUseResourceHydration).toHaveBeenCalledWith([
+      "prompts",
+      "projects",
+      "agents",
+    ]);
 
     const promptHeadings = container.querySelectorAll("h3");
     const titles = Array.from(promptHeadings).map((h) => h.textContent);

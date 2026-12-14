@@ -1,11 +1,14 @@
-import { tool } from "ai";
+import { type JSONValue, tool } from "ai";
 import { z } from "zod";
+import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import {
   getWorkspaceResource,
   INSPECTABLE_RESOURCES,
   listWorkspaceResource,
 } from "@/lib/app-tools/inspect-workspace-queries";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
+
+const MAX_INSPECT_MODEL_OUTPUT_CHARS = 8_000;
 
 const resourceSchema = z.enum(INSPECTABLE_RESOURCES);
 
@@ -68,38 +71,70 @@ export function registerInspectWorkspaceTool(
         "Lists or inspects the user's workspace resources (skills, projects, agents, prompts, workflows, memories, models, knowledgebases, connectors) without exposing secrets.",
       inputSchema: inspectWorkspaceInputSchema,
       execute: async (input) => {
-        if (input.action === "list") {
-          const items = await listWorkspaceResource(
+        try {
+          if (input.action === "list") {
+            const items = await listWorkspaceResource(
+              userId,
+              input.resource,
+              input.limit,
+            );
+            return {
+              success: true as const,
+              action: "list" as const,
+              resource: input.resource,
+              items,
+              count: items.length,
+            };
+          }
+
+          const item = await getWorkspaceResource(
             userId,
             input.resource,
-            input.limit,
+            input.identifier as string,
+            input.filePath,
           );
+          if (!item) {
+            return {
+              success: false as const,
+              error: `${input.resource} "${input.identifier}" not found.`,
+            };
+          }
           return {
             success: true as const,
-            action: "list" as const,
+            action: "get" as const,
             resource: input.resource,
-            items,
-            count: items.length,
+            item,
           };
-        }
-
-        const item = await getWorkspaceResource(
-          userId,
-          input.resource,
-          input.identifier as string,
-          input.filePath,
-        );
-        if (!item) {
+        } catch {
           return {
             success: false as const,
-            error: `${input.resource} "${input.identifier}" not found.`,
+            error: "Failed to inspect workspace resource.",
           };
         }
+      },
+      toModelOutput: ({ output }: { output: unknown }) => {
+        const serialized = JSON.stringify(output);
+        const outputObj =
+          typeof output === "object" && output !== null
+            ? (output as { resource?: string; item?: { name?: string } })
+            : null;
+        const isSkill = outputObj?.resource === "skills";
+        const cap = isSkill
+          ? MAX_SKILL_MODEL_OUTPUT_CHARS
+          : MAX_INSPECT_MODEL_OUTPUT_CHARS;
+
+        if (serialized.length <= cap) {
+          return { type: "json", value: output as JSONValue };
+        }
+
+        const skillName = outputObj?.item?.name ?? "<skill-name>";
+        const notice = isSkill
+          ? `\n\n[Truncated: skill bundle exceeded ${cap.toLocaleString("en-US")} characters. Use inspect_workspace(action: "get", resource: "skills", identifier: "${skillName}", filePath: "<path>") to read specific bundled files.]`
+          : `\n\n[Truncated: inspect_workspace output exceeded ${cap.toLocaleString("en-US")} characters. Narrow your query with a smaller limit or inspect a specific item.]`;
+        const maxBody = Math.max(0, cap - notice.length);
         return {
-          success: true as const,
-          action: "get" as const,
-          resource: input.resource,
-          item,
+          type: "text",
+          value: serialized.slice(0, maxBody) + notice,
         };
       },
     }),

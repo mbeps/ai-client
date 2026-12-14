@@ -88,7 +88,10 @@ export function SearchClient({
         return item.data.title.toLowerCase().includes(q);
       case "project":
       case "agent":
-        return item.data.name.toLowerCase().includes(q);
+        return (
+          item.data.name.toLowerCase().includes(q) ||
+          (item.data.description?.toLowerCase().includes(q) ?? false)
+        );
       default:
         return false;
     }

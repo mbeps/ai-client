@@ -14,7 +14,13 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
@@ -93,19 +99,22 @@ function useProjectChats(projectId: string) {
   const loadChats = useAppStore((state) => state.loadChats);
   const createNewChat = useCreateChat();
   const [searchQuery, setSearchQuery] = useState("");
+  const hasFetchedRef = useRef(false);
+  const hasAnyChats = Object.keys(allChats).length > 0;
 
   const chats = useMemo(() => {
     return Object.values(allChats).filter((c) => c.projectId === projectId);
   }, [allChats, projectId]);
 
-  // Load project-specific chats on mount if not already loaded into store
+  // Load chats once on mount only when global chat store is empty
   useEffect(() => {
-    if (chats.length === 0) {
+    if (!hasAnyChats && !hasFetchedRef.current) {
+      hasFetchedRef.current = true;
       listChats().then((res) => {
         if (res.ok) loadChats(res.value, []);
       });
     }
-  }, [chats.length, loadChats]);
+  }, [hasAnyChats, loadChats]);
 
   const filteredChats = useMemo(() => {
     return sortByUpdatedAt(

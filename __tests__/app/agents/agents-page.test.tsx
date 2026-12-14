@@ -6,7 +6,13 @@ import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
-const mockLoadAgents = vi.hoisted(() => vi.fn());
+const mockUseResourceHydration = vi.hoisted(() =>
+  vi.fn(() => ({ isLoading: false, loadingResources: [] })),
+);
+
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: mockUseResourceHydration,
+}));
 
 const customLeaf: Agent = {
   id: "leaf-1",
@@ -49,7 +55,6 @@ vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: vi.fn((selector: any) =>
     selector({
       agents: [customLeaf, customOrchestrator, ...BUILT_IN_AGENTS],
-      loadAgents: mockLoadAgents,
       deleteAgent: vi.fn(),
       loadError: null,
     }),
@@ -65,7 +70,7 @@ describe("AgentsPage", () => {
     const user = userEvent.setup();
     render(<AgentsPage />);
 
-    expect(mockLoadAgents).toHaveBeenCalledOnce();
+    expect(mockUseResourceHydration).toHaveBeenCalledWith(["agents"]);
     expect(screen.getByText("Custom Leaf")).toBeInTheDocument();
     expect(screen.getByText("Custom Orchestrator")).toBeInTheDocument();
     expect(screen.getByText("Researcher")).toBeInTheDocument();

@@ -124,4 +124,40 @@ describe("registerManageAgentTool", () => {
         .success,
     ).toBe(false);
   });
+
+  it("enforces aligned bounds on prompt, subagentPrompt, and modelId", () => {
+    const { manage_agent } = registerManageAgentTool("user-1");
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        prompt: "p".repeat(10_001),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        subagentPrompt: "s".repeat(10_001),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        modelId: "m".repeat(255),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        modelId: "m".repeat(256),
+      }).success,
+    ).toBe(false);
+  });
 });

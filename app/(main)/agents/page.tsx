@@ -8,6 +8,7 @@ import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ROUTES } from "@/config/routes";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
 
@@ -41,7 +42,7 @@ function matchesAgentFilter(agent: Agent, filter: AgentFilterTab): boolean {
  */
 export default function AgentsPage() {
   const agents = useAppStore((state) => state.agents);
-  const loadAgents = useAppStore((state) => state.loadAgents);
+  const { isLoading } = useResourceHydration(["agents"]);
   const [filterTab, setFilterTab] = useState<AgentFilterTab>("all");
 
   return (
@@ -53,7 +54,7 @@ export default function AgentsPage() {
       renderCard={(agent) => <AgentCard agent={agent} />}
       emptyStateMessage="No agents match the current filter."
       searchPlaceholder="Search agents..."
-      onMount={loadAgents}
+      isLoading={isLoading && agents.length === 0}
       extraFilters={
         <Tabs
           value={filterTab}

@@ -2,14 +2,11 @@
 
 import { Loader2, Plus, Save } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import {
-  type KnowledgebaseWithCount,
-  listKnowledgebases,
-} from "@/actions/knowledgebases/list-knowledgebases";
+import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { KnowledgebasePicker } from "@/components/chat/knowledgebase-picker";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 
 /**
  * Props for the AgentKnowledgebasesTab component.
@@ -38,27 +35,12 @@ export function AgentKnowledgebasesTab({
   disabled = false,
   knowledgebases: propKnowledgebases,
 }: AgentKnowledgebasesTabProps) {
-  const [loadedKbs, setLoadedKbs] = useState<KnowledgebaseWithCount[]>([]);
-  const [isLoading, setIsLoading] = useState(!propKnowledgebases);
-
-  useEffect(() => {
-    if (propKnowledgebases) return;
-    let active = true;
-    listKnowledgebases()
-      .then((res) => {
-        if (active && res.ok) {
-          setLoadedKbs(res.value);
-        }
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [propKnowledgebases]);
+  const { knowledgebases: loadedKbs, isLoading } = useKnowledgebases({
+    enabled: !propKnowledgebases,
+  });
 
   const knowledgebases = propKnowledgebases ?? loadedKbs;
+  const showLoading = !propKnowledgebases && isLoading;
   const selectedSet = new Set(selectedKbIds);
 
   const handleSelect = (ids: Set<string>) => {
@@ -94,7 +76,7 @@ export function AgentKnowledgebasesTab({
         </Button>
       </div>
 
-      {isLoading ? (
+      {showLoading ? (
         <div className="flex items-center gap-2 py-6 text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading knowledge bases...

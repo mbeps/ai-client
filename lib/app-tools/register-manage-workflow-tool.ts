@@ -18,8 +18,8 @@ import {
 const workflowFieldsSchema = {
   name: z.string().min(1).max(120),
   description: z.string().max(1000).optional(),
-  globalContext: z.string().max(10_000).optional(),
-  modelId: z.string().optional(),
+  globalContext: z.string().max(4000).nullable().optional(),
+  modelId: z.string().max(255).nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
   tools: z.array(z.string()).optional(),
   skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
@@ -44,7 +44,11 @@ const JSON_STRINGIFIED_FIELDS = [
   "approvalConfig",
 ] as const;
 
-const TOP_LEVEL_NULLABLE_KEYS = new Set(["reasoningEffort"]);
+const TOP_LEVEL_NULLABLE_KEYS = new Set([
+  "modelId",
+  "reasoningEffort",
+  "globalContext",
+]);
 
 const manageWorkflowBaseSchema = z.object({
   action: z.enum(["create", "update"]),

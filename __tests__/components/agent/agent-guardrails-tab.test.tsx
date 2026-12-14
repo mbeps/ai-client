@@ -51,5 +51,6 @@ describe("AgentGuardrailsTab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /save guardrails/i }));
     expect(onSave).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText(/scratchpad access/i)).toBeInTheDocument();
   });
 });
