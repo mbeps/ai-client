@@ -18,6 +18,28 @@ export interface WorkflowApprovalResume {
   decisions: ApprovalDecision[];
 }
 
+function isAutoApprovedTool(
+  autoSet: Set<string>,
+  name: string,
+  source: string | undefined,
+  serverId: string | undefined,
+  rawName: string | undefined,
+): boolean {
+  if (autoSet.has(name) || (rawName !== undefined && autoSet.has(rawName))) {
+    return true;
+  }
+  const prefixes = [source, source?.toLowerCase(), serverId].filter(
+    (p): p is string => Boolean(p),
+  );
+  for (const prefix of prefixes) {
+    if (autoSet.has(`${prefix}:tool:${name}`)) return true;
+    if (rawName !== undefined && autoSet.has(`${prefix}:tool:${rawName}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Resolves the effective per-tool approval map for an AI step node by combining
  * node-level override (`inherit` / `auto` / `ask`) with workflow-level `approvalConfig`.
@@ -44,25 +66,14 @@ export function resolveWorkflowToolApprovalMap(
   if (effectiveMode === "ask" && approvalConfig.autoApprovedTools.length > 0) {
     const autoSet = new Set(approvalConfig.autoApprovedTools);
     for (const name of toolNames) {
-      const source = toolSourceMap[name];
-      const sourceLower = source?.toLowerCase();
-      const serverId = toolServerIdMap?.[name];
-      const rawName = toolRawNameMap?.[name];
       if (
-        autoSet.has(name) ||
-        (rawName !== undefined && autoSet.has(rawName)) ||
-        (source &&
-          (autoSet.has(`${source}:tool:${name}`) ||
-            (sourceLower !== undefined &&
-              autoSet.has(`${sourceLower}:tool:${name}`)) ||
-            (rawName !== undefined &&
-              (autoSet.has(`${source}:tool:${rawName}`) ||
-                (sourceLower !== undefined &&
-                  autoSet.has(`${sourceLower}:tool:${rawName}`)))))) ||
-        (serverId &&
-          (autoSet.has(`${serverId}:tool:${name}`) ||
-            (rawName !== undefined &&
-              autoSet.has(`${serverId}:tool:${rawName}`))))
+        isAutoApprovedTool(
+          autoSet,
+          name,
+          toolSourceMap[name],
+          toolServerIdMap?.[name],
+          toolRawNameMap?.[name],
+        )
       ) {
         map[name] = "not-applicable";
       }
@@ -97,23 +108,7 @@ export function applyCanvasToolEnforcement(
   };
 }
 
-/**
- * Extracts unanswered `tool-approval-request` parts from AI SDK 7
- * `result.responseMessages` (all steps) and builds `approvalMessages`
- * suitable for `buildApprovalResumeMessages` on resume.
- */
-export function extractWorkflowPendingApprovals(params: {
-  priorMessages: ModelMessage[];
-  responseMessages: ModelMessage[];
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap?: Record<string, string>;
-}): {
-  pendingApprovals: PendingApproval[];
-  approvalMessages: ModelMessage[];
-} {
-  const { priorMessages, responseMessages, toolSourceMap, toolServerIdMap } =
-    params;
-
+function indexResponseToolParts(responseMessages: ModelMessage[]) {
   const toolCallsById = new Map<string, { toolName: string; input: unknown }>();
   const answeredApprovalIds = new Set<string>();
 
@@ -131,6 +126,23 @@ export function extractWorkflowPendingApprovals(params: {
     }
   }
 
+  return { toolCallsById, answeredApprovalIds };
+}
+
+function collectPendingApprovals(params: {
+  responseMessages: ModelMessage[];
+  toolCallsById: Map<string, { toolName: string; input: unknown }>;
+  answeredApprovalIds: Set<string>;
+  toolSourceMap: Record<string, string>;
+  toolServerIdMap?: Record<string, string>;
+}) {
+  const {
+    responseMessages,
+    toolCallsById,
+    answeredApprovalIds,
+    toolSourceMap,
+    toolServerIdMap,
+  } = params;
   const pendingApprovals: PendingApproval[] = [];
   const pendingApprovalIds = new Set<string>();
   const pendingToolCallIds = new Set<string>();
@@ -159,38 +171,83 @@ export function extractWorkflowPendingApprovals(params: {
     }
   }
 
+  return { pendingApprovals, pendingApprovalIds, pendingToolCallIds };
+}
+
+function stripPendingApprovalParts(
+  responseMessages: ModelMessage[],
+  pendingApprovalIds: Set<string>,
+  pendingToolCallIds: Set<string>,
+): ModelMessage[] {
+  const strippedResponseMessages: ModelMessage[] = [];
+  for (const msg of responseMessages) {
+    if (msg.role !== "assistant" || !Array.isArray(msg.content)) {
+      strippedResponseMessages.push(msg);
+      continue;
+    }
+    const filteredContent = msg.content.filter((part) => {
+      if (
+        part.type === "tool-approval-request" &&
+        pendingApprovalIds.has(part.approvalId)
+      ) {
+        return false;
+      }
+      if (
+        part.type === "tool-call" &&
+        pendingToolCallIds.has(part.toolCallId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (filteredContent.length > 0) {
+      strippedResponseMessages.push({
+        ...msg,
+        content: filteredContent,
+      } as ModelMessage);
+    }
+  }
+  return strippedResponseMessages;
+}
+
+/**
+ * Extracts unanswered `tool-approval-request` parts from AI SDK 7
+ * `result.responseMessages` (all steps) and builds `approvalMessages`
+ * suitable for `buildApprovalResumeMessages` on resume.
+ */
+export function extractWorkflowPendingApprovals(params: {
+  priorMessages: ModelMessage[];
+  responseMessages: ModelMessage[];
+  toolSourceMap: Record<string, string>;
+  toolServerIdMap?: Record<string, string>;
+}): {
+  pendingApprovals: PendingApproval[];
+  approvalMessages: ModelMessage[];
+} {
+  const { priorMessages, responseMessages, toolSourceMap, toolServerIdMap } =
+    params;
+
+  const { toolCallsById, answeredApprovalIds } =
+    indexResponseToolParts(responseMessages);
+
+  const { pendingApprovals, pendingApprovalIds, pendingToolCallIds } =
+    collectPendingApprovals({
+      responseMessages,
+      toolCallsById,
+      answeredApprovalIds,
+      toolSourceMap,
+      toolServerIdMap,
+    });
+
   if (pendingApprovals.length === 0) {
     return { pendingApprovals: [], approvalMessages: [] };
   }
 
-  const strippedResponseMessages: ModelMessage[] = [];
-  for (const msg of responseMessages) {
-    if (msg.role === "assistant" && Array.isArray(msg.content)) {
-      const filteredContent = msg.content.filter((part) => {
-        if (
-          part.type === "tool-approval-request" &&
-          pendingApprovalIds.has(part.approvalId)
-        ) {
-          return false;
-        }
-        if (
-          part.type === "tool-call" &&
-          pendingToolCallIds.has(part.toolCallId)
-        ) {
-          return false;
-        }
-        return true;
-      });
-      if (filteredContent.length > 0) {
-        strippedResponseMessages.push({
-          ...msg,
-          content: filteredContent,
-        } as ModelMessage);
-      }
-    } else {
-      strippedResponseMessages.push(msg);
-    }
-  }
+  const strippedResponseMessages = stripPendingApprovalParts(
+    responseMessages,
+    pendingApprovalIds,
+    pendingToolCallIds,
+  );
 
   return {
     pendingApprovals,

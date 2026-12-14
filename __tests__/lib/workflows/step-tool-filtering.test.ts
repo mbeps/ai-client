@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import * as subagentDispatchHelpers from "@/lib/subagents/subagent-dispatch-helpers";
 import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
   assertStepModelCapabilities,
@@ -40,6 +41,10 @@ vi.mock("@/lib/workflows/build-file-context", () => ({
 
 describe("step-tool-filtering", () => {
   it("filters tools by server and toolIds, prunes upload_file when workbook active, and enforces dryRun", async () => {
+    const modelResolverSpy = vi.spyOn(
+      subagentDispatchHelpers,
+      "createSubagentModelResolver",
+    );
     mockResolveProvider.mockResolvedValueOnce({
       modelId: "sub-model",
       sdkProvider: { chat: (id: string) => ({ modelId: id }) },
@@ -109,6 +114,7 @@ describe("step-tool-filtering", () => {
     expect(filteredTools.other_srv_tool).toBeUndefined();
     expect(filteredTools.search_knowledge_base).toBeDefined();
     expect(filteredTools.delegate_task).toBeDefined();
+    expect(modelResolverSpy).toHaveBeenCalledWith("u1");
     expect(toolSourceMap.read_sheet).toBe("ExcelMCP");
 
     // Exercise delegate_task factory callbacks

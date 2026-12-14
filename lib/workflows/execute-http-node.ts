@@ -29,6 +29,59 @@ function buildCompiledHeaders(
   return result;
 }
 
+async function sendGuardedHttpRequest(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetchWithSsrfGuard(url, init, {
+      stripAllHeadersOnCrossOrigin: true,
+    });
+  } catch (error) {
+    if (error instanceof AppException) {
+      if (error.message.includes("blocked/internal")) {
+        throw new NonRetriableError("Blocked URL: SSRF protection");
+      }
+      throw new NonRetriableError(error.message);
+    }
+    throw error;
+  }
+}
+
+async function assertHttpSuccessStatus(response: Response): Promise<void> {
+  if (response.status < 400) return;
+  await response.body?.cancel().catch(() => undefined);
+  const isRetriable =
+    response.status === 408 ||
+    response.status === 429 ||
+    response.status >= 500;
+  const message = `HTTP ${response.status} ${response.statusText}`.trim();
+  if (isRetriable) {
+    throw new Error(message);
+  }
+  throw new NonRetriableError(message);
+}
+
+async function parseHttpResponseBody(response: Response): Promise<unknown> {
+  if (response.status === 204 || response.status === 205) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const bodyResult = await readBoundedText(response, MAX_HTTP_RESPONSE_BYTES);
+  if (!bodyResult.ok) {
+    throw new NonRetriableError("HTTP response exceeds 2 MB limit");
+  }
+  const rawText = bodyResult.text;
+  if (rawText.trim() === "") return null;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return rawText;
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return rawText;
+  }
+}
+
 /**
  * Executes an outbound HTTP Request node with template compilation, post-compilation SSRF checks,
  * dry-run protection for mutating verbs, and retriable vs non-retriable HTTP error classification.
@@ -71,63 +124,15 @@ export async function executeHttpRequestNode(params: {
       ? compileWorkflowTemplate(data.body, context)
       : undefined;
 
-  let response: Response;
-  try {
-    response = await fetchWithSsrfGuard(
-      compiledUrl,
-      {
-        method: data.method ?? "GET",
-        headers,
-        body: compiledBody,
-        signal: AbortSignal.timeout(data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS),
-      },
-      { stripAllHeadersOnCrossOrigin: true },
-    );
-  } catch (error) {
-    if (error instanceof AppException) {
-      if (error.message.includes("blocked/internal")) {
-        throw new NonRetriableError("Blocked URL: SSRF protection");
-      }
-      throw new NonRetriableError(error.message);
-    }
-    throw error;
-  }
+  const response = await sendGuardedHttpRequest(compiledUrl, {
+    method: data.method ?? "GET",
+    headers,
+    body: compiledBody,
+    signal: AbortSignal.timeout(data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS),
+  });
 
-  if (response.status >= 400) {
-    await response.body?.cancel().catch(() => undefined);
-    const isRetriable =
-      response.status === 408 ||
-      response.status === 429 ||
-      response.status >= 500;
-    const message = `HTTP ${response.status} ${response.statusText}`.trim();
-    if (isRetriable) {
-      throw new Error(message);
-    }
-    throw new NonRetriableError(message);
-  }
-
-  const contentType = response.headers.get("content-type") ?? "";
-  let parsedData: unknown = null;
-  if (response.status === 204 || response.status === 205) {
-    await response.body?.cancel().catch(() => undefined);
-  } else {
-    const bodyResult = await readBoundedText(response, MAX_HTTP_RESPONSE_BYTES);
-    if (!bodyResult.ok) {
-      throw new NonRetriableError("HTTP response exceeds 2 MB limit");
-    }
-    const rawText = bodyResult.text;
-    if (rawText.trim() !== "") {
-      if (contentType.includes("application/json")) {
-        try {
-          parsedData = JSON.parse(rawText);
-        } catch {
-          parsedData = rawText;
-        }
-      } else {
-        parsedData = rawText;
-      }
-    }
-  }
+  await assertHttpSuccessStatus(response);
+  const parsedData = await parseHttpResponseBody(response);
 
   return {
     status: response.status,

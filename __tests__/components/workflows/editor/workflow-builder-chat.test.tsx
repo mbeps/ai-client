@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowBuilderChat } from "@/components/workflows/editor/workflow-builder-chat";
+import * as parkedApprovalsHelper from "@/lib/chat/find-parked-pending-approvals";
 
 const mockGetOrCreateWorkflowChat = vi.fn();
 const mockCreateWorkflowChat = vi.fn();
@@ -332,6 +333,10 @@ describe("WorkflowBuilderChat", () => {
   });
 
   it("recovers parked pending approvals from persisted thread metadata on reload", async () => {
+    const parkedSpy = vi.spyOn(
+      parkedApprovalsHelper,
+      "findParkedPendingApprovals",
+    );
     mockStoreChatMessages = {
       "u-1": {
         id: "u-1",
@@ -364,6 +369,7 @@ describe("WorkflowBuilderChat", () => {
     render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
 
     await screen.findByTestId("chat-input");
+    expect(parkedSpy).toHaveBeenCalled();
     expect(screen.getByTestId("tool-approval-dialog")).toBeInTheDocument();
   });
 

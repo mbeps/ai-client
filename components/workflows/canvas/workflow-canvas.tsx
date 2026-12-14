@@ -85,6 +85,183 @@ export interface WorkflowCanvasProps {
   onPanelModeChange?: (mode: "build" | "chat") => void;
 }
 
+function useWorkflowCanvasHandlers(params: {
+  readOnly: boolean;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  rfNodes: Node<WorkflowCanvasNodeData>[];
+  rfEdges: Edge[];
+  measuredRef: React.RefObject<
+    Map<string, { width?: number; height?: number }>
+  >;
+  instance: ReturnType<typeof useReactFlow>;
+  onNodesChange?: (nodes: WorkflowNode[]) => void;
+  onEdgesChange?: (edges: WorkflowEdge[]) => void;
+  onAddNode?: WorkflowCanvasProps["onAddNode"];
+  setSelectedNodeId: (nodeId: string | null) => void;
+  setSelectedEdgeIds: (ids: Set<string>) => void;
+}) {
+  const {
+    readOnly,
+    nodes,
+    edges,
+    rfNodes,
+    rfEdges,
+    measuredRef,
+    instance,
+    onNodesChange,
+    onEdgesChange,
+    onAddNode,
+    setSelectedNodeId,
+    setSelectedEdgeIds,
+  } = params;
+
+  const handleRfNodesChange: OnNodesChange<Node<WorkflowCanvasNodeData>> = (
+    changeset,
+  ) => {
+    if (readOnly || !onNodesChange) return;
+    const updated = changeset.applyTo(rfNodes);
+    for (const rfNode of updated) {
+      if (rfNode.measured) {
+        measuredRef.current.set(rfNode.id, rfNode.measured);
+      }
+    }
+    const nextNodes = applyReactFlowNodesChanges(nodes, updated);
+    if (nextNodes) onNodesChange(nextNodes);
+  };
+
+  const handleRfEdgesChange: OnEdgesChange<Edge> = (changeset) => {
+    const updated = changeset.applyTo(rfEdges);
+    setSelectedEdgeIds(
+      new Set(updated.filter((e) => e.selected).map((e) => e.id)),
+    );
+    if (readOnly || !onEdgesChange) return;
+    const keepIds = new Set(updated.map((e) => e.id));
+    if (keepIds.size !== edges.length) {
+      onEdgesChange(edges.filter((e) => keepIds.has(e.id)));
+    }
+  };
+
+  const handleConnect = (connection: Connection) => {
+    if (
+      readOnly ||
+      !onEdgesChange ||
+      !connection.source ||
+      !connection.target ||
+      connection.source === connection.target
+    ) {
+      return;
+    }
+    onEdgesChange(mapConnectedEdges(connection, rfEdges));
+  };
+
+  const getDropPosition = () => {
+    const offset = (nodes.length % 5) * 28;
+    const center = instance.screenToFlowPosition({
+      x: typeof window !== "undefined" ? window.innerWidth / 2 : 400,
+      y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
+    });
+    return {
+      x: Math.round(center.x + offset),
+      y: Math.round(center.y + offset),
+    };
+  };
+
+  const handleAddNode = (type: WorkflowNodeType) => {
+    const position = getDropPosition();
+    const created = createDefaultWorkflowNode(type, position, nodes);
+    onAddNode?.(type, position, created);
+    setSelectedNodeId(created.id);
+  };
+
+  const handleAddAgentNode = (agent: Agent) => {
+    const position = getDropPosition();
+    const created = createAgentWorkflowNode(agent, position, nodes);
+    onAddNode?.("ai_step", position, created);
+    setSelectedNodeId(created.id);
+  };
+
+  return {
+    handleRfNodesChange,
+    handleRfEdgesChange,
+    handleConnect,
+    handleAddNode,
+    handleAddAgentNode,
+  };
+}
+
+function WorkflowCanvasOverlayPanels(props: {
+  readOnly: boolean;
+  panelOpen: boolean;
+  hasManualTrigger: boolean;
+  onAutoLayout?: () => void;
+  onToggleDesktopPanel: () => void;
+  onOpenMobilePanel: () => void;
+  onRunWorkflow?: () => void;
+}) {
+  const {
+    readOnly,
+    panelOpen,
+    hasManualTrigger,
+    onAutoLayout,
+    onToggleDesktopPanel,
+    onOpenMobilePanel,
+    onRunWorkflow,
+  } = props;
+  if (readOnly) return null;
+
+  return (
+    <>
+      <Panel position="top-right" className="flex items-center gap-2">
+        {onAutoLayout && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onAutoLayout}
+          >
+            <LayoutGrid className="mr-1.5 h-3.5 w-3.5" />
+            Auto-Layout
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="hidden lg:inline-flex"
+          onClick={onToggleDesktopPanel}
+          aria-label={panelOpen ? "Close studio panel" : "Open studio panel"}
+        >
+          {panelOpen ? (
+            <PanelRightClose className="h-3.5 w-3.5" />
+          ) : (
+            <PanelRightOpen className="h-3.5 w-3.5" />
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="lg:hidden"
+          onClick={onOpenMobilePanel}
+          aria-label="Open studio panel (mobile)"
+        >
+          <PanelRightOpen className="h-3.5 w-3.5" />
+        </Button>
+      </Panel>
+
+      {hasManualTrigger && onRunWorkflow && (
+        <Panel position="bottom-center">
+          <Button type="button" size="sm" onClick={onRunWorkflow}>
+            <Play className="mr-1.5 h-3.5 w-3.5" />
+            Run Workflow
+          </Button>
+        </Panel>
+      )}
+    </>
+  );
+}
+
 function WorkflowCanvasInner({
   workflowId,
   webhookSecret,
@@ -199,76 +376,32 @@ function WorkflowCanvasInner({
     [edges, nodeStates, selectedEdgeIds],
   );
 
-  const handleRfNodesChange: OnNodesChange<Node<WorkflowCanvasNodeData>> = (
-    changeset,
-  ) => {
-    if (readOnly || !onNodesChange) return;
-    const updated = changeset.applyTo(rfNodes);
-    for (const rfNode of updated) {
-      if (rfNode.measured) {
-        measuredRef.current.set(rfNode.id, rfNode.measured);
-      }
-    }
-    const nextNodes = applyReactFlowNodesChanges(nodes, updated);
-    if (nextNodes) onNodesChange(nextNodes);
-  };
-
-  const handleRfEdgesChange: OnEdgesChange<Edge> = (changeset) => {
-    const updated = changeset.applyTo(rfEdges);
-    setSelectedEdgeIds(
-      new Set(updated.filter((e) => e.selected).map((e) => e.id)),
-    );
-    if (readOnly || !onEdgesChange) return;
-    const keepIds = new Set(updated.map((e) => e.id));
-    if (keepIds.size !== edges.length) {
-      onEdgesChange(edges.filter((e) => keepIds.has(e.id)));
-    }
-  };
-
-  const handleConnect = (connection: Connection) => {
-    if (
-      readOnly ||
-      !onEdgesChange ||
-      !connection.source ||
-      !connection.target ||
-      connection.source === connection.target
-    ) {
-      return;
-    }
-    onEdgesChange(mapConnectedEdges(connection, rfEdges));
-  };
+  const {
+    handleRfNodesChange,
+    handleRfEdgesChange,
+    handleConnect,
+    handleAddNode,
+    handleAddAgentNode,
+  } = useWorkflowCanvasHandlers({
+    readOnly,
+    nodes,
+    edges,
+    rfNodes,
+    rfEdges,
+    measuredRef,
+    instance,
+    onNodesChange,
+    onEdgesChange,
+    onAddNode,
+    setSelectedNodeId,
+    setSelectedEdgeIds,
+  });
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
   );
   const hasManualTrigger = nodes.some((n) => n.type === "manual_trigger");
-
-  const getDropPosition = () => {
-    const offset = (nodes.length % 5) * 28;
-    const center = instance.screenToFlowPosition({
-      x: typeof window !== "undefined" ? window.innerWidth / 2 : 400,
-      y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
-    });
-    return {
-      x: Math.round(center.x + offset),
-      y: Math.round(center.y + offset),
-    };
-  };
-
-  const handleAddNode = (type: WorkflowNodeType) => {
-    const position = getDropPosition();
-    const created = createDefaultWorkflowNode(type, position, nodes);
-    onAddNode?.(type, position, created);
-    setSelectedNodeId(created.id);
-  };
-
-  const handleAddAgentNode = (agent: Agent) => {
-    const position = getDropPosition();
-    const created = createAgentWorkflowNode(agent, position, nodes);
-    onAddNode?.("ai_step", position, created);
-    setSelectedNodeId(created.id);
-  };
 
   return (
     <div className="flex h-full min-h-[600px] w-full flex-1 overflow-hidden">
@@ -304,56 +437,15 @@ function WorkflowCanvasInner({
           <Controls />
           <MiniMap zoomable pannable />
 
-          {!readOnly && (
-            <Panel position="top-right" className="flex items-center gap-2">
-              {onAutoLayout && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onAutoLayout}
-                >
-                  <LayoutGrid className="mr-1.5 h-3.5 w-3.5" />
-                  Auto-Layout
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="hidden lg:inline-flex"
-                onClick={() => setPanelOpen((prev) => !prev)}
-                aria-label={
-                  panelOpen ? "Close studio panel" : "Open studio panel"
-                }
-              >
-                {panelOpen ? (
-                  <PanelRightClose className="h-3.5 w-3.5" />
-                ) : (
-                  <PanelRightOpen className="h-3.5 w-3.5" />
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="lg:hidden"
-                onClick={() => setMobilePanelOpen(true)}
-                aria-label="Open studio panel (mobile)"
-              >
-                <PanelRightOpen className="h-3.5 w-3.5" />
-              </Button>
-            </Panel>
-          )}
-
-          {!readOnly && hasManualTrigger && onRunWorkflow && (
-            <Panel position="bottom-center">
-              <Button type="button" size="sm" onClick={onRunWorkflow}>
-                <Play className="mr-1.5 h-3.5 w-3.5" />
-                Run Workflow
-              </Button>
-            </Panel>
-          )}
+          <WorkflowCanvasOverlayPanels
+            readOnly={readOnly}
+            panelOpen={panelOpen}
+            hasManualTrigger={hasManualTrigger}
+            onAutoLayout={onAutoLayout}
+            onToggleDesktopPanel={() => setPanelOpen((prev) => !prev)}
+            onOpenMobilePanel={() => setMobilePanelOpen(true)}
+            onRunWorkflow={onRunWorkflow}
+          />
         </ReactFlow>
       </div>
 

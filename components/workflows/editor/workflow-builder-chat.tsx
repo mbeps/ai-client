@@ -25,8 +25,8 @@ import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useApiError } from "@/hooks/use-api-error";
 import { useUserModels } from "@/hooks/use-user-models";
+import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
-import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
@@ -56,6 +56,75 @@ function hasSuccessfulWorkflowMutation(
     }
     return true;
   });
+}
+
+function WorkflowBuilderNewDraftState(props: {
+  isCreatingDraft: boolean;
+  onCreateDraftClick: () => void;
+}) {
+  const { isCreatingDraft, onCreateDraftClick } = props;
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <Sparkles className="text-muted-foreground h-8 w-8" />
+      <div className="space-y-1">
+        <p className="text-sm font-medium">AI Workflow Builder</p>
+        <p className="text-muted-foreground text-xs">
+          Save this draft first to build and edit nodes with AI.
+        </p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        disabled={isCreatingDraft}
+        onClick={onCreateDraftClick}
+      >
+        {isCreatingDraft && (
+          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+        )}
+        {isCreatingDraft
+          ? "Creating Draft..."
+          : "Create Draft & Start AI Builder"}
+      </Button>
+    </div>
+  );
+}
+
+function WorkflowBuilderHeader(props: {
+  isStreaming: boolean;
+  isResetting: boolean;
+  onOpenHistory: () => void;
+  onNewChat: () => void;
+}) {
+  const { isStreaming, isResetting, onOpenHistory, onNewChat } = props;
+  return (
+    <div className="flex items-center justify-between border-b px-3 py-2">
+      <span className="text-xs font-medium">AI Workflow Builder</span>
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs"
+          disabled={isStreaming}
+          onClick={onOpenHistory}
+        >
+          <History className="h-3 w-3" />
+          History
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs"
+          disabled={isResetting || isStreaming}
+          onClick={onNewChat}
+        >
+          <RotateCcw className="h-3 w-3" />
+          New chat
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /** Props for {@link WorkflowBuilderChat}. */
@@ -242,43 +311,17 @@ export function WorkflowBuilderChat({
     [storeChat?.messages, storeChat?.currentLeafId],
   );
 
-  const parkedPending = useMemo(() => {
-    for (let i = thread.length - 1; i >= 0; i--) {
-      const msg = thread[i];
-      if (msg.role !== "assistant") continue;
-      const meta = parseMessageMetadata(msg.metadata);
-      if (meta.pendingApprovals.length > 0) {
-        return { messageId: msg.id, approvals: meta.pendingApprovals };
-      }
-      break;
-    }
-    return null;
-  }, [thread]);
+  const parkedPending = useMemo(
+    () => findParkedPendingApprovals(thread),
+    [thread],
+  );
 
   if (isNew) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <Sparkles className="text-muted-foreground h-8 w-8" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">AI Workflow Builder</p>
-          <p className="text-muted-foreground text-xs">
-            Save this draft first to build and edit nodes with AI.
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          disabled={isCreatingDraft}
-          onClick={() => void handleCreateDraftClick()}
-        >
-          {isCreatingDraft && (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          )}
-          {isCreatingDraft
-            ? "Creating Draft..."
-            : "Create Draft & Start AI Builder"}
-        </Button>
-      </div>
+      <WorkflowBuilderNewDraftState
+        isCreatingDraft={isCreatingDraft}
+        onCreateDraftClick={() => void handleCreateDraftClick()}
+      />
     );
   }
 
@@ -301,33 +344,12 @@ export function WorkflowBuilderChat({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b px-3 py-2">
-        <span className="text-xs font-medium">AI Workflow Builder</span>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={isStreaming}
-            onClick={() => setIsHistoryOpen(true)}
-          >
-            <History className="h-3 w-3" />
-            History
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={isResetting || isStreaming}
-            onClick={handleNewChat}
-          >
-            <RotateCcw className="h-3 w-3" />
-            New chat
-          </Button>
-        </div>
-      </div>
+      <WorkflowBuilderHeader
+        isStreaming={isStreaming}
+        isResetting={isResetting}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        onNewChat={handleNewChat}
+      />
 
       <WorkflowChatHistoryDialog
         isOpen={isHistoryOpen}

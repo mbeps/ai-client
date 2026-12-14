@@ -64,6 +64,37 @@ export type NodeStepOutcome =
 
 export { failWorkflowRun };
 
+/** Static run-level context shared across workflow node executors and gate runners. */
+export interface WorkflowExecutionContext {
+  runId: string;
+  userId: string;
+  allNodes: WorkflowNode[];
+  workflowRow: WorkflowRunExecutionRow;
+  initialData: Record<string, unknown>;
+  inputAttachmentIds: string[];
+  dryRun: boolean;
+  emit: (data: WorkflowStreamEvent) => Promise<void>;
+}
+
+/** Mutable execution state threaded between workflow nodes. */
+export interface WorkflowMutableState {
+  contextData: Record<string, unknown>;
+  outputAttachmentIds: string[];
+  activeWorkbookFilePath: string | null;
+  activeArtifact?: ArtifactData | null;
+  nodeStates?: Record<string, WorkflowNodeRunState>;
+}
+
+/** Parameters for executing a single workflow node. */
+export interface ExecuteSingleNodeParams
+  extends WorkflowExecutionContext,
+    WorkflowMutableState {
+  node: WorkflowNode;
+  stepIndex: number;
+  approvalResume?: WorkflowApprovalResume;
+  stepIdPrefix?: string;
+}
+
 async function resolveNodeChatModel(params: {
   userId: string;
   nodeModelId?: string;
@@ -88,23 +119,12 @@ async function resolveNodeChatModel(params: {
     : undefined;
 }
 
-async function executeAiStepNodeWrapper(params: {
-  runId: string;
-  userId: string;
-  node: WorkflowNode & { data: AiStepNodeData };
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  approvalResume?: WorkflowApprovalResume;
-  startedAt: string;
-}): Promise<NodeStepOutcome> {
+async function executeAiStepNodeWrapper(
+  params: ExecuteSingleNodeParams & {
+    node: WorkflowNode & { data: AiStepNodeData };
+    startedAt: string;
+  },
+): Promise<NodeStepOutcome> {
   const {
     runId,
     userId,
@@ -266,40 +286,22 @@ async function executeAiStepNodeWrapper(params: {
 /**
  * Executes a single DAG node (trigger, AI step, If condition, Filter, or HTTP request).
  */
-export async function executeSingleWorkflowNode(params: {
-  runId: string;
-  userId: string;
-  node: WorkflowNode;
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  approvalResume?: WorkflowApprovalResume;
-  stepIdPrefix?: string;
-}): Promise<NodeStepOutcome> {
+export async function executeSingleWorkflowNode(
+  params: ExecuteSingleNodeParams,
+): Promise<NodeStepOutcome> {
   const {
     runId,
     userId,
     node,
-    stepIndex,
     allNodes,
     workflowRow,
     initialData,
     contextData,
-    inputAttachmentIds,
     outputAttachmentIds,
     activeWorkbookFilePath,
     activeArtifact,
     dryRun,
     emit,
-    approvalResume,
   } = params;
 
   const [currentRun] = await db
@@ -459,20 +461,8 @@ export async function executeSingleWorkflowNode(params: {
 
   if (node.data.kind === "ai_step") {
     return executeAiStepNodeWrapper({
-      runId,
-      userId,
+      ...params,
       node: node as WorkflowNode & { data: AiStepNodeData },
-      stepIndex,
-      allNodes,
-      workflowRow,
-      contextData,
-      inputAttachmentIds,
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      dryRun,
-      emit,
-      approvalResume,
       startedAt,
     });
   }
