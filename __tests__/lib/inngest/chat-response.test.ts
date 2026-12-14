@@ -80,6 +80,28 @@ vi.mock("@/drizzle/db", () => ({
 vi.mock("@/lib/chat/persist-response", () => ({
   persistAssistantResponse: mockPersistResponse,
   updateAssistantResponse: mockUpdateResponse,
+  saveOrUpdateAssistantResponse: (params: {
+    chatId: string;
+    assistantMessageId: string;
+    parentId: string | undefined;
+    content: string;
+    metadata: string | null;
+    isUpdate?: boolean;
+  }) =>
+    params.isUpdate
+      ? mockUpdateResponse({
+          messageId: params.assistantMessageId,
+          chatId: params.chatId,
+          content: params.content,
+          metadata: params.metadata,
+        })
+      : mockPersistResponse({
+          chatId: params.chatId,
+          assistantMessageId: params.assistantMessageId,
+          content: params.content,
+          parentId: params.parentId,
+          metadata: params.metadata,
+        }),
 }));
 
 vi.mock("@/lib/chat/has-existing-assistant-message", () => ({
@@ -3151,7 +3173,10 @@ describe("generateChatResponse Inngest Function", () => {
               model: "gpt-4o",
               approvalRound: 1,
               parentUserMessageId: "u-1",
-              toolCalls: [{ toolCallId: "tc-prev", toolName: "manage_project", args: {} }],
+              toolCalls: [
+                { toolCallId: "tc-prev", toolName: "manage_project", args: {} },
+                { toolCallId: "tc-wf", toolName: "manage_workflow", args: {} },
+              ],
               toolResults: [{ toolCallId: "tc-prev", toolName: "manage_project", result: { success: true } }],
               pendingApprovals: [
                 {

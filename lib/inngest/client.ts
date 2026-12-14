@@ -4,7 +4,7 @@ import {
   isDevMode,
   resolveInngestEventKey,
   resolveInngestSigningKey,
-} from "./run-service/run-metadata";
+} from "./config";
 
 const isDev = isDevMode();
 

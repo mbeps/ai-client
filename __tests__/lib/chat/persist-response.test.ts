@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   persistAssistantResponse,
+  saveOrUpdateAssistantResponse,
   updateAssistantResponse,
 } from "@/lib/chat/persist-response";
 
@@ -337,6 +338,44 @@ describe("updateAssistantResponse", () => {
     });
 
     expect(result).toBe(false);
+  });
+});
+
+describe("saveOrUpdateAssistantResponse", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    chainable.update.mockImplementation(() => chainable);
+    chainable.set.mockImplementation(() => chainable);
+    chainable.where.mockImplementation(() => chainable);
+    chainable.returning.mockResolvedValue([{ id: "msg-1" }]);
+    chainable.limit
+      .mockResolvedValueOnce([{ id: "msg-0" }])
+      .mockResolvedValueOnce([]);
+  });
+
+  it("updates existing row when isUpdate is true", async () => {
+    const res = await saveOrUpdateAssistantResponse({
+      chatId: "chat-1",
+      assistantMessageId: "msg-1",
+      parentId: "msg-0",
+      content: "Updated",
+      metadata: null,
+      isUpdate: true,
+    });
+    expect(res).toBe(true);
+    expect(chainable.update).toHaveBeenCalledOnce();
+  });
+
+  it("persists new row when isUpdate is false or omitted", async () => {
+    const res = await saveOrUpdateAssistantResponse({
+      chatId: "chat-1",
+      assistantMessageId: "msg-1",
+      parentId: "msg-0",
+      content: "Created",
+      metadata: null,
+    });
+    expect(res).toBe(true);
+    expect(chainable.insert).toHaveBeenCalledOnce();
   });
 });
 

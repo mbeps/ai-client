@@ -28,8 +28,15 @@ import type { Citation } from "@/types/chat/citation";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { Project } from "@/types/project/project";
+import type { Prompt } from "@/types/prompt/prompt";
+import type { Skill } from "@/types/skill/skill";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const EMPTY_PROMPTS: Prompt[] = [];
+const EMPTY_SKILLS: Skill[] = [];
+const EMPTY_PROJECTS: Project[] = [];
 
 /**
  * Renders the user attachment section component.
@@ -163,18 +170,24 @@ export const MessageBubble = memo(function MessageBubble(
     isModelsLoading,
   } = props;
   const isUser = message.role === "user";
-  const prompts = useAppStore((state) => state.prompts);
-  const skills = useAppStore((state) => state.skills);
+  const [isEditing, setIsEditing] = useState(false);
+  const prompts = useAppStore((state) =>
+    isUser ? state.prompts : EMPTY_PROMPTS,
+  );
+  const skills = useAppStore((state) => (isUser ? state.skills : EMPTY_SKILLS));
   const storeAgents = useAppStore((state) => state.agents);
   const chat = useAppStore((state) =>
     chatId ? state.chats[chatId] : undefined,
   );
-  const projects = useAppStore((state) => state.projects);
+  const projects = useAppStore((state) =>
+    isUser && isEditing ? state.projects : EMPTY_PROJECTS,
+  );
   const assistantsList = assistantsProp ?? storeAgents;
   const effectiveChatAssistantId = chat?.agentId ?? assistantId ?? undefined;
-  const currentProject = chat?.projectId
-    ? projects.find((p) => p.id === chat.projectId)
-    : undefined;
+  const currentProject =
+    isUser && isEditing && chat?.projectId
+      ? projects.find((p) => p.id === chat.projectId)
+      : undefined;
   const currentAssistant = effectiveChatAssistantId
     ? assistantsList?.find((a) => a.id === effectiveChatAssistantId)
     : undefined;
@@ -221,7 +234,6 @@ export const MessageBubble = memo(function MessageBubble(
     [message, activeToolCalls],
   );
 
-  const [isEditing, setIsEditing] = useState(false);
   const handleStartEdit = useCallback(() => setIsEditing(true), []);
   const handleCancel = useCallback(() => setIsEditing(false), []);
 

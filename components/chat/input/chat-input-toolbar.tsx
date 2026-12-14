@@ -468,19 +468,28 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
     if (artifacts.length === 0) return 0;
     return estimateTokens(formatActiveCanvasSection(artifacts));
   }, [props.activeCanvasTokens, props.minimalMode, props.thread]);
-  const internalToolOverrides = parseInternalToolApprovals(
-    rawInternalToolApprovals,
+  const internalToolOverrides = useMemo(
+    () => parseInternalToolApprovals(rawInternalToolApprovals),
+    [rawInternalToolApprovals],
   );
-  const rawActiveToolNames = resolveActiveContextToolNames({
-    selectedTools: props.selectedTools,
-    supportsTools: props.supportsTools,
-    internalToolOverrides,
-  });
-  const activeToolNames = props.excludedInternalToolIds?.length
-    ? rawActiveToolNames.filter(
-        (name) => !props.excludedInternalToolIds?.includes(name),
-      )
-    : rawActiveToolNames;
+  const rawActiveToolNames = useMemo(
+    () =>
+      resolveActiveContextToolNames({
+        selectedTools: props.selectedTools,
+        supportsTools: props.supportsTools,
+        internalToolOverrides,
+      }),
+    [props.selectedTools, props.supportsTools, internalToolOverrides],
+  );
+  const activeToolNames = useMemo(
+    () =>
+      props.excludedInternalToolIds?.length
+        ? rawActiveToolNames.filter(
+            (name) => !props.excludedInternalToolIds?.includes(name),
+          )
+        : rawActiveToolNames,
+    [rawActiveToolNames, props.excludedInternalToolIds],
+  );
   const selectedServerCount = props.supportsTools
     ? props.selectedServerIds.size
     : 0;

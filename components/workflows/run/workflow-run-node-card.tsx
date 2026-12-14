@@ -7,7 +7,7 @@ import { ResponseTimeline } from "@/components/chat/message/response-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { NodeStatusIndicator } from "@/components/workflows/canvas/node-status-indicator";
-import { createInlineReasoningParser } from "@/lib/chat/stream/reasoning-stream-parser";
+import { createInlineReasoningParser } from "@/lib/chat/stream/inline-reasoning-parser";
 import { cn } from "@/lib/utils";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {

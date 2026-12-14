@@ -3,8 +3,7 @@
 import { Loader2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { CanvasReopenButton } from "@/components/chat/canvas-reopen-button";
@@ -12,15 +11,6 @@ import {
   type ChatComposerSelections,
   ChatInput,
 } from "@/components/chat/chat-input";
-import {
-  checkCanMentionAssistant,
-  checkShouldShowReopen,
-  filterEnabledMcpServers,
-  resolveThread,
-  updateChatKnowledgebase,
-  useChatInitialSelections,
-  useChatScrollToBottom,
-} from "@/components/chat/chat-ui-helpers";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
@@ -30,18 +20,22 @@ import {
   findAssistant,
   findProject,
   resolveActiveChat,
+  resolveThread,
+  useChatInitialSelections,
 } from "@/components/chat/use-chat-initial-state";
 import {
   extractActiveStreamingCitations,
+  scrollElementToBottom,
   useChatMessageActions,
 } from "@/components/chat/use-chat-message-actions";
+import { useLazyChatCreation } from "@/components/chat/use-lazy-chat-creation";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
-import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
@@ -51,6 +45,20 @@ import type { Chat } from "@/types/chat/chat";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
 export { resolveActiveChat } from "@/components/chat/use-chat-initial-state";
+
+function useChatScrollToBottom() {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = useCallback(() => {
+    scrollElementToBottom(scrollRef.current);
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [scrollToBottom]);
+
+  return scrollRef;
+}
 
 /**
  * Represents chat uiprops.
@@ -175,7 +183,7 @@ export function ChatUI({
     persistedApprovalMode ?? initialApprovalMode;
 
   const allEnabledServers = useMemo(
-    () => filterEnabledMcpServers(mcpServers),
+    () => mcpServers.filter((s) => s.enabled),
     [mcpServers],
   );
 
@@ -224,60 +232,17 @@ export function ChatUI({
   const handleKbChange = useCallback(
     (kbIds: string[]) => {
       if (!activeChatId) return;
-      updateChatKnowledgebase(activeChatId, kbIds, setKnowledgebaseDb);
+      setKnowledgebaseDb(activeChatId, kbIds[0] ?? null);
     },
     [activeChatId, setKnowledgebaseDb],
   );
 
-  const creatingChatPromiseRef = useRef<Promise<string | null> | null>(null);
-
-  const ensureChatId = useCallback(
-    async (
-      content: string,
-      selectedKbIds: string[],
-      selectedPromptId?: string | string[],
-      hasAttachments = false,
-    ): Promise<string | null> => {
-      if (activeChatId) return activeChatId;
-      if (creatingChatPromiseRef.current) {
-        return creatingChatPromiseRef.current;
-      }
-      const hasPrompt = Array.isArray(selectedPromptId)
-        ? selectedPromptId.length > 0
-        : Boolean(selectedPromptId);
-      if (!content.trim() && !hasPrompt && !hasAttachments) {
-        toast.error("Please enter a message before sending.");
-        return null;
-      }
-      const createPromise = (async () => {
-        try {
-          const title = content.trim().slice(0, 60) || "New Chat";
-          const newChatId = await createChatDb(title);
-          if (selectedKbIds.length > 0) {
-            await setKnowledgebaseDb(newChatId, selectedKbIds[0]);
-          }
-          useChatToolsStore
-            .getState()
-            .transferChatTools(NEW_CHAT_TOOLS_KEY, newChatId);
-          setCreatedChatId(newChatId);
-          if (typeof window !== "undefined") {
-            window.history.pushState(null, "", ROUTES.CHATS.detail(newChatId));
-          }
-          return newChatId;
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "Failed to start chat",
-          );
-          return null;
-        } finally {
-          creatingChatPromiseRef.current = null;
-        }
-      })();
-      creatingChatPromiseRef.current = createPromise;
-      return createPromise;
-    },
-    [activeChatId, createChatDb, setKnowledgebaseDb],
-  );
+  const ensureChatId = useLazyChatCreation({
+    activeChatId,
+    createChatDb,
+    setKnowledgebaseDb,
+    onChatCreated: setCreatedChatId,
+  });
 
   const {
     handleSend,
@@ -298,21 +263,10 @@ export function ChatUI({
   const scrollRef = useChatScrollToBottom();
   const { isCompacting, handleCompact } = useCompactChat(streamChatId);
 
-  const parkedPending = useMemo(() => {
-    for (let i = thread.length - 1; i >= 0; i--) {
-      const msg = thread[i];
-      if (msg.role !== "assistant") continue;
-      const meta = parseMessageMetadata(msg.metadata);
-      if (meta.pendingApprovals.length > 0) {
-        return {
-          messageId: msg.id,
-          approvals: meta.pendingApprovals,
-        };
-      }
-      break;
-    }
-    return null;
-  }, [thread]);
+  const parkedPending = useMemo(
+    () => findParkedPendingApprovals(thread),
+    [thread],
+  );
 
   const effectivePendingApprovals =
     pendingApprovals && pendingApprovals.length > 0
@@ -348,35 +302,29 @@ export function ChatUI({
       ? composerSelectionsState.selections
       : null;
 
-  const handleWidgetSend = useCallback(
-    async (prompt: string) => {
-      const trimmed = prompt.trim();
-      if (!trimmed || isLoading) return;
-      await handleSend(
-        trimmed,
-        [],
-        composerSelections?.modelId ?? initialModelId,
-        composerSelections?.serverIds ?? effectiveInitialServerIds,
+  const resolvedSelections = useMemo(
+    () => ({
+      modelId: composerSelections?.modelId ?? initialModelId,
+      serverIds: composerSelections?.serverIds ?? effectiveInitialServerIds,
+      selectedTools:
         composerSelections?.selectedTools ?? effectiveInitialSelectedTools,
-        undefined,
-        chat?.agentId ?? undefined,
-        composerSelections?.kbIds ?? initialKbIds,
-        composerSelections?.skillIds ?? initialSkillIds,
+      kbIds: composerSelections?.kbIds ?? initialKbIds,
+      skillIds: composerSelections?.skillIds ?? initialSkillIds,
+      subagentsEnabled:
         composerSelections?.subagentsEnabled ?? initialSubagentsEnabled,
+      subagentModelId:
         composerSelections?.subagentModelId ?? initialSubagentModelId,
+      reasoningEffort:
         composerSelections?.reasoningEffort ?? initialReasoningEffort,
-        composerSelections?.subagentIds ?? initialSubagentIds,
+      subagentIds: composerSelections?.subagentIds ?? initialSubagentIds,
+      approvalMode:
         composerSelections?.approvalMode ?? effectiveInitialApprovalMode,
-      );
-    },
+    }),
     [
-      isLoading,
-      handleSend,
       composerSelections,
       initialModelId,
       effectiveInitialServerIds,
       effectiveInitialSelectedTools,
-      chat?.agentId,
       initialKbIds,
       initialSkillIds,
       initialSubagentsEnabled,
@@ -385,6 +333,30 @@ export function ChatUI({
       initialSubagentIds,
       effectiveInitialApprovalMode,
     ],
+  );
+
+  const handleWidgetSend = useCallback(
+    async (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!trimmed || isLoading) return;
+      await handleSend(
+        trimmed,
+        [],
+        resolvedSelections.modelId,
+        resolvedSelections.serverIds,
+        resolvedSelections.selectedTools,
+        undefined,
+        chat?.agentId ?? undefined,
+        resolvedSelections.kbIds,
+        resolvedSelections.skillIds,
+        resolvedSelections.subagentsEnabled,
+        resolvedSelections.subagentModelId,
+        resolvedSelections.reasoningEffort,
+        resolvedSelections.subagentIds,
+        resolvedSelections.approvalMode,
+      );
+    },
+    [isLoading, handleSend, resolvedSelections, chat?.agentId],
   );
 
   if (activeChatId && !chat) {
@@ -402,14 +374,8 @@ export function ChatUI({
     [currentProject?.globalPrompt, currentAssistant?.prompt]
       .filter(Boolean)
       .join("\n\n") || undefined;
-  const canMentionAssistant = checkCanMentionAssistant(
-    thread.length,
-    chatAssistantId,
-  );
-  const shouldShowReopen = checkShouldShowReopen(
-    isArtifactOpen,
-    allArtifacts.length,
-  );
+  const canMentionAssistant = thread.length === 0 && !chatAssistantId;
+  const shouldShowReopen = !isArtifactOpen && allArtifacts.length > 0;
 
   return (
     <GenerativeUIProvider

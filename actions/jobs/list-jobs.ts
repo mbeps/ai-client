@@ -51,11 +51,6 @@ const listJobsOptionsSchema = z
   })
   .optional();
 
-/**
- * Buckets of collected entity identifiers partitioned by entity type.
- *
- * @author Maruf Bepary
- */
 interface EntityIdBuckets {
   chatIds: Set<string>;
   workflowRunIds: Set<string>;
@@ -64,11 +59,6 @@ interface EntityIdBuckets {
   kbIds: Set<string>;
 }
 
-/**
- * Chat entity summary projected from database for job display.
- *
- * @author Maruf Bepary
- */
 interface ChatEntity {
   id: string;
   title: string;
@@ -76,11 +66,6 @@ interface ChatEntity {
   currentLeafId?: string | null;
 }
 
-/**
- * Transformation entity summary projected from database for job display.
- *
- * @author Maruf Bepary
- */
 interface WorkflowEntity {
   id: string;
   workflowId: string;
@@ -90,43 +75,23 @@ interface WorkflowEntity {
   nodeStates?: Record<string, WorkflowNodeRunState>;
 }
 
-/**
- * Translation workflow entity summary projected from database for job display.
- *
- * @author Maruf Bepary
- */
 interface TranslationEntity {
   id: string;
   sourceLanguage: string;
   targetLanguage: string;
 }
 
-/**
- * Knowledge base document summary projected from database for job display.
- *
- * @author Maruf Bepary
- */
 interface KbDocEntity {
   id: string;
   name: string;
   kbId: string;
 }
 
-/**
- * Knowledge base collection summary projected from database for job display.
- *
- * @author Maruf Bepary
- */
 interface KbEntity {
   id: string;
   name: string;
 }
 
-/**
- * Pre-fetched lookup maps for enriching job items with entity names and URLs.
- *
- * @author Maruf Bepary
- */
 interface EntityMaps {
   chatMap: Map<string, ChatEntity>;
   workflowMap: Map<string, WorkflowEntity>;
@@ -204,14 +169,6 @@ function collectEntityIds(jobs: readonly JobItem[]): EntityIdBuckets {
   return buckets;
 }
 
-/**
- * Batches parallel database queries for associated entities.
- *
- * @param userId - ID of current authenticated user to scope queries
- * @param buckets - Bucket sets containing IDs to look up
- * @returns Pre-populated entity lookup maps
- * @author Maruf Bepary
- */
 async function fetchEntityMaps(
   userId: string,
   buckets: EntityIdBuckets,
@@ -363,28 +320,22 @@ async function fetchEntityMaps(
   };
 }
 
-/**
- * Enriches a chat job item with chat title and navigation URL.
- *
- * @param job - Raw job item
- * @param entity - Pre-fetched chat entity if still existing
- * @returns Enriched job item
- * @author Maruf Bepary
- */
+function deletedEntityJob(job: JobItem, label: string): JobItem {
+  return {
+    ...job,
+    entityDeleted: true,
+    title: `${label} (Deleted or Unavailable)`,
+    url: undefined,
+  };
+}
+
 function enrichChatJob(
   job: JobItem,
   entity?: ChatEntity,
   chatApprovalMap?: Map<string, PendingApproval[]>,
   isApprovalOwner = false,
 ): JobItem {
-  if (!entity) {
-    return {
-      ...job,
-      entityDeleted: true,
-      title: "Chat (Deleted or Unavailable)",
-      url: undefined,
-    };
-  }
+  if (!entity) return deletedEntityJob(job, "Chat");
 
   const pendingApprovals =
     isApprovalOwner && entity.currentLeafId
@@ -411,9 +362,6 @@ function enrichChatJob(
   };
 }
 
-/**
- * Resolves pending approval metadata for a paused workflow run if applicable.
- */
 function resolveWorkflowJobApproval(
   entity: WorkflowEntity,
   workflowNodeNameMap?: Map<string, string>,
@@ -451,28 +399,12 @@ function resolveWorkflowJobApproval(
   return undefined;
 }
 
-/**
- * Enriches a transformation job item with agent name and run history URL.
- *
- * @param job - Raw job item
- * @param entity - Pre-fetched transformation entity if still existing
- * @param workflowNodeNameMap - Optional map of node IDs to node names
- * @returns Enriched job item
- * @author Maruf Bepary
- */
 function enrichWorkflowJob(
   job: JobItem,
   entity?: WorkflowEntity,
   workflowNodeNameMap?: Map<string, string>,
 ): JobItem {
-  if (!entity) {
-    return {
-      ...job,
-      entityDeleted: true,
-      title: "Workflow (Deleted or Unavailable)",
-      url: undefined,
-    };
-  }
+  if (!entity) return deletedEntityJob(job, "Workflow");
 
   const approval = resolveWorkflowJobApproval(entity, workflowNodeNameMap);
 
@@ -485,26 +417,11 @@ function enrichWorkflowJob(
   };
 }
 
-/**
- * Enriches a translation job item with source/target language pair subtitles.
- *
- * @param job - Raw job item
- * @param entity - Pre-fetched translation entity if still existing
- * @returns Enriched job item
- * @author Maruf Bepary
- */
 function enrichTranslationJob(
   job: JobItem,
   entity?: TranslationEntity,
 ): JobItem {
-  if (!entity) {
-    return {
-      ...job,
-      entityDeleted: true,
-      title: "Translation (Deleted or Unavailable)",
-      url: undefined,
-    };
-  }
+  if (!entity) return deletedEntityJob(job, "Translation");
   return {
     ...job,
     entityDeleted: false,
@@ -513,23 +430,8 @@ function enrichTranslationJob(
   };
 }
 
-/**
- * Enriches a knowledge base document ingestion job item with document name.
- *
- * @param job - Raw job item
- * @param entity - Pre-fetched document entity if still existing
- * @returns Enriched job item
- * @author Maruf Bepary
- */
 function enrichKbIngestJob(job: JobItem, entity?: KbDocEntity): JobItem {
-  if (!entity) {
-    return {
-      ...job,
-      entityDeleted: true,
-      title: "Document (Deleted or Unavailable)",
-      url: undefined,
-    };
-  }
+  if (!entity) return deletedEntityJob(job, "Document");
   return {
     ...job,
     entityDeleted: false,
@@ -538,23 +440,8 @@ function enrichKbIngestJob(job: JobItem, entity?: KbDocEntity): JobItem {
   };
 }
 
-/**
- * Enriches a knowledge base reindexing job item with knowledge base collection name.
- *
- * @param job - Raw job item
- * @param entity - Pre-fetched knowledge base entity if still existing
- * @returns Enriched job item
- * @author Maruf Bepary
- */
 function enrichKbReindexJob(job: JobItem, entity?: KbEntity): JobItem {
-  if (!entity) {
-    return {
-      ...job,
-      entityDeleted: true,
-      title: "Knowledge Base (Deleted or Unavailable)",
-      url: undefined,
-    };
-  }
+  if (!entity) return deletedEntityJob(job, "Knowledge Base");
   return {
     ...job,
     entityDeleted: false,
@@ -563,14 +450,6 @@ function enrichKbReindexJob(job: JobItem, entity?: KbEntity): JobItem {
   };
 }
 
-/**
- * Enriches an individual job item by looking up its associated entity in pre-fetched maps.
- *
- * @param job - Raw job item
- * @param maps - Pre-populated entity lookup maps
- * @returns Enriched job item with navigation URLs and display titles
- * @author Maruf Bepary
- */
 function enrichJobItem(job: JobItem, maps: EntityMaps): JobItem {
   if (!job.entityId) {
     return { ...job };

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckSquare, Search, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { InternalToolsSection } from "@/components/chat/tool-picker/internal-tools-section";
 import {
@@ -157,6 +157,7 @@ export function ToolPickerList({
     new Set(),
   );
   const inFlightServersRef = useRef<Set<string>>(new Set());
+  const fetchedServersRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -166,65 +167,68 @@ export function ToolPickerList({
     };
   }, []);
 
-  const fetchServerContent = async (server: McpServer | PublicMcpServer) => {
-    if (inFlightServersRef.current.has(server.id)) return;
-    inFlightServersRef.current.add(server.id);
+  const fetchServerContent = useCallback(
+    async (server: McpServer | PublicMcpServer) => {
+      if (inFlightServersRef.current.has(server.id)) return;
+      inFlightServersRef.current.add(server.id);
+      fetchedServersRef.current.add(server.id);
 
-    setServerContent((prev) => ({
-      ...prev,
-      [server.id]: { tools: [], loading: true, error: null },
-    }));
+      setServerContent((prev) => ({
+        ...prev,
+        [server.id]: { tools: [], loading: true, error: null },
+      }));
 
-    try {
-      const res = await discoverMcpServerTools(server.id);
-      if (!mountedRef.current) return;
-      if (!res.ok) {
+      try {
+        const res = await discoverMcpServerTools(server.id);
+        if (!mountedRef.current) return;
+        if (!res.ok) {
+          setServerContent((prev) => ({
+            ...prev,
+            [server.id]: {
+              tools: [],
+              loading: false,
+              error: res.error.message || "Failed to load",
+            },
+          }));
+          return;
+        }
+
+        setServerContent((prev) => ({
+          ...prev,
+          [server.id]: { tools: res.value.tools, loading: false, error: null },
+        }));
+      } catch (err) {
+        if (!mountedRef.current) return;
         setServerContent((prev) => ({
           ...prev,
           [server.id]: {
             tools: [],
             loading: false,
-            error: res.error.message || "Failed to load",
+            error: err instanceof Error ? err.message : "Failed to load",
           },
         }));
-        return;
+      } finally {
+        inFlightServersRef.current.delete(server.id);
       }
-
-      setServerContent((prev) => ({
-        ...prev,
-        [server.id]: { tools: res.value.tools, loading: false, error: null },
-      }));
-    } catch (err) {
-      if (!mountedRef.current) return;
-      setServerContent((prev) => ({
-        ...prev,
-        [server.id]: {
-          tools: [],
-          loading: false,
-          error: err instanceof Error ? err.message : "Failed to load",
-        },
-      }));
-    } finally {
-      inFlightServersRef.current.delete(server.id);
-    }
-  };
+    },
+    [],
+  );
 
   const enabledServers = useMemo(
     () => servers.filter((server) => server.enabled),
     [servers],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Fetch server content for new servers
   useEffect(() => {
-    enabledServers.forEach((server) => {
+    for (const server of enabledServers) {
       if (
-        !serverContent[server.id] &&
+        !fetchedServersRef.current.has(server.id) &&
         !inFlightServersRef.current.has(server.id)
       ) {
         fetchServerContent(server);
       }
-    });
-  }, [enabledServers]);
+    }
+  }, [enabledServers, fetchServerContent]);
 
   const toggleExpand = (serverId: string) => {
     setExpandedServers((prev) => {
@@ -292,13 +296,7 @@ export function ToolPickerList({
 
   const isAllSelected =
     allDiscoveredTools.length > 0 &&
-    allDiscoveredTools.every((t) =>
-      selectedTools.has(
-        t.serverId === "internal"
-          ? `internal:tool:${t.toolName}`
-          : `${t.serverId}:tool:${t.toolName}`,
-      ),
-    );
+    selectedCount === allDiscoveredTools.length;
 
   const toggleAll = () => {
     const shouldSelect = !isAllSelected;
@@ -307,12 +305,12 @@ export function ToolPickerList({
         serverId: "internal",
         toolNames: availableInternalTools.map((tool) => tool.toolName),
       },
-      ...enabledServers
-        .filter((s) => Boolean(serverContent[s.id]?.tools))
-        .map((s) => ({
-          serverId: s.id,
-          toolNames: serverContent[s.id]!.tools.map((t) => t.name),
-        })),
+      ...enabledServers.flatMap((s) => {
+        const tools = serverContent[s.id]?.tools;
+        return tools
+          ? [{ serverId: s.id, toolNames: tools.map((t) => t.name) }]
+          : [];
+      }),
     ];
 
     if (onBulkSelectBatch) {

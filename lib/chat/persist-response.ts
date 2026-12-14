@@ -152,3 +152,34 @@ export async function updateAssistantResponse(
 
   return Boolean(updated);
 }
+
+/**
+ * Persists a new assistant response or updates an existing parked/partial row.
+ *
+ * @param params - Target message identifiers, payload, and update flag
+ * @returns `true` if persisted or updated, `false` otherwise
+ */
+export async function saveOrUpdateAssistantResponse(params: {
+  chatId: string;
+  assistantMessageId: string;
+  parentId: string | undefined;
+  content: string;
+  metadata: string | null;
+  isUpdate?: boolean;
+}): Promise<boolean> {
+  if (params.isUpdate) {
+    return updateAssistantResponse({
+      messageId: params.assistantMessageId,
+      chatId: params.chatId,
+      content: params.content,
+      metadata: params.metadata,
+    });
+  }
+  return persistAssistantResponse({
+    chatId: params.chatId,
+    assistantMessageId: params.assistantMessageId,
+    content: params.content,
+    parentId: params.parentId,
+    metadata: params.metadata,
+  });
+}

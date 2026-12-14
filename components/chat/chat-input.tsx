@@ -1,7 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { filterEnabledMcpServers } from "@/components/chat/chat-ui-helpers";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActiveSelectionChips } from "@/components/chat/input/active-selection-chips";
 import { ChatInputAttachmentList } from "@/components/chat/input/chat-input-attachment-list";
 import { ChatInputToolbar } from "@/components/chat/input/chat-input-toolbar";
@@ -434,10 +433,22 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   ]);
 
   const defaultServers = useMemo(
-    () => filterEnabledMcpServers(services.mcpServers),
+    () => services.mcpServers.filter((s) => s.enabled),
     [services.mcpServers],
   );
   const servers = props.servers ?? defaultServers;
+
+  const filteredMcpPrompts = useMemo(
+    () =>
+      services.mcpPrompts.filter((p) =>
+        interaction.selections.selectedServerIds.has(p.serverId),
+      ),
+    [services.mcpPrompts, interaction.selections.selectedServerIds],
+  );
+
+  const handleCompact = useCallback(() => {
+    props.onCompact?.(services.modelId);
+  }, [props.onCompact, services.modelId]);
 
   const accessiblePrompts = useMemo(
     () =>
@@ -550,9 +561,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         selectedSkills={interaction.selections.selectedSkills}
         handleToggleSkill={interaction.selections.handleToggleSkill}
         prompts={accessiblePrompts}
-        mcpPrompts={services.mcpPrompts.filter((p) =>
-          interaction.selections.selectedServerIds.has(p.serverId),
-        )}
+        mcpPrompts={filteredMcpPrompts}
         selectedPromptIds={interaction.prompts.selectedPromptIds}
         handleTogglePrompt={interaction.prompts.handleTogglePrompt}
         handleClearPrompts={interaction.prompts.handleClearPrompts}
@@ -570,11 +579,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         systemPrompt={props.systemPrompt}
         selectedSkillTokens={interaction.selectedSkillTokens}
         availableSkillCount={interaction.availableSkillCount}
-        onCompact={
-          props.onCompact
-            ? () => props.onCompact?.(services.modelId)
-            : undefined
-        }
+        onCompact={props.onCompact ? handleCompact : undefined}
         isCompacting={props.isCompacting}
         canCompact={interaction.canCompact}
         onCancel={props.onCancel}

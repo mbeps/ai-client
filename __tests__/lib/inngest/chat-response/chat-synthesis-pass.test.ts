@@ -23,6 +23,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  buildCompletedToolsMessages,
   needsFallbackSynthesis,
   runSynthesisFallbackPass,
 } from "@/lib/inngest/chat-response/chat-synthesis-pass";
@@ -243,6 +244,10 @@ describe("chat-synthesis-pass", () => {
       const toolMsg = call.messages.find((m: any) => m.role === "tool");
       expect(toolMsg.content).toHaveLength(1);
       expect(toolMsg.content[0].output.value).toBe("r2");
+    });
+
+    it("returns empty array from buildCompletedToolsMessages when tools list is empty", () => {
+      expect(buildCompletedToolsMessages([])).toEqual([]);
     });
   });
 });

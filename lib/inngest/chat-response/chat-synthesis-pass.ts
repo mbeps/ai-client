@@ -1,9 +1,50 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
-import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
+import type {
+  CompletedToolRecord,
+  SynthesisFallbackParams,
+} from "@/lib/inngest/chat-response/chat-response-types";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
+
+/**
+ * Builds the assistant tool-call and tool-result model messages for completed tools.
+ *
+ * @param tools - Completed tool records to convert into model messages
+ * @returns Pair of `[assistant, tool]` messages, or `[]` when empty
+ */
+export function buildCompletedToolsMessages(
+  tools: readonly CompletedToolRecord[],
+): ModelMessage[] {
+  if (tools.length === 0) return [];
+  return [
+    {
+      role: "assistant" as const,
+      content: tools.map((tc) => ({
+        type: "tool-call" as const,
+        toolCallId: tc.toolCallId,
+        toolName: tc.toolName,
+        input: tc.args ?? {},
+      })),
+    },
+    {
+      role: "tool" as const,
+      content: tools.map((tc) => ({
+        type: "tool-result" as const,
+        toolCallId: tc.toolCallId,
+        toolName: tc.toolName,
+        output: {
+          type: "text" as const,
+          value:
+            typeof tc.result === "string"
+              ? tc.result
+              : JSON.stringify(tc.result ?? "Task completed"),
+        },
+      })),
+    },
+  ];
+}
 
 /**
  * Evaluates whether fallback synthesis pass should run.
@@ -65,30 +106,7 @@ export async function runSynthesisFallbackPass(
 
   const synthesisMessages: ModelMessage[] = [
     ...finalMessages,
-    {
-      role: "assistant",
-      content: uniqueTools.map((tc) => ({
-        type: "tool-call" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        input: tc.args,
-      })),
-    },
-    {
-      role: "tool",
-      content: uniqueTools.map((tc) => ({
-        type: "tool-result" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        output: {
-          type: "text" as const,
-          value:
-            typeof tc.result === "string"
-              ? tc.result
-              : JSON.stringify(tc.result ?? "Task completed"),
-        },
-      })),
-    },
+    ...buildCompletedToolsMessages(uniqueTools),
     {
       role: "user",
       content:

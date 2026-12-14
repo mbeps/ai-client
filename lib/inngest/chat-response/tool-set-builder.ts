@@ -118,14 +118,90 @@ function buildScratchpadTools(
   }) as ToolSet;
 }
 
-/**
- * Builds subagent dispatch tools if delegation is enabled.
- * Configures the delegate_task tool with default and optional custom worker models.
- *
- * @param params - Tool set configuration including available tools and models
- * @returns Object with delegate_task tool if enabled, empty object otherwise
- * @author Maruf Bepary
- */
+function buildIsolatedSubagentTools(params: {
+  isolatedToolPool: ToolSet;
+  targetAgent: Agent;
+  userId: string;
+  projectId?: string | null;
+  hasAvailableSkills: boolean;
+  userSkills?: SkillRow[];
+  toolServerIdMap?: Record<string, string>;
+  toolSourceMap?: Record<string, string>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+}): ToolSet {
+  const {
+    isolatedToolPool,
+    targetAgent,
+    userId,
+    projectId,
+    hasAvailableSkills,
+    userSkills,
+    toolServerIdMap,
+    toolSourceMap,
+    internalToolOverrides,
+  } = params;
+  const filtered = filterToolsForAgent(
+    isolatedToolPool,
+    targetAgent.tools,
+    targetAgent.knowledgebaseIds,
+    { toolServerIdMap, toolSourceMap },
+  );
+  const hasAgentAvailableSkills =
+    userSkills !== undefined
+      ? resolveContextSkills({
+          skillMode: targetAgent.skillMode,
+          skillIds: targetAgent.skillIds ?? [],
+          userSkills: filterSkillRowsForScope(userSkills, {
+            projectId,
+            agentId: targetAgent.id,
+          }),
+        }).availableSkills.length > 0
+      : Boolean(targetAgent.skillIds?.length) || hasAvailableSkills;
+  const agentSkillTools =
+    !isInternalToolBlocked("load_skill", internalToolOverrides) &&
+    targetAgent.skillMode !== "none" &&
+    hasAgentAvailableSkills
+      ? registerSkillTool(userId, { projectId, agentId: targetAgent.id })
+      : {};
+  return { ...filtered, ...agentSkillTools };
+}
+
+async function buildSubagentKbTools(params: {
+  kbIds: string[];
+  userId: string;
+  kbSubagentModel: LanguageModel;
+  kbSubagentContextWindow?: number;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+}): Promise<ToolSet> {
+  if (
+    isInternalToolBlocked(
+      "search_knowledge_base",
+      params.internalToolOverrides,
+    ) ||
+    params.kbIds.length === 0
+  ) {
+    return {};
+  }
+  const readyRows = await db
+    .select({ id: knowledgebase.id })
+    .from(knowledgebase)
+    .where(
+      and(
+        inArray(knowledgebase.id, params.kbIds),
+        eq(knowledgebase.userId, params.userId),
+        eq(knowledgebase.indexStatus, "ready"),
+      ),
+    );
+  const readyKbIds = readyRows.map((row) => row.id);
+  if (readyKbIds.length === 0) {
+    return {};
+  }
+  return registerKnowledgebaseTool(readyKbIds, true, params.userId, {
+    model: params.kbSubagentModel,
+    contextWindow: params.kbSubagentContextWindow,
+  });
+}
+
 function buildSubagentDispatchTools(params: {
   isSubagentDelegationEnabled: boolean;
   orchestratorActiveTools: ToolSet;
@@ -160,68 +236,26 @@ function buildSubagentDispatchTools(params: {
       scratchpadContext: params.scratchpadContext,
       allowedSubagents: params.allowedSubagents,
       resolveModelById: createSubagentModelResolver(params.userId),
-      buildIsolatedTools: (targetAgent) => {
-        const filtered = filterToolsForAgent(
-          params.isolatedToolPool,
-          targetAgent.tools,
-          targetAgent.knowledgebaseIds,
-          {
-            toolServerIdMap: params.toolServerIdMap,
-            toolSourceMap: params.toolSourceMap,
-          },
-        );
-        const hasAgentAvailableSkills =
-          params.userSkills !== undefined
-            ? resolveContextSkills({
-                skillMode: targetAgent.skillMode,
-                skillIds: targetAgent.skillIds ?? [],
-                userSkills: filterSkillRowsForScope(params.userSkills, {
-                  projectId: params.projectId,
-                  agentId: targetAgent.id,
-                }),
-              }).availableSkills.length > 0
-            : Boolean(targetAgent.skillIds?.length) ||
-              params.hasAvailableSkills;
-        const agentSkillTools =
-          !isInternalToolBlocked("load_skill", params.internalToolOverrides) &&
-          targetAgent.skillMode !== "none" &&
-          hasAgentAvailableSkills
-            ? registerSkillTool(params.userId, {
-                projectId: params.projectId,
-                agentId: targetAgent.id,
-              })
-            : {};
-        return { ...filtered, ...agentSkillTools };
-      },
-      buildKnowledgebaseTools: async (kbIds) => {
-        if (
-          isInternalToolBlocked(
-            "search_knowledge_base",
-            params.internalToolOverrides,
-          ) ||
-          kbIds.length === 0
-        ) {
-          return {};
-        }
-        const readyRows = await db
-          .select({ id: knowledgebase.id })
-          .from(knowledgebase)
-          .where(
-            and(
-              inArray(knowledgebase.id, kbIds),
-              eq(knowledgebase.userId, params.userId),
-              eq(knowledgebase.indexStatus, "ready"),
-            ),
-          );
-        const readyKbIds = readyRows.map((row) => row.id);
-        if (readyKbIds.length === 0) {
-          return {};
-        }
-        return registerKnowledgebaseTool(readyKbIds, true, params.userId, {
-          model: params.kbSubagentModel,
-          contextWindow: params.kbSubagentContextWindow,
-        });
-      },
+      buildIsolatedTools: (targetAgent) =>
+        buildIsolatedSubagentTools({
+          isolatedToolPool: params.isolatedToolPool,
+          targetAgent,
+          userId: params.userId,
+          projectId: params.projectId,
+          hasAvailableSkills: params.hasAvailableSkills,
+          userSkills: params.userSkills,
+          toolServerIdMap: params.toolServerIdMap,
+          toolSourceMap: params.toolSourceMap,
+          internalToolOverrides: params.internalToolOverrides,
+        }),
+      buildKnowledgebaseTools: (kbIds) =>
+        buildSubagentKbTools({
+          kbIds,
+          userId: params.userId,
+          kbSubagentModel: params.kbSubagentModel,
+          kbSubagentContextWindow: params.kbSubagentContextWindow,
+          internalToolOverrides: params.internalToolOverrides,
+        }),
       wrapSubagentTools: params.wrapSubagentTools,
       internalToolOverrides: params.internalToolOverrides,
       resolveSkillPromptSections: (targetAgent) =>

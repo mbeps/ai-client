@@ -1,6 +1,6 @@
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-stream-parser";
+import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { toAppError } from "@/lib/error/to-app-error";
 import type { ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
 import type {
@@ -57,29 +57,21 @@ export function createStreamEmitter(
   };
 }
 
-/**
- * Handles a tool-call chunk by updating completedTools and emitting event.
- * When `delegate_task` is called, enriches `args` with the resolved `agentId` and `agentName`
- * so the frontend trace badge can display custom subagent names instead of generic role aliases.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @param linkedSubagents - Optional linked subagents to resolve custom agent metadata against
- * @returns The resolved result
- * @author Maruf Bepary
- */
 interface ParkedToolOutcome {
   toolName: string;
   result: unknown;
   serverName?: string;
 }
 
-interface ToolOutcomeState {
+interface StreamConsumerState {
   completedTools: CompletedToolRecord[];
   toolSourceMap: Record<string, string>;
   parkedResults: Map<string, ParkedToolOutcome>;
+  emit: (data: ChatStreamEvent) => Promise<void>;
+  linkedSubagents?: readonly Agent[];
+  blockedCallIds: Set<string>;
+  pendingApprovals: PendingApproval[];
+  approvalContext?: StreamApprovalContext;
 }
 
 export interface StreamApprovalContext {
@@ -114,7 +106,7 @@ export interface StreamChunk {
  * or parks it in `parkedResults` when the outcome chunk arrives before `tool-call` (AI SDK v7 resume).
  */
 function recordToolOutcome(
-  state: ToolOutcomeState,
+  state: StreamConsumerState,
   toolCallId: string,
   toolName: string,
   result: unknown,
@@ -140,12 +132,15 @@ function recordToolOutcome(
 
 async function handleToolCallChunk(
   chunk: StreamChunk,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  linkedSubagents: readonly Agent[] | undefined,
-  parkedResults: Map<string, ParkedToolOutcome>,
+  state: StreamConsumerState,
 ): Promise<void> {
+  const {
+    completedTools,
+    toolSourceMap,
+    emit,
+    linkedSubagents,
+    parkedResults,
+  } = state;
   const toolCallId = chunk.toolCallId ?? "";
   const toolName = chunk.toolName ?? "";
   const serverName = toolSourceMap[toolName];
@@ -250,20 +245,9 @@ function boundSubagentResultForPersistence(rawResult: unknown): unknown {
   };
 }
 
-/**
- * Handles a tool-result chunk by bounding subagent UIMessage payloads and emitting event.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @returns The resolved result
- * @author Maruf Bepary
- */
 async function handleToolResultChunk(
   chunk: StreamChunk,
-  state: ToolOutcomeState,
-  emit: (data: ChatStreamEvent) => Promise<void>,
+  state: StreamConsumerState,
 ): Promise<void> {
   const isPreliminary = Boolean(chunk.preliminary);
   const toolCallId = chunk.toolCallId ?? "";
@@ -284,7 +268,7 @@ async function handleToolResultChunk(
     isPreliminary,
   );
 
-  await emit({
+  await state.emit({
     type: "tool-result",
     toolCallId,
     toolName,
@@ -294,19 +278,9 @@ async function handleToolResultChunk(
   });
 }
 
-/**
- * Handles a tool-error chunk by formatting error message and emitting event.
- *
- * @param chunk - Target chunk
- * @param state - Tool outcome state
- * @param emit - Target emit
- * @returns The resolved result
- * @author Maruf Bepary
- */
 async function handleToolErrorChunk(
   chunk: StreamChunk,
-  state: ToolOutcomeState,
-  emit: (data: ChatStreamEvent) => Promise<void>,
+  state: StreamConsumerState,
 ): Promise<void> {
   const toolCallId = chunk.toolCallId ?? "";
   const toolName = chunk.toolName ?? "";
@@ -317,7 +291,7 @@ async function handleToolErrorChunk(
     toolName,
     errorResult,
   );
-  await emit({
+  await state.emit({
     type: "tool-result",
     toolCallId,
     toolName,
@@ -331,18 +305,9 @@ async function handleToolErrorChunk(
  */
 export const DELTA_COALESCE_INTERVAL_MS = 40;
 
-/**
- * Handles non-delta stream chunks by delegating to corresponding tool handlers.
- *
- * @param chunk - Target chunk
- * @param state - Tool outcome state
- * @param emit - Target emit
- * @author Maruf Bepary
- */
 async function handleToolOutputDeniedChunk(
   chunk: StreamChunk,
-  state: ToolOutcomeState,
-  emit: (data: ChatStreamEvent) => Promise<void>,
+  state: StreamConsumerState,
 ): Promise<void> {
   const toolCallId = chunk.toolCallId ?? "";
   const deniedResult = { error: "Denied by user" };
@@ -355,7 +320,7 @@ async function handleToolOutputDeniedChunk(
     deniedResult,
   );
 
-  await emit({
+  await state.emit({
     type: "tool-result",
     toolCallId,
     toolName,
@@ -366,11 +331,7 @@ async function handleToolOutputDeniedChunk(
 
 async function handleToolApprovalRequestChunk(
   chunk: StreamChunk,
-  toolSourceMap: Record<string, string>,
-  blockedCallIds: Set<string>,
-  pendingApprovals: PendingApproval[],
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  approvalContext?: StreamApprovalContext,
+  state: StreamConsumerState,
 ): Promise<void> {
   if (chunk.isAutomatic === true) {
     return;
@@ -381,17 +342,17 @@ async function handleToolApprovalRequestChunk(
   const toolName: string = chunk.toolCall?.toolName ?? chunk.toolName ?? "";
   const args = chunk.toolCall?.input ?? chunk.input;
 
-  blockedCallIds.add(toolCallId);
+  state.blockedCallIds.add(toolCallId);
 
-  const round = approvalContext?.round ?? 1;
-  const maxRounds = approvalContext?.maxRounds ?? 10;
+  const round = state.approvalContext?.round ?? 1;
+  const maxRounds = state.approvalContext?.maxRounds ?? 10;
   if (round > maxRounds) {
-    await emit({
+    await state.emit({
       type: "tool-result",
       toolCallId,
       toolName,
       result: { error: "Maximum tool approval rounds exceeded" },
-      serverName: toolSourceMap[toolName],
+      serverName: state.toolSourceMap[toolName],
     });
     return;
   }
@@ -400,52 +361,37 @@ async function handleToolApprovalRequestChunk(
     approvalId: chunk.approvalId ?? "",
     toolCallId,
     toolName,
-    serverName: toolSourceMap[toolName],
-    serverId: approvalContext?.toolServerIdMap?.[toolName],
+    serverName: state.toolSourceMap[toolName],
+    serverId: state.approvalContext?.toolServerIdMap?.[toolName],
     args,
     reason: typeof chunk.reason === "string" ? chunk.reason : undefined,
     signature: typeof chunk.signature === "string" ? chunk.signature : "",
   };
 
-  pendingApprovals.push(approval);
+  state.pendingApprovals.push(approval);
 }
 
 async function handleNonDeltaChunk(
   chunk: StreamChunk,
-  outcomeState: ToolOutcomeState,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  linkedSubagents: readonly Agent[] | undefined,
-  blockedCallIds: Set<string>,
-  pendingApprovals: PendingApproval[],
-  approvalContext?: StreamApprovalContext,
+  state: StreamConsumerState,
 ): Promise<void> {
   if (chunk.type === "tool-call") {
-    await handleToolCallChunk(
-      chunk,
-      outcomeState.completedTools,
-      outcomeState.toolSourceMap,
-      emit,
-      linkedSubagents,
-      outcomeState.parkedResults,
-    );
+    await handleToolCallChunk(chunk, state);
   } else if (chunk.type === "tool-result") {
-    await handleToolResultChunk(chunk, outcomeState, emit);
+    await handleToolResultChunk(chunk, state);
   } else if (chunk.type === "tool-error") {
-    await handleToolErrorChunk(chunk, outcomeState, emit);
+    await handleToolErrorChunk(chunk, state);
   } else if (chunk.type === "tool-output-denied") {
-    await handleToolOutputDeniedChunk(chunk, outcomeState, emit);
+    await handleToolOutputDeniedChunk(chunk, state);
   } else if (chunk.type === "tool-approval-request") {
-    await handleToolApprovalRequestChunk(
-      chunk,
-      outcomeState.toolSourceMap,
-      blockedCallIds,
-      pendingApprovals,
-      emit,
-      approvalContext,
-    );
+    await handleToolApprovalRequestChunk(chunk, state);
   } else if (chunk.type === "error") {
     const appErr = toAppError(chunk.error);
-    await emit({ type: "error", message: appErr.message, code: appErr.code });
+    await state.emit({
+      type: "error",
+      message: appErr.message,
+      code: appErr.code,
+    });
   }
 }
 
@@ -570,23 +516,29 @@ export async function consumeModelStream(
     flushDeltas,
   };
 
-  const outcomeState: ToolOutcomeState = {
+  const consumerState: StreamConsumerState = {
     completedTools,
     toolSourceMap,
     parkedResults: new Map<string, ParkedToolOutcome>(),
+    emit,
+    linkedSubagents,
+    blockedCallIds: new Set<string>(),
+    pendingApprovals: [],
+    approvalContext,
   };
-  const blockedCallIds = new Set<string>();
-  const pendingApprovals: PendingApproval[] = [];
 
   for await (const chunk of fullStream) {
     if (abortSignal.aborted) {
       await ctx.flushDeltas();
-      finalizeCompletedToolApprovals(completedTools, blockedCallIds);
+      finalizeCompletedToolApprovals(
+        completedTools,
+        consumerState.blockedCallIds,
+      );
       return {
         accumulatedText: ctx.accumulatedText,
         accumulatedReasoning: ctx.accumulatedReasoning,
         aborted: true,
-        pendingApprovals,
+        pendingApprovals: consumerState.pendingApprovals,
       };
     }
 
@@ -600,26 +552,18 @@ export async function consumeModelStream(
         await handleStreamReasoningDelta(directReasoning, ctx);
       } else {
         await ctx.flushDeltas();
-        await handleNonDeltaChunk(
-          chunk,
-          outcomeState,
-          emit,
-          linkedSubagents,
-          blockedCallIds,
-          pendingApprovals,
-          approvalContext,
-        );
+        await handleNonDeltaChunk(chunk, consumerState);
       }
     }
   }
 
   await ctx.flushDeltas();
-  finalizeCompletedToolApprovals(completedTools, blockedCallIds);
+  finalizeCompletedToolApprovals(completedTools, consumerState.blockedCallIds);
 
   return {
     accumulatedText: ctx.accumulatedText,
     accumulatedReasoning: ctx.accumulatedReasoning,
     aborted: false,
-    pendingApprovals,
+    pendingApprovals: consumerState.pendingApprovals,
   };
 }

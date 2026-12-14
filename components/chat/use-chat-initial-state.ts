@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { LINKABLE_BUILT_IN_AGENT_IDS } from "@/config/built-in-agents";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { reconstructThread } from "@/lib/chat/reconstruct-thread";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 import type { Chat } from "@/types/chat/chat";
@@ -10,60 +12,46 @@ import type { Project } from "@/types/project/project";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
-/**
- * Retrieves thread last model id.
- *
- * @param thread - Array of chat messages in the conversation
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function getThreadLastModelId(thread: Message[]): string | undefined {
+interface ThreadInitialMetadata {
+  modelId: string | undefined;
+  reasoningEffort: ReasoningEffort | undefined;
+  approvalMode: ApprovalMode | undefined;
+  lastUserMeta: ReturnType<typeof parseMessageMetadata> | undefined;
+}
+
+function extractThreadInitialMetadata(
+  thread: Message[],
+): ThreadInitialMetadata {
+  let modelId: string | undefined;
+  let reasoningEffort: ReasoningEffort | undefined;
+  let approvalMode: ApprovalMode | undefined;
+  let lastUserMeta: ReturnType<typeof parseMessageMetadata> | undefined;
+  let foundLastUser = false;
+
   for (let i = thread.length - 1; i >= 0; i--) {
     const msg = thread[i];
-    if (msg.role === "user" && msg.metadata) {
-      const { modelId } = parseMessageMetadata(msg.metadata);
-      if (modelId) return modelId;
+    if (msg.role !== "user") continue;
+
+    const meta = msg.metadata ? parseMessageMetadata(msg.metadata) : undefined;
+    if (!foundLastUser) {
+      lastUserMeta = meta;
+      foundLastUser = true;
     }
+    if (!meta) continue;
+
+    if (!modelId && meta.modelId) modelId = meta.modelId;
+    if (!reasoningEffort && meta.reasoningEffort) {
+      reasoningEffort = meta.reasoningEffort;
+    }
+    if (!approvalMode && meta.approvalMode) approvalMode = meta.approvalMode;
+    if (modelId && reasoningEffort && approvalMode) break;
   }
-  return undefined;
+
+  return { modelId, reasoningEffort, approvalMode, lastUserMeta };
 }
 
-/**
- * Resolves initial model id.
- *
- * @param thread - Array of chat messages in the conversation
- * @param currentAssistant - Target current assistant
- * @param userSettings - Target user settings
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveInitialModelId(
-  thread: Message[],
-  currentAssistant: Agent | undefined,
-  userSettings: UserSettingsRow | null,
-): string | undefined {
-  const fromThread = getThreadLastModelId(thread);
-  if (fromThread) return fromThread;
-
-  const assistantModel = currentAssistant?.modelId;
-  if (assistantModel) return assistantModel;
-
-  return userSettings?.defaultChatModelId || undefined;
-}
-
-/**
- * Resolves initial subagent enablement and model override.
- * Prioritizes an explicit user toggle saved in the last user message metadata;
- * otherwise auto-enables subagents when the active assistant or project has linked subagents.
- *
- * @param thread - Array of chat messages in the conversation
- * @param currentProject - Active project configuration
- * @param currentAssistant - Active assistant/agent configuration
- * @returns Initial subagent enabled flag and optional model override
- * @author Maruf Bepary
- */
 function resolveInitialSubagents(
-  thread: Message[],
+  lastUserMeta: ReturnType<typeof parseMessageMetadata> | undefined,
   currentProject?: Project,
   currentAssistant?: Agent,
 ): {
@@ -71,11 +59,6 @@ function resolveInitialSubagents(
   initialSubagentModelId: string | undefined;
   initialSubagentIds: string[];
 } {
-  const lastUserMessage = [...thread].reverse().find((m) => m.role === "user");
-  const lastUserMeta = lastUserMessage?.metadata
-    ? parseMessageMetadata(lastUserMessage.metadata)
-    : undefined;
-
   const hasEntitySubagents =
     Boolean(currentAssistant?.subagentIds?.length) ||
     Boolean(currentProject?.subagentIds?.length);
@@ -106,14 +89,6 @@ function resolveInitialSubagents(
   };
 }
 
-/**
- * Resolves initial tools.
- *
- * @param currentProject - Target current project
- * @param currentAssistant - Target current assistant
- * @returns The resolved result
- * @author Maruf Bepary
- */
 function resolveInitialTools(
   currentProject?: Project,
   currentAssistant?: Agent,
@@ -125,11 +100,9 @@ function resolveInitialTools(
     currentAssistant?.tools ?? currentProject?.tools ?? undefined;
 
   if (Array.isArray(configuredTools)) {
-    const selectedTools = configuredTools.filter((t) => t.includes(":tool:"));
-    const serverIds = extractServerIdsFromTools(configuredTools);
     return {
-      initialServerIds: serverIds,
-      initialSelectedTools: selectedTools,
+      initialServerIds: extractServerIdsFromTools(configuredTools),
+      initialSelectedTools: configuredTools.filter((t) => t.includes(":tool:")),
     };
   }
 
@@ -139,15 +112,6 @@ function resolveInitialTools(
   };
 }
 
-/**
- * Resolves initial kb ids.
- *
- * @param chat - Target chat
- * @param currentProject - Target current project
- * @param currentAssistant - Target current assistant
- * @returns The resolved result
- * @author Maruf Bepary
- */
 function resolveInitialKbIds(
   chat?: Chat,
   currentProject?: Project,
@@ -160,14 +124,6 @@ function resolveInitialKbIds(
   );
 }
 
-/**
- * Resolves initial skill ids.
- *
- * @param currentAssistant - Target current assistant
- * @param currentProject - Target current project
- * @returns The resolved result
- * @author Maruf Bepary
- */
 function resolveInitialSkillIds(
   currentAssistant?: Agent,
   currentProject?: Project,
@@ -178,45 +134,15 @@ function resolveInitialSkillIds(
 
 /**
  * Resolves initial reasoning effort from the thread's last user message or defaults to 'medium'.
- *
- * @param thread - Array of chat messages in the conversation
- * @returns Resolved reasoning effort
- * @author Maruf Bepary
  */
 export function resolveInitialReasoningEffort(
   thread: Message[],
 ): ReasoningEffort {
-  for (let i = thread.length - 1; i >= 0; i--) {
-    const msg = thread[i];
-    if (msg.role === "user" && msg.metadata) {
-      const { reasoningEffort } = parseMessageMetadata(msg.metadata);
-      if (reasoningEffort) return reasoningEffort;
-    }
-  }
-  return "medium";
-}
-
-/**
- * Resolves initial approval mode from the thread's last user message or user settings default.
- */
-function resolveInitialApprovalMode(
-  thread: Message[],
-  userSettings?: UserSettingsRow | null,
-): ApprovalMode {
-  for (let i = thread.length - 1; i >= 0; i--) {
-    const msg = thread[i];
-    if (msg.role === "user" && msg.metadata) {
-      const { approvalMode } = parseMessageMetadata(msg.metadata);
-      if (approvalMode) return approvalMode;
-    }
-  }
-  return userSettings?.defaultAutoApprove ? "auto" : "ask";
+  return extractThreadInitialMetadata(thread).reasoningEffort ?? "medium";
 }
 
 /**
  * Represents initial chat config.
- *
- * @author Maruf Bepary
  */
 export interface InitialChatConfig {
   initialModelId: string | undefined;
@@ -232,15 +158,7 @@ export interface InitialChatConfig {
 }
 
 /**
- * Resolves initial chat config.
- *
- * @param thread - Array of chat messages in the conversation
- * @param currentProject - Target current project
- * @param currentAssistant - Target current assistant
- * @param userSettings - Target user settings
- * @param chat - Target chat
- * @returns The resolved result
- * @author Maruf Bepary
+ * Resolves initial chat config in a single reverse pass over the thread.
  */
 export function resolveInitialChatConfig(
   thread: Message[],
@@ -249,45 +167,78 @@ export function resolveInitialChatConfig(
   userSettings: UserSettingsRow | null,
   chat: Chat | undefined,
 ): InitialChatConfig {
+  const threadMeta = extractThreadInitialMetadata(thread);
   const {
     initialSubagentsEnabled,
     initialSubagentModelId,
     initialSubagentIds,
-  } = resolveInitialSubagents(thread, currentProject, currentAssistant);
+  } = resolveInitialSubagents(
+    threadMeta.lastUserMeta,
+    currentProject,
+    currentAssistant,
+  );
   const { initialServerIds, initialSelectedTools } = resolveInitialTools(
     currentProject,
     currentAssistant,
   );
 
   return {
-    initialModelId: resolveInitialModelId(
-      thread,
-      currentAssistant,
-      userSettings,
-    ),
+    initialModelId:
+      threadMeta.modelId ??
+      currentAssistant?.modelId ??
+      (userSettings?.defaultChatModelId || undefined),
     initialSubagentsEnabled,
     initialSubagentModelId,
     initialSubagentIds,
-    initialReasoningEffort: resolveInitialReasoningEffort(thread),
+    initialReasoningEffort: threadMeta.reasoningEffort ?? "medium",
     initialServerIds,
     initialSelectedTools,
     initialKbIds: resolveInitialKbIds(chat, currentProject, currentAssistant),
     initialSkillIds: resolveInitialSkillIds(currentAssistant, currentProject),
-    initialApprovalMode: resolveInitialApprovalMode(thread, userSettings),
+    initialApprovalMode:
+      threadMeta.approvalMode ??
+      (userSettings?.defaultAutoApprove ? "auto" : "ask"),
   };
+}
+
+/**
+ * Memoized hook resolving initial composer selections from thread, project, assistant, and settings.
+ */
+export function useChatInitialSelections(
+  thread: Message[],
+  currentProject: Project | undefined,
+  currentAssistant: Agent | undefined,
+  userSettings: UserSettingsRow | null,
+  chat: Chat | undefined,
+) {
+  return useMemo(
+    () =>
+      resolveInitialChatConfig(
+        thread,
+        currentProject,
+        currentAssistant,
+        userSettings,
+        chat,
+      ),
+    [thread, currentProject, currentAssistant, userSettings, chat],
+  );
+}
+
+/**
+ * Reconstructs the linear message thread from a message map and leaf ID.
+ */
+export function resolveThread(
+  messages: Record<string, Message> | undefined,
+  currentLeafId: string | null | undefined,
+): Message[] {
+  if (!messages || !currentLeafId) return [];
+  return reconstructThread(messages, currentLeafId);
 }
 
 /**
  * Resolves the active chat prioritizing hydrated store state over pre-fetched chat.
  * Once hydrated, returns the store entry directly so deleting the last message or
  * deleting the chat never resurrects stale SSR data.
- *
- * @param storeChat - Target store chat
- * @param initialChat - Target initial chat
- * @param chatId - Chat session identifier
- * @param hasHydrated - Whether the store has been hydrated with the SSR chat
- * @returns The resolved result
- * @author Maruf Bepary
  */
 export function resolveActiveChat(
   storeChat: Chat | undefined,
@@ -308,12 +259,7 @@ export function resolveActiveChat(
 }
 
 /**
- * Finds assistant.
- *
- * @param assistants - Target assistants
- * @param assistantId - Target assistant id
- * @returns The resolved result
- * @author Maruf Bepary
+ * Finds assistant by ID.
  */
 export function findAssistant(
   assistants: Agent[],
@@ -324,12 +270,7 @@ export function findAssistant(
 }
 
 /**
- * Finds project.
- *
- * @param projects - Target projects
- * @param projectId - Project identifier
- * @returns The resolved result
- * @author Maruf Bepary
+ * Finds project by ID.
  */
 export function findProject(
   projects: Project[],

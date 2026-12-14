@@ -1036,7 +1036,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         resolveInngestSigningKey,
         resolveInngestEventKey,
         resolveInngestApiBaseUrl,
-      } = await import("@/lib/inngest/run-service/run-metadata");
+      } = await import("@/lib/inngest/config");
 
       useDevMode();
       expect(resolveInngestSigningKey()).toBeUndefined();
@@ -1094,9 +1094,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     });
 
     it("covers resolveInngestApiBaseUrl default dev fallback when INNGEST_BASE_URL is empty", async () => {
-      const { resolveInngestApiBaseUrl } = await import(
-        "@/lib/inngest/run-service/run-metadata"
-      );
+      const { resolveInngestApiBaseUrl } = await import("@/lib/inngest/config");
       mockEnv.INNGEST_DEV = "1";
       mockEnv.INNGEST_BASE_URL = "";
       mockEnv.NODE_ENV = "development";

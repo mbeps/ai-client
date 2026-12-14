@@ -1,9 +1,6 @@
 import type { streamText, ToolSet } from "ai";
 import { env } from "@/config/env";
-import {
-  persistAssistantResponse,
-  updateAssistantResponse,
-} from "@/lib/chat/persist-response";
+import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import type { prepareChatMessages } from "@/lib/chat/prepare-chat-messages";
 import type { resolveProvider } from "@/lib/chat/resolve-provider";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
@@ -122,20 +119,14 @@ export async function executeModelStreamPipeline(options: {
       parentUserMessageId: userMessageId,
     });
 
-    const persisted = assistantRowState.persisted
-      ? await updateAssistantResponse({
-          messageId: assistantMessageId,
-          chatId,
-          content: accumulator.accumulatedText,
-          metadata,
-        })
-      : await persistAssistantResponse({
-          chatId,
-          assistantMessageId,
-          content: accumulator.accumulatedText,
-          parentId: userMessageId,
-          metadata,
-        });
+    const persisted = await saveOrUpdateAssistantResponse({
+      chatId,
+      assistantMessageId,
+      parentId: userMessageId,
+      content: accumulator.accumulatedText,
+      metadata,
+      isUpdate: assistantRowState.persisted,
+    });
 
     if (!persisted) {
       return;

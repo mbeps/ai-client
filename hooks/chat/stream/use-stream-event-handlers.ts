@@ -18,10 +18,6 @@ import type {
 import { extractWorkspaceChangesFromToolResults } from "@/lib/chat/extract-workspace-changes";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
-import {
-  accumulateReasoningDelta,
-  accumulateTextDelta,
-} from "@/lib/chat/stream/accumulate-stream-chunks";
 import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
@@ -62,17 +58,11 @@ function applyStreamDelta(
       setters.setAssistantMessageId(event.messageId);
       break;
     case "text-delta":
-      refs.accumulatedTextRef.current = accumulateTextDelta(
-        refs.accumulatedTextRef.current,
-        event.text,
-      );
+      refs.accumulatedTextRef.current += event.text;
       setters.setStreamingContent(refs.accumulatedTextRef.current);
       break;
     case "reasoning-delta":
-      refs.accumulatedReasoningRef.current = accumulateReasoningDelta(
-        refs.accumulatedReasoningRef.current,
-        event.reasoning,
-      );
+      refs.accumulatedReasoningRef.current += event.reasoning;
       setters.setStreamingReasoning(refs.accumulatedReasoningRef.current);
       break;
     case "tool-call":

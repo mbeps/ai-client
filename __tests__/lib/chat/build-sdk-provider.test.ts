@@ -10,10 +10,10 @@ vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
 const captureBaseFetch = vi.hoisted(() => ({
   fn: null as typeof fetch | null,
 }));
-vi.mock("@/lib/chat/stream/reasoning-stream-parser", async (importOriginal) => {
+vi.mock("@/lib/chat/stream/reasoning-normalizing-fetch", async (importOriginal) => {
   const actual =
     await importOriginal<
-      typeof import("@/lib/chat/stream/reasoning-stream-parser")
+      typeof import("@/lib/chat/stream/reasoning-normalizing-fetch")
     >();
   return {
     ...actual,

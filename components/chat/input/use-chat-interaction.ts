@@ -139,8 +139,6 @@ export interface UseChatInteractionOptions {
   setInput: (val: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   canMentionAssistant: boolean;
-  thread?: import("@/types/message/message").Message[];
-  onCompact?: (modelId?: string) => void | Promise<void>;
   reasoningEffort?: ReasoningEffort;
 }
 

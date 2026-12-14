@@ -1,9 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { wrapLanguageModel } from "ai";
-import {
-  createInlineReasoningMiddleware,
-  createReasoningNormalizingFetch,
-} from "@/lib/chat/stream/reasoning-stream-parser";
+import { createInlineReasoningMiddleware } from "@/lib/chat/stream/inline-reasoning-parser";
+import { createReasoningNormalizingFetch } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import type {

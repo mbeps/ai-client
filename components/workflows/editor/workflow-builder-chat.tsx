@@ -14,10 +14,10 @@ import {
   getOrCreateWorkflowChat,
 } from "@/actions/workflows/get-or-create-workflow-chat";
 import { ChatInput, type ChatInputProps } from "@/components/chat/chat-input";
-import { resolveThread } from "@/components/chat/chat-ui-helpers";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
+import { resolveThread } from "@/components/chat/use-chat-initial-state";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WorkflowChatHistoryDialog } from "@/components/workflows/editor/workflow-chat-history-dialog";

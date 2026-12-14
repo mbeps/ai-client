@@ -1,15 +1,17 @@
 import { inngest } from "@/lib/inngest/client";
 import {
+  HTTP_TIMEOUT_MS,
+  resolveInngestApiBaseUrl,
+  resolveInngestHeaders,
+} from "@/lib/inngest/config";
+import {
   computeDurationMs,
   extractErrorMessage,
   extractInlinePayloadData,
   extractTriggerEventId,
-  HTTP_TIMEOUT_MS,
   isAlreadyEndedError,
   isMismatchedUser,
   normalizeRunFields,
-  resolveInngestApiBaseUrl,
-  resolveInngestHeaders,
   resolveJobMetadata,
   resolveJobType,
 } from "@/lib/inngest/run-service/run-metadata";

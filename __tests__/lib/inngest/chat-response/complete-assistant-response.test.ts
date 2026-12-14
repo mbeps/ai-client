@@ -9,6 +9,28 @@ const mockUpdateResponse = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/chat/persist-response", () => ({
   persistAssistantResponse: mockPersistResponse,
   updateAssistantResponse: mockUpdateResponse,
+  saveOrUpdateAssistantResponse: (params: {
+    chatId: string;
+    assistantMessageId: string;
+    parentId: string | undefined;
+    content: string;
+    metadata: string | null;
+    isUpdate?: boolean;
+  }) =>
+    params.isUpdate
+      ? mockUpdateResponse({
+          messageId: params.assistantMessageId,
+          chatId: params.chatId,
+          content: params.content,
+          metadata: params.metadata,
+        })
+      : mockPersistResponse({
+          chatId: params.chatId,
+          assistantMessageId: params.assistantMessageId,
+          content: params.content,
+          parentId: params.parentId,
+          metadata: params.metadata,
+        }),
 }));
 
 const mockHasExistingAssistantMessage = vi.hoisted(() => vi.fn());
