@@ -32,8 +32,8 @@ export interface StreamingSectionProps {
   chatId?: string;
   /** Optional assistant message ID generated during streaming. */
   assistantMessageId?: string | null;
-  /** Optional assistant name for the header. */
-  assistantName?: string;
+  /** Optional agent name for the header. */
+  agentName?: string;
   /** Optional selected model name for the header. */
   selectedModelName?: string;
 }
@@ -87,7 +87,7 @@ export function StreamingSection(props: StreamingSectionProps) {
     isCanvasOpen,
     chatId,
     assistantMessageId,
-    assistantName,
+    agentName,
     selectedModelName,
   } = props;
 
@@ -118,7 +118,7 @@ export function StreamingSection(props: StreamingSectionProps) {
           activeArtifactId={activeArtifactId}
           isCanvasOpen={isCanvasOpen}
           assistantMessageId={assistantMessageId}
-          assistantName={assistantName ?? selectedModelName}
+          agentName={agentName ?? selectedModelName}
           selectedModelName={selectedModelName}
         />
       )}

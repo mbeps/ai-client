@@ -75,10 +75,10 @@ export const persistMessageSchema = z
 
 /**
  * Validates chat creation data from form input or API calls.
- * Title optional (1-255 chars); projectId and assistantId optional UUIDs for binding chats to resources.
- * Null values allow chats without project or assistant association (standalone chats).
+ * Title optional (1-255 chars); projectId and agentId optional IDs for binding chats to resources.
+ * Null values allow chats without project or agent association (standalone chats).
  * Use when creating a new conversation thread via createChat server action.
- * Enables flexible chat organization via optional project/assistant scoping.
+ * Enables flexible chat organization via optional project/agent scoping.
  *
  * @see {@link lib/actions/chats/create-chat.ts} for chat creation action
  * @author Maruf Bepary
@@ -87,7 +87,6 @@ export const createChatSchema = z.object({
   title: z.string().min(1).max(255).optional(),
   projectId: idField.nullable().optional(),
   agentId: agentIdOrBuiltInField.nullable().optional(),
-  assistantId: idField.nullable().optional(),
 });
 
 /**
@@ -118,7 +117,7 @@ export const moveChatSchema = z.object({
 
 /**
  * Validates the full chat object for the store.
- * Includes metadata for navigation and display (projectName, assistantName).
+ * Includes metadata for navigation and display (projectName, agentName).
  * currentLeafId tracks the active message in the tree for branching conversations.
  * All fields required for complete chat state representation in Zustand store.
  *
@@ -129,12 +128,10 @@ export const chatSchema = z.object({
   title: z.string(),
   projectId: idField.nullable().optional(),
   agentId: agentIdOrBuiltInField.nullable().optional(),
-  assistantId: idField.nullable().optional(),
   workflowId: idField.nullable().optional(),
   knowledgebaseId: idField.nullable().optional(),
   projectName: z.string().optional(),
   agentName: z.string().optional(),
-  assistantName: z.string().optional(),
   createdAt: dateField.optional(),
   updatedAt: z.date(),
   currentLeafId: idField.nullable(),
@@ -167,7 +164,6 @@ export const chatRequestSchema = z
     selectedServerIds: z.array(z.string()).max(20).optional(),
     selectedTools: z.array(z.string()).max(100).optional(),
     selectedAgentId: agentIdOrBuiltInField.optional(),
-    selectedAssistantId: idField.optional(),
     selectedSkillIds: z.array(z.string()).max(20).optional(),
     selectedKbIds: z.array(idField).max(5).optional(),
     subagentsEnabled: z.boolean().optional(),

@@ -13,53 +13,57 @@ import { cn } from "@/lib/utils";
 export interface ScopeConfiguratorProps {
   projectIds: string[];
   onProjectIdsChange: (ids: string[]) => void;
-  assistantIds: string[];
-  onAssistantIdsChange: (ids: string[]) => void;
+  agentIds: string[];
+  onAgentIdsChange: (ids: string[]) => void;
   disabled?: boolean;
   projects?: EntitySelectItem[];
-  assistants?: EntitySelectItem[];
+  agents?: EntitySelectItem[];
   className?: string;
 }
 
 /**
  * Unified scope configuration component allowing selection of Global availability
- * or multi-entity scoping across both projects and assistants simultaneously.
+ * or multi-entity scoping across both projects and agents simultaneously.
  *
  * @author Maruf Bepary
  */
 export function ScopeConfigurator({
   projectIds,
   onProjectIdsChange,
-  assistantIds,
-  onAssistantIdsChange,
+  agentIds,
+  onAgentIdsChange,
   disabled = false,
   projects: customProjects,
-  assistants: customAssistants,
+  agents: customAgents,
   className,
 }: ScopeConfiguratorProps) {
   const storeProjects = useAppStore((state) => state.projects);
   const storeAgents = useAppStore((state) => state.agents);
 
   const projects = customProjects ?? storeProjects;
-  const assistants = customAssistants ?? storeAgents;
+  const agents = customAgents ?? storeAgents;
 
-  const isInitiallyScoped = projectIds.length > 0 || assistantIds.length > 0;
+  const hasSelections = projectIds.length > 0 || agentIds.length > 0;
   const [mode, setMode] = React.useState<"global" | "scoped">(
-    isInitiallyScoped ? "scoped" : "global",
+    hasSelections ? "scoped" : "global",
   );
+  const prevHadSelectionsRef = React.useRef(hasSelections);
 
-  // Sync mode if external IDs change to non-empty
+  // Sync mode when external selections change between empty and non-empty
   React.useEffect(() => {
-    if (projectIds.length > 0 || assistantIds.length > 0) {
+    if (hasSelections) {
       setMode("scoped");
+    } else if (prevHadSelectionsRef.current) {
+      setMode("global");
     }
-  }, [projectIds.length, assistantIds.length]);
+    prevHadSelectionsRef.current = hasSelections;
+  }, [hasSelections]);
 
   const handleSelectMode = (newMode: "global" | "scoped") => {
     setMode(newMode);
     if (newMode === "global") {
       onProjectIdsChange([]);
-      onAssistantIdsChange([]);
+      onAgentIdsChange([]);
     }
   };
 
@@ -81,8 +85,6 @@ export function ScopeConfigurator({
       sibling?.focus();
     }
   };
-
-  const hasSelections = projectIds.length > 0 || assistantIds.length > 0;
 
   return (
     <div className={cn("space-y-6", className)}>
@@ -177,7 +179,7 @@ export function ScopeConfigurator({
                     variant="secondary"
                     className="px-1.5 py-0 text-[10px]"
                   >
-                    {projectIds.length + assistantIds.length} active
+                    {projectIds.length + agentIds.length} active
                   </Badge>
                 )}
               </div>
@@ -223,9 +225,9 @@ export function ScopeConfigurator({
                 <Bot className="text-muted-foreground h-4 w-4" />
                 <span className="text-sm font-medium">Agents</span>
               </div>
-              {assistantIds.length > 0 && (
+              {agentIds.length > 0 && (
                 <span className="text-muted-foreground text-xs">
-                  {assistantIds.length} selected
+                  {agentIds.length} selected
                 </span>
               )}
             </div>
@@ -233,9 +235,9 @@ export function ScopeConfigurator({
               Select agents where this can be invoked.
             </p>
             <EntityMultiSelect
-              items={assistants}
-              selectedIds={assistantIds}
-              onChange={onAssistantIdsChange}
+              items={agents}
+              selectedIds={agentIds}
+              onChange={onAgentIdsChange}
               placeholder="Select agents..."
               searchPlaceholder="Search agents..."
               emptyMessage="No agents available."

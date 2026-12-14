@@ -103,7 +103,7 @@ describe("CreateSkillForm", () => {
           description: "Description",
           content: "Instructions content",
           projectIds: [],
-          assistantIds: [],
+          agentIds: [],
         }}
         onSubmit={onSubmitMock}
       />,
@@ -118,7 +118,7 @@ describe("CreateSkillForm", () => {
           name: "global-skill",
           displayName: "Global Skill",
           projectIds: [],
-          assistantIds: [],
+          agentIds: [],
         }),
       );
     });
@@ -150,13 +150,13 @@ describe("CreateSkillForm", () => {
           name: "project-skill",
           displayName: "Project Skill",
           projectIds: ["proj-1"],
-          assistantIds: [],
+          agentIds: [],
         }),
       );
     });
   });
 
-  it("sets assistant in assistantIds when defaultAssistantId is passed", async () => {
+  it("sets assistant in agentIds when defaultAssistantId is passed", async () => {
     const user = userEvent.setup();
     const onSubmitMock = vi.fn();
 
@@ -182,7 +182,7 @@ describe("CreateSkillForm", () => {
           name: "asst-skill",
           displayName: "Assistant Skill",
           projectIds: [],
-          assistantIds: ["asst-1"],
+          agentIds: ["asst-1"],
         }),
       );
     });

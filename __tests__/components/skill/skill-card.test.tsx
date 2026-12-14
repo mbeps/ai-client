@@ -51,7 +51,7 @@ describe("SkillCard", () => {
     files: [],
     enabled: true,
     projectIds: [],
-    assistantIds: [],
+    agentIds: [],
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -71,7 +71,7 @@ describe("SkillCard", () => {
       name: "project-skill",
       displayName: "Project Skill",
       projectIds: ["proj-1"],
-      assistantIds: [],
+      agentIds: [],
     };
 
     render(<SkillCard skill={projectSkill} />);
@@ -88,7 +88,7 @@ describe("SkillCard", () => {
       name: "asst-skill",
       displayName: "Assistant Skill",
       projectIds: [],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
 
     render(<SkillCard skill={assistantSkill} />);
@@ -104,7 +104,7 @@ describe("SkillCard", () => {
       name: "multi-skill",
       displayName: "Multi Skill",
       projectIds: ["proj-1", "proj-2"],
-      assistantIds: ["asst-1", "asst-2"],
+      agentIds: ["asst-1", "asst-2"],
     };
 
     render(<SkillCard skill={multiSkill} />);

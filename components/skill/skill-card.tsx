@@ -44,9 +44,7 @@ export function SkillCard({ skill }: SkillCardProps) {
   const detailUrl = ROUTES.SETTINGS.SKILLS.detail(skill.id);
 
   const projectCount = skill.projectIds?.length ?? 0;
-  const resolvedAgentIds = skill.agentIds?.length
-    ? skill.agentIds
-    : (skill.assistantIds ?? []);
+  const resolvedAgentIds = skill.agentIds ?? [];
   const agentCount = resolvedAgentIds.length;
 
   let scopeLabel = "Global";

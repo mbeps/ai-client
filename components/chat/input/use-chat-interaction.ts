@@ -176,7 +176,7 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
   const skillScopeContext = useMemo(
     () => ({
       projectId: props.projectId,
-      assistantId: props.assistantId,
+      agentId: props.assistantId,
       skillMode: props.skillMode,
       skillIds: props.skillIds,
     }),
@@ -207,7 +207,7 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
   const promptScopeContext = useMemo(
     () => ({
       projectId: props.projectId,
-      assistantId: props.assistantId,
+      agentId: props.assistantId,
       promptMode: props.promptMode,
       allowedPromptIds: props.promptIds,
     }),

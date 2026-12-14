@@ -81,7 +81,7 @@ export async function createPromptForUser(
 
   const validated = parsed.data;
   const projectIds = [...new Set(validated.projectIds)];
-  const agentIds = [...new Set(validated.agentIds ?? validated.assistantIds)];
+  const agentIds = [...new Set(validated.agentIds)];
   const scopeCheck = await verifyOwnedScopeIds(userId, projectIds, agentIds);
   if (!scopeCheck.ok) {
     return scopeCheck;
@@ -146,11 +146,12 @@ export async function updatePromptForUser(
   }
   const validatedData = dataParsed.data;
 
-  const rawAgentIds = validatedData.agentIds ?? validatedData.assistantIds;
   const projectIds = validatedData.projectIds
     ? [...new Set(validatedData.projectIds)]
     : undefined;
-  const agentIds = rawAgentIds ? [...new Set(rawAgentIds)] : undefined;
+  const agentIds = validatedData.agentIds
+    ? [...new Set(validatedData.agentIds)]
+    : undefined;
   const scopeCheck = await verifyOwnedScopeIds(userId, projectIds, agentIds);
   if (!scopeCheck.ok) {
     return scopeCheck;

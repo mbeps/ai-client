@@ -103,10 +103,7 @@ export function SkillsConfigTab({
 
   const entitySkills = useMemo(() => {
     return skills.filter((s) => {
-      const targetAgents =
-        s.agentIds && s.agentIds.length > 0
-          ? s.agentIds
-          : (s.assistantIds ?? []);
+      const targetAgents = s.agentIds ?? [];
       const matchProject = Boolean(
         projectId && s.projectIds?.includes(projectId),
       );
@@ -120,10 +117,7 @@ export function SkillsConfigTab({
   const globalSkills = useMemo(
     () =>
       skills.filter((s) => {
-        const targetAgents =
-          s.agentIds && s.agentIds.length > 0
-            ? s.agentIds
-            : (s.assistantIds ?? []);
+        const targetAgents = s.agentIds ?? [];
         return (
           (!s.projectIds || s.projectIds.length === 0) &&
           targetAgents.length === 0

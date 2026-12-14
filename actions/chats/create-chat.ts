@@ -25,7 +25,7 @@ const log = getLogger(["app", "actions", "chat"]);
  *
  * @param title - Optional initial title; defaults to "New Chat" if not provided.
  * @param projectId - Optional project ID to scope chat within a specific project context.
- * @param assistantId - Optional assistant ID to bind a persona to the chat.
+ * @param agentId - Optional agent ID to bind a persona to the chat.
  * @returns The newly created chat row wrapped in Result.
  */
 export const createChat = defineAction(
@@ -52,7 +52,7 @@ export const createChat = defineAction(
     }
 
     const validated = parsed.data;
-    const resolvedAgentId = validated.agentId ?? validated.assistantId ?? null;
+    const resolvedAgentId = validated.agentId ?? null;
 
     if (validated.projectId) {
       const [ownedProject] = await db

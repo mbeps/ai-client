@@ -119,19 +119,19 @@ describe("createChatSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts title with projectId and assistantId", () => {
+  it("accepts title with projectId and agentId", () => {
     const result = createChatSchema.safeParse({
       title: "My Chat",
       projectId: VALID_UUID,
-      assistantId: VALID_UUID,
+      agentId: VALID_UUID,
     });
     expect(result.success).toBe(true);
   });
 
-  it("accepts null projectId and null assistantId", () => {
+  it("accepts null projectId and null agentId", () => {
     const result = createChatSchema.safeParse({
       projectId: null,
-      assistantId: null,
+      agentId: null,
     });
     expect(result.success).toBe(true);
   });
@@ -244,7 +244,7 @@ describe("chatRequestSchema", () => {
       model: "gpt-4",
       selectedServerIds: ["server-1"],
       selectedTools: ["search"],
-      selectedAssistantId: VALID_UUID,
+      selectedAgentId: VALID_UUID,
       selectedSkillIds: ["skill-1"],
       selectedKbIds: [VALID_UUID],
     });

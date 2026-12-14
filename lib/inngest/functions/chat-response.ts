@@ -159,8 +159,6 @@ export const generateChatResponse = inngest.createFunction(
     let selectedServerIds: string[] | undefined = event.data.selectedServerIds;
     let selectedTools: string[] | undefined = event.data.selectedTools;
     let selectedAgentId: string | undefined = event.data.selectedAgentId;
-    const selectedAssistantId: string | undefined =
-      event.data.selectedAssistantId;
     let selectedSkillIds: string[] | undefined = event.data.selectedSkillIds;
     let selectedKbIds: string[] | undefined = event.data.selectedKbIds;
     let subagentsEnabled: boolean | undefined = event.data.subagentsEnabled;
@@ -274,7 +272,6 @@ export const generateChatResponse = inngest.createFunction(
           selectedServerIds,
           selectedKbIds,
           selectedAgentId,
-          selectedAssistantId,
           selectedSkillIds,
           selectedSubagentIds: subagentIds,
         });

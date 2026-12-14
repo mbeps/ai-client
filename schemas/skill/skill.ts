@@ -59,14 +59,13 @@ const baseSkillFields = {
   files: bundledFilesSchema.default([]),
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
 };
 
 /**
  * Validates new Agent Skill creation.
  * Follows Open Agent Skills specification requirements.
- * projectIds and assistantIds arrays scope the skill to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the skill to specific projects and/or agents.
  *
  * @author Maruf Bepary
  */
@@ -74,7 +73,7 @@ export const createSkillSchema = z.object(baseSkillFields);
 
 /**
  * Validates partial skill updates.
- * projectIds and assistantIds arrays scope the skill to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the skill to specific projects and/or agents.
  *
  * @author Maruf Bepary
  */
@@ -85,7 +84,6 @@ export const updateSkillSchema = z
     enabled: true,
     projectIds: true,
     agentIds: true,
-    assistantIds: true,
   })
   .partial()
   .extend({
@@ -93,7 +91,6 @@ export const updateSkillSchema = z
     enabled: z.boolean().optional(),
     projectIds: z.array(z.string()).optional(),
     agentIds: z.array(z.string()).optional(),
-    assistantIds: z.array(z.string()).optional(),
   });
 
 /**
@@ -111,8 +108,7 @@ export const skillSchema = z.object({
   files: z.array(skillFileSchema).default([]),
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
   createdAt: dateField,
   updatedAt: dateField,
 });

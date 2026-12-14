@@ -298,7 +298,6 @@ describe("EntitySlice — Agents", () => {
             id: "chat-1",
             title: "Agent Chat",
             agentId: "leaf-1",
-            assistantId: "leaf-1",
             messages: {},
             currentLeafId: null,
             createdAt: new Date(),
@@ -316,7 +315,6 @@ describe("EntitySlice — Agents", () => {
       expect(orch?.isOrchestrator).toBe(true);
       expect(state.projects[0].subagentIds).toEqual([]);
       expect(state.chats["chat-1"].agentId).toBeUndefined();
-      expect(state.chats["chat-1"].assistantId).toBeUndefined();
     });
 
     it("strips deleted agentId from prompts and skills", () => {
@@ -339,7 +337,6 @@ describe("EntitySlice — Agents", () => {
             content: "hi",
             projectIds: ["proj-1"],
             agentIds: ["leaf-1", "other-agent"],
-            assistantIds: ["leaf-1", "other-agent"],
             createdAt: new Date(),
             updatedAt: new Date(),
           },
@@ -356,7 +353,6 @@ describe("EntitySlice — Agents", () => {
             enabled: true,
             projectIds: [],
             agentIds: ["leaf-1"],
-            assistantIds: ["leaf-1"],
             createdAt: new Date(),
             updatedAt: new Date(),
           },
@@ -367,9 +363,7 @@ describe("EntitySlice — Agents", () => {
 
       const state = useAppStore.getState();
       expect(state.prompts[0].agentIds).toEqual(["other-agent"]);
-      expect(state.prompts[0].assistantIds).toEqual(["other-agent"]);
       expect(state.skills[0].agentIds).toEqual([]);
-      expect(state.skills[0].assistantIds).toEqual([]);
     });
 
     it("addMemory deduplicates by id so repeated saves do not duplicate keys", () => {
@@ -545,7 +539,7 @@ describe("T5.4 resetEntityState clears entity state", () => {
           id: "c1",
           title: "Chat",
           projectId: undefined,
-          assistantId: undefined,
+          agentId: undefined,
           knowledgebaseId: null,
           updatedAt: new Date(),
           messages: {},
@@ -987,7 +981,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           id: "c1",
           title: "Bound",
           agentId: "leaf-1",
-          assistantId: "leaf-1",
           messages: {},
           currentLeafId: null,
           createdAt: new Date(),
@@ -997,7 +990,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           id: "c2",
           title: "Unbound",
           agentId: "other",
-          assistantId: "other",
           messages: {},
           currentLeafId: null,
           createdAt: new Date(),
@@ -1026,7 +1018,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
       state.workflows.find((w) => w.id === "wf-no-sub")?.subagentIds,
     ).toEqual(["other"]);
     expect(state.chats.c1.agentId).toBeUndefined();
-    expect(state.chats.c1.assistantId).toBeUndefined();
     expect(state.chats.c2.agentId).toBe("other");
   });
 

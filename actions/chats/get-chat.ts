@@ -81,7 +81,6 @@ export const getChat = defineAction(
       attachments,
       projectName: chatRow.projectName ?? undefined,
       agentName: resolvedAgentName,
-      assistantName: resolvedAgentName,
     });
   },
 );

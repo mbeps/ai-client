@@ -8,8 +8,8 @@ describe("SkillScopeTab", () => {
   const defaultProps = {
     projectIds: [],
     onProjectIdsChange: vi.fn(),
-    assistantIds: [],
-    onAssistantIdsChange: vi.fn(),
+    agentIds: [],
+    onAgentIdsChange: vi.fn(),
     onSave: vi.fn(),
     isSaving: false,
   };

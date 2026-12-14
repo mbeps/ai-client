@@ -51,9 +51,9 @@ describe("SkillScopeSelector", () => {
     render(
       <SkillScopeSelector
         projectIds={[]}
-        assistantIds={[]}
+        agentIds={[]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 
@@ -65,17 +65,17 @@ describe("SkillScopeSelector", () => {
     ).toBeInTheDocument();
   });
 
-  it("calls onProjectIdsChange and onAssistantIdsChange when cleared", async () => {
+  it("calls onProjectIdsChange and onAgentIdsChange when cleared", async () => {
     const user = userEvent.setup();
     const onProjectIdsChange = vi.fn();
-    const onAssistantIdsChange = vi.fn();
+    const onAgentIdsChange = vi.fn();
 
     render(
       <SkillScopeSelector
         projectIds={["proj-1"]}
-        assistantIds={["asst-1"]}
+        agentIds={["asst-1"]}
         onProjectIdsChange={onProjectIdsChange}
-        onAssistantIdsChange={onAssistantIdsChange}
+        onAgentIdsChange={onAgentIdsChange}
       />,
     );
 
@@ -83,29 +83,29 @@ describe("SkillScopeSelector", () => {
     await user.click(globalRadio);
 
     expect(onProjectIdsChange).toHaveBeenCalledWith([]);
-    expect(onAssistantIdsChange).toHaveBeenCalledWith([]);
+    expect(onAgentIdsChange).toHaveBeenCalledWith([]);
   });
 
   it("renders selected project badge when projectIds is populated", () => {
     render(
       <SkillScopeSelector
         projectIds={["proj-1"]}
-        assistantIds={[]}
+        agentIds={[]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 
     expect(screen.getByText("Alpha Project")).toBeInTheDocument();
   });
 
-  it("renders selected assistant badge when assistantIds is populated", () => {
+  it("renders selected assistant badge when agentIds is populated", () => {
     render(
       <SkillScopeSelector
         projectIds={[]}
-        assistantIds={["asst-1"]}
+        agentIds={["asst-1"]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 

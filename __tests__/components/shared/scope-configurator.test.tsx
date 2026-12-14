@@ -10,15 +10,15 @@ describe("ScopeConfigurator", () => {
     { id: "proj-2", name: "Project Two" },
   ];
 
-  const mockAssistants = [
-    { id: "asst-1", name: "Assistant One" },
-    { id: "asst-2", name: "Assistant Two" },
+  const mockAgents = [
+    { id: "asst-1", name: "Agent One" },
+    { id: "asst-2", name: "Agent Two" },
   ];
 
   beforeEach(() => {
     useAppStore.setState({
       projects: mockProjects as any,
-      agents: mockAssistants as any,
+      agents: mockAgents as any,
     });
   });
 
@@ -26,9 +26,9 @@ describe("ScopeConfigurator", () => {
     render(
       <ScopeConfigurator
         projectIds={[]}
-        assistantIds={[]}
+        agentIds={[]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 
@@ -43,13 +43,13 @@ describe("ScopeConfigurator", () => {
     expect(screen.queryByText("Agents")).not.toBeInTheDocument();
   });
 
-  it("renders Scoped mode active initially when projectIds or assistantIds are non-empty", () => {
+  it("renders Scoped mode active initially when projectIds or agentIds are non-empty", () => {
     render(
       <ScopeConfigurator
         projectIds={["proj-1"]}
-        assistantIds={["asst-1"]}
+        agentIds={["asst-1"]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 
@@ -66,9 +66,9 @@ describe("ScopeConfigurator", () => {
     render(
       <ScopeConfigurator
         projectIds={[]}
-        assistantIds={[]}
+        agentIds={[]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
       />,
     );
 
@@ -80,17 +80,17 @@ describe("ScopeConfigurator", () => {
     expect(screen.getByText("Agents")).toBeInTheDocument();
   });
 
-  it("clears projectIds and assistantIds when switching back to Global mode", async () => {
+  it("clears projectIds and agentIds when switching back to Global mode", async () => {
     const user = userEvent.setup();
     const onProjectIdsChange = vi.fn();
-    const onAssistantIdsChange = vi.fn();
+    const onAgentIdsChange = vi.fn();
 
     render(
       <ScopeConfigurator
         projectIds={["proj-1"]}
-        assistantIds={["asst-1"]}
+        agentIds={["asst-1"]}
         onProjectIdsChange={onProjectIdsChange}
-        onAssistantIdsChange={onAssistantIdsChange}
+        onAgentIdsChange={onAgentIdsChange}
       />,
     );
 
@@ -98,35 +98,66 @@ describe("ScopeConfigurator", () => {
     await user.click(globalRadio);
 
     expect(onProjectIdsChange).toHaveBeenCalledWith([]);
-    expect(onAssistantIdsChange).toHaveBeenCalledWith([]);
+    expect(onAgentIdsChange).toHaveBeenCalledWith([]);
   });
 
-  it("uses custom projects and assistants when passed via props", () => {
+  it("syncs mode back to Global when external projectIds and agentIds reset to empty", () => {
+    const { rerender } = render(
+      <ScopeConfigurator
+        projectIds={["proj-1"]}
+        agentIds={["asst-1"]}
+        onProjectIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("radio", { name: /scoped/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    rerender(
+      <ScopeConfigurator
+        projectIds={[]}
+        agentIds={[]}
+        onProjectIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("radio", { name: /global/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.queryByText("Projects")).not.toBeInTheDocument();
+  });
+
+  it("uses custom projects and agents when passed via props", () => {
     const customProjects = [{ id: "c-proj-1", name: "Custom Project" }];
-    const customAssistants = [{ id: "c-asst-1", name: "Custom Assistant" }];
+    const customAgents = [{ id: "c-asst-1", name: "Custom Agent" }];
 
     render(
       <ScopeConfigurator
         projectIds={["c-proj-1"]}
-        assistantIds={["c-asst-1"]}
+        agentIds={["c-asst-1"]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
         projects={customProjects}
-        assistants={customAssistants}
+        agents={customAgents}
       />,
     );
 
     expect(screen.getByText("Custom Project")).toBeInTheDocument();
-    expect(screen.getByText("Custom Assistant")).toBeInTheDocument();
+    expect(screen.getByText("Custom Agent")).toBeInTheDocument();
   });
 
   it("disables radio buttons when disabled prop is true", () => {
     render(
       <ScopeConfigurator
         projectIds={[]}
-        assistantIds={[]}
+        agentIds={[]}
         onProjectIdsChange={vi.fn()}
-        onAssistantIdsChange={vi.fn()}
+        onAgentIdsChange={vi.fn()}
         disabled
       />,
     );

@@ -50,7 +50,7 @@ describe("PromptCard", () => {
     shortcut: "glob",
     content: "Global prompt content",
     projectIds: [],
-    assistantIds: [],
+    agentIds: [],
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -70,7 +70,7 @@ describe("PromptCard", () => {
       title: "Project Prompt",
       shortcut: "/proj",
       projectIds: ["proj-1"],
-      assistantIds: [],
+      agentIds: [],
     };
 
     render(<PromptCard prompt={projectPrompt} />);
@@ -86,7 +86,7 @@ describe("PromptCard", () => {
       id: "p3",
       title: "Assistant Prompt",
       projectIds: [],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
 
     render(<PromptCard prompt={assistantPrompt} />);
@@ -101,7 +101,7 @@ describe("PromptCard", () => {
       id: "p4",
       title: "Multi Prompt",
       projectIds: ["proj-1", "proj-2"],
-      assistantIds: ["asst-1", "asst-2"],
+      agentIds: ["asst-1", "asst-2"],
     };
 
     render(<PromptCard prompt={multiPrompt} />);

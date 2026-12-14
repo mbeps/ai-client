@@ -44,7 +44,7 @@ export const promptFormSchema = z.object({
     .min(1, "Content is required")
     .max(10000, "Content must be less than 10,000 characters"),
   projectIds: z.array(z.string().max(100)).max(100),
-  assistantIds: z.array(z.string().max(100)).max(100),
+  agentIds: z.array(z.string().max(100)).max(100),
 });
 
 /**
@@ -100,9 +100,9 @@ export function PromptForm({
   const initialProjectIds = defaultProjectId
     ? [defaultProjectId]
     : (defaultValues.projectIds ?? []);
-  const initialAssistantIds = defaultAssistantId
+  const initialAgentIds = defaultAssistantId
     ? [defaultAssistantId]
-    : (defaultValues.assistantIds ?? []);
+    : (defaultValues.agentIds ?? []);
 
   const form = useForm<PromptFormValues>({
     resolver: zodResolver(promptFormSchema),
@@ -111,7 +111,7 @@ export function PromptForm({
       shortcut: defaultValues.shortcut ?? "",
       content: defaultValues.content ?? "",
       projectIds: initialProjectIds,
-      assistantIds: initialAssistantIds,
+      agentIds: initialAgentIds,
     },
   });
 
@@ -131,9 +131,9 @@ export function PromptForm({
           onProjectIdsChange={(ids) =>
             form.setValue("projectIds", ids, { shouldDirty: true })
           }
-          assistantIds={form.watch("assistantIds") ?? []}
-          onAssistantIdsChange={(ids) =>
-            form.setValue("assistantIds", ids, { shouldDirty: true })
+          agentIds={form.watch("agentIds") ?? []}
+          onAgentIdsChange={(ids) =>
+            form.setValue("agentIds", ids, { shouldDirty: true })
           }
           disabled={isSubmitting}
         />

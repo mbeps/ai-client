@@ -70,7 +70,7 @@ export interface StreamRequestOptions {
   model?: string;
   selectedServerIds?: string[];
   selectedTools?: string[];
-  selectedAssistantId?: string;
+  selectedAgentId?: string;
   selectedSkillIds?: string[];
   selectedKbIds?: string[];
   subagentsEnabled?: boolean;

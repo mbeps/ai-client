@@ -290,40 +290,31 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
       const nextChats = { ...state.chats };
       for (const [chatId, chat] of Object.entries(nextChats)) {
-        if (chat.agentId === agentId || chat.assistantId === agentId) {
+        if (chat.agentId === agentId) {
           nextChats[chatId] = {
             ...chat,
             agentId: undefined,
-            assistantId: undefined,
           };
         }
       }
 
       const nextPrompts = state.prompts.map((p) => {
-        if (
-          !p.agentIds?.includes(agentId) &&
-          !p.assistantIds?.includes(agentId)
-        ) {
+        if (!p.agentIds?.includes(agentId)) {
           return p;
         }
         return {
           ...p,
-          agentIds: p.agentIds?.filter((id) => id !== agentId) ?? [],
-          assistantIds: p.assistantIds?.filter((id) => id !== agentId),
+          agentIds: p.agentIds.filter((id) => id !== agentId),
         };
       });
 
       const nextSkills = state.skills.map((s) => {
-        if (
-          !s.agentIds?.includes(agentId) &&
-          !s.assistantIds?.includes(agentId)
-        ) {
+        if (!s.agentIds?.includes(agentId)) {
           return s;
         }
         return {
           ...s,
-          agentIds: s.agentIds?.filter((id) => id !== agentId) ?? [],
-          assistantIds: s.assistantIds?.filter((id) => id !== agentId),
+          agentIds: s.agentIds.filter((id) => id !== agentId),
         };
       });
 
@@ -354,7 +345,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     content: row.content,
     projectIds: row.projectIds ?? [],
     agentIds: row.agentIds ?? [],
-    assistantIds: row.agentIds ?? [],
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),
@@ -370,7 +360,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     enabled: row.enabled,
     projectIds: row.projectIds ?? [],
     agentIds: row.agentIds ?? [],
-    assistantIds: row.agentIds ?? [],
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),

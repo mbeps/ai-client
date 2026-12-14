@@ -135,9 +135,9 @@ function SkillDetailPageContent({
             onProjectIdsChange={(ids) =>
               setForm((prev) => ({ ...prev, projectIds: ids }))
             }
-            assistantIds={form.assistantIds}
-            onAssistantIdsChange={(ids) =>
-              setForm((prev) => ({ ...prev, assistantIds: ids }))
+            agentIds={form.agentIds}
+            onAgentIdsChange={(ids) =>
+              setForm((prev) => ({ ...prev, agentIds: ids }))
             }
             onSave={() => handleSave()}
             isSaving={savingSettings}

@@ -131,7 +131,7 @@ describe("prompt-service", () => {
       });
     });
 
-    it("accepts owned projectIds and assistantIds", async () => {
+    it("accepts owned projectIds and agentIds", async () => {
       mockSelectWhere.mockResolvedValueOnce([{ id: PROJECT_ID }]);
       mockSelectWhere.mockResolvedValueOnce([{ id: AGENT_ID }]);
       mockSelectWhere.mockResolvedValueOnce([{ total: 0 }]);
@@ -142,8 +142,8 @@ describe("prompt-service", () => {
         shortcut: "review",
         content: "Content",
         projectIds: [PROJECT_ID],
-        assistantIds: [AGENT_ID],
-      } as any);
+        agentIds: [AGENT_ID],
+      });
       expect(res).toEqual({ ok: true, value: SAMPLE_PROMPT });
     });
 

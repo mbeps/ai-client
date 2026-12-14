@@ -64,7 +64,6 @@ function makeSkill(overrides: Partial<Skill> = {}): Skill {
     enabled: true,
     projectIds: ["proj-1"],
     agentIds: ["agent-1"],
-    assistantIds: [],
     createdAt: new Date("2026-01-01"),
     updatedAt: new Date("2026-01-01"),
     ...overrides,
@@ -76,13 +75,13 @@ describe("useSkillEditor", () => {
     vi.clearAllMocks();
   });
 
-  it("resolves agentIds over empty assistantIds and handles undefined initialSkill", () => {
+  it("resolves agentIds and handles undefined or partial initialSkill", () => {
     const { result: emptyResult, rerender: emptyRerender } = renderHook(
       ({ skill }) => useSkillEditor("skill-0", skill),
       { initialProps: { skill: undefined as Skill | undefined } },
     );
     expect(emptyResult.current.form.name).toBe("");
-    expect(emptyResult.current.form.assistantIds).toEqual([]);
+    expect(emptyResult.current.form.agentIds).toEqual([]);
     emptyRerender({ skill: undefined });
 
     const skillWithNulls = makeSkill({
@@ -91,32 +90,21 @@ describe("useSkillEditor", () => {
       files: undefined as unknown as any,
       projectIds: undefined as unknown as string[],
       agentIds: undefined,
-      assistantIds: undefined as unknown as string[],
     });
     const { result: nullResult } = renderHook(() =>
       useSkillEditor("skill-1", skillWithNulls),
     );
     expect(nullResult.current.form.displayName).toBe("");
     expect(nullResult.current.form.projectIds).toEqual([]);
-    expect(nullResult.current.form.assistantIds).toEqual([]);
+    expect(nullResult.current.form.agentIds).toEqual([]);
 
     const skillWithAgentIds = makeSkill({
       agentIds: ["agent-99"],
-      assistantIds: [],
     });
     const { result } = renderHook(() =>
       useSkillEditor("skill-1", skillWithAgentIds),
     );
-    expect(result.current.form.assistantIds).toEqual(["agent-99"]);
-
-    const skillWithAssistantFallback = makeSkill({
-      agentIds: [],
-      assistantIds: ["asst-2"],
-    });
-    const { result: fallbackResult } = renderHook(() =>
-      useSkillEditor("skill-1", skillWithAssistantFallback),
-    );
-    expect(fallbackResult.current.form.assistantIds).toEqual(["asst-2"]);
+    expect(result.current.form.agentIds).toEqual(["agent-99"]);
   });
 
   it("resets directory and modal state when switching to a different initialSkill.id", () => {

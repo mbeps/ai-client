@@ -108,7 +108,7 @@ export async function createSkillForUser(
   data: z.input<typeof createSkillSchema>,
 ): Promise<SkillRow> {
   const projectIds = dedupeIds(data.projectIds) ?? [];
-  const agentIds = dedupeIds(data.agentIds ?? data.assistantIds) ?? [];
+  const agentIds = dedupeIds(data.agentIds) ?? [];
   await assertScopedEntityOwnership(userId, projectIds, agentIds);
 
   const nameRes = await assertNameAvailable(userId, data.name);
@@ -153,7 +153,7 @@ export async function updateSkillForUser(
   data: UpdateSkillInput,
 ): Promise<SkillRow | null> {
   const projectIds = dedupeIds(data.projectIds);
-  const resolvedAgentIds = dedupeIds(data.agentIds ?? data.assistantIds);
+  const resolvedAgentIds = dedupeIds(data.agentIds);
   await assertScopedEntityOwnership(userId, projectIds, resolvedAgentIds);
 
   if (data.content !== undefined) {

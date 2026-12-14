@@ -80,8 +80,6 @@ interface BreadcrumbLabelContext {
     projectName?: string | null;
     agentId?: string | null;
     agentName?: string | null;
-    assistantId?: string | null;
-    assistantName?: string | null;
   };
   projects: Array<{ id: string; name: string }>;
   agents: Array<{ id: string; name: string }>;
@@ -312,9 +310,6 @@ function resolveChatParentLabel(
   }
   if (chatData.agentId === segment && chatData.agentName) {
     return chatData.agentName;
-  }
-  if (chatData.assistantId === segment && chatData.assistantName) {
-    return chatData.assistantName;
   }
   return undefined;
 }

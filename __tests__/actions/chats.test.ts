@@ -543,7 +543,6 @@ describe("getChat", () => {
         attachments: [],
         projectName: "My Project",
         agentName: "Bot",
-        assistantName: "Bot",
       }),
     });
   });
@@ -569,7 +568,6 @@ describe("getChat", () => {
       ok: true,
       value: expect.objectContaining({
         agentName: "Researcher",
-        assistantName: "Researcher",
       }),
     });
   });

@@ -32,7 +32,6 @@ function getThreadLastModelId(thread: Message[]): string | undefined {
  * Resolves initial model id.
  *
  * @param thread - Array of chat messages in the conversation
- * @param currentProject - Target current project
  * @param currentAssistant - Target current assistant
  * @param userSettings - Target user settings
  * @returns The resolved result
@@ -40,17 +39,11 @@ function getThreadLastModelId(thread: Message[]): string | undefined {
  */
 function resolveInitialModelId(
   thread: Message[],
-  currentProject: Project | undefined,
   currentAssistant: Agent | undefined,
   userSettings: UserSettingsRow | null,
 ): string | undefined {
   const fromThread = getThreadLastModelId(thread);
   if (fromThread) return fromThread;
-
-  const projectModel = (
-    currentProject as { defaultChatModelId?: string } | undefined
-  )?.defaultChatModelId;
-  if (projectModel) return projectModel;
 
   const assistantModel = currentAssistant?.modelId;
   if (assistantModel) return assistantModel;
@@ -269,7 +262,6 @@ export function resolveInitialChatConfig(
   return {
     initialModelId: resolveInitialModelId(
       thread,
-      currentProject,
       currentAssistant,
       userSettings,
     ),

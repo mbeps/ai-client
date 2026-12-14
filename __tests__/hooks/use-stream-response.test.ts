@@ -219,7 +219,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       model: "gpt-x",
       selectedServerIds: ["srv1"],
       selectedTools: ["srv1:tool:t"],
-      selectedAssistantId: "asst-1",
+      selectedAgentId: "asst-1",
       selectedKbIds: ["kb-1"],
     });
   });

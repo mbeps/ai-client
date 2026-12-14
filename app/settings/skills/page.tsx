@@ -75,9 +75,7 @@ export default function SkillsPage() {
         </div>
       }
       customFilterFn={(s) => {
-        const agentIds = s.agentIds?.length
-          ? s.agentIds
-          : (s.assistantIds ?? []);
+        const agentIds = s.agentIds ?? [];
         const isGlobal =
           (!s.projectIds || s.projectIds.length === 0) && agentIds.length === 0;
         if (scopeFilter === "global") return isGlobal;

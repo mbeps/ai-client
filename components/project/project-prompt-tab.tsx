@@ -88,10 +88,7 @@ export function ProjectPromptTab({
   const globalPrompts = useMemo(
     () =>
       prompts.filter((p) => {
-        const agents =
-          p.agentIds && p.agentIds.length > 0
-            ? p.agentIds
-            : (p.assistantIds ?? []);
+        const agents = p.agentIds ?? [];
         return (
           (!p.projectIds || p.projectIds.length === 0) && agents.length === 0
         );

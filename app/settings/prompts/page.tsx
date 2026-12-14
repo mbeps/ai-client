@@ -68,9 +68,7 @@ export default function PromptsPage() {
         </div>
       }
       customFilterFn={(p) => {
-        const agentIds = p.agentIds?.length
-          ? p.agentIds
-          : (p.assistantIds ?? []);
+        const agentIds = p.agentIds ?? [];
         const isGlobal =
           (!p.projectIds || p.projectIds.length === 0) && agentIds.length === 0;
         if (scopeFilter === "global") return isGlobal;

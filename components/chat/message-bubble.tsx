@@ -171,8 +171,7 @@ export const MessageBubble = memo(function MessageBubble(
   );
   const projects = useAppStore((state) => state.projects);
   const assistantsList = assistantsProp ?? storeAgents;
-  const effectiveChatAssistantId =
-    chat?.agentId ?? chat?.assistantId ?? assistantId ?? undefined;
+  const effectiveChatAssistantId = chat?.agentId ?? assistantId ?? undefined;
   const currentProject = chat?.projectId
     ? projects.find((p) => p.id === chat.projectId)
     : undefined;
@@ -283,7 +282,7 @@ export const MessageBubble = memo(function MessageBubble(
         isUser={isUser}
         image={userImage}
         name={userName}
-        assistantName={resolvedAssistantName}
+        agentName={resolvedAssistantName}
       />
 
       <div className={cn("min-w-0 flex-1", !isEditing && "overflow-hidden")}>

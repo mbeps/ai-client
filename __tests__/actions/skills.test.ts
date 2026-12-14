@@ -97,7 +97,7 @@ const SKILL_ROW = {
   files: [],
   enabled: true,
   projectIds: [] as string[],
-  assistantIds: [] as string[],
+  agentIds: [] as string[],
   createdAt: new Date("2024-01-01"),
   updatedAt: new Date("2024-01-01"),
 };
@@ -116,7 +116,7 @@ beforeEach(() => {
   chainable.where.mockImplementation(() => chainable);
   chainable.$dynamic.mockImplementation(() => chainable);
   chainable.orderBy.mockResolvedValue([]);
-  chainable.for.mockResolvedValue([]);
+  chainable.for.mockReturnValue(chainable);
   chainable.returning.mockResolvedValue([]);
   chainable.transaction.mockImplementation(
     async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
@@ -190,10 +190,10 @@ describe("createSkill", () => {
     });
   });
 
-  it("inserts a scoped skill with assistantIds when assistant exists", async () => {
+  it("inserts a scoped skill with agentIds when assistant exists", async () => {
     chainable.where.mockResolvedValueOnce([{ id: "asst-1" }]);
     chainable.limit.mockResolvedValueOnce([]); // no existing skill name
-    const scopedRow = { ...SKILL_ROW, assistantIds: ["asst-1"] };
+    const scopedRow = { ...SKILL_ROW, agentIds: ["asst-1"] };
     chainable.returning.mockResolvedValueOnce([scopedRow]);
 
     const result = await createSkill({
@@ -201,20 +201,20 @@ describe("createSkill", () => {
       displayName: "Clean Code",
       description: "Pragmatic code quality.",
       content: "# Clean Code\nFollow guidelines.",
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
 
     expect(result).toEqual({ ok: true, value: scopedRow });
   });
 
-  it("returns NOT_FOUND when assistantIds do not exist or are not owned", async () => {
+  it("returns NOT_FOUND when agentIds do not exist or are not owned", async () => {
     chainable.where.mockResolvedValueOnce([]); // assistant not found
     const result = await createSkill({
       name: "clean-code",
       displayName: "Clean Code",
       description: "Desc",
       content: "Content",
-      assistantIds: ["asst-missing"],
+      agentIds: ["asst-missing"],
     });
 
     expect(result).toEqual({
@@ -226,7 +226,7 @@ describe("createSkill", () => {
     });
   });
 
-  it("inserts a skill when both projectIds and assistantIds are provided", async () => {
+  it("inserts a skill when both projectIds and agentIds are provided", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "proj-1" }])
       .mockResolvedValueOnce([{ id: "asst-1" }]);
@@ -234,7 +234,7 @@ describe("createSkill", () => {
     const dualRow = {
       ...SKILL_ROW,
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
     chainable.returning.mockResolvedValueOnce([dualRow]);
 
@@ -244,7 +244,7 @@ describe("createSkill", () => {
       description: "Desc",
       content: "Content",
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
 
     expect(result).toEqual({ ok: true, value: dualRow });
@@ -338,23 +338,23 @@ describe("updateSkill", () => {
     });
   });
 
-  it("updates skill with assistantIds when assistant exists", async () => {
+  it("updates skill with agentIds when assistant exists", async () => {
     chainable.where.mockResolvedValueOnce([{ id: "asst-1" }]);
-    const updated = { ...SKILL_ROW, assistantIds: ["asst-1"] };
+    const updated = { ...SKILL_ROW, agentIds: ["asst-1"] };
     chainable.limit.mockResolvedValueOnce([SKILL_ROW]);
     chainable.returning.mockResolvedValueOnce([updated]);
 
     const result = await updateSkill(SKILL_ROW.id, {
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
 
     expect(result).toEqual({ ok: true, value: updated });
   });
 
-  it("returns NOT_FOUND when updating with non-existent assistantIds", async () => {
+  it("returns NOT_FOUND when updating with non-existent agentIds", async () => {
     chainable.where.mockResolvedValueOnce([]); // assistant missing
     const result = await updateSkill(SKILL_ROW.id, {
-      assistantIds: ["asst-missing"],
+      agentIds: ["asst-missing"],
     });
 
     expect(result).toEqual({
@@ -366,21 +366,21 @@ describe("updateSkill", () => {
     });
   });
 
-  it("updates skill with both projectIds and assistantIds together", async () => {
+  it("updates skill with both projectIds and agentIds together", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "proj-1" }])
       .mockResolvedValueOnce([{ id: "asst-1" }]);
     const updated = {
       ...SKILL_ROW,
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
     chainable.limit.mockResolvedValueOnce([SKILL_ROW]);
     chainable.returning.mockResolvedValueOnce([updated]);
 
     const result = await updateSkill(SKILL_ROW.id, {
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
 
     expect(result).toEqual({ ok: true, value: updated });

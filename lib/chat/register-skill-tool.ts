@@ -13,7 +13,6 @@ import { formatBundledFilesSection } from "@/lib/skills/format-active-skill";
  */
 export interface SkillToolScopeContext {
   projectId?: string | null;
-  assistantId?: string | null;
   agentId?: string | null;
 }
 
@@ -23,7 +22,7 @@ export interface SkillToolScopeContext {
  * Constrains lookups to permitted entity scope or global skills.
  *
  * @param userId - ID of the authenticated user
- * @param context - Optional entity scope context (projectId or assistantId)
+ * @param context - Optional entity scope context (projectId or agentId)
  * @returns Tools dict containing `load_skill`
  * @author Maruf Bepary
  */
@@ -57,7 +56,7 @@ export function registerSkillTool(
         if (context?.projectId) {
           matchScope.push(sql`${context.projectId} = ANY(${skill.projectIds})`);
         }
-        const scopedAgentId = context?.agentId ?? context?.assistantId;
+        const scopedAgentId = context?.agentId;
         if (scopedAgentId) {
           matchScope.push(sql`${scopedAgentId} = ANY(${skill.agentIds})`);
         }

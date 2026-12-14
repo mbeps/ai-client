@@ -71,7 +71,7 @@ export default function PromptDetailPage() {
       shortcut: "",
       content: "",
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
     },
   });
 
@@ -88,7 +88,7 @@ export default function PromptDetailPage() {
         shortcut: prompt.shortcut,
         content: prompt.content,
         projectIds: prompt.projectIds ?? [],
-        assistantIds: prompt.assistantIds ?? [],
+        agentIds: prompt.agentIds ?? [],
       });
     }
   }, [prompt, form]);
@@ -115,7 +115,7 @@ export default function PromptDetailPage() {
         shortcut: values.shortcut.trim(),
         content: values.content.trim(),
         projectIds: values.projectIds,
-        assistantIds: values.assistantIds,
+        agentIds: values.agentIds,
       });
       if (!res.ok) {
         toast.error(res.error.message || "Failed to save prompt");

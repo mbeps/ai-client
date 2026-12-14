@@ -9,16 +9,12 @@ import type { Skill } from "@/types/skill/skill";
 export interface SkillScopeContext {
   projectId?: string | null;
   agentId?: string | null;
-  assistantId?: string | null;
   skillMode?: SkillMode;
   skillIds?: string[];
 }
 
 function getSkillAgentIds(skill: Skill): string[] {
-  if (skill.agentIds && skill.agentIds.length > 0) {
-    return skill.agentIds;
-  }
-  return skill.assistantIds ?? [];
+  return skill.agentIds ?? [];
 }
 
 /**
@@ -27,15 +23,15 @@ function getSkillAgentIds(skill: Skill): string[] {
  * Rules:
  * - If `skillMode === "none"`: returns empty array (skills disabled).
  * - If in a project (`context.projectId`):
- *   - Include skills scoped to this project (`skill.projectId === context.projectId`).
+ *   - Include skills scoped to this project (`skill.projectIds.includes(context.projectId)`).
  *   - If `skillMode === "specific"`, include global skills matching `context.skillIds`.
  *   - If `skillMode === "dynamic"`, include all global skills.
- * - If with an assistant (`context.assistantId`):
- *   - Include skills scoped to this assistant (`skill.assistantId === context.assistantId`).
+ * - If with an agent (`context.agentId`):
+ *   - Include skills scoped to this agent (`skill.agentIds.includes(context.agentId)`).
  *   - If `skillMode === "specific"`, include global skills matching `context.skillIds`.
  *   - If `skillMode === "dynamic"`, include all global skills.
- * - If in global chat (neither `projectId` nor `assistantId`):
- *   - Include only global skills (`!skill.projectId && !skill.assistantId`).
+ * - If in global chat (neither `projectId` nor `agentId`):
+ *   - Include only global skills (`!skill.projectIds.length && !skill.agentIds.length`).
  *
  * @param skills - Array of skills to filter
  * @param context - The active scope and mode context
@@ -46,14 +42,7 @@ export function filterAccessibleSkills(
   skills: Skill[],
   context: SkillScopeContext = {},
 ): Skill[] {
-  const {
-    projectId,
-    agentId,
-    assistantId,
-    skillMode = "dynamic",
-    skillIds = [],
-  } = context;
-  const effectiveAgentId = agentId ?? assistantId;
+  const { projectId, agentId, skillMode = "dynamic", skillIds = [] } = context;
 
   if (skillMode === "none") {
     return [];
@@ -61,15 +50,13 @@ export function filterAccessibleSkills(
 
   const enabledSkills = skills.filter((s) => s.enabled);
 
-  if (projectId || effectiveAgentId) {
+  if (projectId || agentId) {
     return enabledSkills.filter((s) => {
       const isProjectScoped = Boolean(
         projectId && s.projectIds?.includes(projectId),
       );
       const skillAgentIds = getSkillAgentIds(s);
-      const isAgentScoped = Boolean(
-        effectiveAgentId && skillAgentIds.includes(effectiveAgentId),
-      );
+      const isAgentScoped = Boolean(agentId && skillAgentIds.includes(agentId));
       if (isProjectScoped || isAgentScoped) {
         return true;
       }

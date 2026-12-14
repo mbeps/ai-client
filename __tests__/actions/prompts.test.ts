@@ -87,7 +87,7 @@ const PROMPT_ROW = {
   shortcut: "cr",
   content: "Please review the following code:",
   projectIds: [] as string[],
-  assistantIds: [] as string[],
+  agentIds: [] as string[],
   userId: "user-1",
   createdAt: new Date("2024-01-01"),
   updatedAt: new Date("2024-01-01"),
@@ -241,29 +241,29 @@ describe("createPrompt", () => {
     });
   });
 
-  it("inserts a scoped prompt with assistantIds when assistant exists", async () => {
+  it("inserts a scoped prompt with agentIds when assistant exists", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "asst-1" }])
       .mockResolvedValueOnce([{ total: 0 }]);
-    const scopedRow = { ...PROMPT_ROW, assistantIds: ["asst-1"] };
+    const scopedRow = { ...PROMPT_ROW, agentIds: ["asst-1"] };
     chainable.returning.mockResolvedValueOnce([scopedRow]);
     const result = await createPrompt({
       title: "Assistant Prompt",
       shortcut: "ap",
       content: "Content",
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(result).toEqual({ ok: true, value: scopedRow });
     expect(chainable.insert).toHaveBeenCalledOnce();
   });
 
-  it("returns NOT_FOUND when assistantIds do not exist or are not owned", async () => {
+  it("returns NOT_FOUND when agentIds do not exist or are not owned", async () => {
     chainable.where.mockResolvedValueOnce([]);
     const result = await createPrompt({
       title: "Assistant Prompt",
       shortcut: "ap",
       content: "Content",
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(result).toEqual({
       ok: false,
@@ -274,7 +274,7 @@ describe("createPrompt", () => {
     });
   });
 
-  it("inserts a prompt when both projectIds and assistantIds are provided", async () => {
+  it("inserts a prompt when both projectIds and agentIds are provided", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "proj-1" }])
       .mockResolvedValueOnce([{ id: "asst-1" }])
@@ -282,7 +282,7 @@ describe("createPrompt", () => {
     const dualRow = {
       ...PROMPT_ROW,
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
     chainable.returning.mockResolvedValueOnce([dualRow]);
     const res = await createPrompt({
@@ -290,7 +290,7 @@ describe("createPrompt", () => {
       shortcut: "dual",
       content: "Content",
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(res).toEqual({
       ok: true,
@@ -444,18 +444,18 @@ describe("updatePrompt", () => {
     });
   });
 
-  it("updates prompt with assistantIds when assistant exists", async () => {
+  it("updates prompt with agentIds when assistant exists", async () => {
     chainable.where.mockResolvedValueOnce([{ id: "asst-1" }]);
-    const updated = { ...PROMPT_ROW, assistantIds: ["asst-1"] };
+    const updated = { ...PROMPT_ROW, agentIds: ["asst-1"] };
     chainable.returning.mockResolvedValueOnce([updated]);
-    const result = await updatePrompt(VALID_UUID, { assistantIds: ["asst-1"] });
+    const result = await updatePrompt(VALID_UUID, { agentIds: ["asst-1"] });
     expect(result).toEqual({ ok: true, value: updated });
     expect(chainable.update).toHaveBeenCalledOnce();
   });
 
-  it("returns NOT_FOUND when updating with non-existent assistantIds", async () => {
+  it("returns NOT_FOUND when updating with non-existent agentIds", async () => {
     chainable.where.mockResolvedValueOnce([]);
-    const res = await updatePrompt(VALID_UUID, { assistantIds: ["asst-missing"] });
+    const res = await updatePrompt(VALID_UUID, { agentIds: ["asst-missing"] });
     expect(res).toEqual({
       ok: false,
       error: expect.objectContaining({
@@ -465,19 +465,19 @@ describe("updatePrompt", () => {
     });
   });
 
-  it("updates prompt with both projectIds and assistantIds together", async () => {
+  it("updates prompt with both projectIds and agentIds together", async () => {
     chainable.where
       .mockResolvedValueOnce([{ id: "proj-1" }])
       .mockResolvedValueOnce([{ id: "asst-1" }]);
     const updated = {
       ...PROMPT_ROW,
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
     chainable.returning.mockResolvedValueOnce([updated]);
     const result = await updatePrompt(VALID_UUID, {
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(result).toEqual({ ok: true, value: updated });
     expect(chainable.update).toHaveBeenCalledOnce();

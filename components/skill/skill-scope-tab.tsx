@@ -13,22 +13,22 @@ import { LoadingSwap } from "@/components/ui/loading-swap";
 export interface SkillScopeTabProps {
   projectIds: string[];
   onProjectIdsChange: (ids: string[]) => void;
-  assistantIds: string[];
-  onAssistantIdsChange: (ids: string[]) => void;
+  agentIds: string[];
+  onAgentIdsChange: (ids: string[]) => void;
   onSave: () => Promise<void> | void;
   isSaving: boolean;
 }
 
 /**
- * Skill scope tab component configuring skill visibility across projects and assistants.
+ * Skill scope tab component configuring skill visibility across projects and agents.
  *
  * @author Maruf Bepary
  */
 export function SkillScopeTab({
   projectIds,
   onProjectIdsChange,
-  assistantIds,
-  onAssistantIdsChange,
+  agentIds,
+  onAgentIdsChange,
   onSave,
   isSaving,
 }: SkillScopeTabProps) {
@@ -44,8 +44,8 @@ export function SkillScopeTab({
       <SkillScopeSelector
         projectIds={projectIds}
         onProjectIdsChange={onProjectIdsChange}
-        assistantIds={assistantIds}
-        onAssistantIdsChange={onAssistantIdsChange}
+        agentIds={agentIds}
+        onAgentIdsChange={onAgentIdsChange}
         disabled={isSaving}
       />
 

@@ -35,9 +35,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
   const detailUrl = ROUTES.SETTINGS.PROMPTS.detail(prompt.id);
 
   const projectCount = prompt.projectIds?.length ?? 0;
-  const resolvedAgentIds = prompt.agentIds?.length
-    ? prompt.agentIds
-    : (prompt.assistantIds ?? []);
+  const resolvedAgentIds = prompt.agentIds ?? [];
   const agentCount = resolvedAgentIds.length;
 
   let scopeLabel = "Global";

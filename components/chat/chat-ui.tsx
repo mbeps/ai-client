@@ -127,10 +127,7 @@ export function ChatUI({
     "memories",
   ]);
 
-  const currentAssistant = findAssistant(
-    agents,
-    chat?.agentId ?? chat?.assistantId,
-  );
+  const currentAssistant = findAssistant(agents, chat?.agentId);
   const currentProject = findProject(projects, chat?.projectId);
 
   const thread = useMemo(
@@ -362,7 +359,7 @@ export function ChatUI({
         composerSelections?.serverIds ?? effectiveInitialServerIds,
         composerSelections?.selectedTools ?? effectiveInitialSelectedTools,
         undefined,
-        chat?.agentId ?? chat?.assistantId ?? undefined,
+        chat?.agentId ?? undefined,
         composerSelections?.kbIds ?? initialKbIds,
         composerSelections?.skillIds ?? initialSkillIds,
         composerSelections?.subagentsEnabled ?? initialSubagentsEnabled,
@@ -380,7 +377,6 @@ export function ChatUI({
       effectiveInitialServerIds,
       effectiveInitialSelectedTools,
       chat?.agentId,
-      chat?.assistantId,
       initialKbIds,
       initialSkillIds,
       initialSubagentsEnabled,
@@ -399,9 +395,9 @@ export function ChatUI({
     );
   }
 
-  const chatAssistantId = chat?.agentId ?? chat?.assistantId;
+  const chatAssistantId = chat?.agentId;
   const activeArtifactId = activeArtifact?.id;
-  const assistantName = currentAssistant?.name;
+  const agentName = currentAssistant?.name;
   const combinedSystemPrompt =
     [currentProject?.globalPrompt, currentAssistant?.prompt]
       .filter(Boolean)
@@ -422,7 +418,7 @@ export function ChatUI({
     >
       <div className="relative flex h-full w-full overflow-hidden">
         <div className="relative flex h-full min-w-0 flex-1 flex-col">
-          <AgentBar agentName={assistantName} />
+          <AgentBar agentName={agentName} />
 
           <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
             <div className="px-4 py-6 md:px-8">
@@ -456,7 +452,7 @@ export function ChatUI({
                   isCanvasOpen={isArtifactOpen}
                   chatId={streamChatId}
                   assistantMessageId={assistantMessageId}
-                  assistantName={assistantName}
+                  agentName={agentName}
                 />
               </div>
             </div>

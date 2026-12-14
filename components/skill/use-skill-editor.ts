@@ -228,7 +228,7 @@ type SkillFormState = {
   content: string;
   enabled: boolean;
   projectIds: string[];
-  assistantIds: string[];
+  agentIds: string[];
 };
 
 function buildInitialSkillForm(skill?: Skill): SkillFormState {
@@ -240,7 +240,7 @@ function buildInitialSkillForm(skill?: Skill): SkillFormState {
       content: "",
       enabled: true,
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
     };
   }
 
@@ -251,9 +251,7 @@ function buildInitialSkillForm(skill?: Skill): SkillFormState {
     content: skill.content,
     enabled: skill.enabled,
     projectIds: skill.projectIds ?? [],
-    assistantIds: skill.agentIds?.length
-      ? skill.agentIds
-      : (skill.assistantIds ?? []),
+    agentIds: skill.agentIds ?? [],
   };
 }
 
@@ -270,7 +268,7 @@ function buildSkillUpdatePayload(
     content: form.content,
     enabled: form.enabled,
     projectIds: form.projectIds,
-    assistantIds: form.assistantIds,
+    agentIds: form.agentIds,
     files: filesToSave,
   };
 }

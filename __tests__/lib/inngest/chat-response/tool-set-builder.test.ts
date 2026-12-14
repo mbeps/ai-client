@@ -471,7 +471,7 @@ describe("buildOrchestratorToolSet", () => {
     expect(isolated).toHaveProperty("load_skill");
     expect(mockRegisterSkillTool).toHaveBeenCalledWith("user-1", {
       projectId: null,
-      assistantId: "sub-1",
+      agentId: "sub-1",
     });
 
     const sections = dispatchConfig.resolveSkillPromptSections(targetSubagent);
@@ -554,7 +554,7 @@ describe("buildOrchestratorToolSet", () => {
     expect(res.isSubagentDelegationEnabled).toBe(true);
     expect(mockRegisterSkillTool).toHaveBeenCalledWith("user-1", {
       projectId: null,
-      assistantId: "agent-from-chat",
+      agentId: "agent-from-chat",
     });
 
     const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];

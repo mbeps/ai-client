@@ -42,8 +42,8 @@ export interface StreamingAssistantBubbleProps {
   isCanvasOpen?: boolean;
   /** Optional assistant message ID generated during streaming. */
   assistantMessageId?: string | null;
-  /** Optional assistant name for the header. */
-  assistantName?: string;
+  /** Optional agent name for the header. */
+  agentName?: string;
   /** Optional selected model name for the header. */
   selectedModelName?: string;
 }
@@ -68,7 +68,7 @@ export function StreamingAssistantBubble({
   activeArtifactId,
   isCanvasOpen,
   assistantMessageId,
-  assistantName,
+  agentName,
   selectedModelName,
 }: StreamingAssistantBubbleProps) {
   const messageId = assistantMessageId || "streaming";
@@ -150,10 +150,8 @@ export function StreamingAssistantBubble({
     >
       <MessageHeader
         isUser={false}
-        assistantName={
-          assistantName ??
-          selectedModelName ??
-          SITE_CONFIG.DEFAULT_ASSISTANT_NAME
+        agentName={
+          agentName ?? selectedModelName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME
         }
       />
 

@@ -188,7 +188,7 @@ function buildSubagentDispatchTools(params: {
           hasAgentAvailableSkills
             ? registerSkillTool(params.userId, {
                 projectId: params.projectId,
-                assistantId: targetAgent.id,
+                agentId: targetAgent.id,
               })
             : {};
         return { ...filtered, ...agentSkillTools };
@@ -346,7 +346,7 @@ export function buildOrchestratorToolSet(
     !isInternalToolBlocked("load_skill", internalToolOverrides)
       ? registerSkillTool(userId, {
           projectId: ctx.chatRow?.projectId,
-          assistantId: ctx.agentRow?.id ?? ctx.chatRow?.agentId,
+          agentId: ctx.agentRow?.id ?? ctx.chatRow?.agentId,
         })
       : {};
 

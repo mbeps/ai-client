@@ -256,7 +256,7 @@ export async function executeStreamResponse(
       model: params.model,
       selectedServerIds: params.selectedServerIds,
       selectedTools: params.selectedTools,
-      selectedAssistantId: params.selectedAssistantId,
+      selectedAgentId: params.selectedAssistantId,
       selectedSkillIds: params.selectedSkillIds,
       selectedKbIds: params.selectedKbIds,
       subagentsEnabled: params.subagentsEnabled,

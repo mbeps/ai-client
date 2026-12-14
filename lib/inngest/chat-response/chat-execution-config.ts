@@ -163,7 +163,6 @@ export interface ChatExecutionResourcesParams {
   selectedServerIds?: string[];
   selectedKbIds?: string[];
   selectedAgentId?: string;
-  selectedAssistantId?: string;
   selectedSkillIds?: string[];
   selectedSubagentIds?: string[];
 }
@@ -193,7 +192,7 @@ export async function loadChatExecutionResources(
         params.userId,
         params.selectedServerIds,
         params.selectedKbIds,
-        params.selectedAgentId ?? params.selectedAssistantId,
+        params.selectedAgentId,
         params.selectedSkillIds,
         params.selectedSubagentIds,
         memoryEnabledPromise,

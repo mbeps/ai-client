@@ -100,7 +100,7 @@ describe("SkillDetailPage", () => {
     ],
     enabled: true,
     projectIds: [],
-    assistantIds: [],
+    agentIds: [],
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -223,7 +223,7 @@ describe("SkillDetailPage", () => {
           name: "ai-sdk-nextjs",
           displayName: "AI SDK Nextjs",
           projectIds: expect.any(Array),
-          assistantIds: expect.any(Array),
+          agentIds: expect.any(Array),
         }),
       );
     });

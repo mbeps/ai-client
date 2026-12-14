@@ -36,7 +36,7 @@ function FormWrapper({
     shortcut: "test-shortcut",
     content: "Test Content",
     projectIds: [],
-    assistantIds: [],
+    agentIds: [],
   },
   onSubmit = vi.fn(),
 }: {
@@ -50,7 +50,7 @@ function FormWrapper({
       shortcut: "",
       content: "",
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
       ...defaultValues,
     },
   });
@@ -138,7 +138,7 @@ describe("Prompt Form Tabs", () => {
   describe("PromptScopeTab", () => {
     it("renders global scope by default", () => {
       render(
-        <FormWrapper defaultValues={{ projectIds: [], assistantIds: [] }}>
+        <FormWrapper defaultValues={{ projectIds: [], agentIds: [] }}>
           {(form) => <PromptScopeTab form={form} />}
         </FormWrapper>,
       );
@@ -154,7 +154,7 @@ describe("Prompt Form Tabs", () => {
     it("renders project selection when projectIds are populated", () => {
       render(
         <FormWrapper
-          defaultValues={{ projectIds: ["proj-1"], assistantIds: [] }}
+          defaultValues={{ projectIds: ["proj-1"], agentIds: [] }}
         >
           {(form) => <PromptScopeTab form={form} />}
         </FormWrapper>,
@@ -168,10 +168,10 @@ describe("Prompt Form Tabs", () => {
       expect(screen.getAllByText("Project One")[0]).toBeInTheDocument();
     });
 
-    it("renders assistant selection when assistantIds are populated", () => {
+    it("renders assistant selection when agentIds are populated", () => {
       render(
         <FormWrapper
-          defaultValues={{ projectIds: [], assistantIds: ["asst-1"] }}
+          defaultValues={{ projectIds: [], agentIds: ["asst-1"] }}
         >
           {(form) => <PromptScopeTab form={form} />}
         </FormWrapper>,
@@ -188,7 +188,7 @@ describe("Prompt Form Tabs", () => {
     it("allows switching scope via clicking option cards", async () => {
       const user = userEvent.setup();
       render(
-        <FormWrapper defaultValues={{ projectIds: [], assistantIds: [] }}>
+        <FormWrapper defaultValues={{ projectIds: [], agentIds: [] }}>
           {(form) => <PromptScopeTab form={form} />}
         </FormWrapper>,
       );

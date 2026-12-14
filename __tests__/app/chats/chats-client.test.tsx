@@ -122,22 +122,22 @@ describe("ChatsClient", () => {
     expect(useChatToolsStore.getState().draftResetNonce).toBe(prevNonce + 1);
   });
 
-  it("filters legacy assistantId chats under 'With Agents' and excludes them from 'Standalone'", async () => {
+  it("filters agentId chats under 'With Agents' and excludes them from 'Standalone'", async () => {
     const user = userEvent.setup();
-    const legacyChats: Chat[] = [
+    const agentChats: Chat[] = [
       ...sampleChats,
       {
         id: "c-legacy-assistant",
-        title: "Legacy Assistant Chat",
-        assistantId: "legacy-asst-1",
+        title: "Legacy Agent Chat",
+        agentId: "legacy-asst-1",
         updatedAt: new Date("2026-11-26T10:00:00Z"),
         messages: {},
         currentLeafId: null,
       },
     ];
-    mockStoreChats = Object.fromEntries(legacyChats.map((c) => [c.id, c]));
+    mockStoreChats = Object.fromEntries(agentChats.map((c) => [c.id, c]));
 
-    render(<ChatsClient initialChats={legacyChats} />);
+    render(<ChatsClient initialChats={agentChats} />);
 
     const trigger = screen.getByRole("combobox");
     await user.click(trigger);

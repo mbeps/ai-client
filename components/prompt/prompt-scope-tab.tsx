@@ -24,7 +24,7 @@ export interface PromptScopeTabProps {
  */
 export function PromptScopeTab({ form, isSubmitting }: PromptScopeTabProps) {
   const projectIds = form.watch("projectIds") ?? [];
-  const assistantIds = form.watch("assistantIds") ?? [];
+  const agentIds = form.watch("agentIds") ?? [];
 
   return (
     <div className="space-y-6">
@@ -40,9 +40,9 @@ export function PromptScopeTab({ form, isSubmitting }: PromptScopeTabProps) {
         onProjectIdsChange={(ids) =>
           form.setValue("projectIds", ids, { shouldDirty: true })
         }
-        assistantIds={assistantIds}
-        onAssistantIdsChange={(ids) =>
-          form.setValue("assistantIds", ids, { shouldDirty: true })
+        agentIds={agentIds}
+        onAgentIdsChange={(ids) =>
+          form.setValue("agentIds", ids, { shouldDirty: true })
         }
         disabled={isSubmitting}
       />
