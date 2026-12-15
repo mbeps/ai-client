@@ -109,7 +109,11 @@ export function ProviderFormFields({
             Disable for keyless providers such as local Ollama instances.
           </p>
         </div>
-        <Switch checked={requiresKey} onCheckedChange={onRequiresKeyChange} />
+        <Switch
+          checked={requiresKey}
+          onCheckedChange={onRequiresKeyChange}
+          aria-label="Requires API key"
+        />
       </div>
 
       {requiresKey && (

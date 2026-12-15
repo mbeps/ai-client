@@ -2,10 +2,10 @@
 
 import { Save } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
+import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
-import type { PromptFormValues } from "./prompt-form";
 
 /**
  * Props for the PromptScopeTab component.

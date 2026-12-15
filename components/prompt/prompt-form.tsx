@@ -5,6 +5,7 @@ import { Save, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { PromptMetadataFields } from "@/components/prompt/prompt-metadata-fields";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,6 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
-import { PromptMetadataFields } from "./prompt-metadata-fields";
 
 /**
  * Validation schema for prompt form schema.

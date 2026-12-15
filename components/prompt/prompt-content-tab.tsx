@@ -2,6 +2,7 @@
 
 import { Save } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
+import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
-import type { PromptFormValues } from "./prompt-form";
 
 /**
  * Props for the PromptContentTab component.
