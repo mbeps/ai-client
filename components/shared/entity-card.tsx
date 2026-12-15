@@ -59,6 +59,18 @@ export function EntityCard({
         className,
       )}
       onClick={onClick}
+      role={!href && onClick ? "button" : undefined}
+      tabIndex={!href && onClick ? 0 : undefined}
+      onKeyDown={
+        !href && onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
     >
       <div
         className={cn(
@@ -95,6 +107,7 @@ export function EntityCard({
 
         {!horizontal && (
           <div
+            role="group"
             className="flex shrink-0 items-center gap-2"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
@@ -107,6 +120,7 @@ export function EntityCard({
 
       {horizontal && (
         <div
+          role="group"
           className="ml-4 flex shrink-0 items-center gap-2"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}

@@ -177,9 +177,10 @@ export function KnowledgebasePicker({
       >
         <div className="space-y-2">
           {allowEmpty && mode === "single" && (
-            <div
+            <button
+              type="button"
               className={cn(
-                "group bg-card hover:bg-accent/50 flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors",
+                "group bg-card hover:bg-accent/50 flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors",
                 selectedIds.size === 0 && "border-primary bg-primary/5",
               )}
               onClick={clearSelection}
@@ -188,7 +189,7 @@ export function KnowledgebasePicker({
                 <XCircle className="text-muted-foreground h-4 w-4" />
               </div>
               <div className="text-sm font-medium">{emptyLabel}</div>
-            </div>
+            </button>
           )}
 
           {filteredKbs.length === 0 ? (
@@ -203,12 +204,30 @@ export function KnowledgebasePicker({
               return (
                 <div
                   key={kb.id}
+                  role="button"
+                  tabIndex={isReady ? 0 : -1}
+                  aria-disabled={!isReady || undefined}
                   className={cn(
                     "group bg-card hover:bg-accent/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
                     selectedIds.has(kb.id) && "border-primary bg-primary/5",
                     !isReady && "cursor-not-allowed opacity-60",
                   )}
                   onClick={() => isReady && handleToggle(kb.id)}
+                  onKeyDown={(e) => {
+                    if (!isReady || (e.key !== "Enter" && e.key !== " ")) {
+                      return;
+                    }
+                    if (
+                      e.target !== e.currentTarget &&
+                      (e.target as HTMLElement).closest(
+                        "button, [role='checkbox']",
+                      )
+                    ) {
+                      return;
+                    }
+                    e.preventDefault();
+                    handleToggle(kb.id);
+                  }}
                 >
                   <div className="pt-0.5">
                     <Checkbox

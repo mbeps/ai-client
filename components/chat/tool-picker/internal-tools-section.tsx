@@ -105,11 +105,13 @@ export function InternalToolsSection({
 
   return (
     <div className="border-primary/20 flex flex-col overflow-hidden rounded-lg border">
-      <div
-        className="bg-primary/5 hover:bg-primary/10 flex shrink-0 cursor-pointer items-center justify-between p-3 transition-colors"
-        onClick={onToggleExpand}
-      >
-        <div className="flex items-center gap-3">
+      <div className="bg-primary/5 hover:bg-primary/10 flex shrink-0 items-center justify-between p-3 transition-colors">
+        <button
+          type="button"
+          aria-expanded={isExpanded || search.length > 0}
+          onClick={onToggleExpand}
+          className="flex flex-1 cursor-pointer items-center gap-3 text-left"
+        >
           {isExpanded || search.length > 0 ? (
             <ChevronDown className="text-primary h-4 w-4" />
           ) : (
@@ -121,25 +123,20 @@ export function InternalToolsSection({
               {count} selected
             </Badge>
           )}
-        </div>
+        </button>
         <div className="flex items-center gap-2">
-          <div
-            className="flex items-center"
-            onClick={(e) => {
-              e.stopPropagation();
+          <Checkbox
+            checked={isAllInternalSelected}
+            onCheckedChange={() =>
               onBulkSelect(
                 "internal",
                 allInternalToolNames,
                 !isAllInternalSelected,
-              );
-            }}
-          >
-            <Checkbox
-              checked={isAllInternalSelected}
-              aria-label="Select all internal tools"
-              className="h-4 w-4"
-            />
-          </div>
+              )
+            }
+            aria-label="Select all internal tools"
+            className="h-4 w-4"
+          />
         </div>
       </div>
 

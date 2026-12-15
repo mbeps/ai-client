@@ -211,4 +211,39 @@ describe("SkillDirectoryTreeItem", () => {
     await user.click(screen.getByText("Delete"));
     expect(onDeleteFile).toHaveBeenCalledWith("notes.txt");
   });
+
+  it("exposes WAI-ARIA treeitem, aria-expanded, and aria-selected attributes", async () => {
+    const user = userEvent.setup();
+    const folderNode: SkillTreeNode = {
+      id: "folder:docs",
+      name: "docs",
+      path: "docs",
+      type: "folder",
+      children: [
+        {
+          id: "file:docs/intro.md",
+          name: "intro.md",
+          path: "docs/intro.md",
+          type: "file",
+        },
+      ],
+    };
+
+    render(
+      <div role="tree" aria-label="Skill directory">
+        <SkillDirectoryTreeItem
+          {...baseCallbacks}
+          node={folderNode}
+          selectedPath="docs/intro.md"
+        />
+      </div>,
+    );
+
+    const treeItems = screen.getAllByRole("treeitem");
+    expect(treeItems[0]).toHaveAttribute("aria-expanded", "true");
+    expect(treeItems[1]).toHaveAttribute("aria-selected", "true");
+
+    await user.click(screen.getByRole("button", { name: /docs/i }));
+    expect(treeItems[0]).toHaveAttribute("aria-expanded", "false");
+  });
 });

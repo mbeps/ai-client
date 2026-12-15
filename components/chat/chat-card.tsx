@@ -82,6 +82,7 @@ export function ChatCard({ chat }: ChatCardProps) {
             </div>
           </div>
           <div
+            role="group"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >

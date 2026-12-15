@@ -90,6 +90,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
         </div>
 
         <div
+          role="group"
           className="flex shrink-0 items-center gap-1"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}

@@ -123,7 +123,12 @@ export function SkillCard({ skill }: SkillCardProps) {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div
+          role="group"
+          className="flex shrink-0 items-center gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <div className="flex items-center">

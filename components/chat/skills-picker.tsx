@@ -156,6 +156,9 @@ export function SkillsPicker({
               return (
                 <div
                   key={s.id}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-disabled={disabled || undefined}
                   className={cn(
                     "group bg-card flex items-start gap-3 rounded-lg border p-3 transition-colors",
                     disabled
@@ -165,6 +168,21 @@ export function SkillsPicker({
                   )}
                   onClick={() => {
                     if (!disabled) onToggleSkill(s.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (disabled || (e.key !== "Enter" && e.key !== " ")) {
+                      return;
+                    }
+                    if (
+                      e.target !== e.currentTarget &&
+                      (e.target as HTMLElement).closest(
+                        "button, [role='checkbox']",
+                      )
+                    ) {
+                      return;
+                    }
+                    e.preventDefault();
+                    onToggleSkill(s.id);
                   }}
                 >
                   <div className="pt-0.5">

@@ -87,74 +87,93 @@ export function SkillBundleUploader({
           if (e.target.files?.[0]) {
             handleFile(e.target.files[0]);
           }
+          e.target.value = "";
         }}
       />
 
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-        }}
-        onDrop={handleDrop}
-        onClick={() => fileInputRef.current?.click()}
-        className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 text-center transition-colors",
-          isDragging
-            ? "border-primary bg-primary/10"
-            : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/50",
-          selectedFile && "border-primary bg-primary/5",
-        )}
-      >
-        {selectedFile ? (
-          <>
-            {selectedFile.name.endsWith(".zip") ? (
-              <FileArchive className="text-primary h-12 w-12" />
-            ) : (
-              <FileText className="text-primary h-12 w-12" />
-            )}
-            <div className="space-y-1">
-              <p className="text-foreground flex items-center justify-center gap-2 text-base font-medium">
-                <CheckCircle2 className="h-5 w-5 text-green-500" />
-                {selectedFile.name}
-              </p>
-              <p className="text-muted-foreground text-sm">
-                {(selectedFile.size / 1024).toFixed(1)} KB
-              </p>
-            </div>
+      <div className="space-y-2">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Upload skill bundle"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+          }}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 text-center transition-colors",
+            isDragging
+              ? "border-primary bg-primary/10"
+              : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/50",
+            selectedFile && "border-primary bg-primary/5",
+          )}
+        >
+          {selectedFile ? (
+            <>
+              {selectedFile.name.toLowerCase().endsWith(".zip") ? (
+                <FileArchive className="text-primary h-12 w-12" />
+              ) : (
+                <FileText className="text-primary h-12 w-12" />
+              )}
+              <div className="space-y-1">
+                <p className="text-foreground flex items-center justify-center gap-2 text-base font-medium">
+                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                  {selectedFile.name}
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  {(selectedFile.size / 1024).toFixed(1)} KB
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bg-primary/10 text-primary flex h-12 w-12 items-center justify-center rounded-full">
+                <Upload className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-base font-medium">
+                  Drop your skill file here, or{" "}
+                  <span className="text-primary underline underline-offset-2">
+                    browse
+                  </span>
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  Supports .md files with YAML frontmatter or .zip bundles
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+        {selectedFile && (
+          <div className="flex justify-center">
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="text-muted-foreground text-xs"
-              onClick={(e) => {
-                e.stopPropagation();
+              onClick={() => {
                 setSelectedFile(null);
+                if (fileInputRef.current) {
+                  fileInputRef.current.value = "";
+                }
               }}
             >
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               Choose another file
             </Button>
-          </>
-        ) : (
-          <>
-            <div className="bg-primary/10 text-primary flex h-12 w-12 items-center justify-center rounded-full">
-              <Upload className="h-6 w-6" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-base font-medium">
-                Drop your skill file here, or{" "}
-                <span className="text-primary underline underline-offset-2">
-                  browse
-                </span>
-              </p>
-              <p className="text-muted-foreground text-sm">
-                Supports .md files with YAML frontmatter or .zip bundles
-              </p>
-            </div>
-          </>
+          </div>
         )}
       </div>
 

@@ -76,7 +76,7 @@ export function WorkflowRunNodeCard({
     !hasStructuredOutput && (content || messageArtifacts.length > 0),
   );
 
-  const handleOutputClick = (e: React.MouseEvent) => {
+  const handleOutputClick = (e: React.SyntheticEvent) => {
     if ((e.target as HTMLElement).closest("button, a")) {
       e.stopPropagation();
     }
@@ -178,7 +178,9 @@ export function WorkflowRunNodeCard({
 
         {(hasTimeline || hasBody || hasStructuredOutput) && (
           <div
+            role="group"
             onClick={handleOutputClick}
+            onKeyDown={handleOutputClick}
             className="bg-muted/30 rounded-lg p-3 text-sm"
           >
             {hasTimeline && (

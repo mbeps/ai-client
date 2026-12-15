@@ -473,6 +473,8 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   return (
     <div
       ref={containerRef}
+      role="region"
+      aria-label="Message input"
       className={containerClass}
       onDragOver={
         isMinimal ? undefined : interaction.attachments.handleDragOver

@@ -238,6 +238,7 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Search Input with Autocomplete Dropdown */}
         <div
+          role="search"
           className="relative w-full max-w-sm"
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {

@@ -35,11 +35,24 @@ export function PromptCardItem({
 }: PromptCardItemProps) {
   return (
     <div
+      role="button"
+      tabIndex={0}
       className={cn(
         "group bg-card hover:bg-accent/50 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
         isSelected && "border-primary bg-primary/5",
       )}
       onClick={() => onToggle(item)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        if (
+          e.target !== e.currentTarget &&
+          (e.target as HTMLElement).closest("button, [role='checkbox']")
+        ) {
+          return;
+        }
+        e.preventDefault();
+        onToggle(item);
+      }}
     >
       <div className="pt-0.5">
         <Checkbox
@@ -150,8 +163,10 @@ export function PromptGroupSection({
             : "bg-muted/30 hover:bg-muted/50",
         )}
       >
-        <div
-          className="flex flex-1 cursor-pointer items-center gap-3"
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          className="flex flex-1 cursor-pointer items-center gap-3 text-left"
           onClick={() => onToggleExpand(group.id)}
         >
           {isExpanded ? (
@@ -171,7 +186,7 @@ export function PromptGroupSection({
               {selectedInGroup} selected
             </Badge>
           )}
-        </div>
+        </button>
         <div className="flex items-center gap-2">
           <Checkbox
             checked={selectedInGroup > 0}

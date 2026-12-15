@@ -211,11 +211,13 @@ export function ServerToolsSection({
 
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border">
-      <div
-        className="bg-muted/30 hover:bg-muted/50 flex shrink-0 cursor-pointer items-center justify-between p-3 transition-colors"
-        onClick={onToggleExpand}
-      >
-        <div className="flex items-center gap-3">
+      <div className="bg-muted/30 hover:bg-muted/50 flex shrink-0 items-center justify-between p-3 transition-colors">
+        <button
+          type="button"
+          aria-expanded={isExpanded || search.length > 0}
+          onClick={onToggleExpand}
+          className="flex flex-1 cursor-pointer items-center gap-3 text-left"
+        >
           {isExpanded ? (
             <ChevronDown className="h-4 w-4" />
           ) : (
@@ -227,7 +229,7 @@ export function ServerToolsSection({
               {selectedInServer} selected
             </Badge>
           )}
-        </div>
+        </button>
         <div className="flex items-center gap-2">
           {content?.loading && (
             <Loader2 className="text-muted-foreground h-3 w-3 animate-spin" />
@@ -235,24 +237,19 @@ export function ServerToolsSection({
           {content?.error && (
             <AlertCircle className="text-destructive h-3 w-3" />
           )}
-          <div
-            className="flex items-center"
-            onClick={(e) => {
-              e.stopPropagation();
+          <Checkbox
+            checked={isServerAllSelected}
+            disabled={totalInServer === 0}
+            onCheckedChange={() =>
               onBulkSelect(
                 server.id,
                 serverTools.map((t) => t.name),
                 !isServerAllSelected,
-              );
-            }}
-          >
-            <Checkbox
-              checked={isServerAllSelected}
-              disabled={totalInServer === 0}
-              aria-label={`Select all ${server.name} tools`}
-              className="h-4 w-4"
-            />
-          </div>
+              )
+            }
+            aria-label={`Select all ${server.name} tools`}
+            className="h-4 w-4"
+          />
         </div>
       </div>
 

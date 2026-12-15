@@ -61,9 +61,17 @@ export function BaseWorkflowNode({
       )}
 
       <div
+        role="button"
+        tabIndex={!data.readOnly && data.onConfigure ? 0 : undefined}
         className="w-64 cursor-pointer p-3"
         onDoubleClick={() => {
           if (!data.readOnly) data.onConfigure?.(id);
+        }}
+        onKeyDown={(e) => {
+          if (!data.readOnly && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            data.onConfigure?.(id);
+          }
         }}
       >
         <div className="flex items-start justify-between gap-2">
