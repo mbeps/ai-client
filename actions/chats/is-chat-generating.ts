@@ -5,10 +5,12 @@ import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+const log = getLogger(["app", "actions", "chats"]);
 
 /**
  * Checks whether an Inngest background generation job is currently running
@@ -53,7 +55,7 @@ export const isChatGenerating = defineAction(
         ),
       );
     } catch (err) {
-      logger.warn("Failed to check if chat is generating", { chatId, err });
+      log.warn("Failed to check if chat is generating", { chatId, err });
       return ok(false);
     }
   },

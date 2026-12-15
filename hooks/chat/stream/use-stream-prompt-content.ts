@@ -2,8 +2,10 @@ import { toast } from "sonner";
 import { PROMPTS } from "@/config/prompts";
 import type { BuildMetadataOptions } from "@/hooks/chat/stream/use-stream-types";
 import { resolveMcpPrompt } from "@/lib/chat/resolve-mcp-prompt";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Builds the metadata object for the user message, tracking model, tools, and prompt info.
@@ -75,7 +77,7 @@ async function resolveSinglePromptChunk(
     try {
       return await resolveMcpPrompt(serverId, promptName);
     } catch (err) {
-      logger.error("Failed to load MCP prompt", err);
+      log.error("Failed to load MCP prompt", { error: err });
       toast.error("Failed to load MCP prompt. Sending message without it.");
       return undefined;
     }

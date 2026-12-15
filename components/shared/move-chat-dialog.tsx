@@ -12,8 +12,10 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "chat", "move-dialog"]);
 
 /**
  * Represents move chat dialog props.
@@ -69,7 +71,7 @@ export function MoveChatDialog({
       onClose();
     } catch (error) {
       toast.error("Failed to move chat");
-      logger.error("Failed to move chat", error);
+      log.error("Failed to move chat", { error });
     } finally {
       inFlightRef.current = false;
       setIsLoading(false);

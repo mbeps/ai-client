@@ -250,11 +250,11 @@ describe("executeStopStream", () => {
 
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to abort chat stream on server",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
   });
 
@@ -275,7 +275,7 @@ describe("executeStopStream", () => {
 
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      { code: "INTERNAL", message: "Failed to persist" },
+      { error: { code: "INTERNAL", message: "Failed to persist" } },
     );
   });
 
@@ -528,7 +528,7 @@ describe("executeStopStream", () => {
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.objectContaining({ code: "INTERNAL" }),
+      { error: expect.objectContaining({ code: "INTERNAL" }) },
     );
   });
 });

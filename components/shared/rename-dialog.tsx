@@ -16,8 +16,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { renameSchema } from "@/schemas/shared-fields";
+
+const log = getLogger(["app", "shared", "rename-dialog"]);
 
 /**
  * Represents rename form data.
@@ -86,7 +88,7 @@ export function RenameDialog({
         onClose();
       }
     } catch (error) {
-      logger.error("Rename failed", error);
+      log.error("Rename failed", { error });
     } finally {
       setLoading(false);
     }

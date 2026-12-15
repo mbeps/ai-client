@@ -168,10 +168,12 @@ describe("useResourceHydration", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("logs error via logger.error when resource loader throws", async () => {
+  it("logs error via getLogger when resource loader throws", async () => {
     hydratedResources.clear();
-    const { logger } = await import("@/lib/logger");
-    const spy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const { getLogger } = await import("@/lib/logger");
+    const spy = vi
+      .spyOn(getLogger(["app", "hydration"]), "error")
+      .mockImplementation(() => {});
 
     useAppStore.setState({
       loadProjects: vi.fn().mockRejectedValue(new Error("Network failure")),
@@ -184,8 +186,8 @@ describe("useResourceHydration", () => {
     });
 
     expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining("[Hydration] Failed to load projects"),
-      expect.any(Error),
+      expect.stringContaining("Failed to load projects"),
+      expect.objectContaining({ error: expect.any(Error) }),
     );
     spy.mockRestore();
   });

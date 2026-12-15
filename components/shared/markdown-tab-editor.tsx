@@ -2,7 +2,10 @@
 
 import type { Block } from "@blocknote/core";
 import { useEffect, useRef, useState } from "react";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "shared", "markdown-tab-editor"]);
+
 import "@blocknote/core/fonts/inter.css";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
@@ -104,7 +107,9 @@ function InnerBlockNoteEditor({
             });
           }
         } catch (err) {
-          logger.error("Failed to flush BlockNote blocks on unmount", err);
+          log.error("Failed to flush BlockNote blocks on unmount", {
+            error: err,
+          });
         }
       }
     };
@@ -130,10 +135,9 @@ function InnerBlockNoteEditor({
           editor.replaceBlocks(editor.document, nextBlocks);
         }
       } catch (err) {
-        logger.error(
-          "Failed to synchronize external markdown into BlockNote",
-          err,
-        );
+        log.error("Failed to synchronize external markdown into BlockNote", {
+          error: err,
+        });
       }
     }
 
@@ -163,10 +167,9 @@ function InnerBlockNoteEditor({
               pendingBlocksRef.current = null;
               onChangeRef.current(markdown);
             } catch (err) {
-              logger.error(
-                "Failed to serialize BlockNote blocks to markdown",
-                err,
-              );
+              log.error("Failed to serialize BlockNote blocks to markdown", {
+                error: err,
+              });
             }
           }, 300);
         }}
@@ -214,7 +217,9 @@ function BlockNoteTabContent({
           });
         }
       } catch (err) {
-        logger.error("Failed to parse markdown to BlockNote blocks", err);
+        log.error("Failed to parse markdown to BlockNote blocks", {
+          error: err,
+        });
         if (!cancelled) {
           setParsedState({
             blocks: [],

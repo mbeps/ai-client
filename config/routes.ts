@@ -128,24 +128,6 @@ export const ROUTES = {
     TOOLS: { path: `${SETTINGS_BASE}/tools` as const, name: "Tools" },
     MEMORY: { path: `${SETTINGS_BASE}/memory` as const, name: "Memory" },
   },
-  CONNECTORS: {
-    path: `${SETTINGS_BASE}/connectors` as const,
-    name: "Connectors",
-    new: `${SETTINGS_BASE}/connectors/new` as const,
-    detail: (id: string) => `${SETTINGS_BASE}/connectors/${id}` as const,
-  },
-  PROMPTS: {
-    path: `${SETTINGS_BASE}/prompts` as const,
-    name: "Prompts",
-    new: `${SETTINGS_BASE}/prompts/new` as const,
-    detail: (id: string) => `${SETTINGS_BASE}/prompts/${id}` as const,
-  },
-  SKILLS: {
-    path: `${SETTINGS_BASE}/skills` as const,
-    name: "Skills",
-    new: `${SETTINGS_BASE}/skills/new` as const,
-    detail: (id: string) => `${SETTINGS_BASE}/skills/${id}` as const,
-  },
   PROFILE: {
     path: PROFILE_BASE,
     name: "Profile",

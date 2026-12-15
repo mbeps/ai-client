@@ -4,9 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
+
+const log = getLogger(["app", "settings", "model-table"]);
 
 const MODEL_BULK_ACTION_CHUNK_SIZE = 1000;
 
@@ -137,7 +139,7 @@ export function useModelTableActions(
         },
       );
     } catch (error) {
-      logger.error("Bulk action failed", error);
+      log.error("Bulk action failed", { error });
     } finally {
       setBusyModelId(null);
     }
@@ -172,7 +174,7 @@ export function useModelTableActions(
         },
       );
     } catch (error) {
-      logger.error("Bulk delete failed", error);
+      log.error("Bulk delete failed", { error });
     } finally {
       setBusyModelId(null);
     }

@@ -56,7 +56,7 @@ vi.mock("sonner", () => ({
   toast: mockToast,
 }));
 vi.mock("@/lib/logger", () => ({
-  logger: { error: vi.fn() },
+  getLogger: () => ({ error: vi.fn() }),
 }));
 
 import { useKnowledgebasePageState } from "@/components/knowledgebase/use-knowledgebase-page";

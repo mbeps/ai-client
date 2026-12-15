@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import {
   getHydrationEpoch,
   hydratedResources,
   inFlightHydrations,
 } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "hydration"]);
 
 /**
  * Resource names eligible for lazy hydration into the central Zustand store.
@@ -132,7 +134,7 @@ export function useResourceHydration(resources: HydratableResource[]) {
       } catch (error) {
         allSucceeded = false;
         hydrationAttempted.current.delete(res);
-        logger.error(`[Hydration] Failed to load ${res}`, error);
+        log.error(`[Hydration] Failed to load ${res}`, { error });
       } finally {
         setLoadingResources((prev) => {
           const next = new Set(prev);

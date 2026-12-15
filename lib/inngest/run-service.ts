@@ -15,7 +15,7 @@ import {
   resolveJobMetadata,
   resolveJobType,
 } from "@/lib/inngest/run-service/run-metadata";
-import { getLogger, logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { JobItem, JobStatus, ListJobsResult } from "@/types/jobs";
 
 const log = getLogger(["app", "inngest", "run-service"]);
@@ -231,7 +231,7 @@ export async function fetchUserInngestRuns(
   options?: { status?: JobStatus[]; limit?: number; chatId?: string },
 ): Promise<ListJobsResult> {
   try {
-    logger.debug("Fetching Inngest runs for app", {
+    log.debug("Fetching Inngest runs for app", {
       appId: inngest.id,
       userId,
     });

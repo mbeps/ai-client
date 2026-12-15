@@ -25,12 +25,14 @@ import {
   buildSpreadsheetWorkbook,
   normalizeSpreadsheetRows,
 } from "@/lib/artifacts/build-spreadsheet-workbook";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
 import type { ArtifactSpreadsheetData } from "@/types/artifact/artifact-spreadsheet-data";
 import type { CellObject } from "@/types/artifact/cell-object";
 import type { CellStyle } from "@/types/artifact/cell-style";
+
+const log = getLogger(["app", "chat", "spreadsheet-view"]);
 
 /**
  * Props for SpreadsheetView artifact component.
@@ -173,7 +175,7 @@ function useSpreadsheetData(content: string): {
           setCsvResult({ content, data: { sheets } });
         }
       } catch (err) {
-        logger.error("Failed to parse spreadsheet content", err);
+        log.error("Failed to parse spreadsheet content", { error: err });
         if (!cancelled) {
           setCsvResult({ content, data: { sheets: [] } });
         }
@@ -327,7 +329,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
         .toLowerCase();
       xlsx.writeFile(workbook, `${safeTitle}.xlsx`);
     } catch (err) {
-      logger.error("Failed to export workbook", err);
+      log.error("Failed to export workbook", { error: err });
     }
   };
 

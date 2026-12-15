@@ -9,15 +9,13 @@ import {
   resolveSyncTargetParentId,
 } from "@/hooks/chat/stream/use-stream-db-sync";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import { logger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 
+const mockLogError = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/logger", () => ({
-  logger: {
-    error: vi.fn(),
-  },
   getLogger: vi.fn(() => ({
-    error: vi.fn(),
+    error: mockLogError,
     warn: vi.fn(),
     info: vi.fn(),
     debug: vi.fn(),
@@ -159,7 +157,7 @@ describe("use-stream-db-sync utilities", () => {
       handleSyncError(new Error("Not Found"), setChatNotFound, resetStreamingState);
       expect(setChatNotFound).toHaveBeenCalledWith(true);
       expect(resetStreamingState).toHaveBeenCalled();
-      expect(logger.error).not.toHaveBeenCalled();
+      expect(mockLogError).not.toHaveBeenCalled();
     });
 
     it("logs error when error is unexpected", () => {
@@ -168,7 +166,9 @@ describe("use-stream-db-sync utilities", () => {
       const resetStreamingState = vi.fn();
       const err = new Error("Database network crash");
       handleSyncError(err, setChatNotFound, resetStreamingState);
-      expect(logger.error).toHaveBeenCalledWith("Failed to sync chat from DB", err);
+      expect(mockLogError).toHaveBeenCalledWith("Failed to sync chat from DB", {
+        error: err,
+      });
     });
   });
 

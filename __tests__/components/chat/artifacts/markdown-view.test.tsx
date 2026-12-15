@@ -42,12 +42,14 @@ vi.mock("@blocknote/core", () => ({
 vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
+const mockLogError = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/logger", () => ({
-  logger: {
-    error: vi.fn(),
+  getLogger: () => ({
+    error: mockLogError,
     warn: vi.fn(),
     info: vi.fn(),
-  },
+  }),
 }));
 
 const mockUseTheme = vi.fn().mockReturnValue({
@@ -60,9 +62,6 @@ vi.mock("next-themes", () => ({
   useTheme: () => mockUseTheme(),
 }));
 
-import {
-  logger,
-} from "@/lib/logger";
 import {
   MarkdownView,
   type MarkdownViewFlushFn,
@@ -332,7 +331,9 @@ describe("MarkdownView — editor remount prevention and lifecycle", () => {
     });
 
     await vi.waitFor(() => {
-      expect(logger.error).toHaveBeenCalledWith("Failed to parse markdown", parseError);
+      expect(mockLogError).toHaveBeenCalledWith("Failed to parse markdown", {
+        error: parseError,
+      });
     });
     // Even on error, it renders BlockNoteEditor with empty blocks
     await vi.waitFor(() => expect(capturedProps.length).toBeGreaterThan(0));
@@ -358,9 +359,9 @@ describe("MarkdownView — editor remount prevention and lifecycle", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
 
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(mockLogError).toHaveBeenCalledWith(
       "Failed to serialize markdown blocks",
-      serializeError,
+      { error: serializeError },
     );
     expect(onUpdate).not.toHaveBeenCalled();
   });

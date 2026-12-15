@@ -14,10 +14,12 @@ import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { useRagConfig } from "@/hooks/use-rag-config";
 import { useUserModels } from "@/hooks/use-user-models";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
+
+const log = getLogger(["app", "knowledgebase"]);
 
 function upsertDocument(
   prev: KbDocumentRow[],
@@ -65,7 +67,7 @@ function useKnowledgebaseDetail(kbId: string) {
       if (!isMountedRef.current || activeKbIdRef.current !== requestKbId) {
         return;
       }
-      logger.error("Failed to fetch knowledgebase", error);
+      log.error("Failed to fetch knowledgebase", { error });
     } finally {
       if (isMountedRef.current && activeKbIdRef.current === requestKbId) {
         setIsLoading(false);
@@ -86,7 +88,7 @@ function useKnowledgebaseDetail(kbId: string) {
       }
     } catch (error) {
       toast.error("Failed to start re-indexing");
-      logger.error("Knowledgebase error", error);
+      log.error("Knowledgebase error", { error });
     }
   }, [kbId, kb?.indexStatus, fetchKb]);
 

@@ -80,18 +80,6 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.SETTINGS.TOOLS.path).toBe("/settings/tools");
   });
 
-  it("CONNECTORS.new path", () => {
-    expect(ROUTES.CONNECTORS.new).toBe("/settings/connectors/new");
-  });
-
-  it("PROMPTS.new path", () => {
-    expect(ROUTES.PROMPTS.new).toBe("/settings/prompts/new");
-  });
-
-  it("SKILLS.new path", () => {
-    expect(ROUTES.SKILLS.new).toBe("/settings/skills/new");
-  });
-
   it("PROFILE path", () => {
     expect(ROUTES.PROFILE.path).toBe("/profile");
   });
@@ -216,24 +204,6 @@ describe("ROUTES — dynamic helpers", () => {
   it("SETTINGS.SKILLS.detail returns correct path", () => {
     expect(ROUTES.SETTINGS.SKILLS.detail("skill-id")).toBe(
       "/settings/skills/skill-id",
-    );
-  });
-
-  it("CONNECTORS.detail returns correct path", () => {
-    expect(ROUTES.CONNECTORS.detail("connector-xyz")).toBe(
-      "/settings/connectors/connector-xyz",
-    );
-  });
-
-  it("PROMPTS.detail returns correct path", () => {
-    expect(ROUTES.PROMPTS.detail("prompt-xyz")).toBe(
-      "/settings/prompts/prompt-xyz",
-    );
-  });
-
-  it("SKILLS.detail returns correct path", () => {
-    expect(ROUTES.SKILLS.detail("skill-xyz")).toBe(
-      "/settings/skills/skill-xyz",
     );
   });
 

@@ -12,7 +12,7 @@ vi.mock("@/hooks/use-resource-hydration", () => ({
 }));
 
 vi.mock("@/lib/logger", () => ({
-  logger: { error: vi.fn() },
+  getLogger: () => ({ error: vi.fn() }),
 }));
 
 vi.mock("sonner", () => ({

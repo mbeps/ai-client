@@ -13,7 +13,9 @@ import type {
   StreamResponseExecutionParams,
 } from "@/hooks/chat/stream/use-stream-types";
 import { processAttachments } from "@/lib/chat/attachments/process-attachments";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Extracts error message string safely from Error or Error-like objects.
@@ -93,7 +95,7 @@ async function persistUserTurnMessage(
       metadata,
     });
     if (!res.ok) {
-      logger.error("Failed to persist message", res.error);
+      log.error("Failed to persist message", { error: res.error });
       return {
         success: false,
         isNotFound: isAccessOrNotFoundError(res.error),
@@ -101,7 +103,7 @@ async function persistUserTurnMessage(
     }
     return { success: true, isNotFound: false };
   } catch (err) {
-    logger.error("Failed to persist message", err);
+    log.error("Failed to persist message", { error: err });
     return {
       success: false,
       isNotFound: isAccessOrNotFoundError(err),

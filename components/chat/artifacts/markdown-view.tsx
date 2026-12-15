@@ -1,7 +1,10 @@
 "use client";
 
 import type { Block } from "@blocknote/core";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "chat", "markdown-view"]);
+
 import "@blocknote/core/fonts/inter.css";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
@@ -86,7 +89,7 @@ function BlockNoteEditor({
         onUpdate(markdown);
         return markdown;
       } catch (e) {
-        logger.error("Failed to serialize markdown blocks", e);
+        log.error("Failed to serialize markdown blocks", { error: e });
         return null;
       }
     })();
@@ -128,7 +131,7 @@ function BlockNoteEditor({
                 );
                 onUpdate(markdown);
               } catch (e) {
-                logger.error("Failed to serialize markdown blocks", e);
+                log.error("Failed to serialize markdown blocks", { error: e });
               }
             }, 1000);
           }
@@ -195,7 +198,7 @@ export function MarkdownView({
           setEditorRevision((rev) => rev + 1);
         }
       } catch (err) {
-        logger.error("Failed to parse markdown", err);
+        log.error("Failed to parse markdown", { error: err });
         if (!cancelled) {
           setParsedBlocks([]);
           setEditorRevision((rev) => rev + 1);

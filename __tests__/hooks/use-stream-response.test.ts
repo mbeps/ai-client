@@ -1452,7 +1452,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     });
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
     expect(result.current.isLoading).toBe(false);
   });
@@ -2416,7 +2416,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       });
       expect(mockLogError).toHaveBeenCalledWith(
         "Failed to sync chat from DB",
-        { code: "INTERNAL", message: "Generic DB error" },
+        { error: { code: "INTERNAL", message: "Generic DB error" } },
       );
     });
 
@@ -2544,7 +2544,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       });
       expect(mockLogError).toHaveBeenCalledWith(
         "Failed to refetch chat on rejoin finish",
-        { code: "INTERNAL", message: "Generic rejoin error" },
+        { error: { code: "INTERNAL", message: "Generic rejoin error" } },
       );
     });
 

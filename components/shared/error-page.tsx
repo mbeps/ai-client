@@ -4,7 +4,9 @@ import { ArrowLeft, type LucideIcon, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "error-page"]);
 
 /**
  * Represents error page props.
@@ -49,7 +51,7 @@ export function ErrorPage({
   useNativeLink = false,
 }: ErrorPageProps) {
   useEffect(() => {
-    logger.error("Page error", error);
+    log.error("Page error", { error });
   }, [error]);
 
   const errorObj = error instanceof Error ? error : null;

@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
 import type { CommonError } from "@/types/error/common-error";
 import type { Message } from "@/types/message/message";
 import type { Result } from "@/types/result";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "artifact-panel"]);
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -101,7 +103,7 @@ function mutateArtifactContentInMetadata(
     }
     return updated ? JSON.stringify(meta) : null;
   } catch (e) {
-    logger.error("Failed to update artifact metadata", e);
+    log.error("Failed to update artifact metadata", { error: e });
     return null;
   }
 }

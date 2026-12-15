@@ -5,8 +5,10 @@ import {
   type KnowledgebaseWithCount,
   listKnowledgebases,
 } from "@/actions/knowledgebases/list-knowledgebases";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
+
+const log = getLogger(["app", "knowledgebases"]);
 
 let inFlightKnowledgebases: Promise<KnowledgebaseWithCount[] | null> | null =
   null;
@@ -22,14 +24,13 @@ function fetchKnowledgebasesDeduped(): Promise<
       if (res.ok) {
         return res.value;
       }
-      logger.error(
-        "[useKnowledgebases] Failed to load knowledgebases",
-        res.error,
-      );
+      log.error("[useKnowledgebases] Failed to load knowledgebases", {
+        error: res.error,
+      });
       return null;
     })
     .catch((error) => {
-      logger.error("[useKnowledgebases] Failed to load knowledgebases", error);
+      log.error("[useKnowledgebases] Failed to load knowledgebases", { error });
       return null;
     })
     .finally(() => {

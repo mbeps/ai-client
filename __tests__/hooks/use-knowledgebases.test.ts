@@ -2,16 +2,18 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 
 vi.mock("@/actions/knowledgebases/list-knowledgebases", () => ({
   listKnowledgebases: vi.fn(),
 }));
 
+const mockLogError = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/logger", () => ({
-  logger: {
-    error: vi.fn(),
-  },
+  getLogger: () => ({
+    error: mockLogError,
+  }),
 }));
 
 describe("useKnowledgebases hook", () => {
@@ -54,7 +56,7 @@ describe("useKnowledgebases hook", () => {
     expect(result.current.normalizedKnowledgebases[0].description).toBe("Updated description");
   });
 
-  it("handles fetch error gracefully and logs with logger.error", async () => {
+  it("handles fetch error gracefully and logs with log.error", async () => {
     const errorObj = new Error("Fetch failed");
     vi.mocked(listKnowledgebases).mockRejectedValueOnce(errorObj);
 
@@ -65,7 +67,10 @@ describe("useKnowledgebases hook", () => {
     });
 
     expect(result.current.knowledgebases).toEqual([]);
-    expect(logger.error).toHaveBeenCalledWith("[useKnowledgebases] Failed to load knowledgebases", errorObj);
+    expect(mockLogError).toHaveBeenCalledWith(
+      "[useKnowledgebases] Failed to load knowledgebases",
+      { error: errorObj },
+    );
   });
 
   it("logs error when listKnowledgebases returns ok: false", async () => {
@@ -81,10 +86,11 @@ describe("useKnowledgebases hook", () => {
     });
 
     expect(result.current.knowledgebases).toEqual([]);
-    expect(logger.error).toHaveBeenCalledWith(
+    expect(mockLogError).toHaveBeenCalledWith(
       "[useKnowledgebases] Failed to load knowledgebases",
-      { code: "INTERNAL", message: "Failed to list knowledge bases" },
+      { error: { code: "INTERNAL", message: "Failed to list knowledge bases" } },
     );
+    expect(getLogger).toBeDefined();
   });
 
   it("does not flip isLoading back to true on subsequent refresh and ignores unmount", async () => {

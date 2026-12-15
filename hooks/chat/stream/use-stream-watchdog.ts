@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Evaluates whether stream conditions warrant triggering a database sync.
@@ -197,7 +199,7 @@ export function useStreamWatchdog(
 
   useEffect(() => {
     if (realtimeError) {
-      logger.error("Inngest Realtime connection error:", realtimeError);
+      log.error("Inngest Realtime connection error:", { error: realtimeError });
     }
     if ((realtimeError || connectionStatus === "error") && isStreaming) {
       void syncFromDb();

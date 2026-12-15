@@ -3,11 +3,13 @@ import { ACCESS_OR_NOT_FOUND_PATTERNS } from "@/hooks/chat/stream/use-stream-typ
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 import type { ToolResult } from "@/types/chat/tool-result";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Checks whether an error is a 404 or authorization/access failure.
@@ -135,7 +137,7 @@ export function handleSyncError(
     resetStreamingState();
     return;
   }
-  logger.error("Failed to sync chat from DB", err);
+  log.error("Failed to sync chat from DB", { error: err });
 }
 
 /**

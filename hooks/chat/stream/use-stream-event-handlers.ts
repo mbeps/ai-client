@@ -22,12 +22,14 @@ import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event"
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
 import type { ToolResult } from "@/types/chat/tool-result";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Applies incoming streaming delta chunks (text, reasoning, tool-call, tool-result) to state.
@@ -109,7 +111,9 @@ async function executeRejoinFinish(
     const res = await getChat(chatId);
     if (!res.ok) {
       if (!isAccessOrNotFoundError(res.error)) {
-        logger.error("Failed to refetch chat on rejoin finish", res.error);
+        log.error("Failed to refetch chat on rejoin finish", {
+          error: res.error,
+        });
       }
       return;
     }
@@ -132,7 +136,7 @@ async function executeRejoinFinish(
     }
   } catch (err) {
     if (!isAccessOrNotFoundError(err)) {
-      logger.error("Failed to refetch chat on rejoin finish", err);
+      log.error("Failed to refetch chat on rejoin finish", { error: err });
     }
   }
 }

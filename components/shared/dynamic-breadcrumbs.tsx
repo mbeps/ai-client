@@ -24,8 +24,10 @@ import {
   useResourceHydration,
 } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "breadcrumbs"]);
 
 const ROUTE_LABELS: Record<string, string> = {
   chats: "Chats",
@@ -105,7 +107,7 @@ async function resolveDynamicSegmentLabel(
   try {
     return await DYNAMIC_SEGMENT_RESOLVERS[key](segment);
   } catch (err) {
-    logger.error(`Failed to resolve ${key} label`, err);
+    log.error(`Failed to resolve ${key} label`, { error: err });
     return null;
   }
 }
