@@ -41,7 +41,7 @@ const chainable = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
 

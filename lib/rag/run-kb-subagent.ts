@@ -1,7 +1,7 @@
 import { generateText, isStepCount, type LanguageModel } from "ai";
 import { env } from "@/config/env";
 import { RAG_CONFIG } from "@/config/rag";
-import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
+import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
 import {
   type ExploreKbGraphResult,

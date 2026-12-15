@@ -18,7 +18,7 @@ import { skillIdsSchema, skillModeSchema } from "@/schemas/skill/skill-config";
  * knowledgebaseId optionally binds all chats to a shared knowledge base for RAG context.
  * Use with createProject server action to create a new chat grouping and prompt scope.
  *
- * @see {@link lib/actions/projects/create-project.ts} for creation action
+ * @see {@link actions/projects/create-project.ts} for creation action
  * @see {@link types/project/project.ts} for database representation
  * @author Maruf Bepary
  */
@@ -44,7 +44,7 @@ export const createProjectSchema = z.object({
  * Omitted fields preserve existing values.
  * Use with updateProject server action to modify existing project metadata and prompts.
  *
- * @see {@link lib/actions/projects/update-project.ts} for update action
+ * @see {@link actions/projects/update-project.ts} for update action
  * @author Maruf Bepary
  */
 export const updateProjectSchema = createProjectSchema
@@ -68,7 +68,7 @@ export const updateProjectSchema = createProjectSchema
  * Quick name changes without modifying description, prompt, or tools.
  * Use with renameProject server action for efficient name updates.
  *
- * @see {@link lib/actions/projects/rename-project.ts} for rename action
+ * @see {@link actions/projects/rename-project.ts} for rename action
  * @see {@link schemas/shared-fields.ts} for renameSchema definition
  * @author Maruf Bepary
  */

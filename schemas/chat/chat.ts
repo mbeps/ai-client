@@ -36,7 +36,7 @@ export const approvalDecisionSchema = z
  * Metadata stores JSON-serialized tool calls and extended-thinking tokens.
  * Use when saving individual messages in a chat conversation tree structure.
  *
- * @see {@link lib/actions/chats/}} for message persistence actions
+ * @see {@link actions/chats/}} for message persistence actions
  * @see {@link types/message/message.ts} for Message type
  * @author Maruf Bepary
  */
@@ -80,7 +80,7 @@ export const persistMessageSchema = z
  * Use when creating a new conversation thread via createChat server action.
  * Enables flexible chat organization via optional project/agent scoping.
  *
- * @see {@link lib/actions/chats/create-chat.ts} for chat creation action
+ * @see {@link actions/chats/create-chat.ts} for chat creation action
  * @author Maruf Bepary
  */
 export const createChatSchema = z.object({
@@ -95,7 +95,7 @@ export const createChatSchema = z.object({
  * Single-field schema for efficient rename requests.
  * Use when renaming an existing chat conversation via renameChat server action.
  *
- * @see {@link lib/actions/chats/rename-chat.ts} for rename action
+ * @see {@link actions/chats/rename-chat.ts} for rename action
  * @author Maruf Bepary
  */
 export const renameChatSchema = z.object({
@@ -108,7 +108,7 @@ export const renameChatSchema = z.object({
  * Allows "unbinding" chats from projects (standalone mode) when null is provided.
  * Use when reassigning a chat to a different project or unbinding it via moveChatserver action.
  *
- * @see {@link lib/actions/chats/move-chat.ts} for move action
+ * @see {@link actions/chats/move-chat.ts} for move action
  * @author Maruf Bepary
  */
 export const moveChatSchema = z.object({
@@ -270,7 +270,7 @@ export const searchKnowledgeBaseSchema = Object.assign(
  * Null value allows disabling RAG context for the chat.
  * Use when associating or disassociating a knowledge base with a chat via updateChatKnowledgebase action.
  *
- * @see {@link lib/actions/chats/update-chat-knowledgebase.ts} for update action
+ * @see {@link actions/chats/update-chat-knowledgebase.ts} for update action
  * @author Maruf Bepary
  */
 export const updateChatKnowledgebaseSchema = z.object({

@@ -18,6 +18,7 @@
       "actions/**",
       "app/**",
       "components/**",
+      "!components/ui",
       "config/**",
       "drizzle/**",
       "!drizzle/migrations",

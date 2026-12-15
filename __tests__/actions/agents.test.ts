@@ -17,7 +17,7 @@ vi.mock("@/config/env", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
 

@@ -8,7 +8,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 }));
 
 const mockFilterOwnedKbIds = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: mockFilterOwnedKbIds,
 }));
 

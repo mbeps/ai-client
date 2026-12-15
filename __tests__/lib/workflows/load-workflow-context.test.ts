@@ -40,7 +40,7 @@ vi.mock("@/lib/rag/hybrid-search", () => ({
   hybridSearch: (...args: unknown[]) => mockHybridSearch(...args),
 }));
 
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
 

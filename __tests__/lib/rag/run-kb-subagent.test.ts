@@ -66,7 +66,7 @@ vi.mock("@/drizzle/db", () => ({
 const mockFilterOwnedKbIds = vi.hoisted(() =>
   vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 );
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: mockFilterOwnedKbIds,
 }));
 

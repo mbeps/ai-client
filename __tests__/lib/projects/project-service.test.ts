@@ -44,7 +44,7 @@ const {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
 vi.mock("@/lib/agents/validate-subagent-links", () => ({

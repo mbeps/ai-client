@@ -14,7 +14,6 @@ const log = getLogger(["app", "storage", "s3"]);
  * @param body - File data as Buffer or Uint8Array
  * @param contentType - MIME type for the object (e.g., image/png, application/pdf)
  * @throws {Error} When S3 upload fails (network, credentials, bucket permissions)
- * @see {@link persist-modified-files.ts} for MCP file re-upload after modification
  */
 export async function uploadObject(
   key: string,

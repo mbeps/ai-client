@@ -1,4 +1,4 @@
-import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
+import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
 /**

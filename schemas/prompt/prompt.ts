@@ -43,7 +43,7 @@ const basePromptFields = {
  * Use with createPrompt server action to register new AI prompt snippets.
  * Prompts prepend content to message before sending to AI; not visible to users in final request.
  *
- * @see {@link lib/actions/prompts/create-prompt.ts} for creation action
+ * @see {@link actions/prompts/create-prompt.ts} for creation action
  * @see {@link types/prompt/prompt.ts} for database representation
  * @author Maruf Bepary
  */
@@ -56,7 +56,7 @@ export const createPromptSchema = z.object(basePromptFields);
  * projectIds and agentIds arrays scope the prompt to specific projects and/or agents.
  * Use with updatePrompt server action to modify shortcut definitions.
  *
- * @see {@link lib/actions/prompts/update-prompt.ts} for update action
+ * @see {@link actions/prompts/update-prompt.ts} for update action
  * @author Maruf Bepary
  */
 export const updatePromptSchema = z
