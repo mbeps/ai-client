@@ -88,38 +88,6 @@ export async function getMcpOAuthCredential(
 }
 
 /**
- * Retrieves per-user OAuth credentials by active OAuth state parameter.
- * Enforces state expiry check.
- *
- * @param db - Drizzle database instance
- * @param state - OAuth state string from callback
- * @returns Decrypted credential row or null if not found or expired
- */
-export async function getMcpOAuthCredentialByState(
-  db: Database = defaultDb,
-  state: string,
-): Promise<DecryptedMcpOAuthCredential | null> {
-  const now = new Date();
-  const row = await db.query.mcpOAuthCredential.findFirst({
-    where: and(
-      eq(mcpOAuthCredential.oauthState, state),
-      gt(mcpOAuthCredential.stateExpiresAt, now),
-    ),
-  });
-
-  if (!row) return null;
-
-  return {
-    ...row,
-    accessToken: safeDecrypt(row.accessToken),
-    refreshToken: safeDecrypt(row.refreshToken),
-    codeVerifier: safeDecrypt(row.codeVerifier),
-    clientInformation: safeDecryptJson(row.clientInformation),
-    authorizationServerInfo: safeDecryptJson(row.authorizationServerInfo),
-  };
-}
-
-/**
  * Atomically claims and clears an active, non-expired OAuth state parameter
  * so concurrent or replayed callbacks with the same state cannot succeed.
  *

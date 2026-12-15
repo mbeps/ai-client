@@ -3,7 +3,6 @@ import { encrypt } from "@/lib/encryption/encrypt";
 import {
   claimMcpOAuthCredentialByState,
   getMcpOAuthCredential,
-  getMcpOAuthCredentialByState,
   invalidateMcpOAuthTokensIfMatching,
   saveMcpOAuthCredential,
   deleteMcpOAuthCredential,
@@ -115,28 +114,6 @@ describe("mcp-oauth-credentials", () => {
       });
 
       expect(res?.clientInformation).toBeNull();
-    });
-  });
-
-  describe("getMcpOAuthCredentialByState", () => {
-    it("returns null when state not found", async () => {
-      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValue(null);
-      const res = await getMcpOAuthCredentialByState(mockDb, "non-existent");
-      expect(res).toBeNull();
-    });
-
-    it("returns credential when state matches", async () => {
-      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValue({
-        id: "cred-1",
-        userId: "user-1",
-        serverId: "srv-1",
-        oauthState: "valid-state",
-        codeVerifier: encrypt("verifier"),
-      });
-
-      const res = await getMcpOAuthCredentialByState(mockDb, "valid-state");
-      expect(res?.codeVerifier).toBe("verifier");
-      expect(res?.serverId).toBe("srv-1");
     });
   });
 

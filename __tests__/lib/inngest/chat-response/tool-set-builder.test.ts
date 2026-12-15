@@ -47,8 +47,17 @@ vi.mock("@/lib/app-tools/register-app-tools", () => ({
 
 vi.mock("@/lib/subagents/create-subagent-dispatch-tool", () => ({
   createSubagentDispatchTool: mockCreateSubagentDispatchTool,
-  filterToolsForAgent: mockFilterToolsForAgent,
 }));
+
+vi.mock("@/lib/subagents/subagent-dispatch-helpers", async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import("@/lib/subagents/subagent-dispatch-helpers")
+  >();
+  return {
+    ...actual,
+    filterToolsForAgent: mockFilterToolsForAgent,
+  };
+});
 
 vi.mock("@/lib/subagents/register-subagent-tools", () => ({
   registerScratchpadTools: vi.fn(() => ({})),

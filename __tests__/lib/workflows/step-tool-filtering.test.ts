@@ -16,13 +16,9 @@ const mockCreateSubagentDispatchTool = vi.hoisted(() =>
 vi.mock("@/lib/chat/resolve-provider", () => ({
   resolveProvider: (...args: unknown[]) => mockResolveProvider(...args),
 }));
-vi.mock("@/lib/subagents/create-subagent-dispatch-tool", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/subagents/create-subagent-dispatch-tool")>();
-  return {
-    ...actual,
-    createSubagentDispatchTool: (opts: any) => mockCreateSubagentDispatchTool(opts),
-  };
-});
+vi.mock("@/lib/subagents/create-subagent-dispatch-tool", () => ({
+  createSubagentDispatchTool: (opts: any) => mockCreateSubagentDispatchTool(opts),
+}));
 vi.mock("@/lib/app-tools/register-manage-skill-tool", () => ({
   registerManageSkillTool: vi.fn((_uid: string, opts?: { deferLoading?: boolean }) => ({
     manage_skill: { execute: vi.fn(), deferLoading: opts?.deferLoading ?? true },

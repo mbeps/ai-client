@@ -1,17 +1,16 @@
 import type { ToolSet } from "ai";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { getLogger } from "@/lib/logger";
-import type { McpConnection } from "@/types/mcp/mcp-connection";
-
-const log = getLogger(["app", "mcp", "connect"]);
-
 import { cleanToolSchema } from "@/lib/mcp/clean-tool-schema";
 import {
   closeMcpClientSafely,
   createConnectedClient,
 } from "@/lib/mcp/create-connected-client";
 import { withTimeout } from "@/lib/mcp/with-timeout";
+import type { McpConnection } from "@/types/mcp/mcp-connection";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+
+const log = getLogger(["app", "mcp", "connect"]);
 
 type ConnectedClient = Awaited<ReturnType<typeof createConnectedClient>>;
 type ListedTool = Awaited<

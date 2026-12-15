@@ -3,11 +3,11 @@ import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { constructSubagentPrompt } from "@/lib/subagents/construct-subagent-prompt";
+import { createSubagentDispatchTool } from "@/lib/subagents/create-subagent-dispatch-tool";
 import {
-  createSubagentDispatchTool,
   filterToolsForAgent,
   resolveTargetAgent,
-} from "@/lib/subagents/create-subagent-dispatch-tool";
+} from "@/lib/subagents/subagent-dispatch-helpers";
 import { getSubagentTools } from "@/lib/subagents/get-subagent-tools";
 import { registerScratchpadTools } from "@/lib/subagents/register-subagent-tools";
 import type { Agent } from "@/types/agent/agent";

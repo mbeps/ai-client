@@ -33,7 +33,6 @@ vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
 import {
   createSkillForUser,
-  deleteSkillForUser,
   deleteSkillsForUser,
   getSkillForUser,
   listSkillsForUser,
@@ -317,25 +316,8 @@ describe("updateSkillForUser", () => {
   });
 });
 
-describe("deleteSkillForUser", () => {
-  it("reports the number of deleted rows", async () => {
-    expect(await deleteSkillForUser("user-1", "clean-code")).toEqual({
-      deletedCount: 1,
-    });
-  });
-
-  it("deletes nothing when the skill is not visible to the user", async () => {
-    limitQueue.rows = [[]];
-    expect(await deleteSkillForUser("user-1", "clean-code")).toEqual({
-      deletedCount: 0,
-    });
-  });
-
-  it("returns deletedCount 0 when concurrent delete removes the row before tx delete", async () => {
-    chainable.returning.mockResolvedValueOnce([]);
-    expect(await deleteSkillForUser("user-1", "clean-code")).toEqual({
-      deletedCount: 0,
-    });
+describe("deleteSkillsForUser", () => {
+  it("returns deletedCount 0 when concurrent delete removes rows or ids are empty", async () => {
     chainable.returning.mockResolvedValueOnce([]);
     expect(await deleteSkillsForUser("user-1", ["id-1"])).toEqual({
       deletedCount: 0,

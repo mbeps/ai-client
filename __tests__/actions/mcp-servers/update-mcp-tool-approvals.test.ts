@@ -87,6 +87,7 @@ describe("updateMcpToolApprovals", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
+    mockSelectWhere.mockResolvedValueOnce([{ blockedTools: null }]);
     mockUpdateReturning.mockResolvedValueOnce([updatedRow]);
 
     const result = await updateMcpToolApprovals({
@@ -137,7 +138,10 @@ describe("updateMcpToolApprovals", () => {
     mockUpdateReturning
       .mockResolvedValueOnce([]) // personal server update returns empty
       .mockResolvedValueOnce([installRow]); // install update succeeds
-    mockSelectWhere.mockResolvedValueOnce([sourceServer]);
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // existing personal server blockedTools lookup
+      .mockResolvedValueOnce([installRow]) // existing install blockedTools lookup
+      .mockResolvedValueOnce([sourceServer]);
 
     const result = await updateMcpToolApprovals({
       serverId: SRV_UUID_PUB,
@@ -189,7 +193,11 @@ describe("updateMcpToolApprovals", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ ...installRow, oauthClientSecret: "user-secret" }]);
     mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([installRow])
       .mockResolvedValueOnce([sourceServer])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([installRow])
       .mockResolvedValueOnce([{ ...sourceServer, oauthClientSecret: null }]);
 
     const fromSource = await updateMcpToolApprovals({
@@ -255,6 +263,85 @@ describe("updateMcpToolApprovals", () => {
         isInstalled: false,
       }),
     });
+  });
+
+  it("strips existing blockedTools when blockedTools is omitted on a personal server", async () => {
+    const updatedRow = {
+      id: SRV_UUID_1,
+      userId,
+      name: "My Server",
+      url: "https://example.com/mcp",
+      headers: null,
+      authType: "none",
+      oauthClientId: null,
+      oauthClientSecret: null,
+      oauthScope: null,
+      enabled: true,
+      isPublic: false,
+      autoApprovedTools: ["fetch"],
+      blockedTools: ["search"],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    mockSelectWhere.mockResolvedValueOnce([{ blockedTools: ["search"] }]);
+    mockUpdateReturning.mockResolvedValueOnce([updatedRow]);
+
+    const result = await updateMcpToolApprovals({
+      serverId: SRV_UUID_1,
+      autoApprovedTools: ["search", "fetch"],
+    });
+
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        autoApprovedTools: ["fetch"],
+      }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("strips existing blockedTools when blockedTools is omitted on an installed server", async () => {
+    const installRow = {
+      id: "inst-1",
+      userId,
+      serverId: "srv-pub",
+      headers: null,
+      oauthClientId: null,
+      oauthClientSecret: null,
+      enabled: true,
+      autoApprovedTools: ["fetch"],
+      blockedTools: ["search"],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const sourceServer = {
+      id: "srv-pub",
+      userId: "owner-1",
+      name: "Public Server",
+      url: "https://public.example.com/mcp",
+      authType: "none",
+      oauthScope: null,
+      oauthClientId: null,
+      oauthClientSecret: null,
+    };
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ blockedTools: ["search"] }])
+      .mockResolvedValueOnce([sourceServer]);
+    mockUpdateReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([installRow]);
+
+    const result = await updateMcpToolApprovals({
+      serverId: SRV_UUID_PUB,
+      autoApprovedTools: ["search", "fetch"],
+    });
+
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        autoApprovedTools: ["fetch"],
+      }),
+    );
+    expect(result.ok).toBe(true);
   });
 
   it("returns NOT_FOUND if neither owned server nor installation exists", async () => {

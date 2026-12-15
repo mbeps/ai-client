@@ -5,7 +5,7 @@ vi.mock("katex/dist/katex.min.css", () => ({}));
 vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
-import { resolveActiveChat } from "@/components/chat/chat-ui";
+import { resolveActiveChat } from "@/components/chat/use-chat-initial-state";
 import type { Chat } from "@/types/chat/chat";
 
 describe("resolveActiveChat", () => {

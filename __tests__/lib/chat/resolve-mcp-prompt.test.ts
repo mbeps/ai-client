@@ -12,13 +12,14 @@ describe("resolveMcpPrompt", () => {
       messages: [
         { content: "Hello prompt" },
         { content: { type: "text", text: "Text content" } },
+        { content: { type: "text" } },
         { content: { text: "Alt text content" } },
         { content: { type: "image" } }, // fallback to ""
       ],
     });
 
     const result = await resolveMcpPrompt("srv-1", "prompt-1");
-    expect(result).toBe("Hello prompt\n\nText content\n\nAlt text content\n\n");
+    expect(result).toBe("Hello prompt\n\nText content\n\n\n\nAlt text content\n\n");
   });
 
   it("handles ok: true Result envelope", async () => {
@@ -41,6 +42,15 @@ describe("resolveMcpPrompt", () => {
 
     await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow(
       "Prompt not found",
+    );
+
+    getMcpPromptMock.mockResolvedValue({
+      ok: false,
+      error: { code: "INTERNAL", message: "" },
+    });
+
+    await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow(
+      'Failed to load MCP prompt "prompt-1"',
     );
   });
 

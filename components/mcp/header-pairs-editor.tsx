@@ -4,6 +4,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const MAX_HEADER_PAIRS = 50;
+
 /**
  * Represents a key-value pair for an HTTP header.
  *
@@ -87,7 +89,7 @@ export function HeaderPairsEditor({
           variant="outline"
           size="sm"
           onClick={handleAddPair}
-          disabled={disabled}
+          disabled={disabled || pairs.length >= MAX_HEADER_PAIRS}
           className="h-7 gap-1 px-2 text-xs"
         >
           <Plus className="size-3.5" />

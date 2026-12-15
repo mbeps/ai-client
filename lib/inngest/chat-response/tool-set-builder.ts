@@ -23,12 +23,12 @@ import {
   resolveContextSkills,
   resolveSkillPromptSections,
 } from "@/lib/skills/resolve-context-skills";
-import {
-  createSubagentDispatchTool,
-  filterToolsForAgent,
-} from "@/lib/subagents/create-subagent-dispatch-tool";
+import { createSubagentDispatchTool } from "@/lib/subagents/create-subagent-dispatch-tool";
 import { registerScratchpadTools } from "@/lib/subagents/register-subagent-tools";
-import { createSubagentModelResolver } from "@/lib/subagents/subagent-dispatch-helpers";
+import {
+  createSubagentModelResolver,
+  filterToolsForAgent,
+} from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { ToolPermissionMode } from "@/types/tool/approval";

@@ -16,8 +16,6 @@ import type { DownloadItem } from "@/types/download/download-item";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
-export { inferDownloadType };
-
 type RegisterDownloadFn = (
   url: string,
   rawTitle?: string,

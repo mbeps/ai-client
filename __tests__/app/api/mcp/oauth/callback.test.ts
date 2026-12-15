@@ -19,7 +19,6 @@ const saveMcpOAuthCredentialMock = vi.hoisted(() =>
 );
 vi.mock("@/lib/mcp/oauth/mcp-oauth-credentials", () => ({
   claimMcpOAuthCredentialByState: getMcpOAuthCredentialByStateMock,
-  getMcpOAuthCredentialByState: getMcpOAuthCredentialByStateMock,
   saveMcpOAuthCredential: saveMcpOAuthCredentialMock,
 }));
 

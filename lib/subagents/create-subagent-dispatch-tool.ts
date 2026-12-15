@@ -30,8 +30,6 @@ import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
 import type { Agent } from "@/types/agent/agent";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
-export { filterToolsForAgent, resolveTargetAgent };
-
 const log = getLogger(["app", "subagents", "dispatch"]);
 
 const DEFAULT_MAX_CONCURRENT_SUBAGENTS = 4;

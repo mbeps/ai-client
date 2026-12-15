@@ -53,7 +53,38 @@ export const updateMcpToolApprovals = defineAction(
       blockedTools !== undefined
         ? [...new Set(blockedTools.map((t) => t.trim()).filter(Boolean))]
         : undefined;
-    const blockedSet = new Set(cleanedBlocked);
+
+    let existingBlocked: string[] = [];
+    if (cleanedBlocked === undefined) {
+      const [personal] = await db
+        .select({ blockedTools: mcpServer.blockedTools })
+        .from(mcpServer)
+        .where(
+          and(
+            eq(mcpServer.id, serverId),
+            eq(mcpServer.userId, session.user.id),
+          ),
+        );
+      if (personal) {
+        existingBlocked = personal.blockedTools ?? [];
+      } else {
+        const [install] = await db
+          .select({ blockedTools: userMcpServerInstall.blockedTools })
+          .from(userMcpServerInstall)
+          .where(
+            and(
+              eq(userMcpServerInstall.userId, session.user.id),
+              or(
+                eq(userMcpServerInstall.id, serverId),
+                eq(userMcpServerInstall.serverId, serverId),
+              ),
+            ),
+          );
+        existingBlocked = install?.blockedTools ?? [];
+      }
+    }
+
+    const blockedSet = new Set(cleanedBlocked ?? existingBlocked);
     const cleaned = [
       ...new Set(autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
     ].filter((t) => !blockedSet.has(t));

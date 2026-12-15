@@ -59,15 +59,10 @@ const consoleFormatter = getAnsiColorFormatter({
 export function configureLoggingSync(): void {
   if (initialized) return;
 
-  const envRecord = env as unknown as Record<string, unknown>;
-  const isTest =
-    typeof process !== "undefined" &&
-    (envRecord?.NODE_ENV === "test" || Boolean(envRecord?.VITEST));
+  const isTest = env.NODE_ENV === "test" || Boolean(env.VITEST);
 
-  const logLevel =
-    typeof process !== "undefined" && typeof envRecord?.LOG_LEVEL === "string"
-      ? (envRecord.LOG_LEVEL as LogLevel)
-      : "info";
+  const logLevel: LogLevel =
+    typeof env.LOG_LEVEL === "string" ? env.LOG_LEVEL : "info";
 
   try {
     configureSync({
@@ -137,13 +132,6 @@ export function configureLoggingSync(): void {
       }
     }
   };
-}
-
-/**
- * Async entry point for application startup (optional instrumentation hook).
- */
-export async function configureLogging(): Promise<void> {
-  configureLoggingSync();
 }
 
 /**

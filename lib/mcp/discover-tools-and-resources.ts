@@ -1,14 +1,13 @@
 import { MCP_SETTINGS } from "@/config/mcp";
 import { getLogger } from "@/lib/logger";
-import { withTimeout } from "@/lib/mcp/with-timeout";
-
-const log = getLogger(["app", "mcp", "discover"]);
-
 import { withMcpServer } from "@/lib/mcp/with-mcp-server";
+import { withTimeout } from "@/lib/mcp/with-timeout";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { DiscoveredResource } from "@/types/mcp/discovered-resource";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+
+const log = getLogger(["app", "mcp", "discover"]);
 
 type McpDiscoveryClient = Parameters<Parameters<typeof withMcpServer>[1]>[0];
 interface RawMcpTool {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { configureLogging, configureLoggingSync, getLogger, logger } from "@/lib/logger";
+import { configureLoggingSync, getLogger, logger } from "@/lib/logger";
 
 vi.mock("@/config/env", () => ({
   env: {
@@ -31,10 +31,7 @@ const logTapeMock = (sink: Record<string, ReturnType<typeof vi.fn>>) => ({
 describe("lib/logger", () => {
   it("synchronously configures logging without error", () => {
     expect(() => configureLoggingSync()).not.toThrow();
-  });
-
-  it("asynchronously configures logging without error", async () => {
-    await expect(configureLogging()).resolves.toBeUndefined();
+    expect(() => configureLoggingSync()).not.toThrow();
   });
 
   it("returns a functional LogTape logger from getLogger", () => {
@@ -48,6 +45,7 @@ describe("lib/logger", () => {
     // Calling logging methods should not throw
     expect(() => log.debug("Test debug message")).not.toThrow();
     expect(() => log.info("Test info message with value {val}", { val: 42 })).not.toThrow();
+    expect(() => log.info("Test info with Error", { err: new Error("x") })).not.toThrow();
     expect(() => log.warn("Test warn message")).not.toThrow();
     expect(() => log.error("Test error message: {err}", { err: "database failure" })).not.toThrow();
   });
@@ -60,6 +58,10 @@ describe("lib/logger", () => {
     expect(() => logger.error("Facade error", new Error("Boom"), { extra: "data" })).not.toThrow();
     expect(() => logger.error("Facade error with string", "string error")).not.toThrow();
     expect(() => logger.audit("Create Project", { userId: "user-123", name: "Test" })).not.toThrow();
+
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(() => logger.info("Circular props", circular)).not.toThrow();
   });
 
   it("handles configureSync throwing an error gracefully", async () => {
@@ -295,11 +297,16 @@ describe("lib/logger", () => {
           type: "deprecated",
           feature: "old-param",
         },
+        {
+          type: "deprecated",
+          feature: "old-param",
+          details: "use new-param",
+        },
         "raw-string-warning" as any,
       ],
     });
 
-    expect(warnMock).toHaveBeenCalledTimes(3);
+    expect(warnMock).toHaveBeenCalledTimes(4);
 
     vi.doUnmock("@logtape/logtape");
     vi.resetModules();

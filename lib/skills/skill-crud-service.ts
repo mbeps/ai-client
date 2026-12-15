@@ -246,41 +246,6 @@ async function unbindSkillRefs(
 }
 
 /**
- * Deletes a skill owned by the user and reports how many rows went.
- *
- * @param userId - User identifier
- * @param idOrName - Target id or name
- * @returns The resolved result
- * @author Maruf Bepary
- */
-export async function deleteSkillForUser(
-  userId: string,
-  idOrName: string,
-): Promise<{ deletedCount: number }> {
-  const existing = await resolveSkillRow(userId, idOrName);
-  if (!existing) return { deletedCount: 0 };
-
-  return db.transaction(async (tx) => {
-    const deleted = await tx
-      .delete(skill)
-      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-      .returning({ id: skill.id });
-
-    if (deleted.length === 0) {
-      return { deletedCount: 0 };
-    }
-
-    await unbindSkillRefs(
-      tx,
-      userId,
-      deleted.map((r) => r.id),
-    );
-
-    return { deletedCount: deleted.length };
-  });
-}
-
-/**
  * Batch-deletes multiple skills by UUID owned by the user in a single transaction.
  *
  * @param userId - User identifier

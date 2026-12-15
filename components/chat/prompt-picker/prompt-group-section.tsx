@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  *
  * @author Maruf Bepary
  */
-export interface PromptCardItemProps {
+interface PromptCardItemProps {
   /** The prompt item data. */
   item: MentionPromptItem;
   /** Whether this prompt is currently checked. */

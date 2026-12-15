@@ -9,7 +9,7 @@ import type {
 } from "@/lib/inngest/chat-response/chat-response-types";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { resolveTargetAgent } from "@/lib/subagents/create-subagent-dispatch-tool";
+import { resolveTargetAgent } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { PendingApproval } from "@/types/tool/approval";
 

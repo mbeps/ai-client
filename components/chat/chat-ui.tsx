@@ -44,8 +44,6 @@ import {
 import type { Chat } from "@/types/chat/chat";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
-export { resolveActiveChat } from "@/components/chat/use-chat-initial-state";
-
 function useChatScrollToBottom() {
   const scrollRef = useRef<HTMLDivElement>(null);
 

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isStorageUrl } from "@/lib/chat/downloads/download-eligibility";
-import {
-  extractMessageDownloads,
-  inferDownloadType,
-} from "@/lib/chat/extract-message-downloads";
+import { inferDownloadType } from "@/lib/chat/downloads/download-type-inference";
+import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
