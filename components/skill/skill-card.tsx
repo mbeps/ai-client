@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { deleteSkill } from "@/actions/skills/delete-skill";
 import { toggleSkillEnabled } from "@/actions/skills/toggle-skill";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
+import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -28,34 +29,6 @@ interface SkillCardProps {
   skill: Skill;
 }
 
-function getSkillScopeLabel(
-  skill: Skill,
-  projects: Array<{ id: string; name: string }>,
-  agents: Array<{ id: string; name: string }>,
-): string {
-  const projectIds = skill.projectIds ?? [];
-  const agentIds = skill.agentIds ?? [];
-  const projectCount = projectIds.length;
-  const agentCount = agentIds.length;
-
-  if (projectCount > 0 && agentCount > 0) {
-    return `${projectCount} Proj, ${agentCount} Agent`;
-  }
-  if (projectCount === 1) {
-    return `Project: ${projects.find((p) => p.id === projectIds[0])?.name || "Project"}`;
-  }
-  if (projectCount > 1) {
-    return `${projectCount} Projects`;
-  }
-  if (agentCount === 1) {
-    return `Agent: ${agents.find((a) => a.id === agentIds[0])?.name || "Agent"}`;
-  }
-  if (agentCount > 1) {
-    return `${agentCount} Agents`;
-  }
-  return "Global";
-}
-
 /**
  * Card displaying Agent Skill summary, toggle switch, and delete action.
  * The top section uses Next.js Link for navigation; the bottom section houses metadata badges and actions.
@@ -70,7 +43,7 @@ export function SkillCard({ skill }: SkillCardProps) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const detailUrl = ROUTES.SETTINGS.SKILLS.detail(skill.id);
-  const scopeLabel = getSkillScopeLabel(skill, projects, agents);
+  const scopeLabel = formatEntityScopeLabel(skill, projects, agents);
 
   const handleToggle = async (checked: boolean) => {
     setIsToggling(true);

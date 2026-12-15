@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { ALGORITHM, getSecret } from "@/lib/encryption/shared";
 
 const IV_HEX_RE = /^[0-9a-f]{24}$/i;

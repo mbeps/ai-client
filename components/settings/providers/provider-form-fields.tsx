@@ -136,7 +136,11 @@ export function ProviderFormFields({
             Disabled providers stay configured but hidden from runtime routing.
           </p>
         </div>
-        <Switch checked={isEnabled} onCheckedChange={onIsEnabledChange} />
+        <Switch
+          checked={isEnabled}
+          onCheckedChange={onIsEnabledChange}
+          aria-label="Provider enabled"
+        />
       </div>
 
       <div className="space-y-2">
@@ -173,10 +177,12 @@ export function ProviderFormFields({
                 value={row.key}
                 onChange={(e) => updateRow(index, { key: e.target.value })}
                 placeholder="Header name"
+                aria-label={`Header name ${index + 1}`}
               />
               <Input
                 value={row.value}
                 onChange={(e) => updateRow(index, { value: e.target.value })}
+                aria-label={`Header value ${index + 1}`}
                 placeholder={
                   isEdit && hasSavedHeaders
                     ? "Saved — enter new value to replace"
@@ -189,6 +195,7 @@ export function ProviderFormFields({
                 size="icon"
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive h-9 w-9"
                 onClick={() => removeRow(index)}
+                aria-label={`Remove header ${index + 1}`}
               >
                 <Trash2 className="h-4 w-4" />
                 <span className="sr-only">Remove</span>

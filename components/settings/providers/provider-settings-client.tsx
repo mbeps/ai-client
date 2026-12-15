@@ -105,11 +105,7 @@ export function ProviderSettingsClient({
       </SidebarTabsList>
 
       <SidebarTabsContent value="providers" className="space-y-4">
-        <ProviderList
-          providers={providers}
-          models={rawModels}
-          onRefresh={refreshAll}
-        />
+        <ProviderList providers={providers} onRefresh={refreshAll} />
       </SidebarTabsContent>
 
       <SidebarTabsContent value="models" className="space-y-4">

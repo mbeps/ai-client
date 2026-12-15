@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
@@ -72,30 +72,35 @@ export function useModelTableActions(
 ) {
   const [busyModelId, setBusyModelId] = useState<string | null>(null);
 
-  const runModelAction = async (
-    modelId: string,
-    action: () => Promise<unknown>,
-  ): Promise<void> => {
-    setBusyModelId(modelId);
-    try {
-      const res = await action();
-      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+  // Read the latest refresh callback via a ref so `runModelAction` keeps a
+  // stable identity and memoized table rows are not re-rendered needlessly.
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+
+  const runModelAction = useCallback(
+    async (modelId: string, action: () => Promise<unknown>): Promise<void> => {
+      setBusyModelId(modelId);
+      try {
+        const res = await action();
+        if (res && typeof res === "object" && "ok" in res && !res.ok) {
+          toast.error(
+            (res as { error?: { message?: string } }).error?.message ||
+              "Model action failed",
+          );
+          return;
+        }
+        invalidateProviderRegistryCache(undefined, { silent: true });
+        await onRefreshRef.current();
+      } catch (error) {
         toast.error(
-          (res as { error?: { message?: string } }).error?.message ||
-            "Model action failed",
+          error instanceof Error ? error.message : "Model action failed",
         );
-        return;
+      } finally {
+        setBusyModelId(null);
       }
-      invalidateProviderRegistryCache(undefined, { silent: true });
-      await onRefresh();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Model action failed",
-      );
-    } finally {
-      setBusyModelId(null);
-    }
-  };
+    },
+    [],
+  );
 
   const handleBulkAction = async (action: "enable" | "disable" | "delete") => {
     const targetIds = Array.from(selectedIds);

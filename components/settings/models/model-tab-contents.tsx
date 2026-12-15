@@ -269,7 +269,11 @@ export function ModelTypeTab({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div
+        role="radiogroup"
+        aria-label="Model type"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+      >
         {MODEL_TYPE_OPTIONS.map(({ value, label, description, icon: Icon }) => {
           const isSelected = form.modelType === value;
           return (
@@ -399,7 +403,11 @@ export function ModelCapabilitiesTab({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div
+        role="group"
+        aria-label="Model capabilities"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+      >
         {CAPABILITY_CONFIG.map(({ key, label, description, icon: Icon }) => {
           const isChecked = form[key];
           return (

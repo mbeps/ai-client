@@ -41,12 +41,67 @@ import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 /**
+ * Loads chats once when the store is empty and returns this agent's chats
+ * matching `searchQuery`, newest first.
+ */
+function useAgentChats(agentId: string, searchQuery: string) {
+  const chats = useAppStore((state) => state.chats);
+  const loadChats = useAppStore((state) => state.loadChats);
+
+  useEffect(() => {
+    if (Object.keys(useAppStore.getState().chats).length === 0) {
+      listChats()
+        .then((res) => {
+          if (res.ok) loadChats(res.value, []);
+        })
+        .catch(() => {});
+    }
+  }, [loadChats]);
+
+  return useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    const list = Object.values(chats).filter(
+      (c) => c.agentId === agentId && c.title.toLowerCase().includes(q),
+    );
+    return sortByUpdatedAt(list);
+  }, [chats, agentId, searchQuery]);
+}
+
+/** Deletes the agent, syncs the store, and returns to the agents list. */
+function useAgentDeletion(agentId: string) {
+  const router = useRouter();
+  const loadAgents = useAppStore((state) => state.loadAgents);
+  const deleteAgentFromStore = useAppStore((state) => state.deleteAgent);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      const res = await deleteAgent(agentId);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to delete agent");
+        return;
+      }
+      deleteAgentFromStore(agentId);
+      await loadAgents();
+      toast.success("Agent deleted");
+      router.push(ROUTES.AGENTS.path);
+    } catch {
+      toast.error("Failed to delete agent");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return { deleting, handleDelete };
+}
+
+/**
  * Agent detail & workspace page (/agents/[id]).
  * Supports both custom user Agents and read-only Built-in System Agents.
  */
 export default function AgentDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const rawId = typeof params.id === "string" ? params.id : "";
   let agentId: string;
   try {
@@ -57,12 +112,9 @@ export default function AgentDetailPage() {
   if (agentId === "new") notFound();
 
   const agents = useAppStore((state) => state.agents);
-  const chats = useAppStore((state) => state.chats);
   const mcpServers = useAppStore((state) => state.mcpServers);
   const skills = useAppStore((state) => state.skills);
-  const loadChats = useAppStore((state) => state.loadChats);
   const loadAgents = useAppStore((state) => state.loadAgents);
-  const deleteAgentFromStore = useAppStore((state) => state.deleteAgent);
   const createNewChat = useCreateChat();
 
   const { isLoading: hydrationLoading } = useResourceHydration([
@@ -91,7 +143,6 @@ export default function AgentDetailPage() {
   );
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [deleting, setDeleting] = useState(false);
 
   const {
     form,
@@ -106,23 +157,8 @@ export default function AgentDetailPage() {
     handleSaveGuardrails,
   } = useAgentEditor(agentId, agent);
 
-  useEffect(() => {
-    if (Object.keys(useAppStore.getState().chats).length === 0) {
-      listChats()
-        .then((res) => {
-          if (res.ok) loadChats(res.value, []);
-        })
-        .catch(() => {});
-    }
-  }, [loadChats]);
-
-  const filteredChats = useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    const list = Object.values(chats).filter(
-      (c) => c.agentId === agentId && c.title.toLowerCase().includes(q),
-    );
-    return sortByUpdatedAt(list);
-  }, [chats, agentId, searchQuery]);
+  const filteredChats = useAgentChats(agentId, searchQuery);
+  const { deleting, handleDelete } = useAgentDeletion(agentId);
 
   if (!agent) {
     if (hydrationLoading || isWaitingForRefresh) {
@@ -134,25 +170,6 @@ export default function AgentDetailPage() {
   const isBuiltIn = Boolean(agent.isBuiltIn);
   const isKbReader = agent.id === "builtin:kb-reader";
   const activeTab = isBuiltIn && tab === "danger" ? "chats" : tab;
-
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      const res = await deleteAgent(agentId);
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to delete agent");
-        return;
-      }
-      deleteAgentFromStore(agentId);
-      await loadAgents();
-      toast.success("Agent deleted");
-      router.push(ROUTES.AGENTS.path);
-    } catch {
-      toast.error("Failed to delete agent");
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <PageContainer className="space-y-6">

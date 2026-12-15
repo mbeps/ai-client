@@ -1,7 +1,6 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
-import { chat } from "@/drizzle/schemas/chat-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
@@ -12,8 +11,9 @@ import {
 import { deleteEntityFactory } from "@/lib/factories/delete-entity-factory";
 
 /**
- * Deletes one or more projects and atomically unbinds them from chats, skills,
- * and prompts for the authenticated user within a single transaction.
+ * Deletes one or more projects and atomically unbinds them from skills and
+ * prompts for the authenticated user within a single transaction. Chats are
+ * unbound by the `chat.project_id` `ON DELETE SET NULL` foreign key.
  * Runs on server only — never call from client components.
  *
  * @param idOrIds - UUID or array of UUIDs of the projects to delete; must be owned by the authenticated user.
@@ -24,7 +24,6 @@ import { deleteEntityFactory } from "@/lib/factories/delete-entity-factory";
  */
 export const deleteProject = deleteEntityFactory({
   table: project,
-  unbind: { table: chat, field: chat.projectId },
   onDeleteTx: async (tx, userId, deletedIds) => {
     await Promise.all([
       tx

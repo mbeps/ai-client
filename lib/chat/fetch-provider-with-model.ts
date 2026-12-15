@@ -45,7 +45,8 @@ export async function fetchProviderWithModel(
     .from(aiModel)
     .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
     .where(and(...whereClause))
-    .orderBy(desc(aiProvider.isEnabled), desc(aiModel.isEnabled));
+    .orderBy(desc(aiProvider.isEnabled), desc(aiModel.isEnabled))
+    .limit(1);
 
   const row = rows[0];
 

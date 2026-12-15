@@ -487,6 +487,15 @@ describe("listAgents", () => {
 });
 
 describe("renameAgent", () => {
+  it("returns UNAUTHORIZED before the built-in check when unauthenticated", async () => {
+    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    const res = await renameAgent("builtin:planner", "New Name");
+    expect(res).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.UNAUTHORIZED, message: "Unauthorized" },
+    });
+  });
+
   it("rejects renaming a built-in agent", async () => {
     const res = await renameAgent("builtin:planner", "New Name");
     expect(res).toEqual({

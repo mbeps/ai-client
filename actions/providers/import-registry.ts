@@ -46,6 +46,36 @@ export type ImportRegistryError =
       readonly duplicateModelIds?: readonly string[];
     };
 
+type IncomingModel =
+  ImportProviderRegistryInput["providers"][number]["models"][number];
+
+/** Maps an imported model definition onto an `ai_model` insert row. */
+function toModelInsertRow(
+  userId: string,
+  providerId: string,
+  model: IncomingModel,
+): typeof aiModel.$inferInsert {
+  return {
+    providerId,
+    userId,
+    modelId: model.modelId,
+    label: model.label,
+    modelType: model.modelType,
+    contextWindow: model.contextWindow,
+    embeddingDimensions: model.embeddingDimensions,
+    capTools: model.capabilities.tools,
+    capVision: model.capabilities.vision,
+    capReasoning: model.capabilities.reasoning,
+    capStructuredOutput: model.capabilities.structuredOutput,
+    reasoningEffortFormat: model.reasoningEffortFormat ?? "none",
+    modelOptions: model.modelOptions
+      ? JSON.stringify(model.modelOptions)
+      : null,
+    isManuallyAdded: model.isManuallyAdded,
+    isEnabled: model.isEnabled ?? true,
+  };
+}
+
 /**
  * Imports a provider registry export payload, creating or updating providers and nested models.
  *
@@ -107,16 +137,14 @@ export const importProviderRegistry = defineAction(
         const modelsToInsert: (typeof aiModel.$inferInsert)[] = [];
 
         for (const incomingProvider of parsed.providers) {
-          let existingProvider = providerByName.get(incomingProvider.name);
-
-          if (!existingProvider) {
-            existingProvider = existingProviders.find(
+          const existingProvider =
+            providerByName.get(incomingProvider.name) ??
+            existingProviders.find(
               (c) =>
                 c.baseUrl === incomingProvider.baseUrl &&
                 !touchedProviderIds.has(c.id) &&
                 !incomingNames.has(c.name),
             );
-          }
 
           const encrypted = toEncryptedProviderValues({
             apiKey: incomingProvider.apiKey ?? null,
@@ -173,26 +201,9 @@ export const importProviderRegistry = defineAction(
             }
 
             existingModelKeys.add(modelKey);
-            modelsToInsert.push({
-              providerId: provider.id,
-              userId: session.user.id,
-              modelId: incomingModel.modelId,
-              label: incomingModel.label,
-              modelType: incomingModel.modelType,
-              contextWindow: incomingModel.contextWindow,
-              embeddingDimensions: incomingModel.embeddingDimensions,
-              capTools: incomingModel.capabilities.tools,
-              capVision: incomingModel.capabilities.vision,
-              capReasoning: incomingModel.capabilities.reasoning,
-              capStructuredOutput: incomingModel.capabilities.structuredOutput,
-              reasoningEffortFormat:
-                incomingModel.reasoningEffortFormat ?? "none",
-              modelOptions: incomingModel.modelOptions
-                ? JSON.stringify(incomingModel.modelOptions)
-                : null,
-              isManuallyAdded: incomingModel.isManuallyAdded,
-              isEnabled: incomingModel.isEnabled ?? true,
-            });
+            modelsToInsert.push(
+              toModelInsertRow(session.user.id, provider.id, incomingModel),
+            );
 
             modelsCreated += 1;
           }

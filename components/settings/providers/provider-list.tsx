@@ -21,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
 import { useApiError } from "@/hooks/use-api-error";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
 /**
@@ -31,7 +30,6 @@ import type { AiProviderRow } from "@/types/provider/ai-provider-row";
  */
 type ProviderListProps = {
   providers: AiProviderRow[];
-  models: AiModelRow[];
   onRefresh: () => Promise<void>;
 };
 
@@ -40,15 +38,10 @@ type ProviderListProps = {
  * Clicking a provider card's edit action navigates to the dedicated provider detail page.
  *
  * @param props.providers - Array of configured providers to display.
- * @param props.models - Array of models (for counting models per provider).
  * @param props.onRefresh - Callback to refresh the provider list after mutations.
  * @author Maruf Bepary
  */
-export function ProviderList({
-  providers,
-  models: _models,
-  onRefresh,
-}: ProviderListProps) {
+export function ProviderList({ providers, onRefresh }: ProviderListProps) {
   const { handleApiError } = useApiError();
   const [search, setSearch] = useState("");
   const [providerToDelete, setProviderToDelete] =

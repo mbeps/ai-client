@@ -150,6 +150,15 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
     });
   }, [filteredModels, visibleSelectedIds.size]);
 
+  const handleToggleEnabled = useCallback(
+    (model: AiModelRow, checked: boolean) =>
+      void runModelAction(model.id, async () => {
+        const res = await updateModels(model.id, { isEnabled: checked });
+        if (!res.ok) throw new Error(res.error.message);
+      }),
+    [runModelAction],
+  );
+
   const toggleSelectOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -250,15 +259,8 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                 isSelected={visibleSelectedIds.has(model.id)}
                 isBusy={busyModelId === model.id}
                 onToggleSelect={toggleSelectOne}
-                onToggleEnabled={(m, checked) =>
-                  void runModelAction(m.id, async () => {
-                    const res = await updateModels(m.id, {
-                      isEnabled: checked,
-                    });
-                    if (!res.ok) throw new Error(res.error.message);
-                  })
-                }
-                onDelete={(m) => setModelToDelete(m)}
+                onToggleEnabled={handleToggleEnabled}
+                onDelete={setModelToDelete}
               />
             ))}
 

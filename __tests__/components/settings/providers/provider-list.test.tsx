@@ -101,7 +101,6 @@ describe("ProviderList", () => {
     render(
       <ProviderList
         providers={[providerFixture]}
-        models={[]}
         onRefresh={onRefresh}
       />,
     );
@@ -150,7 +149,6 @@ describe("ProviderList", () => {
     render(
       <ProviderList
         providers={[providerFixture]}
-        models={[]}
         onRefresh={onRefresh}
       />,
     );
@@ -195,7 +193,6 @@ describe("ProviderList", () => {
     render(
       <ProviderList
         providers={[providerFixture]}
-        models={[]}
         onRefresh={onRefresh}
       />,
     );

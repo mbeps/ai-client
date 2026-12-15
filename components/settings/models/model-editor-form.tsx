@@ -114,6 +114,102 @@ function buildInitialModelFormState(
   };
 }
 
+type ModelPayloadResult =
+  | { ok: true; payload: ReturnType<typeof toModelPayload> }
+  | { ok: false; error: string };
+
+/** Shapes validated form values into the create/update action payload. */
+function toModelPayload(
+  form: ModelFormState,
+  contextWindow: number,
+  embeddingDimensions: number | null,
+  modelOptions: Record<string, unknown> | null,
+) {
+  return {
+    providerId: form.providerId,
+    modelId: form.modelId.trim(),
+    label: form.label.trim(),
+    modelType: form.modelType,
+    contextWindow,
+    embeddingDimensions,
+    capTools: form.capTools,
+    capVision: form.capVision,
+    capReasoning: form.capReasoning,
+    capStructuredOutput: form.capStructuredOutput,
+    reasoningEffortFormat: form.reasoningEffortFormat,
+    modelOptions,
+    isEnabled: form.isEnabled,
+  };
+}
+
+/**
+ * Validates the numeric and JSON fields of the form and builds the action payload.
+ *
+ * @param form - Current form state
+ * @returns The payload, or the first user-facing validation error
+ */
+function buildModelPayload(form: ModelFormState): ModelPayloadResult {
+  const contextWindow = parseBoundedInt(
+    form.contextWindow,
+    MIN_CONTEXT_WINDOW,
+    MAX_CONTEXT_WINDOW,
+  );
+  if (contextWindow === null) {
+    return {
+      ok: false,
+      error: `Context window must be an integer between ${MIN_CONTEXT_WINDOW} and ${MAX_CONTEXT_WINDOW.toLocaleString()}`,
+    };
+  }
+
+  let embeddingDimensions: number | null = null;
+  const requiresEmbeddingDimension =
+    form.modelType === "embedding" || form.modelType === "both";
+  if (
+    requiresEmbeddingDimension &&
+    form.embeddingDimensions.trim().length > 0
+  ) {
+    embeddingDimensions = parseBoundedInt(
+      form.embeddingDimensions,
+      MIN_EMBEDDING_DIMENSIONS,
+      MAX_EMBEDDING_DIMENSIONS,
+    );
+    if (embeddingDimensions === null) {
+      return {
+        ok: false,
+        error: `Embedding dimensions must be an integer between ${MIN_EMBEDDING_DIMENSIONS} and ${MAX_EMBEDDING_DIMENSIONS.toLocaleString()}`,
+      };
+    }
+  }
+
+  let modelOptions: Record<string, unknown> | null = null;
+  if (form.modelOptions.trim().length > 0) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(form.modelOptions);
+    } catch {
+      return { ok: false, error: "Invalid JSON format in Model Options" };
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return { ok: false, error: "Model options must be a valid JSON object" };
+    }
+    modelOptions = parsed as Record<string, unknown>;
+  }
+
+  return {
+    ok: true,
+    payload: toModelPayload(
+      form,
+      contextWindow,
+      embeddingDimensions,
+      modelOptions,
+    ),
+  };
+}
+
 export type ModelEditorFormProps = {
   model?: AiModelRow | null;
   providers: AiProviderRow[];
@@ -158,9 +254,6 @@ export function ModelEditorForm({
     setForm((prev) => ({ ...prev, [field]: val }));
   };
 
-  const requiresEmbeddingDimension =
-    form.modelType === "embedding" || form.modelType === "both";
-
   const canSave =
     form.providerId.trim().length > 0 &&
     form.modelId.trim().length > 0 &&
@@ -168,73 +261,15 @@ export function ModelEditorForm({
     !isSaving;
 
   const handleSave = async (): Promise<void> => {
-    const parsedContextWindow = parseBoundedInt(
-      form.contextWindow,
-      MIN_CONTEXT_WINDOW,
-      MAX_CONTEXT_WINDOW,
-    );
-    if (parsedContextWindow === null) {
-      toast.error(
-        `Context window must be an integer between ${MIN_CONTEXT_WINDOW} and ${MAX_CONTEXT_WINDOW.toLocaleString()}`,
-      );
+    const built = buildModelPayload(form);
+    if (!built.ok) {
+      toast.error(built.error);
       return;
     }
-
-    let parsedEmbeddingDimensions: number | null = null;
-    if (
-      requiresEmbeddingDimension &&
-      form.embeddingDimensions.trim().length > 0
-    ) {
-      parsedEmbeddingDimensions = parseBoundedInt(
-        form.embeddingDimensions,
-        MIN_EMBEDDING_DIMENSIONS,
-        MAX_EMBEDDING_DIMENSIONS,
-      );
-      if (parsedEmbeddingDimensions === null) {
-        toast.error(
-          `Embedding dimensions must be an integer between ${MIN_EMBEDDING_DIMENSIONS} and ${MAX_EMBEDDING_DIMENSIONS.toLocaleString()}`,
-        );
-        return;
-      }
-    }
-
-    let parsedOptions: Record<string, unknown> | null = null;
-    if (form.modelOptions.trim().length > 0) {
-      try {
-        const parsed = JSON.parse(form.modelOptions);
-        if (
-          typeof parsed !== "object" ||
-          parsed === null ||
-          Array.isArray(parsed)
-        ) {
-          toast.error("Model options must be a valid JSON object");
-          return;
-        }
-        parsedOptions = parsed as Record<string, unknown>;
-      } catch {
-        toast.error("Invalid JSON format in Model Options");
-        return;
-      }
-    }
+    const { payload } = built;
 
     setIsSaving(true);
     try {
-      const payload = {
-        providerId: form.providerId,
-        modelId: form.modelId.trim(),
-        label: form.label.trim(),
-        modelType: form.modelType,
-        contextWindow: parsedContextWindow,
-        embeddingDimensions: parsedEmbeddingDimensions,
-        capTools: form.capTools,
-        capVision: form.capVision,
-        capReasoning: form.capReasoning,
-        capStructuredOutput: form.capStructuredOutput,
-        reasoningEffortFormat: form.reasoningEffortFormat,
-        modelOptions: parsedOptions,
-        isEnabled: form.isEnabled,
-      };
-
       if (isEdit && model) {
         const res = await updateModels(model.id, {
           label: payload.label,

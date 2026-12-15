@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { deletePrompt } from "@/actions/prompts/delete-prompt";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
+import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
@@ -34,22 +35,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
 
   const detailUrl = ROUTES.SETTINGS.PROMPTS.detail(prompt.id);
 
-  const projectCount = prompt.projectIds?.length ?? 0;
-  const resolvedAgentIds = prompt.agentIds ?? [];
-  const agentCount = resolvedAgentIds.length;
-
-  let scopeLabel = "Global";
-  if (projectCount > 0 && agentCount > 0) {
-    scopeLabel = `${projectCount} Proj, ${agentCount} Agent`;
-  } else if (projectCount === 1) {
-    scopeLabel = `Project: ${projects.find((p) => p.id === prompt.projectIds[0])?.name || "Project"}`;
-  } else if (projectCount > 1) {
-    scopeLabel = `${projectCount} Projects`;
-  } else if (agentCount === 1) {
-    scopeLabel = `Agent: ${agents.find((a) => a.id === resolvedAgentIds[0])?.name || "Agent"}`;
-  } else if (agentCount > 1) {
-    scopeLabel = `${agentCount} Agents`;
-  }
+  const scopeLabel = formatEntityScopeLabel(prompt, projects, agents);
 
   const handleDelete = async () => {
     setIsDeleting(true);

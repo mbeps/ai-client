@@ -1,26 +1,10 @@
 "use client";
 
-import {
-  Ban,
-  Globe,
-  Loader2,
-  Plus,
-  Save,
-  SlidersHorizontal,
-} from "lucide-react";
-import Link from "next/link";
-import { useMemo } from "react";
-import { PromptPicker } from "@/components/chat/prompt-picker";
-import { PromptCard } from "@/components/prompt/prompt-card";
+import { Loader2, Save } from "lucide-react";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
-import {
-  SelectionModeCards,
-  type SelectionModeOption,
-} from "@/components/shared/selection-mode-cards";
+import { PromptShortcutsSection } from "@/components/shared/prompt-shortcuts-section";
 import { Button } from "@/components/ui/button";
 import { PROMPTS } from "@/config/prompts";
-import { ROUTES } from "@/config/routes";
-import { useAppStore } from "@/lib/store/use-app-store";
 
 /**
  * Props for the AgentPromptTab component.
@@ -42,30 +26,6 @@ export interface AgentPromptTabProps {
   disabled?: boolean;
 }
 
-const MODE_OPTIONS: SelectionModeOption<"all" | "none" | "specific">[] = [
-  {
-    value: "all" as const,
-    title: "All Global Prompts (Default)",
-    description:
-      "All global prompt shortcuts are accessible inside chats with this agent.",
-    icon: Globe,
-  },
-  {
-    value: "none" as const,
-    title: "Agent Prompts Only",
-    description:
-      "Exclude all global prompts. Only shortcuts created specifically for this agent are accessible.",
-    icon: Ban,
-  },
-  {
-    value: "specific" as const,
-    title: "Specific Global Prompts",
-    description:
-      "Allow only explicitly selected global prompts in addition to this agent's shortcuts.",
-    icon: SlidersHorizontal,
-  },
-];
-
 /**
  * System persona, optional subagent worker instructions, and prompt shortcut controls for an Agent.
  */
@@ -85,30 +45,6 @@ export function AgentPromptTab({
   saveLabel = "Save Changes",
   disabled = false,
 }: AgentPromptTabProps) {
-  const prompts = useAppStore((state) => state.prompts);
-
-  const globalPrompts = useMemo(
-    () =>
-      prompts.filter((p) => {
-        const agents = p.agentIds ?? [];
-        return (
-          (!p.projectIds || p.projectIds.length === 0) && agents.length === 0
-        );
-      }),
-    [prompts],
-  );
-
-  const agentShortcuts = useMemo(
-    () =>
-      agentId
-        ? prompts.filter((p) => {
-            const agents = p.agentIds ?? [];
-            return agents.includes(agentId);
-          })
-        : [],
-    [prompts, agentId],
-  );
-
   return (
     <div className="space-y-8">
       <div className="space-y-4">
@@ -155,72 +91,16 @@ export function AgentPromptTab({
         </div>
       </div>
 
-      {onPromptModeChange && (
-        <div className="space-y-4 border-t pt-6">
-          <div className="space-y-1">
-            <h3 className="text-lg font-semibold">Global Prompt Shortcuts</h3>
-            <p className="text-muted-foreground text-sm">
-              Control which global slash-command shortcuts are accessible in
-              chats with this agent.
-            </p>
-          </div>
-
-          <SelectionModeCards
-            options={MODE_OPTIONS}
-            value={promptMode}
-            onChange={onPromptModeChange}
-            disabled={disabled}
-          />
-
-          {promptMode === "specific" && (
-            <div className="bg-card flex max-h-[400px] flex-col overflow-hidden rounded-md border p-4">
-              <PromptPicker
-                prompts={globalPrompts}
-                selectedPromptIds={selectedPromptIds}
-                onTogglePrompt={(item) => onTogglePromptId?.(item.id)}
-                onSelectAll={(items) =>
-                  onSelectPromptIds?.(new Set(items.map((i) => i.id)))
-                }
-                onClearAll={() => onSelectPromptIds?.(new Set())}
-                maxHeight="320px"
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {agentId && !disabled && (
-        <div className="space-y-4 border-t pt-6">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <h3 className="text-lg font-semibold">Agent Shortcuts</h3>
-              <p className="text-muted-foreground text-sm">
-                Prompts created exclusively for this agent.
-              </p>
-            </div>
-            <Button asChild size="sm" variant="outline">
-              <Link href={`${ROUTES.SETTINGS.PROMPTS.new}?agentId=${agentId}`}>
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
-                New Shortcut
-              </Link>
-            </Button>
-          </div>
-
-          {agentShortcuts.length === 0 ? (
-            <div className="bg-muted/20 rounded-lg border border-dashed p-6 text-center">
-              <p className="text-muted-foreground text-xs">
-                No agent-specific shortcuts yet.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {agentShortcuts.map((p) => (
-                <PromptCard key={p.id} prompt={p} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <PromptShortcutsSection
+        kind="agent"
+        ownerId={agentId}
+        promptMode={promptMode}
+        onPromptModeChange={onPromptModeChange}
+        selectedPromptIds={selectedPromptIds}
+        onTogglePromptId={onTogglePromptId}
+        onSelectPromptIds={onSelectPromptIds}
+        disabled={disabled}
+      />
 
       {!disabled && (
         <div className="border-t pt-4">
