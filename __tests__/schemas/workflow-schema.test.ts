@@ -10,9 +10,37 @@ import {
   workflowCanvasConfigSchema,
   workflowEdgeSchema,
   workflowNodeSchema,
+  structuredOutputFieldSchema,
+  structuredOutputSchema,
 } from "@/schemas/workflows/workflow";
 
 describe("Workflow Schemas", () => {
+  it("validates structured output names and object-array subfields", () => {
+    const field = { id: "1", name: "items", type: "object_array", required: true };
+    const subfield = { id: "s1", name: "label", type: "string", required: true };
+    expect(structuredOutputFieldSchema.safeParse({ ...field, name: "text" }).success).toBe(false);
+    expect(structuredOutputFieldSchema.safeParse({ ...field, type: "string" }).success).toBe(true);
+    expect(structuredOutputFieldSchema.safeParse(field).success).toBe(false);
+    expect(structuredOutputFieldSchema.safeParse({ ...field, itemFields: [] }).success).toBe(false);
+    expect(structuredOutputFieldSchema.safeParse({ ...field, itemFields: [subfield] }).success).toBe(true);
+    const duplicate = structuredOutputFieldSchema.safeParse({ ...field, itemFields: [subfield, { ...subfield, id: "s2" }] });
+    expect(duplicate.success).toBe(false);
+    if (!duplicate.success) expect(duplicate.error.issues[0].message).toContain("Duplicate subfield");
+  });
+
+  it("rejects duplicate top-level structured output names", () => {
+    const field = { id: "1", name: "answer", type: "string", required: true };
+    expect(structuredOutputSchema.safeParse({ fields: [field] }).success).toBe(true);
+    const result = structuredOutputSchema.safeParse({ fields: [field, { ...field, id: "2" }] });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0].message).toContain("Duplicate field");
+  });
+
+  it("limits workflow run initial data by UTF-8 byte size", () => {
+    const workflowId = "11111111-1111-4111-8111-111111111111";
+    expect(createWorkflowRunSchema.safeParse({ workflowId, initialData: { value: "hello" } }).success).toBe(true);
+    expect(createWorkflowRunSchema.safeParse({ workflowId, initialData: { value: "é".repeat(131072) } }).success).toBe(false);
+  });
   it("validates variableNameField identifiers", () => {
     expect(variableNameField.parse("step1")).toBe("step1");
     expect(variableNameField.parse("_trigger_1")).toBe("_trigger_1");
