@@ -187,6 +187,11 @@ describe("prompt-service", () => {
   });
 
   describe("updatePromptForUser", () => {
+    it("updates content without changing the title", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_PROMPT]);
+      expect(await updatePromptForUser(USER_ID, PROMPT_ID, { content: "New body" })).toEqual({ ok: true, value: SAMPLE_PROMPT });
+      expect(mockUpdateSet).toHaveBeenCalledWith(expect.not.objectContaining({ title: expect.anything() }));
+    });
     it("rejects invalid UUID", async () => {
       const res = await updatePromptForUser(USER_ID, "bad", { title: "X" });
       expect(res).toEqual({

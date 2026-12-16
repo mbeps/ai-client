@@ -75,6 +75,13 @@ describe("handle-stream-tool-calls", () => {
     expect(complete[0].serverName).toBe("NewServer");
   });
 
+  it("leaves unrelated tool calls unchanged when a result arrives", () => {
+    const active: ToolCallState[] = [{ toolCallId: "other", toolName: "tool", status: "calling" }];
+    expect(applyToolResultEvent(active, {
+      type: "tool-result", toolCallId: "target", toolName: "tool", result: "done",
+    })).toEqual(active);
+  });
+
   it("builds assistant finish metadata JSON correctly", () => {
     const metaStr = buildAssistantFinishMetadata({
       model: "gpt-4o",

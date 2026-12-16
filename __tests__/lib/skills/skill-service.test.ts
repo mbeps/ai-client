@@ -317,6 +317,11 @@ describe("updateSkillForUser", () => {
 });
 
 describe("deleteSkillsForUser", () => {
+  it("unbinds references to deleted skills within the transaction", async () => {
+    chainable.returning.mockResolvedValueOnce([{ id: row.id }]);
+    expect(await deleteSkillsForUser("user-1", [row.id])).toEqual({ deletedCount: 1 });
+    expect(chainable.update).toHaveBeenCalledTimes(4);
+  });
   it("returns deletedCount 0 when concurrent delete removes rows or ids are empty", async () => {
     chainable.returning.mockResolvedValueOnce([]);
     expect(await deleteSkillsForUser("user-1", ["id-1"])).toEqual({
