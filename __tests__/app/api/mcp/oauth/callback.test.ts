@@ -256,4 +256,64 @@ describe("GET /api/mcp/oauth/callback", () => {
     expect(reflected).not.toContain("\r");
     expect(reflected).not.toContain("\n");
   });
+
+  it("sanitizes unsafe characters and falls back to the OAuth error", async () => {
+    getSessionMock.mockResolvedValue({ user: { id: "user-1" } });
+    for (const [query, expected] of [
+      ["error=access_denied", "access_denied"],
+      [`error=denied&error_description=${encodeURIComponent("bad\n<tag>")}`, "bad  tag"],
+    ]) {
+      const res = await GET(new Request(`http://localhost/api/mcp/oauth/callback?${query}`));
+      expect(new URL(res.headers.get("location")!).searchParams.get("error_description")).toBe(expected);
+    }
+  });
+
+  it("redirects when the target server is disabled", async () => {
+    getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
+    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce({ serverId: "srv-1" });
+    dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
+      id: "srv-1", userId: "user-1", enabled: false,
+    });
+    const res = await GET(new Request("http://localhost/api/mcp/oauth/callback?code=c1&state=s1"));
+    expect(res.headers.get("location")).toContain("error=server_disabled");
+  });
+
+  it("handles unexpected non-Error failures", async () => {
+    getSessionMock.mockRejectedValueOnce("offline");
+    const res = await GET(new Request("http://localhost/api/mcp/oauth/callback"));
+    expect(res.headers.get("location")).toContain("error=oauth_callback_failed");
+  });
+
+  it("handles unexpected errors without a stack", async () => {
+    const error = new Error("offline");
+    delete error.stack;
+    getSessionMock.mockRejectedValueOnce(error);
+    const res = await GET(new Request("http://localhost/api/mcp/oauth/callback"));
+    expect(res.headers.get("location")).toContain("error=oauth_callback_failed");
+  });
+
+  it("handles token exchange errors without a stack", async () => {
+    getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
+    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce({ serverId: "srv-1" });
+    dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
+      id: "srv-1", userId: "user-1", name: "Server", url: "https://example.com/mcp", authType: "oauth", enabled: true,
+    });
+    const error = new Error("exchange failed");
+    delete error.stack;
+    mcpAuthMock.mockRejectedValueOnce(error);
+    const res = await GET(new Request("http://localhost/api/mcp/oauth/callback?code=c1&state=s1"));
+    expect(res.headers.get("location")).toContain("error=oauth_exchange_failed");
+  });
+
+  it("handles exchange failures and cleanup failures independently", async () => {
+    getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
+    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce({ serverId: "srv-1" });
+    dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
+      id: "srv-1", userId: "user-1", name: "Server", url: "https://example.com/mcp", authType: "oauth", enabled: true,
+    });
+    mcpAuthMock.mockRejectedValueOnce("exchange failed");
+    saveMcpOAuthCredentialMock.mockRejectedValueOnce(new Error("cleanup failed"));
+    const res = await GET(new Request("http://localhost/api/mcp/oauth/callback?code=c1&state=s1"));
+    expect(res.headers.get("location")).toContain("error=oauth_exchange_failed");
+  });
 });

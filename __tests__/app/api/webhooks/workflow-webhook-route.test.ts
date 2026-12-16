@@ -296,4 +296,31 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     expect(body.error).toMatch(/Ref: [0-9a-f]{8}/);
     expect(body.error).not.toContain("DB connection dropped");
   });
+
+  it("accepts an empty body and a node without webhook-specific data", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "secret" }])
+      .mockResolvedValueOnce([{ data: { kind: "other" } }]);
+    const req = new NextRequest(`http://localhost/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST", headers: { "x-webhook-secret": "secret" },
+    });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
+    expect(res.status).toBe(202);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({
+      initialData: expect.objectContaining({ webhook: expect.objectContaining({ body: {} }) }),
+    }));
+  });
+
+  it("handles non-Error dispatch and database failures", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "secret" }])
+      .mockResolvedValueOnce([{ data: { kind: "webhook_trigger" } }]);
+    vi.mocked(inngest.send).mockRejectedValueOnce("dispatch failed");
+    const request = () => new NextRequest(`http://localhost/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST", headers: { "x-webhook-secret": "secret" }, body: "{}",
+    });
+    expect((await POST(request(), { params: Promise.resolve({ workflowId: WF_UUID }) })).status).toBe(503);
+    mockSelectLimit.mockRejectedValueOnce("database failed");
+    expect((await POST(request(), { params: Promise.resolve({ workflowId: WF_UUID }) })).status).toBe(500);
+  });
 });

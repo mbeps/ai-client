@@ -210,4 +210,14 @@ describe("DELETE /api/chat/stop", () => {
     expect(runtime).toBe("nodejs");
     expect(dynamic).toBe("force-dynamic");
   });
+
+  it.each(["database unavailable", Object.assign(new Error("database unavailable"), { stack: undefined })])(
+    "returns an internal error for thrown value %s",
+    async (error) => {
+      vi.mocked(auth.api.getSession).mockRejectedValueOnce(error);
+      const res = await DELETE(new Request("http://localhost/api/chat/stop", { method: "DELETE" }));
+      expect(res.status).toBe(500);
+      expect(await res.json()).toMatchObject({ code: "INTERNAL" });
+    },
+  );
 });
