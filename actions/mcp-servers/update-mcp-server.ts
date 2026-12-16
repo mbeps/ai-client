@@ -1,12 +1,17 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
+import {
+  mcpOAuthCredential,
+  mcpServer,
+} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
@@ -19,7 +24,8 @@ import type { Result } from "@/types/result";
 
 /**
  * Updates an existing MCP server configuration for the authenticated user.
- * Validates all configuration fields.
+ * Clears stale auth fields when switching authType and invalidates stored OAuth
+ * credentials whenever OAuth-relevant fields or server URL change.
  *
  * @param id - UUID of the MCP server to update; must be owned by the authenticated user.
  * @param data - Updated server configuration validated against updateMcpServerSchema.
@@ -33,25 +39,87 @@ export const updateMcpServer = defineAction(
   ): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
 
+    const parsedId = z.uuid().safeParse(id);
+    if (!parsedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid MCP server ID",
+      });
+    }
+
     const parsed = updateMcpServerSchema.parse(data);
 
     const values = buildServerConfig(parsed);
     // SEC-07: empty string means "no change" — preserve existing sensitive values
     const updateFields = { ...values };
-    if (parsed.authType === "none") {
+    if (parsed.authType !== "headers") {
       updateFields.headers = null;
     } else if (parsed.headers === "") {
-      delete (updateFields as any).headers;
-    }
-    if (parsed.oauthClientSecret === "") {
-      delete (updateFields as any).oauthClientSecret;
+      delete (updateFields as { headers?: unknown }).headers;
     }
 
-    const [updated] = await db
-      .update(mcpServer)
-      .set({ ...updateFields, updatedAt: new Date() })
-      .where(and(eq(mcpServer.id, id), eq(mcpServer.userId, session.user.id)))
-      .returning();
+    if (parsed.authType !== "oauth") {
+      updateFields.oauthClientId = null;
+      updateFields.oauthClientSecret = null;
+      updateFields.oauthScope = null;
+    } else if (parsed.oauthClientSecret === "") {
+      delete (updateFields as { oauthClientSecret?: unknown })
+        .oauthClientSecret;
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: mcpServer.id,
+          url: mcpServer.url,
+          authType: mcpServer.authType,
+          oauthClientId: mcpServer.oauthClientId,
+          oauthClientSecret: mcpServer.oauthClientSecret,
+          oauthScope: mcpServer.oauthScope,
+        })
+        .from(mcpServer)
+        .where(
+          and(
+            eq(mcpServer.id, parsedId.data),
+            eq(mcpServer.userId, session.user.id),
+          ),
+        );
+
+      if (!existing) {
+        return null;
+      }
+
+      const [row] = await tx
+        .update(mcpServer)
+        .set({ ...updateFields, updatedAt: new Date() })
+        .where(
+          and(
+            eq(mcpServer.id, parsedId.data),
+            eq(mcpServer.userId, session.user.id),
+          ),
+        )
+        .returning();
+
+      if (!row) {
+        return null;
+      }
+
+      const oauthChanged =
+        parsed.authType !== "oauth" ||
+        existing.authType !== parsed.authType ||
+        existing.url !== parsed.url ||
+        existing.oauthClientId !== updateFields.oauthClientId ||
+        existing.oauthScope !== updateFields.oauthScope ||
+        Boolean(parsed.oauthClientSecret);
+
+      if (oauthChanged) {
+        await tx
+          .delete(mcpOAuthCredential)
+          .where(eq(mcpOAuthCredential.serverId, parsedId.data));
+      }
+
+      return row;
+    });
 
     if (!updated) {
       return fail({
@@ -60,6 +128,6 @@ export const updateMcpServer = defineAction(
       });
     }
 
-    return ok(updated);
+    return ok(redactMcpServerRow(updated));
   },
 );

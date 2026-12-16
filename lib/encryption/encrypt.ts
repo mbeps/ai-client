@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { ALGORITHM, getSecret } from "@/lib/encryption/shared";
 
 /**

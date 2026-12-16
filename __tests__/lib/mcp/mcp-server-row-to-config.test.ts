@@ -9,7 +9,7 @@ describe("mcpServerRowToConfig", () => {
       userId: "user-1",
       name: "My MCP",
       url: "http://localhost:3000/sse",
-      headers: { Authorization: "Bearer tok" },
+      headers: JSON.stringify({ Authorization: "Bearer tok" }),
       enabled: true,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -21,7 +21,7 @@ describe("mcpServerRowToConfig", () => {
       id: "uuid-1",
       name: "My MCP",
       url: "http://localhost:3000/sse",
-      headers: { Authorization: "Bearer tok" },
+      headers: JSON.stringify({ Authorization: "Bearer tok" }),
       authType: "headers",
       oauthClientId: null,
       oauthClientSecret: null,
@@ -142,5 +142,24 @@ describe("mcpServerRowToConfig", () => {
 
     const config = mcpServerRowToConfig(row as any);
     expect(config.oauthClientSecret).toBe("plain-unencrypted-secret");
+  });
+
+  it("returns null for non-string headers or oauthClientSecret", () => {
+    const row = {
+      id: "uuid-non-str",
+      userId: "user-1",
+      name: "Bad Types",
+      url: "https://auth.example.com",
+      authType: "none",
+      headers: 123,
+      oauthClientSecret: { bad: true },
+      enabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const config = mcpServerRowToConfig(row as any);
+    expect(config.headers).toBeNull();
+    expect(config.oauthClientSecret).toBeNull();
   });
 });

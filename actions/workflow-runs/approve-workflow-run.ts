@@ -64,7 +64,7 @@ export const approveWorkflowRunAction = defineAction(
 
     const activeNodeState = row.nodeStates?.[nodeId];
     const activeGateId = activeNodeState?.gateId;
-    if (gateId && activeGateId && gateId !== activeGateId) {
+    if (!activeGateId || (gateId && gateId !== activeGateId)) {
       return fail({
         code: ERROR_CODE.CONFLICT,
         message: "Approval gate has expired or already been resolved",
@@ -92,6 +92,7 @@ export const approveWorkflowRunAction = defineAction(
     }
 
     await inngest.send({
+      id: `wf-approval:${runId}:${nodeId}:${activeGateId}`,
       name: "workflows/run.approved",
       data: {
         runId,

@@ -12,10 +12,12 @@ import { listPrompts } from "@/actions/prompts/list-prompts";
 import { listSkills } from "@/actions/skills/list-skills";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { listWorkflows } from "@/actions/workflows/list-workflows";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
+import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 import {
@@ -24,46 +26,69 @@ import {
 } from "@/types/workflows/workflow";
 
 /**
+ * Runs an async store loader guarded by the current hydration epoch so stale
+ * responses or errors from a pre-sign-out session never mutate the new session.
+ */
+async function runEpochGuardedLoad(
+  load: (isStale: () => boolean) => Promise<boolean>,
+  onError: () => void,
+): Promise<boolean> {
+  const epoch = getHydrationEpoch();
+  const isStale = () => epoch !== getHydrationEpoch();
+  try {
+    return await load(isStale);
+  } catch {
+    if (isStale()) return false;
+    onError();
+    return false;
+  }
+}
+
+/**
  * Helper to generate standard CRUD loader methods (fetch -> map -> set). Centralises the logic for loading database entries into the Zustand store.
  *
  * @param set - Target set
  * @param key - Target key
  * @param listAction - Target list action
  * @param mapper - Target mapper
- * @returns The resolved result
+ * @returns Loader returning true on success or false on failure/stale epoch
  * @author Maruf Bepary
  */
 const createEntityLoader = <K extends keyof AppState, R>(
   set: (state: Partial<AppState>) => void,
   key: K,
-  listAction: () => Promise<R[] | Result<R[], any>>,
+  listAction: () => Promise<R[] | Result<R[], AppError>>,
   mapper: (row: R) => AppState[K] extends (infer T)[] ? T : never,
 ) => {
-  return async () => {
-    try {
-      const res = await listAction();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
+  return () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await listAction();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({
+              loadError: res.error?.message || `Failed to load ${String(key)}`,
+            });
+            return false;
+          }
           set({
-            loadError: res.error?.message || `Failed to load ${String(key)}`,
-          });
-          return;
+            [key]: res.value.map(mapper),
+            loadError: null,
+          } as Partial<AppState>);
+          return true;
         }
         set({
-          [key]: res.value.map(mapper),
+          [key]: (res as R[]).map(mapper),
           loadError: null,
         } as Partial<AppState>);
-        return;
-      }
-      set({
-        [key]: (res as R[]).map(mapper),
-        loadError: null,
-      } as Partial<AppState>);
-    } catch {
-      // ponytail: single shared error field; per-entity errors only if needed later
-      set({ loadError: `Failed to load ${String(key)}` });
-    }
-  };
+        return true;
+      },
+      () => {
+        // ponytail: single shared error field; per-entity errors only if needed later
+        set({ loadError: `Failed to load ${String(key)}` });
+      },
+    );
 };
 
 /**
@@ -124,42 +149,65 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   mcpPrompts: [],
   loadError: null,
 
-  loadMcpPrompts: async () => {
-    try {
-      const res = await discoverAllPrompts();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
-          set({ loadError: res.error.message || "Failed to load mcpPrompts" });
-          return;
+  loadMcpPrompts: () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await discoverAllPrompts();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({
+              loadError: res.error.message || "Failed to load mcpPrompts",
+            });
+            return false;
+          }
+          set({ mcpPrompts: res.value, loadError: null });
+          return true;
         }
-        set({ mcpPrompts: res.value, loadError: null });
-        return;
-      }
-      set({ mcpPrompts: res as any, loadError: null });
-    } catch {
-      set({ loadError: "Failed to load mcpPrompts" });
-    }
-  },
+        set({ mcpPrompts: res as AppState["mcpPrompts"], loadError: null });
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load mcpPrompts" });
+      },
+    ),
 
-  loadUserSettings: async () => {
-    try {
-      const res = await getUserSettings();
-      if (!res.ok) {
-        set({ loadError: res.error.message || "Failed to load userSettings" });
-        return;
-      }
-      set({ userSettings: res.value, loadError: null });
-    } catch {
-      set({ loadError: "Failed to load userSettings" });
-    }
-  },
+  loadUserSettings: () =>
+    runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await getUserSettings();
+        if (isStale()) return false;
+        if (!res.ok) {
+          set({
+            loadError: res.error.message || "Failed to load userSettings",
+          });
+          return false;
+        }
+        set({ userSettings: res.value, loadError: null });
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load userSettings" });
+      },
+    ),
 
   updateUserSettingsState: (settings) => {
-    set((state) => ({
-      userSettings: state.userSettings
-        ? ({ ...state.userSettings, ...settings } as UserSettingsRow)
-        : ({ ...settings } as UserSettingsRow),
-    }));
+    set((state) => {
+      if (state.userSettings) {
+        return {
+          userSettings: {
+            ...state.userSettings,
+            ...settings,
+          } as UserSettingsRow,
+        };
+      }
+      if (settings.id && settings.userId) {
+        return {
+          userSettings: { ...settings } as UserSettingsRow,
+        };
+      }
+      return { userSettings: null };
+    });
   },
 
   loadProjects: createEntityLoader(set, "projects", listProjects, (row) => ({
@@ -194,7 +242,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     requiresFileUpload: Boolean(row.requiresFileUpload),
     canvasConfig: row.canvasConfig ?? DEFAULT_WORKFLOW_CANVAS_CONFIG,
     approvalConfig: row.approvalConfig ?? DEFAULT_WORKFLOW_APPROVAL_CONFIG,
-    webhookSecret: row.webhookSecret,
     nodeCount: row.nodeCount ?? 0,
     hasManualTrigger: Boolean(row.hasManualTrigger),
     hasWebhookTrigger: Boolean(row.hasWebhookTrigger),
@@ -202,7 +249,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     updatedAt: new Date(row.updatedAt),
   })),
 
-  loadAgents: async () => {
+  loadAgents: () => {
     const mapAgentRow = (row: AgentRowWithUsage): Agent => {
       const subagentIds = row.subagentIds ?? [];
       return {
@@ -222,7 +269,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         promptIds: row.promptIds ?? [],
         subagentIds,
         guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-        avatar: row.avatar ?? null,
         isBuiltIn: false,
         isOrchestrator: subagentIds.length > 0,
         usedByCount: row.usedByCount ?? 0,
@@ -231,29 +277,34 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       };
     };
 
-    try {
-      const res = await listAgents();
-      if (res && typeof res === "object" && "ok" in res) {
-        if (!res.ok) {
-          set({ loadError: res.error?.message || "Failed to load agents" });
-          return;
+    return runEpochGuardedLoad(
+      async (isStale) => {
+        const res = await listAgents();
+        if (isStale()) return false;
+        if (res && typeof res === "object" && "ok" in res) {
+          if (!res.ok) {
+            set({ loadError: res.error?.message || "Failed to load agents" });
+            return false;
+          }
+          set({
+            agents: [...res.value.map(mapAgentRow), ...BUILT_IN_AGENTS],
+            loadError: null,
+          });
+          return true;
         }
         set({
-          agents: [...res.value.map(mapAgentRow), ...BUILT_IN_AGENTS],
+          agents: [
+            ...(res as AgentRowWithUsage[]).map(mapAgentRow),
+            ...BUILT_IN_AGENTS,
+          ],
           loadError: null,
         });
-        return;
-      }
-      set({
-        agents: [
-          ...(res as AgentRowWithUsage[]).map(mapAgentRow),
-          ...BUILT_IN_AGENTS,
-        ],
-        loadError: null,
-      });
-    } catch {
-      set({ loadError: "Failed to load agents" });
-    }
+        return true;
+      },
+      () => {
+        set({ loadError: "Failed to load agents" });
+      },
+    );
   },
 
   deleteAgent: (agentId) => {
@@ -280,19 +331,49 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
       const nextChats = { ...state.chats };
       for (const [chatId, chat] of Object.entries(nextChats)) {
-        if (chat.agentId === agentId || chat.assistantId === agentId) {
+        if (chat.agentId === agentId) {
           nextChats[chatId] = {
             ...chat,
             agentId: undefined,
-            assistantId: undefined,
           };
         }
       }
 
+      const nextPrompts = state.prompts.map((p) => {
+        if (!p.agentIds?.includes(agentId)) {
+          return p;
+        }
+        return {
+          ...p,
+          agentIds: p.agentIds.filter((id) => id !== agentId),
+        };
+      });
+
+      const nextSkills = state.skills.map((s) => {
+        if (!s.agentIds?.includes(agentId)) {
+          return s;
+        }
+        return {
+          ...s,
+          agentIds: s.agentIds.filter((id) => id !== agentId),
+        };
+      });
+
+      const nextWorkflows = state.workflows.map((w) => {
+        if (!w.subagentIds?.includes(agentId)) return w;
+        return {
+          ...w,
+          subagentIds: w.subagentIds.filter((id) => id !== agentId),
+        };
+      });
+
       return {
         agents: nextAgents,
         projects: nextProjects,
+        workflows: nextWorkflows,
         chats: nextChats,
+        prompts: nextPrompts,
+        skills: nextSkills,
       };
     });
   },
@@ -305,7 +386,6 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     content: row.content,
     projectIds: row.projectIds ?? [],
     agentIds: row.agentIds ?? [],
-    assistantIds: row.agentIds ?? [],
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),
@@ -317,11 +397,10 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     displayName: row.displayName,
     description: row.description,
     content: row.content,
-    files: (row.files as any) ?? [],
+    files: (row.files as AppState["skills"][number]["files"]) ?? [],
     enabled: row.enabled,
     projectIds: row.projectIds ?? [],
     agentIds: row.agentIds ?? [],
-    assistantIds: row.agentIds ?? [],
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),
@@ -335,7 +414,8 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       userId: r.userId,
       name: r.name,
       url: r.url,
-      authType: (r.authType as any) ?? "none",
+      authType:
+        (r.authType as AppState["mcpServers"][number]["authType"]) ?? "none",
       headers: r.headers ?? undefined,
       oauthClientId: r.oauthClientId ?? undefined,
       oauthClientSecret: r.oauthClientSecret ?? undefined,
@@ -361,7 +441,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         ...r,
         createdAt: new Date(r.createdAt),
         updatedAt: new Date(r.updatedAt),
-      }) as any,
+      }) as AppState["publicMcpServers"][number],
   ),
 
   loadMemories: createEntityLoader(set, "memories", listMemories, (row) => ({
@@ -374,7 +454,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
   addMemory: (memory) =>
     set((state) => ({
-      memories: [memory, ...state.memories],
+      memories: [memory, ...state.memories.filter((m) => m.id !== memory.id)],
     })),
 
   updateMemory: (memory) =>

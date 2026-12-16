@@ -113,6 +113,7 @@ describe("executeLoopNode", () => {
       "loop-1",
       expect.stringContaining("expected an array"),
       expect.any(Function),
+      { nodeStates: {} },
     );
   });
 
@@ -314,5 +315,100 @@ describe("executeLoopNode", () => {
       items: ["only-item"],
       count: 1,
     });
+  });
+
+  it("respects count mode up to 50 iterations when maxIterations is omitted", async () => {
+    const b1 = makeBodyNode("b1", "var1");
+    mockResolveNodeExecutionEligibility.mockReturnValue("run");
+    mockExecuteNodeWithGates.mockResolvedValue({
+      status: "completed",
+      activeHandles: ["next"],
+      contextEntry: "ok",
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+    });
+
+    const contextData: Record<string, unknown> = {};
+    const node = makeLoopNode();
+    node.data = {
+      kind: "loop",
+      variableName: "loopOut",
+      mode: "count",
+      count: 30,
+    };
+
+    const result = await executeLoopNode(
+      makeBaseParams({
+        node,
+        sortedNodes: [node, b1],
+        loopBodyMap: new Map([["loop-1", new Set(["b1"])]]),
+        contextData,
+      }),
+    );
+
+    expect(result.status).toBe("completed");
+    expect((contextData.loopOut as { count: number }).count).toBe(30);
+  });
+
+  it("assigns loopNodeState outside step.run when checkpoint-node is memoized on Inngest replay", async () => {
+    const nodeStates: Record<string, any> = {};
+    const memoizedState = {
+      status: "completed",
+      loopSummary: { totalItems: 2, iterations: 2, truncated: false },
+      completedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const step = {
+      run: vi.fn(async (id: string, fn: () => Promise<unknown>) => {
+        if (id === "checkpoint-node-loop-1") {
+          return memoizedState;
+        }
+        return fn();
+      }),
+    } as any;
+
+    const result = await executeLoopNode(
+      makeBaseParams({
+        step,
+        node: makeLoopNode({ mode: "count", count: 2 }),
+        loopBodyMap: new Map(),
+        nodeStates,
+      }),
+    );
+
+    expect(result.status).toBe("completed");
+    expect(nodeStates["loop-1"]).toEqual(memoizedState);
+  });
+
+  it("forwards distinct stepIdPrefix per iteration to executeNodeWithGates", async () => {
+    mockResolveWorkflowTemplateValue.mockReturnValue(["x", "y", "z"]);
+    const b1 = makeBodyNode("b1", "var1");
+    mockResolveNodeExecutionEligibility.mockReturnValue("run");
+    mockExecuteNodeWithGates.mockResolvedValue({
+      status: "completed",
+      activeHandles: ["main"],
+      contextEntry: "ok",
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+    });
+
+    await executeLoopNode(
+      makeBaseParams({
+        sortedNodes: [makeLoopNode(), b1],
+        loopBodyMap: new Map([["loop-1", new Set(["b1"])]]),
+      }),
+    );
+
+    expect(mockExecuteNodeWithGates).toHaveBeenCalledTimes(3);
+    expect(mockExecuteNodeWithGates.mock.calls[0]?.[0]?.stepIdPrefix).toBe(
+      "loop-loop-1-iter-0-",
+    );
+    expect(mockExecuteNodeWithGates.mock.calls[1]?.[0]?.stepIdPrefix).toBe(
+      "loop-loop-1-iter-1-",
+    );
+    expect(mockExecuteNodeWithGates.mock.calls[2]?.[0]?.stepIdPrefix).toBe(
+      "loop-loop-1-iter-2-",
+    );
   });
 });

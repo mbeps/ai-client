@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import ResetPasswordForm from "@/app/auth/reset-password/_components/reset-password-form";
+import { ResetPasswordForm } from "@/app/auth/reset-password/_components/reset-password-form";
 import { env } from "@/config/env";
 import { ROUTES } from "@/config/routes";
 

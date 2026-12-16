@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { deleteSkill } from "@/actions/skills/delete-skill";
 import { toggleSkillEnabled } from "@/actions/skills/toggle-skill";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
+import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -42,25 +43,7 @@ export function SkillCard({ skill }: SkillCardProps) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const detailUrl = ROUTES.SETTINGS.SKILLS.detail(skill.id);
-
-  const projectCount = skill.projectIds?.length ?? 0;
-  const resolvedAgentIds = skill.agentIds?.length
-    ? skill.agentIds
-    : (skill.assistantIds ?? []);
-  const agentCount = resolvedAgentIds.length;
-
-  let scopeLabel = "Global";
-  if (projectCount > 0 && agentCount > 0) {
-    scopeLabel = `${projectCount} Proj, ${agentCount} Agent`;
-  } else if (projectCount === 1) {
-    scopeLabel = `Project: ${projects.find((p) => p.id === skill.projectIds[0])?.name || "Project"}`;
-  } else if (projectCount > 1) {
-    scopeLabel = `${projectCount} Projects`;
-  } else if (agentCount === 1) {
-    scopeLabel = `Agent: ${agents.find((a) => a.id === resolvedAgentIds[0])?.name || "Agent"}`;
-  } else if (agentCount > 1) {
-    scopeLabel = `${agentCount} Agents`;
-  }
+  const scopeLabel = formatEntityScopeLabel(skill, projects, agents);
 
   const handleToggle = async (checked: boolean) => {
     setIsToggling(true);
@@ -72,8 +55,10 @@ export function SkillCard({ skill }: SkillCardProps) {
       }
       await loadSkills();
       toast.success(checked ? "Skill enabled" : "Skill disabled");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update skill",
+      );
     } finally {
       setIsToggling(false);
     }
@@ -89,8 +74,10 @@ export function SkillCard({ skill }: SkillCardProps) {
       }
       await loadSkills();
       toast.success("Skill deleted");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete skill",
+      );
     } finally {
       setIsDeleting(false);
     }
@@ -137,6 +124,7 @@ export function SkillCard({ skill }: SkillCardProps) {
         </div>
 
         <div
+          role="group"
           className="flex shrink-0 items-center gap-1.5"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}

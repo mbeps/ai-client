@@ -20,7 +20,6 @@ export interface PromptGroup {
 export interface PromptScopeContext {
   projectId?: string | null;
   agentId?: string | null;
-  assistantId?: string | null;
   promptMode?: "all" | "none" | "specific";
   allowedPromptIds?: string[];
 }
@@ -43,16 +42,14 @@ export function filterAccessiblePrompts(
   const {
     projectId,
     agentId,
-    assistantId,
     promptMode = "all",
     allowedPromptIds = [],
   } = context;
-  const scopedAgentId = agentId ?? assistantId;
+  const scopedAgentId = agentId;
   const allowedSet = new Set(allowedPromptIds);
 
   return prompts.filter((p) => {
-    const targetAgentIds =
-      p.agentIds && p.agentIds.length > 0 ? p.agentIds : (p.assistantIds ?? []);
+    const targetAgentIds = p.agentIds ?? [];
     const isProjectScoped = Boolean(
       projectId && p.projectIds?.includes(projectId),
     );

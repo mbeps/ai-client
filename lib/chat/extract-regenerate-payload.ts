@@ -3,49 +3,7 @@ import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
 
 /**
- * Extracts assistant id.
- *
- * @param metadata - Message metadata object or serialized string
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function extractAssistantId(
-  metadata: string | null | undefined,
-): string | undefined {
-  if (!metadata) return undefined;
-  try {
-    const raw = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
-    return typeof raw?.assistantId === "string" ? raw.assistantId : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Extracts legacy prompt ids.
- *
- * @param metadata - Message metadata object or serialized string
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function extractLegacyPromptIds(
-  metadata: string | null | undefined,
-): string[] | undefined {
-  if (!metadata) return undefined;
-  try {
-    const raw = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
-    if (Array.isArray(raw?.promptIds) && raw.promptIds.length > 0) {
-      return raw.promptIds;
-    }
-    if (typeof raw?.promptId === "string") {
-      return [raw.promptId];
-    }
-  } catch {}
-  return undefined;
-}
-
-/**
- * Extracts prompt info.
+ * Extracts prompt info from a single metadata parse.
  *
  * @param parentMsg - Target parent msg
  * @returns The resolved result
@@ -54,12 +12,10 @@ function extractLegacyPromptIds(
 function extractPromptInfo(parentMsg: Message) {
   const meta = parseMessageMetadata(parentMsg.metadata);
   const promptMeta = meta.promptMeta;
-  const promptIds =
-    promptMeta?.promptIds ?? extractLegacyPromptIds(parentMsg.metadata);
   return {
     userContent: promptMeta?.userContent || parentMsg.content,
-    promptIds,
-    assistantId: extractAssistantId(parentMsg.metadata),
+    promptIds: promptMeta?.promptIds ?? meta.promptIds,
+    assistantId: meta.assistantId,
     meta,
   };
 }
@@ -88,6 +44,7 @@ function extractRegeneratePayload(parentMsg: Message) {
     subagentModelId: meta.subagentModelId,
     subagentIds: meta.subagentIds,
     reasoningEffort: meta.reasoningEffort,
+    approvalMode: meta.approvalMode,
   };
 }
 

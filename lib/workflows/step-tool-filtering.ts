@@ -1,15 +1,16 @@
+import type { ToolSet } from "ai";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerSkillTool } from "@/lib/chat/register-skill-tool";
-import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { checkVisionSupport } from "@/lib/chat/vision-guard";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
+import { createSubagentDispatchTool } from "@/lib/subagents/create-subagent-dispatch-tool";
 import {
-  createSubagentDispatchTool,
+  createSubagentModelResolver,
   filterToolsForAgent,
-} from "@/lib/subagents/create-subagent-dispatch-tool";
+} from "@/lib/subagents/subagent-dispatch-helpers";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
@@ -80,7 +81,7 @@ export function resolveStepCanvasPolicy(
  */
 export function assertStepModelCapabilities(
   resolvedProvider: ResolvedProvider,
-  filteredTools: Record<string, any>,
+  filteredTools: ToolSet,
   currentAttachmentRows: AttachmentRow[],
 ): void {
   const capTools = resolvedProvider.modelRow?.capTools ?? true;
@@ -90,7 +91,9 @@ export function assertStepModelCapabilities(
 
   const capVision = resolvedProvider.modelRow?.capVision ?? true;
   const hasImageAttachments = currentAttachmentRows.some(
-    (a) => a.mimeType?.startsWith("image/") || (a as any).type === "image",
+    (a) =>
+      a.mimeType?.startsWith("image/") ||
+      (a as { type?: string }).type === "image",
   );
   if (!hasImageAttachments) return;
 
@@ -100,19 +103,21 @@ export function assertStepModelCapabilities(
       attachments: currentAttachmentRows.map((a) => ({
         id: a.id,
         name: a.name,
-        mimeType: a.mimeType,
-        type: a.mimeType?.startsWith("image/") ? "image" : (a as any).type,
+        mimeType: a.mimeType ?? undefined,
+        type: a.mimeType?.startsWith("image/")
+          ? "image"
+          : (a as { type?: string }).type,
       })),
     },
   ];
-  if (!checkVisionSupport(stepMessages as any, !!capVision)) {
+  if (!checkVisionSupport(stepMessages, !!capVision)) {
     throw new VisionNotSupportedError();
   }
 }
 
 function resolveStepServerNames(
   step: AiStepNodeData,
-  allServers: any[],
+  allServers: Array<{ id: string; name: string }>,
 ): Set<string> {
   const stepServers =
     step.mcpServerIds.length > 0
@@ -126,6 +131,8 @@ function isToolAllowed(
   source: string,
   stepServerNames: Set<string>,
   allowedToolIds: Set<string>,
+  serverId?: string,
+  rawName?: string,
 ): boolean {
   if (toolName === "search_knowledge_base" && source === "System") {
     return true;
@@ -136,8 +143,17 @@ function isToolAllowed(
   if (allowedToolIds.size === 0) return true;
 
   return Array.from(allowedToolIds).some((id) => {
-    const [, type, name] = id.split(":");
-    return type === "tool" && name === toolName;
+    const sep = id.indexOf(":tool:");
+    if (sep === -1) return false;
+    const prefix = id.slice(0, sep);
+    const name = id.slice(sep + 6);
+    const nameMatches =
+      name === toolName || (rawName !== undefined && name === rawName);
+    if (!nameMatches) return false;
+    if (isInternal) {
+      return prefix === "internal" || prefix === "system" || prefix === source;
+    }
+    return prefix === serverId || prefix === source;
   });
 }
 
@@ -149,9 +165,11 @@ export interface FilterStepToolsParams {
     requiresFileUpload: boolean;
     canvasConfig: WorkflowCanvasConfig;
   };
-  allServers: any[];
-  runMcpTools: Record<string, any>;
+  allServers: Array<{ id: string; name: string }>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
   userId: string;
   skillCatalog: SkillSummary[];
   activeWorkbookFilePath: string | null;
@@ -161,13 +179,130 @@ export interface FilterStepToolsParams {
   resolvedProvider?: ResolvedProvider;
 }
 
+function registerStepSubagentTool(params: {
+  step: AiStepNodeData;
+  allowedToolIds: Set<string>;
+  linkedSubagents?: Agent[];
+  resolvedProvider?: ResolvedProvider;
+  userId: string;
+  dryRun?: boolean;
+  runMcpTools: ToolSet;
+  filteredTools: ToolSet;
+  runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+}): void {
+  const {
+    step,
+    allowedToolIds,
+    linkedSubagents,
+    resolvedProvider,
+    userId,
+    dryRun,
+    runMcpTools,
+    filteredTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+  } = params;
+
+  const hasStepSubagents = Boolean(
+    step.subagentIds && step.subagentIds.length > 0,
+  );
+  if (
+    !(
+      allowedToolIds.has(INTERNAL_TOOL_IDS.DELEGATE_TASK) || hasStepSubagents
+    ) ||
+    !linkedSubagents ||
+    linkedSubagents.length === 0 ||
+    !resolvedProvider
+  ) {
+    return;
+  }
+
+  filteredTools.delegate_task = createSubagentDispatchTool({
+    defaultModel: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+    availableTools: { ...filteredTools },
+    allowedSubagents: linkedSubagents,
+    resolveModelById: createSubagentModelResolver(userId),
+    buildIsolatedTools: (agent) =>
+      filterToolsForAgent(
+        Object.fromEntries(
+          Object.entries({ ...runMcpTools, ...filteredTools }).filter(
+            ([toolName]) =>
+              toolName !== "search_knowledge_base" &&
+              !(dryRun && isSpreadsheetMutationTool(toolName)),
+          ),
+        ),
+        agent.tools,
+        agent.knowledgebaseIds,
+        {
+          toolSourceMap: runToolSourceMap,
+          toolServerIdMap: runToolServerIdMap,
+        },
+      ),
+    buildKnowledgebaseTools: (kbIds) =>
+      registerKnowledgebaseTool(kbIds, true, userId, {
+        model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+        contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
+      }),
+  });
+}
+
+function buildStepToolMaps(params: {
+  filteredEntries: Array<[string, ToolSet[string]]>;
+  filteredTools: ToolSet;
+  runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
+  shouldPruneUploadFile: boolean;
+}) {
+  const {
+    filteredEntries,
+    filteredTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
+    shouldPruneUploadFile,
+  } = params;
+
+  const toolSourceMap = Object.fromEntries(
+    filteredEntries.map(([toolName]) => [toolName, runToolSourceMap[toolName]]),
+  ) as Record<string, string>;
+  for (const internalTool of ["load_skill", "manage_skill", "delegate_task"]) {
+    if (internalTool in filteredTools) {
+      toolSourceMap[internalTool] = "Internal";
+    }
+  }
+
+  const toolServerIdMap: Record<string, string> = {};
+  const toolRawNameMap: Record<string, string> = {};
+  for (const [toolName] of filteredEntries) {
+    if (runToolServerIdMap?.[toolName]) {
+      toolServerIdMap[toolName] = runToolServerIdMap[toolName];
+    }
+    if (runToolRawNameMap?.[toolName]) {
+      toolRawNameMap[toolName] = runToolRawNameMap[toolName];
+    }
+  }
+
+  if (shouldPruneUploadFile && "upload_file" in filteredTools) {
+    delete filteredTools.upload_file;
+    delete toolSourceMap.upload_file;
+    delete toolServerIdMap.upload_file;
+    delete toolRawNameMap.upload_file;
+  }
+
+  return { toolSourceMap, toolServerIdMap, toolRawNameMap };
+}
+
 /**
  * Filters tools available to a workflow AI step node, respecting canvas policy,
  * dry-run protections, skills, subagents, and active staged workbooks.
  */
 export function filterStepTools(params: FilterStepToolsParams): {
-  filteredTools: Record<string, any>;
+  filteredTools: ToolSet;
   toolSourceMap: Record<string, string>;
+  toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
   stepServerNames: Set<string>;
 } {
   const {
@@ -176,6 +311,8 @@ export function filterStepTools(params: FilterStepToolsParams): {
     allServers,
     runMcpTools,
     runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
     userId,
     skillCatalog,
     activeWorkbookFilePath,
@@ -186,6 +323,9 @@ export function filterStepTools(params: FilterStepToolsParams): {
   } = params;
 
   const stepServerNames = resolveStepServerNames(step, allServers);
+  const serverIdByName = new Map<string, string>(
+    allServers.map((s) => [s.name, s.id]),
+  );
   const canvasPolicy = resolveStepCanvasPolicy(
     step.canvasMode,
     workflowRow.canvasConfig,
@@ -207,12 +347,20 @@ export function filterStepTools(params: FilterStepToolsParams): {
       runToolSourceMap[toolName],
       stepServerNames,
       allowedToolIds,
+      runToolServerIdMap?.[toolName] ??
+        serverIdByName.get(runToolSourceMap[toolName]),
+      runToolRawNameMap?.[toolName],
     );
   });
 
   const filteredTools = Object.fromEntries(filteredEntries);
   if (skillCatalog.length > 0) {
-    Object.assign(filteredTools, registerSkillTool(userId));
+    Object.assign(
+      filteredTools,
+      registerSkillTool(userId, {
+        agentId: step.agentId ?? undefined,
+      }),
+    );
   }
   if (allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL)) {
     Object.assign(
@@ -221,68 +369,37 @@ export function filterStepTools(params: FilterStepToolsParams): {
     );
   }
 
-  const hasStepSubagents = Boolean(
-    step.subagentIds && step.subagentIds.length > 0,
-  );
-  if (
-    (allowedToolIds.has(INTERNAL_TOOL_IDS.DELEGATE_TASK) || hasStepSubagents) &&
-    linkedSubagents &&
-    linkedSubagents.length > 0 &&
-    resolvedProvider
-  ) {
-    filteredTools.delegate_task = createSubagentDispatchTool({
-      defaultModel: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-      availableTools: { ...filteredTools },
-      allowedSubagents: linkedSubagents,
-      resolveModelById: async (
-        modelId: string,
-        reasoningEffort?: string | null,
-      ) => {
-        const targetResolved = await resolveProvider(
-          userId,
-          modelId,
-          (reasoningEffort as any) ?? undefined,
-        ).catch(() => null);
-        return targetResolved
-          ? targetResolved.sdkProvider.chat(targetResolved.modelId)
-          : undefined;
-      },
-      buildIsolatedTools: (agent) =>
-        filterToolsForAgent(
-          Object.fromEntries(
-            Object.entries({ ...runMcpTools, ...filteredTools }).filter(
-              ([toolName]) =>
-                toolName !== "search_knowledge_base" &&
-                !(dryRun && isSpreadsheetMutationTool(toolName)),
-            ),
-          ),
-          agent.tools,
-          agent.knowledgebaseIds,
-          { toolSourceMap: runToolSourceMap },
-        ),
-      buildKnowledgebaseTools: (kbIds) =>
-        registerKnowledgebaseTool(kbIds, true, userId, undefined, {
-          model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-          contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
-        }),
-    });
-  }
+  registerStepSubagentTool({
+    step,
+    allowedToolIds,
+    linkedSubagents,
+    resolvedProvider,
+    userId,
+    dryRun,
+    runMcpTools,
+    filteredTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+  });
 
-  const toolSourceMap = Object.fromEntries(
-    filteredEntries.map(([toolName]) => [toolName, runToolSourceMap[toolName]]),
-  ) as Record<string, string>;
+  const maps = buildStepToolMaps({
+    filteredEntries,
+    filteredTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
+    shouldPruneUploadFile: Boolean(
+      workflowRow.requiresFileUpload &&
+        activeWorkbookFilePath &&
+        currentAttachmentRows.length <= 1,
+    ),
+  });
 
-  if (
-    workflowRow.requiresFileUpload &&
-    activeWorkbookFilePath &&
-    currentAttachmentRows.length <= 1 &&
-    "upload_file" in filteredTools
-  ) {
-    delete filteredTools.upload_file;
-    delete toolSourceMap.upload_file;
-  }
-
-  return { filteredTools, toolSourceMap, stepServerNames };
+  return {
+    filteredTools,
+    ...maps,
+    stepServerNames,
+  };
 }
 
 /**

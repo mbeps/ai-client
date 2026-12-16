@@ -22,12 +22,24 @@ export function resolveActiveContextToolNames(params: {
   supportsTools: boolean;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
 }): string[] {
+  const overrides = params.internalToolOverrides;
+  const selectedList = Array.from(params.selectedTools);
+
   if (!params.supportsTools) {
+    // interactive_ui is prompt-driven (catalog in system prompt), so it remains
+    // active even when the model does not support native function calling.
+    const hasInteractiveUi =
+      selectedList.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI) ||
+      selectedList.includes("interactive_ui");
+    if (
+      hasInteractiveUi &&
+      !isInternalToolBlocked("interactive_ui", overrides)
+    ) {
+      return [INTERNAL_TOOL_IDS.INTERACTIVE_UI];
+    }
     return [];
   }
 
-  const overrides = params.internalToolOverrides;
-  const selectedList = Array.from(params.selectedTools);
   const hasManageSkillSelected = selectedList.includes(
     INTERNAL_TOOL_IDS.MANAGE_SKILL,
   );

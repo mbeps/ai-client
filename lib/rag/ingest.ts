@@ -1,17 +1,20 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { and, eq, inArray } from "drizzle-orm";
+import { NonRetriableError } from "inngest";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeIngestErrorMessage } from "@/lib/error/normalize-ingest-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
+import { toAppError } from "@/lib/error/to-app-error";
 import { ingestDocumentPipeline } from "@/lib/rag/ingest-pipeline";
 import {
   buildFailedIngestSteps,
   createInitialIngestSteps,
 } from "@/lib/rag/ingest-steps";
-import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
+import { downloadObject } from "@/lib/storage/download-object";
 import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
 
 /**
@@ -20,7 +23,9 @@ import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
  *
  * @param kbId - Knowledge base identifier
  */
-async function syncKnowledgebaseIndexStatus(kbId: string): Promise<void> {
+export async function syncKnowledgebaseIndexStatus(
+  kbId: string,
+): Promise<void> {
   const remaining = await db
     .select({ id: kbDocument.id })
     .from(kbDocument)
@@ -43,26 +48,36 @@ async function syncKnowledgebaseIndexStatus(kbId: string): Promise<void> {
     .where(eq(knowledgebase.id, kbId));
 }
 
+const NON_RETRIABLE_INGEST_CODES = new Set<string>([
+  ERROR_CODE.NOT_FOUND,
+  ERROR_CODE.RAG_EXTRACTION_EMPTY,
+  ERROR_CODE.PROVIDER_NOT_CONFIGURED,
+  ERROR_CODE.INVALID_API_KEY,
+  ERROR_CODE.FILE_TOO_LARGE,
+]);
+
 /**
  * Extracts, chunks, and embeds a KB document. Updates status from pending→processing→ready/failed.
- * Marks document failed on empty extraction or rate limits, then re-throws.
+ * Marks document failed on empty extraction or rate limits (or when `markFailedOnRetriableError` is true), then re-throws.
  *
  * @async
  * @param documentId - Document UUID to ingest
  * @param userId - User ID for per-user embedding provider
+ * @param options - Optional ingestion behavior flags
  * @throws If document not found, extraction fails, or rate limit exceeded
  * @author Maruf Bepary
  */
 export async function ingestDocument(
   documentId: string,
   userId: string,
+  options?: { markFailedOnRetriableError?: boolean },
 ): Promise<void> {
   const [doc] = await db
     .select()
     .from(kbDocument)
-    .where(eq(kbDocument.id, documentId));
+    .where(and(eq(kbDocument.id, documentId), eq(kbDocument.userId, userId)));
 
-  if (!doc) throw new Error(`Document not found: ${documentId}`);
+  if (!doc) throw new NonRetriableError(`Document not found: ${documentId}`);
 
   // Mark as processing
   let activeStep: KbIngestStepId = "extracting";
@@ -80,11 +95,10 @@ export async function ingestDocument(
     .where(eq(kbDocument.id, documentId));
 
   try {
-    // Fetch file from S3
-    const s3Res = await s3Client.send(
-      new GetObjectCommand({ Bucket: S3_BUCKET, Key: doc.s3Key }),
-    );
-    const buffer = Buffer.from(await s3Res.Body!.transformToByteArray());
+    // Fetch file from S3 with size bound
+    const buffer = await downloadObject(doc.s3Key, {
+      maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
+    });
 
     await ingestDocumentPipeline(doc, buffer, userId, undefined, (step) => {
       activeStep = step;
@@ -94,18 +108,24 @@ export async function ingestDocument(
   } catch (err) {
     const isRateLimit = isRateLimitError(err);
     const errorMessage = normalizeIngestErrorMessage(err);
+    const appErr = toAppError(err);
+    const isNonRetriable =
+      err instanceof NonRetriableError ||
+      NON_RETRIABLE_INGEST_CODES.has(appErr.code);
 
-    await db
-      .update(kbDocument)
-      .set({
-        status: "failed",
-        statusMessage: errorMessage,
-        ingestSteps: buildFailedIngestSteps(activeStep, errorMessage),
-        updatedAt: new Date(),
-      })
-      .where(eq(kbDocument.id, documentId));
+    if ((options?.markFailedOnRetriableError ?? true) || isNonRetriable) {
+      await db
+        .update(kbDocument)
+        .set({
+          status: "failed",
+          statusMessage: errorMessage,
+          ingestSteps: buildFailedIngestSteps(activeStep, errorMessage),
+          updatedAt: new Date(),
+        })
+        .where(eq(kbDocument.id, documentId));
 
-    await syncKnowledgebaseIndexStatus(doc.kbId);
+      await syncKnowledgebaseIndexStatus(doc.kbId);
+    }
 
     if (isRateLimit) {
       throw new RateLimitError(errorMessage);

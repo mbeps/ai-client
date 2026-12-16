@@ -124,6 +124,7 @@ describe("executeStopStream", () => {
       reasoning: "thought process",
       finishReason: "stop",
       stopped: true,
+      pendingApprovals: [],
       toolCalls: [
         { toolCallId: "tc-1", toolName: "calculator", args: { x: 1 } },
         { toolCallId: "tc-2", toolName: "pending_tool", args: {} },
@@ -147,7 +148,7 @@ describe("executeStopStream", () => {
     );
   });
 
-  it("persists stopped message even when rejoinedRef is true if partial content exists", async () => {
+  it("skips destructive client overwrite when rejoinedRef is true", async () => {
     const addMessage = vi.fn();
     const resetStreamingState = vi.fn();
     const refs = createRefs({
@@ -158,21 +159,9 @@ describe("executeStopStream", () => {
 
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
 
-    expect(addMessage).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "rejoined partial text",
-        id: "rejoin-asst",
-        parentId: "u1",
-      }),
-    );
-    expect(mockPersistMessage).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "rejoined partial text",
-        id: "rejoin-asst",
-      }),
-    );
+    expect(global.fetch).toHaveBeenCalledWith("/api/chat/stop", expect.anything());
+    expect(addMessage).toHaveBeenCalled();
+    expect(mockPersistMessage).not.toHaveBeenCalled();
   });
 
   it("skips persistence when there is no text, reasoning, or tool calls", async () => {
@@ -261,11 +250,11 @@ describe("executeStopStream", () => {
 
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to abort chat stream on server",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
   });
 
@@ -286,7 +275,7 @@ describe("executeStopStream", () => {
 
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      { code: "INTERNAL", message: "Failed to persist" },
+      { error: { code: "INTERNAL", message: "Failed to persist" } },
     );
   });
 
@@ -539,7 +528,7 @@ describe("executeStopStream", () => {
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.objectContaining({ code: "INTERNAL" }),
+      { error: expect.objectContaining({ code: "INTERNAL" }) },
     );
   });
 });

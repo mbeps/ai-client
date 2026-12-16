@@ -56,17 +56,36 @@ describe("getPresignedUrl", () => {
     );
   });
 
-  it("passes ResponseContentDisposition when filename is provided", async () => {
+  it("passes RFC 6266 ResponseContentDisposition when filename is provided", async () => {
     await getPresignedUrl("test/key", undefined, "My Report (2026).xlsx");
     const command = mockGetSignedUrl.mock.calls[0][1];
     expect(command.input.ResponseContentDisposition).toBe(
-      'attachment; filename="My%20Report%20(2026).xlsx"',
+      `attachment; filename="My Report (2026).xlsx"; filename*=UTF-8''My%20Report%20(2026).xlsx`,
     );
   });
 
-  it("leaves ResponseContentDisposition undefined when filename is omitted", async () => {
-    await getPresignedUrl("test/key");
+  it("defaults ResponseContentDisposition to attachment and forces octet-stream for HTML/SVG", async () => {
+    await getPresignedUrl("test/evil.html");
     const command = mockGetSignedUrl.mock.calls[0][1];
-    expect(command.input.ResponseContentDisposition).toBeUndefined();
+    expect(command.input.ResponseContentDisposition).toBe("attachment");
+    expect(command.input.ResponseContentType).toBe("application/octet-stream");
+
+    await getPresignedUrl("test/icon.svg", undefined, "icon.svg");
+    const svgCmd = mockGetSignedUrl.mock.calls[1][1];
+    expect(svgCmd.input.ResponseContentType).toBe("application/octet-stream");
+  });
+
+  it("sanitizes non-ASCII, control chars, quotes, and backslashes in asciiFallback while preserving UTF-8 filename*", async () => {
+    await getPresignedUrl("test/key", undefined, "報告書\t2026.pdf");
+    const cmd1 = mockGetSignedUrl.mock.calls[0][1];
+    expect(cmd1.input.ResponseContentDisposition).toBe(
+      `attachment; filename="____2026.pdf"; filename*=UTF-8''%E5%A0%B1%E5%91%8A%E6%9B%B8%092026.pdf`,
+    );
+
+    await getPresignedUrl("test/key", undefined, 'a"b\\c\r\nd.txt');
+    const cmd2 = mockGetSignedUrl.mock.calls[1][1];
+    expect(cmd2.input.ResponseContentDisposition).toBe(
+      `attachment; filename="a_b_c__d.txt"; filename*=UTF-8''a%22b%5Cc%0D%0Ad.txt`,
+    );
   });
 });

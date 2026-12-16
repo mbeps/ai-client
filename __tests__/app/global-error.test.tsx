@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import GlobalError from "@/app/global-error";
 
+vi.mock("@/app/globals.css", () => ({}));
+
 describe("GlobalError boundary", () => {
   it("renders global error document with heading and reset action", () => {
     const reset = vi.fn();
@@ -14,5 +16,6 @@ describe("GlobalError boundary", () => {
 
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
     expect(screen.getByText(/err-12345/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /go home/i })).toHaveAttribute("href", "/");
   });
 });

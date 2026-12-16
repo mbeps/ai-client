@@ -1,10 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listModels } from "@/actions/models/list-models";
-import { useUserModels } from "@/hooks/use-user-models";
+import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
+import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 
 vi.mock("@/actions/models/list-models", () => ({
@@ -293,7 +294,7 @@ describe("useUserModels hook", () => {
     expect(fetchProviderRegistryWithCache).toHaveBeenCalledWith(
       "models",
       expect.any(Function),
-      { force: true },
+      { force: false },
     );
 
     // Call refresh
@@ -321,9 +322,9 @@ describe("useUserModels hook", () => {
     const { result: errResult } = renderHook(() => useUserModels("chat"));
 
     await waitFor(() => {
-      expect(errResult.current.isLoading).toBe(false);
+      expect(errResult.current.error).toBe("Err 2");
     });
-    expect(errResult.current.error).toBe("Err 2");
+    expect(errResult.current.isLoading).toBe(false);
 
     // Non-error throw
     vi.mocked(fetchProviderRegistryWithCache)
@@ -333,9 +334,9 @@ describe("useUserModels hook", () => {
     const { result: nonErrResult } = renderHook(() => useUserModels("chat"));
 
     await waitFor(() => {
-      expect(nonErrResult.current.isLoading).toBe(false);
+      expect(nonErrResult.current.error).toBe("Failed to load models");
     });
-    expect(nonErrResult.current.error).toBe("Failed to load models");
+    expect(nonErrResult.current.isLoading).toBe(false);
   });
 
   it("falls back to an empty cached-length when the models cache is undefined", async () => {
@@ -388,6 +389,114 @@ describe("useUserModels hook", () => {
     } as any);
 
     await expect(capturedFetcher!()).rejects.toThrow("Failed to load models");
+  });
+
+  it("treats cached empty array [] with fresh cache as hydrated (no fetch, isLoading=false)", async () => {
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue([]);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(true);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+
+    const { result } = renderHook(() => useUserModels("chat"));
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.models).toEqual([]);
+    expect(fetchProviderRegistryWithCache).not.toHaveBeenCalled();
+  });
+
+  it("discards in-flight resolution and rejection when cache generation increments mid-flight (sign-out)", async () => {
+    providerRegistryCacheStore.cache.models.generation = 0;
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue(null);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(false);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+
+    let resolveFetch!: (val: unknown[]) => void;
+    vi.mocked(fetchProviderRegistryWithCache).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() => useUserModels("chat"));
+    await waitFor(() => {
+      expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(1);
+    });
+
+    providerRegistryCacheStore.cache.models.generation += 1;
+    await act(async () => {
+      resolveFetch([{ id: "stale-model" }]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(result.current.rawModels).toEqual([]);
+
+    let rejectFetch!: (err: Error) => void;
+    vi.mocked(fetchProviderRegistryWithCache).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFetch = reject;
+        }),
+    );
+
+    const { result: result2 } = renderHook(() => useUserModels("chat"));
+    await waitFor(() => {
+      expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(2);
+    });
+
+    providerRegistryCacheStore.cache.models.generation += 1;
+    await act(async () => {
+      rejectFetch(new Error("Stale model error"));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(result2.current.error).toBeNull();
+    expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(2);
+  });
+
+  it("filterUserModelOptions filters and sorts embedding models from rawModels", () => {
+    const raw = [
+      {
+        id: "m-emb",
+        modelId: "text-emb",
+        label: "Emb",
+        modelType: "embedding",
+        isEnabled: true,
+        providerId: "p1",
+        providerName: "OpenAI",
+        providerIsEnabled: true,
+        contextWindow: 8192,
+        embeddingDimensions: 1536,
+        capTools: false,
+        capVision: false,
+        capReasoning: false,
+        capStructuredOutput: false,
+        reasoningEffortFormat: "none",
+      },
+      {
+        id: "m-chat",
+        modelId: "gpt-4o",
+        label: "GPT-4o",
+        modelType: "chat",
+        isEnabled: true,
+        providerId: "p1",
+        providerName: "OpenAI",
+        providerIsEnabled: true,
+        contextWindow: 128000,
+        embeddingDimensions: null,
+        capTools: true,
+        capVision: true,
+        capReasoning: false,
+        capStructuredOutput: true,
+        reasoningEffortFormat: "none",
+      },
+    ] as any;
+
+    const result = filterUserModelOptions(raw, "embedding");
+    expect(result).toHaveLength(1);
+    expect(result[0]?.id).toBe("m-emb");
   });
 });
 

@@ -20,8 +20,10 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
-vi.mock("@/lib/mcp/discover-mcp-server-tools", () => ({
-  discoverMcpServerTools: vi.fn().mockResolvedValue({ tools: [] }),
+vi.mock("@/actions/mcp/discover-mcp-server-tools", () => ({
+  discoverMcpServerTools: vi
+    .fn()
+    .mockResolvedValue({ ok: true, value: { tools: [], resources: [], prompts: [] } }),
 }));
 
 describe("ToolPickerList - Interactive UI", () => {

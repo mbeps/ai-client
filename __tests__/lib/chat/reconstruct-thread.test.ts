@@ -14,6 +14,11 @@ function makeMessage(partial: Partial<Message> & { id: string }): Message {
 }
 
 describe("reconstructThread", () => {
+  it("stops when parent links form a cycle", () => {
+    const a = makeMessage({ id: "a", parentId: "b" });
+    const b = makeMessage({ id: "b", parentId: "a" });
+    expect(reconstructThread({ a, b }, "a").map((message) => message.id)).toEqual(["b", "a"]);
+  });
   it("returns a single message when it is the only node", () => {
     const msg = makeMessage({ id: "a" });
     const result = reconstructThread({ a: msg }, "a");

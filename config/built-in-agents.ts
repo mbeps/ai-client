@@ -1,5 +1,7 @@
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
+
+export const BUILT_IN_KB_READER_ID = "builtin:kb-reader" as const;
 
 /**
  * Immutable identifiers for all built-in system agents.
@@ -9,7 +11,7 @@ export const BUILT_IN_AGENT_IDS = [
   "builtin:planner",
   "builtin:reviewer",
   "builtin:worker",
-  "builtin:kb-reader",
+  BUILT_IN_KB_READER_ID,
 ] as const;
 
 /**
@@ -47,7 +49,6 @@ function createBuiltInAgent(
     promptMode: "all",
     promptIds: [],
     subagentIds: [],
-    avatar: null,
     isBuiltIn: true,
     isOrchestrator: false,
     createdAt: EPOCH_DATE,
@@ -104,7 +105,7 @@ export const BUILT_IN_AGENTS: readonly Agent[] = [
     guardrails: GENERAL_BUILT_IN_GUARDRAILS,
   }),
   createBuiltInAgent({
-    id: "builtin:kb-reader",
+    id: BUILT_IN_KB_READER_ID,
     name: "KB Reader",
     description:
       "Internal Knowledge Base reader automatically invoked by search_knowledge_base to synthesize grounded answers.",

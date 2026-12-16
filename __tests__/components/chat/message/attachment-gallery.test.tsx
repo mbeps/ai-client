@@ -155,5 +155,117 @@ describe("AttachmentGallery", () => {
       "report.pdf",
     );
   });
+
+  it("does not re-fetch already-resolved attachment IDs on re-render", async () => {
+    const att: Attachment = {
+      id: "att-once",
+      type: "image",
+      name: "once.png",
+      mimeType: "image/png",
+      sizeBytes: 1024,
+      dataUrl: "",
+      key: "attachments/user-1/att-once-once.png",
+    };
+
+    mockGetAttachmentUrl.mockResolvedValue({
+      ok: true,
+      value: {
+        url: "https://s3.example.com/once.png",
+        name: "once.png",
+        mimeType: "image/png",
+      },
+    });
+
+    const { rerender } = render(<AttachmentGallery attachments={[att]} />);
+
+    await waitFor(() => {
+      expect(screen.getByAltText("once.png")).toBeInTheDocument();
+    });
+    expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(1);
+
+    rerender(<AttachmentGallery attachments={[{ ...att }]} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows retry UI when getAttachmentUrl fails and retries on click", async () => {
+    const att: Attachment = {
+      id: "att-fail",
+      type: "document",
+      name: "broken.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 1024,
+      dataUrl: "",
+      key: "attachments/user-1/att-fail-broken.pdf",
+    };
+
+    mockGetAttachmentUrl
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not found" },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          url: "https://s3.example.com/broken.pdf",
+          name: "broken.pdf",
+          mimeType: "application/pdf",
+        },
+      });
+
+    render(<AttachmentGallery attachments={[att]} />);
+
+    const retryBtn = await screen.findByRole("button", {
+      name: /retry loading broken\.pdf/i,
+    });
+    expect(retryBtn).toBeInTheDocument();
+
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: /broken\.pdf/i }),
+      ).toHaveAttribute("href", "https://s3.example.com/broken.pdf");
+    });
+    expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores post-unmount getAttachmentUrl resolution without updating state", async () => {
+    const att: Attachment = {
+      id: "att-unmount",
+      type: "document",
+      name: "later.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 1024,
+      dataUrl: "",
+      key: "attachments/user-1/att-unmount-later.pdf",
+    };
+
+    let resolveUrl!: (val: unknown) => void;
+    mockGetAttachmentUrl.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveUrl = resolve;
+      }),
+    );
+
+    const { unmount } = render(<AttachmentGallery attachments={[att]} />);
+    unmount();
+
+    await act(async () => {
+      resolveUrl({
+        ok: true,
+        value: {
+          url: "https://s3.example.com/later.pdf",
+          name: "later.pdf",
+          mimeType: "application/pdf",
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(mockGetAttachmentUrl).toHaveBeenCalledTimes(1);
+  });
 });
 

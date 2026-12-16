@@ -12,8 +12,12 @@ vi.mock("@/drizzle/db", () => ({
   },
 }));
 
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
-import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
+import {
+  mapAgentRowToEntity,
+  resolveLinkedSubagents,
+} from "@/lib/agents/resolve-linked-subagents";
+import type { AgentRow } from "@/types/agent/agent-row";
 
 describe("resolveLinkedSubagents", () => {
   beforeEach(() => {
@@ -26,6 +30,39 @@ describe("resolveLinkedSubagents", () => {
     const result = await resolveLinkedSubagents("user-1", []);
     expect(result).toEqual([]);
     expect(selectMock).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates repeated IDs in targetIds", async () => {
+    whereMock.mockResolvedValueOnce([
+      {
+        id: "agent-1",
+        userId: "user-1",
+        name: "Leaf",
+        description: null,
+        prompt: null,
+        subagentPrompt: null,
+        modelId: null,
+        knowledgebaseIds: [],
+        tools: [],
+        skillMode: "dynamic",
+        skillIds: [],
+        promptMode: "all",
+        promptIds: [],
+        subagentIds: [],
+        guardrails: DEFAULT_AGENT_GUARDRAILS,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ]);
+
+    const result = await resolveLinkedSubagents("user-1", [
+      "builtin:researcher",
+      "agent-1",
+      "builtin:researcher",
+      "agent-1",
+    ]);
+
+    expect(result.map((a) => a.id)).toEqual(["builtin:researcher", "agent-1"]);
   });
 
   it("resolves built-in agents without querying DB", async () => {
@@ -58,7 +95,6 @@ describe("resolveLinkedSubagents", () => {
         promptIds: undefined,
         subagentIds: undefined,
         guardrails: undefined,
-        avatar: null,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       },
@@ -87,9 +123,92 @@ describe("resolveLinkedSubagents", () => {
       promptIds: [],
       subagentIds: [],
       guardrails: DEFAULT_AGENT_GUARDRAILS,
-      avatar: null,
       isBuiltIn: false,
       isOrchestrator: false,
+    });
+  });
+
+  it("filters out unlinkable built-in agents and orchestrator custom agents unless allowUnlinkable is true", async () => {
+    const orchestratorRow = {
+      id: "orch-1",
+      userId: "user-1",
+      name: "Orchestrator",
+      description: null,
+      prompt: null,
+      subagentPrompt: null,
+      modelId: null,
+      knowledgebaseIds: [],
+      tools: [],
+      skillMode: "dynamic",
+      skillIds: [],
+      promptMode: "all",
+      promptIds: [],
+      subagentIds: ["builtin:researcher"],
+      guardrails: DEFAULT_AGENT_GUARDRAILS,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    };
+
+    whereMock.mockResolvedValueOnce([orchestratorRow]);
+    const filtered = await resolveLinkedSubagents("user-1", [
+      "builtin:kb-reader",
+      "builtin:researcher",
+      "orch-1",
+    ]);
+    expect(filtered.map((a) => a.id)).toEqual(["builtin:researcher"]);
+
+    whereMock.mockResolvedValueOnce([orchestratorRow]);
+    const allowed = await resolveLinkedSubagents(
+      "user-1",
+      ["builtin:kb-reader", "builtin:researcher", "orch-1"],
+      { allowUnlinkable: true },
+    );
+    expect(allowed.map((a) => a.id)).toEqual([
+      "builtin:kb-reader",
+      "builtin:researcher",
+      "orch-1",
+    ]);
+  });
+
+  it("mapAgentRowToEntity maps populated and nullable fields accurately", () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const populated: AgentRow = {
+      id: "agent-full",
+      userId: "user-1",
+      name: "Full Agent",
+      description: "Desc",
+      prompt: "Sys",
+      subagentPrompt: "Sub",
+      modelId: "gpt-4o",
+      reasoningEffort: "high",
+      knowledgebaseIds: ["kb-1"],
+      tools: ["internal:tool:search"],
+      skillMode: "specific",
+      skillIds: ["sk-1"],
+      promptMode: "none",
+      promptIds: ["p-1"],
+      subagentIds: ["builtin:researcher"],
+      guardrails: DEFAULT_AGENT_GUARDRAILS,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    expect(mapAgentRowToEntity(populated)).toMatchObject({
+      id: "agent-full",
+      description: "Desc",
+      prompt: "Sys",
+      subagentPrompt: "Sub",
+      modelId: "gpt-4o",
+      reasoningEffort: "high",
+      knowledgebaseIds: ["kb-1"],
+      tools: ["internal:tool:search"],
+      skillMode: "specific",
+      skillIds: ["sk-1"],
+      promptMode: "none",
+      promptIds: ["p-1"],
+      subagentIds: ["builtin:researcher"],
+      isBuiltIn: false,
+      isOrchestrator: true,
     });
   });
 });

@@ -32,6 +32,7 @@ const chainable = vi.hoisted(() => {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   c.where = vi.fn();
+  c.for = vi.fn();
   c.limit = vi.fn();
   c.transaction = vi.fn().mockImplementation(async (cb: (tx: any) => any) => cb(c));
   return c;
@@ -66,19 +67,21 @@ import { ingestDocument } from "@/lib/rag/ingest";
 
 function fakeS3Body() {
   return {
-    transformToByteArray: async () => new Uint8Array([1, 2, 3]),
+    async *[Symbol.asyncIterator]() {
+      yield new Uint8Array([1, 2, 3]);
+    },
   };
 }
 
 function makeDoc(overrides: Record<string, unknown> = {}) {
   return {
-    id: "doc-1",
-    kbId: "kb-1",
+    id: "11111111-1111-4111-8111-111111111111",
+    kbId: "22222222-2222-4222-8222-222222222222",
     userId: "user-1",
     name: "test.pdf",
     mimeType: "application/pdf",
     size: 1024,
-    s3Key: "kb/kb-1/doc-1/test.pdf",
+    s3Key: "kb/22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111/test.pdf",
     status: "ready",
     statusMessage: null,
     chunkCount: 0,
@@ -125,10 +128,11 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
 
     await ingestDocument("doc-1", "user-1");
 
-    expect(sendMock).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(sendMock.mock.calls[0][0]).toBeInstanceOf(GetObjectCommand);
     expect(pipelineMock).toHaveBeenCalledTimes(1);
     const [passedDoc, passedBuffer, passedUser] = pipelineMock.mock.calls[0];
-    expect(passedDoc.id).toBe("doc-1");
+    expect(passedDoc.id).toBe("11111111-1111-4111-8111-111111111111");
     expect(Buffer.isBuffer(passedBuffer)).toBe(true);
     expect(passedUser).toBe("user-1");
   });
@@ -138,16 +142,21 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
       makeDoc(),
       makeDoc({ id: "doc-2", s3Key: "kb/kb-1/doc-2/b.pdf" }),
     ];
+    chainable.where.mockReturnValue(chainable);
+    chainable.for.mockResolvedValueOnce([
+      { id: "22222222-2222-4222-8222-222222222222", indexStatus: "stale" },
+    ]);
+    chainable.limit.mockResolvedValueOnce([]);
     let whereCall = 0;
     chainable.where.mockImplementation(() => {
       whereCall++;
-      if (whereCall === 1)
-        return Promise.resolve([{ id: "kb-1", indexStatus: "stale" }]);
       if (whereCall === 4) return Promise.resolve(docs);
-      return Promise.resolve([]);
+      return chainable;
     });
 
-    const result = await reindexKnowledgebase("kb-1");
+    const result = await reindexKnowledgebase(
+      "22222222-2222-4222-8222-222222222222",
+    );
 
     expect(result).toEqual({
       ok: true,

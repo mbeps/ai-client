@@ -437,4 +437,237 @@ describe("executeHttpRequestNode", () => {
       expect.objectContaining({ method: "HEAD" }),
     );
   });
+
+  it("forwards stepIdPrefix into Idempotency-Key and strips CRLF from compiled headers", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("ok", { status: 200 }),
+    );
+    await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-1",
+      stepIdPrefix: "loop-1-iter-2-",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "POST",
+        url: "https://api.example.com/items",
+        headers: [{ key: "X-Injected\r\n", value: "val\r\nX-Evil: 1" }],
+      },
+      context: {},
+      dryRun: false,
+    });
+    const sentHeaders = fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(sentHeaders["Idempotency-Key"]).toBe("loop-1-iter-2-run-1:http-1");
+    expect(sentHeaders["X-Injected"]).toBe("valX-Evil: 1");
+  });
+
+  it("rejects HTTP responses exceeding 2 MB and safely falls back on malformed JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("a".repeat(2 * 1024 * 1024 + 1), { status: 200 }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/big",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(/2 MB/i);
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("{bad json", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const badJsonRes = await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-badjson",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "GET",
+        url: "https://api.example.com/badjson",
+        headers: [],
+      },
+      context: {},
+      dryRun: false,
+    });
+    expect(badJsonRes.data).toBe("{bad json");
+  });
+
+  it("throws NonRetriableError on dry-run blocked URL, rethrows non-AppException fetch errors, and rejects oversized Content-Length", async () => {
+    mockIsBlockedUrl.mockResolvedValueOnce(true);
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-dry-blocked",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "POST",
+          url: "http://127.0.0.1/admin",
+          headers: [],
+        },
+        context: {},
+        dryRun: true,
+      }),
+    ).rejects.toThrow("Blocked URL: SSRF protection");
+
+    mockIsBlockedUrl.mockResolvedValue(false);
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("ECONNRESET"));
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-neterr",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/flaky",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("ECONNRESET");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("ok", {
+        status: 200,
+        headers: { "content-length": String(2 * 1024 * 1024 + 10) },
+      }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-cl-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/big-header",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("HTTP response exceeds 2 MB limit");
+  });
+
+  it("aborts chunked streaming responses > 2 MB via readBoundedText and cancels body on >= 400 status", async () => {
+    const cancelSpy = vi.fn().mockResolvedValue(undefined);
+    const errStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("error"));
+      },
+      cancel: cancelSpy,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(errStream, { status: 404, statusText: "Not Found" }),
+    );
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-404-cancel",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/missing",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(NonRetriableError);
+    expect(cancelSpy).toHaveBeenCalled();
+
+    const chunkCancelSpy = vi.fn().mockResolvedValue(undefined);
+    const bigChunkStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+      cancel: chunkCancelSpy,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      status: 200,
+      statusText: "OK",
+      headers: new Headers(),
+      body: bigChunkStream,
+    } as unknown as Response);
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-stream-big",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/chunked-big",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow("HTTP response exceeds 2 MB limit");
+    expect(chunkCancelSpy).toHaveBeenCalled();
+
+    const rejectCancelBody = {
+      cancel: vi.fn().mockRejectedValue(new Error("cancel failed")),
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        status: 400,
+        statusText: "Bad",
+        headers: new Headers(),
+        body: rejectCancelBody,
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        status: 204,
+        statusText: "No Content",
+        headers: new Headers(),
+        body: rejectCancelBody,
+      } as unknown as Response);
+
+    await expect(
+      executeHttpRequestNode({
+        runId: "run-1",
+        nodeId: "http-400-reject-cancel",
+        data: {
+          kind: "http_request",
+          variableName: "http1",
+          method: "GET",
+          url: "https://api.example.com/bad-cancel",
+          headers: [],
+        },
+        context: {},
+        dryRun: false,
+      }),
+    ).rejects.toThrow(NonRetriableError);
+
+    const res204 = await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-204-reject-cancel",
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "GET",
+        url: "https://api.example.com/no-content",
+        headers: [],
+      },
+      context: {},
+      dryRun: false,
+    });
+    expect(res204.status).toBe(204);
+  });
 });

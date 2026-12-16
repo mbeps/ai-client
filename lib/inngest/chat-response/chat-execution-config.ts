@@ -1,5 +1,6 @@
-import { isStepCount, type ModelMessage } from "ai";
+import { isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
+import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import {
   ChatNotFoundError,
   loadChatContext,
@@ -14,12 +15,13 @@ import { toAppError } from "@/lib/error/to-app-error";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
+import type { ResolvedChatProvider } from "@/lib/inngest/chat-response/chat-response-types";
 import { getLogger } from "@/lib/logger";
 import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ToolApprovalMap } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Determines if error represents an abort condition.
@@ -71,7 +73,7 @@ export function validateModelCapabilities(params: {
   isToolCallingModel: boolean;
   hasExternalMcpTools: boolean;
   selectedTools?: string[];
-  thread: any[];
+  thread: Parameters<typeof checkVisionSupport>[0];
   capVision?: boolean;
 }): void {
   const {
@@ -87,10 +89,7 @@ export function validateModelCapabilities(params: {
     Boolean(
       selectedTools?.some(
         (id: string) =>
-          !id.startsWith("internal:tool:") &&
-          id !== "search_knowledge_base" &&
-          id !== "get_file_url" &&
-          id !== "load_skill",
+          !id.startsWith("internal:tool:") && !INTERNAL_TOOL_NAMES.has(id),
       ),
     );
 
@@ -110,11 +109,15 @@ export function validateModelCapabilities(params: {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-export function extractFileAttachments(thread: any[]) {
+export function extractFileAttachments(
+  thread: Array<{
+    attachments?: Array<{ name: string; key: string; type?: string }>;
+  }>,
+) {
   return thread
     .flatMap((m) => m.attachments ?? [])
-    .map((a: any) => ({ name: a.name, key: a.key, type: a.type }))
-    .filter((a: any) => a.key);
+    .map((a) => ({ name: a.name, key: a.key, type: a.type }))
+    .filter((a) => a.key);
 }
 
 /**
@@ -160,7 +163,6 @@ export interface ChatExecutionResourcesParams {
   selectedServerIds?: string[];
   selectedKbIds?: string[];
   selectedAgentId?: string;
-  selectedAssistantId?: string;
   selectedSkillIds?: string[];
   selectedSubagentIds?: string[];
 }
@@ -175,9 +177,14 @@ export interface ChatExecutionResourcesParams {
 export async function loadChatExecutionResources(
   params: ChatExecutionResourcesParams,
 ) {
+  const userSettingsPromise = getUserSettingsByUserId(params.userId);
+  const memoryEnabledPromise = userSettingsPromise
+    .then((settings) => settings?.memoryEnabled !== false)
+    .catch(() => false);
+
   const [userSettings, resolved, workerResolved, ctx, thread] =
     await Promise.all([
-      getUserSettingsByUserId(params.userId).catch(() => null),
+      userSettingsPromise,
       resolveChatProvider(params.userId, params.model),
       resolveWorkerChatProvider(params.userId, params.subagentModelId),
       loadChatContext(
@@ -185,10 +192,10 @@ export async function loadChatExecutionResources(
         params.userId,
         params.selectedServerIds,
         params.selectedKbIds,
-        params.selectedAgentId ?? params.selectedAssistantId,
+        params.selectedAgentId,
         params.selectedSkillIds,
-        undefined,
         params.selectedSubagentIds,
+        memoryEnabledPromise,
       ),
       loadThreadFromDb(params.chatId, params.userMessageId, params.userId),
     ]);
@@ -219,12 +226,12 @@ export function resolveOrchestratorMaxSteps(
  * @author Maruf Bepary
  */
 export function buildStreamExecutionConfig(params: {
-  resolved: any;
+  resolved: ResolvedChatProvider;
   resolvedModelId: string;
   abortSignal: AbortSignal;
   systemPrompt: string;
   finalMessages: ModelMessage[];
-  allTools?: Record<string, any>;
+  allTools?: ToolSet;
   hasAnyTools: boolean;
   maxSteps: number;
   reasoningEffort?: ReasoningEffort;
@@ -281,13 +288,11 @@ export async function handleChatGenerationError(
     return;
   }
   const appErr = toAppError(error);
-  const errorMsg =
-    appErr.code === ERROR_CODE.INTERNAL && error instanceof Error
-      ? error.message
-      : appErr.message;
+  const errorMsg = appErr.message;
   log.error("Chat generation failed in Inngest (chatId: {chatId}): {error}", {
     chatId,
-    error: errorMsg,
+    error: error instanceof Error ? error.message : errorMsg,
+    code: appErr.code,
   });
   await emit({ type: "error", message: errorMsg, code: appErr.code });
   throw error;

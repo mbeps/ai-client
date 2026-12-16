@@ -1,11 +1,36 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { deleteModel } from "@/actions/models/delete-model";
+import { updateModels } from "@/actions/models/update-model";
+import { ModelTable } from "@/components/settings/providers/model-table";
 import { ModelTableFilterToolbar } from "@/components/settings/providers/model-table/model-table-filter-toolbar";
 import { ModelTableRow } from "@/components/settings/providers/model-table/model-table-row";
+import { useModelTableActions } from "@/components/settings/providers/model-table/use-model-table-actions";
 import { Table, TableBody } from "@/components/ui/table";
+import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+
+vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
+  invalidateProviderRegistryCache: vi.fn(),
+}));
+
+vi.mock("@/actions/models/delete-model", () => ({
+  deleteModel: vi.fn(),
+}));
+
+vi.mock("@/actions/models/update-model", () => ({
+  updateModels: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    promise: vi.fn((promise: Promise<unknown>) => promise),
+  },
+}));
 
 describe("ModelTableFilterToolbar", () => {
   const dummyProviders: AiProviderRow[] = [
@@ -131,5 +156,143 @@ describe("ModelTableRow", () => {
     expect(screen.getByLabelText("Vision")).toBeInTheDocument();
     expect(screen.getByLabelText("Reasoning")).toBeInTheDocument();
     expect(screen.getByLabelText("Structured Output")).toBeInTheDocument();
+  });
+});
+
+describe("ModelTable", () => {
+  const dummyProviders: AiProviderRow[] = [
+    {
+      id: "p1",
+      userId: "u1",
+      name: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      requiresKey: true,
+      isEnabled: true,
+      customHeaders: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  const dummyModels: AiModelRow[] = [
+    {
+      id: "m1",
+      userId: "u1",
+      providerId: "p1",
+      modelId: "anthropic/claude-3-7-sonnet",
+      label: "Claude 3.7 Sonnet",
+      modelType: "chat",
+      contextWindow: 200000,
+      embeddingDimensions: null,
+      capTools: true,
+      capVision: true,
+      capReasoning: true,
+      capStructuredOutput: true,
+      isEnabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ];
+
+  it("applies overflow containment classes and wraps bulk actions when selecting all models", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ModelTable
+        models={dummyModels}
+        providers={dummyProviders}
+        onRefresh={vi.fn(async () => {})}
+      />,
+    );
+
+    const root = container.firstElementChild;
+    expect(root).toHaveClass("min-w-0");
+
+    const tableContainer = container.querySelector(
+      "[data-slot='table-container']",
+    );
+    expect(tableContainer).toHaveClass("w-full", "overflow-x-auto");
+    expect(tableContainer?.parentElement).toHaveClass(
+      "w-full",
+      "overflow-hidden",
+      "rounded-md",
+      "border",
+    );
+
+    const selectAll = screen.getByRole("checkbox", { name: "Select all" });
+    await user.click(selectAll);
+
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    const bulkEnableBtn = screen.getByRole("button", { name: /enable/i });
+    expect(bulkEnableBtn).toBeInTheDocument();
+
+    const addModelLink = screen.getByRole("link", { name: /add model/i });
+    expect(addModelLink.parentElement).toHaveClass("shrink-0");
+  });
+
+  it("renders disabled Add Model button (not a link) when providers is empty", () => {
+    render(
+      <ModelTable
+        models={[]}
+        providers={[]}
+        onRefresh={vi.fn(async () => {})}
+      />,
+    );
+
+    const addModelBtn = screen.getByRole("button", { name: /add model/i });
+    expect(addModelBtn).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /add model/i })).toBeNull();
+  });
+
+  it("chunks >1000 selected IDs into 1000-item batches for bulk delete and enable/disable", async () => {
+    vi.mocked(deleteModel).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 1000 },
+    });
+    vi.mocked(updateModels).mockResolvedValue({
+      ok: true,
+      value: [],
+    });
+
+    const ids = new Set(
+      Array.from(
+        { length: 1005 },
+        (_, i) => `11111111-1111-4111-8111-${String(i).padStart(12, "0")}`,
+      ),
+    );
+    const onRefresh = vi.fn(async () => {});
+    const setSelectedIds = vi.fn();
+    const setIsBulkDeleteConfirmOpen = vi.fn();
+
+    const { result } = renderHook(() =>
+      useModelTableActions(
+        onRefresh,
+        ids,
+        setSelectedIds,
+        setIsBulkDeleteConfirmOpen,
+      ),
+    );
+
+    await act(async () => {
+      await result.current.handleBulkAction("enable");
+    });
+
+    expect(updateModels).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateModels).mock.calls[0]?.[0]).toHaveLength(1000);
+    expect(vi.mocked(updateModels).mock.calls[1]?.[0]).toHaveLength(5);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
+
+    vi.mocked(invalidateProviderRegistryCache).mockClear();
+    await act(async () => {
+      await result.current.executeBulkDelete();
+    });
+
+    expect(deleteModel).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(deleteModel).mock.calls[0]?.[0]).toHaveLength(1000);
+    expect(vi.mocked(deleteModel).mock.calls[1]?.[0]).toHaveLength(5);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
   });
 });

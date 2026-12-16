@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  extractMessageDownloads,
-  inferDownloadType,
-} from "@/lib/chat/extract-message-downloads";
+import { isStorageUrl } from "@/lib/chat/downloads/download-eligibility";
+import { inferDownloadType } from "@/lib/chat/downloads/download-type-inference";
+import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -1279,5 +1278,55 @@ describe("extractMessageDownloads", () => {
     const items = extractMessageDownloads(msg);
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("final.xlsx");
+  });
+
+  it("preserves titles containing 'link' or 'file' as substrings rather than exact generic words", () => {
+    const items = extractMessageDownloads({
+      id: "msg-substr",
+      role: "assistant",
+      content:
+        "See [linked_report.pdf](http://localhost:9000/ai-client-uploads/abc.pdf) and [link](http://localhost:9000/ai-client-uploads/def.pdf)",
+    });
+
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toBe("linked_report.pdf");
+    expect(items[1].title).toBe("def.pdf");
+  });
+
+  it("recognizes IPv6 loopback [::1] and workflow/upload storage paths in isStorageUrl", () => {
+    expect(isStorageUrl("http://[::1]:9000/bucket/file.pdf")).toBe(true);
+    expect(isStorageUrl("http://[::1]:8080/file.pdf")).toBe(true);
+    expect(isStorageUrl("https://cdn.example.com/attachments/a.pdf")).toBe(true);
+    expect(isStorageUrl("https://cdn.example.com/workflow-outputs/b.xlsx")).toBe(true);
+    expect(isStorageUrl("https://cdn.example.com/workflow-inputs/c.csv")).toBe(true);
+    expect(isStorageUrl("https://cdn.example.com/ai-client-uploads/d.png")).toBe(true);
+    expect(isStorageUrl("https://example.com/docs/readme.pdf")).toBe(false);
+  });
+
+  it("handles staged tool calls without toolCallId when filtering unmodified staged downloads", () => {
+    const items = extractMessageDownloads({
+      id: "msg-no-tcid",
+      role: "assistant",
+      metadata: {
+        toolCalls: [
+          {
+            toolName: "upload_file",
+            args: { file_path: "/tmp/staged.xlsx" },
+          },
+        ],
+        toolResults: [
+          {
+            toolCallId: "tc-dl",
+            toolName: "download_file",
+            result: {
+              file_path: "/tmp/staged.xlsx",
+              download_url: "https://minio.local:9000/attachments/staged.xlsx",
+            },
+          },
+        ],
+      },
+    });
+
+    expect(items).toEqual([]);
   });
 });

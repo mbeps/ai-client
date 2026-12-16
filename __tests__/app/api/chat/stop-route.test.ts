@@ -2,6 +2,13 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { DELETE, maxDuration, runtime, dynamic } from "@/app/api/chat/stop/route";
 import { auth } from "@/lib/auth/auth";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+vi.mock("@/config/env", () => ({ env: { RATE_LIMIT_CHAT_RPM: 20 } }));
+
+vi.mock("@/lib/rate-limit", () => ({
+  checkRateLimit: vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+}));
 
 vi.mock("@/lib/auth/auth", () => ({
   auth: {
@@ -19,20 +26,12 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
-const mockDbSelect = vi.hoisted(() => {
-  const chain = {
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockResolvedValue([{ id: "11111111-1111-4111-8111-111111111111" }]),
-  };
-  return {
-    select: vi.fn(() => chain),
-    chain,
-  };
-});
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+);
 
-vi.mock("@/drizzle/db", () => ({ db: mockDbSelect }));
-vi.mock("@/drizzle/schemas/chat-schema", () => ({
-  chat: { id: "id", userId: "userId" },
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -53,9 +52,41 @@ vi.mock("@/lib/logger", () => ({
 describe("DELETE /api/chat/stop", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockDbSelect.chain.where.mockResolvedValue([
-      { id: "11111111-1111-4111-8111-111111111111" },
-    ]);
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    mockFindOwnedChat.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
+  });
+
+  it("returns 429 when rate limited and 413 when payload exceeds 4 KB", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue({
+      user: { id: "user-123" },
+      session: { id: "session-123" },
+    } as any);
+    vi.mocked(checkRateLimit).mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 15,
+    });
+
+    const rateLimitedRes = await DELETE(
+      new Request("http://localhost:3000/api/chat/stop", {
+        method: "DELETE",
+        body: JSON.stringify({ chatId: "11111111-1111-4111-8111-111111111111" }),
+      }),
+    );
+    expect(rateLimitedRes.status).toBe(429);
+    expect(rateLimitedRes.headers.get("Retry-After")).toBe("15");
+
+    const hugeRes = await DELETE(
+      new Request("http://localhost:3000/api/chat/stop", {
+        method: "DELETE",
+        body: JSON.stringify({ chatId: "x".repeat(5000) }),
+      }),
+    );
+    expect(hugeRes.status).toBe(413);
   });
 
   it("returns 401 when user is unauthenticated", async () => {
@@ -96,7 +127,7 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+    mockFindOwnedChat.mockResolvedValueOnce(null);
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {
@@ -140,9 +171,10 @@ describe("DELETE /api/chat/stop", () => {
       session: { id: "session-123" },
     } as any);
 
-    const req = {
-      json: vi.fn().mockRejectedValue(new Error("Malformed JSON")),
-    } as unknown as Request;
+    const req = new Request("http://localhost:3000/api/chat/stop", {
+      method: "DELETE",
+      body: "{not-valid-json",
+    });
 
     const res = await DELETE(req);
     expect(res.status).toBe(400);
@@ -157,7 +189,7 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockDbSelect.chain.where.mockRejectedValueOnce(new Error("DB failure"));
+    mockFindOwnedChat.mockRejectedValueOnce(new Error("DB failure"));
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {

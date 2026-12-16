@@ -17,7 +17,6 @@ const baseRequiredServerEnv = {
 };
 
 const newVars = [
-  "EMBEDDING_DIMENSIONS",
   "EMBEDDING_BATCH_SIZE",
   "CHAT_MAX_HISTORY_TURNS",
   "RAG_TOP_K",
@@ -33,7 +32,6 @@ const newVars = [
 ] as const;
 
 const expectedDefaults: Record<(typeof newVars)[number], number | boolean> = {
-  EMBEDDING_DIMENSIONS: 2048,
   EMBEDDING_BATCH_SIZE: 96,
   CHAT_MAX_HISTORY_TURNS: 50,
   RAG_TOP_K: 5,
@@ -65,24 +63,46 @@ describe("env configuration and validation", () => {
       const parsed = validateEnv(
         {
           ...baseRequiredServerEnv,
-          EMBEDDING_DIMENSIONS: "1536",
+          EMBEDDING_BATCH_SIZE: "64",
           CHAT_MAX_APPROVAL_ROUNDS: "5",
         },
         true,
       );
-      expect(parsed.EMBEDDING_DIMENSIONS).toBe(1536);
+      expect(parsed.EMBEDDING_BATCH_SIZE).toBe(64);
       expect(parsed.CHAT_MAX_APPROVAL_ROUNDS).toBe(5);
     });
 
-    it("clamps CHAT_MAX_APPROVAL_ROUNDS to at least 1", () => {
-      const parsed = validateEnv(
-        {
-          ...baseRequiredServerEnv,
-          CHAT_MAX_APPROVAL_ROUNDS: "0",
-        },
-        true,
-      );
-      expect(parsed.CHAT_MAX_APPROVAL_ROUNDS).toBe(1);
+    it("rejects non-positive CHAT_MAX_APPROVAL_ROUNDS, NaN ints, and invalid chunk overlap", () => {
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            CHAT_MAX_APPROVAL_ROUNDS: "0",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
+
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            RATE_LIMIT_CHAT_RPM: "abc",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
+
+      expect(() =>
+        validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            DEFAULT_CHUNK_SIZE: "500",
+            DEFAULT_CHUNK_OVERLAP: "500",
+          },
+          true,
+        ),
+      ).toThrow("Invalid environment variables");
     });
 
     it("preserves TOOL_APPROVAL_SECRET when provided and leaves it undefined when omitted", () => {

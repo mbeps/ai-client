@@ -4,8 +4,8 @@ const UNCLOSED_REASONING_RE =
   /<(think|thinking|thought|reasoning)>[\s\S]*$|\[THINK\][\s\S]*$|◁think▷[\s\S]*$/i;
 
 /**
- * Strips model reasoning blocks so internal chain-of-thought never leaks into
- * orchestrator context or UI worker findings.
+ * Strips legacy inline model reasoning blocks so historical DB rows with raw
+ * reasoning delimiters never leak into orchestrator context or UI worker findings.
  *
  * @param text - Raw text potentially containing reasoning delimiters
  * @returns Cleaned text without reasoning blocks

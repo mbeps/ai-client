@@ -14,6 +14,11 @@ function makeMessage(partial: Partial<Message> & { id: string }): Message {
 }
 
 describe("getDeepestLeaf", () => {
+  it("stops when child links form a cycle", () => {
+    const a = makeMessage({ id: "a", childrenIds: ["b"] });
+    const b = makeMessage({ id: "b", childrenIds: ["a"] });
+    expect(getDeepestLeaf({ a, b }, "a")).toBe("a");
+  });
   it("returns the node itself when it has no children", () => {
     const leaf = makeMessage({ id: "leaf" });
     expect(getDeepestLeaf({ leaf }, "leaf")).toBe("leaf");

@@ -15,8 +15,11 @@ export function reconstructThread(
   leafId: string,
 ): Message[] {
   const thread: Message[] = [];
+  const visited = new Set<string>();
   let curr: string | null = leafId;
   while (curr && messages[curr]) {
+    if (visited.has(curr)) break;
+    visited.add(curr);
     thread.unshift(messages[curr]);
     curr = messages[curr].parentId;
   }

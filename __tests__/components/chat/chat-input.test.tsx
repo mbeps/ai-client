@@ -37,6 +37,9 @@ vi.mock("@/components/chat/context-usage-pill", () => ({
 vi.mock("@/components/chat/input/reasoning-effort-selector", () => ({
   ReasoningEffortSelector: () => <div data-testid="reasoning-effort-selector" />,
   ModelReasoningEffortCard: () => null,
+  supportsReasoningEffort: (model?: { reasoningEffortFormat?: string | null }) =>
+    Boolean(model?.reasoningEffortFormat) &&
+    model?.reasoningEffortFormat !== "none",
 }));
 
 describe("ChatInput minimalMode", () => {

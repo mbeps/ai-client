@@ -35,6 +35,20 @@ vi.mock("@/lib/rag/read-s3-document-chunks", () => ({
 
 vi.mock("@/lib/rag/extract-document-metadata", () => ({
   buildDeterministicToc: mockBuildDeterministicToc,
+  buildWindowToc: vi.fn((chunkCount: number) =>
+    Array.from({ length: Math.ceil(chunkCount / 5) }, (_, w) => {
+      const start = w * 5;
+      const end = Math.min(start + 4, chunkCount - 1);
+      return {
+        title:
+          start === end
+            ? `Section ${w + 1} (Chunk ${start})`
+            : `Section ${w + 1} (Chunks ${start}–${end})`,
+        chunkStartIndex: start,
+        chunkEndIndex: end,
+      };
+    }),
+  ),
 }));
 
 vi.mock("ai", async (importOriginal) => {
@@ -52,7 +66,7 @@ vi.mock("@/drizzle/db", () => ({
 const mockFilterOwnedKbIds = vi.hoisted(() =>
   vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 );
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: mockFilterOwnedKbIds,
 }));
 
@@ -133,7 +147,14 @@ describe("runKbSubagent", () => {
     });
 
     expect(result.results).toHaveLength(1);
-    expect(mockHybridSearch).toHaveBeenCalledWith(["kb-1", "kb-2"], "architecture", "user-1", 5);
+    expect(mockHybridSearch).toHaveBeenCalledWith(
+      ["kb-1", "kb-2"],
+      "architecture",
+      "user-1",
+      5,
+      undefined,
+      undefined,
+    );
   });
 
   it("returns fast-path results when both initial hits and catalog are empty", async () => {
@@ -500,24 +521,22 @@ describe("runKbSubagent", () => {
 
   it("in file_read mode skips hybridSearch, omits search_kb_chunks, and reads via S3 with cache", async () => {
     mockEnv.RAG_MODE = "file_read";
-    mockExploreKbGraph
-      .mockResolvedValueOnce(sampleCatalog)
-      .mockResolvedValueOnce({
-        documents: [
-          sampleCatalog.documents[0],
-          {
-            id: "doc-query",
-            name: "QueryMatch.md",
-            documentType: "reference",
-            summary: "Matched by query",
-            keyEntities: [],
-            chunkCount: 2,
-            tokenCount: 400,
-            tableOfContents: [],
-          },
-        ],
-        relations: sampleCatalog.relations,
-      });
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        sampleCatalog.documents[0],
+        {
+          id: "doc-query",
+          name: "QueryMatch.md",
+          documentType: "reference",
+          summary: "Matched by query",
+          keyEntities: [],
+          chunkCount: 2,
+          tokenCount: 400,
+          tableOfContents: [],
+        },
+      ],
+      relations: sampleCatalog.relations,
+    });
 
     mockDb.select.mockImplementation(() => ({
       from: vi.fn().mockReturnValue({
@@ -581,23 +600,21 @@ describe("runKbSubagent", () => {
 
   it("in file_read mode generates deterministic TOC fallback for oversized doc with empty tableOfContents", async () => {
     mockEnv.RAG_MODE = "file_read";
-    mockExploreKbGraph
-      .mockResolvedValueOnce({
-        documents: [
-          {
-            id: "doc-oversized",
-            name: "Oversized.pdf",
-            documentType: "manual",
-            summary: "Large doc without TOC",
-            keyEntities: [],
-            chunkCount: 10,
-            tokenCount: 50_000,
-            tableOfContents: [],
-          },
-        ],
-        relations: [],
-      })
-      .mockRejectedValueOnce(new Error("query explore failed"));
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-oversized",
+          name: "Oversized.pdf",
+          documentType: "manual",
+          summary: "Large doc without TOC",
+          keyEntities: [],
+          chunkCount: 10,
+          tokenCount: 50_000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
 
     mockDb.select.mockImplementationOnce(() => ({
       from: vi.fn().mockReturnValue({
@@ -653,9 +670,7 @@ describe("runKbSubagent", () => {
 
   it("in file_read mode returns Document not found when S3 metadata cannot be resolved", async () => {
     mockEnv.RAG_MODE = "file_read";
-    mockExploreKbGraph
-      .mockResolvedValueOnce(sampleCatalog)
-      .mockResolvedValueOnce({ documents: [], relations: [] });
+    mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     mockDb.select.mockImplementationOnce(() => ({
       from: vi.fn().mockReturnValue({
@@ -787,23 +802,21 @@ describe("runKbSubagent", () => {
   it("handles missing s3Meta and empty S3 chunks in oversized TOC fallback and hybrid S3 fallback", async () => {
     // 1. file_read mode: oversized doc with empty S3 chunks -> falls back to window TOC
     mockEnv.RAG_MODE = "file_read";
-    mockExploreKbGraph
-      .mockResolvedValueOnce({
-        documents: [
-          {
-            id: "doc-empty-s3",
-            name: "EmptyS3.pdf",
-            documentType: "manual",
-            summary: "Empty S3 doc",
-            keyEntities: [],
-            chunkCount: 4,
-            tokenCount: 50_000,
-            tableOfContents: [],
-          },
-        ],
-        relations: [],
-      })
-      .mockResolvedValueOnce({ documents: [], relations: [] });
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-empty-s3",
+          name: "EmptyS3.pdf",
+          documentType: "manual",
+          summary: "Empty S3 doc",
+          keyEntities: [],
+          chunkCount: 4,
+          tokenCount: 50_000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
 
     mockDb.select.mockImplementationOnce(() => ({
       from: vi.fn().mockReturnValue({
@@ -840,23 +853,21 @@ describe("runKbSubagent", () => {
     });
 
     // 2. file_read mode: oversized doc with no S3 metadata -> falls back to window TOC
-    mockExploreKbGraph
-      .mockResolvedValueOnce({
-        documents: [
-          {
-            id: "doc-no-meta",
-            name: "NoMeta.pdf",
-            documentType: "manual",
-            summary: "No S3 meta",
-            keyEntities: [],
-            chunkCount: 3,
-            tokenCount: 50_000,
-            tableOfContents: [],
-          },
-        ],
-        relations: [],
-      })
-      .mockResolvedValueOnce({ documents: [], relations: [] });
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-no-meta",
+          name: "NoMeta.pdf",
+          documentType: "manual",
+          summary: "No S3 meta",
+          keyEntities: [],
+          chunkCount: 3,
+          tokenCount: 50_000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
 
     mockDb.select.mockImplementationOnce(() => ({
       from: vi.fn().mockReturnValue({
@@ -927,5 +938,226 @@ describe("runKbSubagent", () => {
     expect(mockExploreKbGraph).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
     expect(result).toEqual({ results: [], relatedDocuments: [] });
+  });
+
+  it("rethrows AbortError from generateText when abortSignal is aborted", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-1",
+          name: "D",
+          documentType: "general",
+          summary: "S",
+          keyEntities: [],
+          chunkCount: 10,
+          tokenCount: 1000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
+    mockHybridSearch.mockResolvedValueOnce([]);
+    const controller = new AbortController();
+    controller.abort();
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    mockGenerateText.mockRejectedValueOnce(abortErr);
+
+    await expect(
+      runKbSubagent({
+        query: "abort test",
+        targetKbIds: ["kb-1"],
+        userId: "user-1",
+        model: { modelId: "test-model" },
+        abortSignal: controller.signal,
+      }),
+    ).rejects.toThrow("Aborted");
+  });
+
+  it("rejects negative chunk slice where chunkEndIndex < chunkStartIndex", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-1",
+          name: "D",
+          documentType: "general",
+          summary: "S",
+          keyEntities: [],
+          chunkCount: 10,
+          tokenCount: 1000,
+          tableOfContents: [],
+        },
+      ],
+      relations: [],
+    });
+    mockHybridSearch.mockResolvedValueOnce([]);
+    mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
+      const readRes = await tools.read_kb_document.execute({
+        documentId: "doc-1",
+        chunkStartIndex: 5,
+        chunkEndIndex: 2,
+      });
+      expect(readRes.safeToRead).toBe(false);
+      expect(readRes.error).toContain("chunkEndIndex");
+      return { text: "Handled invalid slice." };
+    });
+
+    const res = await runKbSubagent({
+      query: "negative slice",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: { modelId: "test-model" },
+    });
+    expect(res.answer).toBe("Handled invalid slice.");
+  });
+
+  it("filters foreign KB IDs unconditionally in hybrid mode before prefetching", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockFilterOwnedKbIds.mockResolvedValueOnce(["kb-owned"]);
+    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
+
+    const res = await runKbSubagent({
+      query: "architecture",
+      targetKbIds: ["kb-owned", "kb-foreign"],
+      userId: "user-1",
+    });
+
+    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", [
+      "kb-owned",
+      "kb-foreign",
+    ]);
+    expect(mockHybridSearch).toHaveBeenCalledWith(
+      "kb-owned",
+      "architecture",
+      "user-1",
+      5,
+      undefined,
+      undefined,
+    );
+    expect(mockExploreKbGraph).toHaveBeenCalledWith({
+      kbIds: ["kb-owned"],
+      userId: "user-1",
+    });
+    expect(res.results).toHaveLength(1);
+  });
+
+  it("returns empty results immediately in hybrid mode when no target KBs are owned", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockFilterOwnedKbIds.mockResolvedValueOnce([]);
+
+    const res = await runKbSubagent({
+      query: "secret",
+      targetKbIds: ["kb-foreign"],
+      userId: "user-1",
+      model: { modelId: "test-model" } as any,
+    });
+
+    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", ["kb-foreign"]);
+    expect(mockHybridSearch).not.toHaveBeenCalled();
+    expect(mockExploreKbGraph).not.toHaveBeenCalled();
+    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(res).toEqual({ results: [], relatedDocuments: [] });
+  });
+
+  it("forwards userId to exploreKbGraph inside the explore_kb_graph tool", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockExploreKbGraph
+      .mockResolvedValueOnce(sampleCatalog)
+      .mockResolvedValueOnce({ documents: [], relations: [] });
+
+    mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
+      await tools.explore_kb_graph.execute({ query: "auth" });
+      return { text: "Done." };
+    });
+
+    await runKbSubagent({
+      query: "auth",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: { modelId: "test-model" } as any,
+    });
+
+    expect(mockExploreKbGraph).toHaveBeenNthCalledWith(2, {
+      kbIds: ["kb-1"],
+      userId: "user-1",
+      query: "auth",
+      startDocId: undefined,
+      depth: undefined,
+    });
+  });
+
+  it("refunds usedTokens on chunk load error and keys relatedDocMap by doc IDs", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    mockHybridSearch.mockResolvedValueOnce([]);
+    mockExploreKbGraph.mockResolvedValueOnce({
+      documents: [
+        {
+          id: "doc-a",
+          name: "SameName.md",
+          documentType: "general",
+          summary: "A",
+          keyEntities: [],
+          chunkCount: 2,
+          tokenCount: 500,
+          tableOfContents: [],
+        },
+        {
+          id: "doc-b",
+          name: "SameName.md",
+          documentType: "general",
+          summary: "B",
+          keyEntities: [],
+          chunkCount: 2,
+          tokenCount: 500,
+          tableOfContents: [],
+        },
+      ],
+      relations: [
+        {
+          sourceDocId: "doc-a",
+          sourceDocName: "SameName.md",
+          targetDocId: "doc-b",
+          targetDocName: "SameName.md",
+          relationType: "references",
+          reason: "A refs B",
+        },
+        {
+          sourceDocId: "doc-b",
+          sourceDocName: "SameName.md",
+          targetDocId: "doc-a",
+          targetDocName: "SameName.md",
+          relationType: "references",
+          reason: "B refs A",
+        },
+      ],
+    });
+
+    mockGetDocumentChunksByRange.mockRejectedValueOnce(new Error("Qdrant timeout"));
+
+    mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
+      await expect(
+        tools.read_kb_document.execute({ documentId: "doc-a" }),
+      ).rejects.toThrow("Qdrant timeout");
+      return { text: "Recovered after error." };
+    });
+
+    const res = await runKbSubagent({
+      query: "same name docs",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: { modelId: "test-model" } as any,
+    });
+
+    expect(res.answer).toBe("Recovered after error.");
+    expect(res.relatedDocuments).toHaveLength(2);
+    expect(mockGenerateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
   });
 });

@@ -1,33 +1,68 @@
 "use server";
 
-import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
-import { createEntityFactory } from "@/lib/factories/create-entity-factory";
+import { eq } from "drizzle-orm";
+import { MCP_SETTINGS } from "@/config/mcp";
+import { db } from "@/drizzle/db";
+import {
+  mcpServer,
+  userMcpServerInstall,
+} from "@/drizzle/schemas/mcp-server-schema";
+import { requireSession } from "@/lib/auth/require-session";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { defineAction } from "@/lib/factories/define-action";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
+import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 import {
   type CreateMcpServer,
   createMcpServerSchema,
 } from "@/schemas/providers/mcp-server";
+import type { CommonError } from "@/types/error/common-error";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
+import type { Result } from "@/types/result";
 
 /**
- * Creates a new MCP server configuration for the authenticated user.
- * Supports HTTP (URL-based) server types.
- * Validates all configuration fields.
+ * Creates a new MCP server configuration for the authenticated user,
+ * enforcing `MAX_MCP_SERVERS_PER_USER` across owned and installed servers.
  *
  * @param data - Server configuration object validated against createMcpServerSchema (name, url required).
- * @returns The newly created MCP server row with all fields populated.
- * @throws Error if session is not authenticated (requireSession call fails).
- * @throws ZodError if data fails schema validation (missing required fields, malformed URL).
- * @throws Error if database insertion fails due to constraints or connection issues.
+ * @returns Result containing the newly created, redacted MCP server row.
  */
-export const createMcpServer = createEntityFactory<
-  CreateMcpServer,
-  McpServerRow
->({
-  table: mcpServer,
-  schema: createMcpServerSchema,
-  mapValues: (validated, userId) => ({
-    ...buildServerConfig(validated),
-    userId,
-  }),
-});
+export const createMcpServer = defineAction(
+  async (data: CreateMcpServer): Promise<Result<McpServerRow, CommonError>> => {
+    const session = await requireSession();
+    const validated = createMcpServerSchema.parse(data);
+
+    const [ownedRows, installedRows] = await Promise.all([
+      db
+        .select({ id: mcpServer.id })
+        .from(mcpServer)
+        .where(eq(mcpServer.userId, session.user.id)),
+      db
+        .select({ id: userMcpServerInstall.id })
+        .from(userMcpServerInstall)
+        .where(eq(userMcpServerInstall.userId, session.user.id)),
+    ]);
+
+    if (
+      ownedRows.length + installedRows.length >=
+      MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Maximum of ${MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER} MCP servers per user reached`,
+      });
+    }
+
+    const [created] = await db
+      .insert(mcpServer)
+      .values({
+        ...buildServerConfig(validated),
+        userId: session.user.id,
+      })
+      .returning();
+
+    return ok(redactMcpServerRow(created));
+  },
+);

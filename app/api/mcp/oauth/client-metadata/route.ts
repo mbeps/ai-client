@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { env } from "@/config/env";
+import { ROUTES } from "@/config/routes";
 
 /**
  * Public endpoint serving Client ID Metadata Document (CIMD / RFC 7591).
@@ -7,22 +9,25 @@ import { NextResponse } from "next/server";
  *
  * @author Maruf Bepary
  */
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const baseUrl = process.env.BETTER_AUTH_URL || `${url.protocol}//${url.host}`;
-  const redirectUri = new URL("/api/mcp/oauth/callback", baseUrl).toString();
+export async function GET() {
+  const baseUrl = env.BETTER_AUTH_URL;
+  const redirectUri = new URL(
+    ROUTES.API.MCP_OAUTH.CALLBACK.path,
+    baseUrl,
+  ).toString();
   const clientUri = new URL(
-    "/api/mcp/oauth/client-metadata",
+    ROUTES.API.MCP_OAUTH.CLIENT_METADATA.path,
     baseUrl,
   ).toString();
 
   const metadata = {
+    client_id: clientUri,
     client_name: "Antigravity AI Client",
     client_uri: clientUri,
     redirect_uris: [redirectUri],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    token_endpoint_auth_method: "client_secret_post",
+    token_endpoint_auth_method: "none",
   };
 
   return NextResponse.json(metadata, {

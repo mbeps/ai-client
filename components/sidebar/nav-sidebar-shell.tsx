@@ -4,6 +4,7 @@ import { ChevronLeft, LogOut, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type * as React from "react";
+import { toast } from "sonner";
 import {
   Sidebar,
   SidebarContent,
@@ -15,6 +16,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
@@ -51,6 +53,10 @@ export function NavSidebarShell({
 }: NavSidebarShellProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   return (
     <Sidebar {...props}>
@@ -58,7 +64,11 @@ export function NavSidebarShell({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild tooltip="Back to Home">
-              <Link href={ROUTES.HOME.path} className="font-semibold">
+              <Link
+                href={ROUTES.HOME.path}
+                className="font-semibold"
+                onClick={closeMobileSidebar}
+              >
                 <ChevronLeft className="size-4" />
                 <span>Back to Home</span>
               </Link>
@@ -79,7 +89,7 @@ export function NavSidebarShell({
                   isActive={isItemActive(item, pathname)}
                   tooltip={item.name}
                 >
-                  <Link href={item.href}>
+                  <Link href={item.href} onClick={closeMobileSidebar}>
                     <item.icon className="size-4" />
                     <span>{item.name}</span>
                   </Link>
@@ -95,9 +105,13 @@ export function NavSidebarShell({
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={async () => {
-                await authClient.signOut();
-                resetClientState();
-                router.push(ROUTES.AUTH.LOGIN.path);
+                try {
+                  await authClient.signOut();
+                  resetClientState();
+                  router.replace(ROUTES.AUTH.LOGIN.path);
+                } catch {
+                  toast.error("Failed to sign out");
+                }
               }}
               className="text-destructive hover:text-destructive focus:text-destructive"
             >

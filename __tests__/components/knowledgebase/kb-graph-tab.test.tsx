@@ -236,4 +236,106 @@ describe("KbGraphTab", () => {
     await userEvent.click(refreshBtn);
     expect(mockGetKnowledgebaseGraph).toHaveBeenCalledTimes(2);
   });
+
+  it("ignores out-of-order getKnowledgebaseGraph responses", async () => {
+    let resolveFirst!: (val: { ok: true; value: KbGraphData }) => void;
+    let resolveSecond!: (val: { ok: true; value: KbGraphData }) => void;
+
+    mockGetKnowledgebaseGraph
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const { rerender } = render(<KbGraphTab kbId="kb-1" />);
+    rerender(<KbGraphTab kbId="kb-2" />);
+
+    await act(async () => {
+      resolveSecond({
+        ok: true,
+        value: {
+          documents: [
+            {
+              ...sampleGraph.documents[0],
+              id: "doc-new",
+              name: "NewKBDoc.md",
+            },
+          ],
+          relations: [],
+        },
+      });
+    });
+
+    await act(async () => {
+      resolveFirst({
+        ok: true,
+        value: {
+          documents: [
+            {
+              ...sampleGraph.documents[0],
+              id: "doc-old",
+              name: "StaleKBDoc.md",
+            },
+          ],
+          relations: [],
+        },
+      });
+    });
+
+    const searchInput = screen.getByPlaceholderText(
+      /search documents or entities/i,
+    );
+    await userEvent.type(searchInput, "NewKBDoc");
+    expect(
+      screen.getByRole("button", { name: /NewKBDoc\.md/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /StaleKBDoc\.md/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes search dropdown on Escape and outside blur", async () => {
+    mockGetKnowledgebaseGraph.mockResolvedValueOnce({
+      ok: true,
+      value: sampleGraph,
+    });
+
+    render(<KbGraphTab kbId={KB_ID} />);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    const searchInput = screen.getByPlaceholderText(
+      /search documents or entities/i,
+    );
+    await userEvent.type(searchInput, "Arch");
+    expect(
+      screen.getByRole("button", { name: /Architecture\.md/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect(
+      screen.queryByRole("button", { name: /Architecture\.md/i }),
+    ).not.toBeInTheDocument();
+
+    // Reopen on focus, then blur outside
+    fireEvent.focus(searchInput);
+    expect(
+      screen.getByRole("button", { name: /Architecture\.md/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.blur(searchInput, { relatedTarget: document.body });
+    expect(
+      screen.queryByRole("button", { name: /Architecture\.md/i }),
+    ).not.toBeInTheDocument();
+  });
 });

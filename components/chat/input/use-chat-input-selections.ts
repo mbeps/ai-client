@@ -23,10 +23,31 @@ export interface ChatInputSelectionsOptions {
   initialSubagentModelId?: string;
   initialSubagentIds?: readonly string[] | string[];
   initialApprovalMode?: ApprovalMode;
+  excludedInternalToolIds?: readonly string[];
 }
 
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_SET = new Set<string>();
+
+function syncServerSelectionForTools(
+  setSelectedServerIds: React.Dispatch<React.SetStateAction<Set<string>>>,
+  serverId: string,
+  nextTools: Set<string>,
+) {
+  const prefix = `${serverId}:tool:`;
+  const hasRemaining = Array.from(nextTools).some((id) =>
+    id.startsWith(prefix),
+  );
+  setSelectedServerIds((prev) => {
+    const next = new Set(prev);
+    if (hasRemaining) {
+      next.add(serverId);
+    } else {
+      next.delete(serverId);
+    }
+    return next;
+  });
+}
 
 /**
  * Custom hook that provides use tool selections functionality.
@@ -41,15 +62,27 @@ function useToolSelections(
   initialServerIds?: string[],
   initialTools?: readonly string[] | string[],
   chatId?: string,
+  excludedInternalToolIds?: readonly string[],
 ) {
+  const excludedKey = excludedInternalToolIds?.join("::") ?? "";
+  const filterExcluded = useCallback(
+    (tools: readonly string[]) => {
+      if (!excludedInternalToolIds?.length) return [...tools];
+      const excluded = new Set(excludedInternalToolIds);
+      return tools.filter((t) => !excluded.has(t));
+    },
+    [excludedInternalToolIds?.length, excludedInternalToolIds],
+  );
+
   const persistedTools = useChatToolsStore((s) =>
     chatId ? s.toolsByChat[chatId] : undefined,
   );
 
-  const effectiveInitialTools =
+  const effectiveInitialTools = filterExcluded(
     persistedTools !== undefined
       ? persistedTools
-      : (initialTools ?? DEFAULT_ENABLED_TOOLS);
+      : (initialTools ?? DEFAULT_ENABLED_TOOLS),
+  );
   const effectiveInitialServerIds =
     persistedTools !== undefined
       ? extractServerIdsFromTools(persistedTools)
@@ -65,17 +98,19 @@ function useToolSelections(
   const selectedToolsRef = useRef(selectedTools);
   selectedToolsRef.current = selectedTools;
 
-  const toolSeedKey = initialTools
-    ? Array.from(initialTools).join("::")
-    : "__default__";
+  const toolSeedKey = `${
+    initialTools ? Array.from(initialTools).join("::") : "__default__"
+  }::${excludedKey}`;
   const lastToolSeedKey = useRef(toolSeedKey);
   useEffect(() => {
     if (lastToolSeedKey.current === toolSeedKey) return;
     lastToolSeedKey.current = toolSeedKey;
     // If user has customized tools for this chat, do not overwrite with unhydrated defaults
     if (persistedTools !== undefined) return;
-    setSelectedTools(new Set(initialTools ?? DEFAULT_ENABLED_TOOLS));
-  }, [toolSeedKey, initialTools, persistedTools]);
+    setSelectedTools(
+      new Set(filterExcluded(initialTools ?? DEFAULT_ENABLED_TOOLS)),
+    );
+  }, [toolSeedKey, initialTools, persistedTools, filterExcluded]);
 
   const serverSeedKey = (initialServerIds ?? EMPTY_STRING_ARRAY).join("::");
   const lastServerSeedKey = useRef(serverSeedKey);
@@ -92,10 +127,7 @@ function useToolSelections(
       const nextTools = toggleSetItem(selectedToolsRef.current, toolId);
       selectedToolsRef.current = nextTools;
       setSelectedTools(nextTools);
-
-      if (nextTools.has(toolId)) {
-        setSelectedServerIds((prev) => new Set(prev).add(serverId));
-      }
+      syncServerSelectionForTools(setSelectedServerIds, serverId, nextTools);
 
       if (chatId) {
         useChatToolsStore
@@ -108,9 +140,6 @@ function useToolSelections(
 
   const handleBulkSelect = useCallback(
     (serverId: string, toolNames: string[], select: boolean) => {
-      if (select) {
-        setSelectedServerIds((prev) => new Set(prev).add(serverId));
-      }
       const nextTools = updateBulkToolSelection(
         selectedToolsRef.current,
         serverId,
@@ -119,6 +148,7 @@ function useToolSelections(
       );
       selectedToolsRef.current = nextTools;
       setSelectedTools(nextTools);
+      syncServerSelectionForTools(setSelectedServerIds, serverId, nextTools);
 
       if (chatId) {
         useChatToolsStore
@@ -154,51 +184,52 @@ function useKnowledgebaseSelections(
   const [selectedKbs, setSelectedKbs] = useState<Set<string>>(
     () => new Set(initialKbs),
   );
+  const selectedKbsRef = useRef(selectedKbs);
+  selectedKbsRef.current = selectedKbs;
 
   const kbSeedKey = (initialKbs ?? EMPTY_STRING_ARRAY).join("::");
   const lastKbSeedKey = useRef(kbSeedKey);
   useEffect(() => {
     if (lastKbSeedKey.current === kbSeedKey) return;
     lastKbSeedKey.current = kbSeedKey;
-    setSelectedKbs(new Set(initialKbs));
+    const next = new Set(initialKbs);
+    selectedKbsRef.current = next;
+    setSelectedKbs(next);
   }, [kbSeedKey, initialKbs]);
 
   const handleToggleKb = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) {
-          next.delete(id);
-        } else {
-          next.add(id);
-        }
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      const next = new Set(selectedKbsRef.current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
 
   const handleRemoveKb = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      const next = new Set(selectedKbsRef.current);
+      next.delete(id);
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
 
   const addKbById = useCallback(
     (id: string) => {
-      setSelectedKbs((prev) => {
-        if (prev.has(id)) return prev;
-        const next = new Set(prev).add(id);
-        onKnowledgebaseChange?.(Array.from(next));
-        return next;
-      });
+      if (selectedKbsRef.current.has(id)) return;
+      const next = new Set(selectedKbsRef.current).add(id);
+      selectedKbsRef.current = next;
+      setSelectedKbs(next);
+      onKnowledgebaseChange?.(Array.from(next));
     },
     [onKnowledgebaseChange],
   );
@@ -357,23 +388,27 @@ function useApprovalModeSelection(
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(
     () => persistedMode ?? initialApprovalMode ?? "ask",
   );
+  const approvalModeRef = useRef(approvalMode);
+  approvalModeRef.current = approvalMode;
 
   const seedKey = `${persistedMode ?? ""}:${initialApprovalMode ?? ""}`;
   const lastSeedKey = useRef(seedKey);
   useEffect(() => {
     if (lastSeedKey.current === seedKey) return;
     lastSeedKey.current = seedKey;
-    setApprovalMode(persistedMode ?? initialApprovalMode ?? "ask");
+    const next = persistedMode ?? initialApprovalMode ?? "ask";
+    approvalModeRef.current = next;
+    setApprovalMode(next);
   }, [seedKey, persistedMode, initialApprovalMode]);
 
   const toggleApprovalMode = useCallback(() => {
-    setApprovalMode((prev) => {
-      const next: ApprovalMode = prev === "ask" ? "auto" : "ask";
-      if (chatId) {
-        useChatToolsStore.getState().setChatApprovalMode(chatId, next);
-      }
-      return next;
-    });
+    const next: ApprovalMode =
+      approvalModeRef.current === "ask" ? "auto" : "ask";
+    approvalModeRef.current = next;
+    setApprovalMode(next);
+    if (chatId) {
+      useChatToolsStore.getState().setChatApprovalMode(chatId, next);
+    }
   }, [chatId]);
 
   return { approvalMode, toggleApprovalMode };
@@ -388,6 +423,7 @@ export function useChatInputSelections(props: ChatInputSelectionsOptions) {
     props.initialSelectedServerIds,
     props.initialSelectedTools,
     props.chatId,
+    props.excludedInternalToolIds,
   );
   const kbs = useKnowledgebaseSelections(
     props.initialSelectedKbs,

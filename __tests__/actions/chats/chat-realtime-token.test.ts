@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const chainable = vi.hoisted(() => {
-  const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where"]) {
-    c[m] = vi.fn().mockImplementation(() => c);
-  }
-  return c;
-});
+const mockFindOwnedChat = vi.hoisted(() => vi.fn());
 
-vi.mock("@/drizzle/db", () => ({ db: chainable }));
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -30,7 +26,7 @@ describe("Chat Realtime Token Action", () => {
 
   describe("getChatRealtimeToken", () => {
     it("returns NOT_FOUND when user is unauthorized or chat does not belong to user", async () => {
-      chainable.where.mockResolvedValueOnce([]);
+      mockFindOwnedChat.mockResolvedValueOnce(null);
 
       const res = await getChatRealtimeToken("chat-123");
       expect(res).toEqual({
@@ -43,7 +39,7 @@ describe("Chat Realtime Token Action", () => {
     });
 
     it("returns subscription token when chat is owned by user", async () => {
-      chainable.where.mockResolvedValueOnce([{ id: "chat-123" }]);
+      mockFindOwnedChat.mockResolvedValueOnce({ id: "chat-123" });
 
       const token = await getChatRealtimeToken("chat-123");
       expect(token).toEqual({

@@ -1,18 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireSession, mockDbInsert, mockValues, mockOnConflictDoUpdate, mockReturning } =
-  vi.hoisted(() => {
+const {
+  mockRequireSession,
+  mockDbInsert,
+  mockValues,
+  mockOnConflictDoUpdate,
+  mockReturning,
+  mockRevalidatePath,
+} = vi.hoisted(() => {
     const mockReturning = vi.fn();
     const mockOnConflictDoUpdate = vi.fn(() => ({ returning: mockReturning }));
     const mockValues = vi.fn(() => ({ onConflictDoUpdate: mockOnConflictDoUpdate }));
     const mockDbInsert = vi.fn(() => ({ values: mockValues }));
     const mockRequireSession = vi.fn();
+    const mockRevalidatePath = vi.fn();
     return {
       mockRequireSession,
       mockDbInsert,
       mockValues,
       mockOnConflictDoUpdate,
       mockReturning,
+      mockRevalidatePath,
     };
   });
 
@@ -27,7 +35,7 @@ vi.mock("@/drizzle/db", () => ({
 }));
 
 vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+  revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
 }));
 
 import { toggleMemoryEnabled } from "@/actions/user-settings/toggle-memory-enabled";
@@ -62,6 +70,7 @@ describe("toggleMemoryEnabled", () => {
       ok: true,
       value: expect.objectContaining({ memoryEnabled: false }),
     });
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
   it("updates memoryEnabled to true", async () => {
@@ -86,6 +95,16 @@ describe("toggleMemoryEnabled", () => {
       ok: true,
       value: expect.objectContaining({ memoryEnabled: true }),
     });
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-boolean input with INVALID_INPUT", async () => {
+    const result = await toggleMemoryEnabled("yes" as unknown as boolean);
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+    expect(mockDbInsert).not.toHaveBeenCalled();
   });
 });
 

@@ -1,22 +1,15 @@
 "use client";
 
-import { flexRender } from "@tanstack/react-table";
-import {
-  legacyCreateColumnHelper as createColumnHelper,
-  getCoreRowModel,
-  getFilteredRowModel,
-  useLegacyTable as useReactTable,
-} from "@tanstack/react-table/legacy";
 import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   Download,
+  Loader2,
   Search,
   Sheet as SheetIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import * as xlsx from "xlsx";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -28,12 +21,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { logger } from "@/lib/logger";
+import {
+  buildSpreadsheetWorkbook,
+  normalizeSpreadsheetRows,
+} from "@/lib/artifacts/build-spreadsheet-workbook";
+import { getLogger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
 import type { ArtifactSpreadsheetData } from "@/types/artifact/artifact-spreadsheet-data";
 import type { CellObject } from "@/types/artifact/cell-object";
 import type { CellStyle } from "@/types/artifact/cell-style";
+
+const log = getLogger(["app", "chat", "spreadsheet-view"]);
 
 /**
  * Props for SpreadsheetView artifact component.
@@ -75,6 +74,33 @@ function getCellStyle(style?: CellStyle) {
 }
 
 /**
+ * Extracts plain display text from a raw cell value or styled CellObject.
+ * Prevents substring search from matching "[object Object]" on styled cells.
+ */
+function extractCellDisplayText(val: unknown): string {
+  if (val && typeof val === "object" && "v" in val) {
+    return String((val as CellObject).v ?? "");
+  }
+  return String(val ?? "");
+}
+
+/**
+ * Renders a cell value, applying CellStyle formatting when the cell is a CellObject.
+ */
+function renderCellValue(val: unknown): React.ReactNode {
+  if (val && typeof val === "object" && "v" in val) {
+    const cellObj = val as CellObject;
+    const { styles, classes } = getCellStyle(cellObj.s);
+    return (
+      <div style={styles} className={cn("rounded px-1 py-0.5", classes)}>
+        {String(cellObj.v ?? "")}
+      </div>
+    );
+  }
+  return String(val ?? "");
+}
+
+/**
  * Parses spreadsheet content in multiple formats and returns normalized data structure.
  * Supports multi-sheet JSON, legacy JSON arrays, and CSV format with automatic fallback.
  *
@@ -82,8 +108,14 @@ function getCellStyle(style?: CellStyle) {
  * @returns Normalized ArtifactSpreadsheetData with sheets array; empty sheets on parse failure
  * @author Maruf Bepary
  */
-function useSpreadsheetData(content: string): ArtifactSpreadsheetData {
-  return useMemo(() => {
+function useSpreadsheetData(content: string): {
+  data: ArtifactSpreadsheetData;
+  isLoading: boolean;
+} {
+  const jsonResult = useMemo<{
+    data: ArtifactSpreadsheetData;
+    needsCsvParse: boolean;
+  }>(() => {
     try {
       const parsed = JSON.parse(content);
 
@@ -93,50 +125,75 @@ function useSpreadsheetData(content: string): ArtifactSpreadsheetData {
         typeof parsed === "object" &&
         Array.isArray(parsed.sheets)
       ) {
-        return parsed as ArtifactSpreadsheetData;
+        return {
+          data: parsed as ArtifactSpreadsheetData,
+          needsCsvParse: false,
+        };
       }
 
       // Case 2: Legacy Array of Objects or Arrays
       if (Array.isArray(parsed)) {
         return {
-          sheets: [
-            {
-              name: "Sheet1",
-              data: parsed,
-            },
-          ],
+          data: {
+            sheets: [
+              {
+                name: "Sheet1",
+                data: parsed,
+              },
+            ],
+          },
+          needsCsvParse: false,
         };
       }
 
       // If parsed was an object or primitive without sheets or array,
       // it is invalid JSON spreadsheet data and should not fall through to CSV.
-      return { sheets: [] };
+      return { data: { sheets: [] }, needsCsvParse: false };
     } catch {
-      // Ignore JSON parse errors, fallback to CSV
-    }
-
-    try {
-      // Case 3: CSV fallback
-      const workbook = xlsx.read(content, { type: "string" });
-      const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => ({
-        name,
-        data: xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }),
-      }));
-      return { sheets };
-    } catch (err) {
-      logger.error("Failed to parse spreadsheet content", err);
-      return { sheets: [] };
+      return { data: { sheets: [] }, needsCsvParse: true };
     }
   }, [content]);
-}
 
-function normalizeSheetData<T>(rawData: T[]): T[] {
-  return Array.isArray(rawData) &&
-    rawData.length === 1 &&
-    Array.isArray(rawData[0]) &&
-    Array.isArray((rawData[0] as unknown[])[0])
-    ? (rawData[0] as unknown as T[])
-    : rawData;
+  const [csvResult, setCsvResult] = useState<{
+    content: string;
+    data: ArtifactSpreadsheetData;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!jsonResult.needsCsvParse) return;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const xlsx = await import("xlsx");
+        const workbook = xlsx.read(content, { type: "string" });
+        const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => ({
+          name,
+          data: xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }),
+        }));
+        if (!cancelled) {
+          setCsvResult({ content, data: { sheets } });
+        }
+      } catch (err) {
+        log.error("Failed to parse spreadsheet content", { error: err });
+        if (!cancelled) {
+          setCsvResult({ content, data: { sheets: [] } });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [content, jsonResult.needsCsvParse]);
+
+  if (!jsonResult.needsCsvParse) {
+    return { data: jsonResult.data, isLoading: false };
+  }
+  if (csvResult?.content === content) {
+    return { data: csvResult.data, isLoading: false };
+  }
+  return { data: { sheets: [] }, isLoading: true };
 }
 
 /**
@@ -152,18 +209,24 @@ function normalizeSheetData<T>(rawData: T[]): T[] {
  * @author Maruf Bepary
  */
 export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
-  const spreadsheetData = useSpreadsheetData(content);
+  const { data: spreadsheetData, isLoading: isCsvLoading } =
+    useSpreadsheetData(content);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [globalFilter, setGlobalFilter] = useState("");
 
+  const clampedSheetIndex =
+    spreadsheetData.sheets.length > 0
+      ? Math.min(activeSheetIndex, spreadsheetData.sheets.length - 1)
+      : 0;
+
   const activeSheet = useMemo(() => {
-    const raw = spreadsheetData.sheets[activeSheetIndex] || {
+    const raw = spreadsheetData.sheets[clampedSheetIndex] || {
       name: "N/A",
       data: [],
     };
-    const data = normalizeSheetData(raw.data);
+    const data = normalizeSpreadsheetRows(raw.data);
     return data === raw.data ? raw : { ...raw, data };
-  }, [spreadsheetData.sheets, activeSheetIndex]);
+  }, [spreadsheetData.sheets, clampedSheetIndex]);
 
   // Transform sheet data into a format TanStack Table likes
   // We handle both AOOs (Array of Objects) and AOAs (Array of Arrays)
@@ -174,7 +237,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     if (activeSheet.data.length === 0) return { headers: [], rows: [] };
 
     if (isAOA) {
-      const headerRow = (activeSheet.data[0] as any[]) || [];
+      const headerRow = (activeSheet.data[0] as unknown[]) || [];
       const dataRows = activeSheet.data.slice(1);
 
       // Determine max columns across header row and all data rows
@@ -200,7 +263,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
       }
 
       const rows = dataRows.map((row) => {
-        const obj: Record<string, any> = {};
+        const obj: Record<string, unknown> = {};
         for (let i = 0; i < colCount; i++) {
           obj[`col_${i}`] = Array.isArray(row) ? row[i] : undefined;
         }
@@ -211,7 +274,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     } else {
       // Array of Objects
       const keySet = new Set<string>();
-      activeSheet.data.forEach((row: any) => {
+      activeSheet.data.forEach((row: unknown) => {
         if (row && typeof row === "object") {
           Object.keys(row).forEach((key) => {
             keySet.add(key);
@@ -230,10 +293,14 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
         };
       });
 
-      const rows = activeSheet.data.map((row: any) => {
-        const obj: Record<string, any> = {};
+      const rows = activeSheet.data.map((row: unknown) => {
+        const obj: Record<string, unknown> = {};
+        const rec =
+          row && typeof row === "object"
+            ? (row as Record<string, unknown>)
+            : null;
         headers.forEach((h) => {
-          obj[h.id] = row && typeof row === "object" ? row[h.key] : undefined;
+          obj[h.id] = rec ? rec[h.key] : undefined;
         });
         return obj;
       });
@@ -242,87 +309,41 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     }
   }, [activeSheet, isAOA]);
 
-  const columnHelper = createColumnHelper<any>();
-  const columns = useMemo(() => {
-    return [
-      columnHelper.display({
-        id: "index",
-        header: "#",
-        cell: (info) => info.row.index + 1,
-      }),
-      ...headers.map((header) =>
-        columnHelper.accessor(header.id, {
-          id: header.id,
-          header: header.title,
-          cell: (info) => {
-            const val = info.getValue();
-            if (val && typeof val === "object" && "v" in val) {
-              const cellObj = val as CellObject;
-              const { styles, classes } = getCellStyle(cellObj.s);
-              return (
-                <div
-                  style={styles}
-                  className={cn("rounded px-1 py-0.5", classes)}
-                >
-                  {String(cellObj.v ?? "")}
-                </div>
-              );
-            }
-            return String(val ?? "");
-          },
-        }),
+  const filteredRows = useMemo(() => {
+    const indexed = rows.map((data, idx) => ({ rowNumber: idx + 1, data }));
+    const query = globalFilter.trim().toLowerCase();
+    if (!query) return indexed;
+    return indexed.filter(({ data }) =>
+      headers.some((h) =>
+        extractCellDisplayText(data[h.id]).toLowerCase().includes(query),
       ),
-    ];
-  }, [headers, columnHelper]);
+    );
+  }, [rows, headers, globalFilter]);
 
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: {
-      globalFilter,
-    },
-    onGlobalFilterChange: setGlobalFilter,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-  });
-
-  const handleDownload = () => {
+  const handleDownload = async () => {
     try {
-      const workbook = xlsx.utils.book_new();
-      spreadsheetData.sheets.forEach((sheet) => {
-        const sheetRows = normalizeSheetData(sheet.data);
-        const isSheetAOA = sheetRows.length > 0 && Array.isArray(sheetRows[0]);
-        let worksheet: xlsx.WorkSheet;
-
-        if (isSheetAOA) {
-          const flatData = sheetRows.map((row) =>
-            Array.isArray(row)
-              ? row.map((cell) =>
-                  cell && typeof cell === "object" && "v" in cell
-                    ? cell.v
-                    : cell,
-                )
-              : [],
-          );
-          worksheet = xlsx.utils.aoa_to_sheet(flatData);
-        } else {
-          worksheet = xlsx.utils.json_to_sheet(sheetRows);
-        }
-
-        xlsx.utils.book_append_sheet(workbook, worksheet, sheet.name);
-      });
+      const xlsx = await import("xlsx");
+      const workbook = buildSpreadsheetWorkbook(xlsx, content);
       const safeTitle = (title || "spreadsheet")
         .replace(/[^a-z0-9]/gi, "_")
         .toLowerCase();
       xlsx.writeFile(workbook, `${safeTitle}.xlsx`);
     } catch (err) {
-      logger.error("Failed to export workbook", err);
+      log.error("Failed to export workbook", { error: err });
     }
   };
 
   const hasAnyData = spreadsheetData.sheets.some(
     (sheet) => Array.isArray(sheet.data) && sheet.data.length > 0,
   );
+
+  if (isCsvLoading) {
+    return (
+      <div className="text-muted-foreground flex h-full items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
 
   if (!hasAnyData) {
     return (
@@ -339,7 +360,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
   }
 
   return (
-    <div className="bg-background text-foreground relative flex h-full w-full flex-col overflow-hidden">
+    <div className="bg-background text-foreground relative flex h-full w-full cursor-default flex-col overflow-hidden">
       {/* Header with Search and Export */}
       <div className="bg-muted/20 flex shrink-0 items-center justify-between gap-2 border-b p-2">
         <div className="relative max-w-sm flex-1">
@@ -373,51 +394,42 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           <div className="min-w-max p-4">
             <Table className="bg-card border">
               <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-sm">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header, i) => (
-                      <TableHead
-                        key={header.id}
-                        className={cn(
-                          "border-r px-4 py-2 font-semibold whitespace-nowrap",
-                          i === 0 && "bg-muted/50 w-[50px] text-center",
-                        )}
-                      >
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
+                <TableRow>
+                  <TableHead className="bg-muted/50 w-[50px] border-r px-4 py-2 text-center font-semibold whitespace-nowrap">
+                    #
+                  </TableHead>
+                  {headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      className="border-r px-4 py-2 font-semibold whitespace-nowrap"
+                    >
+                      {header.title}
+                    </TableHead>
+                  ))}
+                </TableRow>
               </TableHeader>
               <TableBody>
-                {table.getRowModel().rows.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={columns.length}
+                      colSpan={headers.length + 1}
                       className="text-muted-foreground py-8 text-center"
                     >
                       No matching results.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
-                    <TableRow key={row.id}>
-                      {row.getVisibleCells().map((cell, i) => (
+                  filteredRows.map(({ rowNumber, data }) => (
+                    <TableRow key={rowNumber}>
+                      <TableCell className="bg-muted/10 text-muted-foreground border-r px-4 py-2 text-center text-xs font-medium whitespace-nowrap">
+                        {rowNumber}
+                      </TableCell>
+                      {headers.map((header) => (
                         <TableCell
-                          key={cell.id}
-                          className={cn(
-                            "border-r px-4 py-2 whitespace-nowrap",
-                            i === 0 &&
-                              "bg-muted/10 text-muted-foreground text-center text-xs font-medium",
-                          )}
+                          key={header.id}
+                          className="border-r px-4 py-2 whitespace-nowrap"
                         >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
+                          {renderCellValue(data[header.id])}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -441,6 +453,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           </div>
           {spreadsheetData.sheets.map((sheet, idx) => (
             <button
+              type="button"
               key={`${sheet.name}-${idx}`}
               onClick={() => {
                 setActiveSheetIndex(idx);
@@ -448,7 +461,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
               }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
-                activeSheetIndex === idx
+                clampedSheetIndex === idx
                   ? "bg-background text-foreground ring-border shadow-sm ring-1"
                   : "text-muted-foreground hover:bg-muted/50",
               )}
@@ -461,10 +474,11 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Previous sheet"
               className="h-6 w-6"
-              disabled={activeSheetIndex === 0}
+              disabled={clampedSheetIndex === 0}
               onClick={() =>
-                setActiveSheetIndex((prev) => Math.max(0, prev - 1))
+                setActiveSheetIndex(Math.max(0, clampedSheetIndex - 1))
               }
             >
               <ChevronLeft className="h-3 w-3" />
@@ -472,11 +486,15 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Next sheet"
               className="h-6 w-6"
-              disabled={activeSheetIndex === spreadsheetData.sheets.length - 1}
+              disabled={clampedSheetIndex === spreadsheetData.sheets.length - 1}
               onClick={() =>
-                setActiveSheetIndex((prev) =>
-                  Math.min(spreadsheetData.sheets.length - 1, prev + 1),
+                setActiveSheetIndex(
+                  Math.min(
+                    spreadsheetData.sheets.length - 1,
+                    clampedSheetIndex + 1,
+                  ),
                 )
               }
             >

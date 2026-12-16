@@ -2,7 +2,8 @@
 
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { EmptyState } from "@/components/empty-state";
 import {
   Accordion,
@@ -13,7 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { discoverMcpServerTools } from "@/lib/mcp/discover-mcp-server-tools";
 import type { McpServer } from "@/types/mcp/mcp-server";
 
 /**
@@ -22,9 +22,11 @@ import type { McpServer } from "@/types/mcp/mcp-server";
  *
  * @typedef DiscoveryResult
  */
-export type DiscoveryResult = Awaited<
-  ReturnType<typeof discoverMcpServerTools>
->;
+type DiscoverActionResult = Awaited<ReturnType<typeof discoverMcpServerTools>>;
+export type DiscoveryResult = Extract<
+  DiscoverActionResult,
+  { ok: true }
+>["value"];
 
 /**
  * Props for McpItemList generic component.
@@ -80,19 +82,37 @@ export function McpItemList<T>({
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const discover = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await discoverMcpServerTools(server.id);
-      setItems(fetchItems(result));
+      const res = await discoverMcpServerTools(server.id);
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      if (!res.ok) {
+        setError(res.error.message || `Failed to discover ${itemKind}s`);
+        return;
+      }
+      setItems(fetchItems(res.value));
     } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setError(
         err instanceof Error ? err.message : `Failed to discover ${itemKind}s`,
       );
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [server.id, fetchItems, itemKind]);
 

@@ -19,11 +19,11 @@ const UUID_PATTERN =
 export async function resolveSkillRow(
   userId: string,
   idOrName: string,
-  executor: any = db,
+  executor: Pick<typeof db, "select"> = db,
   forUpdate = false,
 ): Promise<SkillRow | null> {
   const byId = UUID_PATTERN.test(idOrName);
-  let query = executor
+  const baseQuery = executor
     .select()
     .from(skill)
     .where(
@@ -33,11 +33,9 @@ export async function resolveSkillRow(
       ),
     );
 
-  if (forUpdate) {
-    query = query.for("update");
-  }
-
-  const [row] = await query.limit(1);
+  const [row] = await (forUpdate ? baseQuery.for("update") : baseQuery).limit(
+    1,
+  );
 
   return (row as SkillRow) ?? null;
 }

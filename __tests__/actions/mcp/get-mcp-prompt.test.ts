@@ -52,6 +52,10 @@ vi.mock("@/lib/logger", () => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getMcpPrompt } from "@/actions/mcp/get-mcp-prompt";
 
+const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
+const SRV_UUID_PUB = "22222222-2222-4222-8222-222222222222";
+const SRV_UUID_PRIV = "33333333-3333-4333-8333-333333333333";
+
 describe("getMcpPrompt action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -59,12 +63,29 @@ describe("getMcpPrompt action", () => {
     chainable.from.mockReturnValue(chainable);
   });
 
+  it("rejects invalid serverId, empty/long promptName, and >50 args", async () => {
+    const badId = await getMcpPrompt("not-a-uuid", "my-prompt");
+    expect(badId.ok).toBe(false);
+    if (!badId.ok) expect(badId.error.code).toBe("INVALID_INPUT");
+
+    const badPrompt = await getMcpPrompt(SRV_UUID_1, "");
+    expect(badPrompt.ok).toBe(false);
+    if (!badPrompt.ok) expect(badPrompt.error.code).toBe("INVALID_INPUT");
+
+    const tooManyArgs = Object.fromEntries(
+      Array.from({ length: 51 }, (_, i) => [`k${i}`, "v"]),
+    );
+    const badArgs = await getMcpPrompt(SRV_UUID_1, "my-prompt", tooManyArgs);
+    expect(badArgs.ok).toBe(false);
+    if (!badArgs.ok) expect(badArgs.error.code).toBe("INVALID_INPUT");
+  });
+
   it("throws error if MCP server record is not found", async () => {
     chainable.where
       .mockResolvedValueOnce([]) // server query
       .mockResolvedValueOnce([]); // install query
 
-    const res = await getMcpPrompt("srv-1", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -78,7 +99,7 @@ describe("getMcpPrompt action", () => {
       ])
       .mockResolvedValueOnce([]); // install not found
 
-    const res = await getMcpPrompt("srv-pub", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PUB, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -92,7 +113,7 @@ describe("getMcpPrompt action", () => {
       ])
       .mockResolvedValueOnce([]);
 
-    const res = await getMcpPrompt("srv-priv", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PRIV, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("Not Found");
@@ -106,7 +127,7 @@ describe("getMcpPrompt action", () => {
       ])
       .mockResolvedValueOnce([]);
 
-    const res = await getMcpPrompt("srv-1", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("MCP server is disabled");
@@ -122,7 +143,7 @@ describe("getMcpPrompt action", () => {
         { enabled: false, headers: null },
       ]);
 
-    const res = await getMcpPrompt("srv-pub", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PUB, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("MCP server is disabled");
@@ -138,7 +159,7 @@ describe("getMcpPrompt action", () => {
         { enabled: true, headers: null },
       ]);
 
-    const res = await getMcpPrompt("srv-pub", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PUB, "my-prompt");
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("MCP server is disabled");
@@ -164,12 +185,12 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
 
-    const res = await getMcpPrompt("srv-1", "my-prompt", { arg1: "val" });
+    const res = await getMcpPrompt(SRV_UUID_1, "my-prompt", { arg1: "val" });
     expect(res).toEqual({ ok: true, value: mockPromptResult });
     expect(mcpServerRowToConfigMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -200,12 +221,12 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
 
-    const res = await getMcpPrompt("srv-pub", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PUB, "my-prompt");
     expect(res).toEqual({ ok: true, value: mockPromptResult });
     expect(mcpServerRowToConfigMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -236,12 +257,12 @@ describe("getMcpPrompt action", () => {
     const mockPromptResult = { messages: [{ role: "user", content: { type: "text", text: "hello" } }] };
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
+        getPrompt: vi.fn().mockResolvedValue(mockPromptResult),
       };
       return cb(mockClient);
     });
 
-    const res = await getMcpPrompt("srv-pub-null", "my-prompt");
+    const res = await getMcpPrompt(SRV_UUID_PUB, "my-prompt");
     expect(res).toEqual({ ok: true, value: mockPromptResult });
     expect(mcpServerRowToConfigMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -260,12 +281,12 @@ describe("getMcpPrompt action", () => {
 
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockRejectedValue(new Error("Prompt not found")),
+        getPrompt: vi.fn().mockRejectedValue(new Error("Prompt not found")),
       };
       return cb(mockClient);
     });
 
-    const res1 = await getMcpPrompt("srv-1", "my-prompt");
+    const res1 = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res1.ok).toBe(false);
 
     // Non-error throw inside callback
@@ -276,11 +297,11 @@ describe("getMcpPrompt action", () => {
       .mockResolvedValueOnce([]);
     withMcpServerMock.mockImplementation(async (_, cb) => {
       const mockClient = {
-        experimental_getPrompt: vi.fn().mockRejectedValue("String error inside client"),
+        getPrompt: vi.fn().mockRejectedValue("String error inside client"),
       };
       return cb(mockClient);
     });
-    const res2 = await getMcpPrompt("srv-1", "my-prompt");
+    const res2 = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res2.ok).toBe(false);
   });
 
@@ -293,7 +314,7 @@ describe("getMcpPrompt action", () => {
 
     withMcpServerMock.mockRejectedValueOnce(new Error("Connection refused"));
 
-    const res1 = await getMcpPrompt("srv-1", "my-prompt");
+    const res1 = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res1.ok).toBe(false);
 
     // Outer non-error throw
@@ -303,7 +324,7 @@ describe("getMcpPrompt action", () => {
       ])
       .mockResolvedValueOnce([]);
     withMcpServerMock.mockRejectedValueOnce("Outer string error");
-    const res2 = await getMcpPrompt("srv-1", "my-prompt");
+    const res2 = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res2.ok).toBe(false);
   });
 });

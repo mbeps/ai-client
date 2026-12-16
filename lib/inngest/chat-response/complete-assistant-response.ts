@@ -1,8 +1,6 @@
+import type { LanguageModelUsage, ToolSet } from "ai";
 import { hasExistingAssistantMessage } from "@/lib/chat/has-existing-assistant-message";
-import {
-  persistAssistantResponse,
-  updateAssistantResponse,
-} from "@/lib/chat/persist-response";
+import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { executeToolDownloadFallback } from "@/lib/chat/tool-download-fallback";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
@@ -10,7 +8,30 @@ import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-respo
 import { getLogger } from "@/lib/logger";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
+
+async function cleanupOrphanScratchpadIfMissing(
+  chatId: string,
+  userMessageId: string,
+  assistantMessageId: string,
+  logOnDelete = false,
+): Promise<boolean> {
+  const exists = await hasExistingAssistantMessage(
+    chatId,
+    userMessageId,
+    assistantMessageId,
+  );
+  if (!exists) {
+    if (logOnDelete) {
+      log.info(
+        "Chat was deleted concurrently; skipping completion emit (chatId: {chatId})",
+        { chatId },
+      );
+    }
+    await deleteScratchpadFiles(assistantMessageId);
+  }
+  return exists;
+}
 
 /**
  * Represents complete assistant response params.
@@ -25,13 +46,14 @@ export interface CompleteAssistantResponseParams {
   accumulatedReasoning: string;
   resolvedModelId: string;
   completedTools: CompletedToolRecord[];
-  allTools?: Record<string, any>;
+  allTools?: ToolSet;
   toolSourceMap: Record<string, string>;
   safeFinishReason: Promise<string>;
-  safeUsage: Promise<any>;
+  safeUsage: Promise<LanguageModelUsage | undefined>;
   abortSignal: AbortSignal;
   emit: (data: ChatStreamEvent) => Promise<void>;
   isUpdate?: boolean;
+  toolApproval?: Record<string, unknown>;
 }
 
 /**
@@ -59,6 +81,7 @@ export async function completeAssistantResponse(
     abortSignal,
     emit,
     isUpdate,
+    toolApproval,
   } = params;
 
   if (allTools) {
@@ -67,6 +90,8 @@ export async function completeAssistantResponse(
       activeTools: allTools,
       toolSourceMap,
       emit,
+      abortSignal,
+      toolApproval,
     });
   }
 
@@ -95,39 +120,28 @@ export async function completeAssistantResponse(
       accumulatedText,
       accumulatedReasoning,
       completedTools,
+      isUpdate,
     });
     return;
   }
 
   // Persist completed assistant message to database
-  const persisted = isUpdate
-    ? await updateAssistantResponse({
-        messageId: assistantMessageId,
-        chatId,
-        content: accumulatedText,
-        metadata,
-      })
-    : await persistAssistantResponse({
-        chatId,
-        assistantMessageId,
-        content: accumulatedText,
-        parentId: userMessageId,
-        metadata,
-      });
+  const persisted = await saveOrUpdateAssistantResponse({
+    chatId,
+    assistantMessageId,
+    parentId: userMessageId,
+    content: accumulatedText,
+    metadata,
+    isUpdate,
+  });
 
   if (!persisted) {
-    const exists = await hasExistingAssistantMessage(
+    await cleanupOrphanScratchpadIfMissing(
       chatId,
       userMessageId,
       assistantMessageId,
+      true,
     );
-    if (!exists) {
-      log.info(
-        "Chat was deleted concurrently; skipping completion emit (chatId: {chatId})",
-        { chatId },
-      );
-      await deleteScratchpadFiles(assistantMessageId);
-    }
     return;
   }
 
@@ -189,31 +203,21 @@ export async function persistAbortedAssistantResponse(params: {
     stopped: true,
   });
 
-  const persisted = isUpdate
-    ? await updateAssistantResponse({
-        messageId: assistantMessageId,
-        chatId,
-        content: accumulatedText,
-        metadata,
-      })
-    : await persistAssistantResponse({
-        chatId,
-        assistantMessageId,
-        content: accumulatedText,
-        parentId: userMessageId,
-        metadata,
-      });
+  const persisted = await saveOrUpdateAssistantResponse({
+    chatId,
+    assistantMessageId,
+    parentId: userMessageId,
+    content: accumulatedText,
+    metadata,
+    isUpdate,
+  });
 
   if (!persisted) {
-    const exists = await hasExistingAssistantMessage(
+    return cleanupOrphanScratchpadIfMissing(
       chatId,
       userMessageId,
       assistantMessageId,
     );
-    if (!exists) {
-      await deleteScratchpadFiles(assistantMessageId);
-      return false;
-    }
   }
 
   return true;

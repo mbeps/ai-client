@@ -6,7 +6,7 @@ import {
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
-import { workflow } from "@/drizzle/schemas/workflow-schema";
+import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -142,43 +142,56 @@ export async function validateAgentCanBecomeOrchestrator(
   agentId: string,
   tx: SubagentLinkTx = db,
 ): Promise<Result<void, CommonError>> {
-  const [agentRefs, projectRefs, workflowRefs] = await Promise.all([
-    tx
-      .select({ id: agent.id })
-      .from(agent)
-      .where(
-        and(
-          eq(agent.userId, userId),
-          sql`${agentId} = ANY(${agent.subagentIds})`,
-        ),
-      )
-      .limit(1),
-    tx
-      .select({ id: project.id })
-      .from(project)
-      .where(
-        and(
-          eq(project.userId, userId),
-          sql`${agentId} = ANY(${project.subagentIds})`,
-        ),
-      )
-      .limit(1),
-    tx
-      .select({ id: workflow.id })
-      .from(workflow)
-      .where(
-        and(
-          eq(workflow.userId, userId),
-          sql`${agentId} = ANY(${workflow.subagentIds})`,
-        ),
-      )
-      .limit(1),
-  ]);
+  const [agentRefs, projectRefs, workflowRefs, workflowNodeRefs] =
+    await Promise.all([
+      tx
+        .select({ id: agent.id })
+        .from(agent)
+        .where(
+          and(
+            eq(agent.userId, userId),
+            sql`${agentId} = ANY(${agent.subagentIds})`,
+          ),
+        )
+        .limit(1),
+      tx
+        .select({ id: project.id })
+        .from(project)
+        .where(
+          and(
+            eq(project.userId, userId),
+            sql`${agentId} = ANY(${project.subagentIds})`,
+          ),
+        )
+        .limit(1),
+      tx
+        .select({ id: workflow.id })
+        .from(workflow)
+        .where(
+          and(
+            eq(workflow.userId, userId),
+            sql`${agentId} = ANY(${workflow.subagentIds})`,
+          ),
+        )
+        .limit(1),
+      tx
+        .select({ id: workflowNode.id })
+        .from(workflowNode)
+        .innerJoin(workflow, eq(workflowNode.workflowId, workflow.id))
+        .where(
+          and(
+            eq(workflow.userId, userId),
+            sql`coalesce(${workflowNode.data}->'subagentIds', '[]'::jsonb) @> ${JSON.stringify([agentId])}::jsonb`,
+          ),
+        )
+        .limit(1),
+    ]);
 
   if (
     agentRefs.length > 0 ||
     projectRefs.length > 0 ||
-    workflowRefs.length > 0
+    workflowRefs.length > 0 ||
+    workflowNodeRefs.length > 0
   ) {
     return fail({
       code: ERROR_CODE.INVALID_INPUT,

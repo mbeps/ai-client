@@ -69,7 +69,6 @@ export const DEFAULT_WORKFLOW_APPROVAL_CONFIG: WorkflowApprovalConfig = {
 export interface ManualTriggerNodeData {
   kind: "manual_trigger";
   variableName: string;
-  requiresFileUpload?: boolean;
 }
 
 /**

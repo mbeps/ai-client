@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentEntitySchema,
   agentGuardrailsSchema,
+  agentGuardrailsUpdateSchema,
   agentIdOrBuiltInField,
   createAgentSchema,
-  deleteAgentSchema,
   renameAgentSchema,
   subagentTargetIdField,
   updateAgentSchema,
@@ -99,7 +98,6 @@ describe("createAgentSchema & updateAgentSchema", () => {
           scratchpadAccess: "read_only",
           isolateTools: false,
         },
-        avatar: "https://example.com/avatar.png",
       }).success,
     ).toBe(true);
   });
@@ -109,6 +107,21 @@ describe("createAgentSchema & updateAgentSchema", () => {
       createAgentSchema.safeParse({
         name: "Invalid",
         subagentIds: ["builtin:kb-reader"],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("supports 255-char modelId and rejects >255 chars (DB-19)", () => {
+    expect(
+      createAgentSchema.safeParse({
+        name: "Long Model Agent",
+        modelId: "m".repeat(255),
+      }).success,
+    ).toBe(true);
+    expect(
+      createAgentSchema.safeParse({
+        name: "Too Long Model Agent",
+        modelId: "m".repeat(256),
       }).success,
     ).toBe(false);
   });
@@ -128,44 +141,27 @@ describe("createAgentSchema & updateAgentSchema", () => {
       }).success,
     ).toBe(true);
   });
+
+  it("does not inject default guardrails on partial guardrails update", () => {
+    const partial = updateAgentSchema.safeParse({
+      guardrails: { maxSteps: 5 },
+    });
+    expect(partial.success).toBe(true);
+    if (partial.success) {
+      expect(partial.data).toEqual({ guardrails: { maxSteps: 5 } });
+      expect(partial.data.guardrails).not.toHaveProperty("scratchpadAccess");
+      expect(partial.data.guardrails).not.toHaveProperty("isolateTools");
+    }
+
+    expect(agentGuardrailsUpdateSchema.parse({})).toEqual({});
+  });
 });
 
-describe("renameAgentSchema, deleteAgentSchema & agentEntitySchema", () => {
-  it("validates rename and delete schemas", () => {
+describe("renameAgentSchema", () => {
+  it("validates rename schema", () => {
     expect(renameAgentSchema.safeParse({ name: "New Name" }).success).toBe(
       true,
     );
     expect(renameAgentSchema.safeParse({ name: "" }).success).toBe(false);
-    expect(deleteAgentSchema.safeParse({ id: VALID_UUID }).success).toBe(true);
-    expect(deleteAgentSchema.safeParse({ id: "bad" }).success).toBe(false);
-  });
-
-  it("validates full agentEntitySchema", () => {
-    const now = new Date();
-    const res = agentEntitySchema.safeParse({
-      id: VALID_UUID,
-      userId: "user-1",
-      name: "Agent 1",
-      description: "Desc",
-      prompt: "Prompt",
-      subagentPrompt: "",
-      modelId: null,
-      knowledgebaseIds: [],
-      tools: [],
-      skillMode: "dynamic",
-      skillIds: [],
-      promptMode: "all",
-      promptIds: [],
-      subagentIds: [],
-      guardrails: {
-        maxSteps: 10,
-        scratchpadAccess: "read_write",
-        isolateTools: true,
-      },
-      avatar: null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(res.success).toBe(true);
   });
 });

@@ -71,6 +71,31 @@ export function isSkillBodyPath(path: string): boolean {
 }
 
 /**
+ * Returns `true` when any path in `paths` is a case-insensitive duplicate or
+ * collides with a parent folder of another path (e.g. `"references"` and `"references/guide.md"`).
+ *
+ * @param paths - Candidate skill file paths
+ * @returns True when a collision exists
+ */
+export function hasSkillPathCollision(paths: readonly string[]): boolean {
+  const seen = new Set<string>();
+  for (const p of paths) {
+    const lower = cleanPath(p).toLowerCase();
+    if (seen.has(lower)) return true;
+    seen.add(lower);
+  }
+  for (const normalized of seen) {
+    const segments = normalized.split("/");
+    for (let i = 1; i < segments.length; i += 1) {
+      if (seen.has(segments.slice(0, i).join("/"))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Validates a skill file path candidate against structure, depth, and character constraints.
  *
  * @param raw - Raw file path candidate to validate
@@ -99,17 +124,19 @@ function isPathValid(raw: string): boolean {
   if (segments.length > SKILL_FILE_MAX_DEPTH) return false;
 
   for (const segment of segments) {
-    if (segment === "..") return false;
-    if (segment === ".") return false;
+    const trimmed = segment.trim();
+    if (trimmed.length === 0 || trimmed === "." || trimmed === "..") {
+      return false;
+    }
+    if (RESERVED_SEGMENTS.has(trimmed.toLowerCase())) {
+      // SKILL.md is legal as the whole path because it is the body, but never as a
+      // bundled file, and never as a folder name.
+      if (cleaned.toLowerCase() === "skill.md") return true;
+      return false;
+    }
   }
 
-  // SKILL.md is legal as the whole path because it is the body, but never as a
-  // bundled file, and never as a folder name.
-  if (cleaned.toLowerCase() === "skill.md") return true;
-
-  return !segments.some((segment) =>
-    RESERVED_SEGMENTS.has(segment.toLowerCase()),
-  );
+  return true;
 }
 
 /**
@@ -137,6 +164,18 @@ export const skillFilePathSchema = z
   .transform(normalisePath);
 
 /**
+ * Validates and normalises a bundled reference file path inside `skill.files`.
+ * Rejects `SKILL.md` (in any letter case) because the primary instructions body
+ * lives in `skill.content`, never inside `skill.files`.
+ */
+export const skillBundledFilePathSchema = skillFilePathSchema.refine(
+  (path) => !isSkillBodyPath(path),
+  {
+    message: "SKILL.md cannot be stored as a bundled reference file.",
+  },
+);
+
+/**
  * Refuses a bundled file set that would blow the prompt budget.
  *
  * Runs against the proposed set, before any write, so a refusal leaves the
@@ -155,12 +194,13 @@ export function assertSkillBundleWithinBudget(files: SkillBundledFile[]): void {
 
   let total = 0;
   for (const file of files) {
-    if (file.content.length > SKILL_FILE_MAX_BYTES) {
+    const byteLength = Buffer.byteLength(file.content, "utf8");
+    if (byteLength > SKILL_FILE_MAX_BYTES) {
       throw new SkillBundleBudgetError(
         `Reference file "${file.path}" exceeds the ${SKILL_FILE_MAX_BYTES} byte per-file limit.`,
       );
     }
-    total += file.content.length;
+    total += byteLength;
   }
 
   if (total > SKILL_BUNDLE_MAX_BYTES) {
@@ -178,7 +218,7 @@ export function assertSkillBundleWithinBudget(files: SkillBundledFile[]): void {
  * @author Maruf Bepary
  */
 export function assertSkillBodyWithinBudget(content: string): void {
-  if (content.length > SKILL_BODY_MAX_BYTES) {
+  if (Buffer.byteLength(content, "utf8") > SKILL_BODY_MAX_BYTES) {
     throw new SkillBundleBudgetError(
       `SKILL.md may be at most ${SKILL_BODY_MAX_BYTES} bytes.`,
     );

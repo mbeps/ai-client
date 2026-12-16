@@ -7,7 +7,7 @@ import { ResponseTimeline } from "@/components/chat/message/response-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { NodeStatusIndicator } from "@/components/workflows/canvas/node-status-indicator";
-import { createInlineReasoningParser } from "@/lib/chat/stream/reasoning-stream-parser";
+import { createInlineReasoningParser } from "@/lib/chat/stream/inline-reasoning-parser";
 import { cn } from "@/lib/utils";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {
@@ -76,7 +76,7 @@ export function WorkflowRunNodeCard({
     !hasStructuredOutput && (content || messageArtifacts.length > 0),
   );
 
-  const handleOutputClick = (e: React.MouseEvent) => {
+  const handleOutputClick = (e: React.SyntheticEvent) => {
     if ((e.target as HTMLElement).closest("button, a")) {
       e.stopPropagation();
     }
@@ -178,7 +178,9 @@ export function WorkflowRunNodeCard({
 
         {(hasTimeline || hasBody || hasStructuredOutput) && (
           <div
+            role="group"
             onClick={handleOutputClick}
+            onKeyDown={handleOutputClick}
             className="bg-muted/30 rounded-lg p-3 text-sm"
           >
             {hasTimeline && (

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -35,36 +36,68 @@ function isToolMetaItem(item: unknown): item is ToolMetaItem {
 }
 
 /**
- * Copies serverName from existing tool items into matching incoming items when missing.
+ * Merges tool call or tool result arrays by `toolCallId`, unioning existing and incoming
+ * items while preserving `serverName` and existing results when missing on incoming items.
  *
- * @param existingItems - Potential array of tool metadata from database
- * @param incomingItems - Potential array of tool metadata from incoming message
+ * @param existingItems - Existing tool metadata array from database
+ * @param incomingItems - Incoming tool metadata array
+ * @returns Merged tool metadata array or undefined if neither is an array
  * @author Maruf Bepary
  */
-function preserveServerNames(
+function mergeToolMetaArrays(
   existingItems: unknown,
   incomingItems: unknown,
-): void {
-  if (!Array.isArray(existingItems) || !Array.isArray(incomingItems)) return;
+): unknown {
+  if (!Array.isArray(incomingItems)) {
+    return incomingItems === undefined ? existingItems : incomingItems;
+  }
+  if (!Array.isArray(existingItems)) {
+    return incomingItems;
+  }
 
-  const existingMap = new Map<string, ToolMetaItem>(
-    existingItems
-      .filter(isToolMetaItem)
-      .map((item: ToolMetaItem) => [item.toolCallId, item]),
-  );
-
-  for (const item of incomingItems) {
-    if (!isToolMetaItem(item) || item.serverName) continue;
-    const matched = existingMap.get(item.toolCallId);
-    if (matched?.serverName) {
-      item.serverName = matched.serverName;
+  const existingMap = new Map<string, ToolMetaItem>();
+  for (const item of existingItems) {
+    if (isToolMetaItem(item)) {
+      existingMap.set(item.toolCallId, item);
     }
   }
+
+  const seenIds = new Set<string>();
+  const result: unknown[] = [];
+
+  for (const item of incomingItems) {
+    if (!isToolMetaItem(item)) {
+      result.push(item);
+      continue;
+    }
+    seenIds.add(item.toolCallId);
+    const prev = existingMap.get(item.toolCallId);
+    if (prev) {
+      result.push({
+        ...prev,
+        ...item,
+        serverName: item.serverName ?? prev.serverName,
+        ...("result" in prev && !("result" in item)
+          ? { result: (prev as { result: unknown }).result }
+          : {}),
+      });
+    } else {
+      result.push({ ...item });
+    }
+  }
+
+  for (const item of existingItems) {
+    if (isToolMetaItem(item) && !seenIds.has(item.toolCallId)) {
+      result.push({ ...item });
+    }
+  }
+
+  return result;
 }
 
 /**
  * Merges incoming metadata with existing message metadata on conflict,
- * preserving existing model ID and serverName if omitted in incoming.
+ * preserving existing model ID, longer reasoning, and unioning toolCalls/toolResults.
  *
  * @param existingMetadataRaw - Existing JSON metadata from database
  * @param incomingMetadataRaw - Newly provided JSON metadata
@@ -87,8 +120,31 @@ function mergeConflictMetadata(
       incomingMeta.model = existingMeta.model;
     }
 
-    preserveServerNames(existingMeta.toolCalls, incomingMeta.toolCalls);
-    preserveServerNames(existingMeta.toolResults, incomingMeta.toolResults);
+    if (
+      typeof existingMeta.reasoning === "string" &&
+      existingMeta.reasoning.length >
+        (typeof incomingMeta.reasoning === "string"
+          ? incomingMeta.reasoning.length
+          : 0)
+    ) {
+      incomingMeta.reasoning = existingMeta.reasoning;
+    }
+
+    const mergedCalls = mergeToolMetaArrays(
+      existingMeta.toolCalls,
+      incomingMeta.toolCalls,
+    );
+    if (mergedCalls !== undefined) {
+      incomingMeta.toolCalls = mergedCalls;
+    }
+
+    const mergedResults = mergeToolMetaArrays(
+      existingMeta.toolResults,
+      incomingMeta.toolResults,
+    );
+    if (mergedResults !== undefined) {
+      incomingMeta.toolResults = mergedResults;
+    }
 
     return JSON.stringify(incomingMeta);
   } catch {
@@ -112,7 +168,7 @@ export const persistMessage = defineAction(
   ): Promise<Result<MessageRow, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
+    const parsedChatId = z.uuid().safeParse(chatId);
     const parsedMsg = persistMessageSchema.safeParse(msg);
 
     if (!parsedChatId.success || !parsedMsg.success) {
@@ -137,12 +193,14 @@ export const persistMessage = defineAction(
     const validatedChatId = parsedChatId.data;
     const validatedMsg = parsedMsg.data;
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-      );
+    if (validatedMsg.parentId === validatedMsg.id) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Message cannot be its own parent",
+      });
+    }
+
+    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
 
     if (!chatRow) {
       return fail({
@@ -151,46 +209,96 @@ export const persistMessage = defineAction(
       });
     }
 
-    const existingRows = await db
-      .select({
-        id: message.id,
-        metadata: message.metadata,
-      })
-      .from(message)
-      .where(eq(message.id, validatedMsg.id));
+    const txResult = await db.transaction(async (tx) => {
+      if (validatedMsg.parentId !== null) {
+        const [parentRow] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(
+            and(
+              eq(message.id, validatedMsg.parentId),
+              eq(message.chatId, validatedChatId),
+            ),
+          );
 
-    const existingMessage = Array.isArray(existingRows)
-      ? existingRows[0]
-      : null;
-    const metadataToSave = mergeConflictMetadata(
-      existingMessage?.metadata,
-      validatedMsg.metadata,
-    );
+        if (!parentRow) {
+          return fail({
+            code: ERROR_CODE.INVALID_INPUT,
+            message: "Parent message not found in chat",
+          });
+        }
+      }
 
-    const [newMessage] = await db
-      .insert(message)
-      .values({
-        id: validatedMsg.id,
-        chatId: validatedChatId,
-        role: validatedMsg.role,
-        content: validatedMsg.content,
-        parentId: validatedMsg.parentId,
-        metadata: metadataToSave,
-      })
-      .onConflictDoUpdate({
-        target: message.id,
-        set: {
-          content: validatedMsg.content,
+      const existingRows = await tx
+        .select({
+          id: message.id,
+          content: message.content,
+          metadata: message.metadata,
+        })
+        .from(message)
+        .where(
+          and(
+            eq(message.id, validatedMsg.id),
+            eq(message.chatId, validatedChatId),
+          ),
+        )
+        .for("update");
+
+      const existingMessage = Array.isArray(existingRows)
+        ? existingRows[0]
+        : null;
+      const contentToSave =
+        existingMessage &&
+        typeof existingMessage.content === "string" &&
+        existingMessage.content.length > validatedMsg.content.length
+          ? existingMessage.content
+          : validatedMsg.content;
+      const metadataToSave = mergeConflictMetadata(
+        existingMessage?.metadata,
+        validatedMsg.metadata,
+      );
+
+      const [newMessage] = await tx
+        .insert(message)
+        .values({
+          id: validatedMsg.id,
+          chatId: validatedChatId,
+          role: validatedMsg.role,
+          content: contentToSave,
+          parentId: validatedMsg.parentId,
           metadata: metadataToSave,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: message.id,
+          set: {
+            content: contentToSave,
+            metadata: metadataToSave,
+            updatedAt: new Date(),
+          },
+          setWhere: eq(message.chatId, validatedChatId),
+        })
+        .returning();
 
-    await db
-      .update(chat)
-      .set({ currentLeafId: newMessage.id, updatedAt: new Date() })
-      .where(eq(chat.id, validatedChatId));
+      if (!newMessage) {
+        return fail({
+          code: ERROR_CODE.FORBIDDEN,
+          message: "Forbidden",
+        });
+      }
+
+      await tx
+        .update(chat)
+        .set({ currentLeafId: newMessage.id, updatedAt: new Date() })
+        .where(eq(chat.id, validatedChatId));
+
+      return ok(newMessage as MessageRow);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+
+    const newMessage = txResult.value;
 
     log.info("Message persisted (id: {id}, chatId: {chatId}, role: {role})", {
       id: newMessage.id,
@@ -198,6 +306,6 @@ export const persistMessage = defineAction(
       role: newMessage.role,
     });
 
-    return ok(newMessage as MessageRow);
+    return ok(newMessage);
   },
 );

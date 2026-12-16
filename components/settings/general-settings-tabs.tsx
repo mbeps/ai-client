@@ -64,6 +64,8 @@ export function GeneralSettingsTabs({
             ? "Auto-approve enabled by default for all chats"
             : "Auto-approve disabled by default",
         );
+      } catch {
+        toast.error("Failed to update auto-approve setting");
       } finally {
         setIsTogglingDefault(false);
       }
@@ -71,8 +73,10 @@ export function GeneralSettingsTabs({
     [updateUserSettingsState],
   );
 
+  const activeTab = tab === "auto-approve" ? "auto-approve" : "prompt";
+
   return (
-    <SidebarTabs value={tab} onValueChange={setTab} className="w-full">
+    <SidebarTabs value={activeTab} onValueChange={setTab} className="w-full">
       <SidebarTabsList>
         <SidebarTabsTrigger value="prompt">
           <FileText className="size-4" />

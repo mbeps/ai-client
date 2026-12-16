@@ -33,11 +33,20 @@ vi.mock("@/lib/auth/require-session", () => ({
 
 import { getKnowledgebaseGraph } from "@/actions/knowledgebases/get-knowledgebase-graph";
 
-const KB_ID = "kb-123";
+const KB_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("getKnowledgebaseGraph", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("returns INVALID_INPUT error when kbId is not a valid UUID", async () => {
+    const result = await getKnowledgebaseGraph("not-a-uuid");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_INPUT");
+    }
+    expect(mockDbSelect).not.toHaveBeenCalled();
   });
 
   it("returns NOT_FOUND error when knowledgebase does not exist or belongs to another user", async () => {

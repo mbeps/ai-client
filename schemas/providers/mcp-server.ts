@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isBlockedUrlSync } from "@/lib/mcp/url-guard/is-blocked-url-sync";
-import { idField, jsonObjectSchema } from "@/schemas/shared-fields";
+import { idField, mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 
 /**
  * Authentication type supported for Model Context Protocol servers.
@@ -56,7 +56,6 @@ function hasUrlCredentials(rawUrl: string): boolean {
 const baseObject = z.object({
   name: z.string().min(1, "Name is required").max(100),
   url: z
-    .string()
     .url("Invalid URL")
     .max(1024)
     .refine((val) => !isBlockedUrlSync(val), {
@@ -67,7 +66,7 @@ const baseObject = z.object({
         "URL must not contain embedded credentials or secret query parameters; use Headers or OAuth instead",
     }),
   authType: mcpAuthTypeSchema.default("none"),
-  headers: jsonObjectSchema.or(z.literal("")).optional(),
+  headers: mcpHeadersJsonSchema.or(z.literal("")).optional(),
   oauthClientId: z.string().max(512).optional(),
   oauthClientSecret: z.string().max(2048).optional(),
   oauthScope: z.string().max(1024).optional(),
@@ -79,10 +78,11 @@ const baseObject = z.object({
  *
  * @author Maruf Bepary
  */
-const mcpServerBaseSchema = z.preprocess((val: any) => {
+const mcpServerBaseSchema = z.preprocess((val: unknown) => {
   if (val && typeof val === "object") {
-    if (!val.authType && val.headers && val.headers !== "") {
-      return { ...val, authType: "headers" };
+    const obj = val as { authType?: unknown; headers?: unknown };
+    if (!obj.authType && obj.headers && obj.headers !== "") {
+      return { ...obj, authType: "headers" };
     }
   }
   return val;
@@ -122,7 +122,7 @@ export const mcpServerSchema = z.object({
   name: z.string(),
   url: z.string(),
   authType: mcpAuthTypeSchema.default("none"),
-  headers: jsonObjectSchema.or(z.literal("")).optional(),
+  headers: mcpHeadersJsonSchema.or(z.literal("")).optional(),
   oauthClientId: z.string().optional(),
   oauthClientSecret: z.string().optional(),
   oauthScope: z.string().optional(),

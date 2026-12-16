@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
 import type { McpServer } from "@/types/mcp/mcp-server";
 
-vi.mock("@/lib/mcp/discover-mcp-server-tools", () => ({
-  discoverMcpServerTools: vi.fn().mockResolvedValue({ tools: [] }),
+vi.mock("@/actions/mcp/discover-mcp-server-tools", () => ({
+  discoverMcpServerTools: vi
+    .fn()
+    .mockResolvedValue({ ok: true, value: { tools: [], resources: [], prompts: [] } }),
 }));
 
 const mockServers: McpServer[] = [
@@ -87,6 +89,9 @@ describe("ToolsConfigTab", () => {
 
     expect(
       container.querySelector(".pointer-events-none.opacity-60"),
+    ).not.toBeNull();
+    expect(
+      container.querySelector("[inert]"),
     ).not.toBeNull();
     expect(
       screen.queryByRole("button", { name: /Save Tools/i }),

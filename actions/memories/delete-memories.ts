@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { ROUTES } from "@/config/routes";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -34,8 +32,6 @@ export const deleteMemories = defineAction(
     }
 
     await deleteMemoriesForUser(session.user.id, parsed.data.ids);
-
-    revalidatePath(ROUTES.SETTINGS.MEMORY.path);
 
     return ok(undefined);
   },

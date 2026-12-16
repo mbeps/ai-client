@@ -129,6 +129,33 @@ describe("InternalToolCard", () => {
     expect(screen.getByText("Default: Auto")).toBeInTheDocument();
   });
 
+  it("hides Requires approval radio and shows helper note when isPromptOnly is true", () => {
+    const onToggleApproval = vi.fn();
+
+    render(
+      <InternalToolCard
+        name="interactive_ui"
+        displayName="Interactive UI"
+        description="Enables inline interactive UI."
+        approvalMode="auto"
+        defaultApproval="auto"
+        isPromptOnly
+        onToggleApproval={onToggleApproval}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("radio", { name: /Require approval/i }),
+    ).toBeNull();
+    expect(screen.getByText(/Prompt-only/i)).toBeInTheDocument();
+
+    const autoRadio = screen.getByRole("radio", {
+      name: /Auto-approve Interactive UI/i,
+    });
+    fireEvent.keyDown(autoRadio, { key: "ArrowRight" });
+    expect(onToggleApproval).toHaveBeenCalledWith("interactive_ui", "block");
+  });
+
   it("shows Default label and Reset button when overridden, and resets to default on click", () => {
     const onToggleApproval = vi.fn();
 

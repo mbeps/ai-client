@@ -1,17 +1,21 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
+import {
+  mcpServer,
+  userMcpServerInstall,
+} from "@/drizzle/schemas/mcp-server-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import type { InspectableResource } from "@/lib/app-tools/inspect-workspace-queries";
+import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 100;
@@ -136,7 +140,10 @@ export async function listWorkspaceResourceItems(
         .orderBy(desc(workflow.updatedAt))
         .limit(safeLimit);
 
-    case "memories":
+    case "memories": {
+      if (!(await isMemoryEnabledForUser(userId))) {
+        return [];
+      }
       return db
         .select({
           id: userMemory.id,
@@ -147,6 +154,7 @@ export async function listWorkspaceResourceItems(
         .where(eq(userMemory.userId, userId))
         .orderBy(desc(userMemory.updatedAt))
         .limit(safeLimit);
+    }
 
     case "models":
       return db
@@ -154,6 +162,7 @@ export async function listWorkspaceResourceItems(
           id: aiModel.id,
           modelId: aiModel.modelId,
           name: aiModel.label,
+          modelType: aiModel.modelType,
           providerName: aiProvider.name,
           capTools: aiModel.capTools,
           capVision: aiModel.capVision,
@@ -162,7 +171,13 @@ export async function listWorkspaceResourceItems(
         })
         .from(aiModel)
         .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
-        .where(eq(aiModel.userId, userId))
+        .where(
+          and(
+            eq(aiModel.userId, userId),
+            eq(aiModel.isEnabled, true),
+            eq(aiProvider.isEnabled, true),
+          ),
+        )
         .orderBy(desc(aiModel.updatedAt))
         .limit(safeLimit);
 
@@ -181,20 +196,48 @@ export async function listWorkspaceResourceItems(
         .limit(safeLimit);
 
     case "connectors": {
-      const rows = await db
-        .select({
-          id: mcpServer.id,
-          name: mcpServer.name,
-          url: mcpServer.url,
-          enabled: mcpServer.enabled,
-          authType: mcpServer.authType,
-          isPublic: mcpServer.isPublic,
-        })
-        .from(mcpServer)
-        .where(eq(mcpServer.userId, userId))
-        .orderBy(desc(mcpServer.updatedAt))
-        .limit(safeLimit);
-      return rows.map((row) => ({
+      const [ownedRows, installedRows] = await Promise.all([
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: mcpServer.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(mcpServer)
+          .where(eq(mcpServer.userId, userId))
+          .orderBy(desc(mcpServer.updatedAt))
+          .limit(safeLimit),
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: userMcpServerInstall.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(userMcpServerInstall)
+          .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+          .where(
+            and(
+              eq(userMcpServerInstall.userId, userId),
+              eq(mcpServer.isPublic, true),
+              eq(mcpServer.enabled, true),
+            ),
+          )
+          .limit(safeLimit),
+      ]);
+
+      const seen = new Set(ownedRows.map((r) => r.id));
+      const merged = [
+        ...ownedRows,
+        ...installedRows.filter((r) => !seen.has(r.id)),
+      ].slice(0, safeLimit);
+
+      return merged.map((row) => ({
         ...row,
         url: sanitizeConnectorUrl(row.url),
       }));

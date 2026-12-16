@@ -1,5 +1,8 @@
 import type { createMCPClient } from "@ai-sdk/mcp";
-import { createConnectedClient } from "@/lib/mcp/create-connected-client";
+import {
+  closeMcpClientSafely,
+  createConnectedClient,
+} from "@/lib/mcp/create-connected-client";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
 /**
@@ -35,7 +38,7 @@ export async function withMcpServer<T>(
     // connection (e.g. connectServer) should manage their own lifecycle
     // instead of using this wrapper.
     if (client) {
-      await client.close().catch(() => {});
+      await closeMcpClientSafely(client);
     }
   }
 }

@@ -1,10 +1,8 @@
-import { ALLOWED_IMAGE_TYPES } from "@/config/attachments";
+import { classifyAttachmentType } from "@/lib/attachments/classify-attachment-type";
 import {
   extractPdf,
   extractPlainText,
 } from "@/lib/attachments/extract-document";
-import { isSpreadsheet as checkIsSpreadsheet } from "@/lib/attachments/is-spreadsheet";
-import { resolveMimeType } from "@/lib/attachments/resolve-mime-type";
 import { validateFile } from "@/lib/attachments/validate-file";
 import type { Attachment } from "@/types/attachment/attachment";
 
@@ -49,12 +47,11 @@ export async function processAttachment(
     throw new Error(validation.reason);
   }
 
-  const mimeType = await resolveMimeType(file);
+  const mimeType = validation.mimeType;
   const id = crypto.randomUUID();
-  const isImage = ALLOWED_IMAGE_TYPES.has(mimeType);
-  const isSpreadsheet = checkIsSpreadsheet(file.name, mimeType);
+  const type = classifyAttachmentType(file.name, mimeType);
 
-  if (isImage) {
+  if (type === "image") {
     const dataUrl = await readAsDataUrl(file);
     return {
       id,
@@ -67,7 +64,7 @@ export async function processAttachment(
     };
   }
 
-  if (isSpreadsheet) {
+  if (type === "spreadsheet") {
     return {
       id,
       type: "spreadsheet",

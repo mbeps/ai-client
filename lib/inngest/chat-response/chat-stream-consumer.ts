@@ -1,9 +1,6 @@
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import {
-  createInlineReasoningParser,
-  extractReasoningFromDelta,
-} from "@/lib/chat/stream/reasoning-stream-parser";
+import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { toAppError } from "@/lib/error/to-app-error";
 import type { ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
 import type {
@@ -12,11 +9,11 @@ import type {
 } from "@/lib/inngest/chat-response/chat-response-types";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { resolveTargetAgent } from "@/lib/subagents/create-subagent-dispatch-tool";
+import { resolveTargetAgent } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { PendingApproval } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Formats tool error payload into a reliable error string.
@@ -60,23 +57,21 @@ export function createStreamEmitter(
   };
 }
 
-/**
- * Handles a tool-call chunk by updating completedTools and emitting event.
- * When `delegate_task` is called, enriches `args` with the resolved `agentId` and `agentName`
- * so the frontend trace badge can display custom subagent names instead of generic role aliases.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @param linkedSubagents - Optional linked subagents to resolve custom agent metadata against
- * @returns The resolved result
- * @author Maruf Bepary
- */
 interface ParkedToolOutcome {
   toolName: string;
   result: unknown;
   serverName?: string;
+}
+
+interface StreamConsumerState {
+  completedTools: CompletedToolRecord[];
+  toolSourceMap: Record<string, string>;
+  parkedResults: Map<string, ParkedToolOutcome>;
+  emit: (data: ChatStreamEvent) => Promise<void>;
+  linkedSubagents?: readonly Agent[];
+  blockedCallIds: Set<string>;
+  pendingApprovals: PendingApproval[];
+  approvalContext?: StreamApprovalContext;
 }
 
 export interface StreamApprovalContext {
@@ -85,19 +80,74 @@ export interface StreamApprovalContext {
   maxRounds?: number;
 }
 
+export interface StreamChunk {
+  type: string;
+  text?: string;
+  id?: string;
+  toolCallId?: string;
+  toolName?: string;
+  input?: unknown;
+  output?: unknown;
+  error?: unknown;
+  approvalId?: string;
+  isAutomatic?: boolean;
+  reason?: unknown;
+  signature?: unknown;
+  preliminary?: boolean;
+  toolCall?: {
+    toolCallId: string;
+    toolName: string;
+    input?: unknown;
+  };
+}
+
+/**
+ * Records a completed or errored tool outcome on the matching `completedTools` entry,
+ * or parks it in `parkedResults` when the outcome chunk arrives before `tool-call` (AI SDK v7 resume).
+ */
+function recordToolOutcome(
+  state: StreamConsumerState,
+  toolCallId: string,
+  toolName: string,
+  result: unknown,
+  isPreliminary = false,
+): { serverName: string | undefined } {
+  const tc = state.completedTools.find((t) => t.toolCallId === toolCallId);
+  const serverName = tc?.serverName ?? state.toolSourceMap[toolName];
+
+  if (!isPreliminary) {
+    if (tc) {
+      tc.result = result;
+    } else {
+      state.parkedResults.set(toolCallId, {
+        toolName,
+        result,
+        serverName,
+      });
+    }
+  }
+
+  return { serverName };
+}
+
 async function handleToolCallChunk(
-  chunk: any,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  linkedSubagents?: readonly Agent[],
-  parkedResults?: Map<string, ParkedToolOutcome>,
+  chunk: StreamChunk,
+  state: StreamConsumerState,
 ): Promise<void> {
-  const serverName = toolSourceMap[chunk.toolName];
+  const {
+    completedTools,
+    toolSourceMap,
+    emit,
+    linkedSubagents,
+    parkedResults,
+  } = state;
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
+  const serverName = toolSourceMap[toolName];
   let args = chunk.input;
   const isSubagent =
-    chunk.toolName === "delegate_task" ||
-    chunk.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+    toolName === "delegate_task" ||
+    toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
   if (isSubagent && chunk.input && typeof chunk.input === "object") {
     const rawInput = chunk.input as Record<string, unknown>;
     const targetAgent = resolveTargetAgent(
@@ -113,20 +163,19 @@ async function handleToolCallChunk(
       };
     }
   }
-  const parked = parkedResults?.get(chunk.toolCallId);
+  const parked = parkedResults.get(toolCallId);
   if (parked) {
-    parkedResults?.delete(chunk.toolCallId);
+    parkedResults.delete(toolCallId);
   }
-  const existing = completedTools.find(
-    (t) => t.toolCallId === chunk.toolCallId,
-  );
+  const existing = completedTools.find((t) => t.toolCallId === toolCallId);
   if (existing) {
     existing.args = args;
     if (serverName) existing.serverName = serverName;
+    if (parked !== undefined) existing.result = parked.result;
   } else {
     completedTools.push({
-      toolCallId: chunk.toolCallId,
-      toolName: chunk.toolName,
+      toolCallId,
+      toolName,
       args,
       serverName,
       ...(parked !== undefined ? { result: parked.result } : {}),
@@ -134,8 +183,8 @@ async function handleToolCallChunk(
   }
   await emit({
     type: "tool-call",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     args,
     serverName,
   });
@@ -196,81 +245,56 @@ function boundSubagentResultForPersistence(rawResult: unknown): unknown {
   };
 }
 
-/**
- * Handles a tool-result chunk by bounding subagent UIMessage payloads and emitting event.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @returns The resolved result
- * @author Maruf Bepary
- */
 async function handleToolResultChunk(
-  chunk: any,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  parkedResults?: Map<string, ParkedToolOutcome>,
+  chunk: StreamChunk,
+  state: StreamConsumerState,
 ): Promise<void> {
   const isPreliminary = Boolean(chunk.preliminary);
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
   const rawResult = chunk.output;
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
   const isSubagent =
-    chunk.toolName === "delegate_task" ||
-    chunk.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+    toolName === "delegate_task" ||
+    toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
   const finalResult = isSubagent
     ? boundSubagentResultForPersistence(rawResult)
     : rawResult;
 
-  const serverName = tc?.serverName ?? toolSourceMap[chunk.toolName];
-  if (!isPreliminary) {
-    if (tc) {
-      tc.result = finalResult;
-    } else {
-      parkedResults?.set(chunk.toolCallId, {
-        toolName: chunk.toolName,
-        result: finalResult,
-        serverName,
-      });
-    }
-  }
-  await emit({
+  const { serverName } = recordToolOutcome(
+    state,
+    toolCallId,
+    toolName,
+    finalResult,
+    isPreliminary,
+  );
+
+  await state.emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     result: isPreliminary ? rawResult : finalResult,
     serverName,
     preliminary: isPreliminary,
   });
 }
 
-/**
- * Handles a tool-error chunk by formatting error message and emitting event.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @returns The resolved result
- * @author Maruf Bepary
- */
 async function handleToolErrorChunk(
-  chunk: any,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
+  chunk: StreamChunk,
+  state: StreamConsumerState,
 ): Promise<void> {
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
+  const toolCallId = chunk.toolCallId ?? "";
+  const toolName = chunk.toolName ?? "";
   const errorResult = { error: formatToolErrorMessage(chunk.error) };
-  if (tc) {
-    tc.result = errorResult;
-  }
-  const serverName = tc?.serverName ?? toolSourceMap[chunk.toolName];
-  await emit({
+  const { serverName } = recordToolOutcome(
+    state,
+    toolCallId,
+    toolName,
+    errorResult,
+  );
+  await state.emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
-    toolName: chunk.toolName,
+    toolCallId,
+    toolName,
     result: errorResult,
     serverName,
   });
@@ -281,132 +305,93 @@ async function handleToolErrorChunk(
  */
 export const DELTA_COALESCE_INTERVAL_MS = 40;
 
-/**
- * Handles non-delta stream chunks by delegating to corresponding tool handlers.
- *
- * @param chunk - Target chunk
- * @param completedTools - Target completed tools
- * @param toolSourceMap - Target tool source map
- * @param emit - Target emit
- * @author Maruf Bepary
- */
 async function handleToolOutputDeniedChunk(
-  chunk: any,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  parkedResults: Map<string, ParkedToolOutcome>,
+  chunk: StreamChunk,
+  state: StreamConsumerState,
 ): Promise<void> {
+  const toolCallId = chunk.toolCallId ?? "";
   const deniedResult = { error: "Denied by user" };
-  const tc = completedTools.find((t) => t.toolCallId === chunk.toolCallId);
+  const tc = state.completedTools.find((t) => t.toolCallId === toolCallId);
   const toolName = chunk.toolName ?? tc?.toolName ?? "tool";
-  const serverName = tc?.serverName ?? toolSourceMap[toolName];
+  const { serverName } = recordToolOutcome(
+    state,
+    toolCallId,
+    toolName,
+    deniedResult,
+  );
 
-  if (tc) {
-    tc.result = deniedResult;
-  } else {
-    parkedResults.set(chunk.toolCallId, {
-      toolName,
-      result: deniedResult,
-      serverName,
-    });
-  }
-
-  await emit({
+  await state.emit({
     type: "tool-result",
-    toolCallId: chunk.toolCallId,
+    toolCallId,
     toolName,
     result: deniedResult,
     serverName,
   });
 }
 
-function handleToolApprovalRequestChunk(
-  chunk: any,
-  toolSourceMap: Record<string, string>,
-  blockedCallIds: Set<string>,
-  pendingApprovals: PendingApproval[],
-  approvalContext?: StreamApprovalContext,
-): void {
+async function handleToolApprovalRequestChunk(
+  chunk: StreamChunk,
+  state: StreamConsumerState,
+): Promise<void> {
   if (chunk.isAutomatic === true) {
     return;
   }
 
-  const toolCallId: string = chunk.toolCall?.toolCallId ?? chunk.toolCallId;
-  const toolName: string = chunk.toolCall?.toolName ?? chunk.toolName;
-  const args = chunk.toolCall?.input ?? chunk.args;
+  const toolCallId: string =
+    chunk.toolCall?.toolCallId ?? chunk.toolCallId ?? "";
+  const toolName: string = chunk.toolCall?.toolName ?? chunk.toolName ?? "";
+  const args = chunk.toolCall?.input ?? chunk.input;
 
-  blockedCallIds.add(toolCallId);
+  state.blockedCallIds.add(toolCallId);
 
-  const round = approvalContext?.round ?? 1;
-  const maxRounds = approvalContext?.maxRounds ?? 10;
+  const round = state.approvalContext?.round ?? 1;
+  const maxRounds = state.approvalContext?.maxRounds ?? 10;
   if (round > maxRounds) {
+    await state.emit({
+      type: "tool-result",
+      toolCallId,
+      toolName,
+      result: { error: "Maximum tool approval rounds exceeded" },
+      serverName: state.toolSourceMap[toolName],
+    });
     return;
   }
 
   const approval: PendingApproval = {
-    approvalId: chunk.approvalId,
+    approvalId: chunk.approvalId ?? "",
     toolCallId,
     toolName,
-    serverName: toolSourceMap[toolName],
-    serverId: approvalContext?.toolServerIdMap?.[toolName],
+    serverName: state.toolSourceMap[toolName],
+    serverId: state.approvalContext?.toolServerIdMap?.[toolName],
     args,
     reason: typeof chunk.reason === "string" ? chunk.reason : undefined,
     signature: typeof chunk.signature === "string" ? chunk.signature : "",
   };
 
-  pendingApprovals.push(approval);
+  state.pendingApprovals.push(approval);
 }
 
 async function handleNonDeltaChunk(
-  chunk: any,
-  completedTools: CompletedToolRecord[],
-  toolSourceMap: Record<string, string>,
-  emit: (data: ChatStreamEvent) => Promise<void>,
-  linkedSubagents: readonly Agent[] | undefined,
-  parkedResults: Map<string, ParkedToolOutcome>,
-  blockedCallIds: Set<string>,
-  pendingApprovals: PendingApproval[],
-  approvalContext?: StreamApprovalContext,
+  chunk: StreamChunk,
+  state: StreamConsumerState,
 ): Promise<void> {
   if (chunk.type === "tool-call") {
-    await handleToolCallChunk(
-      chunk,
-      completedTools,
-      toolSourceMap,
-      emit,
-      linkedSubagents,
-      parkedResults,
-    );
+    await handleToolCallChunk(chunk, state);
   } else if (chunk.type === "tool-result") {
-    await handleToolResultChunk(
-      chunk,
-      completedTools,
-      toolSourceMap,
-      emit,
-      parkedResults,
-    );
+    await handleToolResultChunk(chunk, state);
   } else if (chunk.type === "tool-error") {
-    await handleToolErrorChunk(chunk, completedTools, toolSourceMap, emit);
+    await handleToolErrorChunk(chunk, state);
   } else if (chunk.type === "tool-output-denied") {
-    await handleToolOutputDeniedChunk(
-      chunk,
-      completedTools,
-      toolSourceMap,
-      emit,
-      parkedResults,
-    );
+    await handleToolOutputDeniedChunk(chunk, state);
   } else if (chunk.type === "tool-approval-request") {
-    handleToolApprovalRequestChunk(
-      chunk,
-      toolSourceMap,
-      blockedCallIds,
-      pendingApprovals,
-      approvalContext,
-    );
+    await handleToolApprovalRequestChunk(chunk, state);
   } else if (chunk.type === "error") {
     const appErr = toAppError(chunk.error);
-    await emit({ type: "error", message: appErr.message, code: appErr.code });
+    await state.emit({
+      type: "error",
+      message: appErr.message,
+      code: appErr.code,
+    });
   }
 }
 
@@ -490,7 +475,7 @@ function finalizeCompletedToolApprovals(
 }
 
 export async function consumeModelStream(
-  fullStream: AsyncIterable<any>,
+  fullStream: AsyncIterable<StreamChunk>,
   abortSignal: AbortSignal,
   emit: (data: ChatStreamEvent) => Promise<void>,
   toolSourceMap: Record<string, string>,
@@ -531,79 +516,54 @@ export async function consumeModelStream(
     flushDeltas,
   };
 
-  const inlineParser = createInlineReasoningParser();
-  const parkedResults = new Map<string, ParkedToolOutcome>();
-  const blockedCallIds = new Set<string>();
-  const pendingApprovals: PendingApproval[] = [];
+  const consumerState: StreamConsumerState = {
+    completedTools,
+    toolSourceMap,
+    parkedResults: new Map<string, ParkedToolOutcome>(),
+    emit,
+    linkedSubagents,
+    blockedCallIds: new Set<string>(),
+    pendingApprovals: [],
+    approvalContext,
+  };
 
   for await (const chunk of fullStream) {
     if (abortSignal.aborted) {
-      const flushed = inlineParser.flush();
-      for (const part of flushed) {
-        if (part.type === "reasoning") {
-          await handleStreamReasoningDelta(part.text, ctx);
-        } else {
-          await handleStreamTextDelta(part.text, ctx);
-        }
-      }
       await ctx.flushDeltas();
-      finalizeCompletedToolApprovals(completedTools, blockedCallIds);
+      finalizeCompletedToolApprovals(
+        completedTools,
+        consumerState.blockedCallIds,
+      );
       return {
         accumulatedText: ctx.accumulatedText,
         accumulatedReasoning: ctx.accumulatedReasoning,
         aborted: true,
-        pendingApprovals,
+        pendingApprovals: consumerState.pendingApprovals,
       };
     }
 
     if (chunk.type === "text-delta") {
-      const parts = inlineParser.push(chunk.text);
-      for (const part of parts) {
-        if (part.type === "reasoning") {
-          await handleStreamReasoningDelta(part.text, ctx);
-        } else {
-          await handleStreamTextDelta(part.text, ctx);
-        }
-      }
+      await handleStreamTextDelta(chunk.text ?? "", ctx);
     } else if (chunk.type === "reasoning-delta") {
-      await handleStreamReasoningDelta(chunk.text, ctx);
+      await handleStreamReasoningDelta(chunk.text ?? "", ctx);
     } else {
       const directReasoning = extractReasoningFromDelta(chunk);
       if (directReasoning) {
         await handleStreamReasoningDelta(directReasoning, ctx);
       } else {
         await ctx.flushDeltas();
-        await handleNonDeltaChunk(
-          chunk,
-          completedTools,
-          toolSourceMap,
-          emit,
-          linkedSubagents,
-          parkedResults,
-          blockedCallIds,
-          pendingApprovals,
-          approvalContext,
-        );
+        await handleNonDeltaChunk(chunk, consumerState);
       }
     }
   }
 
-  const flushed = inlineParser.flush();
-  for (const part of flushed) {
-    if (part.type === "reasoning") {
-      await handleStreamReasoningDelta(part.text, ctx);
-    } else {
-      await handleStreamTextDelta(part.text, ctx);
-    }
-  }
-
   await ctx.flushDeltas();
-  finalizeCompletedToolApprovals(completedTools, blockedCallIds);
+  finalizeCompletedToolApprovals(completedTools, consumerState.blockedCallIds);
 
   return {
     accumulatedText: ctx.accumulatedText,
     accumulatedReasoning: ctx.accumulatedReasoning,
     aborted: false,
-    pendingApprovals,
+    pendingApprovals: consumerState.pendingApprovals,
   };
 }

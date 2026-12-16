@@ -27,8 +27,13 @@ const chainable = vi.hoisted(() => {
   selectChain.where = vi.fn();
 
   const updateChain = {} as Record<string, ReturnType<typeof vi.fn>>;
+  updateChain.returning = vi.fn().mockResolvedValue([{ id: "doc-1" }]);
   updateChain.set = vi.fn().mockImplementation(() => updateChain);
-  updateChain.where = vi.fn().mockResolvedValue(undefined);
+  updateChain.where = vi.fn().mockImplementation(() =>
+    Object.assign(Promise.resolve(undefined), {
+      returning: updateChain.returning,
+    }),
+  );
 
   return {
     select: vi.fn().mockImplementation(() => selectChain),
@@ -36,6 +41,7 @@ const chainable = vi.hoisted(() => {
     where: selectChain.where,
     set: updateChain.set,
     updateWhere: updateChain.where,
+    updateReturning: updateChain.returning,
   };
 });
 
@@ -628,5 +634,74 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
 
     expect(metadataPersistedBeforeRelations).toBe(true);
+  });
+
+  it("cleans up Qdrant points and returns zero counts if final ready update returns []", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("hello world");
+    vi.mocked(chunkText).mockReturnValue(["chunk-1"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1, 0.2]]);
+    chainable.where.mockResolvedValue([{ id: "doc-1" }]);
+    chainable.updateReturning.mockResolvedValueOnce([]);
+    deletePointsByDocumentIdMock.mockResolvedValue(undefined);
+
+    const res = await ingestDocumentPipeline(
+      makeDoc(),
+      Buffer.from("x"),
+      "user-1",
+    );
+
+    expect(res).toEqual({ chunkCount: 0, tokenCount: 0 });
+    expect(deletePointsByDocumentIdMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("swallows Qdrant cleanup errors when final ready update returns []", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("hello world");
+    vi.mocked(chunkText).mockReturnValue(["chunk-1"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1, 0.2]]);
+    chainable.where.mockResolvedValue([{ id: "doc-1" }]);
+    chainable.updateReturning.mockResolvedValueOnce([]);
+    deletePointsByDocumentIdMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Qdrant down"));
+
+    const res = await ingestDocumentPipeline(
+      makeDoc(),
+      Buffer.from("x"),
+      "user-1",
+    );
+
+    expect(res).toEqual({ chunkCount: 0, tokenCount: 0 });
+
+    chainable.updateReturning.mockResolvedValueOnce([]);
+    deletePointsByDocumentIdMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce("String qdrant error");
+
+    const res2 = await ingestDocumentPipeline(
+      makeDoc(),
+      Buffer.from("x"),
+      "user-1",
+    );
+
+    expect(res2).toEqual({ chunkCount: 0, tokenCount: 0 });
+  });
+
+  it("skips Qdrant cleanup in file_read mode when final ready update returns []", async () => {
+    mockEnv.RAG_MODE = "file_read";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("hello world");
+    vi.mocked(chunkText).mockReturnValue(["chunk-1"]);
+    chainable.where.mockResolvedValue([{ id: "doc-1" }]);
+    chainable.updateReturning.mockResolvedValueOnce([]);
+
+    const res = await ingestDocumentPipeline(
+      makeDoc(),
+      Buffer.from("x"),
+      "user-1",
+    );
+
+    expect(res).toEqual({ chunkCount: 0, tokenCount: 0 });
+    expect(deletePointsByDocumentIdMock).not.toHaveBeenCalled();
   });
 });

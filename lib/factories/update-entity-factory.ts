@@ -1,8 +1,10 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
@@ -19,7 +21,7 @@ const log = getLogger(["app", "actions", "factory"]);
  */
 export interface UpdateEntityConfig<TSchema, _TResult> {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /** Zod schema for validating the input payload (id is handled internally). */
   schema: z.ZodType<TSchema>;
   /**
@@ -51,7 +53,7 @@ export function updateEntityFactory<TSchema, TResult>(
       const session = await requireSession();
 
       // Validate inputs
-      const idParsed = z.string().uuid().safeParse(id);
+      const idParsed = z.uuid().safeParse(id);
       if (!idParsed.success) {
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
@@ -62,13 +64,10 @@ export function updateEntityFactory<TSchema, TResult>(
 
       const dataParsed = schema.safeParse(data);
       if (!dataParsed.success) {
-        const issues = dataParsed.error.issues.map((i) =>
-          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-        );
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: dataParsed.error.issues[0]?.message ?? "Invalid input",
-          issues,
+          issues: formatZodErrorIssues(dataParsed.error),
         });
       }
       const validatedData = dataParsed.data;
@@ -77,10 +76,17 @@ export function updateEntityFactory<TSchema, TResult>(
       const updateValues: Record<string, unknown> = mapValues
         ? mapValues(validatedData)
         : Object.fromEntries(
-            Object.entries(validatedData as any).filter(
+            Object.entries(validatedData as Record<string, unknown>).filter(
               ([_, v]) => v !== undefined,
             ),
           );
+
+      if (Object.keys(updateValues).length === 0) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "No fields provided to update",
+        });
+      }
 
       // Ensure updatedAt is set if the table has it
       if ("updatedAt" in table) {

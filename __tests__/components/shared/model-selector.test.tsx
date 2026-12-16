@@ -105,4 +105,39 @@ describe("ModelSelector", () => {
     fireEvent.click(screen.getByText("Claude 3.5 Sonnet"));
     expect(onValueChange).toHaveBeenCalledWith("claude-3-5-sonnet");
   });
+
+  it("renders loading, empty, and custom placeholder trigger states", () => {
+    mockUseUserModels.mockReturnValueOnce({ models: [], isLoading: true });
+    const { rerender } = render(
+      <ModelSelector value="" onValueChange={vi.fn()} />,
+    );
+    expect(screen.getByText("Loading models...")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Select model" })).toBeDisabled();
+
+    mockUseUserModels.mockReturnValueOnce({ models: [], isLoading: false });
+    rerender(<ModelSelector value="" onValueChange={vi.fn()} />);
+    expect(screen.getByText("No models configured")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Select model" })).toBeDisabled();
+
+    mockUseUserModels.mockReturnValueOnce({
+      models: [
+        {
+          id: "m1",
+          modelId: "gpt-4o",
+          label: "GPT-4o",
+          providerName: "OpenAI",
+        },
+      ],
+      isLoading: false,
+    });
+    rerender(
+      <ModelSelector
+        value=""
+        onValueChange={vi.fn()}
+        allowClear
+        placeholder="Choose a model"
+      />,
+    );
+    expect(screen.getByText("Choose a model")).toBeInTheDocument();
+  });
 });

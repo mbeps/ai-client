@@ -97,6 +97,34 @@ describe("KnowledgebasePicker", () => {
 
     expect(handleSelect).toHaveBeenCalledWith(new Set(["kb1", "kb2"]));
   });
+
+  it("supports keyboard activation on knowledgebase items and single-mode empty button", () => {
+    const handleSelect = vi.fn();
+    render(
+      <KnowledgebasePicker
+        knowledgebases={mockKnowledgebases}
+        mode="single"
+        selectedIds={new Set(["kb1"])}
+        onSelect={handleSelect}
+        emptyLabel="No KB"
+      />,
+    );
+
+    const kbItem = screen
+      .getByText("API Documentation")
+      .closest('[role="button"]') as HTMLElement;
+    expect(kbItem).not.toBeNull();
+
+    fireEvent.keyDown(kbItem, { key: "Enter" });
+    expect(handleSelect).toHaveBeenCalledWith(new Set(["kb2"]));
+
+    fireEvent.keyDown(kbItem, { key: " " });
+    expect(handleSelect).toHaveBeenCalledTimes(2);
+
+    const emptyBtn = screen.getByRole("button", { name: "No KB" });
+    fireEvent.click(emptyBtn);
+    expect(handleSelect).toHaveBeenCalledWith(new Set());
+  });
 });
 
 describe("KnowledgebasePickerDialog", () => {

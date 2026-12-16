@@ -69,4 +69,33 @@ describe("EntityCard", () => {
     fireEvent.keyDown(actionBtn, { key: "Enter" });
     // Handled and stopped propagation inside EntityCard container
   });
+
+  it("stops propagation in horizontal action containers and supports keyboard activation on clickable card", async () => {
+    const user = userEvent.setup();
+    const actionClick = vi.fn();
+    const onCardClick = vi.fn();
+
+    render(
+      <EntityCard
+        title="Horizontal Card"
+        horizontal
+        onClick={onCardClick}
+        rightActions={
+          <button type="button" onClick={actionClick}>
+            Horizontal Action
+          </button>
+        }
+      />,
+    );
+
+    const actionBtn = screen.getByRole("button", {
+      name: "Horizontal Action",
+    });
+    await user.click(actionBtn);
+    expect(actionClick).toHaveBeenCalledTimes(1);
+    expect(onCardClick).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(actionBtn, { key: "Enter" });
+    expect(onCardClick).not.toHaveBeenCalled();
+  });
 });

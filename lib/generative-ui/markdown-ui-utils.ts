@@ -88,18 +88,6 @@ export function hasGenerativeUIBlocks(content: string): boolean {
   return spans.some((span) => isGenerativeUiLang(span.lang));
 }
 
-/**
- * Returns true only when the final open fence in `content` is an unclosed
- * top-level `spec` or `ui` fence (used to show a streaming skeleton).
- */
-export function hasUnclosedGenerativeUIFence(content: string): boolean {
-  const spans = scanTopLevelFences(content.split("\n"));
-  const last = spans.at(-1);
-  return (
-    last !== undefined && last.endLine === null && isGenerativeUiLang(last.lang)
-  );
-}
-
 export interface TrailingUnclosedGenerativeUIFence {
   /** 1-based line number of the opening fence, matching mdast/hast `node.position.start.line`. */
   startLine: number;

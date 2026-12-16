@@ -14,7 +14,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -28,7 +28,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -42,7 +42,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: ["proj-1"],
-      assistantIds: [],
+      agentIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -56,7 +56,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: ["proj-2"],
-      assistantIds: [],
+      agentIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -70,7 +70,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: [],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -84,7 +84,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: true,
       projectIds: ["proj-1", "proj-2"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -98,7 +98,7 @@ describe("filterAccessibleSkills", () => {
       files: [],
       enabled: false,
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -141,7 +141,7 @@ describe("filterAccessibleSkills", () => {
 
   it("returns assistant skills plus all global skills when in assistant with dynamic mode", () => {
     const result = filterAccessibleSkills(mockSkills, {
-      assistantId: "asst-1",
+      agentId: "asst-1",
       skillMode: "dynamic",
     });
     expect(result.map((s) => s.id)).toEqual([
@@ -154,7 +154,7 @@ describe("filterAccessibleSkills", () => {
 
   it("returns assistant skills plus specified global skills when in assistant with specific mode", () => {
     const result = filterAccessibleSkills(mockSkills, {
-      assistantId: "asst-1",
+      agentId: "asst-1",
       skillMode: "specific",
       skillIds: ["s-global-2"],
     });
@@ -184,7 +184,6 @@ describe("filterAccessibleSkills", () => {
         enabled: true,
         projectIds: [],
         agentIds: ["agent-42"],
-        assistantIds: [],
         createdAt: new Date(),
         updatedAt: new Date(),
       },
@@ -195,5 +194,17 @@ describe("filterAccessibleSkills", () => {
       skillIds: ["s-global-1"],
     });
     expect(result.map((s) => s.id)).toEqual(["s-global-1", "s-agent-only"]);
+  });
+
+  it("handles undefined assistantIds and agentIds as global", () => {
+    const legacySkill = {
+      ...mockSkills[0],
+      id: "s-legacy-undef",
+      agentIds: undefined,
+      agentIds: undefined as unknown as string[],
+    };
+    expect(filterAccessibleSkills([legacySkill]).map((s) => s.id)).toEqual([
+      "s-legacy-undef",
+    ]);
   });
 });

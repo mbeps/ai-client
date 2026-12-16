@@ -29,42 +29,18 @@ describe("registerKnowledgebaseTool", () => {
     mockEnv.RAG_TOP_K = 5;
   });
 
-  it("registers tool when kb is ready and selectedTools is undefined", () => {
-    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1", undefined);
+  it("registers tool when kb is ready", () => {
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
     expect(tools.search_knowledge_base).toBeDefined();
-  });
-
-  it("registers tool when selectedTools includes INTERNAL_TOOL_IDS.SEARCH_KNOWLEDGE_BASE", () => {
-    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1", [
-      INTERNAL_TOOL_IDS.SEARCH_KNOWLEDGE_BASE,
-    ]);
-    expect(tools.search_knowledge_base).toBeDefined();
-  });
-
-  it("registers tool when selectedTools includes legacy 'search_knowledge_base'", () => {
-    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1", [
-      "search_knowledge_base",
-    ]);
-    expect(tools.search_knowledge_base).toBeDefined();
-  });
-
-  it("registers tool even when selectedTools is empty or excludes search_knowledge_base", () => {
-    const toolsEmpty = registerKnowledgebaseTool(["kb-1"], true, "user-1", []);
-    expect(toolsEmpty.search_knowledge_base).toBeDefined();
-
-    const toolsOther = registerKnowledgebaseTool(["kb-1"], true, "user-1", [
-      INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
-    ]);
-    expect(toolsOther.search_knowledge_base).toBeDefined();
   });
 
   it("does not register tool when targetKbIds is empty", () => {
-    const tools = registerKnowledgebaseTool([], true, "user-1", undefined);
+    const tools = registerKnowledgebaseTool([], true, "user-1");
     expect(tools.search_knowledge_base).toBeUndefined();
   });
 
   it("does not register tool when kbIsReady is false", () => {
-    const tools = registerKnowledgebaseTool(["kb-1"], false, "user-1", undefined);
+    const tools = registerKnowledgebaseTool(["kb-1"], false, "user-1");
     expect(tools.search_knowledge_base).toBeUndefined();
   });
 
@@ -134,7 +110,6 @@ describe("registerKnowledgebaseTool", () => {
       ["kb-1"],
       true,
       "user-1",
-      undefined,
       subagentConfig,
     );
 
@@ -312,6 +287,8 @@ describe("registerKnowledgebaseTool", () => {
       "vector search",
       "user-1",
       7,
+      undefined,
+      undefined,
     );
     expect(result).toEqual({
       success: true,
@@ -350,6 +327,8 @@ describe("registerKnowledgebaseTool", () => {
       "nothing",
       "user-1",
       5,
+      undefined,
+      undefined,
     );
     expect(result).toEqual({
       success: true,
@@ -358,5 +337,94 @@ describe("registerKnowledgebaseTool", () => {
       message:
         "No results found for 'nothing'. Try using different keywords or broader search terms.",
     });
+  });
+
+  it("forwards abortSignal from execute options to runKbSubagent", async () => {
+    const controller = new AbortController();
+    mockRunKbSubagent.mockResolvedValueOnce({
+      results: [],
+      answer: "Found nothing",
+    });
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    await (tools.search_knowledge_base as any).execute(
+      { query: "architecture" },
+      { abortSignal: controller.signal },
+    );
+
+    expect(mockRunKbSubagent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+      }),
+    );
+  });
+
+  it("forwards abortSignal to hybridSearch in vector mode", async () => {
+    mockEnv.RAG_MODE = "vector";
+    const controller = new AbortController();
+    mockHybridSearch.mockResolvedValueOnce([]);
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    await (tools.search_knowledge_base as any).execute(
+      { query: "architecture" },
+      { abortSignal: controller.signal },
+    );
+
+    expect(mockHybridSearch).toHaveBeenCalledWith(
+      "kb-1",
+      "architecture",
+      "user-1",
+      5,
+      undefined,
+      controller.signal,
+    );
+  });
+
+  it("deduplicates SOURCES and truncates toModelOutput over 8,000 chars", () => {
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    const toModelOutput = (tools.search_knowledge_base as any).toModelOutput;
+
+    const deduped = toModelOutput({
+      output: {
+        success: true,
+        answer: "Synthesized answer.",
+        results: [
+          { documentName: "DocA.md", content: "chunk 1" },
+          { documentName: "DocA.md", content: "chunk 2" },
+          { documentName: "", content: "chunk empty" },
+          { documentName: "DocB.md", content: "chunk 3" },
+        ],
+      },
+    });
+    expect(deduped.value).toContain('- "DocA.md"\n- "DocB.md"');
+    expect(deduped.value.match(/DocA\.md/g)).toHaveLength(1);
+
+    const noNames = toModelOutput({
+      output: {
+        success: true,
+        answer: "Answer without named sources.",
+        results: [{ documentName: "", content: "chunk" }],
+      },
+    });
+    expect(noNames.value).not.toContain("SOURCES:");
+
+    const longSynthesis = toModelOutput({
+      output: {
+        success: true,
+        answer: "x".repeat(9_000),
+        results: [],
+      },
+    });
+    expect(longSynthesis.value.length).toBeLessThanOrEqual(8_000);
+    expect(longSynthesis.value).toContain("[Output truncated at 8,000 characters]");
+
+    const longRaw = toModelOutput({
+      output: {
+        success: true,
+        results: [{ documentName: "Big.md", content: "y".repeat(9_000) }],
+      },
+    });
+    expect(longRaw.value.length).toBeLessThanOrEqual(8_000);
+    expect(longRaw.value).toContain("[Output truncated at 8,000 characters]");
   });
 });

@@ -2,17 +2,8 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { ROUTES } from "@/config/routes";
-import { ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE } from "@/lib/error/attachment-vision-unsupported-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isApiKeyError } from "@/lib/error/is-api-key-error";
-import { MODEL_DUPLICATE_IMPORT_ERROR_CODE } from "@/lib/error/model-duplicate-import-error-code";
-import { MODEL_MALFORMED_ID_ERROR_CODE } from "@/lib/error/model-malformed-id-error-code";
-import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-configured-error-code";
-import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empty-error-code";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
-import { TOOLS_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/tools-not-supported-error-code";
-import { UNAUTHORIZED_ERROR_CODE } from "@/lib/error/unauthorized-error-code";
-import { UNAUTHORIZED_ERROR_MESSAGE } from "@/lib/error/unauthorized-error-message";
-import { VISION_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/vision-not-supported-error-code";
 
 /**
  * Extracted normalized error representation.
@@ -22,7 +13,7 @@ import { VISION_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/vision-not-supporte
 interface ExtractedErrorInfo {
   code?: string;
   message: string;
-  raw: Record<string, any> | null;
+  raw: Record<string, unknown> | null;
 }
 
 /**
@@ -44,23 +35,23 @@ interface StaticToastConfig {
 type DynamicToastHandler = (
   router: { push: (href: string) => void },
   message: string,
-  raw: Record<string, any> | null,
+  raw: Record<string, unknown> | null,
 ) => void;
 
 const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
-  [VISION_NOT_SUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.VISION_NOT_SUPPORTED]: {
     type: "error",
     title: "Vision Not Supported",
     description:
       "The selected model cannot see images. Please switch to a vision-enabled model.",
   },
-  [TOOLS_NOT_SUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.TOOLS_NOT_SUPPORTED]: {
     type: "error",
     title: "Tools Not Supported",
     description:
       "The selected model cannot use tools. Please switch to a model that supports tool calling.",
   },
-  [ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE]: {
+  [ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED]: {
     type: "error",
     title: "Image Upload Not Supported",
     description:
@@ -78,45 +69,79 @@ const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
 function handleRateLimitToast(
   router: { push: (href: string) => void },
   message: string,
+  raw: Record<string, unknown> | null,
 ): void {
   const isCredits =
     message.toLowerCase().includes("openrouter") &&
     message.toLowerCase().includes("credits");
+  const retryAfterSeconds =
+    typeof raw?.retryAfterSeconds === "number" && raw.retryAfterSeconds > 0
+      ? Math.ceil(raw.retryAfterSeconds)
+      : null;
+  const description = retryAfterSeconds
+    ? `${message} Try again in ${retryAfterSeconds}s.`
+    : message;
 
   toast.error(isCredits ? "Insufficient Credits" : "Rate Limit Reached", {
-    description: message,
-    action: {
-      label: "View Providers",
-      onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
-    },
+    description,
+    ...(retryAfterSeconds === null
+      ? {
+          action: {
+            label: "View Providers",
+            onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+          },
+        }
+      : {}),
   });
 }
 
 const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
-  [MODEL_DUPLICATE_IMPORT_ERROR_CODE]: (_router, _message, raw) => {
+  [ERROR_CODE.MODEL_DUPLICATE_IMPORT]: (_router, _message, raw) => {
     const duplicateCount = raw?.duplicateCount ?? "some";
-    toast.warning(`${duplicateCount} model(s) skipped (already exist)`, {
-      description: "These models will be skipped during import.",
-    });
+    toast.warning(
+      `Import aborted: ${duplicateCount} duplicate model(s) found`,
+      {
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      },
+    );
   },
-  [MODEL_MALFORMED_ID_ERROR_CODE]: (_router, _message, raw) => {
+  [ERROR_CODE.MODEL_MALFORMED_ID]: (_router, _message, raw) => {
     const invalidCount = raw?.invalidCount ?? "some";
-    toast.warning(`${invalidCount} model(s) skipped (malformed ID)`, {
+    toast.warning(`Sync aborted: ${invalidCount} model(s) have malformed IDs`, {
       description:
-        "Models with missing or invalid IDs were excluded from sync.",
+        "No changes were saved because the provider returned models with missing or invalid IDs.",
     });
   },
-  [RATE_LIMIT_ERROR_CODE]: handleRateLimitToast,
-  [UNAUTHORIZED_ERROR_CODE]: (router) => {
+  [ERROR_CODE.RATE_LIMIT]: handleRateLimitToast,
+  [ERROR_CODE.INVALID_API_KEY]: (router, message) => {
+    toast.error("Invalid API Key", {
+      description: message,
+      action: {
+        label: "Go to Providers",
+        onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+      },
+    });
+  },
+  [ERROR_CODE.PROVIDER_KEY_CORRUPTED]: (router, message) => {
+    toast.error("Provider API Key Corrupted", {
+      description: message,
+      action: {
+        label: "Go to Providers",
+        onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
+      },
+    });
+  },
+  [ERROR_CODE.UNAUTHORIZED]: (router) => {
     toast.error("Session Expired", {
-      description: UNAUTHORIZED_ERROR_MESSAGE,
+      description: "Your session has expired. Please log in again.",
       action: {
         label: "Log In",
         onClick: () => router.push(ROUTES.AUTH.LOGIN.path),
       },
     });
   },
-  [PROVIDER_NOT_CONFIGURED_ERROR_CODE]: (router) => {
+  [ERROR_CODE.PROVIDER_NOT_CONFIGURED]: (router) => {
     toast.error("No AI Providers Configured", {
       description:
         "Please set up an AI provider and enable at least one model to start chatting.",
@@ -126,7 +151,7 @@ const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
       },
     });
   },
-  [RAG_EXTRACTION_EMPTY_ERROR_CODE]: (_router, message) => {
+  [ERROR_CODE.RAG_EXTRACTION_EMPTY]: (_router, message) => {
     toast.error("Empty Document", { description: message });
   },
 };
@@ -140,10 +165,12 @@ const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
  * @author Maruf Bepary
  */
 function resolveObjectErrorMessage(
-  raw: Record<string, any>,
+  raw: Record<string, unknown>,
   fallback: string,
 ): string {
-  return raw.error || raw.message || fallback;
+  if (typeof raw.error === "string" && raw.error) return raw.error;
+  if (typeof raw.message === "string" && raw.message) return raw.message;
+  return fallback;
 }
 
 /**
@@ -161,10 +188,15 @@ function extractErrorInfo(
   const fallback = fallbackMessage ?? "An error occurred";
 
   if (error instanceof Error) {
-    const raw = error as any;
-    const code = raw.code ?? raw.error?.code;
-    const errorPayload =
-      raw.error && typeof raw.error === "object" ? raw.error : raw;
+    const raw = error as unknown as Record<string, unknown>;
+    const nestedErr =
+      raw.error && typeof raw.error === "object"
+        ? (raw.error as Record<string, unknown>)
+        : null;
+    const code =
+      (typeof raw.code === "string" ? raw.code : undefined) ??
+      (typeof nestedErr?.code === "string" ? nestedErr.code : undefined);
+    const errorPayload = nestedErr ?? raw;
     return {
       code,
       message: error.message,
@@ -177,9 +209,24 @@ function extractErrorInfo(
   }
 
   if (error && typeof error === "object") {
-    const raw = error as Record<string, any>;
+    const raw = error as Record<string, unknown>;
+    const nested =
+      raw.error && typeof raw.error === "object"
+        ? (raw.error as Record<string, unknown>)
+        : null;
+    const rawCode = typeof raw.code === "string" ? raw.code : undefined;
+    if (nested) {
+      return {
+        code: typeof nested.code === "string" ? nested.code : rawCode,
+        message:
+          typeof nested.message === "string" && nested.message
+            ? nested.message
+            : resolveObjectErrorMessage(raw, fallback),
+        raw: nested,
+      };
+    }
     return {
-      code: raw.code,
+      code: rawCode,
       message: resolveObjectErrorMessage(raw, fallback),
       raw,
     };
@@ -201,7 +248,7 @@ function extractErrorInfo(
 function handleDynamicCodeToast(
   code: string,
   message: string,
-  raw: Record<string, any> | null,
+  raw: Record<string, unknown> | null,
   router: { push: (href: string) => void },
 ): boolean {
   const handler = DYNAMIC_CODE_HANDLERS[code];
@@ -257,15 +304,19 @@ export function useApiError() {
       if (isApiKeyError(message)) {
         toast.error(message, {
           action: {
-            label: "Go to Settings",
-            onClick: () => router.push(ROUTES.SETTINGS.APP.path),
+            label: "Go to Providers",
+            onClick: () => router.push(ROUTES.SETTINGS.PROVIDERS.path),
           },
         });
         return true;
       }
 
       if (fallbackMessage) {
-        toast.error(fallbackMessage);
+        if (message && message !== fallbackMessage) {
+          toast.error(fallbackMessage, { description: message });
+        } else {
+          toast.error(fallbackMessage);
+        }
       }
 
       return false;

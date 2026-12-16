@@ -47,12 +47,14 @@ function resolveModelAndEffort(
   if (linkedAgent?.modelId) {
     return {
       modelId: linkedAgent.modelId,
-      reasoningEffort: linkedAgent.reasoningEffort ?? undefined,
+      reasoningEffort:
+        nodeData.reasoningEffort ?? linkedAgent.reasoningEffort ?? undefined,
     };
   }
   return {
     modelId: workflowRow.modelId ?? null,
-    reasoningEffort: workflowRow.reasoningEffort ?? undefined,
+    reasoningEffort:
+      nodeData.reasoningEffort ?? workflowRow.reasoningEffort ?? undefined,
   };
 }
 

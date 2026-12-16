@@ -1,18 +1,9 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/config/routes";
-import { ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE } from "@/lib/error/attachment-vision-unsupported-error-code";
-import { MISSING_API_KEY_ERROR } from "@/lib/error/missing-api-key-error";
-import { MODEL_DUPLICATE_IMPORT_ERROR_CODE } from "@/lib/error/model-duplicate-import-error-code";
-import { MODEL_MALFORMED_ID_ERROR_CODE } from "@/lib/error/model-malformed-id-error-code";
-import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-configured-error-code";
-import { RAG_EXTRACTION_EMPTY_ERROR_CODE } from "@/lib/error/rag-extraction-empty-error-code";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
-import { TOOLS_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/tools-not-supported-error-code";
-import { UNAUTHORIZED_ERROR_CODE } from "@/lib/error/unauthorized-error-code";
-import { VISION_NOT_SUPPORTED_ERROR_CODE } from "@/lib/error/vision-not-supported-error-code";
 import { useApiError } from "@/hooks/use-api-error";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 const mockPush = vi.fn();
 const mockRouter = { push: mockPush };
@@ -39,7 +30,9 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const handled = result.current.handleApiError(new Error("Test error"), "Fallback error");
     expect(handled).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback error");
+    expect(toast.error).toHaveBeenCalledWith("Fallback error", {
+      description: "Test error",
+    });
   });
 
   it("returns false for general errors when no fallback message is provided", () => {
@@ -53,7 +46,9 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const handled = result.current.handleApiError("Simple string error", "Fallback");
     expect(handled).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback");
+    expect(toast.error).toHaveBeenCalledWith("Fallback", {
+      description: "Simple string error",
+    });
   });
 
   it("handles plain object errors with .error property", () => {
@@ -88,38 +83,50 @@ describe("useApiError hook", () => {
     expect(handled2).toBe(false);
   });
 
-  it("handles VISION_NOT_SUPPORTED_ERROR_CODE", () => {
+  it("handles VISION_NOT_SUPPORTED", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: VISION_NOT_SUPPORTED_ERROR_CODE, message: "No vision" };
+    const err = { code: ERROR_CODE.VISION_NOT_SUPPORTED, message: "No vision" };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Vision Not Supported", expect.objectContaining({
       description: expect.stringContaining("cannot see images"),
     }));
   });
 
-  it("handles TOOLS_NOT_SUPPORTED_ERROR_CODE", () => {
+  it("handles TOOLS_NOT_SUPPORTED", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: TOOLS_NOT_SUPPORTED_ERROR_CODE, message: "No tools" };
+    const err = { code: ERROR_CODE.TOOLS_NOT_SUPPORTED, message: "No tools" };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Tools Not Supported", expect.objectContaining({
       description: expect.stringContaining("cannot use tools"),
     }));
   });
 
-  it("handles MODEL_DUPLICATE_IMPORT_ERROR_CODE with count and default fallback", () => {
+  it("handles MODEL_DUPLICATE_IMPORT with count and default fallback", () => {
     const { result } = renderHook(() => useApiError());
-    const errWithCount = { code: MODEL_DUPLICATE_IMPORT_ERROR_CODE, duplicateCount: 5 };
+    const errWithCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT, duplicateCount: 5 };
     expect(result.current.handleApiError(errWithCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("5 model(s) skipped (already exist)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Import aborted: 5 duplicate model(s) found",
+      expect.objectContaining({
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      }),
+    );
 
-    const errWithoutCount = { code: MODEL_DUPLICATE_IMPORT_ERROR_CODE };
+    const errWithoutCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT };
     expect(result.current.handleApiError(errWithoutCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("some model(s) skipped (already exist)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Import aborted: some duplicate model(s) found",
+      expect.objectContaining({
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
+      }),
+    );
   });
 
-  it("handles RATE_LIMIT_ERROR_CODE standard and openrouter credits variant with action click", () => {
+  it("handles RATE_LIMIT standard and openrouter credits variant with action click", () => {
     const { result } = renderHook(() => useApiError());
-    const standardErr = { code: RATE_LIMIT_ERROR_CODE, message: "Too many requests" };
+    const standardErr = { code: ERROR_CODE.RATE_LIMIT, message: "Too many requests" };
     expect(result.current.handleApiError(standardErr)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Rate Limit Reached", expect.objectContaining({
       action: expect.objectContaining({ label: "View Providers" }),
@@ -129,7 +136,7 @@ describe("useApiError hook", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
 
     vi.clearAllMocks();
-    const openRouterErr = { code: RATE_LIMIT_ERROR_CODE, message: "OpenRouter out of credits" };
+    const openRouterErr = { code: ERROR_CODE.RATE_LIMIT, message: "OpenRouter out of credits" };
     expect(result.current.handleApiError(openRouterErr)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Insufficient Credits", expect.objectContaining({
       action: expect.objectContaining({ label: "View Providers" }),
@@ -139,9 +146,9 @@ describe("useApiError hook", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
   });
 
-  it("handles UNAUTHORIZED_ERROR_CODE and navigation action", () => {
+  it("handles UNAUTHORIZED and navigation action", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: UNAUTHORIZED_ERROR_CODE, message: "Unauthorized" };
+    const err = { code: ERROR_CODE.UNAUTHORIZED, message: "Unauthorized" };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Session Expired", expect.objectContaining({
       action: expect.objectContaining({ label: "Log In" }),
@@ -151,34 +158,46 @@ describe("useApiError hook", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.AUTH.LOGIN.path);
   });
 
-  it("handles MODEL_MALFORMED_ID_ERROR_CODE with and without count", () => {
+  it("handles MODEL_MALFORMED_ID with and without count", () => {
     const { result } = renderHook(() => useApiError());
-    const errWithCount = { code: MODEL_MALFORMED_ID_ERROR_CODE, invalidCount: 3 };
+    const errWithCount = { code: ERROR_CODE.MODEL_MALFORMED_ID, invalidCount: 3 };
     expect(result.current.handleApiError(errWithCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("3 model(s) skipped (malformed ID)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Sync aborted: 3 model(s) have malformed IDs",
+      expect.objectContaining({
+        description:
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
+      }),
+    );
 
-    const errWithoutCount = { code: MODEL_MALFORMED_ID_ERROR_CODE };
+    const errWithoutCount = { code: ERROR_CODE.MODEL_MALFORMED_ID };
     expect(result.current.handleApiError(errWithoutCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith("some model(s) skipped (malformed ID)", expect.any(Object));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Sync aborted: some model(s) have malformed IDs",
+      expect.objectContaining({
+        description:
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
+      }),
+    );
   });
 
-  it("handles ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE", () => {
+  it("handles ATTACHMENT_VISION_UNSUPPORTED", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: ATTACHMENT_VISION_UNSUPPORTED_ERROR_CODE, message: "No vision for attachments" };
+    const err = { code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED, message: "No vision for attachments" };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Image Upload Not Supported", expect.any(Object));
   });
 
-  it("handles RAG_EXTRACTION_EMPTY_ERROR_CODE", () => {
+  it("handles RAG_EXTRACTION_EMPTY", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: RAG_EXTRACTION_EMPTY_ERROR_CODE, message: "Empty parsed document" };
+    const err = { code: ERROR_CODE.RAG_EXTRACTION_EMPTY, message: "Empty parsed document" };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Empty Document", { description: "Empty parsed document" });
   });
 
-  it("handles PROVIDER_NOT_CONFIGURED_ERROR_CODE with action navigation", () => {
+  it("handles PROVIDER_NOT_CONFIGURED with action navigation", () => {
     const { result } = renderHook(() => useApiError());
-    const err = { code: PROVIDER_NOT_CONFIGURED_ERROR_CODE };
+    const err = { code: ERROR_CODE.PROVIDER_NOT_CONFIGURED };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("No AI Providers Configured", expect.objectContaining({
       action: expect.objectContaining({ label: "Set up Providers" }),
@@ -188,16 +207,17 @@ describe("useApiError hook", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
   });
 
-  it("handles API key errors recognized by isApiKeyError with navigation to App settings", () => {
+  it("handles API key errors recognized by isApiKeyError with navigation to Providers settings", () => {
     const { result } = renderHook(() => useApiError());
-    const err = new Error(MISSING_API_KEY_ERROR);
+    const msg = "API key not found for this provider. Please configure it in Settings > App.";
+    const err = new Error(msg);
     expect(result.current.handleApiError(err)).toBe(true);
-    expect(toast.error).toHaveBeenCalledWith(MISSING_API_KEY_ERROR, expect.objectContaining({
-      action: expect.objectContaining({ label: "Go to Settings" }),
+    expect(toast.error).toHaveBeenCalledWith(msg, expect.objectContaining({
+      action: expect.objectContaining({ label: "Go to Providers" }),
     }));
     const action = (toast.error as any).mock.calls[0][1].action;
     action.onClick();
-    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.APP.path);
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
   });
 
   it("maintains referential identity of handleApiError across re-renders", () => {
@@ -212,21 +232,24 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const err = { code: "SOME_UNKNOWN_CODE", message: "Unknown problem" };
     expect(result.current.handleApiError(err, "Fallback message")).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback message");
+    expect(toast.error).toHaveBeenCalledWith("Fallback message", {
+      description: "Unknown problem",
+    });
   });
 
   it("handles plain AppError result objects with dynamic code handlers", () => {
     const { result } = renderHook(() => useApiError());
     const err = {
-      code: MODEL_DUPLICATE_IMPORT_ERROR_CODE,
+      code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
       message: "Duplicate models detected",
       duplicateCount: 5,
     };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "5 model(s) skipped (already exist)",
+      "Import aborted: 5 duplicate model(s) found",
       expect.objectContaining({
-        description: "These models will be skipped during import.",
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
       }),
     );
   });
@@ -234,15 +257,16 @@ describe("useApiError hook", () => {
   it("handles AppException instances with dynamic code handlers and payload fields", () => {
     const { result } = renderHook(() => useApiError());
     const exception = new AppException({
-      code: MODEL_DUPLICATE_IMPORT_ERROR_CODE,
+      code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
       message: "Duplicate models detected",
       duplicateCount: 4,
     });
     expect(result.current.handleApiError(exception)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "4 model(s) skipped (already exist)",
+      "Import aborted: 4 duplicate model(s) found",
       expect.objectContaining({
-        description: "These models will be skipped during import.",
+        description:
+          "No changes were saved. Remove duplicates or enable overwrite to import.",
       }),
     );
   });
@@ -250,7 +274,7 @@ describe("useApiError hook", () => {
   it("handles AppException instances with static code handlers", () => {
     const { result } = renderHook(() => useApiError());
     const exception = new AppException({
-      code: VISION_NOT_SUPPORTED_ERROR_CODE,
+      code: ERROR_CODE.VISION_NOT_SUPPORTED,
       message: "Vision is not supported",
     });
     expect(result.current.handleApiError(exception)).toBe(true);
@@ -259,6 +283,108 @@ describe("useApiError hook", () => {
       expect.objectContaining({
         description: expect.stringContaining("cannot see images"),
       }),
+    );
+  });
+
+  it("safely unwraps nested { ok: false, error: { code, message } } objects without TypeError", () => {
+    const { result } = renderHook(() => useApiError());
+    const nestedResultError = {
+      ok: false,
+      error: {
+        code: ERROR_CODE.RATE_LIMIT,
+        message: "OpenRouter free-models-per-day limit reached",
+      },
+    };
+    expect(result.current.handleApiError(nestedResultError)).toBe(true);
+    expect(toast.error).toHaveBeenCalled();
+
+    const unknownNested = {
+      ok: false,
+      error: {
+        code: "UNKNOWN_NESTED",
+        message: "Some unknown error",
+      },
+    };
+    expect(() =>
+      result.current.handleApiError(unknownNested, "Fallback"),
+    ).not.toThrow();
+  });
+
+  it("handles INVALID_API_KEY and PROVIDER_KEY_CORRUPTED with Go to Providers action", () => {
+    const { result } = renderHook(() => useApiError());
+
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.INVALID_API_KEY,
+        message: "API key rejected",
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Invalid API Key",
+      expect.objectContaining({
+        description: "API key rejected",
+        action: expect.objectContaining({ label: "Go to Providers" }),
+      }),
+    );
+    const invalidKeyAction = (toast.error as any).mock.calls[0][1].action;
+    invalidKeyAction.onClick();
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
+
+    vi.clearAllMocks();
+
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.PROVIDER_KEY_CORRUPTED,
+        message: "Key decryption failed",
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Provider API Key Corrupted",
+      expect.objectContaining({
+        description: "Key decryption failed",
+        action: expect.objectContaining({ label: "Go to Providers" }),
+      }),
+    );
+    const corruptedAction = (toast.error as any).mock.calls[0][1].action;
+    corruptedAction.onClick();
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.SETTINGS.PROVIDERS.path);
+  });
+
+  it("handles RATE_LIMIT with numeric retryAfterSeconds by formatting countdown and omitting View Providers", () => {
+    const { result } = renderHook(() => useApiError());
+    expect(
+      result.current.handleApiError({
+        code: ERROR_CODE.RATE_LIMIT,
+        message: "Too many requests.",
+        retryAfterSeconds: 30,
+      }),
+    ).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith("Rate Limit Reached", {
+      description: "Too many requests. Try again in 30s.",
+    });
+  });
+
+  it("extracts nested error codes from Error instances and falls back when nested object omits code/message", () => {
+    const { result } = renderHook(() => useApiError());
+    const errWithNested = Object.assign(new Error("Session lost"), {
+      error: { code: ERROR_CODE.UNAUTHORIZED },
+    });
+    expect(result.current.handleApiError(errWithNested)).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Session Expired",
+      expect.any(Object),
+    );
+
+    vi.clearAllMocks();
+    const objWithEmptyNested = {
+      code: ERROR_CODE.UNAUTHORIZED,
+      message: "Fallback object message",
+      error: { message: "" },
+    };
+    expect(result.current.handleApiError(objWithEmptyNested)).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Session Expired",
+      expect.any(Object),
     );
   });
 });

@@ -39,7 +39,8 @@ export const listChats = defineAction(
       .select()
       .from(chat)
       .where(whereClause)
-      .orderBy(desc(chat.updatedAt));
+      .orderBy(desc(chat.updatedAt))
+      .limit(200);
     return ok(rows);
   },
 );

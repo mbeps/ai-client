@@ -1,5 +1,3 @@
-import { MISSING_API_KEY_ERROR } from "@/lib/error/missing-api-key-error";
-
 /**
  * Checks if a given error message corresponds to a missing API key.
  *
@@ -8,7 +6,7 @@ import { MISSING_API_KEY_ERROR } from "@/lib/error/missing-api-key-error";
  */
 export function isApiKeyError(message: string): boolean {
   return (
-    message === MISSING_API_KEY_ERROR ||
+    message.includes("API key not found") ||
     message.includes("No AI provider") ||
     message.includes("provider/model configured")
   );

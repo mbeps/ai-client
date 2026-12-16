@@ -2,6 +2,7 @@
 
 import { Save } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
+import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
-import type { PromptFormValues } from "./prompt-form";
 
 /**
  * Props for the PromptContentTab component.
@@ -69,7 +69,10 @@ export function PromptContentTab({
       />
 
       <div className="flex items-center gap-3 pt-2">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          disabled={isSubmitting || !form.formState.isDirty}
+        >
           <LoadingSwap isLoading={Boolean(isSubmitting)}>
             <div className="flex items-center">
               <Save className="mr-2 h-4 w-4" />

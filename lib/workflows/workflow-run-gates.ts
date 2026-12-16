@@ -1,16 +1,17 @@
 import { randomUUID } from "crypto";
+import { env } from "@/config/env";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
   executeSingleWorkflowNode,
   failWorkflowRun,
   type NodeStepOutcome,
-  type WorkflowRunExecutionRow,
+  type WorkflowExecutionContext,
+  type WorkflowMutableState,
   type WorkflowStepTools,
 } from "@/lib/workflows/workflow-run-helpers";
-import type { ResumedToolDecision } from "@/lib/workflows/workflow-tool-approval";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { PendingApproval } from "@/types/tool/approval";
+import type { ApprovalDecision, PendingApproval } from "@/types/tool/approval";
 import type {
   WorkflowApprovalConfig,
   WorkflowNode,
@@ -35,10 +36,94 @@ export function resolveNodeReviewGate(
   return "none";
 }
 
+/** Parameters for executing a workflow node with human review and tool approval gates. */
+export interface ExecuteNodeWithGatesParams
+  extends WorkflowExecutionContext,
+    WorkflowMutableState {
+  step: WorkflowStepTools;
+  node: WorkflowNode;
+  stepIndex: number;
+  nodeStates: Record<string, WorkflowNodeRunState>;
+  activeArtifact: ArtifactData | null;
+  stepIdPrefix?: string;
+}
+
+async function pauseAndAwaitApprovalEvent(params: {
+  step: WorkflowStepTools;
+  runId: string;
+  nodeId: string;
+  nodeStates: Record<string, WorkflowNodeRunState>;
+  emit: (data: WorkflowStreamEvent) => Promise<void>;
+  pauseStepId: string;
+  waitStepId: string;
+  timeoutStepId: string;
+  pausedStatus: "awaiting_review" | "awaiting_tool_approval";
+  buildPausedState: (gateId: string) => WorkflowNodeRunState;
+  emitRequiredEvent: () => Promise<void>;
+}): Promise<
+  | { status: "cancelled" }
+  | { status: "timed_out" }
+  | {
+      status: "received";
+      gateId: string;
+      evtData: Record<string, unknown> | undefined;
+    }
+> {
+  const {
+    step,
+    runId,
+    nodeId,
+    nodeStates,
+    emit,
+    pauseStepId,
+    waitStepId,
+    timeoutStepId,
+    pausedStatus,
+    buildPausedState,
+    emitRequiredEvent,
+  } = params;
+
+  const gateId = (await step.run(pauseStepId, async () => {
+    const nextGateId = randomUUID();
+    const pausedState = buildPausedState(nextGateId);
+    const paused = await updateActiveWorkflowRun(runId, {
+      status: pausedStatus,
+      currentNodeId: nodeId,
+      nodeStates: { ...nodeStates, [nodeId]: pausedState },
+    });
+    if (paused.length === 0) return null;
+    await emitRequiredEvent();
+    return nextGateId;
+  })) as string | null;
+
+  if (!gateId) {
+    return { status: "cancelled" };
+  }
+
+  nodeStates[nodeId] = buildPausedState(gateId);
+
+  const evt = await step.waitForEvent(waitStepId, {
+    event: "workflows/run.approved",
+    if: `async.data.runId == ${JSON.stringify(runId)} && async.data.nodeId == ${JSON.stringify(nodeId)} && async.data.gateId == ${JSON.stringify(gateId)}`,
+    timeout: "7d",
+  });
+
+  if (!evt) {
+    await step.run(timeoutStepId, async () => {
+      await failWorkflowRun(runId, nodeId, "Approval timed out", emit, {
+        nodeStates,
+      });
+    });
+    return { status: "timed_out" };
+  }
+
+  return { status: "received", gateId, evtData: evt.data };
+}
+
 /**
  * Suspends a workflow run for human verification before or after executing a node.
  */
-export async function awaitHumanReviewGate(params: {
+async function awaitHumanReviewGate(params: {
   step: WorkflowStepTools;
   runId: string;
   nodeId: string;
@@ -57,68 +142,49 @@ export async function awaitHumanReviewGate(params: {
     stepIdPrefix = "",
   } = params;
 
-  const gateId = (await step.run(
-    `${stepIdPrefix}pause-${reviewPhase}-review-${nodeId}`,
-    async () => {
-      const nextGateId = randomUUID();
-      nodeStates[nodeId] = {
-        ...nodeStates[nodeId],
-        status: "awaiting_review",
-        reviewPhase,
-        gateId: nextGateId,
-      };
-      const paused = await updateActiveWorkflowRun(runId, {
-        status: "awaiting_review",
-        currentNodeId: nodeId,
-        nodeStates,
-      });
-      if (paused.length === 0) return null;
-      await emit({
+  const waitRes = await pauseAndAwaitApprovalEvent({
+    step,
+    runId,
+    nodeId,
+    nodeStates,
+    emit,
+    pauseStepId: `${stepIdPrefix}pause-${reviewPhase}-review-${nodeId}`,
+    waitStepId: `${stepIdPrefix}wait-${reviewPhase}-review-${nodeId}`,
+    timeoutStepId: `${stepIdPrefix}timeout-${reviewPhase}-review-${nodeId}`,
+    pausedStatus: "awaiting_review",
+    buildPausedState: (nextGateId) => ({
+      ...nodeStates[nodeId],
+      status: "awaiting_review",
+      reviewPhase,
+      gateId: nextGateId,
+    }),
+    emitRequiredEvent: () =>
+      emit({
         type: "workflow-review-required",
         runId,
         nodeId,
         reviewPhase,
-      });
-      return nextGateId;
-    },
-  )) as string | null;
+      }),
+  });
 
-  if (!gateId) {
+  if (waitRes.status !== "received") {
     return false;
   }
 
-  const evt = await step.waitForEvent(
-    `${stepIdPrefix}wait-${reviewPhase}-review-${nodeId}`,
-    {
-      event: "workflows/run.approved",
-      if: `async.data.runId == ${JSON.stringify(runId)} && async.data.nodeId == ${JSON.stringify(nodeId)} && async.data.gateId == ${JSON.stringify(gateId)}`,
-      timeout: "7d",
-    },
-  );
-
-  if (!evt) {
-    await step.run(
-      `${stepIdPrefix}timeout-${reviewPhase}-review-${nodeId}`,
-      async () => {
-        await failWorkflowRun(runId, nodeId, "Approval timed out", emit);
-      },
-    );
-    return false;
-  }
-
+  const { gateId, evtData } = waitRes;
   if (
-    evt.data?.nodeId !== nodeId ||
-    evt.data?.gateId !== gateId ||
-    evt.data?.approved !== true
+    evtData?.nodeId !== nodeId ||
+    evtData?.gateId !== gateId ||
+    evtData?.approved !== true
   ) {
     const message =
-      evt.data?.approved === false
+      evtData?.approved === false
         ? "Rejected by reviewer"
         : "Invalid approval event";
     await step.run(
       `${stepIdPrefix}reject-${reviewPhase}-review-${nodeId}`,
       async () => {
-        await failWorkflowRun(runId, nodeId, message, emit);
+        await failWorkflowRun(runId, nodeId, message, emit, { nodeStates });
       },
     );
     return false;
@@ -143,10 +209,10 @@ function mapToolApprovalDecisions(
     approved?: boolean;
     toolDecisions?: Array<{ approvalId: string; approved: boolean }>;
   },
-): ResumedToolDecision[] | null {
+): ApprovalDecision[] | null {
   if (evtData.approved === false) {
     return pendingApprovals.map((approval) => ({
-      approval,
+      approvalId: approval.approvalId,
       approved: false,
     }));
   }
@@ -160,7 +226,7 @@ function mapToolApprovalDecisions(
     }
   }
   return pendingApprovals.map((approval) => ({
-    approval,
+    approvalId: approval.approvalId,
     approved: decisionMap.get(approval.approvalId)!,
   }));
 }
@@ -168,101 +234,65 @@ function mapToolApprovalDecisions(
 /**
  * Repeats durable wait-and-resume cycles whenever an AI step intercepts tool calls requiring approval.
  */
-export async function resolvePendingToolApprovalLoop(params: {
-  step: WorkflowStepTools;
-  outcome: NodeStepOutcome;
-  runId: string;
-  userId: string;
-  node: WorkflowNode;
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  stepIdPrefix?: string;
-}): Promise<NodeStepOutcome> {
-  const {
-    step,
-    runId,
-    userId,
-    node,
-    stepIndex,
-    allNodes,
-    workflowRow,
-    initialData,
-    contextData,
-    inputAttachmentIds,
-    outputAttachmentIds,
-    activeWorkbookFilePath,
-    activeArtifact,
-    dryRun,
-    nodeStates,
-    emit,
-    stepIdPrefix = "",
-  } = params;
+async function resolvePendingToolApprovalLoop(
+  params: ExecuteNodeWithGatesParams & { outcome: NodeStepOutcome },
+): Promise<NodeStepOutcome> {
+  const { step, runId, node, nodeStates, emit, stepIdPrefix = "" } = params;
 
   let outcome = params.outcome;
   let approvalRound = 0;
 
   while (outcome.status === "awaiting_tool_approval") {
-    const pendingApprovals = outcome.pendingApprovals;
-    const gateId = (await step.run(
-      `${stepIdPrefix}pause-tool-approval-${node.id}-${approvalRound}`,
-      async () => {
-        const nextGateId = randomUUID();
-        nodeStates[node.id] = {
-          ...nodeStates[node.id],
-          status: "awaiting_tool_approval",
-          pendingToolApprovals: pendingApprovals,
-          gateId: nextGateId,
-        };
-        const paused = await updateActiveWorkflowRun(runId, {
-          status: "awaiting_tool_approval",
-          currentNodeId: node.id,
-          nodeStates,
-        });
-        if (paused.length === 0) return null;
-        await emit({
-          type: "workflow-tool-approval-required",
-          runId,
-          nodeId: node.id,
-          approvals: pendingApprovals,
-        });
-        return nextGateId;
-      },
-    )) as string | null;
-
-    if (!gateId) {
-      return { status: "cancelled" };
-    }
-
-    const evt = await step.waitForEvent(
-      `${stepIdPrefix}wait-tool-approval-${node.id}-${approvalRound}`,
-      {
-        event: "workflows/run.approved",
-        if: `async.data.runId == ${JSON.stringify(runId)} && async.data.nodeId == ${JSON.stringify(node.id)} && async.data.gateId == ${JSON.stringify(gateId)}`,
-        timeout: "7d",
-      },
-    );
-
-    if (!evt) {
+    if (approvalRound >= env.CHAT_MAX_APPROVAL_ROUNDS) {
       await step.run(
-        `${stepIdPrefix}timeout-tool-approval-${node.id}-${approvalRound}`,
+        `${stepIdPrefix}max-tool-approval-rounds-${node.id}`,
         async () => {
-          await failWorkflowRun(runId, node.id, "Approval timed out", emit);
+          await failWorkflowRun(
+            runId,
+            node.id,
+            "Maximum tool approval rounds exceeded",
+            emit,
+            { nodeStates },
+          );
         },
       );
       return { status: "failed" };
     }
+    const pendingApprovals = outcome.pendingApprovals;
+    const approvalMessages = outcome.approvalMessages ?? [];
+    const waitRes = await pauseAndAwaitApprovalEvent({
+      step,
+      runId,
+      nodeId: node.id,
+      nodeStates,
+      emit,
+      pauseStepId: `${stepIdPrefix}pause-tool-approval-${node.id}-${approvalRound}`,
+      waitStepId: `${stepIdPrefix}wait-tool-approval-${node.id}-${approvalRound}`,
+      timeoutStepId: `${stepIdPrefix}timeout-tool-approval-${node.id}-${approvalRound}`,
+      pausedStatus: "awaiting_tool_approval",
+      buildPausedState: (nextGateId) => ({
+        ...nodeStates[node.id],
+        status: "awaiting_tool_approval",
+        pendingToolApprovals: pendingApprovals,
+        gateId: nextGateId,
+      }),
+      emitRequiredEvent: () =>
+        emit({
+          type: "workflow-tool-approval-required",
+          runId,
+          nodeId: node.id,
+          approvals: pendingApprovals,
+        }),
+    });
 
-    const evtData = evt.data as
+    if (waitRes.status === "cancelled") {
+      return { status: "cancelled" };
+    }
+    if (waitRes.status === "timed_out") {
+      return { status: "failed" };
+    }
+
+    const evtData = waitRes.evtData as
       | {
           nodeId?: string;
           gateId?: string;
@@ -274,7 +304,7 @@ export async function resolvePendingToolApprovalLoop(params: {
     const resumedDecisions =
       evtData &&
       evtData.nodeId === node.id &&
-      evtData.gateId === gateId &&
+      evtData.gateId === waitRes.gateId &&
       typeof evtData.approved === "boolean"
         ? mapToolApprovalDecisions(pendingApprovals, evtData)
         : null;
@@ -288,6 +318,7 @@ export async function resolvePendingToolApprovalLoop(params: {
             node.id,
             "Invalid tool approval event",
             emit,
+            { nodeStates },
           );
         },
       );
@@ -306,21 +337,12 @@ export async function resolvePendingToolApprovalLoop(params: {
         }
 
         return executeSingleWorkflowNode({
-          runId,
-          userId,
-          node,
-          stepIndex,
-          allNodes,
-          workflowRow,
-          initialData,
-          contextData,
-          inputAttachmentIds,
-          outputAttachmentIds,
-          activeWorkbookFilePath,
-          activeArtifact,
-          dryRun,
-          emit,
-          resumedToolDecisions: resumedDecisions,
+          ...params,
+          approvalResume: {
+            messages: approvalMessages,
+            pendingApprovals,
+            decisions: resumedDecisions,
+          },
         });
       },
     )) as NodeStepOutcome;
@@ -334,25 +356,9 @@ export async function resolvePendingToolApprovalLoop(params: {
  * Executes a single node with its pre/post human review gates, tool approval loop,
  * state updates, and DB/realtime checkpointing. Shared by top-level DAG and loop body runs.
  */
-export async function executeNodeWithGates(params: {
-  step: WorkflowStepTools;
-  runId: string;
-  userId: string;
-  node: WorkflowNode;
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact: ArtifactData | null;
-  dryRun: boolean;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  stepIdPrefix?: string;
-}): Promise<
+export async function executeNodeWithGates(
+  params: ExecuteNodeWithGatesParams,
+): Promise<
   | {
       status: "completed";
       activeHandles: string[];
@@ -368,18 +374,10 @@ export async function executeNodeWithGates(params: {
   const {
     step,
     runId,
-    userId,
     node,
-    stepIndex,
-    allNodes,
     workflowRow,
-    initialData,
     contextData,
-    inputAttachmentIds,
-    outputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
-    dryRun,
     nodeStates,
     emit,
     stepIdPrefix = "",
@@ -403,43 +401,12 @@ export async function executeNodeWithGates(params: {
     ? `${stepIdPrefix}node-${node.id}`
     : `execute-node-${node.id}`;
   const initialOutcome = (await step.run(executeStepId, async () =>
-    executeSingleWorkflowNode({
-      runId,
-      userId,
-      node,
-      stepIndex,
-      allNodes,
-      workflowRow,
-      initialData,
-      contextData,
-      inputAttachmentIds,
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      dryRun,
-      emit,
-    }),
+    executeSingleWorkflowNode(params),
   )) as NodeStepOutcome;
 
   const outcome = await resolvePendingToolApprovalLoop({
-    step,
+    ...params,
     outcome: initialOutcome,
-    runId,
-    userId,
-    node,
-    stepIndex,
-    allNodes,
-    workflowRow,
-    initialData,
-    contextData,
-    inputAttachmentIds,
-    outputAttachmentIds,
-    activeWorkbookFilePath,
-    activeArtifact,
-    dryRun,
-    nodeStates,
-    emit,
-    stepIdPrefix,
   });
 
   if (outcome.status === "cancelled") {

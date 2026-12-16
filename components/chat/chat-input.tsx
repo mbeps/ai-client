@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { filterEnabledMcpServers } from "@/components/chat/chat-ui-helpers";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActiveSelectionChips } from "@/components/chat/input/active-selection-chips";
 import { ChatInputAttachmentList } from "@/components/chat/input/chat-input-attachment-list";
 import { ChatInputToolbar } from "@/components/chat/input/chat-input-toolbar";
@@ -12,6 +11,7 @@ import { MentionCommands } from "@/components/chat/mention-commands";
 import { filterAccessiblePrompts } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { SubagentConfigDialog } from "@/components/chat/subagent-config-dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { CHAT_ATTACHMENT_ACCEPT } from "@/config/attachments";
 import type {
   MentionItem,
   MentionTrigger,
@@ -326,13 +326,21 @@ function ChatInputMentionCommands(props: {
  *
  * @author Maruf Bepary
  */
-export function ChatInput(props: ChatInputProps) {
+export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const isMinimal = props.minimalMode ?? false;
   const defaults = resolveInputDefaults(props);
+  const seededReasoningEffort = props.initialReasoningEffort ?? "medium";
   const [input, setInput] = useState(defaults.initialValue);
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
-    props.initialReasoningEffort ?? "medium",
+    seededReasoningEffort,
   );
+  const lastReasoningSeedRef = useRef(seededReasoningEffort);
+  useEffect(() => {
+    if (seededReasoningEffort !== lastReasoningSeedRef.current) {
+      lastReasoningSeedRef.current = seededReasoningEffort;
+      setReasoningEffort(seededReasoningEffort);
+    }
+  }, [seededReasoningEffort]);
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -425,10 +433,22 @@ export function ChatInput(props: ChatInputProps) {
   ]);
 
   const defaultServers = useMemo(
-    () => filterEnabledMcpServers(services.mcpServers),
+    () => services.mcpServers.filter((s) => s.enabled),
     [services.mcpServers],
   );
   const servers = props.servers ?? defaultServers;
+
+  const filteredMcpPrompts = useMemo(
+    () =>
+      services.mcpPrompts.filter((p) =>
+        interaction.selections.selectedServerIds.has(p.serverId),
+      ),
+    [services.mcpPrompts, interaction.selections.selectedServerIds],
+  );
+
+  const handleCompact = useCallback(() => {
+    props.onCompact?.(services.modelId);
+  }, [props.onCompact, services.modelId]);
 
   const accessiblePrompts = useMemo(
     () =>
@@ -453,6 +473,8 @@ export function ChatInput(props: ChatInputProps) {
   return (
     <div
       ref={containerRef}
+      role="region"
+      aria-label="Message input"
       className={containerClass}
       onDragOver={
         isMinimal ? undefined : interaction.attachments.handleDragOver
@@ -480,7 +502,7 @@ export function ChatInput(props: ChatInputProps) {
           type="file"
           className="hidden"
           multiple
-          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,.xlsx,.xlsm,.xls,.csv"
+          accept={CHAT_ATTACHMENT_ACCEPT}
           onChange={interaction.attachments.handleFileInputChange}
         />
       )}
@@ -541,7 +563,7 @@ export function ChatInput(props: ChatInputProps) {
         selectedSkills={interaction.selections.selectedSkills}
         handleToggleSkill={interaction.selections.handleToggleSkill}
         prompts={accessiblePrompts}
-        mcpPrompts={services.mcpPrompts}
+        mcpPrompts={filteredMcpPrompts}
         selectedPromptIds={interaction.prompts.selectedPromptIds}
         handleTogglePrompt={interaction.prompts.handleTogglePrompt}
         handleClearPrompts={interaction.prompts.handleClearPrompts}
@@ -559,11 +581,7 @@ export function ChatInput(props: ChatInputProps) {
         systemPrompt={props.systemPrompt}
         selectedSkillTokens={interaction.selectedSkillTokens}
         availableSkillCount={interaction.availableSkillCount}
-        onCompact={
-          props.onCompact
-            ? () => props.onCompact?.(services.modelId)
-            : undefined
-        }
+        onCompact={props.onCompact ? handleCompact : undefined}
         isCompacting={props.isCompacting}
         canCompact={interaction.canCompact}
         onCancel={props.onCancel}
@@ -599,4 +617,4 @@ export function ChatInput(props: ChatInputProps) {
       )}
     </div>
   );
-}
+});

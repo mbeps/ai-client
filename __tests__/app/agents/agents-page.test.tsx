@@ -3,10 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentsPage from "@/app/(main)/agents/page";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
-const mockLoadAgents = vi.hoisted(() => vi.fn());
+const mockUseResourceHydration = vi.hoisted(() =>
+  vi.fn(() => ({ isLoading: false, loadingResources: [] })),
+);
+
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: mockUseResourceHydration,
+}));
 
 const customLeaf: Agent = {
   id: "leaf-1",
@@ -24,7 +30,6 @@ const customLeaf: Agent = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   isBuiltIn: false,
   isOrchestrator: false,
   createdAt: new Date(),
@@ -46,14 +51,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/chat/use-create-chat", () => ({
   useCreateChat: vi.fn(() => vi.fn()),
 }));
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: vi.fn(() => false),
-}));
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: vi.fn((selector: any) =>
     selector({
       agents: [customLeaf, customOrchestrator, ...BUILT_IN_AGENTS],
-      loadAgents: mockLoadAgents,
       deleteAgent: vi.fn(),
       loadError: null,
     }),
@@ -69,7 +70,7 @@ describe("AgentsPage", () => {
     const user = userEvent.setup();
     render(<AgentsPage />);
 
-    expect(mockLoadAgents).toHaveBeenCalledOnce();
+    expect(mockUseResourceHydration).toHaveBeenCalledWith(["agents"]);
     expect(screen.getByText("Custom Leaf")).toBeInTheDocument();
     expect(screen.getByText("Custom Orchestrator")).toBeInTheDocument();
     expect(screen.getByText("Researcher")).toBeInTheDocument();

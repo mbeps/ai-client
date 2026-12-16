@@ -23,7 +23,6 @@ describe("decryptProviderField", () => {
       null,
       "apiKey",
       "p1",
-      "user-1",
     );
     expect(result).toBe("decrypted-secret");
     expect(decrypt).toHaveBeenCalledWith("encrypted-blob");
@@ -35,7 +34,7 @@ describe("decryptProviderField", () => {
     });
 
     expect(() =>
-      decryptProviderField("bad-blob", null, "apiKey", "p1", "user-1"),
+      decryptProviderField("bad-blob", null, "apiKey", "p1"),
     ).toThrow(ProviderKeyCorruptedError);
   });
 
@@ -45,7 +44,7 @@ describe("decryptProviderField", () => {
     });
 
     expect(() =>
-      decryptProviderField("bad-blob", null, "apiKey", "p1", "user-1"),
+      decryptProviderField("bad-blob", null, "apiKey", "p1"),
     ).toThrow(ProviderKeyCorruptedError);
   });
 });

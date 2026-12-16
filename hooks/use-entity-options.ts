@@ -13,8 +13,8 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 interface UseEntityOptionsProps {
   id: string;
   type: string;
-  onRename?: (id: string, newName: string) => Promise<any>;
-  onDelete?: (id: string) => Promise<any>;
+  onRename?: (id: string, newName: string) => Promise<unknown>;
+  onDelete?: (id: string) => Promise<unknown>;
   redirectPath?: string;
   useRouterRefresh?: boolean;
   onAfterMutation?: () => void;
@@ -57,22 +57,23 @@ export function useEntityOptions({
   const [showDelete, setShowDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleRename = async (newName: string) => {
-    if (!onRename) return;
+  const handleRename = async (newName: string): Promise<boolean> => {
+    if (!onRename) return false;
     try {
       const res = await onRename(id, newName);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as any).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ||
             `Failed to rename ${type.toLowerCase()}`,
         );
-        return;
+        return false;
       }
       toast.success(`${type} renamed`);
       if (useRouterRefresh) {
         router.refresh();
       }
       onAfterMutation?.();
+      return true;
     } catch (error) {
       toast.error(`Failed to rename ${type.toLowerCase()}`);
       throw error;
@@ -86,7 +87,7 @@ export function useEntityOptions({
       const res = await onDelete(id);
       if (res && typeof res === "object" && "ok" in res && !res.ok) {
         toast.error(
-          (res as any).error?.message ??
+          (res as { error?: { message?: string } }).error?.message ||
             `Failed to delete ${type.toLowerCase()}`,
         );
         return;

@@ -1,5 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
+import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
@@ -21,7 +22,9 @@ async function tryResolveModelRecord(
   if (!recordId) return null;
 
   try {
-    return await fetchProviderWithModel(userId, { recordId });
+    return await fetchProviderWithModel(userId, { recordId }, [
+      inArray(aiModel.modelType, ["chat", "both"]),
+    ]);
   } catch (err) {
     log.warn("Failed to resolve {source} model, falling back: {error}", {
       source: sourceLabel,

@@ -1,24 +1,25 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
+import type { CommonError } from "@/types/error/common-error";
 import type { Message } from "@/types/message/message";
+import type { Result } from "@/types/result";
+import type { ToolCallState } from "@/types/tool/tool-call";
 
-/**
- * Parses artifact result payload.
- *
- * @param raw - Raw input data to process
- * @returns The resolved result
- * @author Maruf Bepary
- */
+const log = getLogger(["app", "chat", "artifact-panel"]);
+
+type MutableToolResult = { toolCallId?: unknown; result?: unknown };
+
 function parseArtifactResultPayload(raw: unknown): {
-  parsed: any;
+  parsed: { artifact?: { id?: string; content?: string } } | null;
   isString: boolean;
 } {
-  let parsed = raw;
+  let parsed: unknown = raw;
   let isString = false;
   if (typeof raw === "string") {
     try {
@@ -28,18 +29,20 @@ function parseArtifactResultPayload(raw: unknown): {
       return { parsed: null, isString: false };
     }
   }
-  return { parsed, isString };
+  return {
+    parsed:
+      parsed && typeof parsed === "object"
+        ? (parsed as { artifact?: { id?: string; content?: string } })
+        : null,
+    isString,
+  };
 }
 
-/**
- * Writes updated artifact content back into a tool result payload in-place, preserving string or object formatting.
- *
- * @param tr - Mutable tool result entry containing result or output fields
- * @param parsed - Updated parsed payload object containing the artifact
- * @param isString - Whether the original tool result was serialized as a JSON string
- * @author Maruf Bepary
- */
-function applyArtifactContent(tr: any, parsed: any, isString: boolean): void {
+function applyArtifactContent(
+  tr: MutableToolResult,
+  parsed: { artifact?: { id?: string; content?: string } },
+  isString: boolean,
+): void {
   if (isString) {
     tr.result = JSON.stringify(parsed);
   } else {
@@ -47,17 +50,8 @@ function applyArtifactContent(tr: any, parsed: any, isString: boolean): void {
   }
 }
 
-/**
- * Searches a tool result for an artifact matching the given ID and mutates its content in-place.
- *
- * @param tr - Mutable tool result entry containing result or output fields
- * @param artifactId - Unique identifier of the artifact to locate and update
- * @param newContent - Replacement body content for the artifact
- * @returns True if a matching artifact was found and updated, otherwise false
- * @author Maruf Bepary
- */
 function updateToolResultArtifact(
-  tr: any,
+  tr: MutableToolResult,
   artifactId: string,
   newContent: string,
 ): boolean {
@@ -65,8 +59,18 @@ function updateToolResultArtifact(
   const { parsed, isString } = parseArtifactResultPayload(raw);
   if (!parsed || typeof parsed !== "object") return false;
 
-  const target = parsed.artifact || parsed;
-  if (!target || target.id !== artifactId) return false;
+  const target = (parsed.artifact || parsed) as
+    | { id?: string; content?: string }
+    | undefined;
+  if (!target) return false;
+
+  const resolvedId =
+    typeof target.id === "string" && target.id.trim()
+      ? target.id
+      : typeof tr.toolCallId === "string"
+        ? `${tr.toolCallId}-artifact`
+        : null;
+  if (resolvedId !== artifactId) return false;
 
   target.content = newContent;
   applyArtifactContent(tr, parsed, isString);
@@ -99,7 +103,7 @@ function mutateArtifactContentInMetadata(
     }
     return updated ? JSON.stringify(meta) : null;
   } catch (e) {
-    logger.error("Failed to update artifact metadata", e);
+    log.error("Failed to update artifact metadata", { error: e });
     return null;
   }
 }
@@ -150,64 +154,77 @@ function collectMessageArtifacts(thread: Message[]): {
   return { artifacts, seenIds };
 }
 
-/**
- * Performs collect streaming artifacts.
- *
- * @param activeToolCalls - Target active tool calls
- * @param streamingContent - Target streaming content
- * @param artifacts - Target artifacts
- * @param seenIds - Target seen ids
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function collectStreamingArtifacts(
-  activeToolCalls: any[] | undefined,
+const EMPTY_ARTIFACTS: ArtifactData[] = [];
+const MERMAID_FENCE_REGEX = /```mermaid\s*\n([\s\S]*?)```/g;
+
+function extractClosedMermaidBlocksKey(
   streamingContent: string | null,
-  artifacts: ArtifactData[],
-  seenIds: Set<string>,
-) {
-  if (!activeToolCalls || activeToolCalls.length === 0) return;
+): string {
+  if (!streamingContent?.includes("```mermaid")) {
+    return "";
+  }
+  const contents: string[] = [];
+  for (const match of streamingContent.matchAll(MERMAID_FENCE_REGEX)) {
+    contents.push(match[1].trim());
+  }
+  return contents.length > 0 ? JSON.stringify(contents) : "";
+}
+
+function collectStreamingToolArtifacts(
+  activeToolCalls: ToolCallState[] | undefined,
+  persistedSeenIds: Set<string>,
+  startIndex: number,
+): ArtifactData[] {
+  if (!activeToolCalls || activeToolCalls.length === 0) {
+    return EMPTY_ARTIFACTS;
+  }
 
   const streamingMsg: Message = {
     id: "streaming",
     role: "assistant",
-    content: streamingContent ?? "",
+    content: "",
     createdAt: new Date(),
     parentId: null,
     childrenIds: [],
     metadata: null,
   };
+  const streamingArtifacts: ArtifactData[] = [];
+  const seenIds = new Set(persistedSeenIds);
   for (const art of extractMessageArtifacts(streamingMsg, activeToolCalls)) {
-    const id = art.id || `streaming-art-${artifacts.length}`;
+    const id =
+      art.id || `streaming-art-${startIndex + streamingArtifacts.length}`;
     if (!seenIds.has(id)) {
       seenIds.add(id);
-      artifacts.push({ ...art, id });
+      streamingArtifacts.push({ ...art, id });
     }
   }
+  return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
 }
 
-/**
- * Extracts thread artifacts.
- *
- * @param thread - Array of chat messages in the conversation
- * @param activeToolCalls - Target active tool calls
- * @param streamingContent - Target streaming content
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function extractThreadArtifacts(
-  thread: Message[],
-  activeToolCalls: any[],
-  streamingContent: string | null,
+function buildStreamingMermaidArtifacts(
+  closedMermaidBlocksKey: string,
+  existingArtifacts: ArtifactData[],
+  seenIds: Set<string>,
 ): ArtifactData[] {
-  const { artifacts, seenIds } = collectMessageArtifacts(thread);
-  collectStreamingArtifacts(
-    activeToolCalls,
-    streamingContent,
-    artifacts,
-    seenIds,
-  );
-  return artifacts;
+  if (!closedMermaidBlocksKey) return EMPTY_ARTIFACTS;
+  const blocks = JSON.parse(closedMermaidBlocksKey) as string[];
+  const result: ArtifactData[] = [];
+  blocks.forEach((content, i) => {
+    const id = `streaming-mermaid-${i}`;
+    const alreadyExists =
+      seenIds.has(id) ||
+      existingArtifacts.some((a) => a.content.trim() === content);
+    if (!alreadyExists) {
+      result.push({
+        id,
+        type: "mermaid",
+        title: i === 0 ? "Mermaid Diagram" : `Mermaid Diagram ${i + 1}`,
+        content,
+        messageId: "streaming",
+      });
+    }
+  });
+  return result.length > 0 ? result : EMPTY_ARTIFACTS;
 }
 
 /**
@@ -225,7 +242,11 @@ function findArtifactIndex(
   return artifacts.findIndex(
     (a) =>
       a.id === target.id ||
-      (a.messageId === target.messageId && a.title === target.title),
+      (a.messageId === target.messageId && a.title === target.title) ||
+      (a.messageId === "streaming" &&
+        a.type === target.type &&
+        a.title === target.title &&
+        a.content === target.content),
   );
 }
 
@@ -315,7 +336,7 @@ function updateArtifactMetadata(
     chatId: string,
     messageId: string,
     metadata: string,
-  ) => void,
+  ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ): void {
   if (!activeArtifact?.messageId || !activeArtifact?.id) return;
   const msg = chat?.messages[activeArtifact.messageId];
@@ -327,7 +348,13 @@ function updateArtifactMetadata(
     newContent,
   );
   if (updatedMeta) {
-    updateMessageMetadataDb(chatId, msg.id, updatedMeta);
+    void Promise.resolve(
+      updateMessageMetadataDb(chatId, msg.id, updatedMeta),
+    ).then((res) => {
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        toast.error(res.error?.message || "Failed to save artifact changes");
+      }
+    });
   }
 }
 
@@ -347,13 +374,13 @@ export function useChatArtifactPanel(
   chatId: string,
   chat: Chat | undefined,
   thread: Message[],
-  activeToolCalls: any[],
+  activeToolCalls: ToolCallState[],
   streamingContent: string | null,
   updateMessageMetadataDb: (
     chatId: string,
     messageId: string,
     metadata: string,
-  ) => void,
+  ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ) {
   const [artifactIndex, setArtifactIndex] = useState<number>(-1);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
@@ -368,10 +395,69 @@ export function useChatArtifactPanel(
     setIsArtifactOpen(false);
   }
 
-  const allArtifacts = useMemo(
-    () => extractThreadArtifacts(thread, activeToolCalls, streamingContent),
-    [thread, activeToolCalls, streamingContent],
+  const persistedArtifacts = useMemo(
+    () => collectMessageArtifacts(thread),
+    [thread],
   );
+
+  const streamingToolArtifacts = useMemo(
+    () =>
+      collectStreamingToolArtifacts(
+        activeToolCalls,
+        persistedArtifacts.seenIds,
+        persistedArtifacts.artifacts.length,
+      ),
+    [
+      activeToolCalls,
+      persistedArtifacts.seenIds,
+      persistedArtifacts.artifacts.length,
+    ],
+  );
+
+  const closedMermaidBlocksKey = useMemo(
+    () => extractClosedMermaidBlocksKey(streamingContent),
+    [streamingContent],
+  );
+
+  const streamingMermaidArtifacts = useMemo(() => {
+    const existing =
+      streamingToolArtifacts.length === 0
+        ? persistedArtifacts.artifacts
+        : [...persistedArtifacts.artifacts, ...streamingToolArtifacts];
+    return buildStreamingMermaidArtifacts(
+      closedMermaidBlocksKey,
+      existing,
+      persistedArtifacts.seenIds,
+    );
+  }, [
+    closedMermaidBlocksKey,
+    persistedArtifacts.artifacts,
+    persistedArtifacts.seenIds,
+    streamingToolArtifacts,
+  ]);
+
+  const allArtifacts = useMemo(() => {
+    if (
+      streamingToolArtifacts.length === 0 &&
+      streamingMermaidArtifacts.length === 0
+    ) {
+      return persistedArtifacts.artifacts;
+    }
+    return [
+      ...persistedArtifacts.artifacts,
+      ...streamingToolArtifacts,
+      ...streamingMermaidArtifacts,
+    ];
+  }, [
+    persistedArtifacts.artifacts,
+    streamingToolArtifacts,
+    streamingMermaidArtifacts,
+  ]);
+
+  const allArtifactsRef = useRef(allArtifacts);
+  useEffect(() => {
+    allArtifactsRef.current = allArtifacts;
+  }, [allArtifacts]);
 
   const activeArtifact =
     artifactIndex >= 0 && artifactIndex < allArtifacts.length
@@ -391,18 +477,17 @@ export function useChatArtifactPanel(
 
   const handleToggleArtifact = useCallback(
     (artifact: ArtifactData) => {
-      const targetIdx = findArtifactIndex(allArtifacts, artifact);
+      const targetIdx = findArtifactIndex(allArtifactsRef.current, artifact);
+      if (targetIdx < 0) return;
 
       if (isArtifactOpen && artifactIndex === targetIdx) {
         setIsArtifactOpen(false);
         return;
       }
-      if (targetIdx >= 0) {
-        setArtifactIndex(targetIdx);
-      }
+      setArtifactIndex(targetIdx);
       setIsArtifactOpen(true);
     },
-    [allArtifacts, isArtifactOpen, artifactIndex],
+    [isArtifactOpen, artifactIndex],
   );
 
   const handleUpdateArtifact = useCallback(

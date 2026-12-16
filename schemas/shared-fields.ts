@@ -23,9 +23,8 @@ import { z } from "zod";
  * z.object({ email: emailField })
  */
 export const emailField = z
-  .string()
-  .min(1, "Email is required")
   .email("Please enter a valid email address")
+  .min(1, "Email is required")
   .max(255);
 
 /**
@@ -70,6 +69,15 @@ export const nameField = z
   .string()
   .min(1, "Name is required")
   .max(100, "Name must be less than 100 characters");
+
+/**
+ * Model identifier field validator (e.g. "openai/gpt-4o", OpenRouter slugs).
+ * Enforces 1-255 character limit.
+ */
+export const modelIdField = z
+  .string()
+  .min(1, "Model ID is required")
+  .max(255, "Model ID must be at most 255 characters");
 
 /**
  * Description field validator for optional free-form text.
@@ -141,7 +149,7 @@ export const contentField = z
  * z.object({ chatId: idField })
  * @author Maruf Bepary
  */
-export const idField = z.string().uuid("Invalid ID format");
+export const idField = z.uuid("Invalid ID format");
 
 /**
  * Standard date field validator for timestamps.
@@ -176,3 +184,54 @@ export const jsonObjectSchema = z.string().refine(
   },
   { message: "Must be a valid JSON object" },
 );
+
+const hasNoCrlf = (val: string): boolean => !/[\r\n]/.test(val);
+
+/**
+ * Validates a parsed HTTP headers record for MCP servers (<= 50 entries,
+ * non-empty CRLF-free keys, CRLF-free string values <= 4096 chars).
+ */
+export const mcpHeadersRecordSchema = z
+  .record(
+    z
+      .string()
+      .min(1, "Header name cannot be empty")
+      .max(256, "Header name too long")
+      .refine(hasNoCrlf, { message: "Header name must not contain CR/LF" }),
+    z
+      .string()
+      .max(4096, "Header value must be at most 4096 characters")
+      .refine(hasNoCrlf, { message: "Header value must not contain CR/LF" }),
+  )
+  .refine((obj) => Object.keys(obj).length <= 50, {
+    message: "At most 50 custom headers are allowed",
+  });
+
+/**
+ * Validates a JSON string representing custom HTTP headers for MCP servers.
+ * Enforces <= 16 KB raw JSON, <= 50 headers, string values <= 4096 chars, and no CR/LF.
+ */
+export const mcpHeadersJsonSchema = z
+  .string()
+  .max(16_384, "Headers JSON must be at most 16 KB")
+  .refine(
+    (val) => {
+      try {
+        const parsed = JSON.parse(val);
+        if (
+          parsed === null ||
+          typeof parsed !== "object" ||
+          Array.isArray(parsed)
+        ) {
+          return false;
+        }
+        return mcpHeadersRecordSchema.safeParse(parsed).success;
+      } catch {
+        return false;
+      }
+    },
+    {
+      message:
+        "Must be a valid JSON object of string headers (max 50 headers, max 4096 chars/value, no CR/LF)",
+    },
+  );

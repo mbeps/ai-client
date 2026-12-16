@@ -1,5 +1,9 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { ALGORITHM, getSecret } from "@/lib/encryption/shared";
+
+const IV_HEX_RE = /^[0-9a-f]{24}$/i;
+const AUTH_TAG_HEX_RE = /^[0-9a-f]{32}$/i;
+const EVEN_HEX_RE = /^([0-9a-f]{2})*$/i;
 
 /**
  * Decrypts a hex-encoded hash back into plaintext.
@@ -8,9 +12,21 @@ import { ALGORITHM, getSecret } from "@/lib/encryption/shared";
  * @throws Error if the hash format is invalid or decryption fails (tampering/wrong secret).
  */
 export function decrypt(hash: string): string {
-  const [ivHex, authTagHex, encryptedText] = hash.split(":");
+  const parts = hash.split(":");
 
-  if (!ivHex || !authTagHex || encryptedText === undefined) {
+  if (parts.length !== 3) {
+    throw new Error(
+      "Invalid encrypted text format. Expected iv:authTag:content",
+    );
+  }
+
+  const [ivHex, authTagHex, encryptedText] = parts;
+
+  if (
+    !IV_HEX_RE.test(ivHex) ||
+    !AUTH_TAG_HEX_RE.test(authTagHex) ||
+    !EVEN_HEX_RE.test(encryptedText)
+  ) {
     throw new Error(
       "Invalid encrypted text format. Expected iv:authTag:content",
     );

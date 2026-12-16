@@ -65,13 +65,64 @@ describe("loadChatContext KB ownership", () => {
     ]);
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
-    chainable.__queueWhere([{ indexStatus: "ready" }]); // own KB found
+    chainable.__queueWhere([{ id: "kb-1", indexStatus: "ready" }]); // own KB found
     chainable.__queueWhere([]); // user skills
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("kb-1");
+    expect(ctx.activeKbIds).toEqual(["kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
+  });
+
+  it("maps activeKbIds directly to ready rows when earlier KB is not ready", async () => {
+    chainable.__queueWhere([
+      {
+        id: "chat-1",
+        projectId: null,
+        agentId: null,
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([
+      { id: "kb-1", indexStatus: "indexing" },
+      { id: "kb-2", indexStatus: "ready" },
+    ]);
+    chainable.__queueWhere([]); // user skills
+
+    const ctx = await loadChatContext("chat-1", "user-1", undefined, [
+      "kb-1",
+      "kb-2",
+    ]);
+
+    expect(ctx.activeKbIds).toEqual(["kb-2"]);
+    expect(ctx.kbIsReady).toBe(true);
+  });
+
+  it("returns null agentRow when custom agentId is not found", async () => {
+    chainable.__queueWhere([
+      {
+        id: "chat-1",
+        projectId: null,
+        agentId: "missing-agent",
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+      },
+    ]);
+    chainable.__queueWhere([]); // loadAgentSummary -> not found
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([]); // user skills
+
+    const ctx = await loadChatContext("chat-1", "user-1");
+
+    expect(ctx.agentRow).toBeNull();
   });
 
   it("treats another user's knowledgebase id as no active KB", async () => {
@@ -195,7 +246,7 @@ describe("loadChatContext KB ownership", () => {
     chainable.__queueWhere([{ id: "srv-2", name: "Public Server" }]);
 
     // 5. KB readiness check (for activeKbId = "proj-kb" inherited from project)
-    chainable.__queueWhere([{ indexStatus: "ready" }]);
+    chainable.__queueWhere([{ id: "proj-kb", indexStatus: "ready" }]);
 
     // 6. User skills
     chainable.__queueWhere([
@@ -214,7 +265,7 @@ describe("loadChatContext KB ownership", () => {
 
     expect(ctx.projectRow?.globalPrompt).toBe("Project Instructions");
     expect(ctx.projectRow?.knowledgebaseId).toBe("proj-kb");
-    expect(ctx.activeKbId).toBe("proj-kb");
+    expect(ctx.activeKbIds).toEqual(["proj-kb"]);
     expect(ctx.kbIsReady).toBe(true);
     expect(ctx.agentRow?.prompt).toBe("Assistant Prompt");
     expect(ctx.servers).toHaveLength(1);
@@ -241,12 +292,12 @@ describe("loadChatContext KB ownership", () => {
     ]);
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
-    chainable.__queueWhere([{ indexStatus: "ready" }]); // project KB found and ready
+    chainable.__queueWhere([{ id: "proj-kb-1", indexStatus: "ready" }]); // project KB found and ready
     chainable.__queueWhere([]); // user skills
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("proj-kb-1");
+    expect(ctx.activeKbIds).toEqual(["proj-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
     expect(ctx.projectRow?.knowledgebaseId).toBe("proj-kb-1");
   });
@@ -265,12 +316,12 @@ describe("loadChatContext KB ownership", () => {
     ]);
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
-    chainable.__queueWhere([{ indexStatus: "ready" }]); // chat KB found and ready
+    chainable.__queueWhere([{ id: "chat-kb-1", indexStatus: "ready" }]); // chat KB found and ready
     chainable.__queueWhere([]); // user skills
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
-    expect(ctx.activeKbId).toBe("chat-kb-1");
+    expect(ctx.activeKbIds).toEqual(["chat-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
   });
 
@@ -288,14 +339,13 @@ describe("loadChatContext KB ownership", () => {
     ]);
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
-    chainable.__queueWhere([{ indexStatus: "ready" }]); // override KB found and ready
+    chainable.__queueWhere([{ id: "override-kb-1", indexStatus: "ready" }]); // override KB found and ready
     chainable.__queueWhere([]); // user skills
 
     const ctx = await loadChatContext("chat-1", "user-1", undefined, [
       "override-kb-1",
     ]);
 
-    expect(ctx.activeKbId).toBe("override-kb-1");
     expect(ctx.activeKbIds).toEqual(["override-kb-1"]);
     expect(ctx.kbIsReady).toBe(true);
   });
@@ -327,8 +377,58 @@ describe("loadChatContext KB ownership", () => {
     ]);
 
     expect(ctx.activeKbIds).toEqual(["kb-1"]);
-    expect(ctx.activeKbId).toBe("kb-1");
     expect(ctx.kbIsReady).toBe(true);
+  });
+
+  it("maps activeKbIds directly to ready rows when earlier KB is not ready", async () => {
+    chainable.__queueWhere([
+      {
+        id: "chat-1",
+        projectId: null,
+        agentId: null,
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([
+      { id: "kb-1", indexStatus: "indexing" },
+      { id: "kb-2", indexStatus: "ready" },
+    ]);
+    chainable.__queueWhere([]); // user skills
+
+    const ctx = await loadChatContext("chat-1", "user-1", undefined, [
+      "kb-1",
+      "kb-2",
+    ]);
+
+    expect(ctx.activeKbIds).toEqual(["kb-2"]);
+    expect(ctx.kbIsReady).toBe(true);
+  });
+
+  it("returns null agentRow when custom agentId is not found", async () => {
+    chainable.__queueWhere([
+      {
+        id: "chat-1",
+        projectId: null,
+        agentId: "missing-agent",
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+      },
+    ]);
+    chainable.__queueWhere([]); // loadAgentSummary -> not found
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([]); // user skills
+
+    const ctx = await loadChatContext("chat-1", "user-1");
+
+    expect(ctx.agentRow).toBeNull();
   });
 
   it("returns empty servers array when selectedServerIds is explicitly empty", async () => {
@@ -445,7 +545,6 @@ describe("loadChatContext KB ownership", () => {
         promptIds: [],
         subagentIds: [],
         guardrails: { maxSteps: 8, scratchpadAccess: "read_only", isolateTools: true },
-        avatar: null,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       },
@@ -505,7 +604,6 @@ describe("loadChatContext KB ownership", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       ["builtin:planner"],
     );
     expect(overrideCtx.linkedSubagents.map((a) => a.id)).toEqual(["builtin:planner"]);
@@ -559,7 +657,6 @@ describe("loadChatContext KB ownership", () => {
         promptIds: [],
         subagentIds: [],
         guardrails: { maxSteps: 8, scratchpadAccess: "read_only", isolateTools: true },
-        avatar: null,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       },
@@ -596,6 +693,37 @@ describe("loadChatContext KB ownership", () => {
 
     const memErrCtx = await loadChatContext("chat-mem-err", "user-1");
     expect(memErrCtx.userMemories).toEqual([]);
+
+    const memoryEnabled = Promise.resolve(false);
+    chainable.__queueWhere([
+      {
+        id: "chat-mem-opt",
+        projectId: null,
+        agentId: null,
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+        projectSubagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+
+    await loadChatContext(
+      "chat-mem-opt",
+      "user-1",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      memoryEnabled,
+    );
+    expect(retrieveRelevantMemories).toHaveBeenCalledWith("user-1", {
+      memoryEnabled,
+    });
   });
 
   it("returns minimal context when chatRow.workflowId is set", async () => {

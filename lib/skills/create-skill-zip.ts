@@ -56,7 +56,7 @@ export function createSkillZip(skill: {
     const localHeader = Buffer.alloc(30 + fileNameBuf.length);
     localHeader.writeUInt32LE(0x04034b50, 0); // Local header signature
     localHeader.writeUInt16LE(20, 4); // Min version (2.0)
-    localHeader.writeUInt16LE(0, 6); // Flags
+    localHeader.writeUInt16LE(0x0800, 6); // Flags (UTF-8 filename encoding)
     localHeader.writeUInt16LE(8, 8); // Compression method (8 = Deflate)
     localHeader.writeUInt16LE(0, 10); // Mod time
     localHeader.writeUInt16LE(0, 12); // Mod date
@@ -75,7 +75,7 @@ export function createSkillZip(skill: {
     centralHeader.writeUInt32LE(0x02014b50, 0); // Central header signature
     centralHeader.writeUInt16LE(20, 4); // Version made by
     centralHeader.writeUInt16LE(20, 6); // Min version
-    centralHeader.writeUInt16LE(0, 8); // Flags
+    centralHeader.writeUInt16LE(0x0800, 8); // Flags (UTF-8 filename encoding)
     centralHeader.writeUInt16LE(8, 10); // Compression method
     centralHeader.writeUInt16LE(0, 12); // Mod time
     centralHeader.writeUInt16LE(0, 14); // Mod date

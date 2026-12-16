@@ -7,9 +7,9 @@ describe("buildChatFromRows", () => {
       id: "chat-1",
       title: "Test Chat",
       projectId: null,
-      assistantId: null,
+      agentId: null,
       projectName: null,
-      assistantName: null,
+      agentName: null,
       updatedAt: new Date().toISOString(),
       currentLeafId: null,
       messages: [],
@@ -31,7 +31,7 @@ describe("buildChatFromRows", () => {
       agentId: "asst-1",
       knowledgebaseId: "kb-1",
       projectName: "Project 1",
-      assistantName: "Assistant 1",
+      agentName: "Assistant 1",
       createdAt: "2024-01-01T00:00:00.000Z",
       updatedAt: new Date().toISOString(),
       currentLeafId: "msg-2",
@@ -133,7 +133,8 @@ describe("buildChatFromRows", () => {
       "Sheet 1 data",
     );
     expect(chat.projectId).toBe("proj-1");
-    expect(chat.assistantId).toBe("asst-1");
+    expect(chat.agentId).toBe("asst-1");
+    expect(chat.agentName).toBe("Assistant 1");
     expect(chat.knowledgebaseId).toBe("kb-1");
     expect(chat.createdAt).toEqual(new Date("2024-01-01T00:00:00.000Z"));
   });
@@ -149,9 +150,9 @@ describe("buildChatFromRows", () => {
       id: "chat-1",
       title: "Test Chat",
       projectId: null,
-      assistantId: null,
+      agentId: null,
       projectName: null,
-      assistantName: null,
+      agentName: null,
       updatedAt: new Date().toISOString(),
       currentLeafId: null,
       messages: [

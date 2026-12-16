@@ -1,10 +1,4 @@
-import {
-  boolean,
-  index,
-  pgTable,
-  text,
-  uniqueIndex,
-} from "drizzle-orm/pg-core";
+import { boolean, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import {
   entityIdColumn,
   timestampColumns,
@@ -30,7 +24,6 @@ export const aiProvider = pgTable(
     ...timestampColumns(),
   },
   (table) => [
-    index("ai_provider_user_id_idx").on(table.userId),
     uniqueIndex("ai_provider_user_id_name_idx").on(table.userId, table.name),
   ],
 );

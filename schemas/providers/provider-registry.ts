@@ -20,7 +20,7 @@ export const providerModelTypeSchema = z.enum(["chat", "embedding", "both"]);
  *
  * @author Maruf Bepary
  */
-export const REASONING_EFFORT_FORMATS = [
+const REASONING_EFFORT_FORMATS = [
   "none",
   "openai",
   "openrouter",
@@ -67,14 +67,67 @@ export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
  *
  * @author Maruf Bepary
  */
-export const modelOptionsSchema = z.record(z.string(), z.unknown());
+export const modelOptionsSchema = z
+  .record(z.string(), z.unknown())
+  .refine(
+    (val) => JSON.stringify(val).length <= 16_384,
+    "Model options payload must not exceed 16,384 characters",
+  );
+
+const providerBaseUrlSchema = z
+  .url("Invalid provider URL")
+  .max(1024)
+  .refine((val) => {
+    try {
+      const u = new URL(val);
+      return (
+        (u.protocol === "http:" || u.protocol === "https:") &&
+        !u.username &&
+        !u.password
+      );
+    } catch {
+      return false;
+    }
+  }, "Provider URL must use http(s) without credentials");
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Validates custom HTTP headers as key-value pairs for provider endpoints.
+ * Rejects control characters (and `:` in header names) to prevent header injection.
  *
  * @author Maruf Bepary
  */
-const providerHeadersSchema = z.record(z.string(), z.string());
+const providerHeadersSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(256)
+      .refine(
+        (k) => !hasControlChar(k) && !k.includes(":"),
+        "Invalid header name",
+      ),
+    z
+      .string()
+      .max(4096)
+      .refine(
+        (v) => !hasControlChar(v),
+        "Header value must not contain control characters",
+      ),
+  )
+  .refine(
+    (headers) => Object.keys(headers).length <= 50,
+    "Provider headers must not exceed 50 entries",
+  );
 
 /**
  * Validates creation of a new OpenAI-compatible AI provider.
@@ -87,7 +140,7 @@ const providerHeadersSchema = z.record(z.string(), z.string());
  */
 export const createProviderSchema = z.object({
   name: nameField,
-  baseUrl: z.string().url("Invalid provider URL").max(1024),
+  baseUrl: providerBaseUrlSchema,
   apiKey: z.string().max(4096).optional().nullable(),
   headers: providerHeadersSchema.optional(),
   isEnabled: z.boolean().optional(),
@@ -103,6 +156,9 @@ export const createProviderSchema = z.object({
  */
 export const updateProviderSchema = createProviderSchema
   .partial()
+  .extend({
+    clearHeaders: z.boolean().optional(),
+  })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field must be provided",
   });
@@ -125,7 +181,7 @@ export const createModelSchema = z.object({
   modelId: z.string().min(1).max(255),
   label: z.string().min(1).max(255),
   modelType: providerModelTypeSchema,
-  contextWindow: z.number().int().positive().max(10_000_000).default(4096),
+  contextWindow: z.number().int().positive().max(10_000_000).default(128000),
   embeddingDimensions: z
     .number()
     .int()
@@ -150,7 +206,11 @@ export const createModelSchema = z.object({
  * @author Maruf Bepary
  */
 export const updateModelSchema = createModelSchema
+  .omit({ providerId: true, modelId: true, contextWindow: true })
   .partial()
+  .extend({
+    contextWindow: z.number().int().positive().max(10_000_000).optional(),
+  })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field must be provided",
   });
@@ -197,27 +257,52 @@ const registryModelSchema = z.object({
  */
 const registryProviderSchema = z.object({
   name: z.string().min(1).max(100),
-  baseUrl: z.string().url().max(1024),
+  baseUrl: providerBaseUrlSchema,
   requiresKey: z.boolean(),
-  apiKey: z.string().nullable().optional(),
+  apiKey: z.string().max(4096).nullable().optional(),
   headers: providerHeadersSchema.optional(),
   isEnabled: z.boolean().optional(),
-  models: z.array(registryModelSchema).max(500),
+  models: z.array(registryModelSchema).max(1000),
 });
 
 /**
  * Validates the complete provider registry export format.
  * Includes version for future compatibility and export timestamp.
- * Providers array capped at 100 for practical limits.
+ * Providers array capped at 100 for practical limits and total models at 5,000.
  * Use for exporting and importing the entire provider and model registry.
  *
  * @author Maruf Bepary
  */
-export const registryExportSchema = z.object({
-  version: z.literal("1"),
-  exportedAt: z.string().datetime(),
-  providers: z.array(registryProviderSchema).max(100),
-});
+export const registryExportSchema = z
+  .object({
+    version: z.literal("1"),
+    exportedAt: z.iso.datetime(),
+    providers: z.array(registryProviderSchema).max(100),
+  })
+  .superRefine((data, ctx) => {
+    const seenNames = new Set<string>();
+    let totalModels = 0;
+
+    data.providers.forEach((provider, index) => {
+      if (seenNames.has(provider.name)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["providers", index, "name"],
+          message: `Duplicate provider name "${provider.name}" in import payload`,
+        });
+      }
+      seenNames.add(provider.name);
+      totalModels += provider.models.length;
+    });
+
+    if (totalModels > 5000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["providers"],
+        message: "Total imported models must not exceed 5,000",
+      });
+    }
+  });
 
 /**
  * Validates input parameters for exporting provider registries.

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 
 // KaTeX's CSS import breaks the Vitest PostCSS pipeline in jsdom; mock globally for test runs
 vi.mock("katex/dist/katex.min.css", () => ({}));
@@ -63,8 +63,6 @@ if (typeof window !== "undefined") {
     window.HTMLElement.prototype.scrollIntoView = () => {};
   }
 }
-
-import { beforeEach } from "vitest";
 
 beforeEach(async () => {
   const { inngest } = await import("@/lib/inngest/client");

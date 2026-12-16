@@ -14,14 +14,20 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
-import { updateProject } from "@/actions/projects/update-project";
 import { ProjectKnowledgebaseTab } from "@/components/project/project-knowledgebase-tab";
 import { ProjectPromptTab } from "@/components/project/project-prompt-tab";
 import { ProjectSettingsTab } from "@/components/project/project-settings-tab";
+import { useProjectEditor } from "@/components/project/use-project-editor";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { EntityChatsTab } from "@/components/shared/entity-chats-tab";
 import { EntityDetailHeader } from "@/components/shared/entity-detail-header";
@@ -38,246 +44,12 @@ import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
+import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
-import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { SkillMode } from "@/schemas/skill/skill-config";
-
-/**
- * Represents project form state.
- *
- * @author Maruf Bepary
- */
-type ProjectFormState = {
-  name: string;
-  description: string;
-  globalPrompt: string;
-  selectedTools: Set<string>;
-  skillMode: SkillMode;
-  selectedSkillIds: Set<string>;
-  promptMode: "all" | "none" | "specific";
-  selectedPromptIds: Set<string>;
-  selectedSubagentIds: string[];
-  selectedKbId: string | null;
-};
-
-/**
- * Resolves string field.
- *
- * @param val - Value to evaluate or resolve
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveStringField(val?: string | null): string {
-  return val ? val : "";
-}
-
-/**
- * Resolves set field.
- *
- * @param arr - Array of items to process
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveSetField(arr?: string[] | null): Set<string> {
-  return new Set(arr ? arr : []);
-}
-
-/**
- * Constructs initial project form.
- *
- * @param project - Target project
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function buildInitialProjectForm(project?: any): ProjectFormState {
-  if (!project) {
-    return {
-      name: "",
-      description: "",
-      globalPrompt: "",
-      selectedTools: new Set<string>(),
-      skillMode: "dynamic",
-      selectedSkillIds: new Set<string>(),
-      promptMode: "all",
-      selectedPromptIds: new Set<string>(),
-      selectedSubagentIds: [],
-      selectedKbId: null,
-    };
-  }
-
-  return {
-    name: project.name,
-    description: resolveStringField(project.description),
-    globalPrompt: resolveStringField(project.globalPrompt),
-    selectedTools: resolveSetField(project.tools),
-    skillMode: project.skillMode || "dynamic",
-    selectedSkillIds: resolveSetField(project.skillIds),
-    promptMode: project.promptMode || "all",
-    selectedPromptIds: resolveSetField(project.promptIds),
-    selectedSubagentIds: project.subagentIds ?? [],
-    selectedKbId: project.knowledgebaseId || null,
-  };
-}
-
-/**
- * Custom hook that provides use project editor functionality.
- *
- * @param projectId - Project identifier
- * @param project - Target project
- * @returns Hook state and control handlers.
- * @author Maruf Bepary
- */
-function useProjectEditor(projectId: string, project?: any) {
-  const router = useRouter();
-  const loadProjects = useAppStore((state) => state.loadProjects);
-
-  const [form, setForm] = useState<ProjectFormState>(() =>
-    buildInitialProjectForm(project),
-  );
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [savingSkills, setSavingSkills] = useState(false);
-  const [savingSubagents, setSavingSubagents] = useState(false);
-  const [savingKb, setSavingKb] = useState(false);
-
-  useEffect(() => {
-    if (project) {
-      setForm(buildInitialProjectForm(project));
-    }
-  }, [project]);
-
-  const handleSaveSkills = async () => {
-    setSavingSkills(true);
-    try {
-      await updateProject(projectId, {
-        skillMode: form.skillMode,
-        skillIds: Array.from(form.selectedSkillIds),
-      });
-      toast.success("Project skills saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project skills");
-    } finally {
-      setSavingSkills(false);
-    }
-  };
-
-  const handleSaveSubagents = async () => {
-    setSavingSubagents(true);
-    try {
-      const res = await updateProject(projectId, {
-        subagentIds: form.selectedSubagentIds,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to save project subagents");
-        return;
-      }
-      toast.success("Project subagents saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project subagents");
-    } finally {
-      setSavingSubagents(false);
-    }
-  };
-
-  const handleSaveSettings = async () => {
-    setSavingSettings(true);
-    try {
-      await updateProject(projectId, {
-        name: form.name,
-        description: form.description,
-        globalPrompt: form.globalPrompt,
-        tools: Array.from(form.selectedTools),
-        promptMode: form.promptMode,
-        promptIds: Array.from(form.selectedPromptIds),
-      });
-      toast.success("Project settings saved");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to save project settings");
-    } finally {
-      setSavingSettings(false);
-    }
-  };
-
-  const handleSaveKb = async () => {
-    setSavingKb(true);
-    try {
-      await updateProject(projectId, {
-        name: form.name,
-        description: form.description,
-        globalPrompt: form.globalPrompt,
-        knowledgebaseId: form.selectedKbId,
-        tools: Array.from(form.selectedTools),
-      });
-      toast.success("Knowledge base associated");
-      await loadProjects();
-      router.refresh();
-    } catch {
-      toast.error("Failed to associate knowledge base");
-    } finally {
-      setSavingKb(false);
-    }
-  };
-
-  const onToggleTool = (serverId: string, toolName: string) => {
-    const toolId = `${serverId}:tool:${toolName}`;
-    setForm((prev) => ({
-      ...prev,
-      selectedTools: toggleSetItem(prev.selectedTools, toolId),
-    }));
-  };
-
-  const onBulkSelect = (
-    serverId: string,
-    toolNames: string[],
-    enabled: boolean,
-  ) => {
-    setForm((prev) => ({
-      ...prev,
-      selectedTools: updateBulkToolSelection(
-        prev.selectedTools,
-        serverId,
-        toolNames,
-        enabled,
-      ),
-    }));
-  };
-
-  return {
-    form,
-    setForm,
-    savingSettings,
-    savingSkills,
-    savingSubagents,
-    savingKb,
-    handleSaveSkills,
-    handleSaveSubagents,
-    handleSaveSettings,
-    handleSaveKb,
-    onToggleTool,
-    onBulkSelect,
-    onTogglePromptId: (id: string) => {
-      setForm((prev) => ({
-        ...prev,
-        selectedPromptIds: toggleSetItem(prev.selectedPromptIds, id),
-      }));
-    },
-    onSelectPromptIds: (ids: Set<string>) => {
-      setForm((prev) => ({
-        ...prev,
-        selectedPromptIds: ids,
-      }));
-    },
-  };
-}
 
 /**
  * Custom hook that provides use project deletion functionality.
@@ -294,7 +66,12 @@ function useProjectDeletion(projectId: string) {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await deleteProject(projectId);
+      const res = await deleteProject(projectId);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to delete project");
+        setDeleting(false);
+        return;
+      }
       toast.success("Project deleted");
       await loadProjects();
       router.refresh();
@@ -323,19 +100,22 @@ function useProjectChats(projectId: string) {
   const loadChats = useAppStore((state) => state.loadChats);
   const createNewChat = useCreateChat();
   const [searchQuery, setSearchQuery] = useState("");
+  const hasFetchedRef = useRef(false);
+  const hasAnyChats = Object.keys(allChats).length > 0;
 
   const chats = useMemo(() => {
     return Object.values(allChats).filter((c) => c.projectId === projectId);
   }, [allChats, projectId]);
 
-  // Load project-specific chats on mount if not already loaded into store
+  // Load chats once on mount only when global chat store is empty
   useEffect(() => {
-    if (chats.length === 0) {
+    if (!hasAnyChats && !hasFetchedRef.current) {
+      hasFetchedRef.current = true;
       listChats().then((res) => {
         if (res.ok) loadChats(res.value, []);
       });
     }
-  }, [chats.length, loadChats]);
+  }, [hasAnyChats, loadChats]);
 
   const filteredChats = useMemo(() => {
     return sortByUpdatedAt(
@@ -366,10 +146,12 @@ type ProjectPageTabsProps = {
   tab: string;
   onTabChange: (tab: string) => void;
   projectChats: ReturnType<typeof useProjectChats>;
-  normalizedKnowledgebases: any[];
+  normalizedKnowledgebases: ComponentProps<
+    typeof ProjectKnowledgebaseTab
+  >["knowledgebases"];
   editor: ReturnType<typeof useProjectEditor>;
-  mcpServers: any[];
-  skills: any[];
+  mcpServers: ComponentProps<typeof ToolsConfigTab>["mcpServers"];
+  skills: ComponentProps<typeof SkillsConfigTab>["skills"];
   deletion: ReturnType<typeof useProjectDeletion>;
 };
 
@@ -564,6 +346,7 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
  */
 function useProjectPageResources(projectId: string) {
   const projects = useAppStore((state) => state.projects);
+  const loadProjects = useAppStore((state) => state.loadProjects);
   const mcpServers = useAppStore((state) => state.mcpServers);
   const skills = useAppStore((state) => state.skills);
   const { normalizedKnowledgebases } = useKnowledgebases();
@@ -576,7 +359,14 @@ function useProjectPageResources(projectId: string) {
   ]);
 
   const project = projects.find((p) => p.id === projectId);
-  const isLoading = hydrationLoading || (projects.length === 0 && !project);
+  const isWaitingForRefresh = useEntityDetailRefresh({
+    id: projectId,
+    hasEntity: Boolean(project),
+    isHydrating: hydrationLoading,
+    refresh: loadProjects,
+    resourceKey: "projects",
+  });
+  const isLoading = !project && (hydrationLoading || isWaitingForRefresh);
 
   return {
     project,

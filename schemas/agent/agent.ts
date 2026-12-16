@@ -7,9 +7,9 @@ import { promptIdsSchema, promptModeSchema } from "@/schemas/prompt/prompt";
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
 import {
   contentField,
-  dateField,
   descriptionField,
   idField,
+  modelIdField,
   nameField,
   renameSchema,
 } from "@/schemas/shared-fields";
@@ -31,16 +31,28 @@ export const subagentTargetIdField = z.union([
   z.enum(LINKABLE_BUILT_IN_AGENT_IDS),
 ]);
 
+const agentGuardrailsBaseShape = {
+  maxSteps: z.number().int().min(1).max(30),
+  scratchpadAccess: z.enum(["read_write", "read_only", "none"]),
+  isolateTools: z.boolean(),
+};
+
 /**
  * Validates execution guardrails for a delegated Layer-2 subagent run.
  */
 export const agentGuardrailsSchema = z.object({
-  maxSteps: z.number().int().min(1).max(30).default(10),
-  scratchpadAccess: z
-    .enum(["read_write", "read_only", "none"])
-    .default("read_write"),
-  isolateTools: z.boolean().default(true),
+  maxSteps: agentGuardrailsBaseShape.maxSteps.default(10),
+  scratchpadAccess:
+    agentGuardrailsBaseShape.scratchpadAccess.default("read_write"),
+  isolateTools: agentGuardrailsBaseShape.isolateTools.default(true),
 });
+
+/**
+ * Validates partial updates to subagent execution guardrails without re-applying defaults.
+ */
+export const agentGuardrailsUpdateSchema = z
+  .object(agentGuardrailsBaseShape)
+  .partial();
 
 /**
  * Validates creation of a new unified Agent.
@@ -50,17 +62,16 @@ export const createAgentSchema = z.object({
   description: descriptionField,
   prompt: contentField.optional(),
   subagentPrompt: contentField.optional(),
-  modelId: z.string().max(100).nullable().optional(),
+  modelId: modelIdField.nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
-  knowledgebaseIds: z.array(idField).optional(),
-  tools: z.array(z.string()).optional(),
+  knowledgebaseIds: z.array(idField).max(20).optional(),
+  tools: z.array(z.string().max(255)).max(200).optional(),
   skillMode: skillModeSchema.optional(),
   skillIds: skillIdsSchema.optional(),
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
-  subagentIds: z.array(subagentTargetIdField).optional(),
+  subagentIds: z.array(subagentTargetIdField).max(20).optional(),
   guardrails: agentGuardrailsSchema.optional(),
-  avatar: z.string().url().max(1024).optional().nullable(),
 });
 
 /**
@@ -77,45 +88,13 @@ export const updateAgentSchema = createAgentSchema
   .partial()
   .extend({
     skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
-    skillIds: z.array(z.string()).optional(),
+    skillIds: z.array(z.string().max(100)).max(100).optional(),
     promptMode: z.enum(["all", "none", "specific"]).optional(),
-    promptIds: z.array(z.string()).optional(),
-    guardrails: agentGuardrailsSchema.optional(),
+    promptIds: z.array(z.string().max(100)).max(100).optional(),
+    guardrails: agentGuardrailsUpdateSchema.optional(),
   });
 
 /**
  * Validates renaming an Agent.
  */
 export const renameAgentSchema = renameSchema;
-
-/**
- * Validates deleting a custom Agent by UUID.
- */
-export const deleteAgentSchema = z.object({
-  id: idField,
-});
-
-/**
- * Validates the full persisted Agent entity shape.
- */
-export const agentEntitySchema = z.object({
-  id: agentIdOrBuiltInField,
-  userId: z.string(),
-  name: nameField,
-  description: z.string(),
-  prompt: z.string(),
-  subagentPrompt: z.string(),
-  modelId: z.string().nullable(),
-  reasoningEffort: reasoningEffortSchema.nullable().optional(),
-  knowledgebaseIds: z.array(z.string()),
-  tools: z.array(z.string()),
-  skillMode: skillModeSchema,
-  skillIds: skillIdsSchema,
-  promptMode: promptModeSchema,
-  promptIds: promptIdsSchema,
-  subagentIds: z.array(subagentTargetIdField),
-  guardrails: agentGuardrailsSchema,
-  avatar: z.string().url().max(1024).nullable().optional(),
-  createdAt: dateField,
-  updatedAt: dateField,
-});

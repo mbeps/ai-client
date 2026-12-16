@@ -1,6 +1,8 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { MCP_SETTINGS } from "@/config/mcp";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -12,6 +14,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -33,13 +36,32 @@ export const addPublicServer = defineAction(
   ): Promise<Result<string, CommonError>> => {
     const session = await requireSession();
 
+    const parsedId = z.uuid().safeParse(publicServerId);
+    if (!parsedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid public server ID",
+      });
+    }
+
+    const trimmedHeaders = headers?.trim() ?? "";
+    if (trimmedHeaders.length > 0) {
+      const parsedHeaders = mcpHeadersJsonSchema.safeParse(trimmedHeaders);
+      if (!parsedHeaders.success) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: parsedHeaders.error.issues[0].message,
+        });
+      }
+    }
+
     // 1. Fetch the public server definition from the database
     const [source] = await db
       .select()
       .from(mcpServer)
       .where(
         and(
-          eq(mcpServer.id, publicServerId),
+          eq(mcpServer.id, parsedId.data),
           eq(mcpServer.isPublic, true),
           eq(mcpServer.enabled, true),
         ),
@@ -68,7 +90,7 @@ export const addPublicServer = defineAction(
       .where(
         and(
           eq(userMcpServerInstall.userId, session.user.id),
-          eq(userMcpServerInstall.serverId, publicServerId),
+          eq(userMcpServerInstall.serverId, parsedId.data),
         ),
       );
 
@@ -76,17 +98,54 @@ export const addPublicServer = defineAction(
       return ok(existingInstall.id);
     }
 
-    // 4. Create an installation reference row for the current user
+    // 4. Enforce per-user MCP server cap
+    const [ownedRows, installedRows] = await Promise.all([
+      db
+        .select({ id: mcpServer.id })
+        .from(mcpServer)
+        .where(eq(mcpServer.userId, session.user.id)),
+      db
+        .select({ id: userMcpServerInstall.id })
+        .from(userMcpServerInstall)
+        .where(eq(userMcpServerInstall.userId, session.user.id)),
+    ]);
+
+    if (
+      ownedRows.length + installedRows.length >=
+      MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Maximum of ${MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER} MCP servers per user reached`,
+      });
+    }
+
+    // 5. Create an installation reference row for the current user (idempotent on conflict)
     const [created] = await db
       .insert(userMcpServerInstall)
       .values({
         userId: session.user.id,
-        serverId: publicServerId,
-        headers: headers?.trim() ? encrypt(headers.trim()) : null,
+        serverId: parsedId.data,
+        headers: trimmedHeaders ? encrypt(trimmedHeaders) : null,
         enabled: true,
       })
+      .onConflictDoNothing()
       .returning({ id: userMcpServerInstall.id });
 
-    return ok(created.id);
+    if (created) {
+      return ok(created.id);
+    }
+
+    const [conflictRow] = await db
+      .select({ id: userMcpServerInstall.id })
+      .from(userMcpServerInstall)
+      .where(
+        and(
+          eq(userMcpServerInstall.userId, session.user.id),
+          eq(userMcpServerInstall.serverId, parsedId.data),
+        ),
+      );
+
+    return ok(conflictRow.id);
   },
 );

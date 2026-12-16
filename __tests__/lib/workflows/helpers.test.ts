@@ -4,16 +4,11 @@ import { extractDownloadFilePayload } from "@/lib/workflows/extract-download-fil
 import { extractUploadedFilePath } from "@/lib/workflows/extract-uploaded-file-path";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
 import { normaliseToolPayload } from "@/lib/workflows/normalise-tool-payload";
-import { tryParseJson } from "@/lib/workflows/try-parse-json";
 
 describe("workflow payload helpers", () => {
-  it("tryParseJson parses valid JSON and falls back to raw string", () => {
-    expect(tryParseJson('{"a":1}')).toEqual({ a: 1 });
-    expect(tryParseJson("plain")).toBe("plain");
-  });
-
-  it("normaliseToolPayload parses string payloads and passes objects through", () => {
+  it("normaliseToolPayload parses string payloads, falls back on invalid JSON, and passes objects through", () => {
     expect(normaliseToolPayload('{"k":"v"}')).toEqual({ k: "v" });
+    expect(normaliseToolPayload("plain")).toBe("plain");
     expect(normaliseToolPayload({ k: "v" })).toEqual({ k: "v" });
   });
 

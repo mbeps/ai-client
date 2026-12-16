@@ -60,7 +60,6 @@ describe("PromptForm", () => {
       skillIds: [],
       promptMode: "all" as const,
       promptIds: [],
-      avatar: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -117,7 +116,7 @@ describe("PromptForm", () => {
       shortcut: "review",
       content: "Review this code",
       projectIds: [],
-      assistantIds: [],
+      agentIds: [],
     });
   });
 
@@ -149,7 +148,7 @@ describe("PromptForm", () => {
       shortcut: "pshort",
       content: "Project prompt content",
       projectIds: ["proj-1"],
-      assistantIds: [],
+      agentIds: [],
     });
   });
 
@@ -181,7 +180,7 @@ describe("PromptForm", () => {
       shortcut: "ashort",
       content: "Assistant prompt content",
       projectIds: [],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
   });
 

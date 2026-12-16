@@ -1,17 +1,13 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { MCP_SETTINGS } from "@/config/mcp";
-import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
+import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { withMcpServer } from "@/lib/mcp/with-mcp-server";
 import { withTimeout } from "@/lib/mcp/with-timeout";
 import { fail } from "@/lib/result/fail";
@@ -20,6 +16,15 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp"]);
+
+const getMcpPromptInputSchema = z.object({
+  serverId: z.uuid(),
+  promptName: z.string().min(1).max(200),
+  args: z
+    .record(z.string().max(100), z.string().max(10_000))
+    .refine((r) => Object.keys(r).length <= 50, "Too many prompt arguments")
+    .optional(),
+});
 
 /**
  * Retrieves a specific prompt from an MCP server.
@@ -37,59 +42,39 @@ export const getMcpPrompt = defineAction(
     serverId: string,
     promptName: string,
     args?: Record<string, string>,
-  ): Promise<Result<any, CommonError>> => {
+  ): Promise<Result<unknown, CommonError>> => {
     const session = await requireSession();
 
-    // 1. Find the server and user install row
-    const [server, installRow] = await Promise.all([
-      db
-        .select()
-        .from(mcpServer)
-        .where(eq(mcpServer.id, serverId))
-        .then((rows) => rows[0] ?? null),
-      db
-        .select({
-          headers: userMcpServerInstall.headers,
-          enabled: userMcpServerInstall.enabled,
-        })
-        .from(userMcpServerInstall)
-        .where(
-          and(
-            eq(userMcpServerInstall.userId, session.user.id),
-            eq(userMcpServerInstall.serverId, serverId),
-          ),
-        )
-        .then((rows) => rows[0] ?? null),
-    ]);
-
-    if (!server) {
+    const parsed = getMcpPromptInputSchema.safeParse({
+      serverId,
+      promptName,
+      args,
+    });
+    if (!parsed.success) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
+        code: ERROR_CODE.INVALID_INPUT,
+        message: parsed.error.issues[0].message,
       });
     }
 
-    const isOwner = server.userId === session.user.id;
-    if (!isOwner) {
-      if (!server.isPublic || !installRow) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Not Found",
-        });
-      }
-    }
-
-    if (!server.enabled || (!isOwner && !installRow?.enabled)) {
+    const resolved = await resolveEffectiveMcpServerRow(
+      parsed.data.serverId,
+      session.user.id,
+    );
+    if (!resolved.ok) {
       return fail({
-        code: ERROR_CODE.FORBIDDEN,
-        message: "MCP server is disabled",
+        code:
+          resolved.reason === "disabled"
+            ? ERROR_CODE.FORBIDDEN
+            : ERROR_CODE.NOT_FOUND,
+        message:
+          resolved.reason === "disabled"
+            ? "MCP server is disabled"
+            : "Not Found",
       });
     }
 
-    const effectiveRow = {
-      ...server,
-      headers: isOwner ? server.headers : installRow.headers,
-    };
+    const effectiveRow = resolved.row;
 
     // 2. Connect and fetch prompt
     try {
@@ -98,7 +83,7 @@ export const getMcpPrompt = defineAction(
       const promptResult = await withMcpServer(config, async (client) => {
         try {
           const result = await withTimeout(
-            client.experimental_getPrompt({
+            client.getPrompt({
               name: promptName,
               arguments: args,
             }),
@@ -112,7 +97,7 @@ export const getMcpPrompt = defineAction(
             "Failed to get prompt '{promptName}' from server '{serverName}': {error}",
             {
               promptName,
-              serverName: server.name,
+              serverName: effectiveRow.name,
               error: error instanceof Error ? error.message : String(error),
               userId: session.user.id,
             },

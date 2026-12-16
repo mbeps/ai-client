@@ -5,6 +5,7 @@ import { db } from "@/drizzle/db";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
+import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
@@ -29,12 +30,6 @@ export const listProviders = defineAction(
       .where(eq(aiProvider.userId, session.user.id))
       .orderBy(asc(aiProvider.name));
 
-    return ok(
-      rows.map((r) => ({
-        ...r,
-        apiKey: r.apiKey ? "[REDACTED]" : null,
-        headers: r.headers ? "[REDACTED]" : null,
-      })),
-    );
+    return ok(rows.map(redactProviderRow));
   },
 );

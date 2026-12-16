@@ -5,6 +5,11 @@ const mockFetchUserInngestRuns = vi.hoisted(() => vi.fn());
 const mockChatAbortRegistry = vi.hoisted(() => ({
   has: vi.fn(),
 }));
+const mockFindOwnedChat = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
@@ -37,6 +42,7 @@ describe("isChatGenerating server action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockChatAbortRegistry.has.mockReturnValue(false);
+    mockFindOwnedChat.mockResolvedValue({ id: "chat-123" });
     mockRequireSession.mockResolvedValue({
       user: { id: "user-123" },
       session: { id: "session-123" },
@@ -70,7 +76,8 @@ describe("isChatGenerating server action", () => {
     expect(result).toEqual({ ok: true, value: true });
     expect(mockFetchUserInngestRuns).toHaveBeenCalledWith("user-123", {
       status: ["RUNNING", "QUEUED"],
-      limit: 100,
+      limit: 5,
+      chatId: "chat-123",
     });
   });
 
@@ -160,5 +167,15 @@ describe("isChatGenerating server action", () => {
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: false });
+  });
+
+  it("returns false without querying registry or Inngest when chat is not owned by user", async () => {
+    mockFindOwnedChat.mockResolvedValueOnce(null);
+    mockChatAbortRegistry.has.mockReturnValueOnce(true);
+
+    const result = await isChatGenerating("foreign-chat-123");
+    expect(result).toEqual({ ok: true, value: false });
+    expect(mockChatAbortRegistry.has).not.toHaveBeenCalled();
+    expect(mockFetchUserInngestRuns).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import * as subagentDispatchHelpers from "@/lib/subagents/subagent-dispatch-helpers";
 import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
   assertStepModelCapabilities,
@@ -15,20 +16,13 @@ const mockCreateSubagentDispatchTool = vi.hoisted(() =>
 vi.mock("@/lib/chat/resolve-provider", () => ({
   resolveProvider: (...args: unknown[]) => mockResolveProvider(...args),
 }));
-vi.mock("@/lib/subagents/create-subagent-dispatch-tool", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/subagents/create-subagent-dispatch-tool")>();
-  return {
-    ...actual,
-    createSubagentDispatchTool: (opts: any) => mockCreateSubagentDispatchTool(opts),
-  };
-});
+vi.mock("@/lib/subagents/create-subagent-dispatch-tool", () => ({
+  createSubagentDispatchTool: (opts: any) => mockCreateSubagentDispatchTool(opts),
+}));
 vi.mock("@/lib/app-tools/register-manage-skill-tool", () => ({
   registerManageSkillTool: vi.fn((_uid: string, opts?: { deferLoading?: boolean }) => ({
     manage_skill: { execute: vi.fn(), deferLoading: opts?.deferLoading ?? true },
   })),
-}));
-vi.mock("@/lib/skills/register-skill-tool", () => ({
-  registerSkillTool: vi.fn(() => ({ activate_skill: { execute: vi.fn() } })),
 }));
 vi.mock("@/lib/chat/register-knowledgebase-tool", () => ({
   registerKnowledgebaseTool: vi.fn(() => ({ search_knowledge_base: { execute: vi.fn() } })),
@@ -43,6 +37,10 @@ vi.mock("@/lib/workflows/build-file-context", () => ({
 
 describe("step-tool-filtering", () => {
   it("filters tools by server and toolIds, prunes upload_file when workbook active, and enforces dryRun", async () => {
+    const modelResolverSpy = vi.spyOn(
+      subagentDispatchHelpers,
+      "createSubagentModelResolver",
+    );
     mockResolveProvider.mockResolvedValueOnce({
       modelId: "sub-model",
       sdkProvider: { chat: (id: string) => ({ modelId: id }) },
@@ -112,6 +110,7 @@ describe("step-tool-filtering", () => {
     expect(filteredTools.other_srv_tool).toBeUndefined();
     expect(filteredTools.search_knowledge_base).toBeDefined();
     expect(filteredTools.delegate_task).toBeDefined();
+    expect(modelResolverSpy).toHaveBeenCalledWith("u1");
     expect(toolSourceMap.read_sheet).toBe("ExcelMCP");
 
     // Exercise delegate_task factory callbacks
@@ -360,5 +359,118 @@ describe("step-tool-filtering", () => {
     });
     expect(matchedPolicy.allowedTypes).toEqual(["markdown", "spreadsheet"]);
     expect(matchedPolicy.enforcedType).toBe("spreadsheet");
+  });
+
+  it("matches sanitised MCP tools via runToolServerIdMap, runToolRawNameMap, and indexOf(':tool:')", () => {
+    const res = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s5",
+        prompt: "Run",
+        mcpServerIds: ["srv-1"],
+        toolIds: ["srv-1:tool:ns:create_issue"],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [{ id: "srv-1", name: "GitHub Server" }],
+      runMcpTools: {
+        github_ns_create_issue: { execute: vi.fn() },
+        other_tool: { execute: vi.fn() },
+      },
+      runToolSourceMap: {
+        github_ns_create_issue: "GitHub Server",
+        other_tool: "GitHub Server",
+      },
+      runToolServerIdMap: {
+        github_ns_create_issue: "srv-1",
+        other_tool: "srv-1",
+      },
+      runToolRawNameMap: {
+        github_ns_create_issue: "ns:create_issue",
+        other_tool: "other_tool",
+      },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+
+    expect(Object.keys(res.filteredTools)).toEqual(["github_ns_create_issue"]);
+  });
+
+  it("sets toolSourceMap.load_skill and manage_skill to Internal and passes agentId to registerSkillTool", () => {
+    const res = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s6",
+        agentId: "agent-42",
+        prompt: "Run",
+        mcpServerIds: [],
+        toolIds: [INTERNAL_TOOL_IDS.MANAGE_SKILL],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [],
+      runMcpTools: {},
+      runToolSourceMap: {},
+      userId: "u1",
+      skillCatalog: [{ id: "sk-1", name: "skill-1", description: "desc" } as any],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+
+    expect(res.filteredTools.load_skill).toBeDefined();
+    expect(res.filteredTools.manage_skill).toBeDefined();
+    expect(res.toolSourceMap.load_skill).toBe("Internal");
+    expect(res.toolSourceMap.manage_skill).toBe("Internal");
+
+    // Malformed toolId without :tool: and matching via prefix === source
+    const resMatch = filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s7",
+        prompt: "Run",
+        mcpServerIds: ["srv-1"],
+        toolIds: ["bad-tool-id", "GitHub:tool:list_issues"],
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      allServers: [{ id: "srv-1", name: "GitHub" }],
+      runMcpTools: { list_issues: { execute: vi.fn() } },
+      runToolSourceMap: { list_issues: "GitHub" },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      dryRun: false,
+    });
+    expect(Object.keys(resMatch.filteredTools)).toEqual(["list_issues"]);
+
+    // Vision check with attachment having type: "image" and no mimeType
+    expect(() =>
+      assertStepModelCapabilities(
+        {
+          modelId: "no-vision",
+          sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+          modelRow: { capTools: true, capVision: false },
+        } as any,
+        {},
+        [{ id: "a-img", name: "photo", type: "image" } as any],
+      ),
+    ).toThrow();
   });
 });

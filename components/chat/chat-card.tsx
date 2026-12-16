@@ -26,7 +26,7 @@ interface ChatCardProps {
  * @param props.chat - The chat to display.
  */
 export function ChatCard({ chat }: ChatCardProps) {
-  const agentId = chat.agentId ?? chat.assistantId;
+  const agentId = chat.agentId;
   const targetHref = chat.projectId
     ? ROUTES.PROJECTS.chat(chat.projectId, chat.id)
     : agentId
@@ -82,6 +82,7 @@ export function ChatCard({ chat }: ChatCardProps) {
             </div>
           </div>
           <div
+            role="group"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >

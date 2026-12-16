@@ -2,8 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { withMcpServer } from "@/lib/mcp/with-mcp-server";
 
 const createConnectedClientMock = vi.hoisted(() => vi.fn());
+const closeMcpClientSafelyMock = vi.hoisted(() =>
+  vi.fn(async (client?: { close?: () => Promise<void> | void } | null) => {
+    await Promise.resolve(client?.close?.()).catch(() => {});
+  }),
+);
 vi.mock("@/lib/mcp/create-connected-client", () => ({
   createConnectedClient: createConnectedClientMock,
+  closeMcpClientSafely: closeMcpClientSafelyMock,
 }));
 
 describe("withMcpServer", () => {
@@ -18,6 +24,7 @@ describe("withMcpServer", () => {
 
     expect(result).toBe("success-result");
     expect(cb).toHaveBeenCalledWith(clientMock);
+    expect(closeMcpClientSafelyMock).toHaveBeenCalledWith(clientMock);
     expect(closeMock).toHaveBeenCalledOnce();
   });
 

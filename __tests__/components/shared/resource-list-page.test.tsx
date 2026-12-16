@@ -1,11 +1,13 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import type { SortableResource } from "@/lib/sortable-resource";
 
+let mockLoadError: string | null = null;
+
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: (selector: (state: { loadError: string | null }) => unknown) =>
-    selector({ loadError: null }),
+    selector({ loadError: mockLoadError }),
 }));
 
 interface TestItem extends SortableResource {
@@ -26,6 +28,10 @@ const mockItems: TestItem[] = [
 ];
 
 describe("ResourceListPage", () => {
+  beforeEach(() => {
+    mockLoadError = null;
+  });
+
   it("renders banner inside PageContainer when banner prop is provided", () => {
     render(
       <ResourceListPage
@@ -139,5 +145,42 @@ describe("ResourceListPage", () => {
 
     expect(screen.getByTestId("resource-list-skeleton")).toBeInTheDocument();
     expect(screen.queryByText("No resources found")).not.toBeInTheDocument();
+  });
+
+  it("filters by search, customFilterFn, supports renderList, onMount, and loadError", () => {
+    mockLoadError = "Failed to load items";
+    const onMount = vi.fn();
+
+    render(
+      <ResourceListPage
+        icon={<span>Icon</span>}
+        title="Test Resources"
+        description="Manage test resources"
+        items={mockItems}
+        emptyStateMessage="No resources found"
+        onMount={onMount}
+        filterFn={(item, q) => item.name.toLowerCase().includes(q.toLowerCase())}
+        customFilterFn={(item) => item.id !== "0"}
+        renderList={(items) => (
+          <ul data-testid="custom-list">
+            {items.map((i) => (
+              <li key={i.id}>{i.name}</li>
+            ))}
+          </ul>
+        )}
+      />,
+    );
+
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Failed to load items");
+    expect(screen.getByTestId("custom-list")).toBeInTheDocument();
+    expect(screen.getByText("Resource One")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("Search..."), {
+      target: { value: "Two" },
+    });
+
+    expect(screen.queryByText("Resource One")).not.toBeInTheDocument();
+    expect(screen.getByText("Resource Two")).toBeInTheDocument();
   });
 });

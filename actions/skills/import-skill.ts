@@ -16,18 +16,29 @@ import {
 } from "@/lib/skills/parse-skill-markdown";
 import { sanitizeSkillSlug } from "@/lib/skills/sanitize-skill-slug";
 import {
+  bundledFilesSchema,
+  SKILL_DESCRIPTION_MAX_LENGTH,
+} from "@/schemas/skill/skill";
+import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
   SkillBundleBudgetError,
+  skillBundledFilePathSchema,
 } from "@/schemas/skill/skill-file";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { SkillRow } from "@/types/skill/skill-row";
 
+const MAX_SKILL_IMPORT_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
+
 export type ImportSkillError =
   | CommonError
   | {
       readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
+      readonly message: string;
+    }
+  | {
+      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
       readonly message: string;
     };
 
@@ -42,17 +53,32 @@ export type ImportSkillError =
 export const importSkillFile = defineAction(
   async (formData: FormData): Promise<Result<SkillRow, ImportSkillError>> => {
     const session = await requireSession();
-    const file = formData.get("file") as File | null;
+    const rawFile = formData.get("file");
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file uploaded",
       });
     }
+    const file = rawFile;
+
+    if (file.size > MAX_SKILL_IMPORT_FILE_BYTES) {
+      return fail({
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Skill import file must be 2 MB or smaller",
+      });
+    }
 
     const fileName = file.name.toLowerCase();
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (buffer.byteLength > MAX_SKILL_IMPORT_FILE_BYTES) {
+      return fail({
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Skill import file must be 2 MB or smaller",
+      });
+    }
 
     let parsedSkill: ParsedSkill;
 
@@ -72,6 +98,33 @@ export const importSkillFile = defineAction(
         return fail({
           code: ERROR_CODE.UNSUPPORTED_FILE_TYPE,
           message: "Unsupported file format. Please upload a .md or .zip file.",
+        });
+      }
+
+      if (!parsedSkill.content.trim()) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Skill instructions (SKILL.md) cannot be empty.",
+        });
+      }
+
+      parsedSkill.files = bundledFilesSchema.parse(
+        parsedSkill.files.map((f) => ({
+          ...f,
+          path: skillBundledFilePathSchema.parse(f.path),
+        })),
+      );
+
+      const hasNulByte =
+        parsedSkill.name.includes("\u0000") ||
+        parsedSkill.displayName.includes("\u0000") ||
+        parsedSkill.description.includes("\u0000") ||
+        parsedSkill.content.includes("\u0000") ||
+        parsedSkill.files.some((f) => f.content.includes("\u0000"));
+      if (hasNulByte) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "Imported skill contains invalid NUL bytes.",
         });
       }
 
@@ -112,8 +165,11 @@ export const importSkillFile = defineAction(
       .values({
         userId: session.user.id,
         name: finalSlug,
-        displayName: parsedSkill.displayName,
-        description: parsedSkill.description,
+        displayName: parsedSkill.displayName.slice(0, 100),
+        description: parsedSkill.description.slice(
+          0,
+          SKILL_DESCRIPTION_MAX_LENGTH,
+        ),
         content: parsedSkill.content,
         files: parsedSkill.files,
         enabled: true,

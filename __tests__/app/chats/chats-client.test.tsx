@@ -10,6 +10,7 @@ import {
 import type { Chat } from "@/types/chat/chat";
 
 const mockUpsertChat = vi.fn();
+const mockUpsertChats = vi.fn();
 let mockStoreChats: Record<string, Chat> = {};
 
 vi.mock("@/lib/store/use-app-store", () => ({
@@ -17,8 +18,14 @@ vi.mock("@/lib/store/use-app-store", () => ({
     selector: (s: {
       chats: Record<string, Chat>;
       upsertChat: typeof mockUpsertChat;
+      upsertChats: typeof mockUpsertChats;
     }) => unknown,
-  ) => selector({ chats: mockStoreChats, upsertChat: mockUpsertChat }),
+  ) =>
+    selector({
+      chats: mockStoreChats,
+      upsertChat: mockUpsertChat,
+      upsertChats: mockUpsertChats,
+    }),
 }));
 
 vi.mock("@/components/chat/chat-card", () => ({
@@ -113,5 +120,60 @@ describe("ChatsClient", () => {
       useChatToolsStore.getState().toolsByChat[NEW_CHAT_TOOLS_KEY],
     ).toBeUndefined();
     expect(useChatToolsStore.getState().draftResetNonce).toBe(prevNonce + 1);
+  });
+
+  it("filters agentId chats under 'With Agents' and excludes them from 'Standalone'", async () => {
+    const user = userEvent.setup();
+    const agentChats: Chat[] = [
+      ...sampleChats,
+      {
+        id: "c-legacy-assistant",
+        title: "Legacy Agent Chat",
+        agentId: "legacy-asst-1",
+        updatedAt: new Date("2026-11-26T10:00:00Z"),
+        messages: {},
+        currentLeafId: null,
+      },
+    ];
+    mockStoreChats = Object.fromEntries(agentChats.map((c) => [c.id, c]));
+
+    render(<ChatsClient initialChats={agentChats} />);
+
+    const trigger = screen.getByRole("combobox");
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: "With Agents" }));
+
+    expect(screen.getByTestId("chat-card-c-agent")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-card-c-legacy-assistant"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-standalone"),
+    ).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: "Standalone" }));
+
+    expect(screen.getByTestId("chat-card-c-standalone")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-legacy-assistant"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders empty state after hydration when all chats are deleted from store instead of resurrecting initialChats", () => {
+    mockStoreChats = {};
+    const { rerender } = render(<ChatsClient initialChats={sampleChats} />);
+
+    // After mount useEffect runs upsertChats + sets hasHydrated=true, storeChats is still {}
+    rerender(<ChatsClient initialChats={sampleChats} />);
+
+    expect(
+      screen.getByText(
+        "No chats yet. Start a new conversation from the home page.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-standalone"),
+    ).not.toBeInTheDocument();
   });
 });

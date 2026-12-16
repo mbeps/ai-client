@@ -17,18 +17,19 @@ import type {
 } from "@/hooks/chat/stream/use-stream-types";
 import { extractWorkspaceChangesFromToolResults } from "@/lib/chat/extract-workspace-changes";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
-import {
-  accumulateReasoningDelta,
-  accumulateTextDelta,
-} from "@/lib/chat/stream/accumulate-stream-chunks";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
+import type { ToolResult } from "@/types/chat/tool-result";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Applies incoming streaming delta chunks (text, reasoning, tool-call, tool-result) to state.
@@ -59,17 +60,11 @@ function applyStreamDelta(
       setters.setAssistantMessageId(event.messageId);
       break;
     case "text-delta":
-      refs.accumulatedTextRef.current = accumulateTextDelta(
-        refs.accumulatedTextRef.current,
-        event.text,
-      );
+      refs.accumulatedTextRef.current += event.text;
       setters.setStreamingContent(refs.accumulatedTextRef.current);
       break;
     case "reasoning-delta":
-      refs.accumulatedReasoningRef.current = accumulateReasoningDelta(
-        refs.accumulatedReasoningRef.current,
-        event.reasoning,
-      );
+      refs.accumulatedReasoningRef.current += event.reasoning;
       setters.setStreamingReasoning(refs.accumulatedReasoningRef.current);
       break;
     case "tool-call":
@@ -104,7 +99,10 @@ async function executeRejoinFinish(
   upsertChat: (chat: Chat) => void,
   userMsgId: string | null,
   assistantId: string | null,
-  onDone?: (content: string) => void,
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void,
 ) {
   const chatExists = Boolean(useAppStore.getState().chats?.[chatId]);
   if (!chatId || !chatExists) return;
@@ -113,7 +111,9 @@ async function executeRejoinFinish(
     const res = await getChat(chatId);
     if (!res.ok) {
       if (!isAccessOrNotFoundError(res.error)) {
-        logger.error("Failed to refetch chat on rejoin finish", res.error);
+        log.error("Failed to refetch chat on rejoin finish", {
+          error: res.error,
+        });
       }
       return;
     }
@@ -127,12 +127,16 @@ async function executeRejoinFinish(
       userMsgId,
     );
 
-    if (assistantMsg && onDone) {
-      onDone(assistantMsg.content);
+    if (assistantMsg) {
+      const syncedMeta = parseMessageMetadata(assistantMsg.metadata);
+      dispatchWorkspaceStoreReloads(syncedMeta.toolData?.toolResults);
+      if (onDone) {
+        onDone(assistantMsg.content, syncedMeta.toolData?.toolResults);
+      }
     }
   } catch (err) {
     if (!isAccessOrNotFoundError(err)) {
-      logger.error("Failed to refetch chat on rejoin finish", err);
+      log.error("Failed to refetch chat on rejoin finish", { error: err });
     }
   }
 }
@@ -170,8 +174,11 @@ function executeStandardFinish(params: {
   activeToolCalls: ToolCallState[];
   assistantId: string | null;
   pending: PendingRefState;
-  addMessage: (chatId: string, msg: any) => void;
-  onDone?: (content: string) => void;
+  addMessage: (chatId: string, msg: AddMessageParams) => void;
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void;
 }) {
   const completedTools = params.activeToolCalls.filter(
     (tc) => tc.status === "complete",
@@ -203,7 +210,7 @@ function executeStandardFinish(params: {
   });
 
   if (params.onDone) {
-    params.onDone(params.text);
+    params.onDone(params.text, completedTools);
   }
 }
 
@@ -216,9 +223,12 @@ function executeStandardFinish(params: {
  */
 export function useStreamEventHandlers(params: {
   chatId: string;
-  options?: { onDone?: (content: string) => void };
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void;
   upsertChat: (chat: Chat) => void;
-  addMessage: (chatId: string, msg: any) => void;
+  addMessage: (chatId: string, msg: AddMessageParams) => void;
   handleApiError: (err: unknown) => boolean;
   resetStreamingState: () => void;
   streamRefs: StreamRefsObject;
@@ -226,7 +236,7 @@ export function useStreamEventHandlers(params: {
 }) {
   const {
     chatId,
-    options,
+    onDone,
     upsertChat,
     addMessage,
     handleApiError,
@@ -243,9 +253,9 @@ export function useStreamEventHandlers(params: {
       upsertChat,
       streamRefs.pendingRef.current.userMessageId,
       streamRefs.assistantMessageIdRef.current,
-      options?.onDone,
+      onDone,
     );
-  }, [chatId, upsertChat, options, streamRefs]);
+  }, [chatId, upsertChat, onDone, streamRefs]);
 
   const handleStandardFinish = useCallback(
     (event: Extract<ChatStreamEvent, { type: "finish" }>) => {
@@ -258,10 +268,10 @@ export function useStreamEventHandlers(params: {
         assistantId: streamRefs.assistantMessageIdRef.current,
         pending: streamRefs.pendingRef.current,
         addMessage,
-        onDone: options?.onDone,
+        onDone,
       });
     },
-    [chatId, addMessage, options, streamRefs],
+    [chatId, addMessage, onDone, streamRefs],
   );
 
   const handleStreamEvent = useCallback(

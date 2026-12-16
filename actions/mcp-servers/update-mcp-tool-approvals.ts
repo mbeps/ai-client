@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -10,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -17,6 +19,12 @@ import type { McpServerRow } from "@/types/mcp/mcp-server-row";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp", "tool-approvals"]);
+
+const updateMcpToolApprovalsSchema = z.object({
+  serverId: z.uuid(),
+  autoApprovedTools: z.array(z.string().max(200)).max(200),
+  blockedTools: z.array(z.string().max(200)).max(200).optional(),
+});
 
 /**
  * Updates the per-connector `autoApprovedTools` allowlist (and optional
@@ -33,13 +41,52 @@ export const updateMcpToolApprovals = defineAction(
     blockedTools?: string[];
   }): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
+    const parsed = updateMcpToolApprovalsSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: parsed.error.issues[0].message,
+      });
+    }
+    const { serverId, autoApprovedTools, blockedTools } = parsed.data;
     const cleanedBlocked =
-      input.blockedTools !== undefined
-        ? [...new Set(input.blockedTools.map((t) => t.trim()).filter(Boolean))]
+      blockedTools !== undefined
+        ? [...new Set(blockedTools.map((t) => t.trim()).filter(Boolean))]
         : undefined;
-    const blockedSet = new Set(cleanedBlocked);
+
+    let existingBlocked: string[] = [];
+    if (cleanedBlocked === undefined) {
+      const [personal] = await db
+        .select({ blockedTools: mcpServer.blockedTools })
+        .from(mcpServer)
+        .where(
+          and(
+            eq(mcpServer.id, serverId),
+            eq(mcpServer.userId, session.user.id),
+          ),
+        );
+      if (personal) {
+        existingBlocked = personal.blockedTools ?? [];
+      } else {
+        const [install] = await db
+          .select({ blockedTools: userMcpServerInstall.blockedTools })
+          .from(userMcpServerInstall)
+          .where(
+            and(
+              eq(userMcpServerInstall.userId, session.user.id),
+              or(
+                eq(userMcpServerInstall.id, serverId),
+                eq(userMcpServerInstall.serverId, serverId),
+              ),
+            ),
+          );
+        existingBlocked = install?.blockedTools ?? [];
+      }
+    }
+
+    const blockedSet = new Set(cleanedBlocked ?? existingBlocked);
     const cleaned = [
-      ...new Set(input.autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
+      ...new Set(autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
     ].filter((t) => !blockedSet.has(t));
 
     const updatePayload = {
@@ -52,10 +99,7 @@ export const updateMcpToolApprovals = defineAction(
       .update(mcpServer)
       .set(updatePayload)
       .where(
-        and(
-          eq(mcpServer.id, input.serverId),
-          eq(mcpServer.userId, session.user.id),
-        ),
+        and(eq(mcpServer.id, serverId), eq(mcpServer.userId, session.user.id)),
       )
       .returning();
 
@@ -65,7 +109,12 @@ export const updateMcpToolApprovals = defineAction(
         count: cleaned.length,
         blockedCount: cleanedBlocked?.length,
       });
-      return ok({ ...updatedPersonal, isInstalled: false });
+      return ok(
+        redactMcpServerRow({
+          ...updatedPersonal,
+          isInstalled: false,
+        }),
+      );
     }
 
     const [updatedInstall] = await db
@@ -75,8 +124,8 @@ export const updateMcpToolApprovals = defineAction(
         and(
           eq(userMcpServerInstall.userId, session.user.id),
           or(
-            eq(userMcpServerInstall.id, input.serverId),
-            eq(userMcpServerInstall.serverId, input.serverId),
+            eq(userMcpServerInstall.id, serverId),
+            eq(userMcpServerInstall.serverId, serverId),
           ),
         ),
       )
@@ -101,27 +150,26 @@ export const updateMcpToolApprovals = defineAction(
       blockedCount: cleanedBlocked?.length,
     });
 
-    return ok({
-      id: sourceServer.id,
-      userId: sourceServer.userId,
-      name: sourceServer.name,
-      url: sourceServer.url,
-      headers: updatedInstall.headers,
-      enabled: updatedInstall.enabled,
-      isPublic: false,
-      authType: sourceServer.authType,
-      oauthClientId: updatedInstall.oauthClientId ?? sourceServer.oauthClientId,
-      oauthClientSecret:
-        (updatedInstall.oauthClientSecret ?? sourceServer.oauthClientSecret)
-          ? "[REDACTED]"
-          : null,
-      oauthScope: sourceServer.oauthScope,
-      autoApprovedTools: updatedInstall.autoApprovedTools,
-      blockedTools: updatedInstall.blockedTools ?? [],
-      createdAt: updatedInstall.createdAt,
-      updatedAt: updatedInstall.updatedAt,
-      isInstalled: true,
-      installId: updatedInstall.id,
-    });
+    return ok(
+      redactMcpServerRow({
+        id: sourceServer.id,
+        userId: sourceServer.userId,
+        name: sourceServer.name,
+        url: sourceServer.url,
+        headers: updatedInstall.headers,
+        enabled: updatedInstall.enabled,
+        isPublic: false,
+        authType: sourceServer.authType,
+        oauthClientId: updatedInstall.oauthClientId,
+        oauthClientSecret: updatedInstall.oauthClientSecret,
+        oauthScope: sourceServer.oauthScope,
+        autoApprovedTools: updatedInstall.autoApprovedTools,
+        blockedTools: updatedInstall.blockedTools ?? [],
+        createdAt: updatedInstall.createdAt,
+        updatedAt: updatedInstall.updatedAt,
+        isInstalled: true,
+        installId: updatedInstall.id,
+      }),
+    );
   },
 );

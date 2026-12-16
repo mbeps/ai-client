@@ -110,4 +110,112 @@ describe("ScratchpadViewerModal", () => {
     expect(getScratchpadFilesAction).not.toHaveBeenCalled();
     expect(screen.getByText("No scratchpad files recorded for this turn.")).toBeDefined();
   });
+
+  it("caps rendered preview at 100,000 chars and shows truncation notice for huge files", async () => {
+    vi.mocked(getScratchpadFilesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "f-huge",
+          filePath: "huge.md",
+          content: "X".repeat(120_000),
+          writtenByRole: "worker",
+          version: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    render(
+      <ScratchpadViewerModal chatId="chat-1" messageId="msg-huge" open={true} />,
+    );
+
+    expect(
+      await screen.findByText(/Preview truncated at 100,000 characters/i),
+    ).toBeDefined();
+  });
+
+  it("ignores stale out-of-order fetchFiles responses when a newer request resolves first", async () => {
+    let resolveFirst!: (value: any) => void;
+    let resolveSecond!: (value: any) => void;
+    const firstPromise = new Promise((r) => {
+      resolveFirst = r;
+    });
+    const secondPromise = new Promise((r) => {
+      resolveSecond = r;
+    });
+
+    vi.mocked(getScratchpadFilesAction)
+      .mockReturnValueOnce(firstPromise as any)
+      .mockReturnValueOnce(secondPromise as any);
+
+    const { rerender } = render(
+      <ScratchpadViewerModal chatId="chat-1" messageId="msg-race-1" open={true} />,
+    );
+
+    // Changing messageId triggers a second fetch while the first is still in flight
+    rerender(
+      <ScratchpadViewerModal chatId="chat-1" messageId="msg-race-2" open={true} />,
+    );
+
+    // Newer request resolves first with fresh.md
+    resolveSecond({
+      ok: true,
+      value: [
+        {
+          id: "f-fresh",
+          filePath: "fresh.md",
+          content: "Fresh content",
+          writtenByRole: "worker",
+          version: 2,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    expect(await screen.findAllByText("fresh.md")).not.toHaveLength(0);
+
+    // Stale first request resolves later with stale.md — must be ignored
+    resolveFirst({
+      ok: true,
+      value: [
+        {
+          id: "f-stale",
+          filePath: "stale.md",
+          content: "Stale content",
+          writtenByRole: "worker",
+          version: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("stale.md")).toBeNull();
+    });
+    expect(screen.getAllByText("fresh.md").length).toBeGreaterThan(0);
+  });
+
+  it("clears pending copy timeout on unmount", async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText: writeTextMock },
+    });
+
+    const { unmount } = render(
+      <ScratchpadViewerModal messageId="msg-456" open={true} />,
+    );
+
+    const copyBtn = await screen.findByText("Copy");
+    fireEvent.click(copyBtn);
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalled());
+
+    unmount();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+    clearTimeoutSpy.mockRestore();
+  });
 });

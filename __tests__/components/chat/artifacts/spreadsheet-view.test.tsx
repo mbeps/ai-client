@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mockWriteFile = vi.hoisted(() => vi.fn());
@@ -129,7 +129,7 @@ describe("SpreadsheetView", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
-  it("renders spreadsheet grid for CSV with leading or trailing empty commas", () => {
+  it("renders spreadsheet grid for CSV with leading or trailing empty commas", async () => {
     const csvContent = ",Age,Score,\nAlice,25,95,foo";
 
     render(
@@ -139,8 +139,8 @@ describe("SpreadsheetView", () => {
       />,
     );
 
+    expect(await screen.findByText("Age")).toBeInTheDocument();
     expect(screen.queryByText("Empty Spreadsheet")).not.toBeInTheDocument();
-    expect(screen.getByText("Age")).toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
@@ -210,7 +210,7 @@ describe("SpreadsheetView", () => {
     expect(screen.queryByText("No matching results.")).not.toBeInTheDocument();
   });
 
-  it("exports normalized rows when Export XLSX is clicked on 3D-nested sheet data", () => {
+  it("exports normalized rows when Export XLSX is clicked on 3D-nested sheet data", async () => {
     mockAoaToSheet.mockClear();
     mockWriteFile.mockClear();
 
@@ -236,10 +236,78 @@ describe("SpreadsheetView", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Export XLSX/i }));
-    expect(mockAoaToSheet).toHaveBeenCalledWith([
-      ["Brand", "Model", "Speed"],
-      ["Lexus", "IS 300h", 210],
-    ]);
-    expect(mockWriteFile).toHaveBeenCalledWith(expect.anything(), "car_specs.xlsx");
+    await waitFor(() => {
+      expect(mockAoaToSheet).toHaveBeenCalledWith([
+        ["Brand", "Model", "Speed"],
+        ["Lexus", "IS 300h", 210],
+      ]);
+      expect(mockWriteFile).toHaveBeenCalledWith(
+        expect.anything(),
+        "car_specs.xlsx",
+      );
+    });
+  });
+
+  it("filters styled cell objects by display text without matching 'object'", () => {
+    const styledData = {
+      sheets: [
+        {
+          name: "Financials",
+          data: [
+            ["Metric", "Value"],
+            [
+              { v: "Revenue", s: { bold: true, color: "#112233" } },
+              { v: 1000, s: { textAlign: "right" } },
+            ],
+            [
+              { v: null, s: { italic: true } },
+              { v: "Expenses", s: { backgroundColor: "#ffeeee" } },
+            ],
+          ],
+        },
+        {
+          name: "Summary",
+          data: [
+            ["Note"],
+            ["All good"],
+          ],
+        },
+      ],
+    };
+
+    render(
+      <SpreadsheetView
+        title="Financials"
+        content={JSON.stringify(styledData)}
+      />,
+    );
+
+    const searchInput = screen.getByPlaceholderText("Search sheet...");
+
+    // Searching "object" must NOT match styled cell objects
+    fireEvent.change(searchInput, { target: { value: "object" } });
+    expect(screen.getByText("No matching results.")).toBeInTheDocument();
+    expect(screen.queryByText("Revenue")).not.toBeInTheDocument();
+
+    // Searching "revenue" matches styled cell text case-insensitively
+    fireEvent.change(searchInput, { target: { value: "revenue" } });
+    expect(screen.getByText("Revenue")).toBeInTheDocument();
+    expect(screen.queryByText("Expenses")).not.toBeInTheDocument();
+
+    // Searching "expenses" matches row 2 while preserving original 1-based row number (# = 2)
+    fireEvent.change(searchInput, { target: { value: "expenses" } });
+    expect(screen.getByText("Expenses")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+
+    // Clearing search restores all rows
+    fireEvent.change(searchInput, { target: { value: "" } });
+    expect(screen.getByText("Revenue")).toBeInTheDocument();
+    expect(screen.getByText("Expenses")).toBeInTheDocument();
+
+    // Switching sheets clears search filter
+    fireEvent.change(searchInput, { target: { value: "revenue" } });
+    fireEvent.click(screen.getByRole("button", { name: "Summary" }));
+    expect(searchInput).toHaveValue("");
+    expect(screen.getByText("All good")).toBeInTheDocument();
   });
 });

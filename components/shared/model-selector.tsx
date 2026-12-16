@@ -17,12 +17,18 @@ import {
   ComboboxValue,
 } from "@/components/ui/combobox";
 import { type UserModelOption, useUserModels } from "@/hooks/use-user-models";
+import {
+  groupModelsByProvider,
+  type ModelGroup,
+} from "@/lib/providers/group-models-by-provider";
 import { cn } from "@/lib/utils";
 
 /**
  * Props for the ModelSelector component.
  */
 interface ModelSelectorProps {
+  /** Optional DOM id forwarded to the combobox trigger for label association. */
+  id?: string;
   /** The value (ID) of the currently selected model. */
   value: string;
   /** Callback invoked when the selection changes. */
@@ -42,14 +48,25 @@ interface ModelSelectorProps {
 }
 
 /**
- * Represents model group.
- *
- * @author Maruf Bepary
+ * Resolves the display label for the combobox trigger across loading, empty,
+ * unavailable-override, and selected states.
  */
-type ModelGroup = {
-  provider: string;
-  items: UserModelOption[];
-};
+function resolveTriggerLabel(
+  selected: unknown,
+  options: {
+    isLoading: boolean;
+    isEmpty: boolean;
+    hasUnavailableOverride: boolean;
+    value: string;
+    placeholder?: string;
+  },
+): string {
+  if (selected) return (selected as UserModelOption).label;
+  if (options.isLoading) return "Loading models...";
+  if (options.isEmpty) return "No models configured";
+  if (options.hasUnavailableOverride) return `Unavailable (${options.value})`;
+  return options.placeholder ?? "Select model...";
+}
 
 /**
  * A standalone, shared component for selecting AI models.
@@ -63,6 +80,7 @@ type ModelGroup = {
  * @returns A read-only combobox trigger with a searchable, provider-grouped popup.
  */
 export function ModelSelector({
+  id,
   value,
   onValueChange,
   className,
@@ -96,18 +114,7 @@ export function ModelSelector({
   const canShowClear =
     allowClear && !disabled && (Boolean(selectedModel) || Boolean(value));
 
-  const groupedModels = useMemo<ModelGroup[]>(() => {
-    const groups = new Map<string, UserModelOption[]>();
-    for (const model of models) {
-      const existing = groups.get(model.providerName);
-      if (existing) {
-        existing.push(model);
-      } else {
-        groups.set(model.providerName, [model]);
-      }
-    }
-    return Array.from(groups, ([provider, items]) => ({ provider, items }));
-  }, [models]);
+  const groupedModels = useMemo(() => groupModelsByProvider(models), [models]);
 
   return (
     <div
@@ -126,6 +133,7 @@ export function ModelSelector({
         disabled={disabled || isLoading || isEmpty}
       >
         <ComboboxTrigger
+          id={id}
           ref={triggerRef}
           aria-label="Select model"
           className={cn(
@@ -145,22 +153,20 @@ export function ModelSelector({
           >
             <ComboboxValue>
               {(selected) =>
-                selected
-                  ? (selected as UserModelOption).label
-                  : isLoading
-                    ? "Loading models..."
-                    : isEmpty
-                      ? "No models configured"
-                      : hasUnavailableOverride
-                        ? `Unavailable (${value})`
-                        : (placeholder ?? "Select model...")
+                resolveTriggerLabel(selected, {
+                  isLoading,
+                  isEmpty,
+                  hasUnavailableOverride,
+                  value,
+                  placeholder,
+                })
               }
             </ComboboxValue>
           </span>
         </ComboboxTrigger>
 
         <ComboboxContent
-          className="w-64 p-0"
+          className="flex max-h-[min(24rem,var(--available-height))] w-64 flex-col p-0 [&>[data-slot=combobox-filter]]:shrink-0"
           side="top"
           align="start"
           portalContainer={portalContainer}
@@ -170,8 +176,8 @@ export function ModelSelector({
             aria-label="Search models"
           />
           <ComboboxEmpty className="py-3">No models found.</ComboboxEmpty>
-          <ComboboxList>
-            {(group: ModelGroup) => (
+          <ComboboxList className="max-h-none min-h-0 flex-1">
+            {(group: ModelGroup<UserModelOption>) => (
               <ComboboxGroup key={group.provider} items={group.items}>
                 <ComboboxLabel className="text-muted-foreground/70 text-[10px] font-semibold tracking-wider capitalize">
                   {group.provider}
@@ -194,7 +200,7 @@ export function ModelSelector({
               </ComboboxGroup>
             )}
           </ComboboxList>
-          {footer && <div className="border-t p-2.5">{footer}</div>}
+          {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
         </ComboboxContent>
       </Combobox>
       {canShowClear && (

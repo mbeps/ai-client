@@ -23,6 +23,14 @@ export function buildChatAfterSubtreeRemoval(
   let newLeaf: string | null = deletedParentId ?? null;
   if (newLeaf) {
     newLeaf = getDeepestLeaf(updatedMessages, newLeaf);
+  } else {
+    const remainingRoots = Object.values(updatedMessages).filter(
+      (m) => m.parentId === null,
+    );
+    const fallbackRoot = remainingRoots[remainingRoots.length - 1];
+    if (fallbackRoot) {
+      newLeaf = getDeepestLeaf(updatedMessages, fallbackRoot.id);
+    }
   }
 
   return {

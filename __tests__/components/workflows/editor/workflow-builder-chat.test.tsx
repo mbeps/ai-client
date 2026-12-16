@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowBuilderChat } from "@/components/workflows/editor/workflow-builder-chat";
+import * as parkedApprovalsHelper from "@/lib/chat/find-parked-pending-approvals";
 
 const mockGetOrCreateWorkflowChat = vi.fn();
 const mockCreateWorkflowChat = vi.fn();
@@ -13,8 +14,20 @@ const mockHandleDeny = vi.fn();
 const mockHandleDisableApprovals = vi.fn();
 const mockUpsertChat = vi.fn();
 
-let capturedOnDone: ((content: string) => void) | undefined;
+let capturedOnDone:
+  | ((
+      content: string,
+      toolResults?: Array<{
+        toolName?: string;
+        result?: unknown;
+        status?: string;
+      }>,
+    ) => void)
+  | undefined;
 let mockPendingApprovals: unknown[] = [];
+let mockStoreChatMessages: Record<string, unknown> = {};
+let mockStoreChatCurrentLeafId: string | null = null;
+let capturedMessageThreadProps: Record<string, unknown> | undefined;
 
 vi.mock("@/actions/workflows/get-or-create-workflow-chat", () => ({
   getOrCreateWorkflowChat: (...args: unknown[]) =>
@@ -30,7 +43,16 @@ vi.mock("@/actions/chats/get-chat", () => ({
 vi.mock("@/hooks/chat/use-stream-response", () => ({
   useStreamResponse: (
     _chatId: string,
-    options?: { onDone?: (content: string) => void },
+    options?: {
+      onDone?: (
+        content: string,
+        toolResults?: Array<{
+          toolName?: string;
+          result?: unknown;
+          status?: string;
+        }>,
+      ) => void;
+    },
   ) => {
     capturedOnDone = options?.onDone;
     return {
@@ -59,34 +81,48 @@ vi.mock("@/hooks/use-api-error", () => ({
 }));
 
 vi.mock("@/lib/store/use-app-store", () => ({
-  useAppStore: {
-    getState: () => ({
-      upsertChat: (...args: unknown[]) => mockUpsertChat(...args),
-    }),
-  },
+  useAppStore: Object.assign(
+    (selector: (s: { chats: Record<string, unknown> }) => unknown) =>
+      selector({
+        chats: new Proxy(
+          {},
+          {
+            get: (_target, prop) =>
+              typeof prop === "string"
+                ? {
+                    id: prop,
+                    title: "Builder: Test",
+                    messages: mockStoreChatMessages,
+                    currentLeafId: mockStoreChatCurrentLeafId,
+                  }
+                : undefined,
+          },
+        ),
+      }),
+    {
+      getState: () => ({
+        upsertChat: (...args: unknown[]) => mockUpsertChat(...args),
+      }),
+    },
+  ),
 }));
 
 vi.mock("@/hooks/use-user-models", () => ({
   useUserModels: () => ({
     models: [
-      { id: "gpt-4o", capTools: true },
-      { id: "no-tools", capTools: false },
+      { id: "uuid-1", modelId: "gpt-4o", capTools: true },
+      { id: "uuid-2", modelId: "no-tools-slug", capTools: false },
     ],
   }),
 }));
 
-vi.mock("@/components/chat/use-chat-ui-store", () => ({
-  useChatStore: (chatId: string) => ({
-    storeChat: chatId
-      ? { id: chatId, title: "Builder: Test", messages: {}, currentLeafId: null }
-      : undefined,
-  }),
-}));
-
 vi.mock("@/components/chat/message-thread", () => ({
-  MessageThread: ({ chat }: { chat: { id: string } }) => (
-    <div data-testid="message-thread" data-chat-id={chat.id} />
-  ),
+  MessageThread: (props: Record<string, unknown> & { chat: { id: string } }) => {
+    capturedMessageThreadProps = props;
+    return (
+      <div data-testid="message-thread" data-chat-id={props.chat.id} />
+    );
+  },
 }));
 
 vi.mock("@/components/chat/streaming-section", () => ({
@@ -104,26 +140,44 @@ vi.mock("@/components/chat/tool-approval-dialog", () => ({
     ) : null,
 }));
 
+let capturedOnSendResult: unknown;
+
 vi.mock("@/components/chat/chat-input", () => ({
   ChatInput: ({
     minimalMode,
     onSend,
+    onSelectionsChange,
   }: {
     minimalMode?: boolean;
+    onSelectionsChange?: (selections: { modelId: string }) => void;
     onSend: (
       content: string,
       attachments: unknown[],
       model: string,
       selectedServerIds: string[],
       selectedTools: string[],
-    ) => Promise<void> | void;
+    ) => Promise<unknown> | unknown;
   }) => (
     <div data-testid="chat-input" data-minimal={String(Boolean(minimalMode))}>
       <button
         type="button"
-        onClick={() => onSend("Add a filter node", [], "gpt-4o", [], [])}
+        onClick={async () => {
+          capturedOnSendResult = await onSend(
+            "Add a filter node",
+            [],
+            "gpt-4o",
+            [],
+            [],
+          );
+        }}
       >
         Send Mock
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelectionsChange?.({ modelId: "no-tools-slug" })}
+      >
+        Select Non-Tool Model
       </button>
     </div>
   ),
@@ -134,6 +188,9 @@ describe("WorkflowBuilderChat", () => {
     vi.clearAllMocks();
     capturedOnDone = undefined;
     mockPendingApprovals = [];
+    mockStoreChatMessages = {};
+    mockStoreChatCurrentLeafId = null;
+    capturedMessageThreadProps = undefined;
     mockGetOrCreateWorkflowChat.mockResolvedValue({
       ok: true,
       value: { id: "chat-wf-1", title: "Builder: Test", workflowId: "wf-1" },
@@ -249,7 +306,7 @@ describe("WorkflowBuilderChat", () => {
     });
   });
 
-  it("calls onWorkflowMutated when onDone fires after manage_workflow", async () => {
+  it("calls onWorkflowMutated only when onDone reports a successful manage_workflow tool result", async () => {
     const onWorkflowMutated = vi.fn();
     render(
       <WorkflowBuilderChat
@@ -261,8 +318,69 @@ describe("WorkflowBuilderChat", () => {
 
     await screen.findByTestId("chat-input");
     capturedOnDone?.("Done");
+    capturedOnDone?.("Done", [
+      { toolName: "manage_workflow", status: "complete", result: { error: "Failed" } },
+    ]);
+    capturedOnDone?.("Done", [
+      { toolName: "other_tool", status: "complete", result: { ok: true } },
+    ]);
+    expect(onWorkflowMutated).not.toHaveBeenCalled();
 
+    capturedOnDone?.("Done", [
+      { toolName: "manage_workflow", status: "complete", result: { ok: true } },
+    ]);
     expect(onWorkflowMutated).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers parked pending approvals from persisted thread metadata on reload", async () => {
+    const parkedSpy = vi.spyOn(
+      parkedApprovalsHelper,
+      "findParkedPendingApprovals",
+    );
+    mockStoreChatMessages = {
+      "u-1": {
+        id: "u-1",
+        role: "user",
+        content: "Add node",
+        parentId: null,
+        childrenIds: ["a-1"],
+      },
+      "a-1": {
+        id: "a-1",
+        role: "assistant",
+        content: "",
+        parentId: "u-1",
+        childrenIds: [],
+        metadata: JSON.stringify({
+          pendingApprovals: [
+            {
+              approvalId: "app-reloaded",
+              toolCallId: "tc-reloaded",
+              toolName: "manage_workflow",
+              args: {},
+              signature: "sig-1",
+            },
+          ],
+        }),
+      },
+    };
+    mockStoreChatCurrentLeafId = "a-1";
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    expect(parkedSpy).toHaveBeenCalled();
+    expect(screen.getByTestId("tool-approval-dialog")).toBeInTheDocument();
+  });
+
+  it("omits no-op edit/delete/regenerate/branch callbacks from MessageThread", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    expect(capturedMessageThreadProps?.onEdit).toBeUndefined();
+    expect(capturedMessageThreadProps?.onDelete).toBeUndefined();
+    expect(capturedMessageThreadProps?.onRegenerate).toBeUndefined();
+    expect(capturedMessageThreadProps?.onNavigateBranch).toBeUndefined();
   });
 
   it("creates a new workflow chat when New chat is clicked", async () => {
@@ -320,5 +438,38 @@ describe("WorkflowBuilderChat", () => {
 
     await screen.findByTestId("chat-input");
     expect(screen.getByTestId("tool-approval-dialog")).toBeInTheDocument();
+  });
+
+  it("shows non-tool-model banner when model is matched by modelId", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await screen.findByTestId("chat-input");
+    fireEvent.click(screen.getByRole("button", { name: /select non-tool model/i }));
+
+    expect(
+      screen.getByText(/Selected model does not support tool calling/i),
+    ).toBeInTheDocument();
+  });
+
+  it("returns false from handleSend when onBeforeSend returns false or streamResponse returns false", async () => {
+    const onBeforeSend = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mockStreamResponse.mockResolvedValueOnce(false);
+
+    render(
+      <WorkflowBuilderChat
+        workflowId="wf-1"
+        isNew={false}
+        onBeforeSend={onBeforeSend}
+      />,
+    );
+
+    await screen.findByTestId("chat-input");
+    fireEvent.click(screen.getByRole("button", { name: /send mock/i }));
+    await waitFor(() => expect(onBeforeSend).toHaveBeenCalledTimes(1));
+    expect(capturedOnSendResult).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /send mock/i }));
+    await waitFor(() => expect(mockStreamResponse).toHaveBeenCalledTimes(1));
+    expect(capturedOnSendResult).toBe(false);
   });
 });

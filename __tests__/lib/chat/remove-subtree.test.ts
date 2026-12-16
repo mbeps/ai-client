@@ -3,6 +3,13 @@ import { removeSubtree } from "@/lib/chat/remove-subtree";
 import type { MessageMap } from "@/types/message/message-map";
 
 describe("removeSubtree", () => {
+  it("removes cyclic descendants without recursing forever", () => {
+    const messages: MessageMap = {
+      a: { id: "a", role: "user", content: "", createdAt: new Date(), parentId: null, childrenIds: ["b"] },
+      b: { id: "b", role: "user", content: "", createdAt: new Date(), parentId: "a", childrenIds: ["a"] },
+    };
+    expect(removeSubtree(messages, "a").updatedMessages).toEqual({});
+  });
   it("handles non-existent message ID", () => {
     const messages: MessageMap = {};
     const result = removeSubtree(messages, "non-existent");

@@ -18,9 +18,11 @@ import type { Chat } from "@/types/chat/chat";
 export function ChatOptions({
   chat,
   trigger,
+  redirectPath = ROUTES.CHATS.path,
 }: {
   chat: Chat;
   trigger?: React.ReactNode;
+  redirectPath?: string;
 }) {
   const [showMove, setShowMove] = useState(false);
 
@@ -41,7 +43,8 @@ export function ChatOptions({
     type: "Chat",
     onRename: (id, name) => renameChatDb(id, name),
     onDelete: (id) => deleteChatDb(id),
-    redirectPath: ROUTES.CHATS.path,
+    redirectPath,
+    useRouterRefresh: true,
   });
 
   const items = [
@@ -50,11 +53,15 @@ export function ChatOptions({
       icon: <Edit2 className="mr-2 h-4 w-4" />,
       onClick: () => setShowRename(true),
     },
-    {
-      label: "Move Chat",
-      icon: <FolderOutput className="mr-2 h-4 w-4" />,
-      onClick: () => setShowMove(true),
-    },
+    ...(chat.workflowId
+      ? []
+      : [
+          {
+            label: "Move Chat",
+            icon: <FolderOutput className="mr-2 h-4 w-4" />,
+            onClick: () => setShowMove(true),
+          },
+        ]),
 
     {
       label: "Delete Chat",
@@ -83,12 +90,14 @@ export function ChatOptions({
         deleteTitle="Delete Chat"
         trigger={trigger}
       />
-      <MoveChatDialog
-        isOpen={showMove}
-        onClose={() => setShowMove(false)}
-        chatId={chat.id}
-        currentProjectId={chat.projectId}
-      />
+      {!chat.workflowId && (
+        <MoveChatDialog
+          isOpen={showMove}
+          onClose={() => setShowMove(false)}
+          chatId={chat.id}
+          currentProjectId={chat.projectId}
+        />
+      )}
     </>
   );
 }

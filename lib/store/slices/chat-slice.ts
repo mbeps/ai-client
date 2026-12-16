@@ -7,6 +7,8 @@ import { renameChat as renameChatAction } from "@/actions/chats/rename-chat";
 import { updateChatKnowledgebase } from "@/actions/chats/update-chat-knowledgebase";
 import { updateCurrentLeaf as updateCurrentLeafAction } from "@/actions/chats/update-current-leaf";
 import { updateMessageMetadata as updateMessageMetadataAction } from "@/actions/chats/update-message-metadata";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { fail } from "@/lib/result/fail";
 import { buildChatAfterSubtreeRemoval } from "@/lib/store/slices/chat/build-chat-after-subtree-removal";
 import { buildChatWithCurrentLeaf } from "@/lib/store/slices/chat/build-chat-with-current-leaf";
 import { buildChatWithInsertedMessage } from "@/lib/store/slices/chat/build-chat-with-inserted-message";
@@ -25,6 +27,18 @@ import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
 import type { AppState } from "@/types/app/app-state";
 
 /**
+ * Normalizes a thrown error into a structured INTERNAL Result failure.
+ */
+function toInternalError(error: unknown, fallbackMessage: string) {
+  return fail({
+    code: ERROR_CODE.INTERNAL,
+    message:
+      error instanceof Error && error.message ? error.message : fallbackMessage,
+    ref: crypto.randomUUID(),
+  });
+}
+
+/**
  * Type representing the chat-specific slice of the global Zustand store.
  * Includes all chat management actions (create, delete, update messages, etc.)
  * and database persistence methods.
@@ -41,6 +55,7 @@ type ChatSlice = Pick<
   | "updateMessageMetadataDb"
   | "loadChats"
   | "upsertChat"
+  | "upsertChats"
   | "renameChatDb"
   | "moveChatDb"
   | "createChatDb"
@@ -111,7 +126,10 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     const previousChat = get().chats[chatId];
     get().deleteMessage(chatId, messageId);
     try {
-      await deleteMessageAction(chatId, messageId, newLeafId);
+      const res = await deleteMessageAction(chatId, messageId, newLeafId);
+      if (res?.ok === false) {
+        throw new Error(res.error?.message || "Failed to delete message");
+      }
     } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
@@ -133,11 +151,18 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       };
     });
     try {
-      await updateCurrentLeafAction(chatId, leafId);
-    } catch {
+      const res = await updateCurrentLeafAction(chatId, leafId);
+      if (res?.ok === false) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return toInternalError(error, "Failed to switch message branch");
     }
   },
 
@@ -179,11 +204,18 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       };
     });
     try {
-      await updateMessageMetadataAction(messageId, metadata);
-    } catch {
+      const res = await updateMessageMetadataAction(messageId, metadata);
+      if (res?.ok === false) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return toInternalError(error, "Failed to update message metadata");
     }
   },
 
@@ -214,6 +246,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     }));
   },
 
+  upsertChats: (incomingChats) => {
+    if (incomingChats.length === 0) return;
+    set((state) => {
+      const nextChats = { ...state.chats };
+      for (const chat of incomingChats) {
+        nextChats[chat.id] = mergeUpsertedChat(nextChats[chat.id], chat);
+      }
+      return { chats: nextChats };
+    });
+  },
+
   renameChatDb: async (id, title) => {
     const previousChat = get().chats[id];
     set((state) => {
@@ -233,10 +276,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, id, previousChat),
         }));
       }
-    } catch {
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, id, previousChat),
       }));
+      return toInternalError(error, "Failed to rename chat");
     }
   },
 
@@ -259,10 +304,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, id, previousChat),
         }));
       }
-    } catch {
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, id, previousChat),
       }));
+      return toInternalError(error, "Failed to move chat");
     }
   },
 
@@ -273,9 +320,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         ? res.ok
           ? res.value
           : null
-        : (res as any);
+        : (res as Awaited<ReturnType<typeof createChat>> extends {
+            ok: true;
+            value: infer V;
+          }
+            ? V
+            : never);
     if (!row) {
-      throw new Error((res as any)?.error?.message ?? "Failed to create chat");
+      throw new Error(
+        (res as { error?: { message?: string } } | null)?.error?.message ??
+          "Failed to create chat",
+      );
     }
     const newChat = buildNewChatFromRow(row);
     set((state) => ({ chats: { ...state.chats, [row.id]: newChat } }));
@@ -283,7 +338,6 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   deleteChatDb: async (chatId) => {
-    useChatToolsStore.getState().clearChatTools(chatId);
     const previousChat = get().chats[chatId];
     set((state) => {
       const { [chatId]: removed, ...rest } = state.chats;
@@ -295,11 +349,15 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
         }));
+      } else {
+        useChatToolsStore.getState().clearChatTools(chatId);
       }
-    } catch {
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return toInternalError(error, "Failed to delete chat");
     }
   },
 
@@ -325,10 +383,12 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           chats: createChatRollbackState(state.chats, chatId, previousChat),
         }));
       }
-    } catch {
+      return res;
+    } catch (error) {
       set((state) => ({
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
+      return toInternalError(error, "Failed to update knowledge base");
     }
   },
 

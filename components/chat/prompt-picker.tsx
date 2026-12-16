@@ -104,10 +104,18 @@ export function PromptPicker({
 
   const handleToggleAll = () => {
     if (onSelectAll && onClearAll) {
+      const filteredIds = new Set(filteredItems.map((item) => item.id));
+      const offFilterSelected = allItems.filter(
+        (item) => selectedPromptIds?.has(item.id) && !filteredIds.has(item.id),
+      );
       if (isAllSelected) {
-        onClearAll();
+        if (offFilterSelected.length === 0) {
+          onClearAll();
+        } else {
+          onSelectAll(offFilterSelected);
+        }
       } else {
-        onSelectAll(filteredItems);
+        onSelectAll([...offFilterSelected, ...filteredItems]);
       }
     } else if (onTogglePrompt && selectedPromptIds) {
       if (isAllSelected) {

@@ -21,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
 import { useApiError } from "@/hooks/use-api-error";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
 /**
@@ -31,7 +30,6 @@ import type { AiProviderRow } from "@/types/provider/ai-provider-row";
  */
 type ProviderListProps = {
   providers: AiProviderRow[];
-  models: AiModelRow[];
   onRefresh: () => Promise<void>;
 };
 
@@ -40,29 +38,15 @@ type ProviderListProps = {
  * Clicking a provider card's edit action navigates to the dedicated provider detail page.
  *
  * @param props.providers - Array of configured providers to display.
- * @param props.models - Array of models (for counting models per provider).
  * @param props.onRefresh - Callback to refresh the provider list after mutations.
  * @author Maruf Bepary
  */
-export function ProviderList({
-  providers,
-  models,
-  onRefresh,
-}: ProviderListProps) {
+export function ProviderList({ providers, onRefresh }: ProviderListProps) {
   const { handleApiError } = useApiError();
   const [search, setSearch] = useState("");
   const [providerToDelete, setProviderToDelete] =
     useState<AiProviderRow | null>(null);
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null);
-
-  const _modelCountByProvider = useMemo(
-    () =>
-      models.reduce<Record<string, number>>((acc, model) => {
-        acc[model.providerId] = (acc[model.providerId] ?? 0) + 1;
-        return acc;
-      }, {}),
-    [models],
-  );
 
   const filteredProviders = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -80,18 +64,35 @@ export function ProviderList({
   const runAction = async (
     providerId: string,
     action: () => Promise<unknown>,
+    fallbackError = "Provider action failed",
   ): Promise<void> => {
     setBusyProviderId(providerId);
     try {
       const res = await action();
-      if (res && typeof res === "object" && "ok" in res && !(res as any).ok) {
-        handleApiError((res as any).error, "Provider action failed");
+      if (res && typeof res === "object" && "ok" in res && !res.ok) {
+        handleApiError((res as { error?: unknown }).error, fallbackError);
         return;
       }
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
     } catch (error) {
-      handleApiError(error, "Provider action failed");
+      handleApiError(error, fallbackError);
+    } finally {
+      setBusyProviderId(null);
+    }
+  };
+
+  const handleTestConnection = async (providerId: string): Promise<void> => {
+    setBusyProviderId(providerId);
+    try {
+      const result = await testProviderConnection(providerId);
+      if (!result.ok) {
+        handleApiError(result.error, "Connection failed");
+        return;
+      }
+      toast.success("Connection successful");
+    } catch (error) {
+      handleApiError(error, "Connection failed");
     } finally {
       setBusyProviderId(null);
     }
@@ -136,36 +137,31 @@ export function ProviderList({
                   toggleProvider(provider.id, checked),
                 )
               }
-              onTest={() =>
-                void runAction(provider.id, async () => {
-                  const result = await testProviderConnection(provider.id);
-                  if (!result.ok) {
-                    handleApiError(result.error, "Connection failed");
-                    return;
-                  }
-                  toast.success("Connection successful");
-                })
-              }
+              onTest={() => void handleTestConnection(provider.id)}
               onSync={() =>
-                void runAction(provider.id, async () => {
-                  const result = await syncProviderModels(provider.id);
-                  if (!result.ok) {
-                    handleApiError(result.error, "Model sync failed");
-                    return;
-                  }
-                  const data = result.value;
-                  if (data.limitExceeded) {
-                    toast.warning("Model Limit Reached", {
-                      description: `Found ${data.totalDiscovered?.toLocaleString()} models; displaying first 1,000.`,
-                    });
-                  } else {
-                    const message =
-                      data.deleted > 0
-                        ? `Sync complete: +${data.added}, ${data.unchanged} unchanged, -${data.deleted} removed`
-                        : `Sync complete: +${data.added}, ${data.unchanged} unchanged`;
-                    toast.success(message);
-                  }
-                })
+                void runAction(
+                  provider.id,
+                  async () => {
+                    const result = await syncProviderModels(provider.id);
+                    if (!result.ok) {
+                      return result;
+                    }
+                    const data = result.value;
+                    if (data.limitExceeded) {
+                      toast.warning("Model Limit Reached", {
+                        description: `Found ${data.totalDiscovered?.toLocaleString()} models; displaying first 1,000.`,
+                      });
+                    } else {
+                      const message =
+                        data.deleted > 0
+                          ? `Sync complete: +${data.added}, ${data.unchanged} unchanged, -${data.deleted} removed`
+                          : `Sync complete: +${data.added}, ${data.unchanged} unchanged`;
+                      toast.success(message);
+                    }
+                    return result;
+                  },
+                  "Model sync failed",
+                )
               }
             />
           ))}

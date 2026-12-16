@@ -47,6 +47,7 @@ const chainable = vi.hoisted(() => {
   }
   c.where = vi.fn();
   c.returning = vi.fn();
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
 
@@ -80,25 +81,34 @@ import { inngest } from "@/lib/inngest/client";
 import { requireSession } from "@/lib/auth/require-session";
 
 describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
+  const KB_1 = "11111111-1111-4111-8111-111111111111";
+  const KB_2 = "22222222-2222-4222-8222-222222222222";
+  const FOREIGN_KB = "33333333-3333-4333-8333-333333333333";
+  let ownedResult: unknown[] = [];
   let selectResult: unknown[] = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
+    ownedResult = [{ id: KB_1 }];
+    selectResult = [];
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    // call 1: s3Key select (awaited); call 2: delete path → object with
-    // returning() so db.delete().where().returning() resolves; call 3: project update
+    chainable.transaction.mockImplementation(
+      async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
+    );
+    // call 1: owned KB IDs select; call 2: s3Key select inside tx; call 3: delete path; subsequent calls: unbinds
     let whereCall = 0;
     chainable.where.mockImplementation(() => {
       whereCall++;
-      if (whereCall === 1) return Promise.resolve(selectResult);
-      if (whereCall === 2) return { returning: chainable.returning };
+      if (whereCall === 1) return Promise.resolve(ownedResult);
+      if (whereCall === 2) return Promise.resolve(selectResult);
+      if (whereCall === 3) return { returning: chainable.returning };
       return Promise.resolve([]);
     });
-    chainable.returning.mockResolvedValue([{ id: "kb-1" }]);
+    chainable.returning.mockResolvedValue([{ id: KB_1 }]);
     vi.mocked(requireSession).mockResolvedValue({
       user: { id: "user-1", name: "Test User", email: "test@example.com" },
       session: { id: "session-1" },
@@ -113,10 +123,10 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     });
     chainable.returning.mockImplementation((() => {
       order.push("delete-returning");
-      return Promise.resolve([{ id: "kb-1" }]);
+      return Promise.resolve([{ id: KB_1 }]);
     }) as never);
 
-    await deleteKnowledgebase("kb-1");
+    await deleteKnowledgebase(KB_1);
 
     expect(order.indexOf("select")).toBeLessThan(
       order.indexOf("delete-returning"),
@@ -124,14 +134,13 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
   });
 
   it("sends DeleteObjectCommand per document key", async () => {
-    // s3Keys come from the awaited select (where call 1), not returning()
     selectResult = [
       { s3Key: "kb/kb-1/doc-1/file.pdf" },
       { s3Key: "kb/kb-1/doc-2/notes.txt" },
     ];
     sendMock.mockResolvedValue({});
 
-    const result = await deleteKnowledgebase(["kb-1"]);
+    const result = await deleteKnowledgebase([KB_1]);
 
     expect(sendMock).toHaveBeenCalledTimes(2);
     expect(sendMock).toHaveBeenNthCalledWith(
@@ -145,10 +154,9 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
   });
 
   it("scopes the DB delete to the owner via where", async () => {
-    chainable.returning.mockResolvedValue([{ id: "kb-1" }]);
-    await deleteKnowledgebase("kb-1");
+    chainable.returning.mockResolvedValue([{ id: KB_1 }]);
+    await deleteKnowledgebase(KB_1);
     expect(chainable.where).toHaveBeenCalled();
-    // Ownership filter: userId must be scoped to the requesting user
     expect(eq).toHaveBeenCalledWith(kbDocument.userId, "user-1");
   });
 
@@ -156,7 +164,7 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     selectResult = [{ s3Key: "kb/kb-1/doc-1/file.pdf" }];
     sendMock.mockRejectedValue(new Error("S3 down"));
 
-    await expect(deleteKnowledgebase("kb-1")).resolves.toEqual({
+    await expect(deleteKnowledgebase(KB_1)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
@@ -172,7 +180,7 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     selectResult = [{ s3Key: "kb/kb-1/doc-1/file.pdf" }];
     sendMock.mockRejectedValue("String S3 failure");
 
-    await expect(deleteKnowledgebase("kb-1")).resolves.toEqual({
+    await expect(deleteKnowledgebase(KB_1)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
@@ -180,29 +188,57 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
 
   it("sends Inngest reindex.cancel event before DB delete", async () => {
     selectResult = [];
-    await deleteKnowledgebase("kb-1");
+    await deleteKnowledgebase(KB_1);
 
     expect(inngest.send).toHaveBeenCalledWith({
       name: "knowledgebase/reindex.cancel",
-      data: { kbId: "kb-1" },
+      data: { kbId: KB_1 },
     });
   });
 
-  it("sends Inngest reindex.cancel events for multiple knowledgebases", async () => {
+  it("sends Inngest reindex.cancel events for multiple owned knowledgebases", async () => {
+    ownedResult = [{ id: KB_1 }, { id: KB_2 }];
+    chainable.returning.mockResolvedValueOnce([{ id: KB_1 }, { id: KB_2 }]);
     selectResult = [];
-    await deleteKnowledgebase(["kb-1", "kb-2"]);
+    await deleteKnowledgebase([KB_1, KB_2]);
 
     expect(inngest.send).toHaveBeenCalledWith([
-      { name: "knowledgebase/reindex.cancel", data: { kbId: "kb-1" } },
-      { name: "knowledgebase/reindex.cancel", data: { kbId: "kb-2" } },
+      { name: "knowledgebase/reindex.cancel", data: { kbId: KB_1 } },
+      { name: "knowledgebase/reindex.cancel", data: { kbId: KB_2 } },
     ]);
+  });
+
+  it("filters out foreign KB IDs before Inngest, Qdrant, and DB operations", async () => {
+    ownedResult = [{ id: KB_1 }];
+    chainable.returning.mockResolvedValueOnce([{ id: KB_1 }]);
+
+    const res = await deleteKnowledgebase([KB_1, FOREIGN_KB]);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
+    expect(inngest.send).toHaveBeenCalledWith({
+      name: "knowledgebase/reindex.cancel",
+      data: { kbId: KB_1 },
+    });
+    expect(deletePointsByKbIdsMock).toHaveBeenCalledWith([KB_1]);
+  });
+
+  it("returns NOT_FOUND without calling Inngest, Qdrant, or S3 when 0 owned KBs match", async () => {
+    ownedResult = [];
+
+    const res = await deleteKnowledgebase(FOREIGN_KB);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
+    expect(deletePointsByKbIdsMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("logs warning and still resolves when deletePointsByKbIds fails with Error", async () => {
     selectResult = [];
     deletePointsByKbIdsMock.mockRejectedValueOnce(new Error("Qdrant failure"));
 
-    await expect(deleteKnowledgebase("kb-1")).resolves.toEqual({
+    await expect(deleteKnowledgebase(KB_1)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
@@ -212,7 +248,7 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     selectResult = [];
     deletePointsByKbIdsMock.mockRejectedValueOnce("String error");
 
-    await expect(deleteKnowledgebase("kb-1")).resolves.toEqual({
+    await expect(deleteKnowledgebase(KB_1)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
@@ -222,7 +258,7 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     selectResult = [];
     chainable.returning.mockResolvedValueOnce([]);
 
-    const res = await deleteKnowledgebase("kb-1");
+    const res = await deleteKnowledgebase(KB_1);
     expect(res).toEqual({
       ok: false,
       error: expect.objectContaining({
@@ -231,13 +267,44 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     });
   });
 
-  it("clears project.knowledgebaseId for deleted knowledgebases", async () => {
+  it("clears agent, workflow, and workflow_node references in transaction (DB-08)", async () => {
     selectResult = [];
-    await deleteKnowledgebase("kb-1");
+    await deleteKnowledgebase(KB_1);
 
-    expect(chainable.update).toHaveBeenCalled();
-    expect(chainable.set).toHaveBeenCalledWith(
-      expect.objectContaining({ knowledgebaseId: null }),
+    expect(chainable.transaction).toHaveBeenCalled();
+    expect(chainable.update).toHaveBeenCalledTimes(3);
+  });
+
+  it("succeeds even when inngest.send rejects", async () => {
+    selectResult = [];
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+
+    const res = await deleteKnowledgebase(KB_1);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
+  });
+
+  it("succeeds even when inngest.send rejects with a non-Error value", async () => {
+    selectResult = [];
+    vi.mocked(inngest.send).mockRejectedValueOnce("String inngest error");
+
+    const res2 = await deleteKnowledgebase(KB_1);
+    expect(res2).toEqual({ ok: true, value: { deletedCount: 1 } });
+  });
+
+  it("rejects invalid UUIDs and batches exceeding MAX_DELETE_BATCH_SIZE (50)", async () => {
+    const invalidRes = await deleteKnowledgebase("not-a-uuid");
+    expect(invalidRes.ok).toBe(false);
+    if (!invalidRes.ok) {
+      expect(invalidRes.error.code).toBe("INVALID_INPUT");
+    }
+
+    const tooMany = Array.from({ length: 51 }, (_, i) =>
+      `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
     );
+    const batchRes = await deleteKnowledgebase(tooMany);
+    expect(batchRes.ok).toBe(false);
+    if (!batchRes.ok) {
+      expect(batchRes.error.code).toBe("INVALID_INPUT");
+    }
   });
 });

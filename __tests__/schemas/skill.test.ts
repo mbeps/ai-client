@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bundledFilesSchema,
   createSkillSchema,
   skillSchema,
   updateSkillSchema,
@@ -98,7 +99,7 @@ describe("createSkillSchema", () => {
     expect(emptyContent.success).toBe(false);
   });
 
-  it("accepts valid projectIds or assistantIds", () => {
+  it("accepts valid projectIds or agentIds", () => {
     const withProject = createSkillSchema.safeParse({
       name: "proj-skill",
       displayName: "Project Skill",
@@ -108,24 +109,24 @@ describe("createSkillSchema", () => {
     });
     expect(withProject.success).toBe(true);
 
-    const withAssistant = createSkillSchema.safeParse({
+    const withAgent = createSkillSchema.safeParse({
       name: "asst-skill",
-      displayName: "Assistant Skill",
+      displayName: "Agent Skill",
       description: "Desc",
       content: "Content",
-      assistantIds: ["asst-1", "asst-2"],
+      agentIds: ["asst-1", "asst-2"],
     });
-    expect(withAssistant.success).toBe(true);
+    expect(withAgent.success).toBe(true);
   });
 
-  it("accepts when both projectIds and assistantIds are provided", () => {
+  it("accepts when both projectIds and agentIds are provided", () => {
     const dual = createSkillSchema.safeParse({
       name: "dual-skill",
       displayName: "Dual Skill",
       description: "Desc",
       content: "Content",
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(dual.success).toBe(true);
   });
@@ -140,24 +141,51 @@ describe("updateSkillSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts updating projectIds or assistantIds", () => {
+  it("accepts updating projectIds or agentIds", () => {
     const updateProj = updateSkillSchema.safeParse({
       projectIds: ["proj-2"],
     });
     expect(updateProj.success).toBe(true);
 
-    const updateAsst = updateSkillSchema.safeParse({
-      assistantIds: ["asst-2"],
+    const updateAgent = updateSkillSchema.safeParse({
+      agentIds: ["asst-2"],
     });
-    expect(updateAsst.success).toBe(true);
+    expect(updateAgent.success).toBe(true);
   });
 
-  it("accepts update when both projectIds and assistantIds are provided", () => {
+  it("accepts update when both projectIds and agentIds are provided", () => {
     const dual = updateSkillSchema.safeParse({
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(dual.success).toBe(true);
+  });
+
+  it("does not inject default projectIds or agentIds on partial updates", () => {
+    const parsed = updateSkillSchema.parse({ displayName: "Only Name" });
+    expect(parsed.projectIds).toBeUndefined();
+    expect(parsed.agentIds).toBeUndefined();
+  });
+
+  it("rejects SKILL.md and duplicate case-insensitive paths in files", () => {
+    const withBody = updateSkillSchema.safeParse({
+      files: [{ path: "SKILL.md", content: "body" }],
+    });
+    expect(withBody.success).toBe(false);
+
+    const withDupes = updateSkillSchema.safeParse({
+      files: [
+        { path: "references/Guide.md", content: "a" },
+        { path: "references/guide.md", content: "b" },
+      ],
+    });
+    expect(withDupes.success).toBe(false);
+
+    const withAncestor = bundledFilesSchema.safeParse([
+      { path: "references", content: "a" },
+      { path: "references/guide.md", content: "b" },
+    ]);
+    expect(withAncestor.success).toBe(false);
   });
 
   it("validates slug if name is provided in update", () => {
@@ -192,7 +220,7 @@ describe("skillSchema", () => {
       files: [],
       enabled: true,
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
       createdAt: new Date(),
       updatedAt: new Date(),
     });

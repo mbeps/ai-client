@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 /**
  * Next.js instrumentation hook to configure LogTape logging on server startup.
  * Runs once when a new Next.js server instance starts up.
@@ -18,19 +20,11 @@ export async function register() {
  * @param context - Routing context (routerKind, routePath, routeType)
  * @author Maruf Bepary
  */
-export async function onRequestError(
-  error: unknown,
-  request: {
-    path: string;
-    method: string;
-    headers: Record<string, string>;
-  },
-  context: {
-    routerKind: string;
-    routePath: string;
-    routeType: string;
-  },
-) {
+export const onRequestError: Instrumentation.onRequestError = async (
+  error,
+  request,
+  context,
+) => {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { getLogger } = await import("@/lib/logger");
     const log = getLogger(["app", "instrumentation"]);
@@ -47,4 +41,4 @@ export async function onRequestError(
       },
     );
   }
-}
+};

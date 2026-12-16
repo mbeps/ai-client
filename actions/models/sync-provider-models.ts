@@ -1,24 +1,30 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
-import { deleteModel } from "@/actions/models/delete-model";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
+import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import { buildProviderRequestHeaders } from "@/lib/providers/build-provider-request-headers";
 import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
+
+const MAX_PROVIDER_MODELS_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 export type SyncProviderModelsResult = {
   added: number;
@@ -40,6 +46,10 @@ export type SyncProviderModelsError =
       readonly message: string;
       readonly status?: number;
       readonly url?: string;
+    }
+  | {
+      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
+      readonly message: string;
     };
 
 /**
@@ -49,7 +59,7 @@ export type SyncProviderModelsError =
  */
 type ProviderModelsResponse = {
   data?: Array<{
-    id?: string;
+    id?: unknown;
   }>;
 };
 
@@ -118,7 +128,10 @@ async function fetchProviderEndpointModels(
   headers: Record<string, string>,
   userId: string,
   isRequired = false,
-): Promise<Array<{ id?: string }>> {
+): Promise<Array<{ id?: unknown }>> {
+  const parsedUrl = new URL(url);
+  const cleanUrl = `${parsedUrl.protocol}//${parsedUrl.host}${parsedUrl.pathname}`;
+
   try {
     const response = await fetch(url, {
       method: "GET",
@@ -127,36 +140,60 @@ async function fetchProviderEndpointModels(
       signal: AbortSignal.timeout(10_000),
     });
 
-    if (!response.ok) {
-      const parsed = new URL(url);
-      const cleanUrl = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+    try {
+      if (!response.ok) {
+        log.warn(
+          "Provider endpoint returned non-OK status (status: {status}, url: {url})",
+          {
+            url: cleanUrl,
+            status: response.status,
+            userId,
+          },
+        );
 
-      log.warn(
-        "Provider endpoint returned non-OK status (status: {status}, url: {url})",
-        {
-          url: cleanUrl,
-          status: response.status,
-          userId,
-        },
-      );
-
-      if (isRequired) {
-        const message =
-          response.status === 404
-            ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
-            : `Failed to fetch models from provider (HTTP ${response.status})`;
-        throw new AppException({
-          code: ERROR_CODE.UPSTREAM_HTTP,
-          message,
-          status: response.status,
-          url: cleanUrl,
-        });
+        if (isRequired) {
+          const message =
+            response.status === 404
+              ? `The provider returned HTTP 404 for ${cleanUrl}. Check the base URL (it usually ends with /v1).`
+              : `Failed to fetch models from provider (HTTP ${response.status})`;
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message,
+            status: response.status,
+            url: cleanUrl,
+          });
+        }
+        return [];
       }
-      return [];
-    }
 
-    const payload = (await response.json()) as ProviderModelsResponse;
-    return payload.data ?? [];
+      const bounded = await readBoundedText(
+        response,
+        MAX_PROVIDER_MODELS_RESPONSE_BYTES,
+      );
+      if (!bounded.ok) {
+        if (isRequired) {
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message: bounded.error,
+          });
+        }
+        return [];
+      }
+
+      const payload = JSON.parse(bounded.text) as ProviderModelsResponse;
+      if (!Array.isArray(payload?.data)) {
+        if (isRequired) {
+          throw new AppException({
+            code: ERROR_CODE.UPSTREAM_HTTP,
+            message: "Invalid /models response format from provider",
+          });
+        }
+        return [];
+      }
+      return payload.data;
+    } finally {
+      await response.body?.cancel().catch(() => undefined);
+    }
   } catch (err) {
     if (err instanceof AppException) {
       throw err;
@@ -172,7 +209,7 @@ async function fetchProviderEndpointModels(
     }
     log.error("Failed to fetch models from endpoint: {error}", {
       error: err instanceof Error ? err.message : String(err),
-      url,
+      url: cleanUrl,
       userId,
     });
     return [];
@@ -191,7 +228,7 @@ async function fetchProviderEndpointModels(
  * @author Maruf Bepary
  */
 function collectDiscoveredModels(
-  list: Array<{ id?: string }>,
+  list: Array<{ id?: unknown }>,
   endpoint: string,
   sourcePrefix: string,
   resolveType: (modelId: string) => "chat" | "embedding",
@@ -199,13 +236,13 @@ function collectDiscoveredModels(
   invalidModels: InvalidModel[],
 ): void {
   for (const m of list) {
-    if (!m.id) {
+    if (typeof m.id !== "string") {
       invalidModels.push({ endpoint, source: sourcePrefix });
       continue;
     }
     const modelId = m.id.trim();
-    if (!modelId) {
-      invalidModels.push({ endpoint, source: `${sourcePrefix} (empty)` });
+    if (!modelId || modelId.length > 255 || modelId.includes("\0")) {
+      invalidModels.push({ endpoint, source: `${sourcePrefix} (invalid)` });
       continue;
     }
     if (!modelsMap.has(modelId)) {
@@ -290,7 +327,15 @@ function resolveDiscoveredModelType(
  * @returns Added and unchanged model counts
  * @author Maruf Bepary
  */
+type SyncTx = Pick<typeof db, "select" | "insert" | "update" | "delete">;
+
+/**
+ * Synchronizes discovered models to the database using batch operations inside `tx`.
+ * Inserts new models in a single batch insert (`onConflictDoNothing`), groups modelType
+ * updates into at most 3 batch updates, and counts added and unchanged models.
+ */
 async function batchSyncDiscoveredModels(
+  tx: SyncTx,
   providerId: string,
   userId: string,
   models: DiscoveredModel[],
@@ -298,6 +343,7 @@ async function batchSyncDiscoveredModels(
 ): Promise<{ added: number; unchanged: number }> {
   const existingMap = new Map(existingModels.map((m) => [m.modelId, m]));
   const toInsert: Array<typeof aiModel.$inferInsert> = [];
+  const typeUpdates = new Map<"chat" | "embedding" | "both", string[]>();
   let added = 0;
   let unchanged = 0;
 
@@ -325,7 +371,6 @@ async function batchSyncDiscoveredModels(
         isManuallyAdded: false,
         isEnabled: false,
       });
-      added += 1;
       continue;
     }
 
@@ -335,18 +380,29 @@ async function batchSyncDiscoveredModels(
     }
 
     if (existing.modelType !== modelType) {
-      await db
-        .update(aiModel)
-        .set({
-          modelType,
-          updatedAt: new Date(),
-        })
-        .where(eq(aiModel.id, existing.id));
+      const group = typeUpdates.get(modelType) ?? [];
+      group.push(existing.id);
+      typeUpdates.set(modelType, group);
     }
   }
 
+  for (const [modelType, ids] of typeUpdates.entries()) {
+    await tx
+      .update(aiModel)
+      .set({
+        modelType,
+        updatedAt: new Date(),
+      })
+      .where(and(inArray(aiModel.id, ids), eq(aiModel.userId, userId)));
+  }
+
   if (toInsert.length > 0) {
-    await db.insert(aiModel).values(toInsert);
+    const insertedRows = await tx
+      .insert(aiModel)
+      .values(toInsert)
+      .onConflictDoNothing()
+      .returning({ id: aiModel.id });
+    added = insertedRows.length;
   }
 
   return { added, unchanged };
@@ -384,34 +440,16 @@ async function loadValidatedProvider(providerId: string, userId: string) {
   return provider;
 }
 
-/**
- * Builds HTTP headers including bearer auth if apiKey is present.
- *
- * @param decoded - Decrypted provider credentials and configuration
- * @returns Header dictionary
- * @author Maruf Bepary
- */
-function buildProviderHeaders(
-  decoded: ReturnType<typeof decodeProviderRecord>,
-): Record<string, string> {
-  return {
-    ...(decoded.apiKey ? { Authorization: `Bearer ${decoded.apiKey}` } : {}),
-    ...decoded.headers,
-  };
-}
-
-/**
- * Removes synced models that are no longer returned by the provider API.
- *
- * @param existingModels - Existing models loaded for the provider
- * @param discoveredModelIds - Set of model identifiers discovered in latest sync
- * @returns Number of removed stale models
- * @author Maruf Bepary
- */
 async function deleteStaleSyncedModels(
+  tx: SyncTx,
+  userId: string,
   existingModels: ExistingModelRecord[],
   discoveredModelIds: Set<string>,
 ): Promise<number> {
+  if (discoveredModelIds.size === 0) {
+    return 0;
+  }
+
   const staleModelIdsToDelete = existingModels
     .filter(
       (model) =>
@@ -423,8 +461,18 @@ async function deleteStaleSyncedModels(
     return 0;
   }
 
-  const deleteRes = await deleteModel(staleModelIdsToDelete);
-  return deleteRes.ok ? deleteRes.value.deletedCount : 0;
+  const deletedRows = await tx
+    .delete(aiModel)
+    .where(
+      and(
+        inArray(aiModel.id, staleModelIdsToDelete),
+        eq(aiModel.userId, userId),
+      ),
+    )
+    .returning({ id: aiModel.id, modelId: aiModel.modelId });
+
+  await unbindDeletedModelRefs(tx, userId, deletedRows);
+  return deletedRows.length;
 }
 
 /**
@@ -440,17 +488,21 @@ export const syncProviderModels = defineAction(
     providerId: string,
   ): Promise<Result<SyncProviderModelsResult, SyncProviderModelsError>> => {
     const session = await requireSession();
+    const validatedProviderId = idField.parse(providerId);
 
     log.info("Starting provider model sync (providerId: {providerId})", {
-      providerId,
+      providerId: validatedProviderId,
       userId: session.user.id,
     });
 
     try {
-      const provider = await loadValidatedProvider(providerId, session.user.id);
+      const provider = await loadValidatedProvider(
+        validatedProviderId,
+        session.user.id,
+      );
       const decoded = decodeProviderRecord(provider);
-      const baseUrl = provider.baseUrl.replace(/\/$/, "");
-      const commonHeaders = buildProviderHeaders(decoded);
+      const baseUrl = provider.baseUrl.replace(/\/+$/, "");
+      const commonHeaders = buildProviderRequestHeaders(decoded);
 
       // Probe both endpoints
       const [standardList, embeddingList] = await Promise.all([
@@ -509,40 +561,45 @@ export const syncProviderModels = defineAction(
         });
       }
 
-      // Check if model count exceeds 1000-model limit
+      // Check if model count exceeds 1000-model limit; preserve full ID set before slicing
       const totalDiscovered = modelsMap.size;
       const limitExceeded = totalDiscovered > 1000;
-
-      // Process discovered models (limit to 1000 to prevent OOM)
+      const discoveredModelIds = new Set(modelsMap.keys());
       const allModels = Array.from(modelsMap.values()).slice(0, 1000);
-      const discoveredModelIds = new Set(allModels.map((m) => m.id));
 
-      const existingModels = await db
-        .select({
-          id: aiModel.id,
-          modelId: aiModel.modelId,
-          modelType: aiModel.modelType,
-          isManuallyAdded: aiModel.isManuallyAdded,
-        })
-        .from(aiModel)
-        .where(
-          and(
-            eq(aiModel.providerId, provider.id),
-            eq(aiModel.userId, session.user.id),
-          ),
+      const { added, unchanged, deleted } = await db.transaction(async (tx) => {
+        const existingModels = await tx
+          .select({
+            id: aiModel.id,
+            modelId: aiModel.modelId,
+            modelType: aiModel.modelType,
+            isManuallyAdded: aiModel.isManuallyAdded,
+          })
+          .from(aiModel)
+          .where(
+            and(
+              eq(aiModel.providerId, provider.id),
+              eq(aiModel.userId, session.user.id),
+            ),
+          );
+
+        const syncCounts = await batchSyncDiscoveredModels(
+          tx,
+          provider.id,
+          session.user.id,
+          allModels,
+          existingModels,
         );
 
-      const { added, unchanged } = await batchSyncDiscoveredModels(
-        provider.id,
-        session.user.id,
-        allModels,
-        existingModels,
-      );
+        const deletedCount = await deleteStaleSyncedModels(
+          tx,
+          session.user.id,
+          existingModels,
+          discoveredModelIds,
+        );
 
-      const deleted = await deleteStaleSyncedModels(
-        existingModels,
-        discoveredModelIds,
-      );
+        return { ...syncCounts, deleted: deletedCount };
+      });
 
       log.info(
         "Provider model sync complete (added: {added}, unchanged: {unchanged}, deleted: {deleted})",
@@ -561,6 +618,9 @@ export const syncProviderModels = defineAction(
     } catch (err) {
       if (err instanceof AppException) {
         return fail(err.error as SyncProviderModelsError);
+      }
+      if (err instanceof ProviderKeyCorruptedError) {
+        return fail({ code: err.code, message: err.message });
       }
       throw err;
     }

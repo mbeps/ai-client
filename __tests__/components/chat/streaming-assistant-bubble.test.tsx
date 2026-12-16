@@ -62,7 +62,7 @@ describe("StreamingAssistantBubble", () => {
     render(
       <StreamingAssistantBubble
         content="Streaming output"
-        assistantName="Research Bot"
+        agentName="Research Bot"
       />,
     );
 
@@ -143,5 +143,37 @@ describe("StreamingAssistantBubble", () => {
 
     await userEvent.click(artifactButton);
     expect(onToggleArtifact).toHaveBeenCalled();
+  });
+
+  it("extracts storage markdown download links and streaming tool downloads across text deltas", () => {
+    const activeToolCalls: ToolCallState[] = [
+      {
+        toolCallId: "call-dl-1",
+        toolName: "export_csv",
+        state: "done",
+        args: { file_path: "data.csv" },
+        result: {
+          download_url: "https://s3.example.com/outputs/data.csv",
+          filename: "data.csv",
+        },
+      },
+    ];
+
+    const { rerender } = render(
+      <StreamingAssistantBubble
+        content="No links yet"
+        activeToolCalls={activeToolCalls}
+      />,
+    );
+    expect(screen.getByText("data.csv")).toBeDefined();
+
+    rerender(
+      <StreamingAssistantBubble
+        content="Download [Report](https://s3.example.com/attachments/report.pdf)"
+        activeToolCalls={activeToolCalls}
+      />,
+    );
+    expect(screen.getByText("data.csv")).toBeDefined();
+    expect(screen.getAllByText("Report").length).toBeGreaterThanOrEqual(2);
   });
 });

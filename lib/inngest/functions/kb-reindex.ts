@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -6,7 +7,7 @@ import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
 
-const log = getLogger(["inngest", "kb", "reindex"]);
+const log = getLogger(["app", "inngest", "kb", "reindex"]);
 
 /**
  * Inngest durable function re-indexing an entire knowledge base.
@@ -17,7 +18,7 @@ const log = getLogger(["inngest", "kb", "reindex"]);
 export const reindexKbFunction = inngest.createFunction(
   {
     id: "reindex-knowledgebase",
-    singleton: { key: "event.data.kbId", mode: "skip" },
+    singleton: { key: "event.data.kbId", mode: "cancel" },
     retries: 1,
     cancelOn: [
       {
@@ -32,6 +33,16 @@ export const reindexKbFunction = inngest.createFunction(
           .update(knowledgebase)
           .set({ indexStatus: "stale", updatedAt: new Date() })
           .where(eq(knowledgebase.id, kbId));
+        await db
+          .update(kbDocument)
+          .set({
+            status: "failed",
+            statusMessage: "Reindex failed before document could be processed.",
+            updatedAt: new Date(),
+          })
+          .where(
+            and(eq(kbDocument.kbId, kbId), eq(kbDocument.status, "pending")),
+          );
       }
     },
     triggers: [{ event: "knowledgebase/reindex" }],
@@ -48,7 +59,7 @@ export const reindexKbFunction = inngest.createFunction(
           and(eq(knowledgebase.id, kbId), eq(knowledgebase.userId, userId)),
         );
 
-      if (!kb) throw new Error(`Knowledge base ${kbId} not found`);
+      if (!kb) throw new NonRetriableError(`Knowledge base ${kbId} not found`);
 
       await db
         .update(knowledgebase)

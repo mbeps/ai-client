@@ -39,6 +39,9 @@ export function buildAssistantFinishMetadata({
   approvalRound?: number;
   parentUserMessageId?: string;
 }): string {
+  const hasPendingApprovals =
+    Array.isArray(pendingApprovals) && pendingApprovals.length > 0;
+
   return JSON.stringify({
     model,
     reasoning,
@@ -48,15 +51,24 @@ export function buildAssistantFinishMetadata({
       args: tc.args,
       ...(tc.serverName ? { serverName: tc.serverName } : {}),
     })),
-    toolResults: completedTools.map((tc) => ({
-      toolCallId: tc.toolCallId,
-      toolName: tc.toolName,
-      result:
-        tc.result !== undefined
-          ? tc.result
-          : { error: "Tool execution was interrupted" },
-      ...(tc.serverName ? { serverName: tc.serverName } : {}),
-    })),
+    toolResults: hasPendingApprovals
+      ? completedTools
+          .filter((tc) => tc.result !== undefined)
+          .map((tc) => ({
+            toolCallId: tc.toolCallId,
+            toolName: tc.toolName,
+            result: tc.result,
+            ...(tc.serverName ? { serverName: tc.serverName } : {}),
+          }))
+      : completedTools.map((tc) => ({
+          toolCallId: tc.toolCallId,
+          toolName: tc.toolName,
+          result:
+            tc.result !== undefined
+              ? tc.result
+              : { error: "Tool execution was interrupted" },
+          ...(tc.serverName ? { serverName: tc.serverName } : {}),
+        })),
     usage,
     finishReason,
     ...(durationMs !== undefined ? { durationMs } : {}),

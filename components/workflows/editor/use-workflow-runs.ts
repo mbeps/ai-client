@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listWorkflowRuns } from "@/actions/workflow-runs/list-workflow-runs";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/state-helpers";
 import type { WorkflowRunItem } from "@/types/workflows/workflow";
 
 /**
@@ -27,7 +28,7 @@ export function useWorkflowRuns(
           return;
         }
         if (mounted) {
-          setRuns(res.value as unknown as WorkflowRunItem[]);
+          setRuns(res.value.map(mapRunRowToWorkflowRun));
         }
       } catch (err) {
         handleApiError(err, "Failed to load workflow runs");

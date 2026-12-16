@@ -25,6 +25,17 @@ import type { ChatRow } from "@/types/chat/chat-row";
 import type { MessageRow } from "@/types/message/message-row";
 
 describe("chat store pure helpers", () => {
+  it("selects the deepest leaf of the last remaining root after deleting a root", () => {
+    const message = (id: string, parentId: string | null, childrenIds: string[]) => ({ id, parentId, childrenIds, role: "user" as const, content: "", createdAt: new Date() });
+    const chat: Chat = { id: "c", title: "Chat", updatedAt: new Date(), currentLeafId: "deleted", messages: {
+      deleted: message("deleted", null, []),
+      root: message("root", null, ["child"]),
+      child: message("child", "root", []),
+    } };
+    const result = buildChatAfterSubtreeRemoval(chat, "deleted");
+    expect(result.newLeafId).toBe("child");
+    expect(result.updatedChat.messages.deleted).toBeUndefined();
+  });
   describe("groupMessagesByChatId", () => {
     it("returns an empty map for empty message rows", () => {
       const result = groupMessagesByChatId([]);
@@ -161,7 +172,7 @@ describe("chat store pure helpers", () => {
       expect(chat.id).toBe("chat-1");
       expect(chat.title).toBe("Test Chat");
       expect(chat.projectId).toBe("proj-1");
-      expect(chat.assistantId).toBe("asst-1");
+      expect(chat.agentId).toBe("asst-1");
       expect(chat.knowledgebaseId).toBe("kb-1");
       expect(chat.currentLeafId).toBe("leaf-1");
       expect(chat.messages).toEqual({});
@@ -176,7 +187,7 @@ describe("chat store pure helpers", () => {
       };
       const chat = buildHydratedChat(row, undefined, false);
       expect(chat.projectId).toBeUndefined();
-      expect(chat.assistantId).toBeUndefined();
+      expect(chat.agentId).toBeUndefined();
       expect(chat.knowledgebaseId).toBeNull();
     });
 
@@ -708,7 +719,7 @@ describe("chat store pure helpers", () => {
       expect(chat.id).toBe("c-new");
       expect(chat.title).toBe("Brand New Chat");
       expect(chat.projectId).toBe("p-1");
-      expect(chat.assistantId).toBe("a-1");
+      expect(chat.agentId).toBe("a-1");
       expect(chat.knowledgebaseId).toBe("kb-1");
       expect(chat.createdAt).toEqual(new Date("2026-03-01T00:00:00Z"));
       expect(chat.updatedAt).toEqual(new Date("2026-03-01T00:00:00Z"));
@@ -730,7 +741,7 @@ describe("chat store pure helpers", () => {
 
       const chat = buildNewChatFromRow(row);
       expect(chat.projectId).toBeUndefined();
-      expect(chat.assistantId).toBeUndefined();
+      expect(chat.agentId).toBeUndefined();
       expect(chat.knowledgebaseId).toBeNull();
       expect(chat.currentLeafId).toBeNull();
     });
@@ -889,6 +900,78 @@ describe("chat store pure helpers", () => {
 
       const result = createChatRollbackState(currentChats, "c1", undefined);
       expect(result).toBe(currentChats);
+    });
+  });
+
+  describe("populateMessagesAndTree (multi-attachment indexing)", () => {
+    it("groups multiple attachments per message and skips attachments without messageId", () => {
+      const chats: Record<string, Chat> = {
+        c1: {
+          id: "c1",
+          title: "Chat 1",
+          updatedAt: new Date(),
+          messages: {},
+          currentLeafId: null,
+        },
+      };
+      const messages: MessageRow[] = [
+        {
+          id: "m1",
+          chatId: "c1",
+          role: "user",
+          content: "hello",
+          parentId: null,
+          metadata: null,
+          createdAt: new Date(),
+        },
+      ];
+      const attachments: AttachmentRow[] = [
+        {
+          id: "a1",
+          messageId: "m1",
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "one.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 10,
+          s3Key: "k1",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+        {
+          id: "a2",
+          messageId: "m1",
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "two.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 20,
+          s3Key: "k2",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+        {
+          id: "a3",
+          messageId: null,
+          chatId: "c1",
+          userId: "u1",
+          workflowRunId: null,
+          name: "orphan.txt",
+          mimeType: "text/plain",
+          type: "document",
+          sizeBytes: 5,
+          s3Key: "k3",
+          extractedText: null,
+          createdAt: new Date(),
+        },
+      ];
+
+      populateMessagesAndTree(chats, messages, attachments);
+      expect(chats.c1.messages.m1.attachments).toHaveLength(2);
     });
   });
 });

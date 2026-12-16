@@ -5,6 +5,7 @@ import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
 import {
@@ -70,13 +71,18 @@ export const exportProviderRegistry = defineAction(
           )
       : [];
 
+    const modelsByProvider = new Map<string, typeof models>();
+    for (const model of models) {
+      const list = modelsByProvider.get(model.providerId) ?? [];
+      list.push(model);
+      modelsByProvider.set(model.providerId, list);
+    }
+
     return ok({
       version: "1",
       exportedAt: new Date().toISOString(),
       providers: providers.map((provider) => {
-        const providerModels = models.filter(
-          (model) => model.providerId === provider.id,
-        );
+        const providerModels = modelsByProvider.get(provider.id) ?? [];
 
         return {
           name: provider.name,
@@ -98,15 +104,7 @@ export const exportProviderRegistry = defineAction(
             },
             reasoningEffortFormat:
               (model.reasoningEffortFormat as ReasoningEffortFormat) || "none",
-            modelOptions: model.modelOptions
-              ? (() => {
-                  try {
-                    return JSON.parse(model.modelOptions);
-                  } catch {
-                    return null;
-                  }
-                })()
-              : null,
+            modelOptions: parseJsonRecord(model.modelOptions),
             isManuallyAdded: model.isManuallyAdded,
             isEnabled: model.isEnabled,
           })),

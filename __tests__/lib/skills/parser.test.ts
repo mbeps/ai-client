@@ -400,8 +400,9 @@ description: This is line one
     eocd.writeUInt32LE(local.length, 16);
 
     const zipBuffer = Buffer.concat([local, cd, eocd]);
-    const extracted = extractSkillFromZip(zipBuffer);
-    expect(extracted.content).toBe("# Unsupported Method Content");
+    expect(() => extractSkillFromZip(zipBuffer)).toThrow(
+      "Unsupported ZIP compression method (99)",
+    );
   });
 
   it("handles fallback parsing with zlib-deflate sync fallback, corrupted data, and unsupported method", () => {
@@ -456,13 +457,17 @@ description: This is line one
     data3.copy(local3, 30 + fileName3.length);
 
     // Valid zlib entry succeeds
-    const validBuffer = Buffer.concat([local1, local3]);
-    const extractedValid = extractSkillFromZip(validBuffer);
+    const extractedValid = extractSkillFromZip(local1);
     expect(extractedValid.content).toContain("Zlib Deflated Fallback");
-    expect(extractedValid.files.some((f) => f.path === "other.bin")).toBe(true);
+
+    // Unsupported compression method 99 is rejected
+    const unsupportedBuffer = Buffer.concat([local1, local3]);
+    expect(() => extractSkillFromZip(unsupportedBuffer)).toThrow(
+      "Unsupported ZIP compression method (99)",
+    );
 
     // Corrupted entry throws Invalid or oversized ZIP entry
-    const fallbackBuffer = Buffer.concat([local1, local2, local3]);
+    const fallbackBuffer = Buffer.concat([local1, local2]);
     expect(() => extractSkillFromZip(fallbackBuffer)).toThrow(
       "Invalid or oversized ZIP entry",
     );
@@ -552,8 +557,9 @@ description: This is line one
     eocd.writeUInt32LE(local.length, 16);
 
     const zipBuffer = Buffer.concat([local, cd, eocd]);
-    const extracted = extractSkillFromZip(zipBuffer, "fallback-on-corrupt-entries");
-    expect(extracted.name).toBe("fallback-on-corrupt-entries");
+    expect(() =>
+      extractSkillFromZip(zipBuffer, "fallback-on-corrupt-entries"),
+    ).toThrow("Invalid or corrupted ZIP entry");
   });
 
   it("covers remaining parser branches and edge cases", () => {
@@ -636,8 +642,9 @@ description: This is line one
     truncatedLocal.writeUInt16LE(0, 28);
     fileName.copy(truncatedLocal, 30);
 
-    const extractedTruncated = extractSkillFromZip(truncatedLocal);
-    expect(extractedTruncated.files.length).toBe(0);
+    expect(() => extractSkillFromZip(truncatedLocal)).toThrow(
+      "Invalid or corrupted ZIP entry",
+    );
 
     // 6. Directory entries and relativePath ending in slash
     const skillData = {
@@ -770,9 +777,10 @@ describe("parseZipBuffer directory detection", () => {
 
     const entries = parseZipBuffer(patched);
 
-    expect(entries.ok ? entries.value.map((e) => e.path) : []).toEqual([
-      "SKILL.md",
-    ]);
+    expect(entries.ok).toBe(false);
+    if (!entries.ok) {
+      expect(entries.error.code).toBe("INVALID_INPUT");
+    }
   });
 
   it("marks a zero-length-name entry as a directory only via the size check", () => {
@@ -903,7 +911,7 @@ description:
     expect(parsed.content).toBe("# Body");
   });
 
-  it("treats a central-directory entry with both sizes zero as a directory", () => {
+  it("treats a central-directory 0-byte entry without trailing slash as a file, not a directory", () => {
     // `isDirectory` is `fileName.endsWith("/") || (uncompressedSize === 0 && compressedSize === 0)`.
     // "emptyfile" does not end with "/", so the second operand must be
     // evaluated to reach the second arm.
@@ -943,7 +951,7 @@ description:
     if (entriesRes.ok) {
       expect(entriesRes.value).toHaveLength(1);
       expect(entriesRes.value[0].path).toBe("emptyfile");
-      expect(entriesRes.value[0].isDirectory).toBe(true);
+      expect(entriesRes.value[0].isDirectory).toBe(false);
     }
   });
 
@@ -966,5 +974,98 @@ description:
     if (!res.ok) {
       expect(res.error.message).toBe("Failed to parse ZIP buffer");
     }
+  });
+});
+
+describe("Task 2D.4 skill parser & zip hardening", () => {
+  it("strips only matching outer quotes and caps displayName at 100 and description at 500", () => {
+    const parsed = parseSkillMarkdown(`---
+name: quote-test
+displayName: "${"A".repeat(120)}"
+description: '${"B".repeat(600)}'
+---
+Body`);
+    expect(parsed.displayName).toBe("A".repeat(100));
+    expect(parsed.description).toBe("B".repeat(500));
+
+    const mismatched = parseSkillMarkdown(`---
+name: mismatch-test
+displayName: "unpaired'
+description: "single-sided
+---
+Body`);
+    expect(mismatched.displayName).toBe("\"unpaired'");
+    expect(mismatched.description).toBe("\"single-sided");
+  });
+
+  it("collapses newlines in formatSkillMarkdown displayName and description", () => {
+    const formatted = formatSkillMarkdown({
+      name: "newline-test",
+      displayName: "Line 1\nLine 2\r\nLine 3",
+      description: "Desc 1\nDesc 2",
+      content: "Body",
+    });
+    expect(formatted).toContain("displayName: Line 1 Line 2 Line 3");
+    expect(formatted).toContain("description: Desc 1 Desc 2");
+  });
+
+  it("normalizes ./pkg/SKILL.md, nested __MACOSX/.DS_Store, and prefers shallowest SKILL.md", () => {
+    const stored = (name: string, content: string) => {
+      const nameBuf = Buffer.from(name, "utf8");
+      const data = Buffer.from(content, "utf8");
+      const local = Buffer.alloc(30 + nameBuf.length + data.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(0, 8);
+      local.writeUInt32LE(data.length, 18);
+      local.writeUInt32LE(data.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+      data.copy(local, 30 + nameBuf.length);
+
+      const cd = Buffer.alloc(46 + nameBuf.length);
+      cd.writeUInt32LE(0x02014b50, 0);
+      cd.writeUInt16LE(20, 4);
+      cd.writeUInt16LE(20, 6);
+      cd.writeUInt16LE(0, 10);
+      cd.writeUInt32LE(data.length, 20);
+      cd.writeUInt32LE(data.length, 24);
+      cd.writeUInt16LE(nameBuf.length, 28);
+      nameBuf.copy(cd, 46);
+      return { local, cd };
+    };
+
+    const entries = [
+      stored("./pkg/nested/SKILL.md", "---\nname: deep\n---\nDeep"),
+      stored("./pkg/SKILL.md", "---\nname: root\n---\nRoot"),
+      stored("./pkg/__macosx/junk.md", "junk"),
+      stored("./pkg/sub/.ds_store", "junk"),
+      stored("./pkg/references/guide.md", "Guide"),
+    ];
+    let offset = 0;
+    const locals: Buffer[] = [];
+    const cds: Buffer[] = [];
+    for (const e of entries) {
+      e.cd.writeUInt32LE(offset, 42);
+      locals.push(e.local);
+      cds.push(e.cd);
+      offset += e.local.length;
+    }
+    const localPart = Buffer.concat(locals);
+    const cdPart = Buffer.concat(cds);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdPart.length, 12);
+    eocd.writeUInt32LE(localPart.length, 16);
+
+    const extracted = extractSkillFromZip(Buffer.concat([localPart, cdPart, eocd]));
+    expect(extracted.name).toBe("root");
+    expect(extracted.content).toBe("Root");
+    expect(extracted.files.map((f) => f.path)).toEqual([
+      "nested/SKILL.md",
+      "references/guide.md",
+    ]);
   });
 });

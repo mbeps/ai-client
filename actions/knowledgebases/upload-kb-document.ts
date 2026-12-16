@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
@@ -12,12 +12,13 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
+import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { ensureBucket } from "@/lib/storage/ensure-bucket";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { Result } from "@/types/result";
@@ -62,36 +63,44 @@ export const uploadKbDocument = defineAction(
       });
     }
 
-    const file = formData.get("file") as File | null;
-    const kbId = formData.get("kbId") as string | null;
+    const rawFile = formData.get("file");
+    const rawKbId = formData.get("kbId");
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No file provided",
       });
     }
-    if (!kbId) {
+    const file = rawFile;
+    if (typeof rawKbId !== "string" || !rawKbId) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "No kbId provided",
       });
     }
-
-    const [kb] = await db
-      .select({ id: knowledgebase.id })
-      .from(knowledgebase)
-      .where(
-        and(
-          eq(knowledgebase.id, kbId),
-          eq(knowledgebase.userId, session.user.id),
-        ),
-      );
-
-    if (!kb) {
+    const kbIdParsed = idField.safeParse(rawKbId);
+    if (!kbIdParsed.success) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
+      });
+    }
+    const kbId = kbIdParsed.data;
+
+    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    if (!kbRes.ok) {
+      return kbRes;
+    }
+
+    const [countRow] = await db
+      .select({ docCount: count() })
+      .from(kbDocument)
+      .where(eq(kbDocument.kbId, kbId));
+    if (countRow.docCount >= KB_CONFIG.MAX_DOCS_PER_KB) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Knowledge base cannot exceed ${KB_CONFIG.MAX_DOCS_PER_KB} documents.`,
       });
     }
 
@@ -116,7 +125,6 @@ export const uploadKbDocument = defineAction(
     const safeName = sanitiseFilename(file.name);
     const s3Key = `kb/${kbId}/${documentId}/${safeName}`;
 
-    await ensureBucket();
     const buffer = Buffer.from(await file.arrayBuffer());
 
     // DB-first: insert the row, then upload; compensate by deleting the row if

@@ -1,10 +1,12 @@
 import { streamText } from "ai";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { PROMPTS } from "@/config/prompts";
 import { db } from "@/drizzle/db";
 import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import {
@@ -12,11 +14,18 @@ import {
   translationChannel,
 } from "@/lib/inngest/translation-channel";
 import { getLogger } from "@/lib/logger";
+import { deleteObject } from "@/lib/storage/delete-object";
+import { downloadObject } from "@/lib/storage/download-object";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
+const MAX_TRANSLATION_IMAGE_BYTES = 15 * 1024 * 1024;
+const TRANSLATION_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
 
-const log = getLogger(["inngest", "workflow", "translation"]);
+const log = getLogger(["app", "inngest", "workflow", "translation"]);
 
 /**
  * Represents translation workflow event data.
@@ -32,7 +41,7 @@ interface TranslationWorkflowEventData {
   modelId?: string;
   reasoningEffort?: ReasoningEffort;
   isImage?: boolean;
-  attachmentDataUrl?: string;
+  attachmentS3Key?: string;
   attachmentMimeType?: string;
 }
 
@@ -86,7 +95,30 @@ export const executeTranslationWorkflow = inngest.createFunction(
   {
     id: "execute-translation-workflow",
     retries: 0,
+    concurrency: { limit: 1, key: "event.data.translationId" },
+    cancelOn: [
+      { event: "workflows/translate.cancel", match: "data.translationId" },
+    ],
     triggers: [{ event: "workflows/translate.execute" }],
+    onFailure: async ({ event, error }) => {
+      const data = event.data.event.data as TranslationWorkflowEventData;
+      const appErr = toAppError(error);
+      await db
+        .update(workflowTranslation)
+        .set({
+          status: "failed",
+          errorMessage: appErr.message,
+        })
+        .where(
+          and(
+            eq(workflowTranslation.id, data.translationId),
+            ne(workflowTranslation.status, "completed"),
+          ),
+        );
+      if (data.attachmentS3Key) {
+        await deleteObject(data.attachmentS3Key).catch(() => undefined);
+      }
+    },
   },
   async ({ event }) => {
     const {
@@ -98,7 +130,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
       modelId,
       reasoningEffort,
       isImage,
-      attachmentDataUrl,
+      attachmentS3Key,
       attachmentMimeType,
     } = event.data as TranslationWorkflowEventData;
 
@@ -120,10 +152,20 @@ export const executeTranslationWorkflow = inngest.createFunction(
     };
 
     try {
-      await db
+      const startedRows = await db
         .update(workflowTranslation)
         .set({ status: "translating" })
-        .where(eq(workflowTranslation.id, translationId));
+        .where(
+          and(
+            eq(workflowTranslation.id, translationId),
+            ne(workflowTranslation.status, "failed"),
+          ),
+        )
+        .returning({ id: workflowTranslation.id });
+
+      if (startedRows.length === 0) {
+        return { success: false, cancelled: true, translationId };
+      }
 
       await emit({
         type: "start",
@@ -134,8 +176,25 @@ export const executeTranslationWorkflow = inngest.createFunction(
         ? await fetchProviderWithModel(userId, { modelId })
         : await resolveDefaultChatProvider(userId);
 
+      if (isImage && !resolved.modelRow?.capVision) {
+        throw new AppException({
+          code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+          message:
+            "Selected model does not support vision for image translation.",
+        });
+      }
+
+      const imagePayload: Buffer | undefined =
+        isImage && attachmentS3Key
+          ? await downloadObject(attachmentS3Key, {
+              maxBytes: MAX_TRANSLATION_IMAGE_BYTES,
+            })
+          : undefined;
+
       const sourceDesc =
-        sourceLanguage === "auto" || sourceLanguage === "Auto Detect"
+        sourceLanguage === "auto" ||
+        sourceLanguage === "Detect Language" ||
+        sourceLanguage === "Auto Detect"
           ? "automatically detected language"
           : sourceLanguage;
 
@@ -148,6 +207,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
 
       const result = streamText({
         model: resolved.sdkProvider.chat(resolved.modelId),
+        timeout: TRANSLATION_LLM_TIMEOUT,
         headers: reasoningEffort
           ? { "x-ai-client-reasoning-effort": reasoningEffort }
           : undefined,
@@ -156,12 +216,12 @@ export const executeTranslationWorkflow = inngest.createFunction(
             role: "user",
             content: [
               { type: "text", text: prompt },
-              ...(isImage && attachmentDataUrl
+              ...(isImage && imagePayload
                 ? [
                     {
                       type: "file" as const,
-                      data: attachmentDataUrl,
-                      mediaType: attachmentMimeType ?? "image",
+                      data: imagePayload,
+                      mediaType: attachmentMimeType || "image/png",
                     },
                   ]
                 : []),
@@ -177,32 +237,37 @@ export const executeTranslationWorkflow = inngest.createFunction(
 
       const finalTranslated = accumulated.trim();
 
-      await db
+      const completedRows = await db
         .update(workflowTranslation)
         .set({
           status: "completed",
           translatedText: finalTranslated,
         })
-        .where(eq(workflowTranslation.id, translationId));
+        .where(
+          and(
+            eq(workflowTranslation.id, translationId),
+            ne(workflowTranslation.status, "failed"),
+          ),
+        )
+        .returning({ id: workflowTranslation.id });
 
-      await emit({
-        type: "finish",
-        translatedText: finalTranslated,
-      });
+      if (completedRows.length > 0) {
+        await emit({
+          type: "finish",
+          translatedText: finalTranslated,
+        });
+      }
 
       return { success: true, translationId, translatedText: finalTranslated };
     } catch (error) {
       const appErr = toAppError(error);
-      const errorMessage =
-        appErr.code === "INTERNAL" && error instanceof Error
-          ? error.message
-          : appErr.message;
+      const errorMessage = appErr.message;
 
       log.error(
         "Translation workflow failed (translationId: {translationId}): {error}",
         {
           translationId,
-          error: errorMessage,
+          error: error instanceof Error ? error.message : errorMessage,
           code: appErr.code,
         },
       );
@@ -222,6 +287,15 @@ export const executeTranslationWorkflow = inngest.createFunction(
       });
 
       throw error;
+    } finally {
+      if (attachmentS3Key) {
+        await deleteObject(attachmentS3Key).catch((err) => {
+          log.warn("Failed to delete temporary translation S3 image", {
+            attachmentS3Key,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
     }
   },
 );

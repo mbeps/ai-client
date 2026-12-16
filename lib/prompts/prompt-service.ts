@@ -1,3 +1,4 @@
+import { count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
@@ -5,6 +6,7 @@ import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
@@ -15,43 +17,43 @@ import type { CommonError } from "@/types/error/common-error";
 import type { PromptRow } from "@/types/prompt/prompt-row";
 import type { Result } from "@/types/result";
 
-function formatIssues(error: z.ZodError): string[] {
-  return error.issues.map((i) =>
-    i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-  );
-}
+const MAX_PROMPTS_PER_USER = 200;
 
 async function verifyOwnedScopeIds(
   userId: string,
   projectIds: string[] | undefined,
   agentIds: string[] | undefined,
 ): Promise<Result<true, CommonError>> {
-  if (projectIds && projectIds.length > 0) {
-    const uniqueProjectIds = [...new Set(projectIds)];
-    const owned = await db
-      .select({ id: project.id })
-      .from(project)
-      .where(whereOwner(project, uniqueProjectIds, userId));
-    if (owned.length !== uniqueProjectIds.length) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "One or more projects not found",
-      });
-    }
+  const uniqueProjectIds = projectIds?.length ? [...new Set(projectIds)] : [];
+  const uniqueAgentIds = agentIds?.length ? [...new Set(agentIds)] : [];
+
+  const [ownedProjects, ownedAgents] = await Promise.all([
+    uniqueProjectIds.length > 0
+      ? db
+          .select({ id: project.id })
+          .from(project)
+          .where(whereOwner(project, uniqueProjectIds, userId))
+      : null,
+    uniqueAgentIds.length > 0
+      ? db
+          .select({ id: agent.id })
+          .from(agent)
+          .where(whereOwner(agent, uniqueAgentIds, userId))
+      : null,
+  ]);
+
+  if (ownedProjects && ownedProjects.length !== uniqueProjectIds.length) {
+    return fail({
+      code: ERROR_CODE.NOT_FOUND,
+      message: "One or more projects not found",
+    });
   }
 
-  if (agentIds && agentIds.length > 0) {
-    const uniqueAgentIds = [...new Set(agentIds)];
-    const owned = await db
-      .select({ id: agent.id })
-      .from(agent)
-      .where(whereOwner(agent, uniqueAgentIds, userId));
-    if (owned.length !== uniqueAgentIds.length) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "One or more agents not found",
-      });
-    }
+  if (ownedAgents && ownedAgents.length !== uniqueAgentIds.length) {
+    return fail({
+      code: ERROR_CODE.NOT_FOUND,
+      message: "One or more agents not found",
+    });
   }
 
   return ok(true);
@@ -73,19 +75,28 @@ export async function createPromptForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: parsed.error.issues[0].message,
-      issues: formatIssues(parsed.error),
+      issues: formatZodErrorIssues(parsed.error),
     });
   }
 
   const validated = parsed.data;
-  const agentIds = validated.agentIds ?? validated.assistantIds;
-  const scopeCheck = await verifyOwnedScopeIds(
-    userId,
-    validated.projectIds,
-    agentIds,
-  );
+  const projectIds = [...new Set(validated.projectIds)];
+  const agentIds = [...new Set(validated.agentIds)];
+  const scopeCheck = await verifyOwnedScopeIds(userId, projectIds, agentIds);
   if (!scopeCheck.ok) {
     return scopeCheck;
+  }
+
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(prompt)
+    .where(eq(prompt.userId, userId));
+
+  if (total >= MAX_PROMPTS_PER_USER) {
+    return fail({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: `Maximum of ${MAX_PROMPTS_PER_USER} prompts per user reached`,
+    });
   }
 
   const [row] = await db
@@ -94,7 +105,7 @@ export async function createPromptForUser(
       title: validated.title,
       shortcut: validated.shortcut,
       content: validated.content,
-      projectIds: validated.projectIds,
+      projectIds,
       agentIds,
       userId,
     })
@@ -116,7 +127,7 @@ export async function updatePromptForUser(
   id: string,
   data: z.input<typeof updatePromptSchema>,
 ): Promise<Result<PromptRow, CommonError>> {
-  const idParsed = z.string().uuid().safeParse(id);
+  const idParsed = z.uuid().safeParse(id);
   if (!idParsed.success) {
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
@@ -130,17 +141,18 @@ export async function updatePromptForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: dataParsed.error.issues[0].message,
-      issues: formatIssues(dataParsed.error),
+      issues: formatZodErrorIssues(dataParsed.error),
     });
   }
   const validatedData = dataParsed.data;
 
-  const agentIds = validatedData.agentIds ?? validatedData.assistantIds;
-  const scopeCheck = await verifyOwnedScopeIds(
-    userId,
-    validatedData.projectIds,
-    agentIds,
-  );
+  const projectIds = validatedData.projectIds
+    ? [...new Set(validatedData.projectIds)]
+    : undefined;
+  const agentIds = validatedData.agentIds
+    ? [...new Set(validatedData.agentIds)]
+    : undefined;
+  const scopeCheck = await verifyOwnedScopeIds(userId, projectIds, agentIds);
   if (!scopeCheck.ok) {
     return scopeCheck;
   }
@@ -152,8 +164,7 @@ export async function updatePromptForUser(
     updateValues.shortcut = validatedData.shortcut;
   if (validatedData.content !== undefined)
     updateValues.content = validatedData.content;
-  if (validatedData.projectIds !== undefined)
-    updateValues.projectIds = validatedData.projectIds;
+  if (projectIds !== undefined) updateValues.projectIds = projectIds;
   if (agentIds !== undefined) updateValues.agentIds = agentIds;
 
   const [row] = await db

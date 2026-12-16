@@ -3,6 +3,7 @@ import {
   ALLOWED_DOCUMENT_TYPES,
   ALLOWED_IMAGE_TYPES,
   ALLOWED_SPREADSHEET_TYPES,
+  CHAT_ATTACHMENT_ACCEPT,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_DOCUMENT_SIZE_BYTES,
   MAX_IMAGE_SIZE_BYTES,
@@ -96,6 +97,14 @@ describe("attachment constants", () => {
 
     it("MAX_ATTACHMENTS_PER_MESSAGE is 5", () => {
       expect(MAX_ATTACHMENTS_PER_MESSAGE).toBe(5);
+    });
+  });
+
+  describe("CHAT_ATTACHMENT_ACCEPT", () => {
+    it("combines allowed image, document, markdown, and spreadsheet accept values", () => {
+      expect(CHAT_ATTACHMENT_ACCEPT).toBe(
+        "image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,.md,.xlsx,.xlsm,.xls,.csv",
+      );
     });
   });
 });

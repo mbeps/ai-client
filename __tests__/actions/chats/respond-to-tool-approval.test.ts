@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
 const mockSelectLimit = vi.hoisted(() => vi.fn());
+const mockSelectFor = vi.hoisted(() => vi.fn(() => Promise.resolve([])));
 const mockUpdateWhere = vi.hoisted(() => vi.fn());
+const mockTransaction = vi.hoisted(() => vi.fn());
 const mockCanResolveRegistry = vi.hoisted(() => vi.fn());
 const mockResolveRegistry = vi.hoisted(() => vi.fn());
 const mockInngestSend = vi.hoisted(() => vi.fn());
@@ -11,13 +13,15 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
-vi.mock("@/drizzle/db", () => ({
-  db: {
+vi.mock("@/drizzle/db", () => {
+  const dbMock = {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         innerJoin: vi.fn(() => ({
           where: vi.fn(() => ({
-            limit: mockSelectLimit,
+            limit: () => ({
+              for: mockSelectFor,
+            }),
           })),
         })),
       })),
@@ -27,8 +31,13 @@ vi.mock("@/drizzle/db", () => ({
         where: mockUpdateWhere,
       })),
     })),
-  },
-}));
+    transaction: mockTransaction,
+  };
+  mockTransaction.mockImplementation(
+    async (fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock),
+  );
+  return { db: dbMock };
+});
 
 vi.mock("@/lib/chat/chat-approval-registry", () => ({
   chatApprovalRegistry: {
@@ -86,6 +95,7 @@ describe("respondToToolApproval action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue(SESSION);
+    mockSelectFor.mockImplementation(() => mockSelectLimit());
     mockUpdateWhere.mockResolvedValue(undefined);
     mockInngestSend.mockResolvedValue({ ids: ["evt-1"] });
     mockCanResolveRegistry.mockReturnValue(false);
@@ -209,6 +219,8 @@ describe("respondToToolApproval action", () => {
     });
 
     expect(res).toEqual({ ok: true, value: { success: true } });
+    expect(mockTransaction).toHaveBeenCalledOnce();
+    expect(mockSelectFor).toHaveBeenCalledWith("update");
     expect(mockUpdateWhere).toHaveBeenCalledOnce();
     expect(mockResolveRegistry).toHaveBeenCalledWith(VALID_MSG_ID, [
       { approvalId: "app-1", approved: true },
@@ -266,6 +278,7 @@ describe("respondToToolApproval action", () => {
 
     expect(res).toEqual({ ok: true, value: { success: true } });
     expect(mockInngestSend).toHaveBeenCalledWith({
+      id: `chat-approval-${VALID_MSG_ID}-1`,
       name: "chat/approval.respond",
       data: {
         chatId: VALID_CHAT_ID,
@@ -309,5 +322,43 @@ describe("respondToToolApproval action", () => {
         }),
       }),
     );
+  });
+
+  it("clears pendingApprovals and returns CONFLICT when subagent approval waiter is gone", async () => {
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        messageId: VALID_MSG_ID,
+        chatId: VALID_CHAT_ID,
+        role: "assistant",
+        metadata: JSON.stringify({
+          parentUserMessageId: VALID_USER_MSG_ID,
+          approvalRound: 1,
+          pendingApprovals: [
+            {
+              approvalId: "app-sub-1",
+              toolCallId: "call-sub-1",
+              toolName: "create_skill",
+              subagentId: "sub-1",
+              subagentName: "Researcher",
+              args: { name: "x" },
+              signature: "sig-sub-1",
+            },
+          ],
+        }),
+      },
+    ]);
+    mockCanResolveRegistry.mockReturnValueOnce(false);
+
+    const res = await respondToToolApproval({
+      assistantMessageId: VALID_MSG_ID,
+      decisions: [{ approvalId: "app-sub-1", approved: true }],
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
+    expect(mockUpdateWhere).toHaveBeenCalledOnce();
+    expect(mockInngestSend).not.toHaveBeenCalled();
   });
 });

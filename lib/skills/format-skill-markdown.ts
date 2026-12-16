@@ -15,8 +15,10 @@ export function formatSkillMarkdown(skill: {
   const frontmatter = [
     "---",
     `name: ${sanitizeSkillSlug(skill.name)}`,
-    skill.displayName ? `displayName: ${skill.displayName.trim()}` : null,
-    `description: ${skill.description.trim().replace(/\n+/g, " ")}`,
+    skill.displayName
+      ? `displayName: ${skill.displayName.trim().replace(/[\r\n]+/g, " ")}`
+      : null,
+    `description: ${skill.description.trim().replace(/[\r\n]+/g, " ")}`,
     "---",
     "",
     skill.content.trim(),

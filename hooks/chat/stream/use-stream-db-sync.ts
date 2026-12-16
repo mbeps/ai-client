@@ -1,10 +1,15 @@
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { ACCESS_OR_NOT_FOUND_PATTERNS } from "@/hooks/chat/stream/use-stream-types";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
+import type { ToolResult } from "@/types/chat/tool-result";
+import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Checks whether an error is a 404 or authorization/access failure.
@@ -132,7 +137,7 @@ export function handleSyncError(
     resetStreamingState();
     return;
   }
-  logger.error("Failed to sync chat from DB", err);
+  log.error("Failed to sync chat from DB", { error: err });
 }
 
 /**
@@ -148,15 +153,19 @@ export function handleSyncError(
 export function applySyncedAssistantMessage(
   chatId: string,
   data: Parameters<typeof buildChatFromRows>[0],
-  assistantMsg: { content: string },
+  assistantMsg: { content: string; metadata?: string | null },
   upsertChat: (chat: Chat) => void,
-  onDone?: (content: string) => void,
+  onDone?: (
+    content: string,
+    toolResults?: readonly (ToolCallState | ToolResult)[],
+  ) => void,
 ) {
   clearInflightState(chatId);
   const fullChat = buildChatFromRows(data);
   upsertChat(fullChat);
   if (onDone) {
-    onDone(assistantMsg.content);
+    const syncedMeta = parseMessageMetadata(assistantMsg.metadata ?? null);
+    onDone(assistantMsg.content, syncedMeta.toolData?.toolResults);
   }
 }
 

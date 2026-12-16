@@ -14,7 +14,10 @@ export const promptModeSchema = z
 /**
  * Validates the list of allowed global prompt IDs when promptMode is 'specific'.
  */
-export const promptIdsSchema = z.array(z.string()).default([]);
+export const promptIdsSchema = z
+  .array(z.string().max(100))
+  .max(100)
+  .default([]);
 
 const basePromptFields = {
   title: nameField,
@@ -27,9 +30,8 @@ const basePromptFields = {
       /^[a-zA-Z0-9._-]+$/,
       "Shortcuts can only contain letters, numbers, dots, underscores, and hyphens",
     ),
-  projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  projectIds: z.array(z.string().max(100)).max(100).default([]),
+  agentIds: z.array(z.string().max(100)).max(100).default([]),
 };
 
 /**
@@ -37,11 +39,11 @@ const basePromptFields = {
  * Title required (1-100 chars); content required (1-10,000 chars) with substantive minimum.
  * Shortcut must match [a-zA-Z0-9._-]+ pattern for CLI-like trigger syntax (/shortcut-name).
  * Shortcut max 50 chars; recommending concise names for discoverability.
- * projectIds and assistantIds arrays scope the prompt to specific projects and/or assistants (empty arrays denote global).
+ * projectIds and agentIds arrays scope the prompt to specific projects and/or agents (empty arrays denote global).
  * Use with createPrompt server action to register new AI prompt snippets.
  * Prompts prepend content to message before sending to AI; not visible to users in final request.
  *
- * @see {@link lib/actions/prompts/create-prompt.ts} for creation action
+ * @see {@link actions/prompts/create-prompt.ts} for creation action
  * @see {@link types/prompt/prompt.ts} for database representation
  * @author Maruf Bepary
  */
@@ -51,27 +53,26 @@ export const createPromptSchema = z.object(basePromptFields);
  * Validates partial prompt updates allowing optional modification of all fields.
  * Enables independent updates of title, content, or shortcut without full re-entry.
  * Omitted fields preserve existing values.
- * projectIds and assistantIds arrays scope the prompt to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the prompt to specific projects and/or agents.
  * Use with updatePrompt server action to modify shortcut definitions.
  *
- * @see {@link lib/actions/prompts/update-prompt.ts} for update action
+ * @see {@link actions/prompts/update-prompt.ts} for update action
  * @author Maruf Bepary
  */
 export const updatePromptSchema = z
   .object(basePromptFields)
-  .omit({ projectIds: true, agentIds: true, assistantIds: true })
+  .omit({ projectIds: true, agentIds: true })
   .partial()
   .extend({
-    projectIds: z.array(z.string()).optional(),
-    agentIds: z.array(z.string()).optional(),
-    assistantIds: z.array(z.string()).optional(),
+    projectIds: z.array(z.string().max(100)).max(100).optional(),
+    agentIds: z.array(z.string().max(100)).max(100).optional(),
   });
 
 /**
  * Validates the full prompt object as stored in the database and loaded in the store.
  * Includes all fields from creation plus system metadata (id, userId, timestamps).
  * Shortcut is unique per user; title and content are user-configurable.
- * projectIds and assistantIds arrays scope the prompt to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the prompt to specific projects and/or agents.
  * Use for type-safe store hydration and API serialization.
  *
  * @author Maruf Bepary
@@ -82,9 +83,8 @@ export const promptSchema = z.object({
   title: nameField,
   shortcut: z.string().min(1).max(50),
   content: z.string().min(1),
-  projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  projectIds: z.array(z.string().max(100)).max(100).default([]),
+  agentIds: z.array(z.string().max(100)).max(100).default([]),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

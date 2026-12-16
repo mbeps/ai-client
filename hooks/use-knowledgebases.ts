@@ -1,12 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type KnowledgebaseWithCount,
   listKnowledgebases,
 } from "@/actions/knowledgebases/list-knowledgebases";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
+
+const log = getLogger(["app", "knowledgebases"]);
+
+let inFlightKnowledgebases: Promise<KnowledgebaseWithCount[] | null> | null =
+  null;
+
+function fetchKnowledgebasesDeduped(): Promise<
+  KnowledgebaseWithCount[] | null
+> {
+  if (inFlightKnowledgebases) {
+    return inFlightKnowledgebases;
+  }
+  inFlightKnowledgebases = listKnowledgebases()
+    .then((res) => {
+      if (res.ok) {
+        return res.value;
+      }
+      log.error("[useKnowledgebases] Failed to load knowledgebases", {
+        error: res.error,
+      });
+      return null;
+    })
+    .catch((error) => {
+      log.error("[useKnowledgebases] Failed to load knowledgebases", { error });
+      return null;
+    })
+    .finally(() => {
+      inFlightKnowledgebases = null;
+    });
+  return inFlightKnowledgebases;
+}
 
 /**
  * Fetches and manages knowledge base list with normalization and refresh control.
@@ -22,11 +53,21 @@ import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
  * @see listKnowledgebases server action for API contract.
  * @author Maruf Bepary
  */
-export function useKnowledgebases() {
+export function useKnowledgebases(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const [knowledgebases, setKnowledgebases] = useState<
     KnowledgebaseWithCount[]
   >([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(enabled);
+  const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const normalizedKnowledgebases = useMemo<Knowledgebase[]>(() => {
     return knowledgebases.map((kb) => ({
@@ -36,27 +77,30 @@ export function useKnowledgebases() {
   }, [knowledgebases]);
 
   const refresh = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
     try {
-      const res = await listKnowledgebases();
-      if (res.ok) {
-        setKnowledgebases(res.value);
-      } else {
-        logger.error(
-          "[useKnowledgebases] Failed to load knowledgebases",
-          res.error,
-        );
+      const value = await fetchKnowledgebasesDeduped();
+      if (!mountedRef.current) return;
+      hasLoadedRef.current = true;
+      if (value) {
+        setKnowledgebases(value);
       }
-    } catch (error) {
-      logger.error("[useKnowledgebases] Failed to load knowledgebases", error);
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setIsLoading(false);
+      return;
+    }
     refresh();
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return {
     knowledgebases,

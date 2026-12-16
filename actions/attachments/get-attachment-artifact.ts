@@ -4,10 +4,16 @@ import * as xlsx from "xlsx";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 import { getExtension } from "@/lib/attachments/get-extension";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { fenceBlock } from "@/lib/skills/fence-block";
 import { downloadObject } from "@/lib/storage/download-object";
+import {
+  assertZipBufferWithinBounds,
+  MAX_ZIP_ENTRIES,
+} from "@/lib/utils/zip-bounds";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
 import type { CommonError } from "@/types/error/common-error";
@@ -24,9 +30,17 @@ const SPREADSHEET_EXTS = new Set([
 
 const HTML_EXTS = new Set([".html", ".htm"]);
 
-const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 
-const BINARY_EXTS = new Set([".pdf", ".zip", ".tar", ".gz", ".bin", ".exe"]);
+const BINARY_EXTS = new Set([
+  ".pdf",
+  ".zip",
+  ".tar",
+  ".gz",
+  ".bin",
+  ".exe",
+  ".svg",
+]);
 
 const CODE_OR_JSON_EXTS = new Set([
   ".json",
@@ -56,6 +70,8 @@ function isSpreadsheetFile(ext: string, mime: string): boolean {
   );
 }
 
+const MAX_SPREADSHEET_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+
 /**
  * Parses binary spreadsheet buffer into JSON artifact representation.
  *
@@ -64,15 +80,37 @@ function isSpreadsheetFile(ext: string, mime: string): boolean {
  * @author Maruf Bepary
  */
 function parseSpreadsheetContent(buffer: Buffer): string {
-  const wb = xlsx.read(buffer, { type: "buffer" });
-  const sheets: ArtifactSheet[] = wb.SheetNames.map((name) => {
-    const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
-      header: 1,
-    }) as any[][];
-    return { name, data: rawData.slice(0, 500) };
+  assertZipBufferWithinBounds(buffer, {
+    maxEntries: MAX_ZIP_ENTRIES,
+    maxUncompressedBytes: MAX_SPREADSHEET_UNCOMPRESSED_BYTES,
   });
 
-  return JSON.stringify({ sheets });
+  try {
+    const wb = xlsx.read(buffer, {
+      type: "buffer",
+      sheetRows: 500,
+      cellFormula: false,
+      cellHTML: false,
+    });
+    const sheets: ArtifactSheet[] = wb.SheetNames.slice(0, 20).map((name) => {
+      const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
+        header: 1,
+      }) as ArtifactSheet["data"];
+      return {
+        name,
+        data: rawData
+          .slice(0, 500)
+          .map((row) => (Array.isArray(row) ? row.slice(0, 100) : [])),
+      };
+    });
+
+    return JSON.stringify({ sheets });
+  } catch {
+    throw new AppException({
+      code: ERROR_CODE.INVALID_ARTIFACT_FORMAT,
+      message: "Failed to parse spreadsheet attachment",
+    });
+  }
 }
 
 /**
@@ -123,8 +161,8 @@ function resolveImageMime(ext: string, mime: string): string {
   if (mime.startsWith("image/")) {
     return mime;
   }
-  if (ext === ".svg") {
-    return "image/svg+xml";
+  if (ext === ".jpg") {
+    return "image/jpeg";
   }
   return `image/${ext.replace(".", "")}`;
 }
@@ -146,7 +184,8 @@ function formatImageArtifactContent(
   buffer: Buffer,
 ): string {
   const effectiveMime = resolveImageMime(ext, mime);
-  return `![${name}](data:${effectiveMime};base64,${buffer.toString("base64")})`;
+  const safeAlt = name.replace(/[[\]\\]/g, "\\$&");
+  return `![${safeAlt}](data:${effectiveMime};base64,${buffer.toString("base64")})`;
 }
 
 /**
@@ -158,7 +197,12 @@ function formatImageArtifactContent(
  * @author Maruf Bepary
  */
 function isBinaryFile(ext: string, mime: string): boolean {
-  if (BINARY_EXTS.has(ext) || mime === "application/pdf") {
+  if (
+    BINARY_EXTS.has(ext) ||
+    mime === "application/pdf" ||
+    mime === "image/svg+xml" ||
+    mime.includes("svg")
+  ) {
     return true;
   }
   if (mime.startsWith("audio/") || mime.startsWith("video/")) {
@@ -180,6 +224,8 @@ function formatBinaryArtifactContent(name: string, ext: string): string {
   return `### ${name}\n\n*Binary preview is not supported for this file type (${fileType}). Please use the download link in the Files section below.*`;
 }
 
+const MAX_TEXT_PREVIEW_CHARS = 200_000;
+
 /**
  * Formats text buffer into code block or raw text artifact content.
  *
@@ -194,11 +240,11 @@ function formatTextArtifactContent(
   mime: string,
   buffer: Buffer,
 ): string {
-  const textContent = buffer.toString("utf-8");
+  const textContent = buffer.toString("utf-8").slice(0, MAX_TEXT_PREVIEW_CHARS);
   const isCodeOrJson = CODE_OR_JSON_EXTS.has(ext) || mime.includes("json");
 
   if (isCodeOrJson) {
-    return `\`\`\`${ext.replace(".", "")}\n${textContent}\n\`\`\``;
+    return fenceBlock(textContent, ext.replace(".", ""));
   }
 
   return textContent;
@@ -223,10 +269,21 @@ export const getAttachmentArtifact = defineAction(
   async (id: string): Promise<Result<ArtifactData, CommonError>> => {
     try {
       const { attachment: row } = await requireUserAttachment(id);
-
-      const buffer = await downloadObject(row.key);
       const ext = getExtension(row.name);
       const mime = (row.mimeType || "").toLowerCase();
+
+      if (isBinaryFile(ext, mime)) {
+        return ok({
+          id: row.id,
+          type: "markdown",
+          title: row.name,
+          content: formatBinaryArtifactContent(row.name, ext),
+        });
+      }
+
+      const buffer = await downloadObject(row.key, {
+        maxBytes: 10 * 1024 * 1024,
+      });
 
       if (isSpreadsheetFile(ext, mime)) {
         return ok({
@@ -264,15 +321,6 @@ export const getAttachmentArtifact = defineAction(
         });
       }
 
-      if (isBinaryFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "markdown",
-          title: row.name,
-          content: formatBinaryArtifactContent(row.name, ext),
-        });
-      }
-
       return ok({
         id: row.id,
         type: "markdown",
@@ -282,6 +330,12 @@ export const getAttachmentArtifact = defineAction(
     } catch (err) {
       if (err instanceof AppException) {
         return fail(err.error);
+      }
+      if ((err as { name?: string } | null)?.name === "NoSuchKey") {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Attachment file not found",
+        });
       }
       throw err;
     }

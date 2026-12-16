@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
 import type { Agent } from "@/types/agent/agent";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
@@ -31,7 +31,6 @@ const BASE_AGENT: Agent = {
   promptIds: [],
   subagentIds: ["agent-sub"],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
 };
@@ -93,7 +92,14 @@ describe("resolveEffectiveAiStepConfig", () => {
       workflowRow: BASE_WORKFLOW,
     });
     expect(agentModelNullEffort.modelId).toBe("agent-model");
-    expect(agentModelNullEffort.reasoningEffort).toBeUndefined();
+    expect(agentModelNullEffort.reasoningEffort).toBe("medium");
+
+    const bothNullEffort = resolveEffectiveAiStepConfig({
+      nodeData: makeNodeData(),
+      linkedAgent: { ...BASE_AGENT, modelId: "agent-model", reasoningEffort: null },
+      workflowRow: BASE_WORKFLOW,
+    });
+    expect(bothNullEffort.reasoningEffort).toBeUndefined();
   });
 
   it("falls back to linked agent defaults and extracts non-internal server IDs", () => {
@@ -194,5 +200,15 @@ describe("resolveEffectiveAiStepConfig", () => {
       mcpServerIds: [],
       agentPersonaPrompt: undefined,
     });
+  });
+
+  it("preserves nodeData.reasoningEffort even when nodeData.modelId is omitted", () => {
+    const config = resolveEffectiveAiStepConfig({
+      nodeData: makeNodeData({ reasoningEffort: "high" }),
+      linkedAgent: null,
+      workflowRow: BASE_WORKFLOW,
+    });
+    expect(config.modelId).toBe("wf-model");
+    expect(config.reasoningEffort).toBe("high");
   });
 });

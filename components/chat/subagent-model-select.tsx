@@ -10,7 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type UserModelOption, useUserModels } from "@/hooks/use-user-models";
+import { useUserModels } from "@/hooks/use-user-models";
+import { groupModelsByProvider } from "@/lib/providers/group-models-by-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,35 +26,8 @@ interface SubagentModelSelectProps {
   className?: string;
 }
 
-/**
- * Represents model group.
- *
- * @author Maruf Bepary
- */
-type ModelGroup = {
-  provider: string;
-  items: UserModelOption[];
-};
-
 const INHERIT_VALUE = "__inherit__";
-
-const INHERIT_OPTION: UserModelOption = {
-  id: INHERIT_VALUE,
-  modelId: INHERIT_VALUE,
-  label: "Inherit Main Model (Default)",
-  providerName: "Default",
-  providerId: "default",
-  modelType: "chat",
-  contextWindow: 0,
-  embeddingDimensions: null,
-  capTools: true,
-  capVision: true,
-  capReasoning: false,
-  capStructuredOutput: true,
-  reasoningEffortFormat: "none",
-  isEnabled: true,
-  providerIsEnabled: true,
-};
+const INHERIT_LABEL = "Inherit Main Model (Default)";
 
 /**
  * Native Shadcn/Radix UI Select component for choosing worker subagent models.
@@ -77,19 +51,7 @@ export function SubagentModelSelect({
     return match ? match.modelId : INHERIT_VALUE;
   }, [models, value]);
 
-  const groupedModels = useMemo<ModelGroup[]>(() => {
-    const groups = new Map<string, UserModelOption[]>();
-
-    for (const model of models) {
-      const existing = groups.get(model.providerName);
-      if (existing) {
-        existing.push(model);
-      } else {
-        groups.set(model.providerName, [model]);
-      }
-    }
-    return Array.from(groups, ([provider, items]) => ({ provider, items }));
-  }, [models]);
+  const groupedModels = useMemo(() => groupModelsByProvider(models), [models]);
 
   return (
     <Select
@@ -108,9 +70,7 @@ export function SubagentModelSelect({
         className={cn("h-9 w-full text-xs", className)}
       >
         <SelectValue
-          placeholder={
-            isLoading ? "Loading models..." : "Inherit Main Model (Default)"
-          }
+          placeholder={isLoading ? "Loading models..." : INHERIT_LABEL}
         />
       </SelectTrigger>
 
@@ -119,7 +79,7 @@ export function SubagentModelSelect({
           value={INHERIT_VALUE}
           className="text-xs font-medium text-purple-600 dark:text-purple-400"
         >
-          {INHERIT_OPTION.label}
+          {INHERIT_LABEL}
         </SelectItem>
 
         {groupedModels.map((group) => (

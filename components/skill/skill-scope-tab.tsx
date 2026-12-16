@@ -1,7 +1,7 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { SkillScopeSelector } from "@/components/skill/skill-scope-selector";
+import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 
@@ -13,22 +13,22 @@ import { LoadingSwap } from "@/components/ui/loading-swap";
 export interface SkillScopeTabProps {
   projectIds: string[];
   onProjectIdsChange: (ids: string[]) => void;
-  assistantIds: string[];
-  onAssistantIdsChange: (ids: string[]) => void;
+  agentIds: string[];
+  onAgentIdsChange: (ids: string[]) => void;
   onSave: () => Promise<void> | void;
   isSaving: boolean;
 }
 
 /**
- * Skill scope tab component configuring skill visibility across projects and assistants.
+ * Skill scope tab component configuring skill visibility across projects and agents.
  *
  * @author Maruf Bepary
  */
 export function SkillScopeTab({
   projectIds,
   onProjectIdsChange,
-  assistantIds,
-  onAssistantIdsChange,
+  agentIds,
+  onAgentIdsChange,
   onSave,
   isSaving,
 }: SkillScopeTabProps) {
@@ -36,16 +36,14 @@ export function SkillScopeTab({
     <div className="space-y-6">
       <div className="space-y-1">
         <h3 className="text-lg font-semibold">Scope & Visibility</h3>
-        <p className="text-muted-foreground text-sm">
-          Control where this agent skill shortcut and tool can be invoked.
-        </p>
       </div>
 
-      <SkillScopeSelector
+      <ScopeConfigurator
+        description="Control where this agent skill shortcut and tool can be invoked."
         projectIds={projectIds}
         onProjectIdsChange={onProjectIdsChange}
-        assistantIds={assistantIds}
-        onAssistantIdsChange={onAssistantIdsChange}
+        agentIds={agentIds}
+        onAgentIdsChange={onAgentIdsChange}
         disabled={isSaving}
       />
 

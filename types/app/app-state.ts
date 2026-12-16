@@ -4,6 +4,7 @@ import type { AttachmentRow } from "@/types/attachment/attachment-row";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
 import type { ChatRow } from "@/types/chat/chat-row";
+import type { CommonError } from "@/types/error/common-error";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
@@ -11,6 +12,7 @@ import type { Memory } from "@/types/memory/memory";
 import type { MessageRow } from "@/types/message/message-row";
 import type { Project } from "@/types/project/project";
 import type { Prompt } from "@/types/prompt/prompt";
+import type { Result } from "@/types/result";
 import type { Skill } from "@/types/skill/skill";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 import type { WorkflowItem } from "@/types/workflows/workflow";
@@ -107,15 +109,15 @@ export type AppState = {
   /**
    * Loads all visual DAG workflows for the current user from the server.
    */
-  loadWorkflows: () => Promise<void>;
+  loadWorkflows: () => Promise<boolean>;
 
   /**
    * Triggers discovery of prompts from all enabled MCP servers.
    * Populates mcpPrompts array with discovered prompt definitions from active servers.
    *
-   * @returns Promise resolving when prompt discovery completes
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadMcpPrompts: () => Promise<void>;
+  loadMcpPrompts: () => Promise<boolean>;
 
   // ---- Chat Message Actions ----
 
@@ -158,7 +160,10 @@ export type AppState = {
    * @param leafId - ID of the message to set as current leaf
    * @returns Promise resolving when update completes on server
    */
-  setCurrentLeafDb: (chatId: string, leafId: string) => Promise<void>;
+  setCurrentLeafDb: (
+    chatId: string,
+    leafId: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Updates attachments for a specific message (local store only).
@@ -188,7 +193,7 @@ export type AppState = {
     chatId: string,
     messageId: string,
     metadata: string | null,
-  ) => Promise<void>;
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   // ---- Chat Persistence Actions ----
 
@@ -200,7 +205,10 @@ export type AppState = {
    * @param title - New title for the chat
    * @returns Promise resolving when rename completes on server
    */
-  renameChatDb: (id: string, title: string) => Promise<void>;
+  renameChatDb: (
+    id: string,
+    title: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Moves a chat to a different project or unbinds it from all projects.
@@ -210,7 +218,10 @@ export type AppState = {
    * @param projectId - Target project ID, or null to unbind from projects
    * @returns Promise resolving when move completes on server
    */
-  moveChatDb: (id: string, projectId: string | null) => Promise<void>;
+  moveChatDb: (
+    id: string,
+    projectId: string | null,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   // ---- Resource Loading Actions ----
 
@@ -220,15 +231,15 @@ export type AppState = {
    *
    * @returns Promise resolving when projects are loaded
    */
-  loadProjects: () => Promise<void>;
+  loadProjects: () => Promise<boolean>;
 
   /**
    * Loads all unified AI Agents (custom + built-in) for the current user from the server.
    * Populates agents array on app startup.
    *
-   * @returns Promise resolving when agents are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadAgents: () => Promise<void>;
+  loadAgents: () => Promise<boolean>;
 
   /**
    * Removes an agent from the in-memory store and unbinds its ID from
@@ -244,23 +255,23 @@ export type AppState = {
    *
    * @returns Promise resolving when prompts are loaded
    */
-  loadPrompts: () => Promise<void>;
+  loadPrompts: () => Promise<boolean>;
 
   /**
    * Loads all Agent Skills for the current user from the server.
    * Populates skills array for skill catalog, mention commands, and management.
    *
-   * @returns Promise resolving when skills are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadSkills: () => Promise<void>;
+  loadSkills: () => Promise<boolean>;
 
   /**
    * Loads user-wide settings (global prompt, default model, preferences) from the server.
    * Initializes userSettings on app startup.
    *
-   * @returns Promise resolving when user settings are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadUserSettings: () => Promise<void>;
+  loadUserSettings: () => Promise<boolean>;
 
   /**
    * Partially updates the in-memory user settings state.
@@ -271,17 +282,17 @@ export type AppState = {
    * Loads all MCP servers configured by the current user.
    * Populates mcpServers array with user's tool provider integrations.
    *
-   * @returns Promise resolving when MCP servers are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadMcpServers: () => Promise<void>;
+  loadMcpServers: () => Promise<boolean>;
 
   /**
    * Loads all publicly shared MCP servers available to the user.
    * Populates publicMcpServers with community-curated tool providers.
    *
-   * @returns Promise resolving when public servers are loaded
+   * @returns Promise resolving to true on success, false on failure or stale epoch
    */
-  loadPublicMcpServers: () => Promise<void>;
+  loadPublicMcpServers: () => Promise<boolean>;
 
   // ---- Chat Loading & Creation Actions ----
 
@@ -308,6 +319,7 @@ export type AppState = {
    * @param chat - Chat object to insert or update
    */
   upsertChat: (chat: Chat) => void;
+  upsertChats: (chats: Chat[]) => void;
 
   /**
    * Creates a new chat in both local store and database.
@@ -331,7 +343,9 @@ export type AppState = {
    * @param chatId - ID of the chat to delete
    * @returns Promise resolving when deletion completes on server
    */
-  deleteChatDb: (chatId: string) => Promise<void>;
+  deleteChatDb: (
+    chatId: string,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Binds or unbinds a chat to a knowledge base for RAG context.
@@ -341,12 +355,15 @@ export type AppState = {
    * @param kbId - Knowledge base ID to bind, or null to unbind
    * @returns Promise resolving when change completes on server
    */
-  setKnowledgebaseDb: (chatId: string, kbId: string | null) => Promise<void>;
+  setKnowledgebaseDb: (
+    chatId: string,
+    kbId: string | null,
+  ) => Promise<Result<unknown, CommonError> | undefined>;
 
   /**
    * Loads all memories for the current user.
    */
-  loadMemories: () => Promise<void>;
+  loadMemories: () => Promise<boolean>;
 
   /**
    * Optimistically adds a memory to the local store.

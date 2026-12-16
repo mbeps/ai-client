@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import type * as React from "react";
 import { FaGithub } from "react-icons/fa6";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -36,8 +37,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { env } from "@/config/env";
 import { ROUTES } from "@/config/routes";
+import { SITE_CONFIG } from "@/config/site";
 import { authClient } from "@/lib/auth/auth-client";
 import { resetClientState } from "@/lib/store/reset-client-state";
 
@@ -59,13 +60,20 @@ export function SidebarUserFooter(
 ) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const { theme, setTheme } = useTheme();
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   const handleSignOut = async () => {
-    await authClient.signOut();
-    resetClientState();
-    router.push(ROUTES.AUTH.LOGIN.path);
+    try {
+      await authClient.signOut();
+      resetClientState();
+      router.replace(ROUTES.AUTH.LOGIN.path);
+    } catch {
+      toast.error("Failed to sign out");
+    }
   };
 
   return (
@@ -99,7 +107,7 @@ export function SidebarUserFooter(
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
+              className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
               side={isMobile ? "bottom" : "right"}
               align="end"
               sideOffset={4}
@@ -131,6 +139,7 @@ export function SidebarUserFooter(
                   <Link
                     href={ROUTES.PROFILE.path}
                     className="w-full cursor-pointer"
+                    onClick={closeMobileSidebar}
                   >
                     <User className="mr-2 h-4 w-4" />
                     <span>Profile</span>
@@ -140,6 +149,7 @@ export function SidebarUserFooter(
                   <Link
                     href={ROUTES.SETTINGS.path}
                     className="w-full cursor-pointer"
+                    onClick={closeMobileSidebar}
                   >
                     <Settings className="mr-2 h-4 w-4" />
                     <span>Settings</span>
@@ -181,7 +191,7 @@ export function SidebarUserFooter(
                 </DropdownMenuSub>
                 <DropdownMenuItem asChild>
                   <a
-                    href={env.PROJECT_REPO}
+                    href={SITE_CONFIG.REPO_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full cursor-pointer"

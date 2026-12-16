@@ -7,12 +7,14 @@ import {
   resolveNodePreviewArtifact,
   resolveTargetAttachmentId,
 } from "@/components/workflows/run/state-helpers";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {
   WorkflowNode,
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
+
+const log = getLogger(["app", "workflows", "run-artifacts"]);
 
 /** Params for {@link useWorkflowRunArtifacts}. */
 export interface UseWorkflowRunArtifactsParams {
@@ -104,7 +106,9 @@ export function useWorkflowRunArtifacts({
           [targetAttachmentId!]: formatted,
         }));
       } catch (err) {
-        logger.warn("Failed to load workflow artifact", err);
+        log.warn("Failed to load workflow artifact", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       } finally {
         if (active) setIsLoadingArtifact(false);
       }

@@ -1,6 +1,8 @@
 import { unstable_rethrow } from "next/navigation";
+import { ZodError } from "zod";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import type { AppError } from "@/types/error/app-error";
@@ -12,6 +14,12 @@ function generateErrorRef(): string {
   return crypto.randomUUID().slice(0, 8);
 }
 
+function isPgUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { code?: unknown; cause?: { code?: unknown } };
+  return record.code === "23505" || record.cause?.code === "23505";
+}
+
 export type ActionHandler<
   TArgs extends readonly unknown[],
   TResult,
@@ -21,6 +29,12 @@ export type ActionHandler<
 export type ActionError<TError extends AppError> =
   | TError
   | { readonly code: typeof ERROR_CODE.UNAUTHORIZED; readonly message: string }
+  | {
+      readonly code: typeof ERROR_CODE.INVALID_INPUT;
+      readonly message: string;
+      readonly issues: string[];
+    }
+  | { readonly code: typeof ERROR_CODE.CONFLICT; readonly message: string }
   | {
       readonly code: typeof ERROR_CODE.INTERNAL;
       readonly message: string;
@@ -58,6 +72,21 @@ export function defineAction<
         return fail({
           code: ERROR_CODE.UNAUTHORIZED,
           message: "Unauthorized",
+        } as ActionError<TError>);
+      }
+
+      if (error instanceof ZodError) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: error.issues[0]?.message ?? "Invalid input",
+          issues: formatZodErrorIssues(error),
+        } as ActionError<TError>);
+      }
+
+      if (isPgUniqueViolation(error)) {
+        return fail({
+          code: ERROR_CODE.CONFLICT,
+          message: "Resource already exists",
         } as ActionError<TError>);
       }
 

@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai";
 import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import {
@@ -5,6 +6,7 @@ import {
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
+import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
@@ -14,8 +16,8 @@ import { executeFilterNode } from "@/lib/workflows/execute-filter-node";
 import { executeHttpRequestNode } from "@/lib/workflows/execute-http-node";
 import { loadWorkflowContext } from "@/lib/workflows/load-workflow-context";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
-import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
-import type { ResumedToolDecision } from "@/lib/workflows/workflow-tool-approval";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import type { WorkflowApprovalResume } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { PendingApproval } from "@/types/tool/approval";
@@ -29,8 +31,10 @@ import {
 /** Minimal durable Inngest `step` contract required by workflow execution helpers. */
 export interface WorkflowStepTools {
   run: <T>(id: string, fn: () => Promise<T>) => Promise<T>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  waitForEvent: (id: string, opts: unknown) => Promise<any>;
+  waitForEvent: (
+    id: string,
+    opts: unknown,
+  ) => Promise<{ data?: Record<string, unknown> } | null>;
 }
 
 /** Projection of persisted workflow settings needed by node executors. */
@@ -53,28 +57,42 @@ export type NodeStepOutcome =
   | {
       status: "awaiting_tool_approval";
       pendingApprovals: PendingApproval[];
+      approvalMessages?: ModelMessage[];
     }
   | { status: "cancelled" }
   | { status: "failed" };
 
-/**
- * Marks a workflow run as failed in PostgreSQL and emits an `error` realtime event.
- */
-export async function failWorkflowRun(
-  runId: string,
-  nodeId: string | undefined,
-  errorMessage: string,
-  emit: (data: WorkflowStreamEvent) => Promise<void>,
-): Promise<void> {
-  const updated = await updateActiveWorkflowRun(runId, {
-    status: "failed",
-    currentNodeId: nodeId ?? null,
-    errorMessage,
-  });
+export { failWorkflowRun };
 
-  if (updated.length > 0) {
-    await emit({ type: "error", nodeId, message: errorMessage });
-  }
+/** Static run-level context shared across workflow node executors and gate runners. */
+export interface WorkflowExecutionContext {
+  runId: string;
+  userId: string;
+  allNodes: WorkflowNode[];
+  workflowRow: WorkflowRunExecutionRow;
+  initialData: Record<string, unknown>;
+  inputAttachmentIds: string[];
+  dryRun: boolean;
+  emit: (data: WorkflowStreamEvent) => Promise<void>;
+}
+
+/** Mutable execution state threaded between workflow nodes. */
+export interface WorkflowMutableState {
+  contextData: Record<string, unknown>;
+  outputAttachmentIds: string[];
+  activeWorkbookFilePath: string | null;
+  activeArtifact?: ArtifactData | null;
+  nodeStates?: Record<string, WorkflowNodeRunState>;
+}
+
+/** Parameters for executing a single workflow node. */
+export interface ExecuteSingleNodeParams
+  extends WorkflowExecutionContext,
+    WorkflowMutableState {
+  node: WorkflowNode;
+  stepIndex: number;
+  approvalResume?: WorkflowApprovalResume;
+  stepIdPrefix?: string;
 }
 
 async function resolveNodeChatModel(params: {
@@ -84,52 +102,29 @@ async function resolveNodeChatModel(params: {
   workflowRow: WorkflowRunExecutionRow;
   allNodes: WorkflowNode[];
 }) {
-  const { userId, nodeModelId, nodeReasoningEffort, workflowRow, allNodes } =
-    params;
+  const { userId, nodeModelId, nodeReasoningEffort, workflowRow } = params;
   const targetModelId = nodeModelId || workflowRow.modelId;
   const targetEffort =
-    (nodeModelId ? nodeReasoningEffort : workflowRow.reasoningEffort) ??
-    undefined;
-  let resolved: Awaited<ReturnType<typeof resolveProvider>> | null;
-  if (targetModelId) {
-    resolved = await resolveProvider(userId, targetModelId, targetEffort).catch(
-      () => null,
-    );
-  } else {
-    const wfCtx = await loadWorkflowContext({
-      userId,
-      workflowRow,
-      nodes: allNodes,
-    });
-    try {
-      resolved = wfCtx.resolvedProvider;
-    } finally {
-      await wfCtx.mcpCleanup();
-    }
-  }
-  if (resolved?.sdkProvider?.chat && resolved.modelId) {
-    return resolved.sdkProvider.chat(resolved.modelId);
-  }
-  return undefined;
+    nodeReasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
+  const resolved = targetModelId
+    ? await resolveProvider(userId, targetModelId, targetEffort).catch(
+        () => null,
+      )
+    : await (targetEffort
+        ? resolveDefaultChatProvider(userId, targetEffort)
+        : resolveDefaultChatProvider(userId)
+      ).catch(() => null);
+  return resolved?.sdkProvider?.chat && resolved.modelId
+    ? resolved.sdkProvider.chat(resolved.modelId)
+    : undefined;
 }
 
-async function executeAiStepNodeWrapper(params: {
-  runId: string;
-  userId: string;
-  node: WorkflowNode & { data: AiStepNodeData };
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  resumedToolDecisions?: ResumedToolDecision[];
-  startedAt: string;
-}): Promise<NodeStepOutcome> {
+async function executeAiStepNodeWrapper(
+  params: ExecuteSingleNodeParams & {
+    node: WorkflowNode & { data: AiStepNodeData };
+    startedAt: string;
+  },
+): Promise<NodeStepOutcome> {
   const {
     runId,
     userId,
@@ -144,15 +139,17 @@ async function executeAiStepNodeWrapper(params: {
     activeArtifact,
     dryRun,
     emit,
-    resumedToolDecisions,
+    approvalResume,
     startedAt,
   } = params;
 
   let linkedAgent: Agent | null = null;
   if (node.data.agentId) {
-    const [resolvedAgent] = await resolveLinkedSubagents(userId, [
-      node.data.agentId,
-    ]);
+    const [resolvedAgent] = await resolveLinkedSubagents(
+      userId,
+      [node.data.agentId],
+      { allowUnlinkable: true },
+    );
     if (!resolvedAgent) {
       await failWorkflowRun(
         runId,
@@ -175,9 +172,12 @@ async function executeAiStepNodeWrapper(params: {
     outputAttachmentIds.length > 0
       ? [outputAttachmentIds[outputAttachmentIds.length - 1]]
       : inputAttachmentIds;
-  const { attachmentRows } = workflowRow.requiresFileUpload
-    ? await buildFileContext(stageIds, userId)
-    : { attachmentRows: [] };
+  const { attachmentRows, fileContext } =
+    stageIds.length > 0
+      ? await buildFileContext(stageIds, userId, {
+          includePresignedUrls: !activeWorkbookFilePath,
+        })
+      : { attachmentRows: [], fileContext: "" };
 
   const wfCtx = await loadWorkflowContext({
     userId,
@@ -185,11 +185,14 @@ async function executeAiStepNodeWrapper(params: {
     nodes: allNodes,
     modelOverride: effective.modelId,
     nodeOverride: {
+      agentId: node.data.agentId ?? undefined,
       reasoningEffort: effective.reasoningEffort,
       knowledgeBaseIds: effective.knowledgeBaseIds,
       skillMode: effective.skillMode,
       skillIds: effective.skillIds,
       subagentIds: effective.subagentIds,
+      mcpServerIds: effective.mcpServerIds,
+      toolIds: effective.toolIds,
     },
   });
 
@@ -211,6 +214,8 @@ async function executeAiStepNodeWrapper(params: {
       allServers: wfCtx.allServers,
       runMcpTools: wfCtx.mcpTools,
       runToolSourceMap: wfCtx.toolSourceMap,
+      runToolServerIdMap: wfCtx.toolServerIdMap,
+      runToolRawNameMap: wfCtx.toolRawNameMap,
       kbContext: wfCtx.kbContext,
       skillCatalog: wfCtx.availableSkills,
       preloadedSkills: wfCtx.selectedSkills,
@@ -221,15 +226,17 @@ async function executeAiStepNodeWrapper(params: {
       activeArtifact,
       dryRun,
       emit,
-      resumedToolDecisions,
+      approvalResume,
       agentPersonaPrompt: effective.agentPersonaPrompt,
       effectiveTools: effective.toolIds,
+      fileContext,
     });
 
     if (aiRes.status === "awaiting_tool_approval") {
       return {
         status: "awaiting_tool_approval",
         pendingApprovals: aiRes.pendingApprovals,
+        approvalMessages: aiRes.approvalMessages,
       };
     }
     if (aiRes.status === "failed") return { status: "failed" };
@@ -279,39 +286,22 @@ async function executeAiStepNodeWrapper(params: {
 /**
  * Executes a single DAG node (trigger, AI step, If condition, Filter, or HTTP request).
  */
-export async function executeSingleWorkflowNode(params: {
-  runId: string;
-  userId: string;
-  node: WorkflowNode;
-  stepIndex: number;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-  resumedToolDecisions?: ResumedToolDecision[];
-}): Promise<NodeStepOutcome> {
+export async function executeSingleWorkflowNode(
+  params: ExecuteSingleNodeParams,
+): Promise<NodeStepOutcome> {
   const {
     runId,
     userId,
     node,
-    stepIndex,
     allNodes,
     workflowRow,
     initialData,
     contextData,
-    inputAttachmentIds,
     outputAttachmentIds,
     activeWorkbookFilePath,
     activeArtifact,
     dryRun,
     emit,
-    resumedToolDecisions,
   } = params;
 
   const [currentRun] = await db
@@ -361,6 +351,7 @@ export async function executeSingleWorkflowNode(params: {
     const httpRes = await executeHttpRequestNode({
       runId,
       nodeId: node.id,
+      stepIdPrefix: params.stepIdPrefix,
       data: node.data,
       context: contextData,
       dryRun,
@@ -470,20 +461,8 @@ export async function executeSingleWorkflowNode(params: {
 
   if (node.data.kind === "ai_step") {
     return executeAiStepNodeWrapper({
-      runId,
-      userId,
+      ...params,
       node: node as WorkflowNode & { data: AiStepNodeData },
-      stepIndex,
-      allNodes,
-      workflowRow,
-      contextData,
-      inputAttachmentIds,
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      dryRun,
-      emit,
-      resumedToolDecisions,
       startedAt,
     });
   }

@@ -25,9 +25,11 @@ describe("resolveDefaultChatProvider", () => {
 
     const result = await resolveDefaultChatProvider("user-1");
     expect(result).toBe(resolved);
-    expect(fetchProviderWithModelMock).toHaveBeenCalledWith("user-1", {
-      recordId: "model-uuid",
-    });
+    expect(fetchProviderWithModelMock).toHaveBeenCalledWith(
+      "user-1",
+      { recordId: "model-uuid" },
+      expect.any(Array),
+    );
   });
 
   it("falls back to first available chat model when default resolution fails", async () => {
@@ -91,6 +93,43 @@ describe("resolveDefaultChatProvider", () => {
 
     await expect(resolveDefaultChatProvider("user-1")).rejects.toThrow(
       ProviderNotConfiguredError,
+    );
+  });
+
+  it("forwards reasoningEffort to both default and fallback fetchProviderWithModel calls", async () => {
+    const resolved = { modelId: "o3" };
+    dbMock.select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ defaultChatModelId: "model-uuid" }]),
+    });
+    fetchProviderWithModelMock.mockResolvedValueOnce(resolved);
+    await resolveDefaultChatProvider("user-1", "high");
+    expect(fetchProviderWithModelMock).toHaveBeenCalledWith(
+      "user-1",
+      { recordId: "model-uuid" },
+      expect.any(Array),
+      "high",
+    );
+
+    dbMock.select
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([]),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([{ id: "fallback-uuid" }]),
+      });
+    fetchProviderWithModelMock.mockResolvedValueOnce({ modelId: "fb" });
+    await resolveDefaultChatProvider("user-1", "medium");
+    expect(fetchProviderWithModelMock).toHaveBeenLastCalledWith(
+      "user-1",
+      { recordId: "fallback-uuid" },
+      [],
+      "medium",
     );
   });
 });

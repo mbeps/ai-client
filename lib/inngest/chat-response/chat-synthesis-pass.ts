@@ -1,9 +1,50 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
-import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
+import type {
+  CompletedToolRecord,
+  SynthesisFallbackParams,
+} from "@/lib/inngest/chat-response/chat-response-types";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["inngest", "chat", "response"]);
+const log = getLogger(["app", "inngest", "chat", "response"]);
+
+/**
+ * Builds the assistant tool-call and tool-result model messages for completed tools.
+ *
+ * @param tools - Completed tool records to convert into model messages
+ * @returns Pair of `[assistant, tool]` messages, or `[]` when empty
+ */
+export function buildCompletedToolsMessages(
+  tools: readonly CompletedToolRecord[],
+): ModelMessage[] {
+  if (tools.length === 0) return [];
+  return [
+    {
+      role: "assistant" as const,
+      content: tools.map((tc) => ({
+        type: "tool-call" as const,
+        toolCallId: tc.toolCallId,
+        toolName: tc.toolName,
+        input: tc.args ?? {},
+      })),
+    },
+    {
+      role: "tool" as const,
+      content: tools.map((tc) => ({
+        type: "tool-result" as const,
+        toolCallId: tc.toolCallId,
+        toolName: tc.toolName,
+        output: {
+          type: "text" as const,
+          value:
+            typeof tc.result === "string"
+              ? tc.result
+              : JSON.stringify(tc.result ?? "Task completed"),
+        },
+      })),
+    },
+  ];
+}
 
 /**
  * Evaluates whether fallback synthesis pass should run.
@@ -46,6 +87,7 @@ export async function runSynthesisFallbackPass(
     systemPrompt,
     emit,
     toolSourceMap,
+    toolApproval,
   } = params;
 
   log.info(
@@ -53,37 +95,23 @@ export async function runSynthesisFallbackPass(
     { chatId },
   );
 
+  const canUseArtifactTool =
+    hasArtifactTool && toolApproval?.manage_artifact !== "user-approval";
+
+  const dedupedToolsMap = new Map<string, (typeof completedTools)[number]>();
+  for (const tc of completedTools) {
+    dedupedToolsMap.set(tc.toolCallId, tc);
+  }
+  const uniqueTools = Array.from(dedupedToolsMap.values());
+
   const synthesisMessages: ModelMessage[] = [
     ...finalMessages,
-    {
-      role: "assistant",
-      content: completedTools.map((tc) => ({
-        type: "tool-call" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        input: tc.args,
-      })),
-    },
-    {
-      role: "tool",
-      content: completedTools.map((tc) => ({
-        type: "tool-result" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        output: {
-          type: "text" as const,
-          value:
-            typeof tc.result === "string"
-              ? tc.result
-              : JSON.stringify(tc.result ?? "Task completed"),
-        },
-      })),
-    },
+    ...buildCompletedToolsMessages(uniqueTools),
     {
       role: "user",
       content:
         "Synthesize all the research and findings above into a comprehensive, high-quality final response for the user. " +
-        (hasArtifactTool
+        (canUseArtifactTool
           ? "If the user requested a document, report, table, code, or canvas artifact, you MUST call manage_artifact now to create it."
           : ""),
     },
@@ -98,7 +126,7 @@ export async function runSynthesisFallbackPass(
       abortSignal: abortController.signal,
       instructions: systemPrompt,
       messages: synthesisMessages,
-      tools: hasArtifactTool ? artifactTools : undefined,
+      tools: canUseArtifactTool ? artifactTools : undefined,
       stopWhen: isStepCount(3),
     });
 

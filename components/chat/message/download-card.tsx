@@ -12,10 +12,9 @@ import {
   FileVideo,
   Loader2,
 } from "lucide-react";
-import type React from "react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { downloadFile } from "@/lib/utils/download-file";
 import type {
@@ -111,28 +110,6 @@ export function DownloadCard({
     }
   }, [item.url, item.title, isDownloading]);
 
-  const handleCardClick = useCallback(() => {
-    handleTriggerDownload();
-  }, [handleTriggerDownload]);
-
-  const handleButtonClick = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      handleTriggerDownload();
-    },
-    [handleTriggerDownload],
-  );
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handleTriggerDownload();
-      }
-    },
-    [handleTriggerDownload],
-  );
-
   const renderIcon = () => {
     switch (item.type) {
       case "spreadsheet":
@@ -155,14 +132,13 @@ export function DownloadCard({
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
+      disabled={isDownloading}
       aria-label={`Download ${item.title}`}
-      onClick={handleCardClick}
-      onKeyDown={handleKeyDown}
+      onClick={handleTriggerDownload}
       className={cn(
-        "group my-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition-all outline-none",
+        "group my-3 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 text-left transition-all outline-none disabled:cursor-not-allowed disabled:opacity-60",
         "border-border/70 bg-card/70 hover:border-border hover:bg-card focus-visible:ring-ring hover:shadow-xs focus-visible:ring-2 focus-visible:ring-offset-1",
         className,
       )}
@@ -200,12 +176,11 @@ export function DownloadCard({
         </div>
       </div>
 
-      <Button
-        type="button"
-        size="sm"
-        disabled={isDownloading}
-        onClick={handleButtonClick}
-        className="bg-primary text-primary-foreground hover:bg-primary/90 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium shadow-xs transition-all"
+      <span
+        className={cn(
+          buttonVariants({ size: "sm" }),
+          "bg-primary text-primary-foreground group-hover:bg-primary/90 flex shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium shadow-xs transition-all",
+        )}
       >
         {isDownloading ? (
           <>
@@ -218,7 +193,7 @@ export function DownloadCard({
             <span>Download</span>
           </>
         )}
-      </Button>
-    </div>
+      </span>
+    </button>
   );
 }

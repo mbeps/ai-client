@@ -2,13 +2,28 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockCreateModel, mockUpdateModels, mockInvalidate, mockSetTab } =
-  vi.hoisted(() => ({
-    mockCreateModel: vi.fn(),
-    mockUpdateModels: vi.fn(),
-    mockInvalidate: vi.fn(),
-    mockSetTab: vi.fn(),
-  }));
+const {
+  mockCreateModel,
+  mockUpdateModels,
+  mockInvalidate,
+  mockSetTab,
+  mockToastError,
+  mockToastSuccess,
+} = vi.hoisted(() => ({
+  mockCreateModel: vi.fn(),
+  mockUpdateModels: vi.fn(),
+  mockInvalidate: vi.fn(),
+  mockSetTab: vi.fn(),
+  mockToastError: vi.fn(),
+  mockToastSuccess: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: (...args: unknown[]) => mockToastError(...args),
+    success: (...args: unknown[]) => mockToastSuccess(...args),
+  },
+}));
 
 let currentQueryTab = "details";
 
@@ -216,9 +231,16 @@ describe("ModelEditorForm", () => {
     const user = userEvent.setup();
     const onDelete = vi.fn().mockResolvedValue(undefined);
     currentQueryTab = "danger";
-    render(
+    const { rerender: rerenderDanger } = render(
       <ModelEditorForm
-        model={dummyModel}
+        model={{ ...dummyModel, label: "" }}
+        providers={dummyProviders}
+        onDelete={onDelete}
+      />,
+    );
+    rerenderDanger(
+      <ModelEditorForm
+        model={{ ...dummyModel, label: "" }}
         providers={dummyProviders}
         onDelete={onDelete}
       />,
@@ -232,5 +254,138 @@ describe("ModelEditorForm", () => {
     await user.click(confirmBtn[confirmBtn.length - 1]);
 
     expect(onDelete).toHaveBeenCalled();
+  });
+
+  it("rejects invalid contextWindow values with toast.error without submitting", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ModelEditorForm model={dummyModel} providers={dummyProviders} />,
+    );
+
+    currentQueryTab = "context";
+    rerender(<ModelEditorForm model={dummyModel} providers={dummyProviders} />);
+
+    const ctxInput = screen.getByLabelText(/context window/i);
+    const saveButton = screen.getByRole("button", { name: /save changes/i });
+
+    for (const bad of ["", "0", "-5", "abc", "12.5", "10000001"]) {
+      fireEvent.change(ctxInput, { target: { value: bad } });
+      await user.click(saveButton);
+      expect(mockUpdateModels).not.toHaveBeenCalled();
+      expect(mockToastError).toHaveBeenCalled();
+      mockToastError.mockClear();
+    }
+  });
+
+  it("validates optional embeddingDimensions for embedding/both models", async () => {
+    const user = userEvent.setup();
+    const embModel: AiModelRow = {
+      ...dummyModel,
+      modelType: "embedding",
+      embeddingDimensions: 1536,
+    };
+    const { rerender } = render(
+      <ModelEditorForm model={embModel} providers={dummyProviders} />,
+    );
+
+    currentQueryTab = "context";
+    rerender(<ModelEditorForm model={embModel} providers={dummyProviders} />);
+
+    const dimInput = screen.getByLabelText(/embedding dimensions/i);
+    const saveButton = screen.getByRole("button", { name: /save changes/i });
+
+    for (const bad of ["0", "-5", "12.5", "100001"]) {
+      fireEvent.change(dimInput, { target: { value: bad } });
+      await user.click(saveButton);
+      expect(mockUpdateModels).not.toHaveBeenCalled();
+      expect(mockToastError).toHaveBeenCalled();
+      mockToastError.mockClear();
+    }
+
+    fireEvent.change(dimInput, { target: { value: "" } });
+    await user.click(saveButton);
+    expect(mockUpdateModels).toHaveBeenLastCalledWith(
+      "m1",
+      expect.objectContaining({ embeddingDimensions: null }),
+    );
+
+    fireEvent.change(dimInput, { target: { value: "3072" } });
+    await user.click(saveButton);
+    expect(mockUpdateModels).toHaveBeenLastCalledWith(
+      "m1",
+      expect.objectContaining({ embeddingDimensions: 3072 }),
+    );
+  });
+
+  it("validates modelOptions JSON and handles create/update error & catch branches", async () => {
+    const user = userEvent.setup();
+    const bothModel: AiModelRow = {
+      ...dummyModel,
+      modelType: "both",
+      reasoningEffortFormat: null as any,
+    };
+    const { rerender } = render(
+      <ModelEditorForm model={bothModel} providers={dummyProviders} />,
+    );
+
+    currentQueryTab = "configuration";
+    rerender(<ModelEditorForm model={bothModel} providers={dummyProviders} />);
+
+    const optionsInput = screen.getByLabelText(/custom model options/i);
+    const saveButton = screen.getByRole("button", { name: /save changes/i });
+
+    // Non-object JSON array
+    fireEvent.change(optionsInput, { target: { value: "[1,2]" } });
+    await user.click(saveButton);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Model options must be a valid JSON object",
+    );
+
+    // Invalid JSON syntax
+    fireEvent.change(optionsInput, { target: { value: "{bad" } });
+    await user.click(saveButton);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Invalid JSON format in Model Options",
+    );
+
+    // Valid JSON object + updateModels !ok + Error throw + non-Error throw
+    fireEvent.change(optionsInput, { target: { value: '{"temp":0.5}' } });
+    mockUpdateModels.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    await user.click(saveButton);
+    expect(mockToastError).toHaveBeenCalledWith("Failed to update model");
+
+    mockUpdateModels.mockRejectedValueOnce(new Error("Update boom"));
+    await user.click(saveButton);
+    expect(mockToastError).toHaveBeenCalledWith("Update boom");
+
+    mockUpdateModels.mockRejectedValueOnce("raw");
+    await user.click(saveButton);
+    expect(mockToastError).toHaveBeenCalledWith("Failed to save model");
+
+    // Empty providers + createModel !ok
+    currentQueryTab = "details";
+    const { unmount } = render(<ModelEditorForm providers={[]} />);
+    unmount();
+    render(<ModelEditorForm providers={dummyProviders} />);
+    const modelIdInputs = screen.getAllByLabelText("Model ID");
+    const labelInputs = screen.getAllByLabelText("Display Label");
+    fireEvent.change(modelIdInputs[modelIdInputs.length - 1], {
+      target: { value: "m-new" },
+    });
+    fireEvent.change(labelInputs[labelInputs.length - 1], {
+      target: { value: "M New" },
+    });
+    mockCreateModel.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    const createButtons = screen.getAllByRole("button", {
+      name: /create model/i,
+    });
+    await user.click(createButtons[createButtons.length - 1]);
+    expect(mockToastError).toHaveBeenCalledWith("Failed to create model");
   });
 });

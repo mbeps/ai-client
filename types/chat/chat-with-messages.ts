@@ -5,7 +5,7 @@ import type { MessageRow } from "@/types/message/message-row";
 /**
  * Chat record with denormalized messages and attachments for display.
  * Used when loading a full chat conversation from the database with related records.
- * projectName and assistantName are optional denormalized fields for efficient rendering.
+ * projectName and agentName are optional denormalized fields for efficient rendering.
  * Combines database rows into a single queryable structure.
  *
  * @see {@link types/chat/chat-row.ts} for base ChatRow
@@ -18,5 +18,4 @@ export interface ChatWithMessages extends ChatRow {
   attachments: AttachmentRow[];
   projectName?: string;
   agentName?: string;
-  assistantName?: string;
 }

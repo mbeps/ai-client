@@ -1,40 +1,26 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
-import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
-import { updateEntityFactory } from "@/lib/factories/update-entity-factory";
+import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
 import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 import { updateKnowledgebaseSchema } from "@/schemas/knowledgebase/knowledgebase";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 import type { Result } from "@/types/result";
 
-const baseUpdateKnowledgebase = updateEntityFactory<
-  z.infer<typeof updateKnowledgebaseSchema>,
-  KnowledgebaseRow
->({
-  table: knowledgebase,
-  schema: updateKnowledgebaseSchema,
-  mapValues: (data) => {
-    const values: Record<string, unknown> = {};
-    if (data.name !== undefined) values.name = data.name;
-    if (data.description !== undefined) values.description = data.description;
-    if (data.metadataModelId !== undefined) {
-      values.metadataModelId = data.metadataModelId;
-    }
-    return values;
-  },
-});
-
 /**
  * Updates an existing knowledge base with partial field updates (name, description, metadataModelId).
- * Validates ownership and chat capability of `metadataModelId` when provided before delegating update.
+ * Validates inputs first, authenticates once, and validates ownership and enabled status
+ * of `metadataModelId` when provided before updating the record.
  *
  * @param id - UUID of the knowledge base to update; must be owned by the authenticated user.
  * @param data - Partial knowledge base update object.
@@ -46,19 +32,50 @@ export const updateKnowledgebase = defineAction(
     id: string,
     data: z.infer<typeof updateKnowledgebaseSchema>,
   ): Promise<Result<KnowledgebaseRow, CommonError>> => {
-    if (data.metadataModelId) {
-      const session = await requireSession();
-      const [model] = await db
-        .select({ id: aiModel.id })
-        .from(aiModel)
-        .where(
-          and(
-            eq(aiModel.id, data.metadataModelId),
-            eq(aiModel.userId, session.user.id),
-            inArray(aiModel.modelType, ["chat", "both"]),
-          ),
-        );
+    const idParsed = idField.safeParse(id);
+    if (!idParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID format",
+      });
+    }
+    const validatedId = idParsed.data;
 
+    const dataParsed = updateKnowledgebaseSchema.safeParse(data);
+    if (!dataParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: dataParsed.error.issues[0].message,
+        issues: formatZodErrorIssues(dataParsed.error),
+      });
+    }
+    const validatedData = dataParsed.data;
+
+    const updateValues: Record<string, unknown> = {};
+    if (validatedData.name !== undefined)
+      updateValues.name = validatedData.name;
+    if (validatedData.description !== undefined) {
+      updateValues.description = validatedData.description;
+    }
+    if (validatedData.metadataModelId !== undefined) {
+      updateValues.metadataModelId = validatedData.metadataModelId;
+    }
+
+    if (Object.keys(updateValues).length === 0) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "No fields provided to update",
+      });
+    }
+
+    const session = await requireSession();
+
+    if (validatedData.metadataModelId) {
+      const model = await findOwnedEnabledModel(
+        session.user.id,
+        validatedData.metadataModelId,
+        ["chat", "both"],
+      );
       if (!model) {
         return fail({
           code: ERROR_CODE.NOT_FOUND,
@@ -67,6 +84,21 @@ export const updateKnowledgebase = defineAction(
       }
     }
 
-    return baseUpdateKnowledgebase(id, data);
+    updateValues.updatedAt = new Date();
+
+    const [row] = await db
+      .update(knowledgebase)
+      .set(updateValues)
+      .where(whereOwner(knowledgebase, validatedId, session.user.id))
+      .returning();
+
+    if (!row) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
+    return ok(row as KnowledgebaseRow);
   },
 );

@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listModels } from "@/actions/models/list-models";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
+import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
+import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 import type {
   ProviderModelType,
@@ -54,6 +56,58 @@ export type UseUserModelsResult = {
 };
 
 /**
+ * Filters and normalizes raw provider models by enabled state and requested model type.
+ *
+ * @param rawModels - Raw model rows with provider metadata.
+ * @param type - Model type filter ('chat', 'embedding', or 'both').
+ * @returns Sorted normalized UserModelOption array.
+ * @author Maruf Bepary
+ */
+export function filterUserModelOptions(
+  rawModels: AiModelWithProvider[],
+  type: ProviderModelType,
+): UserModelOption[] {
+  const typeSet =
+    type === "chat"
+      ? new Set(["chat", "both"])
+      : type === "embedding"
+        ? new Set(["embedding", "both"])
+        : new Set(["both"]);
+
+  return rawModels
+    .filter(
+      (model) => model.isEnabled === true && model.providerIsEnabled === true,
+    )
+    .filter((model) => typeSet.has(model.modelType))
+    .map((model) => ({
+      id: model.id,
+      modelId: model.modelId,
+      label: model.label,
+      providerId: model.providerId,
+      providerName: model.providerName,
+      modelType: model.modelType as ProviderModelType,
+      contextWindow: model.contextWindow,
+      embeddingDimensions: model.embeddingDimensions,
+      capTools: model.capTools,
+      capVision: model.capVision,
+      capReasoning: model.capReasoning,
+      capStructuredOutput: model.capStructuredOutput,
+      reasoningEffortFormat:
+        (model.reasoningEffortFormat as ReasoningEffortFormat) || "none",
+      modelOptions: model.modelOptions,
+      isEnabled: model.isEnabled,
+      providerIsEnabled: model.providerIsEnabled,
+    }))
+    .sort((a, b) => {
+      if (a.providerName !== b.providerName) {
+        return a.providerName.localeCompare(b.providerName);
+      }
+
+      return a.label.localeCompare(b.label);
+    });
+}
+
+/**
  * Fetches, filters, and normalises user-accessible AI models with type filtering.
  * Uses provider-registry-cache with 30-minute stale window.
  * Returns both raw (unfiltered with provider metadata) and processed models (filtered by type, sorted).
@@ -74,21 +128,37 @@ export type UseUserModelsResult = {
 export function useUserModels(
   type: ProviderModelType = "chat",
 ): UseUserModelsResult {
-  const [rawModels, setRawModels] = useState<AiModelWithProvider[]>(
-    () => getProviderRegistryCachedData<AiModelWithProvider[]>("models") ?? [],
+  const [initialCached] = useState(() =>
+    getProviderRegistryCachedData<AiModelWithProvider[]>("models", {
+      silent: true,
+    }),
   );
-  const [isLoading, setIsLoading] = useState(rawModels.length === 0);
+  const [rawModels, setRawModels] = useState<AiModelWithProvider[]>(
+    () => initialCached ?? [],
+  );
+  const [isLoading, setIsLoading] = useState(() => initialCached == null);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadModels = useCallback(async (force?: boolean) => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
 
     let attempts = 0;
 
     while (true) {
+      let expectedGen = providerRegistryCacheStore.cache.models.generation;
       try {
-        const models = await fetchProviderRegistryWithCache(
+        const fetchPromise = fetchProviderRegistryWithCache(
           "models",
           async () => {
             const res = await listModels({});
@@ -99,11 +169,27 @@ export function useUserModels(
             force: force ?? false,
           },
         );
+        expectedGen = providerRegistryCacheStore.cache.models.generation;
+        const models = await fetchPromise;
 
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current ||
+          providerRegistryCacheStore.cache.models.generation !== expectedGen
+        ) {
+          return;
+        }
         setRawModels(models);
         setIsLoading(false);
         return;
       } catch (err) {
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current ||
+          providerRegistryCacheStore.cache.models.generation !== expectedGen
+        ) {
+          return;
+        }
         if (attempts >= RETRY_COUNT) {
           setError(
             err instanceof Error ? err.message : "Failed to load models",
@@ -118,10 +204,12 @@ export function useUserModels(
 
   useEffect(() => {
     const unsubscribeModels = subscribeProviderRegistryCache("models", () => {
-      const cached =
-        getProviderRegistryCachedData<AiModelWithProvider[]>("models");
+      const cached = getProviderRegistryCachedData<AiModelWithProvider[]>(
+        "models",
+        { silent: true },
+      );
       if (cached === null) {
-        void loadModels(true);
+        void loadModels(false);
       } else {
         setRawModels(cached);
       }
@@ -134,8 +222,9 @@ export function useUserModels(
 
   useEffect(() => {
     const hasCached =
-      (getProviderRegistryCachedData<AiModelWithProvider[]>("models")?.length ??
-        0) > 0;
+      getProviderRegistryCachedData<AiModelWithProvider[]>("models", {
+        silent: true,
+      }) != null;
 
     if (!hasCached || !isProviderRegistryCacheFresh("models")) {
       void Promise.resolve().then(() => loadModels());
@@ -145,46 +234,15 @@ export function useUserModels(
     Promise.resolve().then(() => setIsLoading(false));
   }, [loadModels]);
 
-  const models = useMemo(() => {
-    const typeSet =
-      type === "chat"
-        ? new Set(["chat", "both"])
-        : type === "embedding"
-          ? new Set(["embedding", "both"])
-          : new Set(["both"]);
+  const models = useMemo(
+    () => filterUserModelOptions(rawModels, type),
+    [rawModels, type],
+  );
 
-    return rawModels
-      .filter(
-        (model) => model.isEnabled === true && model.providerIsEnabled === true,
-      )
-      .filter((model) => typeSet.has(model.modelType))
-      .map((model) => ({
-        id: model.id,
-        modelId: model.modelId,
-        label: model.label,
-        providerId: model.providerId,
-        providerName: model.providerName,
-        modelType: model.modelType as ProviderModelType,
-        contextWindow: model.contextWindow,
-        embeddingDimensions: model.embeddingDimensions,
-        capTools: model.capTools,
-        capVision: model.capVision,
-        capReasoning: model.capReasoning,
-        capStructuredOutput: model.capStructuredOutput,
-        reasoningEffortFormat:
-          (model.reasoningEffortFormat as ReasoningEffortFormat) || "none",
-        modelOptions: model.modelOptions,
-        isEnabled: model.isEnabled,
-        providerIsEnabled: model.providerIsEnabled,
-      }))
-      .sort((a, b) => {
-        if (a.providerName !== b.providerName) {
-          return a.providerName.localeCompare(b.providerName);
-        }
-
-        return a.label.localeCompare(b.label);
-      });
-  }, [rawModels, type]);
+  const refresh = useCallback(() => loadModels(true), [loadModels]);
+  const invalidate = useCallback(() => {
+    invalidateProviderRegistryCache(["models"]);
+  }, []);
 
   return {
     models,
@@ -192,7 +250,7 @@ export function useUserModels(
     isLoading,
     error,
     isStale: !isProviderRegistryCacheFresh("models"),
-    refresh: () => loadModels(true),
-    invalidate: () => {}, // Cache is invalidated via registry events
+    refresh,
+    invalidate,
   };
 }

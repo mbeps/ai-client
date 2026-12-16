@@ -1,8 +1,9 @@
 "use server";
 
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { db } from "@/drizzle/db";
 import { project } from "@/drizzle/schemas/project-schema";
-import { listOwnedResources } from "@/lib/db/utils/list-owned-resources";
+import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -22,9 +23,12 @@ import type { Result } from "@/types/result";
  */
 export const listProjects = defineAction(
   async (): Promise<Result<ProjectRow[], CommonError>> => {
-    const rows = await listOwnedResources(project, {
-      orderBy: (t) => [desc(t.updatedAt)],
-    });
+    const session = await requireSession();
+    const rows = await db
+      .select()
+      .from(project)
+      .where(eq(project.userId, session.user.id))
+      .orderBy(desc(project.updatedAt));
     return ok(rows);
   },
 );

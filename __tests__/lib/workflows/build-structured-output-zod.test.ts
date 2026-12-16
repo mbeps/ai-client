@@ -191,4 +191,8 @@ describe("formatStructuredOutputSummary", () => {
     ]);
     expect(schema.safeParse({ items: [{}] }).success).toBe(true);
   });
+
+  it("throws when fields array is empty (0-field structured output)", () => {
+    expect(() => buildZodSchemaFromOutputFields([])).toThrow(/at least one field/i);
+  });
 });

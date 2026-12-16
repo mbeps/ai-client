@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
+
+const log = getLogger(["app", "settings", "model-table"]);
+
+const MODEL_BULK_ACTION_CHUNK_SIZE = 1000;
 
 /**
  * Custom hook that provides use model table filters functionality.
@@ -70,27 +74,35 @@ export function useModelTableActions(
 ) {
   const [busyModelId, setBusyModelId] = useState<string | null>(null);
 
-  const runModelAction = async (
-    modelId: string,
-    action: () => Promise<unknown>,
-  ): Promise<void> => {
-    setBusyModelId(modelId);
-    try {
-      const res = await action();
-      if (res && typeof res === "object" && "ok" in res && !(res as any).ok) {
-        toast.error((res as any).error.message || "Model action failed");
-        return;
+  // Read the latest refresh callback via a ref so `runModelAction` keeps a
+  // stable identity and memoized table rows are not re-rendered needlessly.
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+
+  const runModelAction = useCallback(
+    async (modelId: string, action: () => Promise<unknown>): Promise<void> => {
+      setBusyModelId(modelId);
+      try {
+        const res = await action();
+        if (res && typeof res === "object" && "ok" in res && !res.ok) {
+          toast.error(
+            (res as { error?: { message?: string } }).error?.message ||
+              "Model action failed",
+          );
+          return;
+        }
+        invalidateProviderRegistryCache(undefined, { silent: true });
+        await onRefreshRef.current();
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Model action failed",
+        );
+      } finally {
+        setBusyModelId(null);
       }
-      invalidateProviderRegistryCache();
-      await onRefresh();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Model action failed",
-      );
-    } finally {
-      setBusyModelId(null);
-    }
-  };
+    },
+    [],
+  );
 
   const handleBulkAction = async (action: "enable" | "disable" | "delete") => {
     const targetIds = Array.from(selectedIds);
@@ -105,11 +117,18 @@ export function useModelTableActions(
     try {
       await toast.promise(
         (async () => {
-          const res = await updateModels(targetIds, {
-            isEnabled: action === "enable",
-          });
-          if (!res.ok) throw new Error(res.error.message);
-          invalidateProviderRegistryCache();
+          for (
+            let i = 0;
+            i < targetIds.length;
+            i += MODEL_BULK_ACTION_CHUNK_SIZE
+          ) {
+            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
+            const res = await updateModels(chunk, {
+              isEnabled: action === "enable",
+            });
+            if (!res.ok) throw new Error(res.error.message);
+          }
+          invalidateProviderRegistryCache(undefined, { silent: true });
           await onRefresh();
           setSelectedIds(new Set());
         })(),
@@ -120,7 +139,7 @@ export function useModelTableActions(
         },
       );
     } catch (error) {
-      logger.error("Bulk action failed", error);
+      log.error("Bulk action failed", { error });
     } finally {
       setBusyModelId(null);
     }
@@ -134,9 +153,16 @@ export function useModelTableActions(
     try {
       await toast.promise(
         (async () => {
-          const res = await deleteModel(targetIds);
-          if (!res.ok) throw new Error(res.error.message);
-          invalidateProviderRegistryCache();
+          for (
+            let i = 0;
+            i < targetIds.length;
+            i += MODEL_BULK_ACTION_CHUNK_SIZE
+          ) {
+            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
+            const res = await deleteModel(chunk);
+            if (!res.ok) throw new Error(res.error.message);
+          }
+          invalidateProviderRegistryCache(undefined, { silent: true });
           await onRefresh();
           setSelectedIds(new Set());
           setIsBulkDeleteConfirmOpen(false);
@@ -148,7 +174,7 @@ export function useModelTableActions(
         },
       );
     } catch (error) {
-      logger.error("Bulk delete failed", error);
+      log.error("Bulk delete failed", { error });
     } finally {
       setBusyModelId(null);
     }

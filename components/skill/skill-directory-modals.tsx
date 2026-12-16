@@ -1,7 +1,7 @@
 "use client";
 
 import { FolderInput, Plus, Save, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { getAllFolders } from "@/lib/skills/get-all-folders";
 import { cleanPath } from "@/lib/skills/skill-tree-utils";
+import {
+  hasSkillPathCollision,
+  isSkillBodyPath,
+  SKILL_FILE_PATH_ERROR,
+  skillBundledFilePathSchema,
+} from "@/schemas/skill/skill-file";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
 /**
@@ -54,7 +60,44 @@ export interface SkillDirectoryModalsProps {
   moveFileDialogOpen: boolean;
   onCloseMoveFileDialog: () => void;
   fileToMove: string;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
+}
+
+function hasEmptyFolderConflict(
+  candidatePath: string,
+  emptyFolders: string[] = [],
+): boolean {
+  const lower = candidatePath.toLowerCase();
+  return emptyFolders.some((ef) => {
+    const efLower = cleanPath(ef).toLowerCase();
+    return efLower === lower || efLower.startsWith(`${lower}/`);
+  });
+}
+
+type PathCheckResult =
+  | { ok: true; path: string }
+  | { ok: false; error: string };
+
+function validateFolderCandidate(raw: string, parent: string): PathCheckResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Folder name is required" };
+  }
+  if (trimmed.includes("\\") || parent.includes("\\")) {
+    return { ok: false, error: SKILL_FILE_PATH_ERROR };
+  }
+  const candidate = parent ? `${cleanPath(parent)}/${trimmed}` : trimmed;
+  const cleaned = cleanPath(candidate);
+  if (!cleaned) {
+    return { ok: false, error: "Folder name is required" };
+  }
+  const parsed = skillBundledFilePathSchema.safeParse(
+    `${cleaned}/placeholder.md`,
+  );
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+  return { ok: true, path: cleaned };
 }
 
 /**
@@ -63,6 +106,7 @@ export interface SkillDirectoryModalsProps {
  * @param raw - Raw input data to process
  * @param targetParent - Target target parent
  * @param files - Target files
+ * @param emptyFolders - Empty folders in the directory
  * @returns The resolved result
  * @author Maruf Bepary
  */
@@ -70,25 +114,31 @@ function validateNewSkillFilePath(
   raw: string,
   targetParent: string,
   files: SkillBundledFile[],
-): { error?: string; fullPath?: string } {
+  emptyFolders: string[],
+): PathCheckResult {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { error: "File name is required" };
+    return { ok: false, error: "File name is required" };
   }
-  const fullPath = targetParent
-    ? cleanPath(`${targetParent}/${trimmed}`)
-    : cleanPath(trimmed);
-
-  if (fullPath.toLowerCase() === "skill.md") {
-    return { error: "SKILL.md is the main instruction file at root" };
+  const candidate = targetParent ? `${targetParent}/${trimmed}` : trimmed;
+  if (isSkillBodyPath(candidate)) {
+    return {
+      ok: false,
+      error: "SKILL.md is the main instruction file at root",
+    };
   }
-  const exists = files.some(
-    (f) => cleanPath(f.path).toLowerCase() === fullPath.toLowerCase(),
-  );
-  if (exists) {
-    return { error: `File "${fullPath}" already exists` };
+  const parsed = skillBundledFilePathSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
   }
-  return { fullPath };
+  const fullPath = parsed.data;
+  if (
+    hasSkillPathCollision([...files.map((f) => f.path), fullPath]) ||
+    hasEmptyFolderConflict(fullPath, emptyFolders)
+  ) {
+    return { ok: false, error: `File or folder "${fullPath}" already exists` };
+  }
+  return { ok: true, path: fullPath };
 }
 
 /**
@@ -97,6 +147,7 @@ function validateNewSkillFilePath(
  * @param newInput - Target new input
  * @param fileToRename - Target file to rename
  * @param files - Target files
+ * @param emptyFolders - Empty folders in the directory
  * @returns The resolved result
  * @author Maruf Bepary
  */
@@ -104,23 +155,92 @@ function validateRenamedSkillFilePath(
   newInput: string,
   fileToRename: string,
   files: SkillBundledFile[],
-): { error?: string; cleaned?: string } {
-  const cleaned = cleanPath(newInput || fileToRename);
-  if (!cleaned) {
-    return { error: "New file path is required" };
+  emptyFolders: string[],
+): PathCheckResult {
+  const trimmed = newInput.trim();
+  if (!trimmed) {
+    return { ok: false, error: "New file path is required" };
   }
-  if (cleaned.toLowerCase() === "skill.md") {
-    return { error: "Cannot rename to SKILL.md" };
+  if (isSkillBodyPath(trimmed)) {
+    return { ok: false, error: "Cannot rename to SKILL.md" };
   }
+  const parsed = skillBundledFilePathSchema.safeParse(trimmed);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+  const cleaned = parsed.data;
   const targetLower = cleanPath(fileToRename).toLowerCase();
-  const exists = files.some((f) => {
-    const p = cleanPath(f.path).toLowerCase();
-    return p === cleaned.toLowerCase() && p !== targetLower;
-  });
-  if (exists) {
-    return { error: `File "${cleaned}" already exists` };
+  const otherPaths = files
+    .filter((f) => cleanPath(f.path).toLowerCase() !== targetLower)
+    .map((f) => f.path);
+
+  if (
+    hasSkillPathCollision([...otherPaths, cleaned]) ||
+    hasEmptyFolderConflict(cleaned, emptyFolders)
+  ) {
+    return { ok: false, error: `File or folder "${cleaned}" already exists` };
   }
-  return { cleaned };
+  return { ok: true, path: cleaned };
+}
+
+/**
+ * Validates renamed skill folder path.
+ */
+function validateRenamedSkillFolderPath(
+  newInput: string,
+  folderToRename: string,
+  files: SkillBundledFile[],
+  availableFolders: string[],
+): PathCheckResult {
+  const folderCheck = validateFolderCandidate(newInput, "");
+  if (!folderCheck.ok) {
+    return folderCheck;
+  }
+  const cleanedNew = folderCheck.path;
+  const cleanedOld = cleanPath(folderToRename);
+  const newLower = cleanedNew.toLowerCase();
+  const oldLower = cleanedOld.toLowerCase();
+
+  if (newLower.startsWith(`${oldLower}/`)) {
+    return { ok: false, error: "Cannot move a folder into itself" };
+  }
+  if (newLower === oldLower) {
+    return { ok: true, path: cleanedNew };
+  }
+
+  const existingFolderConflict = availableFolders.some((f) => {
+    const fLower = cleanPath(f).toLowerCase();
+    if (fLower === oldLower || fLower.startsWith(`${oldLower}/`)) {
+      return false;
+    }
+    return fLower === newLower || fLower.startsWith(`${newLower}/`);
+  });
+  if (existingFolderConflict) {
+    return { ok: false, error: `Folder "${cleanedNew}" already exists` };
+  }
+
+  const oldSlash = `${oldLower}/`;
+  const nextPaths: string[] = [];
+  for (const f of files) {
+    const fp = cleanPath(f.path);
+    if (fp.toLowerCase().startsWith(oldSlash)) {
+      const remapped = `${cleanedNew}/${fp.slice(oldSlash.length)}`;
+      const parsed = skillBundledFilePathSchema.safeParse(remapped);
+      if (!parsed.success) {
+        return { ok: false, error: parsed.error.issues[0].message };
+      }
+      nextPaths.push(parsed.data);
+    } else {
+      nextPaths.push(fp);
+    }
+  }
+  if (hasSkillPathCollision([...nextPaths, `${cleanedNew}/__folder_check__`])) {
+    return {
+      ok: false,
+      error: `Folder "${cleanedNew}" conflicts with an existing path`,
+    };
+  }
+  return { ok: true, path: cleanedNew };
 }
 
 /**
@@ -132,7 +252,7 @@ type MoveOrDeleteFolderModalsProps = {
   moveFileDialogOpen: boolean;
   onCloseMoveFileDialog: () => void;
   fileToMove: string;
-  onMoveFile: (sourcePath: string, targetFolder: string) => void;
+  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
   availableFolders: string[];
   deleteFolderDialogOpen: boolean;
   onCloseDeleteFolderDialog: () => void;
@@ -151,16 +271,23 @@ type MoveOrDeleteFolderModalsProps = {
 function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
   const [selectedMoveFolder, setSelectedMoveFolder] = useState("");
 
+  useEffect(() => {
+    if (props.moveFileDialogOpen) {
+      setSelectedMoveFolder("");
+    }
+  }, [props.moveFileDialogOpen]);
+
   const handleMoveFile = () => {
     try {
-      props.onMoveFile(props.fileToMove, selectedMoveFolder);
+      const result = props.onMoveFile(props.fileToMove, selectedMoveFolder);
+      if (result === false) return;
       props.onCloseMoveFileDialog();
       const destLabel = selectedMoveFolder
         ? `"${selectedMoveFolder}/"`
         : "root";
       toast.success(`Moved "${props.fileToMove}" to ${destLabel}`);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to move file");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to move file");
     }
   };
 
@@ -215,10 +342,14 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">
+              <label
+                htmlFor="move-file-destination-input"
+                className="text-sm font-medium"
+              >
                 Or Destination Folder Path
               </label>
               <Input
+                id="move-file-destination-input"
                 value={selectedMoveFolder}
                 onChange={(e) => setSelectedMoveFolder(e.target.value)}
                 placeholder="e.g. references, scripts/utils"
@@ -253,6 +384,74 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
   );
 }
 
+type PathPromptDialogProps = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description: string;
+  initialValue: string;
+  placeholder?: string;
+  confirmLabel: string;
+  confirmIcon: ReactNode;
+  onSubmit: (value: string) => boolean;
+};
+
+function PathPromptDialog({
+  open,
+  onClose,
+  title,
+  description,
+  initialValue,
+  placeholder,
+  confirmLabel,
+  confirmIcon,
+  onSubmit,
+}: PathPromptDialogProps) {
+  const [value, setValue] = useState(initialValue);
+
+  useEffect(() => {
+    if (open) {
+      setValue(initialValue);
+    }
+  }, [open, initialValue]);
+
+  const handleConfirm = () => {
+    if (onSubmit(value)) {
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="py-2">
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={placeholder}
+            autoFocus
+            onKeyDown={(e) => e.key === "Enter" && handleConfirm()}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            <X className="mr-2 h-4 w-4" />
+            Cancel
+          </Button>
+          <Button onClick={handleConfirm}>
+            {confirmIcon}
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * Modals collection for Agent Skill directory management:
  * Create file/folder, rename file/folder, move file, and confirm folder deletion.
@@ -260,13 +459,6 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
  * @author Maruf Bepary
  */
 export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
-  const [fileNameInput, setFileNameInput] = useState("");
-  const [folderNameInput, setFolderNameInput] = useState("");
-  const [newFilePathInput, setNewFilePathInput] = useState(props.fileToRename);
-  const [newFolderPathInput, setNewFolderPathInput] = useState(
-    props.folderToRename,
-  );
-
   const availableFolders = useMemo(
     () => getAllFolders(props.files, props.emptyFolders),
     [props.files, props.emptyFolders],
@@ -279,195 +471,136 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
       .length;
   }, [props.files, props.folderToDelete]);
 
-  const handleCreateFile = () => {
+  const handleCreateFile = (fileNameInput: string): boolean => {
     const res = validateNewSkillFilePath(
       fileNameInput,
       props.targetFileParent,
       props.files,
+      props.emptyFolders ?? [],
     );
-    if (res.error) return toast.error(res.error);
-    if (!res.fullPath) return;
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
 
-    props.onCreateFile(res.fullPath, `# ${res.fullPath}\n\n`);
-    setFileNameInput("");
-    props.onCloseFileDialog();
-    toast.success(`Created file "${res.fullPath}"`);
+    props.onCreateFile(res.path, `# ${res.path}\n\n`);
+    toast.success(`Created file "${res.path}"`);
+    return true;
   };
 
-  const handleCreateFolder = () => {
-    const raw = folderNameInput.trim();
-    if (!raw) return toast.error("Folder name is required");
-    const fullFolderPath = props.targetFolderParent
-      ? cleanPath(`${props.targetFolderParent}/${raw}`)
-      : cleanPath(raw);
+  const handleCreateFolder = (folderNameInput: string): boolean => {
+    const res = validateFolderCandidate(
+      folderNameInput,
+      props.targetFolderParent,
+    );
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    const fullFolderPath = res.path;
+    if (
+      hasSkillPathCollision([
+        ...props.files.map((f) => f.path),
+        `${fullFolderPath}/__folder_check__`,
+      ])
+    ) {
+      toast.error(`Folder "${fullFolderPath}" conflicts with a file`);
+      return false;
+    }
 
     props.onCreateFolder(fullFolderPath);
-    setFolderNameInput("");
-    props.onCloseFolderDialog();
     toast.success(`Created folder "${fullFolderPath}"`);
+    return true;
   };
 
-  const handleRenameFile = () => {
+  const handleRenameFile = (newFilePathInput: string): boolean => {
     const res = validateRenamedSkillFilePath(
       newFilePathInput,
       props.fileToRename,
       props.files,
+      props.emptyFolders ?? [],
     );
-    if (res.error) return toast.error(res.error);
-    if (!res.cleaned) return;
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
 
-    props.onRenameFile(props.fileToRename, res.cleaned);
-    props.onCloseRenameFileDialog();
+    props.onRenameFile(props.fileToRename, res.path);
     toast.success("File renamed");
+    return true;
   };
 
-  const handleRenameFolder = () => {
-    const cleaned = cleanPath(newFolderPathInput || props.folderToRename);
-    if (!cleaned) return toast.error("New folder name is required");
-    props.onRenameFolder(props.folderToRename, cleaned);
-    props.onCloseRenameFolderDialog();
+  const handleRenameFolder = (newFolderPathInput: string): boolean => {
+    const res = validateRenamedSkillFolderPath(
+      newFolderPathInput,
+      props.folderToRename,
+      props.files,
+      availableFolders,
+    );
+    if (!res.ok) {
+      toast.error(res.error);
+      return false;
+    }
+    props.onRenameFolder(props.folderToRename, res.path);
     toast.success("Folder renamed");
+    return true;
   };
 
   return (
     <>
-      {/* Create File */}
-      <Dialog
+      <PathPromptDialog
         open={props.fileDialogOpen}
-        onOpenChange={(o) => !o && props.onCloseFileDialog()}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>New File</DialogTitle>
-            <DialogDescription>
-              {props.targetFileParent
-                ? `Creating inside "${props.targetFileParent}/"`
-                : "Create a new file in skill package"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <Input
-              value={fileNameInput}
-              onChange={(e) => setFileNameInput(e.target.value)}
-              placeholder="guide.md or script.py"
-              autoFocus
-              onKeyDown={(e) => e.key === "Enter" && handleCreateFile()}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={props.onCloseFileDialog}>
-              <X className="mr-2 h-4 w-4" />
-              Cancel
-            </Button>
-            <Button onClick={handleCreateFile}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create File
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={props.onCloseFileDialog}
+        title="New File"
+        description={
+          props.targetFileParent
+            ? `Creating inside "${props.targetFileParent}/"`
+            : "Create a new file in skill package"
+        }
+        initialValue=""
+        placeholder="guide.md or script.py"
+        confirmLabel="Create File"
+        confirmIcon={<Plus className="mr-2 h-4 w-4" />}
+        onSubmit={handleCreateFile}
+      />
 
-      {/* Create Folder */}
-      <Dialog
+      <PathPromptDialog
         open={props.folderDialogOpen}
-        onOpenChange={(o) => !o && props.onCloseFolderDialog()}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>New Folder</DialogTitle>
-            <DialogDescription>
-              {props.targetFolderParent
-                ? `Creating subfolder inside "${props.targetFolderParent}/"`
-                : "Create a new folder in skill package"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <Input
-              value={folderNameInput}
-              onChange={(e) => setFolderNameInput(e.target.value)}
-              placeholder="references, scripts, or assets"
-              autoFocus
-              onKeyDown={(e) => e.key === "Enter" && handleCreateFolder()}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={props.onCloseFolderDialog}>
-              <X className="mr-2 h-4 w-4" />
-              Cancel
-            </Button>
-            <Button onClick={handleCreateFolder}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Folder
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={props.onCloseFolderDialog}
+        title="New Folder"
+        description={
+          props.targetFolderParent
+            ? `Creating subfolder inside "${props.targetFolderParent}/"`
+            : "Create a new folder in skill package"
+        }
+        initialValue=""
+        placeholder="references, scripts, or assets"
+        confirmLabel="Create Folder"
+        confirmIcon={<Plus className="mr-2 h-4 w-4" />}
+        onSubmit={handleCreateFolder}
+      />
 
-      {/* Rename File */}
-      <Dialog
+      <PathPromptDialog
         open={props.renameFileDialogOpen}
-        onOpenChange={(o) => !o && props.onCloseRenameFileDialog()}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rename File</DialogTitle>
-            <DialogDescription>
-              Update path for {props.fileToRename}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <Input
-              defaultValue={props.fileToRename}
-              onChange={(e) => setNewFilePathInput(e.target.value)}
-              autoFocus
-              onKeyDown={(e) => e.key === "Enter" && handleRenameFile()}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={props.onCloseRenameFileDialog}>
-              <X className="mr-2 h-4 w-4" />
-              Cancel
-            </Button>
-            <Button onClick={handleRenameFile}>
-              <Save className="mr-2 h-4 w-4" />
-              Rename
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={props.onCloseRenameFileDialog}
+        title="Rename File"
+        description={`Update path for ${props.fileToRename}`}
+        initialValue={props.fileToRename}
+        confirmLabel="Rename"
+        confirmIcon={<Save className="mr-2 h-4 w-4" />}
+        onSubmit={handleRenameFile}
+      />
 
-      {/* Rename Folder */}
-      <Dialog
+      <PathPromptDialog
         open={props.renameFolderDialogOpen}
-        onOpenChange={(o) => !o && props.onCloseRenameFolderDialog()}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rename Folder</DialogTitle>
-            <DialogDescription>
-              Updates path prefix for all files in this folder.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <Input
-              defaultValue={props.folderToRename}
-              onChange={(e) => setNewFolderPathInput(e.target.value)}
-              autoFocus
-              onKeyDown={(e) => e.key === "Enter" && handleRenameFolder()}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={props.onCloseRenameFolderDialog}>
-              <X className="mr-2 h-4 w-4" />
-              Cancel
-            </Button>
-            <Button onClick={handleRenameFolder}>
-              <Save className="mr-2 h-4 w-4" />
-              Rename Folder
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={props.onCloseRenameFolderDialog}
+        title="Rename Folder"
+        description="Updates path prefix for all files in this folder."
+        initialValue={props.folderToRename}
+        confirmLabel="Rename Folder"
+        confirmIcon={<Save className="mr-2 h-4 w-4" />}
+        onSubmit={handleRenameFolder}
+      />
 
       <MoveOrDeleteFolderModals
         moveFileDialogOpen={props.moveFileDialogOpen}

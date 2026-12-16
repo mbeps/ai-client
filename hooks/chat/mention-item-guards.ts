@@ -15,7 +15,9 @@ import type {
  * @author Maruf Bepary
  */
 export function isActionItem(item: MentionItem): item is MentionActionItem {
-  return "isAction" in item && (item as any).isAction === true;
+  return (
+    "isAction" in item && (item as { isAction?: boolean }).isAction === true
+  );
 }
 
 /**
@@ -26,7 +28,10 @@ export function isActionItem(item: MentionItem): item is MentionActionItem {
  * @author Maruf Bepary
  */
 export function isPromptItem(item: MentionItem): item is MentionPromptItem {
-  return "shortcut" in item && !("isSkill" in item && (item as any).isSkill);
+  return (
+    "shortcut" in item &&
+    !("isSkill" in item && (item as { isSkill?: boolean }).isSkill)
+  );
 }
 
 /**
@@ -37,7 +42,7 @@ export function isPromptItem(item: MentionItem): item is MentionPromptItem {
  * @author Maruf Bepary
  */
 export function isSkillItem(item: MentionItem): item is MentionSkillItem {
-  return "isSkill" in item && (item as any).isSkill === true;
+  return "isSkill" in item && (item as { isSkill?: boolean }).isSkill === true;
 }
 
 /**
@@ -53,8 +58,8 @@ export function isAssistantItem(
   return (
     !("shortcut" in item) &&
     !("documentCount" in item) &&
-    !(item as any).isSkill &&
-    !(item as any).isAction
+    !(item as { isSkill?: boolean }).isSkill &&
+    !(item as { isAction?: boolean }).isAction
   );
 }
 

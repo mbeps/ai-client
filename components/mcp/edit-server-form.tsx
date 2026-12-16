@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { disconnectMcpOAuth } from "@/actions/mcp-servers/disconnect-mcp-oauth";
 import { initiateMcpOAuth } from "@/actions/mcp-servers/initiate-mcp-oauth";
@@ -52,6 +52,7 @@ export function EditServerForm({ server }: EditServerFormProps) {
 
   const [isOAuthConnecting, setIsOAuthConnecting] = useState(false);
   const [isOAuthDisconnecting, setIsOAuthDisconnecting] = useState(false);
+  const [clearHeaders, setClearHeaders] = useState(false);
 
   const defaultValues: UpdateMcpServer = {
     name: server.name,
@@ -65,7 +66,9 @@ export function EditServerForm({ server }: EditServerFormProps) {
   };
 
   const form = useForm<UpdateMcpServer>({
-    resolver: zodResolver(updateMcpServerSchema) as any,
+    resolver: zodResolver(
+      updateMcpServerSchema as unknown as Parameters<typeof zodResolver>[0],
+    ) as unknown as Resolver<UpdateMcpServer>,
     defaultValues,
   });
 
@@ -116,12 +119,29 @@ export function EditServerForm({ server }: EditServerFormProps) {
   async function onSubmit(data: UpdateMcpServer) {
     try {
       if (server.isInstalled) {
-        const res = await updateInstalledServerHeaders(server.id, data.headers);
+        const oauthConfig =
+          server.authType === "oauth"
+            ? {
+                oauthClientId: data.oauthClientId ?? "",
+                oauthClientSecret: data.oauthClientSecret || undefined,
+              }
+            : undefined;
+        const res = await updateInstalledServerHeaders(
+          server.id,
+          data.headers,
+          clearHeaders,
+          oauthConfig,
+        );
         if (!res.ok) {
-          toast.error(res.error.message || "Failed to update headers");
+          toast.error(res.error.message || "Failed to update configuration");
           return;
         }
-        toast.success("Custom headers updated");
+        setClearHeaders(false);
+        toast.success(
+          server.authType === "oauth"
+            ? "OAuth configuration updated"
+            : "Custom headers updated",
+        );
       } else {
         const res = await updateMcpServerAction(server.id, data);
         if (!res.ok) {
@@ -160,6 +180,8 @@ export function EditServerForm({ server }: EditServerFormProps) {
               headerPlaceholder={
                 server.headers ? "Saved — enter new value to update" : undefined
               }
+              clearHeaders={clearHeaders}
+              onClearHeadersChange={setClearHeaders}
             />
           </CardContent>
 

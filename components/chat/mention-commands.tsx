@@ -39,6 +39,33 @@ interface MentionCommandsProps {
   className?: string;
 }
 
+function MentionCommandRow({
+  item,
+  isSelected,
+  onSelect,
+  className,
+  children,
+}: {
+  item: MentionItem;
+  isSelected: boolean;
+  onSelect: (item: MentionItem) => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <CommandItem
+      value={item.id}
+      onSelect={() => onSelect(item)}
+      className={cn(
+        className ?? "flex items-center gap-2 px-3 py-2",
+        isSelected && "bg-accent text-accent-foreground",
+      )}
+    >
+      {children}
+    </CommandItem>
+  );
+}
+
 /**
  * Dropdown menu for unified slash commands (`/`) covering skills, prompts, assistants, and knowledgebases.
  * Separates each category into its own distinct group.
@@ -102,30 +129,23 @@ export function MentionCommands({
                 </div>
               }
             >
-              {skillItems.map((item) => {
-                const itemIndex = items.indexOf(item);
-                return (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    onSelect={() => onSelect(item)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-2",
-                      itemIndex === selectedIndex &&
-                        "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <div className="flex w-full items-center justify-between overflow-hidden">
-                      <span className="truncate font-medium">
-                        {item.displayName || item.name}
-                      </span>
-                      <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
-                        /{item.name}
-                      </span>
-                    </div>
-                  </CommandItem>
-                );
-              })}
+              {skillItems.map((item) => (
+                <MentionCommandRow
+                  key={item.id}
+                  item={item}
+                  isSelected={items.indexOf(item) === selectedIndex}
+                  onSelect={onSelect}
+                >
+                  <div className="flex w-full items-center justify-between overflow-hidden">
+                    <span className="truncate font-medium">
+                      {item.displayName || item.name}
+                    </span>
+                    <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
+                      /{item.name}
+                    </span>
+                  </div>
+                </MentionCommandRow>
+              ))}
             </CommandGroup>
           )}
 
@@ -139,29 +159,27 @@ export function MentionCommands({
               }
             >
               {promptItems.map((item) => {
-                const itemIndex = items.indexOf(item);
                 const isMcp = "isMcp" in item && item.isMcp;
-
                 return (
-                  <CommandItem
+                  <MentionCommandRow
                     key={item.id}
-                    value={item.id}
-                    onSelect={() => onSelect(item)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-2",
-                      itemIndex === selectedIndex &&
-                        "bg-accent text-accent-foreground",
-                    )}
+                    item={item}
+                    isSelected={items.indexOf(item) === selectedIndex}
+                    onSelect={onSelect}
                   >
                     <div className="flex w-full items-center justify-between overflow-hidden">
                       <span className="truncate font-medium">
-                        {isMcp ? (item as any).name : (item as any).title}
+                        {isMcp
+                          ? (item as { name?: string }).name
+                          : (item as { title?: string }).title}
                       </span>
                       {!isMcp && (
                         <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded px-1.5 py-0.5 text-[10px] uppercase">
-                          {(item as any).shortcut.startsWith("/")
-                            ? (item as any).shortcut
-                            : `/${(item as any).shortcut}`}
+                          {(item as { shortcut: string }).shortcut.startsWith(
+                            "/",
+                          )
+                            ? (item as { shortcut: string }).shortcut
+                            : `/${(item as { shortcut: string }).shortcut}`}
                         </span>
                       )}
                       {isMcp && (
@@ -169,11 +187,11 @@ export function MentionCommands({
                           variant="outline"
                           className="ml-2 h-4 max-w-[100px] truncate px-1 py-0 text-[10px] font-normal"
                         >
-                          {(item as any).sourceServer}
+                          {(item as { sourceServer?: string }).sourceServer}
                         </Badge>
                       )}
                     </div>
-                  </CommandItem>
+                  </MentionCommandRow>
                 );
               })}
             </CommandGroup>
@@ -188,32 +206,25 @@ export function MentionCommands({
                 </div>
               }
             >
-              {assistantItems.map((item) => {
-                const itemIndex = items.indexOf(item);
-                return (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    onSelect={() => onSelect(item)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-2",
-                      itemIndex === selectedIndex &&
-                        "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <div className="flex w-full flex-col overflow-hidden">
-                      <span className="truncate font-medium">
-                        {(item as Agent).name}
+              {assistantItems.map((item) => (
+                <MentionCommandRow
+                  key={item.id}
+                  item={item}
+                  isSelected={items.indexOf(item) === selectedIndex}
+                  onSelect={onSelect}
+                >
+                  <div className="flex w-full flex-col overflow-hidden">
+                    <span className="truncate font-medium">
+                      {(item as Agent).name}
+                    </span>
+                    {(item as Agent).description && (
+                      <span className="text-muted-foreground truncate text-xs">
+                        {(item as Agent).description}
                       </span>
-                      {(item as Agent).description && (
-                        <span className="text-muted-foreground truncate text-xs">
-                          {(item as Agent).description}
-                        </span>
-                      )}
-                    </div>
-                  </CommandItem>
-                );
-              })}
+                    )}
+                  </div>
+                </MentionCommandRow>
+              ))}
             </CommandGroup>
           )}
 
@@ -226,33 +237,26 @@ export function MentionCommands({
                 </div>
               }
             >
-              {knowledgebaseItems.map((item) => {
-                const itemIndex = items.indexOf(item);
-                return (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    onSelect={() => onSelect(item)}
-                    className={cn(
-                      "flex items-center gap-2 px-3 py-2",
-                      itemIndex === selectedIndex &&
-                        "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <div className="flex w-full flex-col overflow-hidden">
-                      <span className="truncate font-medium">{item.name}</span>
-                      {item.description && (
-                        <span className="text-muted-foreground truncate text-xs">
-                          {item.description}
-                        </span>
-                      )}
-                      <span className="text-muted-foreground text-xs">
-                        {item.documentCount} documents • {item.indexStatus}
+              {knowledgebaseItems.map((item) => (
+                <MentionCommandRow
+                  key={item.id}
+                  item={item}
+                  isSelected={items.indexOf(item) === selectedIndex}
+                  onSelect={onSelect}
+                >
+                  <div className="flex w-full flex-col overflow-hidden">
+                    <span className="truncate font-medium">{item.name}</span>
+                    {item.description && (
+                      <span className="text-muted-foreground truncate text-xs">
+                        {item.description}
                       </span>
-                    </div>
-                  </CommandItem>
-                );
-              })}
+                    )}
+                    <span className="text-muted-foreground text-xs">
+                      {item.documentCount} documents • {item.indexStatus}
+                    </span>
+                  </div>
+                </MentionCommandRow>
+              ))}
             </CommandGroup>
           )}
           {actionItems.length > 0 && (
@@ -264,32 +268,25 @@ export function MentionCommands({
                 </span>
               }
             >
-              {actionItems.map((item) => {
-                const index = items.indexOf(item);
-                const isSelected = index === selectedIndex;
-
-                return (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    onSelect={() => onSelect(item)}
-                    className={cn(
-                      "flex cursor-pointer items-center justify-between gap-2 px-2 py-1.5",
-                      isSelected && "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">{item.title}</span>
-                      <span className="text-muted-foreground truncate text-xs">
-                        {item.description}
-                      </span>
-                    </div>
-                    <span className="text-muted-foreground bg-muted shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
-                      /{item.name}
+              {actionItems.map((item) => (
+                <MentionCommandRow
+                  key={item.id}
+                  item={item}
+                  isSelected={items.indexOf(item) === selectedIndex}
+                  onSelect={onSelect}
+                  className="flex cursor-pointer items-center justify-between gap-2 px-2 py-1.5"
+                >
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate font-medium">{item.title}</span>
+                    <span className="text-muted-foreground truncate text-xs">
+                      {item.description}
                     </span>
-                  </CommandItem>
-                );
-              })}
+                  </div>
+                  <span className="text-muted-foreground bg-muted shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
+                    /{item.name}
+                  </span>
+                </MentionCommandRow>
+              ))}
             </CommandGroup>
           )}
         </CommandList>

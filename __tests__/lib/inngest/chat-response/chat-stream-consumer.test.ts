@@ -224,13 +224,13 @@ describe("chat-stream-consumer", () => {
           type: "tool-call",
           toolCallId: "call-1",
           toolName: "search",
-          args: { query: "weather" },
+          input: { query: "weather" },
         };
         yield {
           type: "tool-result",
           toolCallId: "call-1",
           toolName: "search",
-          result: { temp: 72 },
+          output: { temp: 72 },
           preliminary: false,
         };
         yield { type: "text-delta", text: "Processing error..." };
@@ -238,7 +238,7 @@ describe("chat-stream-consumer", () => {
           type: "tool-call",
           toolCallId: "call-2",
           toolName: "search",
-          args: { query: "fail" },
+          input: { query: "fail" },
         };
         yield {
           type: "tool-error",
@@ -250,7 +250,7 @@ describe("chat-stream-consumer", () => {
           type: "tool-call",
           toolCallId: "call-3",
           toolName: "search",
-          args: { query: "string-fail" },
+          input: { query: "string-fail" },
         };
         yield {
           type: "tool-error",
@@ -262,7 +262,7 @@ describe("chat-stream-consumer", () => {
           type: "tool-call",
           toolCallId: "call-4",
           toolName: "search",
-          args: { query: "object-fail" },
+          input: { query: "object-fail" },
         };
         yield {
           type: "tool-error",
@@ -522,13 +522,13 @@ describe("chat-stream-consumer", () => {
           type: "tool-call",
           toolCallId: "sub-1",
           toolName: "delegate_task",
-          args: { task: "research" },
+          input: { task: "research" },
         };
         yield {
           type: "tool-result",
           toolCallId: "sub-1",
           toolName: "delegate_task",
-          result: "Done [TASK_COMPLETED]",
+          output: "Done [TASK_COMPLETED]",
           preliminary: false,
         };
       }
@@ -885,12 +885,13 @@ describe("chat-stream-consumer", () => {
       expect(emitted).toEqual([
         expect.objectContaining({
           type: "error",
-          message: expect.stringContaining("Rate limit"),
+          code: "RATE_LIMIT",
+          message: expect.stringContaining("rate limited"),
         }),
       ]);
     });
 
-    it("parses inline <think> tags from text-delta into reasoning-delta and text-delta", async () => {
+    it("forwards reasoning-delta and text-delta chunks in order", async () => {
       const abortController = new AbortController();
       const emitted: ChatStreamEvent[] = [];
       const emit = async (event: ChatStreamEvent) => {
@@ -898,8 +899,9 @@ describe("chat-stream-consumer", () => {
       };
 
       async function* inlineStream() {
-        yield { type: "text-delta", text: "<think>Reasoning step 1. " };
-        yield { type: "text-delta", text: "Reasoning step 2.</think>Actual response." };
+        yield { type: "reasoning-delta", text: "Reasoning step 1. " };
+        yield { type: "reasoning-delta", text: "Reasoning step 2." };
+        yield { type: "text-delta", text: "Actual response." };
       }
 
       const result = await consumeModelStream(
@@ -943,8 +945,8 @@ describe("chat-stream-consumer", () => {
       expect(result.accumulatedText).toBe("Direct answer");
     });
 
-    it("flushes unclosed reasoning and text buffers on normal completion and abort", async () => {
-      // 1. Normal completion with unclosed reasoning tag buffer
+    it("flushes reasoning buffers on normal completion and abort", async () => {
+      // 1. Normal completion with reasoning-delta
       {
         const abortController = new AbortController();
         const emitted: ChatStreamEvent[] = [];
@@ -953,7 +955,7 @@ describe("chat-stream-consumer", () => {
         };
 
         async function* partialCloseStream() {
-          yield { type: "text-delta", text: "<think>Unclosed thought </th" };
+          yield { type: "reasoning-delta", text: "Thought 1" };
         }
 
         const result = await consumeModelStream(
@@ -964,10 +966,10 @@ describe("chat-stream-consumer", () => {
           [],
         );
 
-        expect(result.accumulatedReasoning).toBe("Unclosed thought </th");
+        expect(result.accumulatedReasoning).toBe("Thought 1");
       }
 
-      // 2. Aborted stream with unclosed reasoning tag buffer
+      // 2. Aborted stream with reasoning-delta
       {
         const abortController = new AbortController();
         const emitted: ChatStreamEvent[] = [];
@@ -976,7 +978,7 @@ describe("chat-stream-consumer", () => {
         };
 
         async function* abortedStream() {
-          yield { type: "text-delta", text: "<think>In-flight thought </th" };
+          yield { type: "reasoning-delta", text: "In-flight thought" };
           abortController.abort();
           yield { type: "text-delta", text: "never reached" };
         }
@@ -990,7 +992,7 @@ describe("chat-stream-consumer", () => {
         );
 
         expect(result.aborted).toBe(true);
-        expect(result.accumulatedReasoning).toBe("In-flight thought </th");
+        expect(result.accumulatedReasoning).toBe("In-flight thought");
       }
 
       // 3. Normal completion with trailing text prefix in buffer
@@ -1284,6 +1286,14 @@ describe("chat-stream-consumer", () => {
       expect(emitted).not.toContainEqual(
         expect.objectContaining({ type: "tool-approval-required" }),
       );
+      expect(emitted).toContainEqual(
+        expect.objectContaining({
+          type: "tool-result",
+          toolCallId: "tc-cap",
+          toolName: "create_skill",
+          result: { error: "Maximum tool approval rounds exceeded" },
+        }),
+      );
     });
 
     it("handles flat tool-approval-request without signature or approvalContext and tool-output-denied fallbacks", async () => {
@@ -1317,7 +1327,7 @@ describe("chat-stream-consumer", () => {
           approvalId: "app-flat",
           toolCallId: "tc-flat",
           toolName: "flat_tool",
-          args: { a: 1 },
+          input: { a: 1 },
         };
       }
 
@@ -1355,6 +1365,166 @@ describe("chat-stream-consumer", () => {
         result: { error: "Denied by user" },
         serverName: undefined,
       });
+    });
+
+    it("parks early tool-error before tool-call and attaches result onto new or existing completedTools record", async () => {
+      const emitted: ChatStreamEvent[] = [];
+      const emit = async (event: ChatStreamEvent) => {
+        emitted.push(event);
+      };
+
+      // Case 1: New tool-call arrives after tool-error
+      const completedTools1: any[] = [];
+      async function* earlyErrorNewCallStream() {
+        yield {
+          type: "tool-error",
+          toolCallId: "tc-early-err-1",
+          toolName: "search",
+          error: new Error("Early failure"),
+        };
+        yield {
+          type: "tool-call",
+          toolCallId: "tc-early-err-1",
+          toolName: "search",
+          input: { q: "test" },
+        };
+      }
+
+      await consumeModelStream(
+        earlyErrorNewCallStream(),
+        new AbortController().signal,
+        emit,
+        { search: "SearchServer" },
+        completedTools1,
+      );
+
+      expect(completedTools1).toEqual([
+        {
+          toolCallId: "tc-early-err-1",
+          toolName: "search",
+          args: { q: "test" },
+          serverName: "SearchServer",
+          result: { error: "Early failure" },
+        },
+      ]);
+
+      // Case 2: Pre-existing completedTools record receives parked result when tool-call arrives
+      const completedTools2: any[] = [
+        {
+          toolCallId: "tc-pre-parked",
+          toolName: "search",
+          args: { q: "old" },
+          serverName: undefined,
+        },
+      ];
+      async function* earlyResultExistingCallStream() {
+        yield {
+          type: "tool-result",
+          toolCallId: "tc-pre-parked",
+          toolName: "search",
+          output: { items: [1] },
+        };
+        yield {
+          type: "tool-call",
+          toolCallId: "tc-pre-parked",
+          toolName: "search",
+          input: { q: "new" },
+        };
+      }
+
+      // Note: if tc already exists in completedTools2, tool-result sets tc.result directly;
+      // to exercise the parked assignment on existing, remove tc before tool-result or test via a fresh call
+      // Actually: if completedTools2 has tc-pre-parked, tool-result finds tc-pre-parked directly.
+      // To exercise `if (existing) { ... if (parked !== undefined) existing.result = parked.result; }`,
+      // we can push an existing record into completedTools between tool-error and tool-call, or test with two-phase stream.
+      const completedTools3: any[] = [];
+      async function* parkedThenExistingStream() {
+        yield {
+          type: "tool-error",
+          toolCallId: "tc-parked-existing",
+          toolName: "search",
+          error: "Timeout",
+        };
+        completedTools3.push({
+          toolCallId: "tc-parked-existing",
+          toolName: "search",
+          args: { q: "stale" },
+          serverName: undefined,
+        });
+        yield {
+          type: "tool-call",
+          toolCallId: "tc-parked-existing",
+          toolName: "search",
+          input: { q: "fresh" },
+        };
+      }
+
+      await consumeModelStream(
+        parkedThenExistingStream(),
+        new AbortController().signal,
+        emit,
+        { search: "SearchServer" },
+        completedTools3,
+      );
+
+      expect(completedTools3).toEqual([
+        {
+          toolCallId: "tc-parked-existing",
+          toolName: "search",
+          args: { q: "fresh" },
+          serverName: "SearchServer",
+          result: { error: "Timeout" },
+        },
+      ]);
+    });
+
+    it("handles missing optional chunk fields and undefined subagent output gracefully", async () => {
+      const emitted: ChatStreamEvent[] = [];
+      const emit = async (event: ChatStreamEvent) => {
+        emitted.push(event);
+      };
+      const completedTools: any[] = [];
+
+      async function* sparseChunksStream() {
+        yield { type: "text-delta" };
+        yield { type: "reasoning-delta" };
+        yield { type: "tool-call" };
+        yield { type: "tool-result" };
+        yield { type: "tool-error", error: "fail" };
+        yield { type: "tool-output-denied" };
+        yield { type: "tool-approval-request" };
+        yield {
+          type: "tool-call",
+          toolCallId: "sub-undef",
+          toolName: "delegate_task",
+          input: {},
+        };
+        yield {
+          type: "tool-result",
+          toolCallId: "sub-undef",
+          toolName: "delegate_task",
+          output: undefined,
+        };
+      }
+
+      const result = await consumeModelStream(
+        sparseChunksStream(),
+        new AbortController().signal,
+        emit,
+        {},
+        completedTools,
+      );
+
+      expect(result.accumulatedText).toBe("");
+      expect(result.accumulatedReasoning).toBe("");
+      expect(result.pendingApprovals).toHaveLength(1);
+      expect(result.pendingApprovals[0]).toMatchObject({
+        approvalId: "",
+        toolCallId: "",
+        toolName: "",
+      });
+      const subUndef = completedTools.find((t) => t.toolCallId === "sub-undef");
+      expect(subUndef?.result).toBe("Subagent finished with no text output.");
     });
   });
 });

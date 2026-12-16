@@ -7,18 +7,10 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { KbRelationType } from "@/config/knowledgebase";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-
-export const KB_RELATION_TYPES = [
-  "references",
-  "supersedes",
-  "supplements",
-  "contradicts",
-  "depicts",
-] as const;
-
-export type KbRelationType = (typeof KB_RELATION_TYPES)[number];
+import { entityIdColumn } from "@/drizzle/schemas/schema-helpers";
 
 /**
  * Stores bidirectional and directed relationship edges between documents in a knowledge base.
@@ -28,9 +20,7 @@ export type KbRelationType = (typeof KB_RELATION_TYPES)[number];
 export const kbDocumentRelation = pgTable(
   "kb_document_relation",
   {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: entityIdColumn(),
     kbId: text("kb_id")
       .notNull()
       .references(() => knowledgebase.id, { onDelete: "cascade" }),

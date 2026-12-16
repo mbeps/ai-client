@@ -178,6 +178,18 @@ describe("MarkdownRenderer inline vs block code (react-markdown v10)", () => {
     const p = container.querySelector("p");
     expect(p?.textContent).toContain("Run ls -la to list files.");
   });
+
+  it("preserves non-word language identifiers like c++ and shell-session", () => {
+    const { container: cppContainer } = render(
+      <MarkdownRenderer content={"```c++\nint main() {}\n```"} />,
+    );
+    expect(cppContainer.textContent).toContain("c++");
+
+    const { container: shellContainer } = render(
+      <MarkdownRenderer content={"```shell-session\n$ ls\n```"} />,
+    );
+    expect(shellContainer.textContent).toContain("shell-session");
+  });
 });
 
 describe("MarkdownRenderer downloadable links", () => {

@@ -1,4 +1,4 @@
-import { tool } from "ai";
+import { type LanguageModel, type ToolSet, tool } from "ai";
 import { env } from "@/config/env";
 import { PROMPTS } from "@/config/prompts";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
@@ -14,9 +14,20 @@ import { searchKnowledgeBaseSchema } from "@/schemas/chat/chat";
  */
 export interface KnowledgebaseSubagentConfig {
   /** Language model instance used to power the internal subagent tool loop. */
-  model?: any;
+  model?: LanguageModel;
   /** Maximum token context window of the model for context budget enforcement. */
   contextWindow?: number;
+}
+
+const MAX_KB_TOOL_OUTPUT_CHARS = 8_000;
+const TRUNCATION_NOTICE = "\n\n[Output truncated at 8,000 characters]";
+
+function truncateToolOutput(text: string): string {
+  if (text.length <= MAX_KB_TOOL_OUTPUT_CHARS) {
+    return text;
+  }
+  const budget = MAX_KB_TOOL_OUTPUT_CHARS - TRUNCATION_NOTICE.length;
+  return `${text.slice(0, budget)}${TRUNCATION_NOTICE}`;
 }
 
 /**
@@ -32,7 +43,6 @@ export interface KnowledgebaseSubagentConfig {
  * @param targetKbIds - List of knowledge base IDs attached to the chat
  * @param kbIsReady - Whether the knowledge bases have finished indexing
  * @param userId - ID of the authenticated user
- * @param selectedTools - Optional list of tool IDs selected for this chat
  * @param subagentConfig - Optional model and context window config for isolated subagent execution
  * @returns Object with search_knowledge_base tool if eligible, empty object otherwise
  * @author Maruf Bepary
@@ -41,9 +51,8 @@ export function registerKnowledgebaseTool(
   targetKbIds: string[],
   kbIsReady: boolean,
   userId: string,
-  _selectedTools?: string[],
   subagentConfig?: KnowledgebaseSubagentConfig,
-): Record<string, any> {
+): ToolSet {
   // search_knowledge_base is an automatic capability when KBs are attached and ready,
   // not a user-toggled tool in selectedTools (which only carries MCP/canvas/memory).
   const isGated = targetKbIds.length > 0 && kbIsReady;
@@ -56,7 +65,7 @@ export function registerKnowledgebaseTool(
     search_knowledge_base: tool({
       description: PROMPTS.TOOLS.SEARCH_KNOWLEDGE_BASE.DESCRIPTION,
       inputSchema: searchKnowledgeBaseSchema,
-      execute: async (args) => {
+      execute: async (args, options) => {
         const { query } = args;
         const normalizedQuery = (query || "").trim();
 
@@ -76,6 +85,8 @@ export function registerKnowledgebaseTool(
             normalizedQuery,
             userId,
             env.RAG_TOP_K,
+            undefined,
+            options?.abortSignal,
           );
 
           if (hits.length === 0) {
@@ -107,6 +118,7 @@ export function registerKnowledgebaseTool(
           userId,
           model: subagentConfig?.model,
           contextWindow: subagentConfig?.contextWindow,
+          abortSignal: options?.abortSignal,
         });
 
         if (subagentResult.results.length === 0 && !subagentResult.answer) {
@@ -129,7 +141,22 @@ export function registerKnowledgebaseTool(
             : {}),
         };
       },
-      toModelOutput: ({ output }: { output: any }) => {
+      toModelOutput: ({
+        output,
+      }: {
+        output: {
+          success?: boolean;
+          error?: string;
+          message?: string;
+          answer?: string;
+          results?: Array<{ documentName?: string; content?: string }>;
+          relatedDocuments?: Array<{
+            sourceDocName?: string;
+            relationType?: string;
+            targetDocName?: string;
+          }>;
+        };
+      }) => {
         if (!output?.success) {
           return {
             type: "text",
@@ -155,32 +182,50 @@ export function registerKnowledgebaseTool(
           if (output.relatedDocuments && output.relatedDocuments.length > 0) {
             text += `\nDOCUMENT RELATIONSHIPS:\n${output.relatedDocuments
               .map(
-                (r: any) =>
+                (r) =>
                   `- "${r.sourceDocName}" ${r.relationType} "${r.targetDocName}"`,
               )
               .join("\n")}\n`;
           }
 
           if (output.results && output.results.length > 0) {
-            text += `\nSOURCES:\n${output.results
-              .map((r: any) => `- "${r.documentName}"`)
-              .join("\n")}`;
+            const uniqueDocNames: string[] = [];
+            const seenNames = new Set<string>();
+            for (const r of output.results) {
+              const name = r.documentName;
+              if (name && !seenNames.has(name)) {
+                seenNames.add(name);
+                uniqueDocNames.push(name);
+              }
+            }
+            if (uniqueDocNames.length > 0) {
+              text += `\nSOURCES:\n${uniqueDocNames
+                .map((name) => `- "${name}"`)
+                .join("\n")}`;
+            }
           }
 
           return {
             type: "text",
-            value: text.trim(),
+            value: truncateToolOutput(text.trim()),
           };
         }
 
+        const rawText = (
+          output.results as Array<{
+            documentName?: string;
+            content?: string;
+          }>
+        )
+          .map(
+            (r, i: number) =>
+              `[Source ${i + 1}: ${r.documentName}]\n${r.content}`,
+          )
+          .join("\n\n");
+
         return {
           type: "text",
-          value: output.results
-            .map(
-              (r: any, i: number) =>
-                `[Source ${i + 1}: ${r.documentName}]\n${r.content}`,
-            )
-            .join("\n\n"),
+          value: truncateToolOutput(rawText),
         };
       },
     }),

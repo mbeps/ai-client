@@ -5,6 +5,7 @@ import { Save, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { PromptMetadataFields } from "@/components/prompt/prompt-metadata-fields";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,6 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
-import { PromptMetadataFields } from "./prompt-metadata-fields";
 
 /**
  * Validation schema for prompt form schema.
@@ -27,17 +27,24 @@ import { PromptMetadataFields } from "./prompt-metadata-fields";
  * @author Maruf Bepary
  */
 export const promptFormSchema = z.object({
-  title: z.string().min(1, "Title is required"),
+  title: z
+    .string()
+    .min(1, "Title is required")
+    .max(100, "Title must be less than 100 characters"),
   shortcut: z
     .string()
     .min(1, "Shortcut is required")
+    .max(50, "Shortcut must be at most 50 characters")
     .regex(
       /^[a-zA-Z0-9._-]+$/,
       "Only letters, numbers, '.', '-', and '_' are allowed",
     ),
-  content: z.string().min(1, "Content is required"),
-  projectIds: z.array(z.string()),
-  assistantIds: z.array(z.string()),
+  content: z
+    .string()
+    .min(1, "Content is required")
+    .max(10000, "Content must be less than 10,000 characters"),
+  projectIds: z.array(z.string().max(100)).max(100),
+  agentIds: z.array(z.string().max(100)).max(100),
 });
 
 /**
@@ -93,9 +100,9 @@ export function PromptForm({
   const initialProjectIds = defaultProjectId
     ? [defaultProjectId]
     : (defaultValues.projectIds ?? []);
-  const initialAssistantIds = defaultAssistantId
+  const initialAgentIds = defaultAssistantId
     ? [defaultAssistantId]
-    : (defaultValues.assistantIds ?? []);
+    : (defaultValues.agentIds ?? []);
 
   const form = useForm<PromptFormValues>({
     resolver: zodResolver(promptFormSchema),
@@ -104,7 +111,7 @@ export function PromptForm({
       shortcut: defaultValues.shortcut ?? "",
       content: defaultValues.content ?? "",
       projectIds: initialProjectIds,
-      assistantIds: initialAssistantIds,
+      agentIds: initialAgentIds,
     },
   });
 
@@ -124,9 +131,9 @@ export function PromptForm({
           onProjectIdsChange={(ids) =>
             form.setValue("projectIds", ids, { shouldDirty: true })
           }
-          assistantIds={form.watch("assistantIds") ?? []}
-          onAssistantIdsChange={(ids) =>
-            form.setValue("assistantIds", ids, { shouldDirty: true })
+          agentIds={form.watch("agentIds") ?? []}
+          onAgentIdsChange={(ids) =>
+            form.setValue("agentIds", ids, { shouldDirty: true })
           }
           disabled={isSubmitting}
         />

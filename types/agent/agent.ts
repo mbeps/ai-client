@@ -1,4 +1,4 @@
-import type { AgentGuardrails } from "@/drizzle/schemas/agent-schema";
+import type { AgentGuardrails } from "@/config/agent-guardrails";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";
 
@@ -28,7 +28,6 @@ export interface Agent {
   promptIds: string[];
   subagentIds: string[];
   guardrails: AgentGuardrails;
-  avatar: string | null;
   isBuiltIn?: boolean;
   isOrchestrator?: boolean;
   usedByCount?: number;

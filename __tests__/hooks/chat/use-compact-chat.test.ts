@@ -33,6 +33,20 @@ vi.mock("sonner", () => ({
 }));
 
 describe("useCompactChat", () => {
+  it("discards a response arriving after unmount", async () => {
+    let resolve!: (value: unknown) => void;
+    mockCompactChat.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    const { result, unmount } = renderHook(() => useCompactChat("chat-1"));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.handleCompact(); });
+    unmount();
+    await act(async () => {
+      resolve({ ok: true, value: { message: { id: "m" }, compactedCount: 1 } });
+      await pending;
+    });
+    expect(mockToastDismiss).toHaveBeenCalledWith("toast-1");
+    expect(mockAddMessage).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockHandleApiError.mockReturnValue(false);

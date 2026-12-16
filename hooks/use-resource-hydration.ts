@@ -1,17 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { logger } from "@/lib/logger";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
+import { getLogger } from "@/lib/logger";
+import {
+  getHydrationEpoch,
+  hydratedResources,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "hydration"]);
 
 /**
  * Resource names eligible for lazy hydration into the central Zustand store.
  *
  * @author Maruf Bepary
  */
-type HydratableResource =
+export type HydratableResource =
   | "projects"
   | "agents"
   | "prompts"
@@ -20,7 +25,8 @@ type HydratableResource =
   | "publicMcpServers"
   | "workflows"
   | "mcpPrompts"
-  | "userSettings";
+  | "userSettings"
+  | "memories";
 
 /**
  * Orchestrates hydration of multiple resources into Zustand store during layout/page mounts.
@@ -39,28 +45,6 @@ type HydratableResource =
  * @author Maruf Bepary
  */
 export function useResourceHydration(resources: HydratableResource[]) {
-  const store = useAppStore(
-    useShallow((s) => ({
-      projects: s.projects,
-      agents: s.agents,
-      prompts: s.prompts,
-      skills: s.skills,
-      mcpServers: s.mcpServers,
-      publicMcpServers: s.publicMcpServers,
-      workflows: s.workflows,
-      mcpPrompts: s.mcpPrompts,
-      userSettings: s.userSettings,
-      loadProjects: s.loadProjects,
-      loadAgents: s.loadAgents,
-      loadPrompts: s.loadPrompts,
-      loadSkills: s.loadSkills,
-      loadMcpServers: s.loadMcpServers,
-      loadPublicMcpServers: s.loadPublicMcpServers,
-      loadWorkflows: s.loadWorkflows,
-      loadMcpPrompts: s.loadMcpPrompts,
-      loadUserSettings: s.loadUserSettings,
-    })),
-  );
   const [loadingResources, setLoadingResources] = useState<Set<string>>(
     new Set(),
   );
@@ -72,14 +56,14 @@ export function useResourceHydration(resources: HydratableResource[]) {
     [resourcesKey],
   );
 
-  const hydrate = useCallback(async () => {
+  const hydrate = useCallback(async (): Promise<boolean> => {
     const toLoad = stableResources.filter((res) => {
       const isPending =
         hydrationAttempted.current.has(res) || hydratedResources.has(res);
       return !isPending;
     });
 
-    if (toLoad.length === 0) return;
+    if (toLoad.length === 0) return true;
 
     // Mark as attempted to prevent duplicate calls in StrictMode
     toLoad.forEach((res) => {
@@ -94,14 +78,17 @@ export function useResourceHydration(resources: HydratableResource[]) {
       return next;
     });
 
+    const storeState = useAppStore.getState();
+    let allSucceeded = true;
+
     const loaders = toLoad.map(async (res) => {
       // Special case for ephemeral discovery methods
       const loaderName =
         res === "mcpPrompts"
           ? "loadMcpPrompts"
-          : (`load${res.charAt(0).toUpperCase()}${res.slice(1)}` as keyof typeof store);
+          : (`load${res.charAt(0).toUpperCase()}${res.slice(1)}` as keyof typeof storeState);
 
-      const loader = store[loaderName];
+      const loader = storeState[loaderName];
 
       if (typeof loader !== "function") {
         setLoadingResources((prev) => {
@@ -112,19 +99,42 @@ export function useResourceHydration(resources: HydratableResource[]) {
         return;
       }
 
+      const epoch = getHydrationEpoch();
+
       try {
-        await (loader as () => Promise<void>)();
-        const loadErr = useAppStore.getState().loadError;
-        const hasFailed =
-          loadErr?.toLowerCase() === `failed to load ${res.toLowerCase()}`;
-        if (!hasFailed) {
+        let inFlight = inFlightHydrations.get(res);
+        if (!inFlight) {
+          const requestPromise = (async () => {
+            const loaderResult = await (
+              loader as () => Promise<boolean | undefined>
+            )();
+            if (epoch !== getHydrationEpoch()) return false;
+            if (loaderResult === false) return false;
+            if (loaderResult === true) return true;
+            const loadErr = useAppStore.getState().loadError;
+            return (
+              loadErr?.toLowerCase() !== `failed to load ${res.toLowerCase()}`
+            );
+          })().finally(() => {
+            if (inFlightHydrations.get(res) === requestPromise) {
+              inFlightHydrations.delete(res);
+            }
+          });
+          inFlight = requestPromise;
+          inFlightHydrations.set(res, inFlight);
+        }
+
+        const succeeded = await inFlight;
+        if (succeeded && epoch === getHydrationEpoch()) {
           hydratedResources.add(res);
         } else {
+          allSucceeded = false;
           hydrationAttempted.current.delete(res);
         }
       } catch (error) {
+        allSucceeded = false;
         hydrationAttempted.current.delete(res);
-        logger.error(`[Hydration] Failed to load ${res}`, error);
+        log.error(`[Hydration] Failed to load ${res}`, { error });
       } finally {
         setLoadingResources((prev) => {
           const next = new Set(prev);
@@ -135,7 +145,8 @@ export function useResourceHydration(resources: HydratableResource[]) {
     });
 
     await Promise.all(loaders);
-  }, [stableResources, store]);
+    return allSucceeded;
+  }, [stableResources]);
 
   useEffect(() => {
     hydrate();

@@ -4,7 +4,14 @@ import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
@@ -88,14 +95,18 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
   const { resolvedTheme } = useTheme();
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const cleanChart = useMemo(
+    () =>
+      // ponytail: strip accidental enclosing code fences if model/caller nested them
+      chart
+        .replace(/^```(?:mermaid)?\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim(),
+    [chart],
+  );
 
   useEffect(() => {
     let isCancelled = false;
-    // ponytail: strip accidental enclosing code fences if model/caller nested them
-    const cleanChart = chart
-      .replace(/^```(?:mermaid)?\s*/i, "")
-      .replace(/\s*```$/, "")
-      .trim();
 
     if (!cleanChart) {
       setSvg("");
@@ -119,13 +130,17 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
           setSvg(svgCode);
           setError("");
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (typeof document !== "undefined") {
           document.getElementById(id)?.remove();
           document.getElementById(`d${id}`)?.remove();
         }
         if (!isCancelled) {
-          const rawMsg = e?.message || "Failed to render mermaid chart";
+          const rawMsg =
+            (e instanceof Error
+              ? e.message
+              : (e as { message?: string } | null)?.message) ||
+            "Failed to render mermaid chart";
           // Strip verbose version boilerplate from mermaid error
           const cleanedMsg = rawMsg
             .replace(
@@ -143,12 +158,7 @@ const MermaidBlock = ({ chart }: { chart: string }) => {
     return () => {
       isCancelled = true;
     };
-  }, [chart, resolvedTheme]);
-
-  const cleanChart = chart
-    .replace(/^```(?:mermaid)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .trim();
+  }, [cleanChart, resolvedTheme]);
 
   if (error) {
     return (
@@ -236,11 +246,13 @@ const MarkdownStreamingContext = createContext<MarkdownStreamingContextValue>({
   trailingUnclosedFence: null,
 });
 
-function MarkdownPre({ node, children }: any) {
+const MarkdownPre: Components["pre"] = ({ node, children }) => {
   const { isStreaming, trailingUnclosedFence } = useContext(
     MarkdownStreamingContext,
   );
-  const codeEl = Array.isArray(children) ? children[0] : children;
+  const codeEl = (Array.isArray(children) ? children[0] : children) as
+    | { props?: { className?: string; children?: unknown } }
+    | undefined;
   const cls: string = codeEl?.props?.className ?? "";
   const rawCode = String(codeEl?.props?.children ?? "").replace(/\n$/, "");
 
@@ -262,18 +274,16 @@ function MarkdownPre({ node, children }: any) {
     );
   }
 
-  const match = /language-(\w+)/.exec(cls);
+  const match = /language-([^\s]+)/.exec(cls);
   const language = match ? match[1] : undefined;
 
   return <CodeBlock language={language} value={rawCode} />;
-}
+};
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath];
-const REHYPE_PLUGINS: any[] = [
-  rehypeRaw,
-  [rehypeSanitize, sanitizeSchema],
-  rehypeKatex,
-];
+const REHYPE_PLUGINS: React.ComponentProps<
+  typeof ReactMarkdown
+>["rehypePlugins"] = [rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatex];
 
 // Defined at module scope so React-Markdown keeps stable element identities across renders.
 const MARKDOWN_COMPONENTS: Components = {
@@ -353,7 +363,7 @@ const MARKDOWN_COMPONENTS: Components = {
   del: ({ node: _node, ...props }) => (
     <del className="text-muted-foreground line-through" {...props} />
   ),
-  input: ({ node: _node, type, checked, ...props }: any) => {
+  input: ({ node: _node, type, checked, ...props }) => {
     if (type === "checkbox") {
       return (
         <Checkbox
@@ -366,13 +376,13 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     return <input type={type} {...props} />;
   },
-  code({ node: _node, className: codeCls, children, ...props }: any) {
+  code({ node: _node, className: codeCls, children, ...props }) {
     return (
       <code
-        className={
-          "border-border/50 bg-muted text-foreground rounded-md border px-1.5 py-0.5 font-mono text-xs font-medium" +
-          (codeCls ?? "")
-        }
+        className={cn(
+          "border-border/50 bg-muted text-foreground rounded-md border px-1.5 py-0.5 font-mono text-xs font-medium",
+          codeCls,
+        )}
         {...props}
       >
         {children}
@@ -409,7 +419,7 @@ const MARKDOWN_COMPONENTS: Components = {
       {...props}
     />
   ),
-  a: ({ node: _node, href, ...props }: any) => {
+  a: ({ node: _node, href, ...props }) => {
     const isDownloadable = Boolean(
       href &&
         /\.(xlsx|xls|xlsm|csv|tsv|pdf|docx|zip|tar\.gz|gz|parquet|json)$/i.test(
@@ -453,7 +463,7 @@ const MARKDOWN_COMPONENTS: Components = {
  * @param props.isStreaming - Whether the content is currently streaming (enables skeleton for trailing unclosed UI fences).
  * @returns Typeset container with React Markdown, KaTeX, and Mermaid integration.
  */
-export function MarkdownRenderer({
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   className,
   isStreaming = false,
@@ -486,4 +496,4 @@ export function MarkdownRenderer({
       </div>
     </MarkdownStreamingContext.Provider>
   );
-}
+});

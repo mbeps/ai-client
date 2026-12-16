@@ -81,4 +81,18 @@ describe("HeaderPairsEditor", () => {
       { id: "2", key: "X-Key-2", value: "val-2" },
     ]);
   });
+
+  it("disables Add Header button when 50 header pairs are reached", () => {
+    const pairs: HeaderPair[] = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      key: `X-Key-${i}`,
+      value: `val-${i}`,
+    }));
+    render(<HeaderPairsEditor pairs={pairs} onChange={vi.fn()} />);
+
+    const addBtn = screen.getByRole("button", {
+      name: /add header/i,
+    }) as HTMLButtonElement;
+    expect(addBtn.disabled).toBe(true);
+  });
 });

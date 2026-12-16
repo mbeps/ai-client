@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { toolSearch } from "ai";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { registerAppHelpTool } from "@/lib/app-tools/register-app-help-tool";
@@ -29,17 +30,17 @@ export interface RegisterAppToolsOptions {
 export function registerAppTools(
   userId: string,
   options?: RegisterAppToolsOptions,
-): Record<string, any> {
+): ToolSet {
   const overrides = options?.internalToolOverrides;
   const preUnlocked = options?.preUnlockedToolNames;
-  const tools: Record<string, any> = {};
+  const tools: ToolSet = {};
 
   if (!isInternalToolBlocked("app_help", overrides)) {
     Object.assign(tools, registerAppHelpTool());
   }
 
   const deferredCandidates: Array<
-    [string, (deferLoading: boolean) => Record<string, any>]
+    [string, (deferLoading: boolean) => ToolSet]
   > = [
     [
       "inspect_workspace",
@@ -51,7 +52,7 @@ export function registerAppTools(
             "manage_skill",
             (deferLoading: boolean) =>
               registerManageSkillTool(userId, { deferLoading }),
-          ] as [string, (deferLoading: boolean) => Record<string, any>],
+          ] as [string, (deferLoading: boolean) => ToolSet],
         ]
       : []),
     [

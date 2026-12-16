@@ -2,19 +2,14 @@
 
 import { Database, Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
-import {
-  type KnowledgebaseWithCount,
-  listKnowledgebases,
-} from "@/actions/knowledgebases/list-knowledgebases";
 import { KnowledgebaseCard } from "@/components/knowledgebase/knowledgebase-card";
 import { NoModelsAlertBanner } from "@/components/shared/no-models-alert-banner";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useRagConfig } from "@/hooks/use-rag-config";
 import { useUserModels } from "@/hooks/use-user-models";
-import { logger } from "@/lib/logger";
 
 /**
  * Knowledgebases page: Manage RAG document collections.
@@ -30,29 +25,7 @@ export default function KnowledgebasesPage() {
   const hasNoModels =
     requiresEmbedding && !isModelsLoading && models.length === 0;
 
-  const [knowledgebases, setKnowledgebases] = useState<
-    KnowledgebaseWithCount[]
-  >([]);
-  const [, startTransition] = useTransition();
-
-  const fetchKbs = useCallback(async () => {
-    try {
-      const res = await listKnowledgebases();
-      if (res.ok) {
-        startTransition(() => {
-          setKnowledgebases(res.value);
-        });
-      } else {
-        logger.error("Failed to load knowledgebases", res.error);
-      }
-    } catch (error) {
-      logger.error("Failed to load knowledgebases", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchKbs();
-  }, [fetchKbs]);
+  const { knowledgebases, isLoading, refresh } = useKnowledgebases();
 
   return (
     <ResourceListPage
@@ -65,13 +38,14 @@ export default function KnowledgebasesPage() {
       title="Knowledgebases"
       description="Manage your documents and global context."
       items={knowledgebases}
+      isLoading={isLoading}
       renderCard={(kb) => (
         <KnowledgebaseCard
           knowledgebase={{
             ...kb,
             description: kb.description ?? undefined,
           }}
-          onAfterMutation={fetchKbs}
+          onAfterMutation={refresh}
         />
       )}
       emptyStateMessage="No knowledge bases yet. Create one to attach documents to projects or assistants."

@@ -6,8 +6,19 @@ import type { ApprovalMode } from "@/types/tool/approval";
  * Key used to store ephemeral tool selections made on the home page before a chat is created.
  */
 export const NEW_CHAT_TOOLS_KEY = "__new__";
+const MAX_PERSISTED_CHATS = 200;
 
-export interface ChatToolsState {
+function capRecordKeys<T>(record: Record<string, T>): Record<string, T> {
+  const keys = Object.keys(record);
+  if (keys.length <= MAX_PERSISTED_CHATS) return record;
+  const trimmed: Record<string, T> = {};
+  for (const key of keys.slice(-MAX_PERSISTED_CHATS)) {
+    trimmed[key] = record[key];
+  }
+  return trimmed;
+}
+
+interface ChatToolsState {
   toolsByChat: Record<string, string[]>;
   approvalModeByChat: Record<string, ApprovalMode>;
   draftResetNonce: number;
@@ -26,8 +37,7 @@ const noopStorage = {
 };
 
 /**
- * Minimal Zustand store persisted to localStorage for storing per-chat tool selections,
- * plus an in-memory map for pending home-page chat launches.
+ * Minimal Zustand store persisted to localStorage for storing per-chat tool selections.
  * Allows user-toggled tool preferences to survive page refreshes while falling back to
  * project/assistant/global defaults when uncustomized.
  *
@@ -127,8 +137,8 @@ export const useChatToolsStore = create<ChatToolsState>()(
         const { [NEW_CHAT_TOOLS_KEY]: _newMode, ...restModes } =
           state.approvalModeByChat;
         return {
-          toolsByChat: restTools,
-          approvalModeByChat: restModes,
+          toolsByChat: capRecordKeys(restTools),
+          approvalModeByChat: capRecordKeys(restModes),
         };
       },
       merge: (persistedState, currentState) => {

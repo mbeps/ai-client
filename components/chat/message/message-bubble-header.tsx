@@ -15,7 +15,7 @@ interface MessageHeaderProps {
   isUser: boolean;
   image?: string | null;
   name?: string | null;
-  assistantName?: string | null;
+  agentName?: string | null;
   modelName?: string | null;
 }
 
@@ -30,13 +30,13 @@ export function MessageHeader({
   isUser,
   image,
   name,
-  assistantName,
+  agentName,
 }: MessageHeaderProps) {
   return (
     <div data-testid="message-header" className="flex items-center gap-2">
       <MessageAvatar isUser={isUser} image={image} name={name} />
       <span className="text-sm font-semibold">
-        {isUser ? "You" : (assistantName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME)}
+        {isUser ? "You" : (agentName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME)}
       </span>
     </div>
   );
@@ -51,14 +51,16 @@ interface MessageActionSectionProps {
   isEditing: boolean;
   message: Message;
   isUser: boolean;
-  onEdit: () => void;
-  onDelete: (id: string) => void;
+  onEdit?: () => void;
+  onDelete?: (id: string) => void;
   siblings: Message[];
   currentSiblingIndex: number;
-  onNavigateBranch: (siblingId: string) => void;
+  onNavigateBranch?: (siblingId: string) => void;
   onRegenerate?: (id: string) => void;
   editContent?: string;
   metadata: ParsedMessageMetadata;
+  hasNoModels?: boolean;
+  isModelsLoading?: boolean;
 }
 
 /**
@@ -80,6 +82,8 @@ export function MessageActionSection({
   onRegenerate,
   editContent,
   metadata,
+  hasNoModels,
+  isModelsLoading,
 }: MessageActionSectionProps) {
   if (isEditing) return null;
   return (
@@ -95,6 +99,8 @@ export function MessageActionSection({
       onRegenerate={onRegenerate}
       editContent={editContent}
       metadata={metadata}
+      hasNoModels={hasNoModels}
+      isModelsLoading={isModelsLoading}
     />
   );
 }

@@ -225,6 +225,62 @@ describe("WorkflowRightPanel", () => {
     expect(onDeleteNode).toHaveBeenCalledWith("node-1");
   });
 
+  it("mounts only mobile Sheet (and single chatSlot) on mobile viewport and only aside on desktop", () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 1023px)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      const { rerender } = render(
+        <WorkflowRightPanel
+          {...baseProps}
+          selectedNode={null}
+          panelMode="chat"
+          chatSlot={<div data-testid="builder-chat-slot">Chat</div>}
+          open={true}
+          mobileOpen={true}
+          onMobileOpenChange={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByLabelText("Workflow studio panel")).not.toBeInTheDocument();
+      expect(screen.getAllByTestId("builder-chat-slot")).toHaveLength(1);
+
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      rerender(
+        <WorkflowRightPanel
+          {...baseProps}
+          selectedNode={null}
+          panelMode="chat"
+          chatSlot={<div data-testid="builder-chat-slot">Chat</div>}
+          open={true}
+          mobileOpen={false}
+          onMobileOpenChange={vi.fn()}
+        />,
+      );
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   it("shows structured output field chips for upstream ai_step and renders schema editor when outputMode is structured", () => {
     const upstreamNode = makeAiNode({
       variableName: "step1",

@@ -13,7 +13,7 @@ export default function ConnectorNotFound() {
     <NotFoundPage
       title="Connector not found"
       description="This MCP server does not exist or you don't have access to it."
-      linkHref={ROUTES.CONNECTORS.path}
+      linkHref={ROUTES.SETTINGS.CONNECTORS.path}
       linkLabel="Back to connectors"
       linkIcon={Wrench}
     />

@@ -1,3 +1,4 @@
+import { env } from "@/config/env";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
 interface ApprovalWaiter {
@@ -213,4 +214,22 @@ class ChatApprovalRegistry {
   }
 }
 
-export const chatApprovalRegistry = new ChatApprovalRegistry();
+const CHAT_APPROVAL_REGISTRY_KEY = Symbol.for("ai-client.chatApprovalRegistry");
+
+function getChatApprovalRegistry(): ChatApprovalRegistry {
+  if (env.NODE_ENV !== "test" && !env.VITEST) {
+    const g = globalThis as Record<symbol, ChatApprovalRegistry | undefined>;
+    if (!g[CHAT_APPROVAL_REGISTRY_KEY]) {
+      g[CHAT_APPROVAL_REGISTRY_KEY] = new ChatApprovalRegistry();
+    }
+    return g[CHAT_APPROVAL_REGISTRY_KEY];
+  }
+  return new ChatApprovalRegistry();
+}
+
+/**
+ * Singleton chat approval registry (persisted on `globalThis` outside tests).
+ *
+ * @author Maruf Bepary
+ */
+export const chatApprovalRegistry = getChatApprovalRegistry();

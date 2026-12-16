@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import {
   classifyAiStepError,
   collectStepTurnOutputs,
+  extractResumedToolResults,
 } from "@/lib/workflows/ai-step-turn-outputs";
-import { executeResumedToolDecisions } from "@/lib/workflows/workflow-tool-approval";
 
 describe("ai-step-turn-outputs & resumed tool fallback", () => {
   it("collectStepTurnOutputs handles write_* tools, args path extraction, non-artifact payloads, and empty steps", async () => {
@@ -38,6 +38,84 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     expect(out.toolCalls).toHaveLength(2);
   });
 
+  it("collectStepTurnOutputs prioritizes AI SDK v7 output/input over legacy result/args and handles resumedResults", async () => {
+    const emit = vi.fn();
+    const out = await collectStepTurnOutputs({
+      steps: [
+        {
+          toolCalls: [
+            { toolCallId: "t2", toolName: "read_data", input: { id: "v7" }, args: { id: "legacy" } },
+          ],
+          toolResults: [
+            { toolCallId: "t2", toolName: "read_data", output: { rows: 5 }, result: { rows: 0 } },
+          ],
+        },
+      ],
+      resumedResults: [
+        { toolCallId: "t1", toolName: "manage_artifact", args: undefined, result: { type: "markdown", content: "# R1" } },
+      ],
+      toolSourceMap: { manage_artifact: "Internal", read_data: "ExcelMCP" },
+      nodeId: "n1",
+      initialWorkbookFilePath: null,
+      emit,
+    });
+
+    expect(out.stepArtifact).toEqual({
+      type: "markdown",
+      title: "Artifact",
+      content: "# R1",
+    });
+    expect(out.toolCalls[1]).toMatchObject({
+      toolCallId: "t2",
+      args: { id: "v7" },
+      result: { rows: 5 },
+    });
+  });
+
+  it("extractResumedToolResults reconstructs Round 1 tool calls and unwrapped outputs", () => {
+    expect(extractResumedToolResults(undefined)).toEqual([]);
+    const results = extractResumedToolResults([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "plain string" },
+      { role: "tool", content: "non-array" as any },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Calling tools" },
+          { type: "tool-call", toolCallId: "tc-1", toolName: "read_sheet", input: { sheet: "S1" } },
+          { type: "tool-call", toolCallId: "tc-2", toolName: "echo", input: { msg: "hi" } },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "tc-1",
+            toolName: "read_sheet",
+            output: { type: "json", value: { ok: true } },
+          },
+          {
+            type: "tool-result",
+            toolCallId: "tc-2",
+            toolName: "echo",
+            output: "raw-text" as any,
+          },
+          {
+            type: "tool-approval-response",
+            approvalId: "ap-x",
+            approved: true,
+          } as any,
+        ],
+      },
+    ]);
+
+    expect(results).toEqual([
+      { toolCallId: "tc-1", toolName: "read_sheet", args: { sheet: "S1" }, result: { ok: true } },
+      { toolCallId: "tc-2", toolName: "echo", args: { msg: "hi" }, result: "raw-text" },
+    ]);
+  });
+
   it("classifyAiStepError covers rate limit, generic Error, and non-Error values", () => {
     expect(classifyAiStepError(new ToolsNotSupportedError()).code).toBe(
       "TOOLS_NOT_SUPPORTED",
@@ -47,7 +125,7 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     );
     expect(
       classifyAiStepError({ statusCode: 429, message: "Rate limit exceeded" }).code,
-    ).toBe(RATE_LIMIT_ERROR_CODE);
+    ).toBe(ERROR_CODE.RATE_LIMIT);
     expect(classifyAiStepError(new Error("Custom error"))).toEqual({
       message: "Custom error",
       code: "ERROR",
@@ -56,29 +134,5 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
       message: "Step failed",
       code: "ERROR",
     });
-  });
-
-  it("executeResumedToolDecisions defaults undefined args to empty object", async () => {
-    const exec = vi.fn().mockResolvedValue({ ok: true });
-    const emit = vi.fn();
-    await executeResumedToolDecisions({
-      decisions: [
-        {
-          approval: {
-            approvalId: "a1",
-            toolCallId: "tc1",
-            toolName: "ping",
-            args: undefined,
-            signature: "sig",
-          },
-          approved: true,
-        },
-      ],
-      rawTools: { ping: { execute: exec } },
-      toolSourceMap: {},
-      nodeId: "n1",
-      emit,
-    });
-    expect(exec).toHaveBeenCalledWith({}, { toolCallId: "tc1", messages: [] });
   });
 });

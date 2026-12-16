@@ -9,7 +9,8 @@ const mockHybridSearch = vi.fn();
 const mockResolveLinkedSubagents = vi.fn();
 const mockFilterOwnedKbIds = vi.fn();
 const mockExploreKbGraph = vi.fn();
-const mockMcpServerRowToConfig = vi.fn();
+const mockLoadUserEnabledMcpServers = vi.fn();
+const mockFilterSkillRowsForScope = vi.fn((rows: any[]) => rows);
 
 const mockEnv = vi.hoisted(() => ({
   RAG_MODE: "vector",
@@ -39,7 +40,7 @@ vi.mock("@/lib/rag/hybrid-search", () => ({
   hybridSearch: (...args: unknown[]) => mockHybridSearch(...args),
 }));
 
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
 
@@ -47,9 +48,19 @@ vi.mock("@/lib/rag/explore-kb-graph", () => ({
   exploreKbGraph: (...args: unknown[]) => mockExploreKbGraph(...args),
 }));
 
-vi.mock("@/lib/mcp/mcp-server-row-to-config", () => ({
-  mcpServerRowToConfig: (...args: unknown[]) => mockMcpServerRowToConfig(...args),
+vi.mock("@/lib/mcp/load-user-enabled-mcp-servers", () => ({
+  loadUserEnabledMcpServers: (...args: unknown[]) =>
+    mockLoadUserEnabledMcpServers(...args),
 }));
+
+vi.mock("@/lib/skills/resolve-context-skills", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/skills/resolve-context-skills")>();
+  return {
+    ...actual,
+    filterSkillRowsForScope: (...args: unknown[]) =>
+      (mockFilterSkillRowsForScope as (...a: unknown[]) => unknown[])(...args),
+  };
+});
 
 vi.mock("@/lib/agents/resolve-linked-subagents", () => ({
   resolveLinkedSubagents: (...args: unknown[]) =>
@@ -60,13 +71,10 @@ describe("loadWorkflowContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockEnv.RAG_MODE = "vector";
-    mockMcpServerRowToConfig.mockImplementation((r: any) => ({ id: r.id, name: r.name }));
+    mockLoadUserEnabledMcpServers.mockResolvedValue([]);
     mockSelect.mockImplementation(() => ({
       from: () => ({
-        where: vi.fn().mockResolvedValue([]),
-        innerJoin: () => ({
-          where: vi.fn().mockResolvedValue([]),
-        }),
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }, { id: "node-kb" }]),
       }),
     }));
     mockResolveProvider.mockResolvedValue({
@@ -93,21 +101,10 @@ describe("loadWorkflowContext", () => {
   });
 
   it("loads servers, provider, KB context, skills, subagents, and enables manage_artifact", async () => {
-    let callIdx = 0;
-    mockSelect.mockImplementation(() => ({
-      from: () => {
-        callIdx += 1;
-        if (callIdx === 1) {
-          return { where: vi.fn().mockResolvedValue([{ id: "s1", name: "S1" }]) };
-        }
-        return {
-          where: vi.fn().mockResolvedValue([]),
-          innerJoin: () => ({
-            where: vi.fn().mockResolvedValue([{ id: "s2", name: "Pub" }]),
-          }),
-        };
-      },
-    }));
+    mockLoadUserEnabledMcpServers.mockResolvedValueOnce([
+      { id: "s1", name: "S1" },
+      { id: "s2", name: "Pub" },
+    ]);
 
     const ctx = await loadWorkflowContext({
       userId: "u1",
@@ -133,16 +130,9 @@ describe("loadWorkflowContext", () => {
 
     expect(ctx.allServers).toHaveLength(2);
     expect(ctx.kbContext).toContain("KB snippet");
-    expect(mockRegisterMcpTools).toHaveBeenCalledWith(
-      expect.anything(),
-      undefined,
-      true,
-      "kb-1",
-      true,
-      "u1",
-      ["kb-1"],
-      expect.anything(),
-    );
+    expect(mockRegisterMcpTools).toHaveBeenCalledWith(expect.anything());
+    expect(ctx.mcpTools.manage_artifact).toBeDefined();
+    expect(ctx.mcpTools.search_knowledge_base).toBeDefined();
   });
 
   it("covers file_read RAG mode (owned docs, empty owned, empty docs), vector fallbacks, and skillMode none", async () => {
@@ -169,7 +159,11 @@ describe("loadWorkflowContext", () => {
     expect(res1.kbContext).toContain("Manual.pdf");
 
     // File read with no owned KB IDs
-    mockFilterOwnedKbIds.mockResolvedValueOnce([]);
+    mockSelect.mockImplementationOnce(() => ({
+      from: () => ({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+    }));
     const res2 = await loadWorkflowContext({
       userId: "u1",
       workflowRow: {
@@ -379,5 +373,85 @@ describe("loadWorkflowContext", () => {
       nodeOverride: { skillMode: "specific" },
     });
     expect(noSkillIdsRes.selectedSkills).toEqual([]);
+  });
+
+  it("skips registerMcpTools when capTools is false, forwards reasoningEffort on default model, and narrows servers only when step and all subagents have explicit allowlists", async () => {
+    mockResolveDefaultProvider.mockResolvedValueOnce({
+      modelId: "no-tools-model",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+      modelRow: { contextWindow: 8000, capTools: false },
+    });
+
+    const noToolsCtx = await loadWorkflowContext({
+      userId: "u1",
+      workflowRow: {
+        id: "wf-1",
+        name: "Flow",
+        modelId: null,
+        reasoningEffort: "low",
+        knowledgeBaseIds: undefined,
+        tools: [],
+        skillMode: "none",
+        skillIds: [],
+        subagentIds: [],
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      nodes: [],
+      nodeOverride: {
+        reasoningEffort: "high",
+      },
+    });
+    await noToolsCtx.mcpCleanup();
+
+    expect(mockResolveDefaultProvider).toHaveBeenCalledWith("u1", "high");
+    expect(mockRegisterMcpTools).not.toHaveBeenCalled();
+
+    // Narrows servers ONLY when BOTH step/workflow AND all linkedSubagents have non-empty explicit allowlists
+    mockLoadUserEnabledMcpServers.mockResolvedValueOnce([
+      { id: "srv-1", name: "Srv1" },
+      { id: "srv-2", name: "Srv2" },
+    ]);
+    mockResolveLinkedSubagents.mockResolvedValueOnce([
+      {
+        id: "sub-1",
+        tools: ["internal:tool:save_memory", "srv-2:tool:fetch", "no-sep"],
+        knowledgebaseIds: ["kb-1", "kb-unready"],
+      },
+    ]);
+    mockResolveProvider.mockResolvedValueOnce({
+      modelId: "gpt-4o",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+      modelRow: { contextWindow: undefined },
+    });
+    mockSelect.mockImplementationOnce(() => ({
+      from: () => ({
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
+      }),
+    }));
+
+    const narrowed = await loadWorkflowContext({
+      userId: "u1",
+      workflowRow: {
+        id: "wf-1",
+        name: "Flow",
+        modelId: "gpt-4o",
+        knowledgeBaseIds: ["kb-1"],
+        tools: [],
+        skillMode: "dynamic",
+        skillIds: [],
+        subagentIds: ["sub-1"],
+        canvasConfig: { enabled: false, allowedTypes: [] },
+      },
+      nodes: [],
+      nodeOverride: {
+        mcpServerIds: ["srv-1"],
+        toolIds: ["srv-1:tool:read"],
+      },
+    });
+    expect(mockRegisterMcpTools).toHaveBeenCalledWith([
+      { id: "srv-1", name: "Srv1" },
+      { id: "srv-2", name: "Srv2" },
+    ]);
+    expect(narrowed.linkedSubagents[0]?.knowledgebaseIds).toEqual(["kb-1"]);
   });
 });

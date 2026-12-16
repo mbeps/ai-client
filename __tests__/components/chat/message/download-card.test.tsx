@@ -16,7 +16,7 @@ describe("DownloadCard", () => {
     source: "Excel MCP",
   };
 
-  it("renders item title, type label, formatted size, and Download button", () => {
+  it("renders item title, type label, formatted size, and Download label inside a single button", () => {
     render(
       <DownloadCard
         item={mockItem}
@@ -27,10 +27,11 @@ describe("DownloadCard", () => {
     expect(screen.getByText("Q3_Revenue_Model.xlsx")).toBeInTheDocument();
     expect(screen.getByText("Spreadsheet")).toBeInTheDocument();
     expect(screen.getByText("20.0 KB")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument();
+    expect(screen.getByText("Download")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("triggers downloadFile when card container is clicked", async () => {
+  it("triggers downloadFile when card is clicked", async () => {
     const downloadSpy = vi
       .spyOn(downloadUtil, "downloadFile")
       .mockResolvedValue();
@@ -50,7 +51,7 @@ describe("DownloadCard", () => {
     downloadSpy.mockRestore();
   });
 
-  it("triggers downloadFile when button is clicked and stops propagation", async () => {
+  it("supports keyboard Enter and Space activation natively on the button", async () => {
     const downloadSpy = vi
       .spyOn(downloadUtil, "downloadFile")
       .mockResolvedValue();
@@ -58,33 +59,15 @@ describe("DownloadCard", () => {
 
     render(<DownloadCard item={mockItem} />);
 
-    const btn = screen.getByRole("button", { name: /^download$/i });
-    await user.click(btn);
-
-    expect(downloadSpy).toHaveBeenCalledTimes(1);
-    downloadSpy.mockRestore();
-  });
-
-  it("supports keyboard Enter and Space activation", async () => {
-    const downloadSpy = vi
-      .spyOn(downloadUtil, "downloadFile")
-      .mockResolvedValue();
-
-    render(<DownloadCard item={mockItem} />);
-
     const card = screen.getByRole("button", {
       name: /download q3_revenue_model\.xlsx/i,
     });
+    card.focus();
+    await user.keyboard("{Enter}");
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(card, { key: "Enter" });
-    await waitFor(() => {
-      expect(downloadSpy).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.keyDown(card, { key: " " });
-    await waitFor(() => {
-      expect(downloadSpy).toHaveBeenCalledTimes(2);
-    });
+    await user.keyboard(" ");
+    expect(downloadSpy).toHaveBeenCalledTimes(2);
 
     downloadSpy.mockRestore();
   });

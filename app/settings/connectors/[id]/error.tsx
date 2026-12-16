@@ -23,7 +23,7 @@ export default function ConnectorError({
       reset={reset}
       heading="Failed to load connector"
       fallbackDescription="This connector could not be loaded. Please try again."
-      linkHref={ROUTES.CONNECTORS.path}
+      linkHref={ROUTES.SETTINGS.CONNECTORS.path}
       linkLabel="Back to connectors"
       linkIcon={Wrench}
       resetIcon={RotateCcw}

@@ -38,6 +38,14 @@ const mockUpdateWhere = vi.hoisted(() =>
 const mockUpdateSet = vi.hoisted(() => vi.fn().mockReturnValue({ where: mockUpdateWhere }));
 const mockUpdate = vi.hoisted(() => vi.fn().mockReturnValue({ set: mockUpdateSet }));
 
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "chat-xyz" }),
+);
+
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
+
 vi.mock("@/drizzle/db", () => ({
   db: {
     update: mockUpdate,
@@ -52,6 +60,7 @@ describe("cancelJob Server Action", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFindOwnedChat.mockResolvedValue({ id: "chat-xyz" });
     mockRequireSession.mockResolvedValue({
       user: mockUser,
       session: { id: "session-abc" },
@@ -149,6 +158,18 @@ describe("cancelJob Server Action", () => {
       });
       expect(result).toEqual({ ok: true, value: { success: true } });
     });
+
+    it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
+      mockFindOwnedChat.mockResolvedValueOnce(null);
+      const result = await cancelJob("run-123", { chatId: "foreign-chat" });
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
+      expect(mockChatAbortRegistry.abort).not.toHaveBeenCalled();
+      expect(mockInngest.send).not.toHaveBeenCalled();
+    });
   });
 
   describe("Dual-Layer Abort for DAG Workflows", () => {
@@ -206,6 +227,56 @@ describe("cancelJob Server Action", () => {
       });
       expect(mockUpdate).toHaveBeenCalledWith(workflowRun);
       expect(result).toEqual({ ok: true, value: { success: true } });
+    });
+
+    it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
+      mockFindOwnedChat.mockResolvedValueOnce(null);
+      const result = await cancelJob("run-123", { chatId: "foreign-chat" });
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
+      expect(mockChatAbortRegistry.abort).not.toHaveBeenCalled();
+      expect(mockInngest.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Dual-Layer Abort for Translations", () => {
+    it("updates workflowTranslation status in DB to failed, emits workflows/translate.cancel, and calls cancelInngestRun", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([{ id: "trans-999" }]);
+      const result = await cancelJob("run-trans-123", {
+        translationId: "trans-999",
+      });
+
+      expect(mockUpdate).toHaveBeenCalled();
+      expect(mockUpdateSet).toHaveBeenCalledWith({
+        status: "failed",
+        errorMessage: "Cancelled by user",
+      });
+      expect(mockInngest.send).toHaveBeenCalledWith({
+        name: "workflows/translate.cancel",
+        data: { translationId: "trans-999" },
+      });
+      expect(mockCancelInngestRun).toHaveBeenCalledWith(
+        "run-trans-123",
+        mockUser.id,
+      );
+      expect(result).toEqual({ ok: true, value: { success: true } });
+    });
+
+    it("returns NOT_FOUND and skips workflows/translate.cancel and cancelInngestRun when translationId is not owned or already finished", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([]);
+      const result = await cancelJob("run-trans-123", {
+        translationId: "trans-missing",
+      });
+
+      expect(mockInngest.send).not.toHaveBeenCalled();
+      expect(mockCancelInngestRun).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
     });
   });
 });

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "crypto";
+import { inArray } from "drizzle-orm";
 import {
   ALLOWED_SPREADSHEET_TYPES,
   MAX_SPREADSHEET_SIZE_BYTES,
@@ -15,9 +16,13 @@ import { defineAction } from "@/lib/factories/define-action";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
 import { uploadObject } from "@/lib/storage/upload-object";
+import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+const MAX_WORKFLOW_INPUT_FILES = 20;
 
 export type UploadWorkflowRunInputError =
   | CommonError
@@ -28,14 +33,11 @@ export type UploadWorkflowRunInputError =
   | {
       readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
       readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.RATE_LIMIT;
-      readonly message: string;
     };
 
 /**
- * Uploads input files for a manual workflow run to S3 and creates attachment records.
+ * Uploads input files for a manual workflow run using DB-first batch insert
+ * and parallel S3 upload with compensating cleanup on storage failure.
  */
 export const uploadWorkflowRunInput = defineAction(
   async (
@@ -53,12 +55,41 @@ export const uploadWorkflowRunInput = defineAction(
       return fail({
         code: ERROR_CODE.RATE_LIMIT,
         message: `Too many uploads. Retry in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
       });
     }
 
-    const files = formData.getAll("files") as File[];
-    const results: { id: string; name: string }[] = [];
+    const rawEntries = formData.getAll("files");
+    if (rawEntries.length === 0) {
+      return ok([]);
+    }
+    if (rawEntries.length > MAX_WORKFLOW_INPUT_FILES) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `At most ${MAX_WORKFLOW_INPUT_FILES} input files may be uploaded at once.`,
+      });
+    }
 
+    const files = rawEntries.filter(
+      (entry): entry is File => entry instanceof File,
+    );
+    if (files.length !== rawEntries.length) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "All uploaded entries must be valid files.",
+      });
+    }
+
+    const prepared: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      size: number;
+      key: string;
+      buffer: Buffer;
+    }> = [];
+
+    let cumulativeBytes = 0;
     for (const file of files) {
       const resolvedMimeType = await resolveMimeType(file);
       if (!ALLOWED_SPREADSHEET_TYPES.has(resolvedMimeType)) {
@@ -73,28 +104,64 @@ export const uploadWorkflowRunInput = defineAction(
           message: `File "${file.name}" exceeds the maximum size of 50 MB.`,
         });
       }
-      const id = randomUUID();
-      const key = `workflow-inputs/${session.user.id}/${id}-${file.name}`;
-      const buffer = Buffer.from(await file.arrayBuffer());
-      await uploadObject(key, buffer, resolvedMimeType);
+      cumulativeBytes += file.size;
+      if (cumulativeBytes > MAX_SPREADSHEET_SIZE_BYTES) {
+        return fail({
+          code: ERROR_CODE.FILE_TOO_LARGE,
+          message:
+            "Total uploaded input batch exceeds the maximum size of 50 MB.",
+        });
+      }
 
-      const [row] = await db
-        .insert(attachment)
-        .values({
-          id,
+      const id = randomUUID();
+      const safeName = sanitiseFilename(file.name);
+      const key = `workflow-inputs/${session.user.id}/${id}-${safeName}`;
+      const buffer = Buffer.from(await file.arrayBuffer());
+      prepared.push({
+        id,
+        name: file.name,
+        mimeType: resolvedMimeType,
+        size: file.size,
+        key,
+        buffer,
+      });
+    }
+
+    const inserted = await db
+      .insert(attachment)
+      .values(
+        prepared.map((item) => ({
+          id: item.id,
           messageId: null,
           workflowRunId: null,
           userId: session.user.id,
-          name: file.name,
-          mimeType: resolvedMimeType,
-          size: file.size,
-          key,
-        })
-        .returning();
+          name: item.name,
+          mimeType: item.mimeType,
+          size: item.size,
+          key: item.key,
+        })),
+      )
+      .returning({ id: attachment.id, name: attachment.name });
 
-      results.push({ id: row.id, name: row.name });
+    const uploadResults = await Promise.allSettled(
+      prepared.map((item) =>
+        uploadObject(item.key, item.buffer, item.mimeType),
+      ),
+    );
+    const firstFailure = uploadResults.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (firstFailure) {
+      await db.delete(attachment).where(
+        inArray(
+          attachment.id,
+          inserted.map((r) => r.id),
+        ),
+      );
+      await sweepOrphanedAttachmentKeys(prepared.map((item) => item.key));
+      throw firstFailure.reason;
     }
 
-    return ok(results);
+    return ok(inserted.map((row) => ({ id: row.id, name: row.name })));
   },
 );

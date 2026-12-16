@@ -1,12 +1,17 @@
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
+import { toAppError } from "@/lib/error/to-app-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { CommonError } from "@/types/error/common-error";
+import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "factory"]);
@@ -16,9 +21,12 @@ const log = getLogger(["app", "actions", "factory"]);
  *
  * @template TSchema - Zod inference type for the input schema.
  */
-export interface CreateEntityConfig<TSchema> {
+export interface CreateEntityConfig<
+  TSchema,
+  TResult = Record<string, unknown>,
+> {
   /** Drizzle table object (must have .id and .userId columns). */
-  table: any;
+  table: PgTable & { id: PgColumn; userId: PgColumn };
   /** Zod schema for validating the input payload. */
   schema: z.ZodType<TSchema>;
   /**
@@ -28,14 +36,17 @@ export interface CreateEntityConfig<TSchema> {
    */
   mapValues?: (validated: TSchema, userId: string) => Record<string, unknown>;
   /**
-   * Optional async hook that runs **before** schema validation.
+   * Optional async hook that runs **after** schema validation and **before** database insertion.
+   * Receives the validated payload and the authenticated user's ID.
    * Useful for side-effect pre-checks (e.g. verifying a provider is configured).
    */
   beforeValidate?: (data: TSchema, userId: string) => Promise<void>;
   /** Optional label for audit-logging (e.g. "Project"). Suppressed when omitted. */
   auditName?: string;
   /** Optional function that returns extra context for the audit entry. */
-  auditData?: (row: any) => Record<string, unknown>;
+  auditData?: (row: TResult) => Record<string, unknown>;
+  /** Optional post-insert transform (e.g. redacting sensitive fields before returning). */
+  transformResult?: (row: TResult) => TResult;
 }
 
 /**
@@ -47,29 +58,34 @@ export interface CreateEntityConfig<TSchema> {
  * @author Maruf Bepary
  */
 export function createEntityFactory<TSchema, TResult>(
-  config: CreateEntityConfig<TSchema>,
+  config: CreateEntityConfig<TSchema, TResult>,
 ) {
   return defineAction(
-    async (data: TSchema): Promise<Result<TResult, CommonError>> => {
+    async (data: TSchema): Promise<Result<TResult, AppError>> => {
       const session = await requireSession();
-
-      if (config.beforeValidate) {
-        await config.beforeValidate(data, session.user.id);
-      }
 
       const parsed = config.schema.safeParse(data);
       if (!parsed.success) {
-        const issues = parsed.error.issues.map((i) =>
-          i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-        );
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: parsed.error.issues[0]?.message ?? "Invalid input",
-          issues,
+          issues: formatZodErrorIssues(parsed.error),
         });
       }
 
       const validated = parsed.data;
+
+      if (config.beforeValidate) {
+        try {
+          await config.beforeValidate(validated, session.user.id);
+        } catch (err) {
+          unstable_rethrow(err);
+          if (err instanceof AppException) {
+            return fail(err.error);
+          }
+          return fail(toAppError(err));
+        }
+      }
       const values = config.mapValues
         ? config.mapValues(validated, session.user.id)
         : { ...validated, userId: session.user.id };
@@ -83,13 +99,13 @@ export function createEntityFactory<TSchema, TResult>(
       if (config.auditName) {
         log.info("Created {entity} (id: {id})", {
           entity: config.auditName,
-          id: (row as any)?.id,
+          id: (row as { id?: string } | undefined)?.id,
           userId: session.user.id,
           ...(config.auditData?.(row) ?? {}),
         });
       }
 
-      return ok(row);
+      return ok(config.transformResult ? config.transformResult(row) : row);
     },
   );
 }

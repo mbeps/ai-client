@@ -5,12 +5,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
   filterAccessiblePrompts,
   type PromptScopeContext,
 } from "@/components/chat/prompt-picker/prompt-picker-utils";
+import { BUILT_IN_KB_READER_ID } from "@/config/built-in-agents";
 import {
   isActionItem,
   isAssistantItem,
@@ -181,6 +183,115 @@ export type MentionItem =
  * @returns Mention popover state, filtered items, selection handlers, and key handlers
  * @author Maruf Bepary
  */
+function mapMcpPromptToMentionItem(mcp: DiscoveredPrompt): MentionPromptItem {
+  return {
+    ...mcp,
+    id: `mcp:${mcp.serverId}:${mcp.name}`,
+    title: mcp.name,
+    shortcut: mcp.name,
+    sourceServer: mcp.serverName,
+    isMcp: true,
+    isSkill: false,
+  };
+}
+
+function filterSkillMentions(
+  skills: Skill[],
+  skillScopeContext: SkillScopeContext | undefined,
+  q: string,
+): MentionSkillItem[] {
+  return filterAccessibleSkills(skills, skillScopeContext ?? {})
+    .filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.displayName.toLowerCase().includes(q) ||
+        s.description?.toLowerCase().includes(q),
+    )
+    .map((s): MentionSkillItem => ({ ...s, isSkill: true, isMcp: false }));
+}
+
+function filterPromptMentions(
+  prompts: Prompt[],
+  mcpPrompts: DiscoveredPrompt[],
+  promptScopeContext: PromptScopeContext | undefined,
+  selectedServerIds: Set<string> | undefined,
+  q: string,
+): MentionPromptItem[] {
+  const local = filterAccessiblePrompts(prompts, promptScopeContext ?? {})
+    .filter(
+      (p) =>
+        p.shortcut.toLowerCase().includes(q) ||
+        p.title.toLowerCase().includes(q),
+    )
+    .map((p): MentionPromptItem => ({ ...p, isMcp: false, isSkill: false }));
+
+  const mcp = mcpPrompts
+    .filter((p) => {
+      if (selectedServerIds && !selectedServerIds.has(p.serverId)) {
+        return false;
+      }
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.serverName.toLowerCase().includes(q) ||
+        p.description?.toLowerCase().includes(q)
+      );
+    })
+    .map(mapMcpPromptToMentionItem);
+
+  return [...local, ...mcp];
+}
+
+function filterAgentMentions(
+  agents: Agent[],
+  q: string,
+): MentionAssistantItem[] {
+  return agents
+    .filter(
+      (a) =>
+        a.id !== BUILT_IN_KB_READER_ID &&
+        (a.name.toLowerCase().includes(q) ||
+          a.description?.toLowerCase().includes(q)),
+    )
+    .map(
+      (a): MentionAssistantItem => ({
+        ...a,
+        isMcp: false,
+        isSkill: false,
+      }),
+    );
+}
+
+function filterKbMentions(
+  kbs: Knowledgebase[],
+  q: string,
+): MentionKnowledgebaseItem[] {
+  return kbs
+    .filter(
+      (kb) =>
+        kb.name.toLowerCase().includes(q) ||
+        kb.description?.toLowerCase().includes(q),
+    )
+    .map(
+      (kb): MentionKnowledgebaseItem => ({
+        ...kb,
+        isMcp: false,
+        isSkill: false,
+      }),
+    );
+}
+
+function filterActionMentions(
+  actions: MentionActionItem[] | undefined,
+  q: string,
+): MentionActionItem[] {
+  return (actions ?? []).filter(
+    (act) =>
+      act.name.toLowerCase().includes(q) ||
+      act.title.toLowerCase().includes(q) ||
+      act.description.toLowerCase().includes(q),
+  );
+}
+
 export function useMentionCommands(
   input: string,
   setInput: (value: string) => void,
@@ -209,12 +320,8 @@ export function useMentionCommands(
   const [cursorPosition, setCursorPosition] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const [selectedPrompts, setSelectedPrompts] = useState<MentionPromptItem[]>(
-    () => {
-      if (!initialSelectedPromptId) return [];
-      const ids = Array.isArray(initialSelectedPromptId)
-        ? initialSelectedPromptId
-        : [initialSelectedPromptId];
+  const resolvePromptItemsByIds = useCallback(
+    (ids: string[]): MentionPromptItem[] => {
       const items: MentionPromptItem[] = [];
       for (const id of ids) {
         const local = prompts.find((p) => p.id === id);
@@ -227,20 +334,38 @@ export function useMentionCommands(
           (p) => `mcp:${p.serverId}:${p.name}` === id,
         );
         if (mcp) {
-          items.push({
-            ...mcp,
-            id: `mcp:${mcp.serverId}:${mcp.name}`,
-            title: mcp.name,
-            shortcut: mcp.name,
-            sourceServer: mcp.serverName,
-            isMcp: true,
-            isSkill: false,
-          });
+          items.push(mapMcpPromptToMentionItem(mcp));
         }
       }
       return items;
     },
+    [prompts, mcpPrompts],
   );
+
+  const [selectedPrompts, setSelectedPrompts] = useState<MentionPromptItem[]>(
+    () => {
+      if (!initialSelectedPromptId) return [];
+      const ids = Array.isArray(initialSelectedPromptId)
+        ? initialSelectedPromptId
+        : [initialSelectedPromptId];
+      return resolvePromptItemsByIds(ids);
+    },
+  );
+
+  const hasHydratedInitialPromptsRef = useRef(selectedPrompts.length > 0);
+  useEffect(() => {
+    if (hasHydratedInitialPromptsRef.current || !initialSelectedPromptId)
+      return;
+    const ids = Array.isArray(initialSelectedPromptId)
+      ? initialSelectedPromptId
+      : [initialSelectedPromptId];
+    if (ids.length === 0) return;
+    const resolved = resolvePromptItemsByIds(ids);
+    if (resolved.length > 0) {
+      hasHydratedInitialPromptsRef.current = true;
+      setSelectedPrompts(resolved);
+    }
+  }, [initialSelectedPromptId, resolvePromptItemsByIds]);
 
   const [selectedAssistant, setSelectedAssistant] = useState<Agent | null>(
     initialSelectedAssistantId
@@ -248,13 +373,16 @@ export function useMentionCommands(
       : null,
   );
 
+  const hasHydratedInitialAssistantRef = useRef(selectedAssistant !== null);
   useEffect(() => {
-    if (!initialSelectedAssistantId) return;
-    setSelectedAssistant(
-      (prev) =>
-        prev ??
-        (agents.find((a) => a.id === initialSelectedAssistantId) || null),
-    );
+    if (hasHydratedInitialAssistantRef.current || !initialSelectedAssistantId) {
+      return;
+    }
+    const resolved = agents.find((a) => a.id === initialSelectedAssistantId);
+    if (resolved) {
+      hasHydratedInitialAssistantRef.current = true;
+      setSelectedAssistant(resolved);
+    }
   }, [initialSelectedAssistantId, agents]);
 
   const parsedQuery = useMemo(
@@ -269,63 +397,19 @@ export function useMentionCommands(
     const results: MentionItem[] = [];
 
     if (!activeTypeFilter || activeTypeFilter === "skill") {
-      const accessibleSkills = filterAccessibleSkills(
-        skills,
-        skillScopeContext ?? {},
-      );
-
-      const matchingSkills = accessibleSkills
-        .filter(
-          (s) =>
-            s.name.toLowerCase().includes(q) ||
-            s.displayName.toLowerCase().includes(q) ||
-            s.description?.toLowerCase().includes(q),
-        )
-        .map((s): MentionSkillItem => ({ ...s, isSkill: true, isMcp: false }));
-
-      results.push(...matchingSkills);
+      results.push(...filterSkillMentions(skills, skillScopeContext, q));
     }
 
     if (!activeTypeFilter || activeTypeFilter === "prompt") {
-      const accessiblePrompts = filterAccessiblePrompts(
-        prompts,
-        promptScopeContext ?? {},
+      results.push(
+        ...filterPromptMentions(
+          prompts,
+          mcpPrompts,
+          promptScopeContext,
+          selectedServerIds,
+          q,
+        ),
       );
-
-      const local = accessiblePrompts
-        .filter(
-          (p) =>
-            p.shortcut.toLowerCase().includes(q) ||
-            p.title.toLowerCase().includes(q),
-        )
-        .map(
-          (p): MentionPromptItem => ({ ...p, isMcp: false, isSkill: false }),
-        );
-
-      const mcp = mcpPrompts
-        .filter((p) => {
-          if (selectedServerIds && !selectedServerIds.has(p.serverId)) {
-            return false;
-          }
-          return (
-            p.name.toLowerCase().includes(q) ||
-            p.serverName.toLowerCase().includes(q) ||
-            p.description?.toLowerCase().includes(q)
-          );
-        })
-        .map(
-          (p): MentionPromptItem => ({
-            ...p,
-            id: `mcp:${p.serverId}:${p.name}`,
-            title: p.name,
-            shortcut: p.name,
-            sourceServer: p.serverName,
-            isMcp: true,
-            isSkill: false,
-          }),
-        );
-
-      results.push(...local, ...mcp);
     }
 
     const canSelectAssistant =
@@ -335,52 +419,15 @@ export function useMentionCommands(
       canSelectAssistant &&
       (!activeTypeFilter || activeTypeFilter === "agent")
     ) {
-      results.push(
-        ...agents
-          .filter(
-            (a) =>
-              a.id !== "builtin:kb-reader" &&
-              (a.name.toLowerCase().includes(q) ||
-                a.description?.toLowerCase().includes(q)),
-          )
-          .map(
-            (a): MentionAssistantItem => ({
-              ...a,
-              isMcp: false,
-              isSkill: false,
-            }),
-          ),
-      );
+      results.push(...filterAgentMentions(agents, q));
     }
 
     if (!activeTypeFilter || activeTypeFilter === "knowledgebase") {
-      results.push(
-        ...kbs
-          .filter(
-            (kb) =>
-              kb.name.toLowerCase().includes(q) ||
-              kb.description?.toLowerCase().includes(q),
-          )
-          .map(
-            (kb): MentionKnowledgebaseItem => ({
-              ...kb,
-              isMcp: false,
-              isSkill: false,
-            }),
-          ),
-      );
+      results.push(...filterKbMentions(kbs, q));
     }
 
     if (!activeTypeFilter || activeTypeFilter === "action") {
-      const actionList = actions ?? [];
-      results.push(
-        ...actionList.filter(
-          (act) =>
-            act.name.toLowerCase().includes(q) ||
-            act.title.toLowerCase().includes(q) ||
-            act.description.toLowerCase().includes(q),
-        ),
-      );
+      results.push(...filterActionMentions(actions, q));
     }
 
     return results;

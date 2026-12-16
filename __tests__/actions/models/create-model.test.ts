@@ -35,6 +35,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createModel } from "@/actions/models/create-model";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 
@@ -69,8 +70,30 @@ describe("createModel action", () => {
     }
   });
 
+  it("rejects when provider already has 1000 models", async () => {
+    chainable.where
+      .mockResolvedValueOnce([{ id: VALID_UUID }])
+      .mockResolvedValueOnce([{ total: 1000 }]);
+
+    const res = await createModel({
+      providerId: VALID_UUID,
+      modelId: "gpt-4",
+      label: "GPT-4",
+      modelType: "chat",
+      contextWindow: 8192,
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+    expect(chainable.insert).not.toHaveBeenCalled();
+  });
+
   it("inserts model row into database and returns created model", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: VALID_UUID }]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: VALID_UUID }])
+      .mockResolvedValueOnce([{ total: 0 }]);
     const newModel = {
       id: "model-1",
       providerId: VALID_UUID,
@@ -97,7 +120,9 @@ describe("createModel action", () => {
   });
 
   it("inserts model with reasoningEffortFormat and modelOptions", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: VALID_UUID }]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: VALID_UUID }])
+      .mockResolvedValueOnce([{ total: 0 }]);
     const newModel = {
       id: "model-2",
       providerId: VALID_UUID,

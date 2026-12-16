@@ -15,25 +15,23 @@
   ],
   "files": {
     "includes": [
-      "**",
-      "!node_modules",
-      "!.next",
-      "!dist",
-      "!build",
-      "!coverage",
-      "!public",
-      "!tmp",
-      "!graphify-out",
-      "!evaluations",
-      "!reports",
-      "!subagents",
-      "!__tests__",
-      "!tests",
-      "!.vscode",
-      "!wiki",
-      "!.agents",
-      "!pnpm-lock.yaml",
-      "!.github"
+      "actions/**",
+      "app/**",
+      "components/**",
+      "!components/ui",
+      "config/**",
+      "drizzle/**",
+      "!drizzle/migrations",
+      "hooks/**",
+      "lib/**",
+      "schemas/**",
+      "types/**",
+      "*.ts",
+      "*.mjs",
+      "*.json",
+      "!next-env.d.ts",
+      "!tsconfig.tsbuildinfo",
+      "!__tests__"
     ],
     "maxSize": 1048576,
     "ignoreUnknown": true
@@ -96,7 +94,10 @@
     "rules": {
       "preset": "recommended",
       "a11y": {
-        "preset": "none"
+        "preset": "none",
+        "useButtonType": "warn",
+        "useKeyWithClickEvents": "warn",
+        "noStaticElementInteractions": "warn"
       },
       "complexity": {
         "noForEach": "off",
@@ -114,7 +115,7 @@
       "suspicious": {
         "noArrayIndexKey": "off",
         "noDocumentCookie": "off",
-        "noExplicitAny": "off",
+        "noExplicitAny": "error",
         "noImplicitAnyLet": "off",
         "noPrototypeBuiltins": "off"
       },
@@ -125,29 +126,6 @@
       }
     }
   },
-  "overrides": [
-    {
-      "includes": [
-        "**/*.test.{ts,tsx}",
-        "**/*.spec.{ts,tsx}",
-        "__tests__/**/*"
-      ],
-      "linter": {
-        "rules": {
-          "performance": {
-            "noImgElement": "off"
-          },
-          "suspicious": {
-            "noExplicitAny": "off",
-            "noThenProperty": "off"
-          },
-          "style": {
-            "noNonNullAssertion": "off"
-          }
-        }
-      }
-    }
-  ],
   "tailwind": {
     "attributes": ["class", "className", "classList", "tw"],
     "mergeFunctions": ["clsx", "twMerge", "cn"],

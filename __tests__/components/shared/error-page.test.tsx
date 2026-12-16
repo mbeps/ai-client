@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ErrorPage } from "@/components/shared/error-page";
-import { logger } from "@/lib/logger";
+const mockLogError = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/logger", () => ({
-  logger: {
-    error: vi.fn(),
-  },
+  getLogger: () => ({
+    error: mockLogError,
+  }),
 }));
 
 describe("ErrorPage", () => {
@@ -27,8 +27,11 @@ describe("ErrorPage", () => {
 
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
     expect(screen.getByText("Test explosion")).toBeInTheDocument();
-    expect(logger.error).toHaveBeenCalledWith("Page error", error);
-    expect(logger.error).not.toHaveBeenCalledWith("Knowledgebase error", expect.anything());
+    expect(mockLogError).toHaveBeenCalledWith("Page error", { error });
+    expect(mockLogError).not.toHaveBeenCalledWith(
+      "Knowledgebase error",
+      expect.anything(),
+    );
 
     const tryAgainButton = screen.getByRole("button", { name: /try again/i });
     expect(tryAgainButton).toBeInTheDocument();
@@ -65,6 +68,26 @@ describe("ErrorPage", () => {
     fireEvent.click(reloadButton);
     expect(reloadMock).toHaveBeenCalledOnce();
     expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("handles non-Error values gracefully and renders native anchor when useNativeLink is true", () => {
+    const reset = vi.fn();
+
+    render(
+      <ErrorPage
+        error={"plain string error" as unknown as Error}
+        reset={reset}
+        heading="Something went wrong"
+        fallbackDescription="Fallback message"
+        linkHref="/home"
+        linkLabel="Go home"
+        useNativeLink
+      />,
+    );
+
+    expect(screen.getByText("Fallback message")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /go home/i });
+    expect(link).toHaveAttribute("href", "/home");
   });
 });
 

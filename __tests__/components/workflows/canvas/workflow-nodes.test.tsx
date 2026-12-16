@@ -54,10 +54,10 @@ describe("Workflow Custom Nodes & Registry", () => {
           selected={false}
           data={{
             label: "Start Flow",
+            requiresFileUpload: true,
             nodeData: {
               kind: "manual_trigger",
               variableName: "trigger",
-              requiresFileUpload: true,
             },
           }}
         />

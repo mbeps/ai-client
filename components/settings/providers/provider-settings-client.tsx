@@ -2,7 +2,7 @@
 
 import { Boxes, Database, FileJson, Loader2, Settings2 } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { DefaultModelPicker } from "@/components/settings/providers/default-model-picker";
 import { ImportExportPanel } from "@/components/settings/providers/import-export-panel";
@@ -15,7 +15,8 @@ import {
   SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { useProviders } from "@/hooks/use-providers";
-import { useUserModels } from "@/hooks/use-user-models";
+import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
+import { useAppStore } from "@/lib/store/use-app-store";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
 /**
@@ -59,7 +60,10 @@ export function ProviderSettingsClient({
     isLoading: modelsLoading,
     refresh: refreshModels,
   } = useUserModels("chat");
-  const { models: embeddingModels } = useUserModels("embedding");
+  const embeddingModels = useMemo(
+    () => filterUserModelOptions(rawModels, "embedding"),
+    [rawModels],
+  );
 
   const isLoading = providersLoading || modelsLoading;
 
@@ -69,7 +73,14 @@ export function ProviderSettingsClient({
       refreshProviders(),
       refreshModels(),
     ]);
-    setSettings(nextSettingsRes.ok ? nextSettingsRes.value : null);
+    if (nextSettingsRes.ok) {
+      setSettings(nextSettingsRes.value);
+      if (nextSettingsRes.value) {
+        useAppStore.getState().updateUserSettingsState(nextSettingsRes.value);
+      }
+    } else {
+      setSettings(null);
+    }
   };
 
   return (
@@ -94,11 +105,7 @@ export function ProviderSettingsClient({
       </SidebarTabsList>
 
       <SidebarTabsContent value="providers" className="space-y-4">
-        <ProviderList
-          providers={providers}
-          models={rawModels}
-          onRefresh={refreshAll}
-        />
+        <ProviderList providers={providers} onRefresh={refreshAll} />
       </SidebarTabsContent>
 
       <SidebarTabsContent value="models" className="space-y-4">

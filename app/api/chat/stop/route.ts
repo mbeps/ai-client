@@ -1,11 +1,13 @@
-import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
+import { z } from "zod";
+import { env } from "@/config/env";
 import { auth } from "@/lib/auth/auth";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { stopChatRequestSchema } from "@/schemas/chat/chat";
 
 const log = getLogger(["app", "api", "chat", "stop"]);
@@ -38,15 +40,29 @@ export async function DELETE(req: Request) {
       );
     }
 
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
+    const userId = session.user.id;
+    const rateLimit = checkRateLimit(
+      `chat-stop:${userId}`,
+      env.RATE_LIMIT_CHAT_RPM,
+    );
+    if (!rateLimit.allowed) {
       return Response.json(
-        { error: "Invalid JSON payload", code: ERROR_CODE.INVALID_INPUT },
-        { status: 400 },
+        { error: "Rate limit exceeded", code: ERROR_CODE.RATE_LIMIT },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+        },
       );
     }
+
+    const bodyResult = await readBoundedJson(req, 4 * 1024);
+    if (!bodyResult.ok) {
+      return Response.json(
+        { error: bodyResult.error, code: bodyResult.code },
+        { status: bodyResult.status },
+      );
+    }
+    const body = bodyResult.data;
 
     const parsed = stopChatRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -54,19 +70,15 @@ export async function DELETE(req: Request) {
         {
           error: "Invalid request",
           code: ERROR_CODE.INVALID_INPUT,
-          details: parsed.error.flatten(),
+          details: z.flattenError(parsed.error),
         },
         { status: 400 },
       );
     }
 
     const { chatId } = parsed.data;
-    const userId = session.user.id;
 
-    const [chatRow] = await db
-      .select({ id: chat.id })
-      .from(chat)
-      .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+    const chatRow = await findOwnedChat(chatId, userId);
 
     if (!chatRow) {
       return Response.json(

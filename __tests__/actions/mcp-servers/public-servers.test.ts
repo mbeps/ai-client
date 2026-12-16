@@ -29,13 +29,15 @@ const chainable = vi.hoisted(() => {
     "update",
     "set",
     "delete",
+    "onConflictDoNothing",
   ]) {
     c[m] = vi.fn();
   }
   c.where = vi.fn().mockImplementation(() => c);
   c.orderBy = vi.fn().mockImplementation(() => c);
   c.returning = vi.fn();
-  c.transaction = vi.fn();
+  c.transaction = vi.fn(async (fn: (tx: any) => Promise<unknown>) => fn(c));
+  c.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
 
   for (const m of [
     "select",
@@ -47,6 +49,7 @@ const chainable = vi.hoisted(() => {
     "update",
     "set",
     "delete",
+    "onConflictDoNothing",
   ]) {
     c[m].mockImplementation(() => c);
   }
@@ -72,8 +75,11 @@ import { toggleMcpServerPublic } from "@/actions/mcp-servers/toggle-mcp-server-p
 import { updateInstalledServerHeaders } from "@/actions/mcp-servers/update-installed-server-headers";
 import { requireSession } from "@/lib/auth/require-session";
 
+const PUB_SRV_UUID = "44444444-4444-4444-8444-444444444444";
+const MISSING_PUB_UUID = "99999999-9999-4999-8999-999999999999";
+
 const MOCK_PUBLIC_SERVER = {
-  id: "srv-pub-1",
+  id: PUB_SRV_UUID,
   userId: "author-user-2",
   name: "Community Tool",
   url: "https://mcp.community.com/sse",
@@ -97,6 +103,11 @@ beforeEach(() => {
   chainable.update.mockReturnValue(chainable);
   chainable.set.mockReturnValue(chainable);
   chainable.delete.mockReturnValue(chainable);
+  chainable.onConflictDoNothing.mockReturnValue(chainable);
+  chainable.transaction.mockImplementation(
+    async (fn: (tx: any) => Promise<unknown>) => fn(chainable),
+  );
+  chainable.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
 
   vi.mocked(requireSession).mockResolvedValue({
     user: { id: "user-1", name: "Test User", email: "test@example.com" },
@@ -123,15 +134,25 @@ describe("addPublicServer", () => {
 
     chainable.returning.mockResolvedValueOnce([{ id: "install-123" }]);
 
-    const result = await addPublicServer("srv-pub-1", '{"Auth": "sub-key"}');
+    const result = await addPublicServer(PUB_SRV_UUID, '{"Auth": "sub-key"}');
 
     expect(result).toEqual({ ok: true, value: "install-123" });
     expect(chainable.insert).toHaveBeenCalledTimes(1);
     const passedValues = chainable.values.mock.calls[0][0];
     expect(passedValues.userId).toBe("user-1");
-    expect(passedValues.serverId).toBe("srv-pub-1");
+    expect(passedValues.serverId).toBe(PUB_SRV_UUID);
     expect(decrypt(passedValues.headers)).toBe('{"Auth": "sub-key"}');
     expect(passedValues.enabled).toBe(true);
+  });
+
+  it("rejects invalid UUID and invalid headers JSON in addPublicServer", async () => {
+    const badId = await addPublicServer("not-a-uuid");
+    expect(badId.ok).toBe(false);
+    if (!badId.ok) expect(badId.error.code).toBe("INVALID_INPUT");
+
+    const badHeaders = await addPublicServer(PUB_SRV_UUID, "not-json");
+    expect(badHeaders.ok).toBe(false);
+    if (!badHeaders.ok) expect(badHeaders.error.code).toBe("INVALID_INPUT");
   });
 
   it("throws error if user attempts to install their own public server", async () => {
@@ -139,7 +160,7 @@ describe("addPublicServer", () => {
       Promise.resolve([{ ...MOCK_PUBLIC_SERVER, userId: "user-1" }]),
     );
 
-    const res = await addPublicServer("srv-pub-1");
+    const res = await addPublicServer(PUB_SRV_UUID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe("You already own this server in your personal list.");
@@ -151,14 +172,14 @@ describe("addPublicServer", () => {
       .mockImplementationOnce(() => Promise.resolve([MOCK_PUBLIC_SERVER]))
       .mockImplementationOnce(() => Promise.resolve([{ id: "existing-install-1" }]));
 
-    const result = await addPublicServer("srv-pub-1");
+    const result = await addPublicServer(PUB_SRV_UUID);
     expect(result).toEqual({ ok: true, value: "existing-install-1" });
     expect(chainable.insert).not.toHaveBeenCalled();
   });
 
   it("throws if public server is not found or not enabled", async () => {
     chainable.where.mockImplementationOnce(() => Promise.resolve([]));
-    const res = await addPublicServer("missing-pub-srv");
+    const res = await addPublicServer(MISSING_PUB_UUID);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.message).toBe(
@@ -174,7 +195,7 @@ describe("addPublicServer", () => {
 
     chainable.returning.mockResolvedValueOnce([{ id: "install-no-hdr" }]);
 
-    const result = await addPublicServer("srv-pub-1", "   ");
+    const result = await addPublicServer(PUB_SRV_UUID, "   ");
     expect(result).toEqual({ ok: true, value: "install-no-hdr" });
     expect(chainable.values).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -182,25 +203,128 @@ describe("addPublicServer", () => {
       }),
     );
   });
+
+  it("rejects addPublicServer when user reaches MAX_MCP_SERVERS_PER_USER (50)", async () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ id: `id-${i}` }));
+    chainable.where
+      .mockImplementationOnce(() => Promise.resolve([MOCK_PUBLIC_SERVER]))
+      .mockImplementationOnce(() => Promise.resolve([]))
+      .mockImplementationOnce(() => Promise.resolve(fifty))
+      .mockImplementationOnce(() => Promise.resolve([]));
+
+    const res = await addPublicServer(PUB_SRV_UUID);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe("INVALID_INPUT");
+  });
+
+  it("returns existing install ID on concurrent insert conflict (onConflictDoNothing)", async () => {
+    chainable.where
+      .mockImplementationOnce(() => Promise.resolve([MOCK_PUBLIC_SERVER]))
+      .mockImplementationOnce(() => Promise.resolve([]))
+      .mockImplementationOnce(() => Promise.resolve([]))
+      .mockImplementationOnce(() => Promise.resolve([]))
+      .mockImplementationOnce(() => Promise.resolve([{ id: "race-install-id" }]));
+
+    chainable.returning.mockResolvedValueOnce([]);
+
+    const res = await addPublicServer(PUB_SRV_UUID);
+    expect(res).toEqual({ ok: true, value: "race-install-id" });
+  });
 });
+
+const VALID_SERVER_UUID = "11111111-1111-4111-8111-111111111111";
 
 describe("updateInstalledServerHeaders", () => {
   it("updates subscriber headers for user_mcp_server_install and encrypts them", async () => {
-    const res = await updateInstalledServerHeaders("srv-pub-1", '{"token": "xyz"}');
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1" }]);
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, '{"token": "xyz"}');
     expect(res.ok).toBe(true);
     expect(chainable.update).toHaveBeenCalledTimes(1);
     const passedSet = chainable.set.mock.calls[0][0];
     expect(decrypt(passedSet.headers)).toBe('{"token": "xyz"}');
   });
 
-  it("sets headers to null when empty or whitespace", async () => {
-    const res = await updateInstalledServerHeaders("srv-pub-1", "   ");
+  it("preserves existing headers when empty/whitespace and clearHeaders is false", async () => {
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, "   ");
+    expect(res.ok).toBe(true);
+    expect(chainable.update).not.toHaveBeenCalled();
+  });
+
+  it("sets headers to null when empty/whitespace and clearHeaders is true", async () => {
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
+    const res = await updateInstalledServerHeaders(VALID_SERVER_UUID, "   ", true);
     expect(res.ok).toBe(true);
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({
         headers: null,
       }),
     );
+  });
+
+  it("updates subscriber OAuth credentials and clears stale mcpOAuthCredential (UG-13)", async () => {
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
+    const res = await updateInstalledServerHeaders(
+      VALID_SERVER_UUID,
+      undefined,
+      false,
+      { oauthClientId: "sub-cid", oauthClientSecret: "sub-secret" },
+    );
+    expect(res.ok).toBe(true);
+    const passedSet = chainable.set.mock.calls[0][0];
+    expect(passedSet.oauthClientId).toBe("sub-cid");
+    expect(decrypt(passedSet.oauthClientSecret)).toBe("sub-secret");
+    expect(chainable.delete).toHaveBeenCalled();
+  });
+
+  it("validates inputs, clears OAuth secret, and returns NOT_FOUND in updateInstalledServerHeaders", async () => {
+    const badId = await updateInstalledServerHeaders("not-a-uuid");
+    expect(badId.ok).toBe(false);
+    if (!badId.ok) expect(badId.error.code).toBe("INVALID_INPUT");
+
+    const badHdr = await updateInstalledServerHeaders(VALID_SERVER_UUID, "not-json");
+    expect(badHdr.ok).toBe(false);
+    if (!badHdr.ok) expect(badHdr.error.code).toBe("INVALID_INPUT");
+
+    const badOAuth = await updateInstalledServerHeaders(
+      VALID_SERVER_UUID,
+      undefined,
+      false,
+      { oauthClientId: "x".repeat(513) },
+    );
+    expect(badOAuth.ok).toBe(false);
+    if (!badOAuth.ok) expect(badOAuth.error.code).toBe("INVALID_INPUT");
+
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
+    const clearSecretRes = await updateInstalledServerHeaders(
+      VALID_SERVER_UUID,
+      undefined,
+      false,
+      { clearOAuthClientSecret: true },
+    );
+    expect(clearSecretRes.ok).toBe(true);
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.objectContaining({ oauthClientSecret: null }),
+    );
+
+    chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
+    const clearClientIdRes = await updateInstalledServerHeaders(
+      VALID_SERVER_UUID,
+      undefined,
+      false,
+      { oauthClientId: null, oauthClientSecret: null },
+    );
+    expect(clearClientIdRes.ok).toBe(true);
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.objectContaining({ oauthClientId: null }),
+    );
+
+    chainable.returning.mockResolvedValueOnce([]);
+    const notFoundRes = await updateInstalledServerHeaders(
+      VALID_SERVER_UUID,
+      '{"x":"1"}',
+    );
+    expect(notFoundRes.ok).toBe(false);
+    if (!notFoundRes.ok) expect(notFoundRes.error.code).toBe("NOT_FOUND");
   });
 });
 
@@ -215,11 +339,18 @@ describe("toggleMcpServerPublic", () => {
     }
   });
 
-  it("toggles and returns updated server for owner", async () => {
+  it("toggles and returns updated server for owner with redacted secrets", async () => {
     const updatedServer = { ...MOCK_PUBLIC_SERVER, isPublic: false };
     chainable.returning.mockResolvedValueOnce([updatedServer]);
     const result = await toggleMcpServerPublic("srv-pub-1");
-    expect(result).toEqual({ ok: true, value: updatedServer });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        ...updatedServer,
+        headers: "[REDACTED]",
+        oauthClientSecret: null,
+      },
+    });
   });
 });
 
@@ -364,6 +495,13 @@ describe("listMcpServers", () => {
     expect(inst?.oauthClientSecret).toBe("[REDACTED]");
     expect(inst?.oauthConnected).toBe(false);
   });
+
+  it("falls back to empty connectedServerIds when credential query throws", async () => {
+    chainable.where.mockRejectedValueOnce(new Error("cred query unsupported"));
+    chainable.orderBy.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const res = await listMcpServers();
+    expect(res).toEqual({ ok: true, value: [] });
+  });
 });
 
 describe("listPublicMcpServers", () => {
@@ -373,8 +511,12 @@ describe("listPublicMcpServers", () => {
       userId: "author-1",
       name: "Public Tool 1",
       url: "https://tool1.com",
+      authType: "none",
+      oauthScope: null,
       enabled: true,
       isPublic: true,
+      autoApprovedTools: [],
+      blockedTools: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -383,34 +525,50 @@ describe("listPublicMcpServers", () => {
       userId: "author-2",
       name: "Public Tool 2",
       url: "https://tool2.com",
+      authType: "oauth",
+      oauthScope: "read",
       enabled: true,
       isPublic: true,
+      autoApprovedTools: ["search"],
+      blockedTools: ["delete"],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
     chainable.where
-      .mockImplementationOnce(() => Promise.resolve([publicServer1, publicServer2]))
+      .mockImplementationOnce(() => chainable)
       .mockImplementationOnce(() => Promise.resolve([{ id: "inst-1", serverId: "pub-1" }]));
+    chainable.orderBy.mockImplementationOnce(() => chainable);
+    chainable.limit.mockResolvedValueOnce([publicServer1, publicServer2]);
 
     const res = await listPublicMcpServers();
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const result = res.value;
 
+    expect(chainable.orderBy).toHaveBeenCalledTimes(1);
+    expect(chainable.limit).toHaveBeenCalledWith(200);
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({
       id: "pub-1",
+      authType: "none",
       isInstalled: true,
       installId: "inst-1",
       isPublic: true,
     });
     expect(result[1]).toMatchObject({
       id: "pub-2",
+      authType: "oauth",
+      oauthScope: "read",
       isInstalled: false,
       installId: undefined,
       isPublic: true,
     });
+    expect("autoApprovedTools" in result[0]).toBe(false);
+    expect("blockedTools" in result[0]).toBe(false);
+    expect("oauthClientId" in result[0]).toBe(false);
+    expect("oauthClientSecret" in result[0]).toBe(false);
+    expect("headers" in result[0]).toBe(false);
   });
 });
 

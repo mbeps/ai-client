@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockDbSelect = vi.hoisted(() => vi.fn());
+vi.mock("@/drizzle/db", () => ({
+  db: {
+    select: mockDbSelect,
+  },
+}));
+
 const mockRegisterKnowledgebaseTool = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/chat/register-knowledgebase-tool", () => ({
   registerKnowledgebaseTool: mockRegisterKnowledgebaseTool,
@@ -40,8 +47,17 @@ vi.mock("@/lib/app-tools/register-app-tools", () => ({
 
 vi.mock("@/lib/subagents/create-subagent-dispatch-tool", () => ({
   createSubagentDispatchTool: mockCreateSubagentDispatchTool,
-  filterToolsForAgent: mockFilterToolsForAgent,
 }));
+
+vi.mock("@/lib/subagents/subagent-dispatch-helpers", async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import("@/lib/subagents/subagent-dispatch-helpers")
+  >();
+  return {
+    ...actual,
+    filterToolsForAgent: mockFilterToolsForAgent,
+  };
+});
 
 vi.mock("@/lib/subagents/register-subagent-tools", () => ({
   registerScratchpadTools: vi.fn(() => ({})),
@@ -54,6 +70,10 @@ describe("buildOrchestratorToolSet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRegisterKnowledgebaseTool.mockReturnValue({});
+    mockDbSelect.mockReturnValue({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ id: "kb-sub" }]),
+    });
   });
 
   const baseParams = {
@@ -103,7 +123,6 @@ describe("buildOrchestratorToolSet", () => {
       ["kb-1"],
       true,
       "user-1",
-      undefined,
       {
         model: { modelId: "main-model-id" },
         contextWindow: 16_384,
@@ -124,7 +143,7 @@ describe("buildOrchestratorToolSet", () => {
     buildOrchestratorToolSet({
       ...baseParams,
       ctx: {
-        activeKbId: "kb-single",
+        activeKbIds: ["kb-single"],
         kbIsReady: true,
         availableSkills: [],
       },
@@ -136,7 +155,6 @@ describe("buildOrchestratorToolSet", () => {
       ["kb-single"],
       true,
       "user-1",
-      undefined,
       {
         model: { modelId: "custom-worker-model", isWorker: true },
         contextWindow: 32_768,
@@ -242,15 +260,29 @@ describe("buildOrchestratorToolSet", () => {
     });
     expect(isolatedGlobalSkills).toHaveProperty("load_skill");
 
-    // Test buildKnowledgebaseTools callback
-    dispatchConfig.buildKnowledgebaseTools(["kb-sub"]);
+    // Test buildKnowledgebaseTools callback (filters by indexStatus === "ready")
+    await dispatchConfig.buildKnowledgebaseTools(["kb-sub"]);
     expect(mockRegisterKnowledgebaseTool).toHaveBeenCalledWith(
       ["kb-sub"],
       true,
       "user-1",
-      undefined,
       expect.anything(),
     );
+
+    mockRegisterKnowledgebaseTool.mockClear();
+    mockDbSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([]),
+    });
+    const unreadyKbTools = await dispatchConfig.buildKnowledgebaseTools([
+      "kb-unready",
+    ]);
+    expect(unreadyKbTools).toEqual({});
+    expect(mockRegisterKnowledgebaseTool).not.toHaveBeenCalled();
+
+    const emptyKbTools = await dispatchConfig.buildKnowledgebaseTools([]);
+    expect(emptyKbTools).toEqual({});
+    expect(mockRegisterKnowledgebaseTool).not.toHaveBeenCalled();
 
     // Also test projectRow.subagentIds auto-enablement
     const projRes = buildOrchestratorToolSet({
@@ -304,7 +336,7 @@ describe("buildOrchestratorToolSet", () => {
     expect(res.subagentDispatchTools).not.toHaveProperty("delegate_task");
   });
 
-  it("forwards internalToolOverrides, preUnlockedToolNames, and includeManageSkill to registerAppTools and keeps them out of isolatedToolPool", () => {
+  it("forwards internalToolOverrides, preUnlockedToolNames, and includeManageSkill to registerAppTools and keeps them out of isolatedToolPool", async () => {
     mockRegisterMemoryTool.mockReturnValue({ save_memory: { description: "mem" } });
     mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
     mockRegisterAppTools.mockReturnValue({
@@ -357,7 +389,7 @@ describe("buildOrchestratorToolSet", () => {
     expect(isolated).not.toHaveProperty("app_help");
     expect(isolated).not.toHaveProperty("manage_project");
 
-    const kbTools = dispatchConfig.buildKnowledgebaseTools(["kb-sub"]);
+    const kbTools = await dispatchConfig.buildKnowledgebaseTools(["kb-sub"]);
     expect(kbTools).toEqual({});
   });
 
@@ -404,5 +436,172 @@ describe("buildOrchestratorToolSet", () => {
       "inspect_workspace",
       "manage_workflow",
     ]);
+  });
+
+  it("gives a leaf subagent its own agent-scoped skills even when the orchestrator has skillMode none", () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+
+    const subagentOnlySkill = {
+      id: "sk-sub",
+      name: "subagent-skill",
+      displayName: "Subagent Skill",
+      description: "Scoped to sub-1",
+      content: "Subagent instructions",
+      enabled: true,
+      projectIds: [],
+      agentIds: ["sub-1"],
+    } as any;
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      ctx: {
+        chatRow: { id: "chat-1", projectId: null },
+        agentRow: { id: "orch-1", subagentIds: ["sub-1"] },
+        activeKbIds: [],
+        kbIsReady: false,
+        // Orchestrator has skillMode: "none" => empty availableSkills
+        availableSkills: [],
+        userSkills: [subagentOnlySkill],
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    const targetSubagent = {
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic" as const,
+      skillIds: [],
+    };
+
+    const isolated = dispatchConfig.buildIsolatedTools(targetSubagent);
+    expect(isolated).toHaveProperty("load_skill");
+    expect(mockRegisterSkillTool).toHaveBeenCalledWith("user-1", {
+      projectId: null,
+      agentId: "sub-1",
+    });
+
+    const sections = dispatchConfig.resolveSkillPromptSections(targetSubagent);
+    expect(sections.join("\n")).toContain("subagent-skill");
+  });
+
+  it("does not leak orchestrator-only skills into a leaf subagent catalog or load_skill registration", () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+
+    const orchestratorOnlySkill = {
+      id: "sk-orch",
+      name: "orchestrator-secret-skill",
+      displayName: "Orchestrator Secret Skill",
+      description: "Scoped only to orch-1",
+      content: "Orchestrator only instructions",
+      enabled: true,
+      projectIds: [],
+      agentIds: ["orch-1"],
+    } as any;
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      ctx: {
+        chatRow: { id: "chat-1", projectId: null },
+        agentRow: { id: "orch-1", subagentIds: ["sub-1"] },
+        activeKbIds: [],
+        kbIsReady: false,
+        availableSkills: [
+          {
+            name: "orchestrator-secret-skill",
+            displayName: "Orchestrator Secret Skill",
+            description: "Scoped only to orch-1",
+          },
+        ],
+        userSkills: [orchestratorOnlySkill],
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    mockRegisterSkillTool.mockClear();
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    const targetSubagent = {
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic" as const,
+      skillIds: [],
+    };
+
+    const isolated = dispatchConfig.buildIsolatedTools(targetSubagent);
+    expect(isolated).not.toHaveProperty("load_skill");
+    expect(mockRegisterSkillTool).not.toHaveBeenCalled();
+
+    const sections = dispatchConfig.resolveSkillPromptSections(targetSubagent);
+    expect(sections).toEqual([]);
+  });
+
+  it("handles selectedTools whitelist, modelRow contextWindow fallbacks, and undefined userSkills", () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+    const res = buildOrchestratorToolSet({
+      ...baseParams,
+      selectedTools: ["internal:tool:delegate_task"],
+      subagentsEnabled: true,
+      fileAttachments: [{ name: "doc.pdf", key: "k-doc" }],
+      resolved: {
+        sdkProvider: { chat: vi.fn((id: string) => ({ modelId: id })) },
+        modelRow: { contextWindow: 8192 },
+      } as any,
+      workerResolved: undefined,
+      ctx: {
+        chatRow: { id: "chat-1", projectId: null, agentId: "agent-from-chat" },
+        agentRow: null,
+        availableSkills: [{ name: "skill-1" }] as any,
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    expect(res.hasArtifactTool).toBe(false);
+    expect(res.isSubagentDelegationEnabled).toBe(true);
+    expect(mockRegisterSkillTool).toHaveBeenCalledWith("user-1", {
+      projectId: null,
+      agentId: "agent-from-chat",
+    });
+
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    const isolated = dispatchConfig.buildIsolatedTools({
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic",
+    });
+    expect(isolated).toHaveProperty("load_skill");
+    expect(dispatchConfig.resolveSkillPromptSections({
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic",
+    })).toEqual([]);
+
+    // Also cover userSkills defined with undefined targetAgent.skillIds + workerResolved with subagentsEnabled
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      workerResolved: {
+        modelId: "w-1",
+        sdkProvider: { chat: vi.fn((id: string) => ({ modelId: id })) },
+        modelRow: { contextWindow: 65536 },
+      } as any,
+      ctx: {
+        availableSkills: [],
+        userSkills: [],
+        linkedSubagents: [{ id: "sub-2", name: "Sub 2" } as any],
+      },
+    });
+    const dispatchConfig2 = mockCreateSubagentDispatchTool.mock.calls[1][0];
+    dispatchConfig2.buildIsolatedTools({
+      id: "sub-2",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic",
+    });
   });
 });

@@ -174,4 +174,78 @@ describe("registerSkillTool", () => {
 
     expect(result.instructions).toContain("text\n```\ninjected\n```\n````");
   });
+
+  it("applies agentId scope context when agentId is provided", async () => {
+    const tools = registerSkillTool("user-1", { agentId: "agent-1" });
+    const mockQuery = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([
+        {
+          name: "agent-skill",
+          displayName: "Agent Skill",
+          description: "Desc",
+          content: "Content",
+          files: [],
+        },
+      ]),
+    };
+    dbMock.select.mockReturnValue(mockQuery);
+
+    const result = await (tools.load_skill as any).execute({
+      skillName: "agent-skill",
+    });
+
+    expect(result).toMatchObject({ name: "agent-skill" });
+    expect(mockQuery.where).toHaveBeenCalled();
+  });
+
+  it("formats toModelOutput for errors, normal skills, and truncates oversized bundles at 64,000 chars", () => {
+    const { load_skill } = registerSkillTool("user-1");
+    const toModelOutput = (load_skill as any).toModelOutput as (arg: {
+      output: unknown;
+    }) => { type: string; value: unknown };
+
+    expect(
+      toModelOutput({ output: { error: 'Skill "missing" not found.' } }),
+    ).toEqual({
+      type: "text",
+      value: 'Skill "missing" not found.',
+    });
+
+    const smallOut = toModelOutput({
+      output: {
+        name: "clean-code",
+        displayName: "Clean Code",
+        description: "Desc",
+        instructions: "Short instructions",
+      },
+    });
+    expect(smallOut).toEqual({
+      type: "json",
+      value: {
+        name: "clean-code",
+        displayName: "Clean Code",
+        description: "Desc",
+        instructions: "Short instructions",
+      },
+    });
+
+    const hugeInstructions = "x".repeat(70_000);
+    const truncatedOut = toModelOutput({
+      output: {
+        name: "huge-skill",
+        displayName: "Huge Skill",
+        description: "Desc",
+        instructions: hugeInstructions,
+      },
+    }) as {
+      type: string;
+      value: { instructions: string };
+    };
+    expect(truncatedOut.type).toBe("json");
+    expect(truncatedOut.value.instructions.length).toBeLessThanOrEqual(64_000);
+    expect(truncatedOut.value.instructions).toContain("inspect_workspace");
+    expect(truncatedOut.value.instructions).toContain("filePath");
+  });
 });

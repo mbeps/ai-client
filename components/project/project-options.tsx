@@ -68,7 +68,7 @@ export function ProjectOptions({ project }: { project: Project }) {
       handleDelete={handleDelete}
       renameTitle="Rename Project"
       deleteTitle="Delete Project"
-      deleteDescription={`Are you sure you want to delete "${project.name}"? This will also remove all associated chats and cannot be undone.`}
+      deleteDescription={`Are you sure you want to delete "${project.name}"? Associated chats will be dissociated but not deleted. This action cannot be undone.`}
     />
   );
 }

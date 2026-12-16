@@ -3,7 +3,7 @@ import { db } from "@/drizzle/db";
 import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["subagents", "scratchpad"]);
+const log = getLogger(["app", "subagents", "scratchpad"]);
 
 /**
  * Deletes all scratchpad files recorded for an assistant message turn.

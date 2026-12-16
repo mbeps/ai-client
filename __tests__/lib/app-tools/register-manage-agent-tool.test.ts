@@ -105,5 +105,59 @@ describe("registerManageAgentTool", () => {
       name: "SQL Pro",
       route: ROUTES.AGENTS.detail(AGENT_ID),
     });
+
+    const parsed = manage_agent.inputSchema.safeParse({
+      action: "update",
+      id: AGENT_ID,
+      guardrails: { maxSteps: 5 },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.guardrails).toEqual({ maxSteps: 5 });
+    }
+
+    expect(
+      manage_agent.inputSchema.safeParse({ action: "create" }).success,
+    ).toBe(false);
+    expect(
+      manage_agent.inputSchema.safeParse({ action: "update", name: "X" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("enforces aligned bounds on prompt, subagentPrompt, and modelId", () => {
+    const { manage_agent } = registerManageAgentTool("user-1");
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        prompt: "p".repeat(10_001),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        subagentPrompt: "s".repeat(10_001),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        modelId: "m".repeat(255),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      manage_agent.inputSchema.safeParse({
+        action: "create",
+        name: "Bounded",
+        modelId: "m".repeat(256),
+      }).success,
+    ).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { configureLogging, configureLoggingSync, getLogger, logger } from "@/lib/logger";
+import { configureLoggingSync, getLogger } from "@/lib/logger";
 
 vi.mock("@/config/env", () => ({
   env: {
@@ -14,10 +14,9 @@ vi.mock("@/config/env", () => ({
 }));
 
 /**
- * Builds a LogTape mock with the dual export shape the module needs:
- * `getLogger` for the domain-scoped calls and a default `logger` facade.
+ * Builds a LogTape mock with `getLogger` for domain-scoped calls.
  *
- * @param sink - Object whose debug/info/warn/error/audit methods record calls.
+ * @param sink - Object whose debug/info/warn/error methods record calls.
  * @returns Mock module factory suitable for `vi.doMock`.
  */
 const logTapeMock = (sink: Record<string, ReturnType<typeof vi.fn>>) => ({
@@ -25,16 +24,12 @@ const logTapeMock = (sink: Record<string, ReturnType<typeof vi.fn>>) => ({
   getAnsiColorFormatter: vi.fn(() => ({})),
   getConsoleSink: vi.fn(() => ({})),
   getLogger: vi.fn(() => sink),
-  logger: sink,
 });
 
 describe("lib/logger", () => {
   it("synchronously configures logging without error", () => {
     expect(() => configureLoggingSync()).not.toThrow();
-  });
-
-  it("asynchronously configures logging without error", async () => {
-    await expect(configureLogging()).resolves.toBeUndefined();
+    expect(() => configureLoggingSync()).not.toThrow();
   });
 
   it("returns a functional LogTape logger from getLogger", () => {
@@ -48,18 +43,13 @@ describe("lib/logger", () => {
     // Calling logging methods should not throw
     expect(() => log.debug("Test debug message")).not.toThrow();
     expect(() => log.info("Test info message with value {val}", { val: 42 })).not.toThrow();
+    expect(() => log.info("Test info with Error", { err: new Error("x") })).not.toThrow();
     expect(() => log.warn("Test warn message")).not.toThrow();
     expect(() => log.error("Test error message: {err}", { err: "database failure" })).not.toThrow();
-  });
 
-  it("supports the backward-compatible logger facade", () => {
-    expect(logger).toBeDefined();
-    expect(() => logger.debug("Facade debug", { key: "value" })).not.toThrow();
-    expect(() => logger.info("Facade info", { count: 10 })).not.toThrow();
-    expect(() => logger.warn("Facade warn", { warning: true })).not.toThrow();
-    expect(() => logger.error("Facade error", new Error("Boom"), { extra: "data" })).not.toThrow();
-    expect(() => logger.error("Facade error with string", "string error")).not.toThrow();
-    expect(() => logger.audit("Create Project", { userId: "user-123", name: "Test" })).not.toThrow();
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(() => log.info("Circular props", circular)).not.toThrow();
   });
 
   it("handles configureSync throwing an error gracefully", async () => {
@@ -146,81 +136,11 @@ describe("lib/logger", () => {
     vi.resetModules();
   });
 
-  it("falls back to an empty context object when debug/info/warn get no context", async () => {
-    // `ctx ?? {}` is the missing operand for all three facade levels.
-    vi.resetModules();
-    const debug = vi.fn();
-    const info = vi.fn();
-    const warn = vi.fn();
-    const error = vi.fn();
-    vi.doMock("@logtape/logtape", () =>
-      logTapeMock({ debug, info, warn, error }),
-    );
-
-    const { logger: freshLogger } = await import("@/lib/logger");
-    freshLogger.debug("no ctx debug");
-    freshLogger.info("no ctx info");
-    freshLogger.warn("no ctx warn");
-
-    expect(debug).toHaveBeenCalledWith("no ctx debug", {});
-    expect(info).toHaveBeenCalledWith("no ctx info", {});
-    expect(warn).toHaveBeenCalledWith("no ctx warn", {});
-
-    vi.doUnmock("@logtape/logtape");
-    vi.resetModules();
-  });
-
-  it("passes the context straight through when error is called with no error object", async () => {
-    // Middle arm of the errorDetails ternary: err is undefined but ctx is given,
-    // so errorDetails must be ctx itself — not `{}`.
-    vi.resetModules();
-    const error = vi.fn();
-    vi.doMock("@logtape/logtape", () =>
-      logTapeMock({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error }),
-    );
-
-    const { logger: freshLogger } = await import("@/lib/logger");
-    const ctx = { requestId: "req-1" };
-    freshLogger.error("boom without err", undefined, ctx);
-
-    expect(error).toHaveBeenCalledWith("boom without err", ctx);
-    expect(error.mock.calls[0][1]).toBe(ctx);
-
-    vi.doUnmock("@logtape/logtape");
-    vi.resetModules();
-  });
-
-  it("falls back to an empty context object when error gets neither error nor context", async () => {
-    // Last arm of the ternary: (ctx ?? {}) with ctx undefined.
-    vi.resetModules();
-    const error = vi.fn();
-    vi.doMock("@logtape/logtape", () =>
-      logTapeMock({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error }),
-    );
-
-    const { logger: freshLogger } = await import("@/lib/logger");
-    freshLogger.error("boom with nothing");
-
-    expect(error).toHaveBeenCalledWith("boom with nothing", {});
-
-    vi.doUnmock("@logtape/logtape");
-    vi.resetModules();
-  });
-
   it("lazily initializes when getLogger is called first", async () => {
     vi.resetModules();
     const { getLogger: freshGetLogger } = await import("@/lib/logger");
     const log = freshGetLogger(["app", "lazy"]);
     expect(log).toBeDefined();
-    vi.resetModules();
-  });
-
-  it("handles LOG_LEVEL env config and non-Error error details and audit traceId", async () => {
-    vi.resetModules();
-    const { configureLoggingSync: freshConfig, logger: freshLogger } = await import("@/lib/logger");
-    expect(() => freshConfig()).not.toThrow();
-    expect(() => freshLogger.error("msg", "string error", { ctxKey: 1 })).not.toThrow();
-    expect(() => freshLogger.audit("TestAction", { userId: "user-1" }, "trace-999")).not.toThrow();
     vi.resetModules();
   });
 
@@ -295,11 +215,16 @@ describe("lib/logger", () => {
           type: "deprecated",
           feature: "old-param",
         },
+        {
+          type: "deprecated",
+          feature: "old-param",
+          details: "use new-param",
+        },
         "raw-string-warning" as any,
       ],
     });
 
-    expect(warnMock).toHaveBeenCalledTimes(3);
+    expect(warnMock).toHaveBeenCalledTimes(4);
 
     vi.doUnmock("@logtape/logtape");
     vi.resetModules();

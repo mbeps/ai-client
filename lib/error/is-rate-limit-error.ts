@@ -10,7 +10,16 @@ import { RateLimitError } from "@/lib/error/rate-limit-error";
 export function isRateLimitError(error: unknown): boolean {
   if (error instanceof RateLimitError) return true;
 
-  const err = error as any;
+  const err = error as
+    | {
+        name?: string;
+        statusCode?: number;
+        status?: number;
+        message?: unknown;
+        lastError?: { statusCode?: number };
+      }
+    | null
+    | undefined;
   if (!err) return false;
 
   // Vercel AI SDK errors (APICallError and RetryError)

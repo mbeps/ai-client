@@ -1,11 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  buildWorkflowPayload,
   createAgentWorkflowNode,
   createDefaultWorkflowNode,
+  uploadWorkflowRunFiles,
 } from "@/components/workflows/editor/workflow-editor-helpers";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import {
+  DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+  DEFAULT_WORKFLOW_CANVAS_CONFIG,
+  type WorkflowNode,
+} from "@/types/workflows/workflow";
 import { variableNameField } from "@/schemas/workflows/workflow";
 import type { Agent } from "@/types/agent/agent";
-import type { WorkflowNode } from "@/types/workflows/workflow";
 
 function makeAgent(overrides: Partial<Agent> = {}): Agent {
   return {
@@ -24,7 +32,6 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
     promptIds: [],
     subagentIds: [],
     guardrails: {},
-    avatar: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-01T00:00:00Z"),
     ...overrides,
@@ -78,5 +85,52 @@ describe("createAgentWorkflowNode", () => {
     expect(variableNameField.safeParse(n3.data.variableName).success).toBe(true);
     expect(n1.data.variableName).toBe("agent1");
     expect(n2.data.variableName).toBe("agent2");
+  });
+});
+
+describe("buildWorkflowPayload", () => {
+  it("emits null when description, globalContext, or modelId are cleared (SW-15)", () => {
+    const payload = buildWorkflowPayload({
+      name: "My Workflow",
+      description: "   ",
+      globalContext: "",
+      modelId: "  ",
+      reasoningEffort: "high",
+      tools: new Set(["search"]),
+      skillMode: "dynamic",
+      skillIds: new Set(),
+      knowledgeBaseIds: new Set(),
+      subagentIds: [],
+      requiresFileUpload: false,
+      canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+      approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+      nodes: [],
+      edges: [],
+    });
+
+    expect(payload.description).toBeNull();
+    expect(payload.globalContext).toBeNull();
+    expect(payload.modelId).toBeNull();
+    expect(payload.reasoningEffort).toBeNull();
+  });
+
+  it("uploadWorkflowRunFiles rejects cumulative file batches exceeding 50 MB client-side", async () => {
+    const oversizedA = new File(["a"], "a.csv", { type: "text/csv" });
+    const oversizedB = new File(["b"], "b.csv", { type: "text/csv" });
+    Object.defineProperty(oversizedA, "size", {
+      value: MAX_SPREADSHEET_SIZE_BYTES / 2 + 1,
+    });
+    Object.defineProperty(oversizedB, "size", {
+      value: MAX_SPREADSHEET_SIZE_BYTES / 2 + 1,
+    });
+
+    const res = await uploadWorkflowRunFiles([oversizedA, oversizedB]);
+    expect(res).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FILE_TOO_LARGE,
+        message: "Total input file size exceeds the 50 MB limit.",
+      },
+    });
   });
 });

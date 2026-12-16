@@ -5,7 +5,10 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
-import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
+import {
+  mcpServer,
+  userMcpServerInstall,
+} from "@/drizzle/schemas/mcp-server-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
@@ -19,7 +22,45 @@ import {
   listWorkspaceResourceItems,
   sanitizeConnectorUrl,
 } from "@/lib/app-tools/inspect-workspace-list";
+import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
+
+const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
+
+function truncateInspectText(value: unknown): unknown {
+  if (typeof value !== "string" || value.length <= MAX_INSPECT_HTTP_FIELD_LEN) {
+    return value;
+  }
+  return `${value.slice(0, MAX_INSPECT_HTTP_FIELD_LEN)}...`;
+}
+
+function sanitizeWorkflowNodeForInspect<
+  T extends { type: string; data: unknown },
+>(node: T): T {
+  if (
+    node.type !== "http_request" ||
+    !node.data ||
+    typeof node.data !== "object"
+  ) {
+    return node;
+  }
+  const data = node.data as Record<string, unknown>;
+  const rawHeaders = Array.isArray(data.headers) ? data.headers : [];
+  const redactedHeaders = rawHeaders.map((h) =>
+    h && typeof h === "object"
+      ? { ...(h as Record<string, unknown>), value: "[REDACTED]" }
+      : h,
+  );
+  return {
+    ...node,
+    data: {
+      ...data,
+      url: truncateInspectText(data.url),
+      body: truncateInspectText(data.body),
+      headers: redactedHeaders,
+    },
+  };
+}
 
 /** All workspace resource types supported by `inspect_workspace`. */
 export const INSPECTABLE_RESOURCES = [
@@ -93,7 +134,7 @@ export async function getWorkspaceResource(
         content: row.content,
         files: (row.files ?? []).map((f) => ({
           path: f.path,
-          sizeBytes: f.content.length,
+          sizeBytes: Buffer.byteLength(f.content, "utf8"),
         })),
         updatedAt: row.updatedAt,
       };
@@ -196,32 +237,40 @@ export async function getWorkspaceResource(
         .where(and(eq(workflow.id, identifier), eq(workflow.userId, userId)));
       if (!wfRow) return null;
 
-      const nodes = await db
-        .select({
-          id: workflowNode.id,
-          type: workflowNode.type,
-          name: workflowNode.name,
-          position: workflowNode.position,
-          data: workflowNode.data,
-        })
-        .from(workflowNode)
-        .where(eq(workflowNode.workflowId, wfRow.id));
+      const [nodes, edges] = await Promise.all([
+        db
+          .select({
+            id: workflowNode.id,
+            type: workflowNode.type,
+            name: workflowNode.name,
+            position: workflowNode.position,
+            data: workflowNode.data,
+          })
+          .from(workflowNode)
+          .where(eq(workflowNode.workflowId, wfRow.id)),
+        db
+          .select({
+            id: workflowEdge.id,
+            sourceNodeId: workflowEdge.sourceNodeId,
+            targetNodeId: workflowEdge.targetNodeId,
+            sourceHandle: workflowEdge.sourceHandle,
+            targetHandle: workflowEdge.targetHandle,
+          })
+          .from(workflowEdge)
+          .where(eq(workflowEdge.workflowId, wfRow.id)),
+      ]);
 
-      const edges = await db
-        .select({
-          id: workflowEdge.id,
-          sourceNodeId: workflowEdge.sourceNodeId,
-          targetNodeId: workflowEdge.targetNodeId,
-          sourceHandle: workflowEdge.sourceHandle,
-          targetHandle: workflowEdge.targetHandle,
-        })
-        .from(workflowEdge)
-        .where(eq(workflowEdge.workflowId, wfRow.id));
-
-      return { ...wfRow, nodes, edges };
+      return {
+        ...wfRow,
+        nodes: nodes.map((n) => sanitizeWorkflowNodeForInspect(n)),
+        edges,
+      };
     }
 
     case "memories": {
+      if (!(await isMemoryEnabledForUser(userId))) {
+        return null;
+      }
       const [row] = await db
         .select({
           id: userMemory.id,
@@ -274,18 +323,42 @@ export async function getWorkspaceResource(
     }
 
     case "connectors": {
-      const [row] = await db
-        .select({
-          id: mcpServer.id,
-          name: mcpServer.name,
-          url: mcpServer.url,
-          enabled: mcpServer.enabled,
-          authType: mcpServer.authType,
-          isPublic: mcpServer.isPublic,
-        })
-        .from(mcpServer)
-        .where(and(eq(mcpServer.id, identifier), eq(mcpServer.userId, userId)));
-      return row ? { ...row, url: sanitizeConnectorUrl(row.url) } : null;
+      const [[owned], [installed]] = await Promise.all([
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: mcpServer.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(mcpServer)
+          .where(
+            and(eq(mcpServer.id, identifier), eq(mcpServer.userId, userId)),
+          ),
+        db
+          .select({
+            id: mcpServer.id,
+            name: mcpServer.name,
+            url: mcpServer.url,
+            enabled: userMcpServerInstall.enabled,
+            authType: mcpServer.authType,
+            isPublic: mcpServer.isPublic,
+          })
+          .from(userMcpServerInstall)
+          .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+          .where(
+            and(
+              eq(userMcpServerInstall.serverId, identifier),
+              eq(userMcpServerInstall.userId, userId),
+              eq(mcpServer.isPublic, true),
+              eq(mcpServer.enabled, true),
+            ),
+          ),
+      ]);
+      const match = owned ?? installed;
+      return match ? { ...match, url: sanitizeConnectorUrl(match.url) } : null;
     }
   }
 }

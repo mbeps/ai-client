@@ -9,7 +9,14 @@ import {
   MoreHorizontal,
   Wrench,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { updateMcpToolApprovals } from "@/actions/mcp-servers/update-mcp-tool-approvals";
 import type { DiscoveryResult } from "@/components/mcp/mcp-item-list";
@@ -27,6 +34,109 @@ import { cn } from "@/lib/utils";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { ToolPermissionMode } from "@/types/tool/approval";
+
+const MCP_TOOL_PERMISSION_OPTIONS = [
+  {
+    mode: "auto" as const,
+    label: "Always allow",
+    icon: CircleCheck,
+    activeClass: "bg-background text-foreground shadow-xs",
+  },
+  {
+    mode: "ask" as const,
+    label: "Needs approval",
+    icon: Hand,
+    activeClass: "bg-background text-foreground shadow-xs",
+  },
+  {
+    mode: "block" as const,
+    label: "Blocked",
+    icon: Ban,
+    activeClass: "bg-background text-destructive shadow-xs",
+  },
+] as const;
+
+function ToolApprovalRadioGroup({
+  toolName,
+  currentMode,
+  disabled,
+  onSelect,
+}: {
+  toolName: string;
+  currentMode: ToolPermissionMode;
+  disabled: boolean;
+  onSelect: (mode: ToolPermissionMode) => void;
+}) {
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleRadioKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    if (disabled) {
+      return;
+    }
+
+    let delta = 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      delta = 1;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      delta = -1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    const count = MCP_TOOL_PERMISSION_OPTIONS.length;
+    const nextIndex = (index + delta + count) % count;
+    const nextOption = MCP_TOOL_PERMISSION_OPTIONS[nextIndex];
+    radioRefs.current[nextIndex]?.focus();
+    onSelect(nextOption.mode);
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`Approval setting for ${toolName}`}
+      className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
+    >
+      {MCP_TOOL_PERMISSION_OPTIONS.map((option, index) => {
+        const isSelected = currentMode === option.mode;
+        const Icon = option.icon;
+        return (
+          <button
+            key={option.mode}
+            ref={(el) => {
+              radioRefs.current[index] = el;
+            }}
+            type="button"
+            role="radio"
+            tabIndex={isSelected ? 0 : -1}
+            aria-checked={isSelected}
+            aria-label={`${option.label} ${toolName}`}
+            disabled={disabled}
+            onKeyDown={(event) => handleRadioKeyDown(event, index)}
+            onClick={() => {
+              if (!isSelected) {
+                onSelect(option.mode);
+              }
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
+              isSelected
+                ? option.activeClass
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-3.5 shrink-0" />
+            {isSelected && <span>{option.label}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * Props for ToolList component.
@@ -77,8 +187,11 @@ function renderToolContent(tool: DiscoveredTool) {
             </h4>
             <div className="grid gap-2">
               {Object.entries(
-                (tool.inputSchema.properties as Record<string, any>) || {},
-              ).map(([propName, prop]: [string, any]) => (
+                tool.inputSchema.properties as Record<
+                  string,
+                  { type?: string | string[]; description?: string }
+                >,
+              ).map(([propName, prop]) => (
                 <div
                   key={propName}
                   className="border-border/50 bg-muted/50 flex flex-col gap-1 rounded-md border p-2"
@@ -88,7 +201,9 @@ function renderToolContent(tool: DiscoveredTool) {
                       {propName}
                     </code>
                     <Badge variant="outline" className="h-4 text-[10px]">
-                      {prop.type}
+                      {Array.isArray(prop.type)
+                        ? prop.type.join(" | ")
+                        : prop.type}
                       {(tool.inputSchema.required as string[])?.includes(
                         propName,
                       ) && <span className="text-destructive ml-1">*</span>}
@@ -105,6 +220,111 @@ function renderToolContent(tool: DiscoveredTool) {
           </div>
         )}
     </>
+  );
+}
+
+type BatchPermissionState =
+  | "always_allow"
+  | "needs_approval"
+  | "blocked"
+  | "custom";
+
+const BATCH_PERMISSION_CONFIG: Record<
+  BatchPermissionState,
+  { icon: typeof CircleCheck; label: string }
+> = {
+  always_allow: { icon: CircleCheck, label: "Always allow" },
+  needs_approval: { icon: Hand, label: "Needs approval" },
+  blocked: { icon: Ban, label: "Blocked" },
+  custom: { icon: MoreHorizontal, label: "Custom" },
+};
+
+const BATCH_PERMISSION_MENU_OPTIONS: Array<{
+  state: Exclude<BatchPermissionState, "custom">;
+  mode: ToolPermissionMode;
+}> = [
+  { state: "needs_approval", mode: "ask" },
+  { state: "always_allow", mode: "auto" },
+  { state: "blocked", mode: "block" },
+];
+
+function ToolBatchPermissionMenu({
+  items,
+  autoApprovedSet,
+  blockedSet,
+  isSaving,
+  onSetAll,
+}: {
+  items: DiscoveredTool[];
+  autoApprovedSet: Set<string>;
+  blockedSet: Set<string>;
+  isSaving: boolean;
+  onSetAll: (mode: ToolPermissionMode, items: DiscoveredTool[]) => void;
+}) {
+  const allApproved =
+    items.length > 0 &&
+    items.every((t) => autoApprovedSet.has(t.name) && !blockedSet.has(t.name));
+  const allBlocked =
+    items.length > 0 && items.every((t) => blockedSet.has(t.name));
+  const noneApprovedOrBlocked =
+    items.length === 0 ||
+    items.every((t) => !autoApprovedSet.has(t.name) && !blockedSet.has(t.name));
+
+  const batchState: BatchPermissionState = allApproved
+    ? "always_allow"
+    : allBlocked
+      ? "blocked"
+      : noneApprovedOrBlocked
+        ? "needs_approval"
+        : "custom";
+
+  const triggerConfig = BATCH_PERMISSION_CONFIG[batchState];
+  const TriggerIcon = triggerConfig.icon;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={isSaving || items.length === 0}
+          className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+        >
+          <TriggerIcon className="size-3.5" />
+          <span>{triggerConfig.label}</span>
+          <ChevronDown className="text-muted-foreground size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        {BATCH_PERMISSION_MENU_OPTIONS.map(({ state, mode }) => {
+          const { icon: OptionIcon, label } = BATCH_PERMISSION_CONFIG[state];
+          const isCurrent = batchState === state;
+          return (
+            <DropdownMenuItem
+              key={state}
+              onClick={() => {
+                if (!isCurrent) onSetAll(mode, items);
+              }}
+              className="justify-between"
+            >
+              <span className="flex items-center gap-2">
+                <OptionIcon className="size-4" />
+                <span>{label}</span>
+              </span>
+              {isCurrent && <Check className="text-primary size-4" />}
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuItem disabled className="justify-between opacity-100">
+          <span className="flex items-center gap-2">
+            <MoreHorizontal className="size-4" />
+            <span>Custom</span>
+          </span>
+          {batchState === "custom" && <Check className="text-primary size-4" />}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -132,28 +352,33 @@ export function ToolList({ server }: ToolListProps) {
     setBlockedTools(server.blockedTools ?? []);
   }, [server.autoApprovedTools, server.blockedTools]);
 
+  const autoApprovedSet = useMemo(
+    () => new Set(autoApprovedTools),
+    [autoApprovedTools],
+  );
+  const blockedSet = useMemo(() => new Set(blockedTools), [blockedTools]);
+
   const persistApprovals = useCallback(
     async (
       nextAutoApproved: string[],
       nextBlocked: string[],
-      discoveredTools: DiscoveredTool[],
+      _discoveredTools: DiscoveredTool[],
     ) => {
-      const discoveredNames = new Set(discoveredTools.map((t) => t.name));
       const preservedBlocked = [...new Set(nextBlocked)];
-      const blockedSet = new Set(preservedBlocked);
-      const prunedAutoApproved = nextAutoApproved.filter(
-        (name) => discoveredNames.has(name) && !blockedSet.has(name),
+      const nextBlockedSet = new Set(preservedBlocked);
+      const preservedAutoApproved = [...new Set(nextAutoApproved)].filter(
+        (name) => !nextBlockedSet.has(name),
       );
       const previousAutoApproved = autoApprovedTools;
       const previousBlocked = blockedTools;
 
-      setAutoApprovedTools(prunedAutoApproved);
+      setAutoApprovedTools(preservedAutoApproved);
       setBlockedTools(preservedBlocked);
       setIsSaving(true);
       try {
         const res = await updateMcpToolApprovals({
           serverId: server.id,
-          autoApprovedTools: prunedAutoApproved,
+          autoApprovedTools: preservedAutoApproved,
           blockedTools: preservedBlocked,
         });
         if (!res.ok) {
@@ -166,6 +391,10 @@ export function ToolList({ server }: ToolListProps) {
         setBlockedTools(res.value.blockedTools ?? []);
         await loadMcpServers();
         toast.success("Tool approval settings updated");
+      } catch {
+        setAutoApprovedTools(previousAutoApproved);
+        setBlockedTools(previousBlocked);
+        toast.error("Failed to update tool approval settings");
       } finally {
         setIsSaving(false);
       }
@@ -196,17 +425,23 @@ export function ToolList({ server }: ToolListProps) {
     (mode: ToolPermissionMode, discoveredTools: DiscoveredTool[]) => {
       const allNames = discoveredTools.map((t) => t.name);
       const discoveredSet = new Set(allNames);
+      const undiscoveredApproved = autoApprovedTools.filter(
+        (name) => !discoveredSet.has(name),
+      );
       const undiscoveredBlocked = blockedTools.filter(
         (name) => !discoveredSet.has(name),
       );
-      const nextAutoApproved = mode === "auto" ? allNames : [];
+      const nextAutoApproved =
+        mode === "auto"
+          ? [...undiscoveredApproved, ...allNames]
+          : undiscoveredApproved;
       const nextBlocked =
         mode === "block"
           ? [...undiscoveredBlocked, ...allNames]
           : undiscoveredBlocked;
       void persistApprovals(nextAutoApproved, nextBlocked, discoveredTools);
     },
-    [blockedTools, persistApprovals],
+    [autoApprovedTools, blockedTools, persistApprovals],
   );
 
   return (
@@ -219,200 +454,30 @@ export function ToolList({ server }: ToolListProps) {
       itemKind="tool"
       emptyMessage="No tools discovered from this server."
       renderContent={renderToolContent}
-      headerActions={(items) => {
-        const allApproved =
-          items.length > 0 &&
-          items.every(
-            (t) =>
-              autoApprovedTools.includes(t.name) &&
-              !blockedTools.includes(t.name),
-          );
-        const allBlocked =
-          items.length > 0 && items.every((t) => blockedTools.includes(t.name));
-        const noneApprovedOrBlocked =
-          items.length === 0 ||
-          items.every(
-            (t) =>
-              !autoApprovedTools.includes(t.name) &&
-              !blockedTools.includes(t.name),
-          );
-        const batchState = allApproved
-          ? "always_allow"
-          : allBlocked
-            ? "blocked"
-            : noneApprovedOrBlocked
-              ? "needs_approval"
-              : "custom";
-
-        const triggerConfig = {
-          always_allow: {
-            icon: CircleCheck,
-            label: "Always allow",
-          },
-          needs_approval: {
-            icon: Hand,
-            label: "Needs approval",
-          },
-          blocked: {
-            icon: Ban,
-            label: "Blocked",
-          },
-          custom: {
-            icon: MoreHorizontal,
-            label: "Custom",
-          },
-        }[batchState];
-
-        const TriggerIcon = triggerConfig.icon;
-
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isSaving || items.length === 0}
-                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
-              >
-                <TriggerIcon className="size-3.5" />
-                <span>{triggerConfig.label}</span>
-                <ChevronDown className="text-muted-foreground size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!noneApprovedOrBlocked) handleSetAll("ask", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <Hand className="size-4" />
-                  <span>Needs approval</span>
-                </span>
-                {batchState === "needs_approval" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!allApproved) handleSetAll("auto", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <CircleCheck className="size-4" />
-                  <span>Always allow</span>
-                </span>
-                {batchState === "always_allow" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  if (!allBlocked) handleSetAll("block", items);
-                }}
-                className="justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <Ban className="size-4" />
-                  <span>Blocked</span>
-                </span>
-                {batchState === "blocked" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled
-                className="justify-between opacity-100"
-              >
-                <span className="flex items-center gap-2">
-                  <MoreHorizontal className="size-4" />
-                  <span>Custom</span>
-                </span>
-                {batchState === "custom" && (
-                  <Check className="text-primary size-4" />
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      }}
+      headerActions={(items) => (
+        <ToolBatchPermissionMenu
+          items={items}
+          autoApprovedSet={autoApprovedSet}
+          blockedSet={blockedSet}
+          isSaving={isSaving}
+          onSetAll={handleSetAll}
+        />
+      )}
       renderItemActions={(tool, items) => {
-        const isBlocked = blockedTools.includes(tool.name);
-        const isApproved = !isBlocked && autoApprovedTools.includes(tool.name);
-        const isNeedsApproval = !isBlocked && !isApproved;
+        const isBlocked = blockedSet.has(tool.name);
+        const isApproved = !isBlocked && autoApprovedSet.has(tool.name);
+        const currentMode: ToolPermissionMode = isBlocked
+          ? "block"
+          : isApproved
+            ? "auto"
+            : "ask";
         return (
-          <div
-            role="radiogroup"
-            aria-label={`Approval setting for ${tool.name}`}
-            className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={isApproved}
-              aria-label={`Always allow ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isApproved) {
-                  handleSetToolPermission(tool.name, "auto", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isApproved
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <CircleCheck className="size-3.5 shrink-0" />
-              {isApproved && <span>Always allow</span>}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={isNeedsApproval}
-              aria-label={`Needs approval ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isNeedsApproval) {
-                  handleSetToolPermission(tool.name, "ask", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isNeedsApproval
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Hand className="size-3.5 shrink-0" />
-              {isNeedsApproval && <span>Needs approval</span>}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={isBlocked}
-              aria-label={`Blocked ${tool.name}`}
-              disabled={isSaving}
-              onClick={() => {
-                if (!isBlocked) {
-                  handleSetToolPermission(tool.name, "block", items);
-                }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
-                isBlocked
-                  ? "bg-background text-destructive shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Ban className="size-3.5 shrink-0" />
-              {isBlocked && <span>Blocked</span>}
-            </button>
-          </div>
+          <ToolApprovalRadioGroup
+            toolName={tool.name}
+            currentMode={currentMode}
+            disabled={isSaving}
+            onSelect={(mode) => handleSetToolPermission(tool.name, mode, items)}
+          />
         );
       }}
     />

@@ -29,10 +29,7 @@ export function CitationsList({ citations }: CitationsListProps) {
   const groupedCitations = useMemo(() => {
     if (!citations || citations.length === 0) return [];
 
-    const groups: Record<
-      string,
-      { name: string; s3Key: string; snippets: Citation[] }
-    > = {};
+    const groups: Record<string, { name: string; snippets: Citation[] }> = {};
 
     citations.forEach((c) => {
       // Basic validation to avoid crashes with malformed data
@@ -41,7 +38,6 @@ export function CitationsList({ citations }: CitationsListProps) {
       if (!groups[c.documentId]) {
         groups[c.documentId] = {
           name: c.documentName || "Unknown Document",
-          s3Key: c.s3Key,
           snippets: [],
         };
       }

@@ -7,6 +7,7 @@ import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { SkillCard } from "@/components/skill/skill-card";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByName } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -19,7 +20,7 @@ import { useAppStore } from "@/lib/store/use-app-store";
  */
 export default function SkillsPage() {
   const skills = useAppStore((state) => state.skills);
-  const loadSkills = useAppStore((state) => state.loadSkills);
+  const { isLoading } = useResourceHydration(["skills", "projects", "agents"]);
   const [scopeFilter, setScopeFilter] = useState<
     "all" | "global" | "project" | "agent"
   >("all");
@@ -34,7 +35,7 @@ export default function SkillsPage() {
       renderCard={(skill) => <SkillCard skill={skill} />}
       emptyStateMessage="No skills configured yet. Create a skill or upload an Open Agent Skills package (.md or .zip)."
       searchPlaceholder="Search skills by name, slug, description..."
-      onMount={loadSkills}
+      isLoading={isLoading && skills.length === 0}
       sortFn={sortByName}
       action={
         <div className="flex w-full items-center gap-2 md:w-auto">
@@ -74,9 +75,7 @@ export default function SkillsPage() {
         </div>
       }
       customFilterFn={(s) => {
-        const agentIds = s.agentIds?.length
-          ? s.agentIds
-          : (s.assistantIds ?? []);
+        const agentIds = s.agentIds ?? [];
         const isGlobal =
           (!s.projectIds || s.projectIds.length === 0) && agentIds.length === 0;
         if (scopeFilter === "global") return isGlobal;

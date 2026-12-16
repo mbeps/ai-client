@@ -1,11 +1,10 @@
+import { count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
-import {
-  agent,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import {
   type SubagentLinkTx,
   validateAgentCanBecomeOrchestrator,
@@ -14,7 +13,8 @@ import {
 } from "@/lib/agents/validate-subagent-links";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
+import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -25,11 +25,7 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "services", "agent"]);
 
-function formatIssues(error: z.ZodError): string[] {
-  return error.issues.map((i) =>
-    i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message,
-  );
-}
+const MAX_AGENTS_PER_USER = 100;
 
 function buildAgentUpdateValues(
   data: z.infer<typeof updateAgentSchema>,
@@ -44,15 +40,22 @@ function buildAgentUpdateValues(
   if (data.reasoningEffort !== undefined)
     values.reasoningEffort = data.reasoningEffort;
   if (data.knowledgebaseIds !== undefined)
-    values.knowledgebaseIds = data.knowledgebaseIds;
-  if (data.tools !== undefined) values.tools = data.tools;
+    values.knowledgebaseIds = [...new Set(data.knowledgebaseIds)];
+  if (data.tools !== undefined) values.tools = [...new Set(data.tools)];
   if (data.skillMode !== undefined) values.skillMode = data.skillMode;
-  if (data.skillIds !== undefined) values.skillIds = data.skillIds;
+  if (data.skillIds !== undefined)
+    values.skillIds = [...new Set(data.skillIds)];
   if (data.promptMode !== undefined) values.promptMode = data.promptMode;
-  if (data.promptIds !== undefined) values.promptIds = data.promptIds;
-  if (data.subagentIds !== undefined) values.subagentIds = data.subagentIds;
-  if (data.guardrails !== undefined) values.guardrails = data.guardrails;
-  if (data.avatar !== undefined) values.avatar = data.avatar;
+  if (data.promptIds !== undefined)
+    values.promptIds = [...new Set(data.promptIds)];
+  if (data.subagentIds !== undefined)
+    values.subagentIds = [...new Set(data.subagentIds)];
+  if (
+    data.guardrails !== undefined &&
+    Object.keys(data.guardrails).length > 0
+  ) {
+    values.guardrails = sql`coalesce(${agent.guardrails}, ${JSON.stringify(DEFAULT_AGENT_GUARDRAILS)}::jsonb) || ${JSON.stringify(data.guardrails)}::jsonb`;
+  }
   return values;
 }
 
@@ -90,7 +93,7 @@ export async function createAgentForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: parsed.error.issues[0].message,
-      issues: formatIssues(parsed.error),
+      issues: formatZodErrorIssues(parsed.error),
     });
   }
 
@@ -103,7 +106,26 @@ export async function createAgentForUser(
     return kbCheck;
   }
 
-  const subagentIds = validated.subagentIds ?? [];
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(agent)
+    .where(eq(agent.userId, userId));
+
+  if (total >= MAX_AGENTS_PER_USER) {
+    return fail({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: `Maximum of ${MAX_AGENTS_PER_USER} agents per user reached`,
+    });
+  }
+
+  const subagentIds = [...new Set(validated.subagentIds ?? [])];
+  const knowledgebaseIds = [...new Set(validated.knowledgebaseIds ?? [])];
+  const tools = validated.tools
+    ? [...new Set(validated.tools)]
+    : [...DEFAULT_ENABLED_TOOLS];
+  const skillIds = [...new Set(validated.skillIds)];
+  const promptIds = [...new Set(validated.promptIds)];
+
   const insertAgent = async (executor: SubagentLinkTx) => {
     const [inserted] = await executor
       .insert(agent)
@@ -115,15 +137,14 @@ export async function createAgentForUser(
         subagentPrompt: validated.subagentPrompt ?? null,
         modelId: validated.modelId ?? null,
         reasoningEffort: validated.reasoningEffort ?? null,
-        knowledgebaseIds: validated.knowledgebaseIds ?? [],
-        tools: validated.tools ?? [...DEFAULT_ENABLED_TOOLS],
+        knowledgebaseIds,
+        tools,
         skillMode: validated.skillMode,
-        skillIds: validated.skillIds,
+        skillIds,
         promptMode: validated.promptMode,
-        promptIds: validated.promptIds,
+        promptIds,
         subagentIds,
         guardrails: validated.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-        avatar: validated.avatar ?? null,
       })
       .returning();
     return inserted;
@@ -181,7 +202,7 @@ export async function updateAgentForUser(
     });
   }
 
-  const idParsed = z.string().uuid().safeParse(id);
+  const idParsed = z.uuid().safeParse(id);
   if (!idParsed.success) {
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
@@ -195,7 +216,7 @@ export async function updateAgentForUser(
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: dataParsed.error.issues[0].message,
-      issues: formatIssues(dataParsed.error),
+      issues: formatZodErrorIssues(dataParsed.error),
     });
   }
   const validatedData = dataParsed.data;
@@ -219,7 +240,7 @@ export async function updateAgentForUser(
 
   let row: AgentRow | undefined;
   if (validatedData.subagentIds && validatedData.subagentIds.length > 0) {
-    const subagentIds = validatedData.subagentIds;
+    const subagentIds = [...new Set(validatedData.subagentIds)];
     const txResult = await withSubagentLinkLock(userId, async (tx) => {
       const targetCheck = await validateTargetSubagentIds(
         userId,

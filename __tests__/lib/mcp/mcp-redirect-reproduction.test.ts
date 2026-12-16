@@ -199,7 +199,7 @@ describe("MCP redirect bug reproduction", () => {
           }
           return new Response(null, {
             status: 308,
-            headers: { location: "https://destination.example.com/api/mcp" },
+            headers: { location: "https://redirect.example.com/v2/api/mcp" },
           });
         }
 

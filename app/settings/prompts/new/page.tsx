@@ -43,7 +43,7 @@ export default function NewPromptPage() {
         shortcut: values.shortcut.trim(),
         content: values.content.trim(),
         projectIds: values.projectIds,
-        assistantIds: values.assistantIds,
+        agentIds: values.agentIds,
       });
       if (!res.ok) {
         toast.error(res.error.message || "Failed to create prompt");

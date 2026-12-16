@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import {
+  MAX_USER_MEMORIES,
+  MEMORY_RETRIEVAL_LIMIT,
   createMemorySchema,
   deleteMemoriesSchema,
   saveMemoryToolSchema,
@@ -15,6 +17,11 @@ describe("userMemory Schema & Validation", () => {
     expect(userMemory.content).toBeDefined();
     expect(userMemory.createdAt).toBeDefined();
     expect(userMemory.updatedAt).toBeDefined();
+  });
+
+  it("exports expected memory limits", () => {
+    expect(MAX_USER_MEMORIES).toBe(500);
+    expect(MEMORY_RETRIEVAL_LIMIT).toBe(20);
   });
 
   describe("createMemorySchema", () => {
@@ -82,6 +89,17 @@ describe("userMemory Schema & Validation", () => {
       expect(() =>
         deleteMemoriesSchema.parse({ ids: ["not-a-uuid"] }),
       ).toThrow();
+    });
+
+    it("accepts up to MAX_USER_MEMORIES (500) UUIDs", () => {
+      const ids = Array.from({ length: 500 }, () => crypto.randomUUID());
+      const parsed = deleteMemoriesSchema.parse({ ids });
+      expect(parsed.ids).toHaveLength(500);
+    });
+
+    it("rejects more than MAX_USER_MEMORIES (501) UUIDs", () => {
+      const ids = Array.from({ length: 501 }, () => crypto.randomUUID());
+      expect(() => deleteMemoriesSchema.parse({ ids })).toThrow();
     });
   });
 

@@ -1,11 +1,9 @@
-import { and, eq, lt, ne, or } from "drizzle-orm";
+import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { KB_RELATION_TYPES, type KbRelationType } from "@/config/knowledgebase";
+import { RAG_CONFIG } from "@/config/rag";
 import { db } from "@/drizzle/db";
-import {
-  KB_RELATION_TYPES,
-  type KbRelationType,
-  kbDocumentRelation,
-} from "@/drizzle/schemas/kb-document-relation-schema";
+import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import { getLogger } from "@/lib/logger";
@@ -231,7 +229,14 @@ export async function generateDocumentRelations({
   onError,
 }: GenerateDocumentRelationsParams): Promise<number> {
   try {
-    const startedAt = new Date();
+    const nowResult =
+      typeof db.execute === "function"
+        ? await db.execute(sql`SELECT now() AS now`)
+        : undefined;
+    const rawNow = (
+      nowResult as { rows?: Array<{ now?: Date | string }> } | undefined
+    )?.rows?.[0]?.now;
+    const startedAt = rawNow ? new Date(rawNow) : new Date();
     const existingDocs = await db
       .select({
         id: kbDocument.id,
@@ -244,11 +249,13 @@ export async function generateDocumentRelations({
       .where(
         and(
           eq(kbDocument.kbId, doc.kbId),
+          eq(kbDocument.userId, userId),
           ne(kbDocument.id, doc.id),
           ne(kbDocument.status, "failed"),
           or(eq(kbDocument.status, "ready"), ne(kbDocument.summary, "")),
         ),
-      );
+      )
+      .limit(500);
 
     if (existingDocs.length === 0) return 0;
 
@@ -287,6 +294,7 @@ export async function generateDocumentRelations({
       system: SYSTEM_PROMPT,
       prompt,
       temperature: 0,
+      timeout: RAG_CONFIG.LLM_TIMEOUT,
       salvage: salvageRelationsPayload,
     });
 

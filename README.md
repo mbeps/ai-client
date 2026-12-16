@@ -38,7 +38,7 @@ AI Client is a full-featured conversational workspace with branching message tre
 - **Hierarchical Skill Trees** — Author and manage modular agent skills containing `SKILL.md` YAML frontmatter alongside nested folders of reference files, templates, and scripts.
 - **ZIP Bundle Import & Export** — Package multi-file skills into `.zip` archives for backup or import external skill bundles via drag-and-drop upload.
 - **In-Chat Skill Authoring Tools** — Built-in authoring tools allow the AI to create, edit, move, or delete skill files directly during a conversation.
-- **Dynamic Prompt Fencing & Scoping** — Resolves active skills across global user settings, Projects, Assistants, and individual chats, injecting skill catalogues into the system prompt with XML fencing.
+- **Dynamic Prompt Fencing & Scoping** — Resolves active skills across global user settings, Projects, and individual chats, injecting skill catalogues into the system prompt with XML fencing.
 
 ## Long-Term User Memory
 
@@ -65,7 +65,6 @@ AI Client is a full-featured conversational workspace with branching message tre
 
 ## Specialised Workflows & Background Jobs
 
-- **SheetFlow (Transform Agents)** — Multi-step spreadsheet and document automation pipelines with sequential LLM turns, tool filtering, heartbeat monitoring, and failsafe guards.
 - **In-Place Spreadsheet Mutations** — Dedicated spreadsheet mutation tools and workbook fallbacks that transform `.xlsx` files across workflow steps.
 - **Human-in-the-Loop Review Gates** — Configurable approval checkpoints that pause background workflow runs until a user inspects the preview pane and approves continuation.
 - **Real-Time Translation Workflow** — Side-by-side translation workspace supporting language auto-detection, language pair swapping, and live token streaming.
@@ -75,7 +74,6 @@ AI Client is a full-featured conversational workspace with branching message tre
 ## Collaboration & Workspace Organisation
 
 - **Projects** — Organise related chats under shared workspaces with custom system prompts, bound knowledgebases, default tools, and scoped skills.
-- **Assistants** — Build reusable AI personas with custom avatars, system instructions, default models, and pre-selected tools and skills.
 - **Prompt Library** — Centralised CRUD interface for managing system and user prompt templates with group categorisation.
 
 ## Authentication, Security & Architecture

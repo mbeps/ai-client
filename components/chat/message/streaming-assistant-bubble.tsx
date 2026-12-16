@@ -10,7 +10,11 @@ import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Citation } from "@/types/chat/citation";
+import type { DownloadItem } from "@/types/download/download-item";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const EMPTY_ARTIFACTS: ArtifactData[] = [];
+const EMPTY_DOWNLOADS: DownloadItem[] = [];
 
 /**
  * Props for the StreamingAssistantBubble component.
@@ -38,8 +42,8 @@ export interface StreamingAssistantBubbleProps {
   isCanvasOpen?: boolean;
   /** Optional assistant message ID generated during streaming. */
   assistantMessageId?: string | null;
-  /** Optional assistant name for the header. */
-  assistantName?: string;
+  /** Optional agent name for the header. */
+  agentName?: string;
   /** Optional selected model name for the header. */
   selectedModelName?: string;
 }
@@ -64,30 +68,80 @@ export function StreamingAssistantBubble({
   activeArtifactId,
   isCanvasOpen,
   assistantMessageId,
-  assistantName,
+  agentName,
   selectedModelName,
 }: StreamingAssistantBubbleProps) {
   const messageId = assistantMessageId || "streaming";
 
-  const messageTarget = useMemo(
-    () => ({
+  const toolArtifacts = useMemo(() => {
+    if (!activeToolCalls || activeToolCalls.length === 0) {
+      return EMPTY_ARTIFACTS;
+    }
+    return extractMessageArtifacts(
+      { id: messageId, role: "assistant", content: "", metadata: null },
+      activeToolCalls,
+    );
+  }, [messageId, activeToolCalls]);
+
+  const mermaidArtifacts = useMemo(() => {
+    if (!content.includes("```mermaid")) {
+      return EMPTY_ARTIFACTS;
+    }
+    return extractMessageArtifacts({
       id: messageId,
-      role: "assistant" as const,
+      role: "assistant",
       content,
       metadata: null,
-    }),
-    [messageId, content],
-  );
+    });
+  }, [messageId, content]);
 
-  const messageArtifacts = useMemo(
-    () => extractMessageArtifacts(messageTarget, activeToolCalls),
-    [messageTarget, activeToolCalls],
-  );
+  const messageArtifacts = useMemo(() => {
+    if (mermaidArtifacts.length === 0) return toolArtifacts;
+    if (toolArtifacts.length === 0) return mermaidArtifacts;
+    const seen = new Set(toolArtifacts.map((a) => a.content.trim()));
+    return [
+      ...toolArtifacts,
+      ...mermaidArtifacts.filter((a) => !seen.has(a.content.trim())),
+    ];
+  }, [toolArtifacts, mermaidArtifacts]);
 
-  const messageDownloads = useMemo(
-    () => extractMessageDownloads(messageTarget, activeToolCalls),
-    [messageTarget, activeToolCalls],
-  );
+  const toolDownloads = useMemo(() => {
+    if (!activeToolCalls || activeToolCalls.length === 0) {
+      return EMPTY_DOWNLOADS;
+    }
+    return extractMessageDownloads(
+      { id: messageId, role: "assistant", content: "", metadata: null },
+      activeToolCalls,
+    );
+  }, [messageId, activeToolCalls]);
+
+  const markdownDownloads = useMemo(() => {
+    if (!content.includes("http")) {
+      return EMPTY_DOWNLOADS;
+    }
+    return extractMessageDownloads({
+      id: messageId,
+      role: "assistant",
+      content,
+      metadata: null,
+    });
+  }, [messageId, content]);
+
+  const messageDownloads = useMemo(() => {
+    if (markdownDownloads.length === 0) return toolDownloads;
+    if (toolDownloads.length === 0) return markdownDownloads;
+    const seenUrls = new Set(toolDownloads.map((d) => d.url));
+    const uniqueMarkdown = markdownDownloads.filter(
+      (d) => !seenUrls.has(d.url),
+    );
+    return [
+      ...toolDownloads,
+      ...uniqueMarkdown.map((d, idx) => ({
+        ...d,
+        id: `${messageId}-dl-${toolDownloads.length + idx}`,
+      })),
+    ];
+  }, [messageId, toolDownloads, markdownDownloads]);
 
   return (
     <div
@@ -96,10 +150,8 @@ export function StreamingAssistantBubble({
     >
       <MessageHeader
         isUser={false}
-        assistantName={
-          assistantName ??
-          selectedModelName ??
-          SITE_CONFIG.DEFAULT_ASSISTANT_NAME
+        agentName={
+          agentName ?? selectedModelName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME
         }
       />
 

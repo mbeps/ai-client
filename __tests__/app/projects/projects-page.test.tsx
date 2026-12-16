@@ -8,7 +8,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-const mockLoadProjects = vi.fn();
+const mockUseResourceHydration = vi.hoisted(() =>
+  vi.fn(() => ({ isLoading: false, loadingResources: [] })),
+);
+
+vi.mock("@/hooks/use-resource-hydration", () => ({
+  useResourceHydration: mockUseResourceHydration,
+}));
 
 const mockProjects: Project[] = [
   {
@@ -32,7 +38,6 @@ vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: (selector: (state: any) => any) =>
     selector({
       projects: mockProjects,
-      loadProjects: mockLoadProjects,
       loadError: null,
     }),
 }));
@@ -41,6 +46,7 @@ describe("ProjectsPage", () => {
   it("renders page title and New Project link pointing to ROUTES.PROJECTS.new", () => {
     render(<ProjectsPage />);
 
+    expect(mockUseResourceHydration).toHaveBeenCalledWith(["projects"]);
     expect(screen.getByText("Projects")).toBeInTheDocument();
     const createLink = screen.getByRole("link", { name: /new project/i });
     expect(createLink).toBeInTheDocument();

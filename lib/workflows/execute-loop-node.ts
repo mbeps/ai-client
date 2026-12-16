@@ -1,11 +1,11 @@
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { resolveWorkflowTemplateValue } from "@/lib/workflows/compile-template";
 import { resolveNodeExecutionEligibility } from "@/lib/workflows/dag-planner";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
 import {
   failWorkflowRun,
-  type WorkflowRunExecutionRow,
+  type WorkflowExecutionContext,
+  type WorkflowMutableState,
   type WorkflowStepTools,
 } from "@/lib/workflows/workflow-run-helpers";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -66,29 +66,174 @@ function collectIterationResult(
   return combined;
 }
 
-/**
- * Executes a `loop` flow-control node by iterating over its body subgraph
- * with durable per-iteration Inngest step prefixes and terminal-node aggregation.
- */
-export async function executeLoopNode(params: {
+/** Parameters for executing a `loop` flow-control node. */
+export interface ExecuteLoopNodeParams
+  extends Omit<WorkflowExecutionContext, "allNodes">,
+    WorkflowMutableState {
   step: WorkflowStepTools;
-  runId: string;
-  userId: string;
   node: WorkflowNode & { data: LoopNodeData };
   sortedNodes: WorkflowNode[];
   edges: WorkflowEdge[];
   loopBodyMap: Map<string, Set<string>>;
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  contextData: Record<string, unknown>;
-  inputAttachmentIds: string[];
+  nodeStates: Record<string, WorkflowNodeRunState>;
+  activeArtifact: ArtifactData | null;
+}
+
+type LoopIterationOutcome =
+  | {
+      status: "completed";
+      result: unknown;
+      outputAttachmentIds: string[];
+      activeWorkbookFilePath: string | null;
+      activeArtifact: ArtifactData | null;
+    }
+  | { status: "cancelled" }
+  | { status: "failed" };
+
+async function executeLoopIteration(params: {
+  loopParams: ExecuteLoopNodeParams;
+  bodyNodes: WorkflowNode[];
+  terminalBodyNodes: WorkflowNode[];
+  item: unknown;
+  index: number;
+  total: number;
   outputAttachmentIds: string[];
   activeWorkbookFilePath: string | null;
   activeArtifact: ArtifactData | null;
-  dryRun: boolean;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-}): Promise<
+}): Promise<LoopIterationOutcome> {
+  const {
+    loopParams,
+    bodyNodes,
+    terminalBodyNodes,
+    item,
+    index,
+    total,
+    outputAttachmentIds: initialOutputs,
+    activeWorkbookFilePath: initialWorkbook,
+    activeArtifact: initialArtifact,
+  } = params;
+  const {
+    step,
+    runId,
+    userId,
+    node,
+    sortedNodes,
+    edges,
+    workflowRow,
+    initialData,
+    contextData,
+    inputAttachmentIds,
+    dryRun,
+    nodeStates,
+    emit,
+  } = loopParams;
+
+  let outputAttachmentIds = initialOutputs;
+  let activeWorkbookFilePath = initialWorkbook;
+  let activeArtifact = initialArtifact;
+
+  const iterContextData: Record<string, unknown> = {
+    ...contextData,
+    [node.data.variableName]: {
+      item,
+      index,
+      total,
+      isFirst: index === 0,
+      isLast: index === total - 1,
+    },
+    item,
+    index,
+  };
+  const iterActiveHandles = new Map<string, Set<string>>([
+    [node.id, new Set(["body"])],
+  ]);
+  const iterSkipped = new Set<string>();
+  const iterCompletedOutputs = new Map<
+    string,
+    { variableName: string; value: unknown }
+  >();
+
+  for (let bIdx = 0; bIdx < bodyNodes.length; bIdx++) {
+    const bodyNode = bodyNodes[bIdx];
+    const bodyEligibility = resolveNodeExecutionEligibility(
+      bodyNode.id,
+      edges,
+      iterActiveHandles,
+      iterSkipped,
+    );
+    if (bodyEligibility === "skip") {
+      iterSkipped.add(bodyNode.id);
+      nodeStates[bodyNode.id] = { status: "skipped" };
+      await step.run(
+        `loop-${node.id}-iter-${index}-skip-${bodyNode.id}`,
+        async () => {
+          await updateActiveWorkflowRun(runId, { nodeStates });
+          await emit({
+            type: "workflow-node-skipped",
+            runId,
+            nodeId: bodyNode.id,
+          });
+        },
+      );
+      continue;
+    }
+
+    const bodyOutcome = await executeNodeWithGates({
+      step,
+      runId,
+      userId,
+      node: bodyNode,
+      stepIndex: bIdx,
+      allNodes: sortedNodes,
+      workflowRow,
+      initialData,
+      contextData: iterContextData,
+      inputAttachmentIds,
+      outputAttachmentIds,
+      activeWorkbookFilePath,
+      activeArtifact,
+      dryRun,
+      nodeStates,
+      emit,
+      stepIdPrefix: `loop-${node.id}-iter-${index}-`,
+    });
+
+    if (bodyOutcome.status === "cancelled") {
+      return { status: "cancelled" };
+    }
+    if (bodyOutcome.status !== "completed") {
+      return { status: "failed" };
+    }
+
+    iterActiveHandles.set(bodyNode.id, new Set(bodyOutcome.activeHandles));
+    iterContextData[bodyNode.data.variableName] = bodyOutcome.contextEntry;
+    iterCompletedOutputs.set(bodyNode.id, {
+      variableName: bodyNode.data.variableName,
+      value: bodyOutcome.contextEntry,
+    });
+    outputAttachmentIds = bodyOutcome.outputAttachmentIds;
+    activeWorkbookFilePath = bodyOutcome.activeWorkbookFilePath;
+    activeArtifact = bodyOutcome.activeArtifact ?? activeArtifact;
+  }
+
+  return {
+    status: "completed",
+    result: collectIterationResult(
+      terminalBodyNodes,
+      iterCompletedOutputs,
+      item,
+    ),
+    outputAttachmentIds,
+    activeWorkbookFilePath,
+    activeArtifact,
+  };
+}
+
+/**
+ * Executes a `loop` flow-control node by iterating over its body subgraph
+ * with durable per-iteration Inngest step prefixes and terminal-node aggregation.
+ */
+export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
   | {
       status: "completed";
       outputAttachmentIds: string[];
@@ -101,16 +246,12 @@ export async function executeLoopNode(params: {
   const {
     step,
     runId,
-    userId,
     node,
     sortedNodes,
     edges,
     loopBodyMap,
-    workflowRow,
     initialData,
     contextData,
-    inputAttachmentIds,
-    dryRun,
     nodeStates,
     emit,
   } = params;
@@ -126,15 +267,20 @@ export async function executeLoopNode(params: {
         node.id,
         `Loop node "${node.name}" ${itemsResult.errorMessage}`,
         emit,
+        { nodeStates },
       );
     });
     return { status: "failed" };
   }
 
   const items = itemsResult.items;
+  const defaultLimit =
+    loopData.mode === "count"
+      ? MAX_LOOP_ITERATIONS
+      : DEFAULT_MAX_LOOP_ITERATIONS;
   const maxIter = Math.min(
     MAX_LOOP_ITERATIONS,
-    Math.max(1, loopData.maxIterations ?? DEFAULT_MAX_LOOP_ITERATIONS),
+    Math.max(1, loopData.maxIterations ?? defaultLimit),
   );
   const truncated = items.length > maxIter;
   const slicedItems = items.slice(0, maxIter);
@@ -150,94 +296,27 @@ export async function executeLoopNode(params: {
 
   const results: unknown[] = [];
   for (let i = 0; i < slicedItems.length; i++) {
-    const item = slicedItems[i];
-    const iterContextData: Record<string, unknown> = {
-      ...contextData,
-      [loopData.variableName]: {
-        item,
-        index: i,
-        total: slicedItems.length,
-        isFirst: i === 0,
-        isLast: i === slicedItems.length - 1,
-      },
-      item,
+    const iterOutcome = await executeLoopIteration({
+      loopParams: params,
+      bodyNodes,
+      terminalBodyNodes,
+      item: slicedItems[i],
       index: i,
-    };
-    const iterActiveHandles = new Map<string, Set<string>>([
-      [node.id, new Set(["body"])],
-    ]);
-    const iterSkipped = new Set<string>();
-    const iterCompletedOutputs = new Map<
-      string,
-      { variableName: string; value: unknown }
-    >();
-
-    for (let bIdx = 0; bIdx < bodyNodes.length; bIdx++) {
-      const bodyNode = bodyNodes[bIdx];
-      const bodyEligibility = resolveNodeExecutionEligibility(
-        bodyNode.id,
-        edges,
-        iterActiveHandles,
-        iterSkipped,
-      );
-      if (bodyEligibility === "skip") {
-        iterSkipped.add(bodyNode.id);
-        nodeStates[bodyNode.id] = { status: "skipped" };
-        await step.run(
-          `loop-${node.id}-iter-${i}-skip-${bodyNode.id}`,
-          async () => {
-            await updateActiveWorkflowRun(runId, { nodeStates });
-            await emit({
-              type: "workflow-node-skipped",
-              runId,
-              nodeId: bodyNode.id,
-            });
-          },
-        );
-        continue;
-      }
-
-      const bodyOutcome = await executeNodeWithGates({
-        step,
-        runId,
-        userId,
-        node: bodyNode,
-        stepIndex: bIdx,
-        allNodes: sortedNodes,
-        workflowRow,
-        initialData,
-        contextData: iterContextData,
-        inputAttachmentIds,
-        outputAttachmentIds,
-        activeWorkbookFilePath,
-        activeArtifact,
-        dryRun,
-        nodeStates,
-        emit,
-        stepIdPrefix: `loop-${node.id}-iter-${i}-`,
-      });
-
-      if (bodyOutcome.status === "cancelled") {
-        return { status: "cancelled" };
-      }
-      if (bodyOutcome.status !== "completed") {
-        return { status: "failed" };
-      }
-
-      iterActiveHandles.set(bodyNode.id, new Set(bodyOutcome.activeHandles));
-      iterContextData[bodyNode.data.variableName] = bodyOutcome.contextEntry;
-      iterCompletedOutputs.set(bodyNode.id, {
-        variableName: bodyNode.data.variableName,
-        value: bodyOutcome.contextEntry,
-      });
-      outputAttachmentIds = bodyOutcome.outputAttachmentIds;
-      activeWorkbookFilePath = bodyOutcome.activeWorkbookFilePath;
-      activeArtifact = bodyOutcome.activeArtifact ?? activeArtifact;
+      total: slicedItems.length,
+      outputAttachmentIds,
+      activeWorkbookFilePath,
+      activeArtifact,
+    });
+    if (iterOutcome.status === "cancelled") {
+      return { status: "cancelled" };
     }
-
-    results.push(
-      collectIterationResult(terminalBodyNodes, iterCompletedOutputs, item),
-    );
+    if (iterOutcome.status !== "completed") {
+      return { status: "failed" };
+    }
+    results.push(iterOutcome.result);
+    outputAttachmentIds = iterOutcome.outputAttachmentIds;
+    activeWorkbookFilePath = iterOutcome.activeWorkbookFilePath;
+    activeArtifact = iterOutcome.activeArtifact;
   }
 
   if (slicedItems.length === 0) {
@@ -251,40 +330,44 @@ export async function executeLoopNode(params: {
     items: slicedItems,
     count: slicedItems.length,
   };
-  nodeStates[node.id] = {
-    status: "completed",
-    loopSummary: {
-      totalItems: items.length,
-      iterations: slicedItems.length,
-      truncated,
-    },
-    completedAt: new Date().toISOString(),
-  };
-
-  await step.run(`checkpoint-node-${node.id}`, async () => {
-    await updateActiveWorkflowRun(runId, {
-      currentNodeId: node.id,
-      nodeStates,
-      contextData,
-      outputAttachmentIds,
-    });
-    if (slicedItems.length === 0) {
-      for (const bodyNode of bodyNodes) {
-        await emit({
-          type: "workflow-node-skipped",
-          runId,
-          nodeId: bodyNode.id,
-        });
+  const loopNodeState = await step.run(
+    `checkpoint-node-${node.id}`,
+    async () => {
+      const completedState: WorkflowNodeRunState = {
+        status: "completed",
+        loopSummary: {
+          totalItems: items.length,
+          iterations: slicedItems.length,
+          truncated,
+        },
+        completedAt: new Date().toISOString(),
+      };
+      await updateActiveWorkflowRun(runId, {
+        currentNodeId: node.id,
+        nodeStates: { ...nodeStates, [node.id]: completedState },
+        contextData,
+        outputAttachmentIds,
+      });
+      if (slicedItems.length === 0) {
+        for (const bodyNode of bodyNodes) {
+          await emit({
+            type: "workflow-node-skipped",
+            runId,
+            nodeId: bodyNode.id,
+          });
+        }
       }
-    }
-    await emit({
-      type: "workflow-node-complete",
-      runId,
-      nodeId: node.id,
-      state: nodeStates[node.id],
-      outputAttachmentIds,
-    });
-  });
+      await emit({
+        type: "workflow-node-complete",
+        runId,
+        nodeId: node.id,
+        state: completedState,
+        outputAttachmentIds,
+      });
+      return completedState;
+    },
+  );
+  nodeStates[node.id] = loopNodeState;
 
   return {
     status: "completed",

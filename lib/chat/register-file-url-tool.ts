@@ -34,6 +34,7 @@ export function registerFileUrlTool(attachments: FileUrlAttachment[]) {
         fileName: z
           .string()
           .min(1)
+          .max(255)
           .describe(
             `Exact name of the uploaded file. Available files: ${fileNames}`,
           ),
@@ -43,8 +44,8 @@ export function registerFileUrlTool(attachments: FileUrlAttachment[]) {
         // then fall back to a case-insensitive search.
         const normalised = fileName.replace(/^["'[\]]+|["'[\]]+$/g, "").trim();
         const att =
-          attachments.find((a) => a.name === normalised) ??
-          attachments.find(
+          attachments.findLast((a) => a.name === normalised) ??
+          attachments.findLast(
             (a) => a.name.toLowerCase() === normalised.toLowerCase(),
           );
         if (!att) return { error: "File not found" };

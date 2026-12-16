@@ -607,7 +607,7 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
       expect(msgs["msg-1"].childrenIds).toContain("msg-2");
     });
 
-    it("replaces existing chat state with new rows", () => {
+    it("merges new rows with existing chats non-destructively", () => {
       const chatId = createChatInStore();
       useAppStore.getState().loadChats(
         [
@@ -622,12 +622,12 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
         ],
         [],
       );
-      // original chat gone
-      expect(useAppStore.getState().chats[chatId]).toBeUndefined();
+      // original chat preserved (non-destructive merge)
+      expect(useAppStore.getState().chats[chatId]).toBeDefined();
       expect(useAppStore.getState().chats.fresh).toBeDefined();
     });
 
-    it("preserves existing chat messages and currentLeafId when loadChats is called with empty messageRows, while pruning unlisted chats", () => {
+    it("preserves existing chat messages and currentLeafId when loadChats is called with empty messageRows, while preserving unlisted chats", () => {
       const activeChatId = createChatInStore();
       const unlistedChatId = createChatInStore();
 
@@ -663,7 +663,7 @@ describe("ChatSlice — in-memory (optimistic) actions", () => {
       );
 
       const state = useAppStore.getState();
-      expect(state.chats[unlistedChatId]).toBeUndefined();
+      expect(state.chats[unlistedChatId]).toBeDefined();
       expect(state.chats[activeChatId]).toBeDefined();
       expect(state.chats[activeChatId].title).toBe("Updated Title");
       expect(state.chats[activeChatId].messages["msg-1"]).toBeDefined();
@@ -944,15 +944,43 @@ describe("ChatSlice — DB actions", () => {
       expect(useAppStore.getState().chats[chatId].currentLeafId).toBe("root");
     });
 
-    it("swallows errors from the server action", async () => {
+    it("returns { ok: false } and rolls back on server action error", async () => {
       const { updateCurrentLeaf } = await import(
         "@/actions/chats/update-current-leaf"
       );
       vi.mocked(updateCurrentLeaf).mockRejectedValueOnce(new Error("DB error"));
       const chatId = createChatInStore();
-      await expect(
-        useAppStore.getState().setCurrentLeafDb(chatId, "leaf-1"),
-      ).resolves.toBeUndefined();
+      const res = await useAppStore
+        .getState()
+        .setCurrentLeafDb(chatId, "leaf-1");
+      expect(res).toEqual({
+        ok: false,
+        error: {
+          code: "INTERNAL",
+          message: "DB error",
+          ref: expect.any(String),
+        },
+      });
+      expect(useAppStore.getState().chats[chatId].currentLeafId).toBeNull();
+    });
+
+    it("rolls back when updateCurrentLeaf returns { ok: false }", async () => {
+      const { updateCurrentLeaf } = await import(
+        "@/actions/chats/update-current-leaf"
+      );
+      vi.mocked(updateCurrentLeaf).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Failed leaf" },
+      } as never);
+      const chatId = createChatInStore();
+      const res = await useAppStore
+        .getState()
+        .setCurrentLeafDb(chatId, "leaf-1");
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "INTERNAL", message: "Failed leaf" },
+      });
+      expect(useAppStore.getState().chats[chatId].currentLeafId).toBeNull();
     });
   });
 
@@ -989,7 +1017,7 @@ describe("ChatSlice — DB actions", () => {
       ).resolves.toBeUndefined();
     });
 
-    it("swallows errors from the server action", async () => {
+    it("returns { ok: false } and rolls back on server action error", async () => {
       const { updateMessageMetadata } = await import(
         "@/actions/chats/update-message-metadata"
       );
@@ -1003,9 +1031,47 @@ describe("ChatSlice — DB actions", () => {
         parentId: null,
         id: "msg-1",
       });
-      await expect(
-        useAppStore.getState().updateMessageMetadataDb(chatId, "msg-1", "{}"),
-      ).resolves.toBeUndefined();
+      const res = await useAppStore
+        .getState()
+        .updateMessageMetadataDb(chatId, "msg-1", "{}");
+      expect(res).toEqual({
+        ok: false,
+        error: {
+          code: "INTERNAL",
+          message: "DB error",
+          ref: expect.any(String),
+        },
+      });
+      expect(
+        useAppStore.getState().chats[chatId].messages["msg-1"].metadata,
+      ).toBeNull();
+    });
+
+    it("rolls back when updateMessageMetadata returns { ok: false }", async () => {
+      const { updateMessageMetadata } = await import(
+        "@/actions/chats/update-message-metadata"
+      );
+      vi.mocked(updateMessageMetadata).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Too big" },
+      } as never);
+      const chatId = createChatInStore();
+      useAppStore.getState().addMessage(chatId, {
+        role: "user",
+        content: "Hello",
+        parentId: null,
+        id: "msg-1",
+      });
+      const res = await useAppStore
+        .getState()
+        .updateMessageMetadataDb(chatId, "msg-1", "{}");
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "INTERNAL", message: "Too big" },
+      });
+      expect(
+        useAppStore.getState().chats[chatId].messages["msg-1"].metadata,
+      ).toBeNull();
     });
   });
 });
@@ -1899,5 +1965,121 @@ describe("ChatSlice — resetChatState", () => {
 
     expect(useAppStore.getState().chats).toEqual({});
     expect(useAppStore.getState().projects).toEqual([{ id: "p1" }]);
+  });
+});
+
+describe("ChatSlice — Result failure & catch normalization", () => {
+  beforeEach(() => {
+    useAppStore.setState(RESET_STATE);
+    vi.clearAllMocks();
+  });
+
+  it("rolls back and throws when deleteMessageAction returns { ok: false }", async () => {
+    const { deleteMessage: deleteMsgAction } = await import(
+      "@/actions/chats/delete-message"
+    );
+    vi.mocked(deleteMsgAction)
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Denied" },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "" },
+      } as never);
+
+    const chatId = createChatInStore();
+    useAppStore.getState().addMessage(chatId, {
+      role: "user",
+      content: "Hello",
+      parentId: null,
+      id: "msg-1",
+    });
+
+    await expect(
+      useAppStore.getState().deleteMessageDb(chatId, "msg-1"),
+    ).rejects.toThrow("Denied");
+    expect(useAppStore.getState().chats[chatId].messages["msg-1"]).toBeDefined();
+
+    await expect(
+      useAppStore.getState().deleteMessageDb(chatId, "msg-1"),
+    ).rejects.toThrow("Failed to delete message");
+    expect(useAppStore.getState().chats[chatId].messages["msg-1"]).toBeDefined();
+  });
+
+  it("returns { ok: false, error: { code: INTERNAL } } when renameChatDb, moveChatDb, deleteChatDb, or setKnowledgebaseDb throws", async () => {
+    const { renameChat } = await import("@/actions/chats/rename-chat");
+    const { moveChat } = await import("@/actions/chats/move-chat");
+    const { deleteChat } = await import("@/actions/chats/delete-chat");
+    const { updateChatKnowledgebase } = await import(
+      "@/actions/chats/update-chat-knowledgebase"
+    );
+
+    vi.mocked(renameChat).mockRejectedValueOnce(new Error("Rename net fail"));
+    vi.mocked(moveChat).mockRejectedValueOnce("non-error throw");
+    vi.mocked(deleteChat).mockRejectedValueOnce(new Error("Delete net fail"));
+    vi.mocked(updateChatKnowledgebase).mockRejectedValueOnce(
+      new Error("KB net fail"),
+    );
+
+    const chatId = createChatInStore();
+
+    await expect(
+      useAppStore.getState().renameChatDb(chatId, "New"),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "INTERNAL",
+        message: "Rename net fail",
+        ref: expect.any(String),
+      },
+    });
+    await expect(
+      useAppStore.getState().moveChatDb(chatId, "proj-2"),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "INTERNAL",
+        message: "Failed to move chat",
+        ref: expect.any(String),
+      },
+    });
+    await expect(
+      useAppStore.getState().deleteChatDb(chatId),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "INTERNAL",
+        message: "Delete net fail",
+        ref: expect.any(String),
+      },
+    });
+    await expect(
+      useAppStore.getState().setKnowledgebaseDb(chatId, "kb-1"),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "INTERNAL",
+        message: "KB net fail",
+        ref: expect.any(String),
+      },
+    });
+  });
+
+  it("upsertChats skips empty arrays and merges incoming chats", () => {
+    useAppStore.getState().upsertChats([]);
+    expect(useAppStore.getState().chats).toEqual({});
+
+    const now = new Date();
+    useAppStore.getState().upsertChats([
+      {
+        id: "c-up-1",
+        title: "Upserted 1",
+        updatedAt: now,
+        currentLeafId: null,
+        messages: {},
+      },
+    ]);
+    expect(useAppStore.getState().chats["c-up-1"].title).toBe("Upserted 1");
   });
 });

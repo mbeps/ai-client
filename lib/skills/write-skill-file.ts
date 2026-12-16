@@ -8,9 +8,10 @@ import { cleanPath } from "@/lib/skills/skill-tree-utils";
 import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
+  hasSkillPathCollision,
   isSkillBodyPath,
   SKILL_FILE_PATH_ERROR,
-  type SkillBundleBudgetError,
+  SkillBundleBudgetError,
   skillFilePathSchema,
 } from "@/schemas/skill/skill-file";
 import type { SkillBundledFile } from "@/types/skill/skill";
@@ -73,49 +74,60 @@ export async function writeSkillFileForUser(
       };
     }
 
-    if (isBody) {
-      try {
+    try {
+      if (isBody) {
+        if (content.trim().length === 0) {
+          return { error: "SKILL.md content cannot be empty." };
+        }
         assertSkillBodyWithinBudget(content);
-      } catch (error) {
-        return { error: (error as SkillBundleBudgetError).message };
+
+        const [row] = await tx
+          .update(skill)
+          .set({ content, updatedAt: new Date() })
+          .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
+          .returning();
+
+        return {
+          skill: row as SkillRow,
+          path: cleanPathValue,
+          target: "skill-md",
+          action: "updated",
+        };
       }
+
+      const nextFiles = addOrUpdateFile(currentFiles, {
+        path: cleanPathValue,
+        content,
+      });
+
+      if (
+        !existingEntry &&
+        hasSkillPathCollision(nextFiles.map((file) => file.path))
+      ) {
+        return {
+          error: `Path "${cleanPathValue}" conflicts with an existing file or folder in this skill.`,
+        };
+      }
+
+      assertSkillBundleWithinBudget(nextFiles);
 
       const [row] = await tx
         .update(skill)
-        .set({ content, updatedAt: new Date() })
+        .set({ files: nextFiles, updatedAt: new Date() })
         .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
         .returning();
 
       return {
         skill: row as SkillRow,
         path: cleanPathValue,
-        target: "skill-md",
-        action: "updated",
+        target: "bundled",
+        action: existingEntry ? "updated" : "created",
       };
-    }
-
-    const nextFiles = addOrUpdateFile(currentFiles, {
-      path: cleanPathValue,
-      content,
-    });
-
-    try {
-      assertSkillBundleWithinBudget(nextFiles);
     } catch (error) {
-      return { error: (error as SkillBundleBudgetError).message };
+      if (error instanceof SkillBundleBudgetError) {
+        return { error: error.message };
+      }
+      throw error;
     }
-
-    const [row] = await tx
-      .update(skill)
-      .set({ files: nextFiles, updatedAt: new Date() })
-      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-      .returning();
-
-    return {
-      skill: row as SkillRow,
-      path: cleanPathValue,
-      target: "bundled",
-      action: existingEntry ? "updated" : "created",
-    };
   });
 }

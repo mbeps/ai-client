@@ -72,6 +72,10 @@ describe("clean-tool-schema", () => {
   });
 
   describe("cleanToolSchema", () => {
+    it("leaves an array schema intact", () => {
+      const schema: unknown[] = [];
+      expect(cleanToolSchema({ inputSchema: { jsonSchema: schema } }).inputSchema.jsonSchema).toBe(schema);
+    });
     it("returns null or non-object tool definitions as-is", () => {
       expect(cleanToolSchema(null)).toBeNull();
       expect(cleanToolSchema(undefined)).toBeUndefined();
@@ -112,6 +116,24 @@ describe("clean-tool-schema", () => {
       expect(cleaned.inputSchema.properties).toEqual({
         b: { type: "number" },
       });
+    });
+
+    it("preserves legitimate 'propertyNames' parameter, guards cycles, and backfills missing root type: object", () => {
+      const cyclic: Record<string, any> = {
+        properties: {
+          propertyNames: { type: "string", description: "Column names" },
+          nested: { propertyNames: { pattern: "^[a-z]+$" } },
+        },
+      };
+      cyclic.self = cyclic;
+
+      const cleaned = cleanToolSchema({ inputSchema: { jsonSchema: cyclic } });
+      expect(cleaned.inputSchema.jsonSchema.type).toBe("object");
+      expect(cleaned.inputSchema.jsonSchema.properties.propertyNames).toEqual({
+        type: "string",
+        description: "Column names",
+      });
+      expect(cleaned.inputSchema.jsonSchema.properties.nested).not.toHaveProperty("propertyNames");
     });
 
     it("cleans parameters when jsonSchema property is present", () => {

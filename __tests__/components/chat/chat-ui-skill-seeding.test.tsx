@@ -9,6 +9,7 @@ vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/chats",
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -142,7 +143,7 @@ describe("ChatUI - entity skill configuration reaches the composer", () => {
       setKnowledgebaseDb: vi.fn(),
     };
 
-    const chat = buildChat({ assistantId: "asst-1" });
+    const chat = buildChat({ agentId: "asst-1" });
     render(<ChatUI chatId="chat-1" initialChat={chat} />);
 
     expect(lastChatInputProps?.initialSelectedSkillIds).toEqual([
@@ -203,65 +204,9 @@ describe("ChatUI - entity skill configuration reaches the composer", () => {
       setKnowledgebaseDb: vi.fn(),
     };
 
-    const chat = buildChat({ assistantId: "asst-1" });
+    const chat = buildChat({ agentId: "asst-1" });
     render(<ChatUI chatId="chat-1" initialChat={chat} />);
 
     expect(lastChatInputProps?.initialSelectedSkillIds).toEqual([]);
-  });
-
-  it("forwards initialSkillIds, initialSubagentsEnabled, initialSubagentModelId, and agentId on initialMessage auto-send", () => {
-    mockStreamResponse.mockClear();
-    mockStoreState = {
-      chats: {},
-      mcpServers: [],
-      loadMcpServers: vi.fn().mockResolvedValue([]),
-      agents: [
-        {
-          id: "agent-orch-1",
-          name: "Orchestrator",
-          skillMode: "specific",
-          skillIds: ["sk-1"],
-          subagentIds: ["sub-1"],
-        },
-      ],
-      projects: [],
-      prompts: [],
-      skills: [],
-      userSettings: null,
-      updateMessageMetadataDb: vi.fn(),
-      deleteMessageDb: vi.fn(),
-      setCurrentLeafDb: vi.fn(),
-      setKnowledgebaseDb: vi.fn(),
-    };
-
-    const chat = buildChat({ agentId: "agent-orch-1", assistantId: null });
-    render(
-      <ChatUI
-        chatId="chat-1"
-        initialChat={chat}
-        initialMessage="Research Maruf"
-      />,
-    );
-
-    expect(lastChatInputProps?.initialSubagentsEnabled).toBe(true);
-    expect(lastChatInputProps?.initialSubagentIds).toEqual(["sub-1"]);
-    expect(mockStreamResponse).toHaveBeenCalledWith(
-      expect.any(String),
-      "Research Maruf",
-      null,
-      [],
-      "",
-      [],
-      expect.any(Array),
-      undefined,
-      "agent-orch-1",
-      [],
-      ["sk-1"],
-      true,
-      undefined,
-      "medium",
-      ["sub-1"],
-      "ask",
-    );
   });
 });

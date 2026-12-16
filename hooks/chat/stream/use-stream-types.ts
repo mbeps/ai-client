@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -31,6 +32,7 @@ export interface BuildMetadataOptions {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
+  attachments?: Attachment[];
 }
 
 /**
@@ -68,7 +70,7 @@ export interface StreamRequestOptions {
   model?: string;
   selectedServerIds?: string[];
   selectedTools?: string[];
-  selectedAssistantId?: string;
+  selectedAgentId?: string;
   selectedSkillIds?: string[];
   selectedKbIds?: string[];
   subagentsEnabled?: boolean;
@@ -76,6 +78,7 @@ export interface StreamRequestOptions {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
+  attachments?: Attachment[];
 }
 
 /**
@@ -159,7 +162,7 @@ export interface StreamResponseExecutionParams {
   subagentIds?: string[];
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
-  addMessage: (chatId: string, message: any) => void;
+  addMessage: (chatId: string, message: AddMessageParams) => void;
   updateMessageAttachments: (
     chatId: string,
     messageId: string,

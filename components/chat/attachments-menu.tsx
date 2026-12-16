@@ -48,10 +48,8 @@ interface AttachmentsMenuProps {
   selectedPromptIds?: Set<string>;
   onTogglePrompt?: (prompt: MentionPromptItem) => void;
   onClearPrompts?: () => void;
-  supportsVision?: boolean;
   supportsTools?: boolean;
   excludedInternalToolIds?: readonly string[];
-  subagentsEnabled?: boolean;
   onOpenSubagents?: () => void;
 }
 
@@ -61,17 +59,6 @@ const EMPTY_PROMPTS: Prompt[] = [];
 const EMPTY_MCP_PROMPTS: DiscoveredPrompt[] = [];
 const EMPTY_KNOWLEDGEBASES: Knowledgebase[] = [];
 const EMPTY_SET = new Set<string>();
-
-/**
- * Performs count selected prompts.
- *
- * @param selectedPromptIds - Target selected prompt ids
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function countSelectedPrompts(selectedPromptIds?: Set<string>): number {
-  return selectedPromptIds?.size ?? 0;
-}
 
 /**
  * Renders a count badge for menu options when items are selected.
@@ -142,7 +129,7 @@ function PromptsMenuOption(props: {
   const { onTogglePrompt } = props;
   if (!onTogglePrompt) return null;
 
-  const promptCount = countSelectedPrompts(props.selectedPromptIds);
+  const promptCount = props.selectedPromptIds?.size ?? 0;
 
   return (
     <PromptPickerDialog

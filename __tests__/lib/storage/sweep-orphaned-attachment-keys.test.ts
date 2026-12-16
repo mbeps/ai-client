@@ -26,9 +26,9 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
-const deleteObjectMock = vi.hoisted(() => vi.fn());
+const deleteObjectsMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/storage/delete-object", () => ({
-  deleteObject: deleteObjectMock,
+  deleteObjects: deleteObjectsMock,
 }));
 
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
@@ -39,7 +39,7 @@ describe("sweepOrphanedAttachmentKeys", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
-    deleteObjectMock.mockResolvedValue(undefined);
+    deleteObjectsMock.mockResolvedValue(undefined);
   });
 
   it("returns early when keys array is empty", async () => {
@@ -47,14 +47,14 @@ describe("sweepOrphanedAttachmentKeys", () => {
     expect(chainable.select).not.toHaveBeenCalled();
   });
 
-  it("deletes orphaned keys that are not referenced in the database", async () => {
+  it("deletes orphaned keys that are not referenced in the database via deleteObjects", async () => {
     // key1 is referenced in DB, key2 is orphaned
     chainable.groupBy.mockResolvedValueOnce([{ key: "key1", count: 1 }]);
 
     await sweepOrphanedAttachmentKeys(["key1", "key2", "key1"]);
 
-    expect(deleteObjectMock).toHaveBeenCalledTimes(1);
-    expect(deleteObjectMock).toHaveBeenCalledWith("key2");
+    expect(deleteObjectsMock).toHaveBeenCalledTimes(1);
+    expect(deleteObjectsMock).toHaveBeenCalledWith(["key2"], 10);
   });
 
   it("does not delete keys still referenced by other attachment rows", async () => {
@@ -62,20 +62,7 @@ describe("sweepOrphanedAttachmentKeys", () => {
 
     await sweepOrphanedAttachmentKeys(["a"]);
 
-    expect(deleteObjectMock).not.toHaveBeenCalled();
-  });
-
-  it("handles deleteObject throwing Error and non-Error objects without throwing", async () => {
-    chainable.groupBy.mockResolvedValueOnce([]);
-    deleteObjectMock
-      .mockRejectedValueOnce(new Error("S3 error"))
-      .mockRejectedValueOnce("String error");
-
-    await expect(
-      sweepOrphanedAttachmentKeys(["key-err1", "key-err2"]),
-    ).resolves.not.toThrow();
-
-    expect(deleteObjectMock).toHaveBeenCalledTimes(2);
+    expect(deleteObjectsMock).not.toHaveBeenCalled();
   });
 
   it("catches and logs database query errors without throwing", async () => {

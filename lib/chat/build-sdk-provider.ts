@@ -1,6 +1,9 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { createReasoningNormalizingFetch } from "@/lib/chat/stream/reasoning-stream-parser";
+import { wrapLanguageModel } from "ai";
+import { createInlineReasoningMiddleware } from "@/lib/chat/stream/inline-reasoning-parser";
+import { createReasoningNormalizingFetch } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
+import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
@@ -34,17 +37,51 @@ export function buildSdkProvider(input: {
     );
   }
 
+  const isKeyless = input.requiresKey === false && !input.apiKey;
+  const headerNames = Object.keys(input.headers);
+  const extraStrippedHeaders =
+    !input.fetch && headerNames.length > 0
+      ? new Set(headerNames.map((key) => key.toLowerCase()))
+      : undefined;
+  const baseFetch: typeof fetch =
+    input.fetch ??
+    (extraStrippedHeaders
+      ? (reqInput, reqInit) =>
+          fetchWithSsrfGuard(reqInput, reqInit, { extraStrippedHeaders })
+      : fetchWithSsrfGuard);
+  const keylessFetch: typeof fetch = isKeyless
+    ? async (reqInput, reqInit) => {
+        const headers = new Headers(reqInit?.headers);
+        if (headers.get("authorization") === "Bearer not-required") {
+          headers.delete("authorization");
+        }
+        return baseFetch(reqInput, { ...reqInit, headers });
+      }
+    : baseFetch;
+
   const customFetch = createReasoningNormalizingFetch({
     reasoningEffortFormat: input.reasoningEffortFormat,
     reasoningEffort: input.reasoningEffort,
     modelOptions: input.modelOptions,
-    baseFetch: input.fetch,
+    baseFetch: keylessFetch,
   });
 
-  return createOpenAI({
+  const provider = createOpenAI({
     baseURL: input.baseUrl,
-    apiKey: input.apiKey ?? undefined,
+    apiKey: input.apiKey || "not-required",
     headers: input.headers,
     fetch: customFetch,
+  });
+
+  const originalChat = provider.chat.bind(provider);
+  const reasoningMiddleware = createInlineReasoningMiddleware();
+  const wrapChat = (modelId: Parameters<typeof originalChat>[0]) =>
+    wrapLanguageModel({
+      model: originalChat(modelId),
+      middleware: reasoningMiddleware,
+    });
+
+  return Object.assign(wrapChat, provider, {
+    chat: wrapChat,
   });
 }

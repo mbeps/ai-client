@@ -1,10 +1,13 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db as defaultDb } from "@/drizzle/db";
 import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
 import { decrypt } from "@/lib/encryption/decrypt";
 import { encrypt } from "@/lib/encryption/encrypt";
 
-type Database = any;
+type Database = Pick<
+  typeof defaultDb,
+  "select" | "insert" | "update" | "delete" | "transaction" | "query"
+>;
 
 /**
  * Safely decrypts a string if it matches ciphertext format; falls back gracefully.
@@ -21,11 +24,11 @@ function safeDecrypt(val?: string | null): string | null {
 /**
  * Safely decrypts and parses JSON object.
  */
-function safeDecryptJson<T = any>(
-  val?: string | null | Record<string, any>,
+function safeDecryptJson<T = Record<string, unknown>>(
+  val?: string | null | Record<string, unknown>,
 ): T | null {
   if (!val) return null;
-  if (typeof val === "object") return val as unknown as T;
+  if (typeof val === "object") return val as T;
   const decrypted = safeDecrypt(val);
   if (!decrypted) return null;
   try {
@@ -44,8 +47,8 @@ export type DecryptedMcpOAuthCredential = {
   tokenType: string | null;
   scope: string | null;
   accessTokenExpiresAt: Date | null;
-  clientInformation: Record<string, any> | null;
-  authorizationServerInfo: Record<string, any> | null;
+  clientInformation: Record<string, unknown> | null;
+  authorizationServerInfo: Record<string, unknown> | null;
   codeVerifier: string | null;
   oauthState: string | null;
   stateExpiresAt: Date | null;
@@ -85,27 +88,34 @@ export async function getMcpOAuthCredential(
 }
 
 /**
- * Retrieves per-user OAuth credentials by active OAuth state parameter.
- * Enforces state expiry check.
+ * Atomically claims and clears an active, non-expired OAuth state parameter
+ * so concurrent or replayed callbacks with the same state cannot succeed.
  *
  * @param db - Drizzle database instance
  * @param state - OAuth state string from callback
- * @returns Decrypted credential row or null if not found or expired
+ * @returns Claimed decrypted credential row or null if not found/expired/already claimed
  */
-export async function getMcpOAuthCredentialByState(
+export async function claimMcpOAuthCredentialByState(
   db: Database = defaultDb,
   state: string,
+  userId: string,
 ): Promise<DecryptedMcpOAuthCredential | null> {
   const now = new Date();
-  const row = await db.query.mcpOAuthCredential.findFirst({
-    where: and(
-      eq(mcpOAuthCredential.oauthState, state),
-      or(
-        isNull(mcpOAuthCredential.stateExpiresAt),
+  const [row] = await db
+    .update(mcpOAuthCredential)
+    .set({
+      oauthState: null,
+      stateExpiresAt: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(mcpOAuthCredential.oauthState, state),
         gt(mcpOAuthCredential.stateExpiresAt, now),
+        eq(mcpOAuthCredential.userId, userId),
       ),
-    ),
-  });
+    )
+    .returning();
 
   if (!row) return null;
 
@@ -127,8 +137,8 @@ export type SaveMcpOAuthCredentialInput = {
   tokenType?: string | null;
   scope?: string | null;
   accessTokenExpiresAt?: Date | null;
-  clientInformation?: Record<string, any> | null;
-  authorizationServerInfo?: Record<string, any> | null;
+  clientInformation?: Record<string, unknown> | null;
+  authorizationServerInfo?: object | null;
   codeVerifier?: string | null;
   oauthState?: string | null;
   stateExpiresAt?: Date | null;
@@ -144,13 +154,14 @@ export async function saveMcpOAuthCredential(
   db: Database = defaultDb,
   input: SaveMcpOAuthCredentialInput,
 ): Promise<void> {
-  const valuesToInsert: Record<string, any> = {
+  const valuesToInsert: typeof mcpOAuthCredential.$inferInsert = {
+    id: crypto.randomUUID(),
     userId: input.userId,
     serverId: input.serverId,
     updatedAt: new Date(),
   };
 
-  const setUpdate: Record<string, any> = {
+  const setUpdate: Partial<typeof mcpOAuthCredential.$inferInsert> = {
     updatedAt: new Date(),
   };
 
@@ -231,4 +242,75 @@ export async function deleteMcpOAuthCredential(
         eq(mcpOAuthCredential.serverId, serverId),
       ),
     );
+}
+
+/**
+ * Atomically invalidates stored OAuth tokens under a row lock (`FOR UPDATE`),
+ * comparing against the expected token generation when provided so concurrent
+ * token refreshes are never clobbered.
+ *
+ * @param db - Drizzle database instance
+ * @param params - User, server, and optional expected token values
+ */
+export async function invalidateMcpOAuthTokensIfMatching(
+  db: Database = defaultDb,
+  params: {
+    userId: string;
+    serverId: string;
+    expectedAccessToken?: string;
+    expectedRefreshToken?: string;
+  },
+): Promise<void> {
+  const { userId, serverId, expectedAccessToken, expectedRefreshToken } =
+    params;
+
+  await db.transaction(async (tx: Database) => {
+    const [row] = await tx
+      .select()
+      .from(mcpOAuthCredential)
+      .where(
+        and(
+          eq(mcpOAuthCredential.userId, userId),
+          eq(mcpOAuthCredential.serverId, serverId),
+        ),
+      )
+      .for("update");
+
+    if (!row) return;
+
+    if (
+      expectedAccessToken !== undefined ||
+      expectedRefreshToken !== undefined
+    ) {
+      const currentAccess = safeDecrypt(row.accessToken);
+      const currentRefresh = safeDecrypt(row.refreshToken);
+      if (
+        expectedAccessToken !== undefined &&
+        currentAccess !== expectedAccessToken
+      ) {
+        return;
+      }
+      if (
+        expectedRefreshToken !== undefined &&
+        currentRefresh !== expectedRefreshToken
+      ) {
+        return;
+      }
+    }
+
+    await tx
+      .update(mcpOAuthCredential)
+      .set({
+        accessToken: null,
+        refreshToken: null,
+        accessTokenExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(mcpOAuthCredential.userId, userId),
+          eq(mcpOAuthCredential.serverId, serverId),
+        ),
+      );
+  });
 }

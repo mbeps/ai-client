@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveRegeneratePayload } from "@/lib/chat/extract-regenerate-payload";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
@@ -266,5 +266,26 @@ describe("resolveRegeneratePayload", () => {
     ]);
 
     expect(resolveRegeneratePayload(chat, "a1")?.payload.subagentIds).toEqual([]);
+  });
+
+  it("parses JSON metadata only once and reads agentId into assistantId", () => {
+    const parseSpy = vi.spyOn(JSON, "parse");
+    const parent = makeMessage({
+      id: "u1",
+      metadata: JSON.stringify({
+        agentId: "ag-99",
+        promptIds: ["p-1"],
+      }),
+    });
+    const chat = makeChat([
+      parent,
+      makeMessage({ id: "a1", role: "assistant", parentId: "u1" }),
+    ]);
+
+    const result = resolveRegeneratePayload(chat, "a1");
+    expect(result?.payload.assistantId).toBe("ag-99");
+    expect(result?.payload.promptIds).toEqual(["p-1"]);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    parseSpy.mockRestore();
   });
 });

@@ -178,15 +178,26 @@ export const generativeUIInputComponents = {
       props.value,
       bindings?.value,
     );
+    const options = Array.isArray(props.options) ? props.options : [];
+    const EMPTY_SENTINEL = "__empty__";
+    const selectValue = value === "" ? EMPTY_SENTINEL : (value ?? undefined);
     return (
       <FieldWrapper id={id} label={props.label}>
-        <Select value={value ?? ""} onValueChange={setValue}>
+        <Select
+          value={selectValue}
+          onValueChange={(next) =>
+            setValue(next === EMPTY_SENTINEL ? "" : next)
+          }
+        >
           <SelectTrigger id={id} className="w-full">
             <SelectValue placeholder={props.placeholder ?? "Select..."} />
           </SelectTrigger>
           <SelectContent>
-            {props.options.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
+            {options.map((opt) => (
+              <SelectItem
+                key={opt.value === "" ? EMPTY_SENTINEL : opt.value}
+                value={opt.value === "" ? EMPTY_SENTINEL : opt.value}
+              >
                 {opt.label}
               </SelectItem>
             ))}

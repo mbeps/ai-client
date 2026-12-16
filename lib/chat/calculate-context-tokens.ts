@@ -22,6 +22,30 @@ const LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS: Record<string, number | undefined> = {
 };
 
 /**
+ * Estimates step-0 token overhead for registered tool schemas and MCP server metadata.
+ * Shared between client context meter and server auto-compaction/budgeting for parity.
+ *
+ * @param toolNames - Registered tool names or IDs
+ * @param mcpServerCount - Number of active MCP servers
+ * @returns Estimated tool definitions token count
+ * @author Maruf Bepary
+ */
+export function estimateToolDefinitionsTokens(
+  toolNames: readonly string[],
+  mcpServerCount = 0,
+): number {
+  let toolSchemaTokens = 0;
+  for (const name of toolNames) {
+    if (ZERO_STEP0_SCHEMA_TOOLS.has(name)) continue;
+    const weight = Object.hasOwn(LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS, name)
+      ? LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS[name]
+      : undefined;
+    toolSchemaTokens += weight ?? 180;
+  }
+  return toolSchemaTokens + mcpServerCount * 50;
+}
+
+/**
  * Represents context category breakdown.
  *
  * @author Maruf Bepary
@@ -68,6 +92,10 @@ export interface CalculateContextParams {
   selectedSkillTokens?: number;
   /** Number of available skills listed in the catalog (lightweight progressive disclosure). */
   availableSkillCount?: number;
+  /** Estimated tokens for injected user memories when memory is enabled. */
+  memoryTokens?: number;
+  /** Estimated tokens for active canvas artifacts injected into system prompt. */
+  activeCanvasTokens?: number;
 }
 
 /**
@@ -94,7 +122,9 @@ function estimateSingleToolResultTokens(tr: {
     return estimateTokens(`Artifact "${artTitle}" created successfully.`);
   }
   const rawStr =
-    typeof tr.result === "string" ? tr.result : JSON.stringify(tr.result);
+    typeof tr.result === "string"
+      ? tr.result
+      : (JSON.stringify(tr.result) ?? "");
   // Cap estimate to bounded representation (max 8000 chars)
   return estimateTokens(rawStr.slice(0, 8000));
 }
@@ -111,7 +141,7 @@ function estimateToolCallsTokens(toolCalls?: Array<{ args: unknown }>): number {
   let tokens = 0;
   for (const tc of toolCalls) {
     tokens += estimateTokens(
-      typeof tc.args === "string" ? tc.args : JSON.stringify(tc.args),
+      typeof tc.args === "string" ? tc.args : (JSON.stringify(tc.args) ?? ""),
     );
   }
   return tokens;
@@ -214,6 +244,8 @@ export function calculateContextUsage(
     mcpServerCount = 0,
     selectedSkillTokens = 0,
     availableSkillCount = 0,
+    memoryTokens = 0,
+    activeCanvasTokens = 0,
   } = params;
 
   // 1. Context Window Limit (default 128K if not provided)
@@ -228,21 +260,19 @@ export function calculateContextUsage(
     ? estimateTokens(getInteractiveUiSystemPrompt())
     : 0;
   const baseSystemTokens = estimateTokens(systemPrompt) || 120; // Default baseline prompt overhead
-  const systemInstructions = baseSystemTokens + interactiveUiPromptTokens;
+  const systemInstructions =
+    baseSystemTokens +
+    interactiveUiPromptTokens +
+    memoryTokens +
+    activeCanvasTokens;
 
   // 3. Tool Definitions
   // Each active tool schema averages ~150-250 tokens in JSON schema definition.
   // Exclude interactive_ui (prompt-based) and deferred workspace tools (0 step-0 tokens).
-  let toolSchemaTokens = 0;
-  for (const name of toolNames) {
-    if (ZERO_STEP0_SCHEMA_TOOLS.has(name)) continue;
-    const weight = Object.hasOwn(LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS, name)
-      ? LIGHTWEIGHT_TOOL_TOKEN_WEIGHTS[name]
-      : undefined;
-    toolSchemaTokens += weight ?? 180;
-  }
-  const serverOverheadTokens = mcpServerCount * 50;
-  const toolDefinitions = toolSchemaTokens + serverOverheadTokens;
+  const toolDefinitions = estimateToolDefinitionsTokens(
+    toolNames,
+    mcpServerCount,
+  );
 
   // 4. Skills
   // Selected skills are fully injected into the system prompt (content + bundled files).

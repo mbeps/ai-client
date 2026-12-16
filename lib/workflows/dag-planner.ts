@@ -1,11 +1,21 @@
-import { NonRetriableError } from "inngest";
 import type { WorkflowEdge, WorkflowNode } from "@/types/workflows/workflow";
+
+/**
+ * Client-safe error thrown when a workflow DAG violates structural invariants
+ * (cycles, loop isolation). Wrapped in `NonRetriableError` by the Inngest runner.
+ */
+export class WorkflowGraphError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkflowGraphError";
+  }
+}
 
 /**
  * Validates that a workflow DAG is cycle-free using Kahn's algorithm and returns topologically sorted nodes.
  * Isolated nodes with 0 incoming/outgoing edges are preserved in the execution plan.
  *
- * @throws NonRetriableError when any cycle or self-loop is detected.
+ * @throws WorkflowGraphError when any cycle or self-loop is detected.
  */
 export function validateAndSortWorkflowGraph(
   nodes: WorkflowNode[],
@@ -53,7 +63,7 @@ export function validateAndSortWorkflowGraph(
   }
 
   if (sorted.length < nodes.length) {
-    throw new NonRetriableError("Workflow contains a cycle");
+    throw new WorkflowGraphError("Workflow contains a cycle");
   }
 
   return sorted;
@@ -86,6 +96,22 @@ export function resolveNodeExecutionEligibility(
   }
 
   return "skip";
+}
+
+/**
+ * Returns true if `node` is a trigger node whose type does not match the active run's `triggerType`.
+ */
+export function isInactiveTriggerNode(
+  node: WorkflowNode,
+  triggerType: string | undefined,
+): boolean {
+  if (triggerType === "manual" && node.type === "webhook_trigger") {
+    return true;
+  }
+  if (triggerType === "webhook" && node.type === "manual_trigger") {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -131,7 +157,7 @@ function collectReachableNodeIds(
  * - No nested `loop` nodes are allowed inside a `body` subgraph.
  * - No external edges may enter a `body` subgraph from outside the owning `loop` node.
  *
- * @throws NonRetriableError when any loop invariant is violated.
+ * @throws WorkflowGraphError when any loop invariant is violated.
  */
 export function extractLoopBodyMap(
   nodes: WorkflowNode[],
@@ -181,13 +207,13 @@ export function extractLoopBodyMap(
 
     for (const bodyId of bodySet) {
       if (doneSet.has(bodyId)) {
-        throw new NonRetriableError(
+        throw new WorkflowGraphError(
           `Loop "${node.name}" body branch cannot reconnect into its done branch`,
         );
       }
       // ponytail: v1 disallows nested loops; upgrade path is recursive sub-DAG executor
       if (nodeMap.get(bodyId)?.type === "loop") {
-        throw new NonRetriableError(
+        throw new WorkflowGraphError(
           `Nested loops are not supported inside loop "${node.name}"`,
         );
       }
@@ -195,7 +221,7 @@ export function extractLoopBodyMap(
         const isFromOwningLoop =
           incoming.sourceNodeId === node.id && incoming.sourceHandle === "body";
         if (!isFromOwningLoop && !bodySet.has(incoming.sourceNodeId)) {
-          throw new NonRetriableError(
+          throw new WorkflowGraphError(
             `External edge from "${incoming.sourceNodeId}" cannot enter loop "${node.name}" body`,
           );
         }

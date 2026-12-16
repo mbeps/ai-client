@@ -36,6 +36,20 @@ import {
 
 export type { ChartSeriesItem };
 
+function prepareSeriesChart(
+  data: Record<string, unknown>[],
+  series: ChartSeriesItem[],
+) {
+  const safeData = Array.isArray(data) ? data : [];
+  const safeSeries = Array.isArray(series) ? series : [];
+  return {
+    safeData,
+    safeSeries,
+    isEmpty: safeData.length === 0 || safeSeries.length === 0,
+    config: buildSeriesConfig(safeSeries),
+  };
+}
+
 /**
  * Shadcn/Recharts AreaChart adapter for Generative UI specs.
  */
@@ -51,10 +65,10 @@ export function GenerativeAreaChart({
   series: ChartSeriesItem[];
   stacked?: boolean;
 }) {
-  const safeData = Array.isArray(data) ? data : [];
-  const safeSeries = Array.isArray(series) ? series : [];
-  const isEmpty = safeData.length === 0 || safeSeries.length === 0;
-  const config = buildSeriesConfig(safeSeries);
+  const { safeData, safeSeries, isEmpty, config } = prepareSeriesChart(
+    data,
+    series,
+  );
 
   return (
     <ChartCardShell
@@ -110,10 +124,10 @@ export function GenerativeBarChart({
   stacked?: boolean;
   horizontal?: boolean;
 }) {
-  const safeData = Array.isArray(data) ? data : [];
-  const safeSeries = Array.isArray(series) ? series : [];
-  const isEmpty = safeData.length === 0 || safeSeries.length === 0;
-  const config = buildSeriesConfig(safeSeries);
+  const { safeData, safeSeries, isEmpty, config } = prepareSeriesChart(
+    data,
+    series,
+  );
 
   return (
     <ChartCardShell
@@ -182,10 +196,10 @@ export function GenerativeLineChart({
   xKey: string;
   series: ChartSeriesItem[];
 }) {
-  const safeData = Array.isArray(data) ? data : [];
-  const safeSeries = Array.isArray(series) ? series : [];
-  const isEmpty = safeData.length === 0 || safeSeries.length === 0;
-  const config = buildSeriesConfig(safeSeries);
+  const { safeData, safeSeries, isEmpty, config } = prepareSeriesChart(
+    data,
+    series,
+  );
 
   return (
     <ChartCardShell
@@ -298,10 +312,10 @@ export function GenerativeRadarChart({
   angleKey: string;
   series: ChartSeriesItem[];
 }) {
-  const safeData = Array.isArray(data) ? data : [];
-  const safeSeries = Array.isArray(series) ? series : [];
-  const isEmpty = safeData.length === 0 || safeSeries.length === 0;
-  const config = buildSeriesConfig(safeSeries);
+  const { safeData, safeSeries, isEmpty, config } = prepareSeriesChart(
+    data,
+    series,
+  );
 
   return (
     <ChartCardShell

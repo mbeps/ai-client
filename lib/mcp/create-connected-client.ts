@@ -9,6 +9,23 @@ import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 const log = getLogger(["app", "mcp", "client"]);
 
 /**
+ * Safely closes an MCP client within `MCP_CLOSE_TIMEOUT_MS`, swallowing any
+ * timeout or close rejection so hanging transports cannot stall callers.
+ *
+ * @param client - Connected MCP client or null/undefined
+ */
+export async function closeMcpClientSafely(
+  client?: { close?: () => Promise<void> | void } | null,
+): Promise<void> {
+  if (!client?.close) return;
+  await withTimeout(
+    Promise.resolve(client.close()),
+    MCP_SETTINGS.MCP_CLOSE_TIMEOUT_MS,
+    "close MCP client",
+  ).catch(() => {});
+}
+
+/**
  * Creates a connected MCP client for the given server configuration.
  * Builds the appropriate transport, then creates the client with a shared timeout.
  *
@@ -26,20 +43,32 @@ export async function createConnectedClient(
     throw new AppException(transportRes.error);
   }
   const transport = transportRes.value;
-  return withTimeout(
-    createMCPClient({
-      transport,
-      onUncaughtError: (error) => {
-        log.warn(
-          "MCP client uncaught stream error on server '{serverName}': {error}",
-          {
-            serverName: server.name,
-            error: error instanceof Error ? error.message : String(error),
-          },
-        );
-      },
-    }),
-    MCP_SETTINGS.MCP_TIMEOUT_MS,
-    label ?? `connect to ${server.name}`,
-  );
+  const clientPromise = createMCPClient({
+    transport,
+    initializationOptions: {
+      timeout: MCP_SETTINGS.MCP_TIMEOUT_MS,
+    },
+    onUncaughtError: (error) => {
+      log.warn(
+        "MCP client uncaught stream error on server '{serverName}': {error}",
+        {
+          serverName: server.name,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+    },
+  });
+
+  try {
+    return await withTimeout(
+      clientPromise,
+      MCP_SETTINGS.MCP_TIMEOUT_MS,
+      label ?? `connect to ${server.name}`,
+    );
+  } catch (err) {
+    void Promise.resolve(clientPromise)
+      .then((client) => closeMcpClientSafely(client))
+      .catch(() => {});
+    throw err;
+  }
 }

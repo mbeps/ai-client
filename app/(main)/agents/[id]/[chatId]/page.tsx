@@ -12,7 +12,13 @@ export default async function AgentChatPage({
 }: {
   params: Promise<{ id: string; chatId: string }>;
 }) {
-  const { id, chatId } = await params;
+  const { id: rawId, chatId } = await params;
+  let id: string;
+  try {
+    id = decodeURIComponent(rawId);
+  } catch {
+    notFound();
+  }
 
   const res = await getChat(chatId);
   if (!res.ok) {
@@ -20,7 +26,7 @@ export default async function AgentChatPage({
   }
 
   const chat = buildChatFromRows(res.value);
-  const chatAgentId = chat.agentId ?? chat.assistantId;
+  const chatAgentId = chat.agentId;
 
   if (chatAgentId !== id) {
     redirect(ROUTES.CHATS.detail(chatId));

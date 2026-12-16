@@ -27,5 +27,11 @@ export function initializeChatsFromRows(
     chats[row.id] = buildHydratedChat(row, existing, hasIncomingMsgs);
   }
 
+  for (const [id, existing] of Object.entries(existingChats)) {
+    if (!(id in chats)) {
+      chats[id] = existing;
+    }
+  }
+
   return chats;
 }

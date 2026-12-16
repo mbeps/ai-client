@@ -728,4 +728,40 @@ describe("DynamicUIBlock", () => {
     fireEvent.change(sliderInput, { target: { value: "2" } });
     expect(screen.getByText("High")).toBeInTheDocument();
   });
+
+  it("handles empty Select option value and non-finite Progress value safely", () => {
+    const spec = JSON.stringify({
+      root: "stack",
+      elements: {
+        stack: {
+          type: "Stack",
+          props: {},
+          children: ["sel", "prog"],
+        },
+        sel: {
+          type: "Select",
+          props: {
+            label: "Filter",
+            options: [
+              { label: "All", value: "" },
+              { label: "Active", value: "active" },
+            ],
+            value: "",
+          },
+        },
+        prog: {
+          type: "Progress",
+          props: {
+            label: "Completion",
+            value: null,
+            showValue: true,
+          },
+        },
+      },
+    });
+
+    render(<DynamicUIBlock rawSpec={spec} />);
+    expect(screen.getByText("Filter")).toBeInTheDocument();
+    expect(screen.getByText("0%")).toBeInTheDocument();
+  });
 });

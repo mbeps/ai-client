@@ -5,7 +5,7 @@ import { ChevronLeft, Globe, Plus, Server, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { createMcpServer } from "@/actions/mcp-servers/create-mcp-server";
 import { PublicServerDiscovery } from "@/components/mcp/public-server-discovery";
@@ -58,7 +58,9 @@ export default function NewMcpServerPage() {
   );
 
   const form = useForm<CreateMcpServer>({
-    resolver: zodResolver(createMcpServerSchema) as any,
+    resolver: zodResolver(
+      createMcpServerSchema as unknown as Parameters<typeof zodResolver>[0],
+    ) as unknown as Resolver<CreateMcpServer>,
     defaultValues: DEFAULTS,
   });
 

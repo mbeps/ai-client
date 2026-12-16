@@ -17,7 +17,7 @@ vi.mock("@/config/env", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
 
@@ -26,6 +26,7 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "leftJoin",
     "limit",
     "insert",
@@ -48,6 +49,7 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "leftJoin",
     "insert",
     "values",
@@ -102,7 +104,7 @@ import { listAgents } from "@/actions/agents/list-agents";
 import { renameAgent } from "@/actions/agents/rename-agent";
 import { updateAgent } from "@/actions/agents/update-agent";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
@@ -125,7 +127,6 @@ const AGENT_ROW = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   createdAt: new Date("2026-01-01"),
   updatedAt: new Date("2026-01-01"),
 };
@@ -134,6 +135,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   chainable.select.mockReturnValue(chainable);
   chainable.from.mockReturnValue(chainable);
+  chainable.innerJoin.mockReturnValue(chainable);
   chainable.leftJoin.mockReturnValue(chainable);
   chainable.limit.mockReturnValue(chainable);
   chainable.insert.mockReturnValue(chainable);
@@ -172,6 +174,7 @@ beforeEach(() => {
 
 describe("createAgent", () => {
   it("creates an agent with defaults when minimal fields are provided", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([AGENT_ROW]);
     const res = await createAgent({ name: "Test Agent" });
     expect(res).toEqual({ ok: true, value: AGENT_ROW });
@@ -188,6 +191,7 @@ describe("createAgent", () => {
   });
 
   it("validates subagentIds when creating an orchestrator agent", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([
       { ...AGENT_ROW, subagentIds: [SUBAGENT_ID] },
     ]);
@@ -197,7 +201,6 @@ describe("createAgent", () => {
       modelId: "gpt-4o",
       subagentPrompt: "Delegate carefully",
       knowledgebaseIds: [SUBAGENT_ID],
-      avatar: "https://example.com/avatar.png",
     });
     expect(res.ok).toBe(true);
     expect(mockWithSubagentLinkLock).toHaveBeenCalledWith(
@@ -213,6 +216,7 @@ describe("createAgent", () => {
   });
 
   it("returns validation failure when validateTargetSubagentIds rejects", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     mockValidateTargetSubagentIds.mockResolvedValueOnce({
       ok: false,
       error: {
@@ -306,7 +310,6 @@ describe("updateAgent", () => {
         scratchpadAccess: "read_only",
         isolateTools: false,
       },
-      avatar: null,
     });
     expect(res.ok).toBe(true);
     expect(mockWithSubagentLinkLock).toHaveBeenCalledWith(
@@ -383,14 +386,33 @@ describe("deleteAgent", () => {
     expect(chainable.transaction).not.toHaveBeenCalled();
   });
 
-  it("deletes agent and unbinds chat, agent, project, workflow, skill, and prompt references in transaction", async () => {
-    chainable.returning.mockResolvedValueOnce([{ id: AGENT_ID }]);
-    const res = await deleteAgent(AGENT_ID);
-    expect(res).toEqual({ ok: true, value: { deletedCount: 1 } });
+  it("rejects non-UUID IDs and >100 IDs", async () => {
+    const badId = await deleteAgent("not-a-uuid");
+    expect(badId).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+
+    const tooMany = await deleteAgent(Array(101).fill(AGENT_ID));
+    expect(tooMany).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+  });
+
+  it("deletes multiple agents with set-based array unbinds and clears workflow_node.data in transaction (DB-08, ET-04)", async () => {
+    chainable.returning.mockResolvedValueOnce([
+      { id: AGENT_ID },
+      { id: SUBAGENT_ID },
+    ]);
+    const res = await deleteAgent([AGENT_ID, SUBAGENT_ID]);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 2 } });
     expect(chainable.transaction).toHaveBeenCalledTimes(1);
     expect(chainable.delete).toHaveBeenCalledTimes(1);
-    // 1 chat unbind + 5 array_remove unbinds (agent, project, workflow, skill, prompt)
-    expect(chainable.update).toHaveBeenCalledTimes(6);
+    // 1 chat unbind + 5 set-based array unbinds + 2 workflow_node.data updates (agentId + subagentIds)
+    expect(chainable.update).toHaveBeenCalledTimes(8);
   });
 
   it("returns NOT_FOUND when no owned agent was deleted", async () => {
@@ -409,11 +431,12 @@ describe("listAgents", () => {
       AGENT_ROW,
       { ...AGENT_ROW, id: SUBAGENT_ID, name: "Leaf" },
     ]);
-    // 2 additional select().from().where() calls for project and workflow
+    // 3 additional select().from().where() calls for project, workflow, and workflowNode
     chainable.where
       .mockImplementationOnce(() => chainable) // first query: agent (chains to orderBy)
       .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]) // project
-      .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]); // workflow
+      .mockResolvedValueOnce([{ subagentIds: [SUBAGENT_ID] }]) // workflow
+      .mockResolvedValueOnce([]); // workflowNode
 
     const res = await listAgents();
     expect(res.ok).toBe(true);
@@ -431,6 +454,7 @@ describe("listAgents", () => {
     chainable.where
       .mockImplementationOnce(() => chainable)
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
 
     const res = await listAgents();
@@ -439,9 +463,39 @@ describe("listAgents", () => {
       expect(res.value[1].usedByCount).toBe(1);
     }
   });
+
+  it("counts references from workflow_node subagentIds only (ignores data.agentId)", async () => {
+    const leafAgent = { ...AGENT_ROW, id: SUBAGENT_ID, name: "Leaf" };
+    chainable.orderBy.mockResolvedValueOnce([AGENT_ROW, leafAgent]);
+    chainable.where
+      .mockImplementationOnce(() => chainable)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { subagentIds: [SUBAGENT_ID] },
+        { subagentIds: [SUBAGENT_ID, ""] },
+        { subagentIds: null },
+      ]);
+
+    const res = await listAgents();
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value[0].usedByCount).toBe(0);
+      expect(res.value[1].usedByCount).toBe(2);
+    }
+  });
 });
 
 describe("renameAgent", () => {
+  it("returns UNAUTHORIZED before the built-in check when unauthenticated", async () => {
+    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    const res = await renameAgent("builtin:planner", "New Name");
+    expect(res).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.UNAUTHORIZED, message: "Unauthorized" },
+    });
+  });
+
   it("rejects renaming a built-in agent", async () => {
     const res = await renameAgent("builtin:planner", "New Name");
     expect(res).toEqual({

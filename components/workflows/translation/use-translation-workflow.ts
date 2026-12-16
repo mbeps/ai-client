@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import {
@@ -48,6 +48,8 @@ export function useTranslationWorkflow() {
   const [activeTranslationId, setActiveTranslationId] = useState<string | null>(
     null,
   );
+  const hasUserInteractedRef = useRef(false);
+  const requestGenRef = useRef(0);
 
   useEffect(() => {
     if (chatModels.length === 0) return;
@@ -71,7 +73,9 @@ export function useTranslationWorkflow() {
     let mounted = true;
     getLatestTranslationAction()
       .then((res) => {
-        if (!mounted || !res.ok || !res.value) return;
+        if (!mounted || hasUserInteractedRef.current || !res.ok || !res.value) {
+          return;
+        }
         applyHydratedTranslation(res.value, {
           setActiveTranslationId,
           setSourceText: form.setSourceText,
@@ -108,6 +112,9 @@ export function useTranslationWorkflow() {
       Boolean(selected?.reasoningEffortFormat) &&
       selected?.reasoningEffortFormat !== "none";
 
+    hasUserInteractedRef.current = true;
+    const gen = ++requestGenRef.current;
+    setActiveTranslationId(null);
     setIsLoading(true);
     form.setTranslatedText("");
     await executeTranslationRequest({
@@ -120,8 +127,14 @@ export function useTranslationWorkflow() {
         : undefined,
       attachment: form.attachment,
       handleApiError,
-      onSuccess: setActiveTranslationId,
-      onError: () => setIsLoading(false),
+      onSuccess: (translationId) => {
+        if (gen !== requestGenRef.current) return;
+        setActiveTranslationId(translationId);
+      },
+      onError: () => {
+        if (gen !== requestGenRef.current) return;
+        setIsLoading(false);
+      },
     });
   }, [
     chatModels,
@@ -136,6 +149,10 @@ export function useTranslationWorkflow() {
   ]);
 
   const swapLanguages = () => {
+    if (form.sourceLangValue === "auto") return;
+    if (form.attachment?.type === "image") {
+      form.removeAttachment();
+    }
     swapLanguageState(
       form.sourceLangValue,
       form.targetLangValue,
@@ -151,6 +168,9 @@ export function useTranslationWorkflow() {
   };
 
   const handleReset = () => {
+    hasUserInteractedRef.current = true;
+    requestGenRef.current += 1;
+    setIsLoading(false);
     form.handleReset();
     setActiveTranslationId(null);
   };
@@ -162,6 +182,10 @@ export function useTranslationWorkflow() {
     form.setIsExtracting(true);
     try {
       const processed = await processAttachment(file, []);
+      if (processed.type === "spreadsheet") {
+        toast.error("Spreadsheets are not supported for translation.");
+        return;
+      }
       form.setAttachment(processed);
       handleProcessedAttachment(processed, form.setSourceText);
     } catch (error) {

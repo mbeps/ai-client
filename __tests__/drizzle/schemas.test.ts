@@ -44,7 +44,7 @@ describe("workflow-schema", () => {
 });
 
 describe("attachment.workflowRunId FK", () => {
-  it("references workflow_run with onDelete set null and is indexed", () => {
+  it("references workflow_run with onDelete cascade and is indexed", () => {
     const { foreignKeys, indexes } = getTableConfig(attachment);
     const fk = foreignKeys.find(
       (f) =>
@@ -54,7 +54,7 @@ describe("attachment.workflowRunId FK", () => {
     const ref = fk!.reference();
     expect(ref.columns[0].name).toBe("workflow_run_id");
     expect(ref.foreignColumns[0].name).toBe("id");
-    expect(fk!.onDelete).toBe("set null");
+    expect(fk!.onDelete).toBe("cascade");
     expect(
       indexes.some((i) =>
         i.config.columns.some(

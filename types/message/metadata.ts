@@ -47,7 +47,7 @@ export type CompactionMetadata = {
  * @property {boolean | undefined} subagentsEnabled - Whether subagent delegation was enabled for this message
  * @property {string | undefined} subagentModelId - Model identifier used by worker subagents
  * @property {string[] | undefined} subagentIds - Explicitly selected subagent IDs for this message
- * @property {string | undefined} assistantId - Assistant identifier active for this message
+ * @property {string | undefined} assistantId - Agent/Assistant identifier active for this message (dual-read from agentId ?? assistantId)
  *
  * @author Maruf Bepary
  */
@@ -57,6 +57,7 @@ export type ParsedMessageMetadata = {
     promptIds: string[];
     userContent: string;
   } | null;
+  promptIds?: string[];
   toolData: { toolCalls: ToolCall[]; toolResults: ToolResult[] } | null;
   modelId: string | null;
   selectedServerIds: string[] | null;

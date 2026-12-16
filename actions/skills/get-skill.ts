@@ -21,7 +21,7 @@ import type { SkillRow } from "@/types/skill/skill-row";
 export const getSkill = defineAction(
   async (id: string): Promise<Result<SkillRow, CommonError>> => {
     const session = await requireSession();
-    const validatedId = z.string().uuid().safeParse(id);
+    const validatedId = z.uuid().safeParse(id);
     if (!validatedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

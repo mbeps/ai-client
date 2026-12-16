@@ -100,6 +100,29 @@ describe("createProjectSchema", () => {
     const result = createProjectSchema.safeParse({ name: "Valid" });
     expect(result.success).toBe(true);
   });
+
+  it("validates knowledgebaseId as UUID, empty string, or null", () => {
+    expect(
+      createProjectSchema.safeParse({
+        name: "Valid",
+        knowledgebaseId: "550e8400-e29b-41d4-a716-446655440000",
+      }).success,
+    ).toBe(true);
+    expect(
+      createProjectSchema.safeParse({ name: "Valid", knowledgebaseId: "" })
+        .success,
+    ).toBe(true);
+    expect(
+      createProjectSchema.safeParse({ name: "Valid", knowledgebaseId: null })
+        .success,
+    ).toBe(true);
+    expect(
+      createProjectSchema.safeParse({
+        name: "Valid",
+        knowledgebaseId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

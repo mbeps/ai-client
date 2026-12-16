@@ -34,7 +34,6 @@ export function buildDefaultWorkflowGraph(): {
         data: {
           kind: "manual_trigger",
           variableName: "trigger",
-          requiresFileUpload: false,
         },
       },
       {
@@ -87,6 +86,70 @@ export function validateWorkflowGraphInput(
     });
   }
   return ok(true);
+}
+
+/**
+ * Remaps node and edge IDs to prevent global primary-key collisions across
+ * workflows while preserving IDs already owned by the target workflow on update.
+ * Rejects intra-graph duplicate node or edge IDs.
+ */
+export function remapWorkflowGraphIds(
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  ownedIds?: { nodeIds: Set<string>; edgeIds: Set<string> },
+): Result<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] }, CommonError> {
+  const seenNodeIds = new Set<string>();
+  const nodeIdMap = new Map<string, string>();
+  const remappedNodes: WorkflowNode[] = [];
+
+  for (const node of nodes) {
+    if (seenNodeIds.has(node.id)) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Duplicate node IDs are not allowed in a workflow graph",
+      });
+    }
+    seenNodeIds.add(node.id);
+    const nextId = ownedIds?.nodeIds.has(node.id) ? node.id : randomUUID();
+    nodeIdMap.set(node.id, nextId);
+    remappedNodes.push({ ...node, id: nextId });
+  }
+
+  const seenEdgeIds = new Set<string>();
+  const seenEdgeTuples = new Set<string>();
+  const remappedEdges: WorkflowEdge[] = [];
+
+  for (const edge of edges) {
+    if (seenEdgeIds.has(edge.id)) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Duplicate edge IDs are not allowed in a workflow graph",
+      });
+    }
+    seenEdgeIds.add(edge.id);
+    const sourceNodeId = nodeIdMap.get(edge.sourceNodeId) ?? edge.sourceNodeId;
+    const targetNodeId = nodeIdMap.get(edge.targetNodeId) ?? edge.targetNodeId;
+    if (sourceNodeId === targetNodeId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Self-loop edges are not allowed in a workflow graph",
+      });
+    }
+    const tupleKey = `${sourceNodeId}\0${targetNodeId}\0${edge.sourceHandle}\0${edge.targetHandle}`;
+    if (seenEdgeTuples.has(tupleKey)) {
+      continue;
+    }
+    seenEdgeTuples.add(tupleKey);
+    const nextId = ownedIds?.edgeIds.has(edge.id) ? edge.id : randomUUID();
+    remappedEdges.push({
+      ...edge,
+      id: nextId,
+      sourceNodeId,
+      targetNodeId,
+    });
+  }
+
+  return ok({ nodes: remappedNodes, edges: remappedEdges });
 }
 
 /**

@@ -29,12 +29,15 @@ type ProviderFormFieldsProps = {
   isEdit: boolean;
   /** True when editing an existing provider that has custom headers saved. */
   hasSavedHeaders?: boolean;
+  /** True when the user chose to clear saved custom headers on update. */
+  clearHeaders?: boolean;
   onNameChange: (value: string) => void;
   onBaseUrlChange: (value: string) => void;
   onApiKeyChange: (value: string) => void;
   onRequiresKeyChange: (value: boolean) => void;
   onIsEnabledChange: (value: boolean) => void;
   onHeaderRowsChange: (rows: HeaderRow[]) => void;
+  onClearHeadersChange?: (clear: boolean) => void;
 };
 
 /**
@@ -53,12 +56,14 @@ export function ProviderFormFields({
   headerRows,
   isEdit,
   hasSavedHeaders = false,
+  clearHeaders = false,
   onNameChange,
   onBaseUrlChange,
   onApiKeyChange,
   onRequiresKeyChange,
   onIsEnabledChange,
   onHeaderRowsChange,
+  onClearHeadersChange,
 }: ProviderFormFieldsProps) {
   const updateRow = (index: number, patch: Partial<HeaderRow>): void => {
     const next = [...headerRows];
@@ -104,7 +109,11 @@ export function ProviderFormFields({
             Disable for keyless providers such as local Ollama instances.
           </p>
         </div>
-        <Switch checked={requiresKey} onCheckedChange={onRequiresKeyChange} />
+        <Switch
+          checked={requiresKey}
+          onCheckedChange={onRequiresKeyChange}
+          aria-label="Requires API key"
+        />
       </div>
 
       {requiresKey && (
@@ -131,7 +140,11 @@ export function ProviderFormFields({
             Disabled providers stay configured but hidden from runtime routing.
           </p>
         </div>
-        <Switch checked={isEnabled} onCheckedChange={onIsEnabledChange} />
+        <Switch
+          checked={isEnabled}
+          onCheckedChange={onIsEnabledChange}
+          aria-label="Provider enabled"
+        />
       </div>
 
       <div className="space-y-2">
@@ -143,26 +156,37 @@ export function ProviderFormFields({
           </Button>
         </div>
         {isEdit && hasSavedHeaders && (
-          <p className="text-muted-foreground text-xs">
-            Custom headers are encrypted and cannot be read back. Leave empty to
-            keep current headers, or enter new key-value pairs to replace them.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground text-xs">
+              {clearHeaders
+                ? "Saved headers will be cleared on save."
+                : "Custom headers are encrypted and cannot be read back. Leave empty to keep current headers, or enter new key-value pairs to replace them."}
+            </p>
+            {onClearHeadersChange && (
+              <Button
+                type="button"
+                variant={clearHeaders ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => onClearHeadersChange(!clearHeaders)}
+              >
+                {clearHeaders ? "Keep saved headers" : "Clear saved headers"}
+              </Button>
+            )}
+          </div>
         )}
         <div className="space-y-2">
           {headerRows.map((row, index) => (
-            <div
-              // stable enough — index + key prevents partial-key collisions
-              key={`${index}-${row.key}`}
-              className="flex items-center gap-2"
-            >
+            <div key={index} className="flex items-center gap-2">
               <Input
                 value={row.key}
                 onChange={(e) => updateRow(index, { key: e.target.value })}
                 placeholder="Header name"
+                aria-label={`Header name ${index + 1}`}
               />
               <Input
                 value={row.value}
                 onChange={(e) => updateRow(index, { value: e.target.value })}
+                aria-label={`Header value ${index + 1}`}
                 placeholder={
                   isEdit && hasSavedHeaders
                     ? "Saved — enter new value to replace"
@@ -175,6 +199,7 @@ export function ProviderFormFields({
                 size="icon"
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive h-9 w-9"
                 onClick={() => removeRow(index)}
+                aria-label={`Remove header ${index + 1}`}
               >
                 <Trash2 className="h-4 w-4" />
                 <span className="sr-only">Remove</span>

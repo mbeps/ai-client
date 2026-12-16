@@ -15,16 +15,6 @@ export function buildSkillTree(
   emptyFolders: string[] = [],
 ): SkillTreeNode[] {
   const rootNodes: SkillTreeNode[] = [];
-
-  // Pinned root SKILL.md
-  rootNodes.push({
-    id: "SKILL.md",
-    name: "SKILL.md",
-    path: "SKILL.md",
-    type: "file",
-    isRootSkillMd: true,
-  });
-
   const folderMap = new Map<string, SkillTreeNode>();
 
   const getOrCreateFolder = (folderPath: string): SkillTreeNode => {
@@ -63,6 +53,15 @@ export function buildSkillTree(
     }
   }
 
+  // Pinned root SKILL.md (placed after emptyFolders and before files)
+  rootNodes.push({
+    id: "SKILL.md",
+    name: "SKILL.md",
+    path: "SKILL.md",
+    type: "file",
+    isRootSkillMd: true,
+  });
+
   // Insert all subfiles
   for (const file of files) {
     const cleaned = cleanPath(file.path);
@@ -92,6 +91,7 @@ export function buildSkillTree(
   // Sort helper: folders first, then files alphabetically
   const sortTreeNodes = (nodes: SkillTreeNode[]) => {
     nodes.sort((a, b) => {
+      if (a.isRootSkillMd) return -1;
       if (b.isRootSkillMd) return 1;
       if (a.type !== b.type) {
         return a.type === "folder" ? -1 : 1;

@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
 import { formatSubagentManifest } from "@/lib/subagents/format-subagent-manifest";
@@ -29,7 +30,7 @@ export interface BuildStepSystemPromptParams {
     globalContext: string | null;
     canvasConfig: WorkflowCanvasConfig;
   };
-  filteredTools: Record<string, any>;
+  filteredTools: ToolSet;
   skillCatalog: SkillSummary[];
   preloadedSkills: SkillRow[];
   kbContext: string;

@@ -29,7 +29,7 @@ export const renameChat = defineAction(
   ): Promise<Result<ChatRow, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
+    const parsedChatId = z.uuid().safeParse(chatId);
     const parsedTitle = renameChatSchema.safeParse({ title });
 
     if (!parsedChatId.success || !parsedTitle.success) {

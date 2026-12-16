@@ -1,15 +1,17 @@
 "use server";
 
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { Result } from "@/types/result";
@@ -27,38 +29,36 @@ import type { Result } from "@/types/result";
  */
 export const listDocuments = defineAction(
   async (kbId: string): Promise<Result<KbDocumentRow[], CommonError>> => {
-    const session = await requireSession();
-
-    const [kb] = await db
-      .select({ id: knowledgebase.id })
-      .from(knowledgebase)
-      .where(
-        and(
-          eq(knowledgebase.id, kbId),
-          eq(knowledgebase.userId, session.user.id),
-        ),
-      );
-
-    if (!kb) {
+    const idParsed = idField.safeParse(kbId);
+    if (!idParsed.success) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid knowledge base ID",
       });
     }
 
-    const docs = await db
-      .select()
-      .from(kbDocument)
-      .where(eq(kbDocument.kbId, kbId))
-      .orderBy(desc(kbDocument.createdAt));
+    const session = await requireSession();
 
-    const relations = await db
-      .select({
-        sourceDocId: kbDocumentRelation.sourceDocId,
-        targetDocId: kbDocumentRelation.targetDocId,
-      })
-      .from(kbDocumentRelation)
-      .where(eq(kbDocumentRelation.kbId, kbId));
+    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    if (!kbRes.ok) {
+      return kbRes;
+    }
+
+    const [docs, relations] = await Promise.all([
+      db
+        .select()
+        .from(kbDocument)
+        .where(eq(kbDocument.kbId, kbId))
+        .orderBy(desc(kbDocument.createdAt))
+        .limit(KB_CONFIG.MAX_DOCS_PER_KB),
+      db
+        .select({
+          sourceDocId: kbDocumentRelation.sourceDocId,
+          targetDocId: kbDocumentRelation.targetDocId,
+        })
+        .from(kbDocumentRelation)
+        .where(eq(kbDocumentRelation.kbId, kbId)),
+    ]);
 
     const relationCounts = new Map<string, number>();
     for (const rel of relations) {

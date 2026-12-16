@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Bot,
-  Mic,
   Plus,
   Save,
   ShieldCheck,
@@ -9,12 +8,13 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AttachmentsMenu } from "@/components/chat/attachments-menu";
 import { ContextUsagePill } from "@/components/chat/context-usage-pill";
 import {
   ReasoningEffortSelector,
   ReasoningEffortSlider,
+  supportsReasoningEffort,
 } from "@/components/chat/input/reasoning-effort-selector";
 import { ModelSelector } from "@/components/shared/model-selector";
 import { Button } from "@/components/ui/button";
@@ -31,8 +31,16 @@ import {
 } from "@/components/ui/tooltip";
 import { parseInternalToolApprovals } from "@/config/tool-approval";
 import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { UserModelOption } from "@/hooks/use-user-models";
+import {
+  formatActiveCanvasSection,
+  formatUserMemoriesSection,
+} from "@/lib/chat/build-system-prompt";
+import { estimateTokens } from "@/lib/chat/estimate-tokens";
+import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
+import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
@@ -160,16 +168,15 @@ function SendStopButton({
   onSend: () => void;
   submitLabel?: string;
   isSendDisabled: boolean;
-  approvalMode?: ApprovalMode;
-  onToggleApprovalMode?: () => void;
-  minimalMode?: boolean;
 }) {
   if (isLoading) {
     return (
       <Button
+        type="button"
         size="icon"
         variant="destructive"
         className="h-7 w-7 rounded-full"
+        aria-label="Stop generation"
         onClick={onStop}
       >
         <Square className="h-3 w-3 fill-current" />
@@ -179,6 +186,7 @@ function SendStopButton({
 
   return (
     <Button
+      type="button"
       size="icon"
       className="h-7 w-7 rounded-full"
       onClick={onSend}
@@ -204,6 +212,7 @@ function SendStopButton({
 function CancelButton({ onCancel }: { onCancel: () => void }) {
   return (
     <Button
+      type="button"
       variant="ghost"
       size="icon"
       onClick={onCancel}
@@ -211,27 +220,6 @@ function CancelButton({ onCancel }: { onCancel: () => void }) {
       aria-label="Cancel"
     >
       <X className="h-3.5 w-3.5" />
-    </Button>
-  );
-}
-
-/**
- * Renders the voice input button component.
- *
- * @param props - Component properties.
- * @returns The rendered JSX element.
- * @author Maruf Bepary
- */
-function VoiceInputButton({ disabled }: { disabled: boolean }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => {}} // TODO: Implement voice
-      className="text-muted-foreground hover:text-foreground h-7 w-7"
-      disabled={disabled}
-    >
-      <Mic className="h-3.5 w-3.5" />
     </Button>
   );
 }
@@ -291,7 +279,17 @@ interface ChatInputActionButtonsProps {
   subagentsEnabled: boolean;
   onOpenSubagents: () => void;
   thread: Message[];
-  selectedModelObj: any;
+  selectedModelObj:
+    | UserModelOption
+    | {
+        contextWindow?: number | null;
+        supportsReasoningEffort?: boolean;
+        reasoningEffortFormat?: string | null;
+        capTools?: boolean | null;
+        capReasoning?: boolean | null;
+      }
+    | null
+    | undefined;
   input: string;
   attachments: Attachment[];
   systemPrompt?: string;
@@ -299,6 +297,8 @@ interface ChatInputActionButtonsProps {
   selectedServerCount: number;
   selectedSkillTokens: number;
   availableSkillCount: number;
+  memoryTokens?: number;
+  activeCanvasTokens?: number;
   onCompact?: () => void;
   isCompacting?: boolean;
   canCompact?: boolean;
@@ -329,7 +329,9 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
       )}
       <ContextUsagePill
         thread={props.thread}
-        selectedModel={props.selectedModelObj ?? undefined}
+        selectedModel={
+          (props.selectedModelObj as UserModelOption | null) ?? undefined
+        }
         input={props.input}
         draftAttachments={props.attachments}
         systemPrompt={props.systemPrompt}
@@ -337,12 +339,13 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
         mcpServerCount={props.selectedServerCount}
         selectedSkillTokens={props.selectedSkillTokens}
         availableSkillCount={props.availableSkillCount}
+        memoryTokens={props.memoryTokens}
+        activeCanvasTokens={props.activeCanvasTokens}
         onCompact={props.onCompact}
         isCompacting={props.isCompacting}
         canCompact={props.canCompact}
       />
       {props.onCancel && <CancelButton onCancel={props.onCancel} />}
-      <VoiceInputButton disabled={props.hasNoModels} />
       {props.onToggleApprovalMode && (
         <ApprovalModeToggleButton
           mode={props.approvalMode ?? "ask"}
@@ -356,9 +359,6 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
         onSend={props.onSend}
         submitLabel={props.submitLabel}
         isSendDisabled={props.isSendDisabled}
-        approvalMode={props.approvalMode}
-        onToggleApprovalMode={props.onToggleApprovalMode}
-        minimalMode={props.minimalMode}
       />
     </div>
   );
@@ -401,12 +401,24 @@ export interface ChatInputToolbarProps {
   modelId: string;
   setModelId: (id: string) => void;
   thread: Message[];
-  selectedModelObj: any;
+  selectedModelObj:
+    | UserModelOption
+    | {
+        contextWindow?: number | null;
+        supportsReasoningEffort?: boolean;
+        reasoningEffortFormat?: string | null;
+        capTools?: boolean | null;
+        capReasoning?: boolean | null;
+      }
+    | null
+    | undefined;
   input: string;
   attachments: Attachment[];
   systemPrompt?: string;
   selectedSkillTokens: number;
   availableSkillCount: number;
+  memoryTokens?: number;
+  activeCanvasTokens?: number;
   onCompact?: () => void;
   isCompacting?: boolean;
   canCompact?: boolean;
@@ -434,21 +446,56 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
   const rawInternalToolApprovals = useAppStore(
     (s) => s.userSettings?.internalToolApprovals,
   );
-  const internalToolOverrides = parseInternalToolApprovals(
-    rawInternalToolApprovals,
+  const memories = useAppStore((s) => s.memories);
+  const memoryEnabled = useAppStore(
+    (s) => s.userSettings?.memoryEnabled ?? true,
   );
-  const activeToolNames = resolveActiveContextToolNames({
-    selectedTools: props.selectedTools,
-    supportsTools: props.supportsTools,
-    internalToolOverrides,
-  });
+  const computedMemoryTokens = useMemo(() => {
+    if (props.memoryTokens !== undefined) return props.memoryTokens;
+    if (props.minimalMode || !memoryEnabled || !memories?.length) return 0;
+    return estimateTokens(
+      formatUserMemoriesSection(
+        memories.slice(0, MEMORY_RETRIEVAL_LIMIT).map((m) => m.content),
+      ),
+    );
+  }, [props.memoryTokens, props.minimalMode, memoryEnabled, memories]);
+  const computedActiveCanvasTokens = useMemo(() => {
+    if (props.activeCanvasTokens !== undefined) {
+      return props.activeCanvasTokens;
+    }
+    if (props.minimalMode || props.thread.length === 0) return 0;
+    const artifacts = extractThreadCanvasArtifacts(props.thread);
+    if (artifacts.length === 0) return 0;
+    return estimateTokens(formatActiveCanvasSection(artifacts));
+  }, [props.activeCanvasTokens, props.minimalMode, props.thread]);
+  const internalToolOverrides = useMemo(
+    () => parseInternalToolApprovals(rawInternalToolApprovals),
+    [rawInternalToolApprovals],
+  );
+  const rawActiveToolNames = useMemo(
+    () =>
+      resolveActiveContextToolNames({
+        selectedTools: props.selectedTools,
+        supportsTools: props.supportsTools,
+        internalToolOverrides,
+      }),
+    [props.selectedTools, props.supportsTools, internalToolOverrides],
+  );
+  const activeToolNames = useMemo(
+    () =>
+      props.excludedInternalToolIds?.length
+        ? rawActiveToolNames.filter(
+            (name) => !props.excludedInternalToolIds?.includes(name),
+          )
+        : rawActiveToolNames,
+    [rawActiveToolNames, props.excludedInternalToolIds],
+  );
   const selectedServerCount = props.supportsTools
     ? props.selectedServerIds.size
     : 0;
   const canConfigureReasoning = Boolean(
     props.selectedModelObj?.capReasoning &&
-      props.selectedModelObj?.reasoningEffortFormat &&
-      props.selectedModelObj?.reasoningEffortFormat !== "none",
+      supportsReasoningEffort(props.selectedModelObj),
   );
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [isNarrow, setIsNarrow] = useState(false);
@@ -491,10 +538,8 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
               selectedPromptIds={props.selectedPromptIds}
               onTogglePrompt={props.handleTogglePrompt}
               onClearPrompts={props.handleClearPrompts}
-              supportsVision={props.supportsVision}
               supportsTools={props.supportsTools}
               excludedInternalToolIds={props.excludedInternalToolIds}
-              subagentsEnabled={props.subagentsEnabled}
               onOpenSubagents={props.handleOpenSubagents}
             />
           </ChatInputAttachmentsTrigger>
@@ -541,6 +586,8 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
         selectedServerCount={selectedServerCount}
         selectedSkillTokens={props.selectedSkillTokens}
         availableSkillCount={props.availableSkillCount}
+        memoryTokens={computedMemoryTokens}
+        activeCanvasTokens={computedActiveCanvasTokens}
         onCompact={props.onCompact}
         isCompacting={props.isCompacting}
         canCompact={props.canCompact}

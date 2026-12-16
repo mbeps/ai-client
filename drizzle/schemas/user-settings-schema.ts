@@ -1,6 +1,10 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text } from "drizzle-orm/pg-core";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { user } from "@/drizzle/schemas/auth-schema";
+import {
+  entityIdColumn,
+  timestampColumns,
+} from "@/drizzle/schemas/schema-helpers";
 
 /**
  * Stores application-wide user preferences and settings.
@@ -11,9 +15,7 @@ import { user } from "@/drizzle/schemas/auth-schema";
 export const userSettings = pgTable(
   "user_settings",
   {
-    id: text("id")
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: entityIdColumn(),
     userId: text("user_id")
       .notNull()
       .unique()
@@ -35,11 +37,15 @@ export const userSettings = pgTable(
       .notNull()
       .default(false),
     internalToolApprovals: text("internal_tool_approvals"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    ...timestampColumns(),
   },
-  (table) => [index("user_settings_user_id_idx").on(table.userId)],
+  (table) => [
+    index("user_settings_default_chat_model_id_idx").on(
+      table.defaultChatModelId,
+    ),
+    index("user_settings_default_embedding_model_id_idx").on(
+      table.defaultEmbeddingModelId,
+    ),
+    index("user_settings_default_kb_model_id_idx").on(table.defaultKbModelId),
+  ],
 );

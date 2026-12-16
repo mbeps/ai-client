@@ -6,6 +6,7 @@ import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-r
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { invalidateProviderCache } from "@/lib/providers/invalidate-provider-cache";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
+import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 
 vi.mock("@/actions/providers/list-providers", () => ({
@@ -101,7 +102,7 @@ describe("useProviders hook", () => {
     expect(fetchProviderRegistryWithCache).toHaveBeenCalledWith(
       "providers",
       expect.any(Function),
-      { force: true },
+      { force: false },
     );
   });
 
@@ -146,10 +147,9 @@ describe("useProviders hook", () => {
     const { result } = renderHook(() => useProviders());
 
     await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
+      expect(result.current.error).toBe("Network fail 2");
     });
-
-    expect(result.current.error).toBe("Network fail 2");
+    expect(result.current.isLoading).toBe(false);
     expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(2);
   });
 
@@ -164,10 +164,9 @@ describe("useProviders hook", () => {
     const { result } = renderHook(() => useProviders());
 
     await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
+      expect(result.current.error).toBe("Failed to load providers");
     });
-
-    expect(result.current.error).toBe("Failed to load providers");
+    expect(result.current.isLoading).toBe(false);
   });
 
   it("falls back to an empty cached-length when the providers cache is undefined", async () => {
@@ -224,6 +223,101 @@ describe("useProviders hook", () => {
     } as any);
 
     await expect(capturedFetcher!()).rejects.toThrow("DB query failed");
+  });
+
+  it("treats cached empty array [] with fresh cache as hydrated (no fetch, isLoading=false)", async () => {
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue([]);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(true);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+
+    const { result } = renderHook(() => useProviders());
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.providers).toEqual([]);
+    expect(fetchProviderRegistryWithCache).not.toHaveBeenCalled();
+  });
+
+  it("discards in-flight resolution and rejection when cache generation increments mid-flight (sign-out)", async () => {
+    providerRegistryCacheStore.cache.providers.generation = 0;
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue(null);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(false);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+
+    let resolveFetch!: (val: unknown[]) => void;
+    vi.mocked(fetchProviderRegistryWithCache).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() => useProviders());
+
+    await waitFor(() => {
+      expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(1);
+    });
+
+    // Simulate silent sign-out invalidation bumping generation
+    providerRegistryCacheStore.cache.providers.generation += 1;
+
+    await act(async () => {
+      resolveFetch([{ id: "stale-prov", name: "Stale" }]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(result.current.providers).toEqual([]);
+
+    // Also verify rejection after generation bump is discarded without error/retry
+    let rejectFetch!: (err: Error) => void;
+    vi.mocked(fetchProviderRegistryWithCache).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFetch = reject;
+        }),
+    );
+
+    const { result: result2 } = renderHook(() => useProviders());
+    await waitFor(() => {
+      expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(2);
+    });
+
+    providerRegistryCacheStore.cache.providers.generation += 1;
+    await act(async () => {
+      rejectFetch(new Error("Stale error"));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(result2.current.error).toBeNull();
+    expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards response when unmounted mid-flight", async () => {
+    providerRegistryCacheStore.cache.providers.generation = 0;
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue(null);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(false);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+
+    let resolveFetch!: (val: unknown[]) => void;
+    vi.mocked(fetchProviderRegistryWithCache).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const { unmount } = renderHook(() => useProviders());
+    await waitFor(() => {
+      expect(fetchProviderRegistryWithCache).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    await act(async () => {
+      resolveFetch([{ id: "p-unmount" }]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
   });
 });
 

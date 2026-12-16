@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   executeToolDownloadFallback,
   isFileProducerOrMutationTool,
+  isInternalNonProducerTool,
   isStagingTool,
+  isToolErrorResult,
+  MAX_FALLBACK_DOWNLOADS_PER_TURN,
 } from "@/lib/chat/tool-download-fallback";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { CompletedToolRecord } from "@/lib/inngest/functions/chat-response";
@@ -909,6 +912,88 @@ describe("executeToolDownloadFallback", () => {
     expect(results).toHaveLength(0);
     expect(downloadMock).not.toHaveBeenCalled();
   });
+
+  it("inspects AI SDK 7 inputSchema, forwards abortSignal/serverName, and gates toolApproval", async () => {
+    const downloadShapeMock = vi.fn().mockResolvedValue({ file_content: "ok" });
+    const downloadJsonSchemaMock = vi.fn().mockResolvedValue({ file_content: "ok2" });
+    const downloadGatedMock = vi.fn().mockResolvedValue({ file_content: "blocked" });
+    const emit = vi.fn();
+    const controller = new AbortController();
+
+    const completedTools: CompletedToolRecord[] = [
+      { toolCallId: "tc-shape", toolName: "create_a", args: { file_path: "a.pdf" } },
+      { toolCallId: "tc-json", toolName: "create_b", args: { file_path: "b.csv" } },
+      { toolCallId: "tc-gated", toolName: "create_c", args: { file_path: "c.xlsx" } },
+    ];
+
+    const activeTools = {
+      create_a: { execute: vi.fn() },
+      create_b: { execute: vi.fn() },
+      create_c: { execute: vi.fn() },
+      download_a: {
+        inputSchema: { shape: { path: {} } },
+        execute: downloadShapeMock,
+      },
+      download_b: {
+        inputSchema: { jsonSchema: { properties: { filePath: {} } } },
+        execute: downloadJsonSchemaMock,
+      },
+      download_c: {
+        inputSchema: { properties: { file_path: {} } },
+        execute: downloadGatedMock,
+      },
+    };
+
+    const toolSourceMap = {
+      create_a: "srv-a",
+      download_a: "srv-a",
+      create_b: "srv-b",
+      download_b: "srv-b",
+      create_c: "srv-c",
+      download_c: "srv-c",
+    };
+
+    const results = await executeToolDownloadFallback({
+      completedTools,
+      activeTools,
+      toolSourceMap,
+      emit,
+      abortSignal: controller.signal,
+      toolApproval: {
+        download_a: "not-applicable",
+        download_b: "not-applicable",
+        download_c: "user-approval",
+      },
+    });
+
+    expect(results).toHaveLength(2);
+    expect(downloadShapeMock).toHaveBeenCalledWith(
+      { path: "a.pdf" },
+      expect.objectContaining({ abortSignal: controller.signal }),
+    );
+    expect(downloadJsonSchemaMock).toHaveBeenCalledWith(
+      { filePath: "b.csv" },
+      expect.objectContaining({ abortSignal: controller.signal }),
+    );
+    expect(downloadGatedMock).not.toHaveBeenCalled();
+    expect(results[0].serverName).toBe("srv-a");
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tool-call",
+        toolName: "download_a",
+        serverName: "srv-a",
+      }),
+    );
+
+    controller.abort();
+    const abortedResults = await executeToolDownloadFallback({
+      completedTools: [{ toolCallId: "tc-abort", toolName: "create_a", args: { file_path: "z.pdf" } }],
+      activeTools,
+      toolSourceMap,
+      abortSignal: controller.signal,
+    });
+    expect(abortedResults).toHaveLength(0);
+  });
 });
 
 describe("isStagingTool & isFileProducerOrMutationTool", () => {
@@ -973,5 +1058,121 @@ describe("isStagingTool & isFileProducerOrMutationTool", () => {
     // Unknown non-producer tools -> false
     expect(isFileProducerOrMutationTool("rival_search")).toBe(false);
     expect(isFileProducerOrMutationTool("ping")).toBe(false);
+  });
+
+  it("does not suppress report.xlsx fallback when my_report.xlsx was already downloaded", async () => {
+    const downloadMock = vi
+      .fn()
+      .mockResolvedValue({ file_content: "ZGF0YQ==", filename: "report.xlsx" });
+
+    const completedTools: CompletedToolRecord[] = [
+      {
+        toolCallId: "tc-dl-other",
+        toolName: "download_file",
+        args: { file_path: "/tmp/my_report.xlsx" },
+        result: { file_content: "b3RoZXI=", filename: "my_report.xlsx" },
+      },
+      {
+        toolCallId: "tc-create",
+        toolName: "create_workbook",
+        args: { file_path: "/tmp/report.xlsx" },
+        result: { ok: true },
+      },
+    ];
+
+    const results = await executeToolDownloadFallback({
+      completedTools,
+      activeTools: {
+        create_workbook: { execute: vi.fn() } as any,
+        download_file: { execute: downloadMock } as any,
+      },
+      toolSourceMap: {
+        create_workbook: "excel",
+        download_file: "excel",
+      },
+    });
+
+    expect(results).toHaveLength(1);
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    expect(downloadMock).toHaveBeenCalledWith(
+      { file_path: "/tmp/report.xlsx" },
+      expect.objectContaining({ messages: [] }),
+    );
+  });
+
+  it("caps fallback downloads per turn at MAX_FALLBACK_DOWNLOADS_PER_TURN", async () => {
+    expect(MAX_FALLBACK_DOWNLOADS_PER_TURN).toBe(10);
+    const downloadMock = vi.fn().mockResolvedValue({ file_content: "ZGF0YQ==" });
+    const completedTools: CompletedToolRecord[] = Array.from(
+      { length: 12 },
+      (_, idx) => ({
+        toolCallId: `tc-create-${idx}`,
+        toolName: "create_workbook",
+        args: { file_path: `/tmp/file_${idx}.xlsx` },
+        result: { ok: true },
+      }),
+    );
+
+    const results = await executeToolDownloadFallback({
+      completedTools,
+      activeTools: {
+        create_workbook: { execute: vi.fn() } as any,
+        download_file: { execute: downloadMock } as any,
+      },
+      toolSourceMap: {
+        create_workbook: "excel",
+        download_file: "excel",
+      },
+    });
+
+    expect(results).toHaveLength(10);
+    expect(downloadMock).toHaveBeenCalledTimes(10);
+  });
+
+  it("exports isInternalNonProducerTool and isToolErrorResult helpers", () => {
+    expect(isInternalNonProducerTool("scratchpad_write")).toBe(true);
+    expect(isInternalNonProducerTool("create_workbook")).toBe(false);
+    expect(isToolErrorResult({ error: "boom" })).toBe(true);
+    expect(isToolErrorResult({ isError: true })).toBe(true);
+    expect(isToolErrorResult({ ok: true })).toBe(false);
+  });
+
+  it("stops processing remaining candidates if abortSignal aborts mid-loop", async () => {
+    const controller = new AbortController();
+    const downloadMock = vi.fn().mockImplementation(async () => {
+      controller.abort();
+      return { file_content: "ZGF0YQ==" };
+    });
+
+    const completedTools: CompletedToolRecord[] = [
+      {
+        toolCallId: "tc-1",
+        toolName: "create_workbook",
+        args: { file_path: "/tmp/one.xlsx" },
+        result: { ok: true },
+      },
+      {
+        toolCallId: "tc-2",
+        toolName: "create_workbook",
+        args: { file_path: "/tmp/two.xlsx" },
+        result: { ok: true },
+      },
+    ];
+
+    const results = await executeToolDownloadFallback({
+      completedTools,
+      activeTools: {
+        create_workbook: { execute: vi.fn() } as any,
+        download_file: { execute: downloadMock } as any,
+      },
+      toolSourceMap: {
+        create_workbook: "excel",
+        download_file: "excel",
+      },
+      abortSignal: controller.signal,
+    });
+
+    expect(results).toHaveLength(1);
+    expect(downloadMock).toHaveBeenCalledTimes(1);
   });
 });

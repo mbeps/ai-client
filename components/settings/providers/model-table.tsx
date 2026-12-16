@@ -75,14 +75,6 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
   } = useModelTableModals();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const { busyModelId, runModelAction, handleBulkAction, executeBulkDelete } =
-    useModelTableActions(
-      onRefresh,
-      selectedIds,
-      setSelectedIds,
-      setIsBulkDeleteConfirmOpen,
-    );
-
   const providerNameById = useMemo(
     () =>
       Object.fromEntries(
@@ -119,14 +111,53 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
     statusFilter,
   ]);
 
+  const visibleSelectedIds = useMemo(
+    () =>
+      new Set(
+        filteredModels.filter((m) => selectedIds.has(m.id)).map((m) => m.id),
+      ),
+    [filteredModels, selectedIds],
+  );
+
+  const { busyModelId, runModelAction, handleBulkAction, executeBulkDelete } =
+    useModelTableActions(
+      onRefresh,
+      visibleSelectedIds,
+      setSelectedIds,
+      setIsBulkDeleteConfirmOpen,
+    );
+
   const toggleSelectAll = useCallback(() => {
+    if (
+      filteredModels.length > 0 &&
+      visibleSelectedIds.size === filteredModels.length
+    ) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const m of filteredModels) {
+          next.delete(m.id);
+        }
+        return next;
+      });
+      return;
+    }
     setSelectedIds((prev) => {
-      if (prev.size === filteredModels.length) {
-        return new Set();
+      const next = new Set(prev);
+      for (const m of filteredModels) {
+        next.add(m.id);
       }
-      return new Set(filteredModels.map((m) => m.id));
+      return next;
     });
-  }, [filteredModels]);
+  }, [filteredModels, visibleSelectedIds.size]);
+
+  const handleToggleEnabled = useCallback(
+    (model: AiModelRow, checked: boolean) =>
+      void runModelAction(model.id, async () => {
+        const res = await updateModels(model.id, { isEnabled: checked });
+        if (!res.ok) throw new Error(res.error.message);
+      }),
+    [runModelAction],
+  );
 
   const toggleSelectOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -141,7 +172,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Filter Row */}
       <ModelTableFilterToolbar
         search={search}
@@ -157,20 +188,20 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
 
       {/* Actions Row */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <div className="text-muted-foreground flex items-center gap-2 text-sm">
             <span>
               {filteredModels.length}{" "}
               {filteredModels.length === 1 ? "model" : "models"} found
             </span>
-            {selectedIds.size > 0 && (
+            {visibleSelectedIds.size > 0 && (
               <Badge variant="secondary" className="font-mono text-xs">
-                {selectedIds.size} selected
+                {visibleSelectedIds.size} selected
               </Badge>
             )}
           </div>
 
-          {selectedIds.size > 0 && (
+          {visibleSelectedIds.size > 0 && (
             <ModelTableBulkActions
               isBusy={busyModelId === "bulk"}
               onBulkAction={(action) => void handleBulkAction(action)}
@@ -178,17 +209,24 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button size="sm" asChild disabled={providers.length === 0}>
-            <Link href={ROUTES.SETTINGS.MODELS.new}>
+        <div className="flex shrink-0 items-center gap-2">
+          {providers.length === 0 ? (
+            <Button size="sm" disabled>
               <Plus className="mr-2 h-4 w-4" />
               Add Model
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button size="sm" asChild>
+              <Link href={ROUTES.SETTINGS.MODELS.new}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add Model
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="rounded-md border">
+      <div className="w-full overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -196,7 +234,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                 <Checkbox
                   checked={
                     filteredModels.length > 0 &&
-                    selectedIds.size === filteredModels.length
+                    visibleSelectedIds.size === filteredModels.length
                   }
                   onCheckedChange={toggleSelectAll}
                   aria-label="Select all"
@@ -218,18 +256,11 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                 key={model.id}
                 model={model}
                 providerName={providerNameById[model.providerId] ?? "Unknown"}
-                isSelected={selectedIds.has(model.id)}
+                isSelected={visibleSelectedIds.has(model.id)}
                 isBusy={busyModelId === model.id}
                 onToggleSelect={toggleSelectOne}
-                onToggleEnabled={(m, checked) =>
-                  void runModelAction(m.id, async () => {
-                    const res = await updateModels(m.id, {
-                      isEnabled: checked,
-                    });
-                    if (!res.ok) throw new Error(res.error.message);
-                  })
-                }
-                onDelete={(m) => setModelToDelete(m)}
+                onToggleEnabled={handleToggleEnabled}
+                onDelete={setModelToDelete}
               />
             ))}
 
@@ -262,7 +293,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
         }}
         isBulkDeleteConfirmOpen={isBulkDeleteConfirmOpen}
         onCloseBulkDelete={() => setIsBulkDeleteConfirmOpen(false)}
-        selectedCount={selectedIds.size}
+        selectedCount={visibleSelectedIds.size}
         isBulkDeleteLoading={busyModelId === "bulk"}
         onConfirmBulkDelete={executeBulkDelete}
       />

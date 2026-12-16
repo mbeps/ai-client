@@ -81,7 +81,11 @@ export function matchesJobFilter(
   activeTab: JobFilterTab,
   searchQuery: string,
 ): boolean {
-  if (!matchesJobTab(job.status, activeTab)) {
+  const matchesTab =
+    (matchesJobTab(job.status, activeTab) &&
+      !(activeTab === "completed" && job.approval)) ||
+    (activeTab === "running" && Boolean(job.approval));
+  if (!matchesTab) {
     return false;
   }
   return matchesJobSearch(job, searchQuery.trim().toLowerCase());
@@ -113,8 +117,11 @@ export function computeStatCounts(jobs: readonly JobItem[]): JobsStatCounts {
 
   for (const j of jobs) {
     const field = STATUS_FIELD_MAP[j.status];
-    if (field) {
+    if (field && !(j.status === "COMPLETED" && j.approval)) {
       counts[field] += 1;
+    }
+    if (j.approval && j.status !== "RUNNING") {
+      counts.running += 1;
     }
   }
 

@@ -31,7 +31,7 @@ export async function readSkillFileForUser(
   if (isSkillBodyPath(cleanPathValue)) {
     return {
       path: cleanPathValue,
-      bytes: existing.content.length,
+      bytes: Buffer.byteLength(existing.content, "utf8"),
       target: "skill-md",
       content: existing.content,
     };
@@ -44,7 +44,7 @@ export async function readSkillFileForUser(
 
   return {
     path: cleanPathValue,
-    bytes: found.content.length,
+    bytes: Buffer.byteLength(found.content, "utf8"),
     target: "bundled",
     content: found.content,
   };

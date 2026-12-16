@@ -4,7 +4,7 @@ const mockLoadMcpServers = vi.hoisted(() => vi.fn());
 const mockToastSuccess = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/mcp/discover-mcp-server-tools", () => ({
+vi.mock("@/actions/mcp/discover-mcp-server-tools", () => ({
   discoverMcpServerTools: mockDiscoverMcpServerTools,
 }));
 
@@ -25,6 +25,7 @@ vi.mock("sonner", () => ({
 }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolList } from "@/components/mcp/tool-list";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -49,26 +50,29 @@ describe("ToolList", () => {
     vi.clearAllMocks();
     mockLoadMcpServers.mockResolvedValue(undefined);
     mockDiscoverMcpServerTools.mockResolvedValue({
-      tools: [
-        {
-          name: "search",
-          description: "Search docs",
-          inputSchema: {
-            type: "object",
-            properties: {
-              query: { type: "string", description: "Search query" },
+      ok: true,
+      value: {
+        tools: [
+          {
+            name: "search",
+            description: "Search docs",
+            inputSchema: {
+              type: "object",
+              properties: {
+                query: { type: ["string", "null"], description: "Search query" },
+              },
+              required: ["query"],
             },
-            required: ["query"],
           },
-        },
-        {
-          name: "delete_item",
-          description: "Delete an item",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ],
-      resources: [],
-      prompts: [],
+          {
+            name: "delete_item",
+            description: "Delete an item",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+        resources: [],
+        prompts: [],
+      },
     });
   });
 
@@ -103,10 +107,12 @@ describe("ToolList", () => {
     expect(nestedButtons).toHaveLength(0);
   });
 
-  it("toggles a single tool approval and prunes stale tool names", async () => {
+  it("toggles a single tool approval and preserves undiscovered tool names", async () => {
     mockUpdateMcpToolApprovals.mockResolvedValue({
       ok: true,
-      value: { autoApprovedTools: ["search", "delete_item"] },
+      value: {
+        autoApprovedTools: ["search", "stale_removed_tool", "delete_item"],
+      },
     });
 
     render(
@@ -125,7 +131,7 @@ describe("ToolList", () => {
     await waitFor(() => {
       expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
         serverId: "srv-1",
-        autoApprovedTools: ["search", "delete_item"],
+        autoApprovedTools: ["search", "stale_removed_tool", "delete_item"],
         blockedTools: [],
       });
     });
@@ -353,5 +359,263 @@ describe("ToolList", () => {
     expect(await screen.findByText("Search docs")).toBeInTheDocument();
     expect(screen.getByText("query")).toBeInTheDocument();
     expect(screen.getByText("Search query")).toBeInTheDocument();
+  });
+
+  it("preserves undiscovered autoApprovedTools including wildcard and sets roving tabIndex on radios", async () => {
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: {
+        autoApprovedTools: ["*", "undiscovered_tool", "search"],
+        blockedTools: [],
+      },
+    });
+
+    render(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: ["*", "undiscovered_tool"],
+        })}
+      />,
+    );
+
+    const searchAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow search",
+    });
+    const searchNeedsApproval = screen.getByRole("radio", {
+      name: "Needs approval search",
+    });
+    expect(searchNeedsApproval).toHaveAttribute("tabindex", "0");
+    expect(searchAlwaysAllow).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.click(searchAlwaysAllow);
+
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: ["*", "undiscovered_tool", "search"],
+        blockedTools: [],
+      });
+    });
+  });
+
+  it("supports arrow-key navigation with wrap-around focus and selection in tool approval radiogroup", async () => {
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: [] },
+    });
+
+    const parentKeyDown = vi.fn();
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <ToolList server={createServer({ autoApprovedTools: ["search"] })} />
+      </div>,
+    );
+
+    const searchAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow search",
+    });
+    const searchNeedsApproval = screen.getByRole("radio", {
+      name: "Needs approval search",
+    });
+    const searchBlocked = screen.getByRole("radio", {
+      name: "Blocked search",
+    });
+
+    searchAlwaysAllow.focus();
+    expect(document.activeElement).toBe(searchAlwaysAllow);
+
+    // ArrowRight moves from Always allow -> Needs approval
+    fireEvent.keyDown(searchAlwaysAllow, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(searchNeedsApproval);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: [],
+      });
+      expect(searchNeedsApproval).not.toBeDisabled();
+    });
+
+    // ArrowDown moves from Needs approval -> Blocked
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: ["search"] },
+    });
+    fireEvent.keyDown(searchNeedsApproval, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(searchBlocked);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: ["search"],
+      });
+      expect(searchBlocked).not.toBeDisabled();
+    });
+
+    // ArrowRight from Blocked wraps around -> Always allow
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: ["search"], blockedTools: [] },
+    });
+    fireEvent.keyDown(searchBlocked, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(searchAlwaysAllow);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: ["search"],
+        blockedTools: [],
+      });
+      expect(searchAlwaysAllow).not.toBeDisabled();
+    });
+
+    // ArrowLeft from Always allow wraps around -> Blocked
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: ["search"] },
+    });
+    fireEvent.keyDown(searchAlwaysAllow, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(searchBlocked);
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: ["search"],
+      });
+      expect(searchBlocked).not.toBeDisabled();
+    });
+
+    // ArrowUp moves from Blocked -> Needs approval and stops propagation to ancestors
+    mockUpdateMcpToolApprovals.mockResolvedValue({
+      ok: true,
+      value: { autoApprovedTools: [], blockedTools: [] },
+    });
+    fireEvent.keyDown(searchBlocked, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(searchNeedsApproval);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockUpdateMcpToolApprovals).toHaveBeenCalledWith({
+        serverId: "srv-1",
+        autoApprovedTools: [],
+        blockedTools: [],
+      });
+      expect(searchNeedsApproval).not.toBeDisabled();
+    });
+  });
+
+  it("rolls back approval state and shows toast.error when updateMcpToolApprovals throws", async () => {
+    mockUpdateMcpToolApprovals.mockRejectedValueOnce(new Error("Network failure"));
+
+    render(<ToolList server={createServer({ autoApprovedTools: ["search"] })} />);
+
+    const deleteAlwaysAllow = await screen.findByRole("radio", {
+      name: "Always allow delete_item",
+    });
+    fireEvent.click(deleteAlwaysAllow);
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Failed to update tool approval settings",
+      );
+      expect(deleteAlwaysAllow).toHaveAttribute("aria-checked", "false");
+    });
+  });
+
+  it("formats array prop.type as union string", async () => {
+    render(<ToolList server={createServer()} />);
+    fireEvent.click(await screen.findByText("search"));
+    expect(screen.getByText("string | null")).toBeInTheDocument();
+  });
+
+  it("handles undefined approval arrays, scalar prop types, missing inputSchema properties, and keyboard no-ops", async () => {
+    mockDiscoverMcpServerTools.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        tools: [
+          {
+            name: "ping",
+            description: "Ping server",
+            inputSchema: {
+              type: "object",
+              properties: {
+                target: { type: "string", description: "Target host" },
+              },
+            },
+          },
+          {
+            name: "status",
+            description: "",
+            inputSchema: { type: "object" },
+          },
+        ],
+        resources: [],
+        prompts: [],
+      },
+    });
+
+    const { rerender } = render(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: undefined,
+          blockedTools: undefined,
+        })}
+      />,
+    );
+
+    const pingNeedsApproval = await screen.findByRole("radio", {
+      name: "Needs approval ping",
+    });
+
+    // Non-arrow key is ignored
+    fireEvent.keyDown(pingNeedsApproval, { key: "Enter" });
+    expect(mockUpdateMcpToolApprovals).not.toHaveBeenCalled();
+
+    // Clicking already selected radio is a no-op
+    fireEvent.click(pingNeedsApproval);
+    expect(mockUpdateMcpToolApprovals).not.toHaveBeenCalled();
+
+    // Expand ping to verify scalar prop.type rendering
+    fireEvent.click(screen.getByText("ping"));
+    expect(screen.getByText("string")).toBeInTheDocument();
+
+    // Expand status (no properties)
+    fireEvent.click(screen.getByText("status"));
+
+    // Simulate disabled radio group keyDown while saving
+    let resolveSave!: (v: unknown) => void;
+    mockUpdateMcpToolApprovals.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const pingAlwaysAllow = screen.getByRole("radio", {
+      name: "Always allow ping",
+    });
+    fireEvent.click(pingAlwaysAllow);
+    expect(pingAlwaysAllow).toBeDisabled();
+    fireEvent.keyDown(pingAlwaysAllow, { key: "ArrowRight" });
+    expect(mockUpdateMcpToolApprovals).toHaveBeenCalledTimes(1);
+
+    resolveSave({ ok: true, value: { autoApprovedTools: ["ping"], blockedTools: [] } });
+    await waitFor(() => {
+      expect(pingAlwaysAllow).not.toBeDisabled();
+    });
+
+    // Trigger batch dropdown clicking already-active state ("Always allow") -> no-op
+    rerender(
+      <ToolList
+        server={createServer({
+          autoApprovedTools: ["ping", "status"],
+          blockedTools: [],
+        })}
+      />,
+    );
+    const user = userEvent.setup();
+    const batchTrigger = screen.getByRole("button", { name: /always allow/i });
+    await user.click(batchTrigger);
+    const menuItems = screen.getAllByRole("menuitem");
+    await user.click(menuItems[1]);
+    expect(mockUpdateMcpToolApprovals).toHaveBeenCalledTimes(1);
   });
 });

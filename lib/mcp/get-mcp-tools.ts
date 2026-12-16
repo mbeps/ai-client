@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { getLogger } from "@/lib/logger";
 import { connectServer } from "@/lib/mcp/connect-server";
 import type { McpConnection } from "@/types/mcp/mcp-connection";
@@ -70,18 +71,18 @@ function mergeConnectionTools(
   selectedTools?: string[],
   blockedByServerId?: Map<string, Set<string>>,
 ): {
-  tools: Record<string, any>;
+  tools: ToolSet;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
 } {
-  const tools: Record<string, any> = {};
+  const tools: ToolSet = {};
   const toolSourceMap: Record<string, string> = {};
   const toolServerIdMap: Record<string, string> = {};
 
   for (const conn of connections) {
     const blockedTools = blockedByServerId?.get(conn.serverId);
     for (const [name, tool] of Object.entries(conn.tools)) {
-      if (blockedTools?.has(name)) {
+      if (blockedTools?.has("*") || blockedTools?.has(name)) {
         continue;
       }
       if (
@@ -127,7 +128,7 @@ export async function getMcpTools(
   servers: McpServerConfig[],
   selectedTools?: string[],
 ): Promise<{
-  tools: Record<string, any>;
+  tools: ToolSet;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
   cleanup: () => Promise<void>;

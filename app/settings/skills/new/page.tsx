@@ -23,6 +23,7 @@ import {
 import { SkillBundleUploader } from "@/components/skill/skill-bundle-uploader";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { createSkillSchema } from "@/schemas/skill/skill";
 
@@ -39,6 +40,7 @@ export default function NewSkillPage() {
   const defaultAssistantId =
     searchParams.get("agentId") || searchParams.get("assistantId") || undefined;
   const loadSkills = useAppStore((state) => state.loadSkills);
+  useResourceHydration(["projects", "agents"]);
 
   const [activeTab, setActiveTab] = useQueryState(
     "tab",
@@ -99,8 +101,10 @@ export default function NewSkillPage() {
       );
       await loadSkills();
       router.push(ROUTES.SETTINGS.SKILLS.path);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to import skill");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to import skill",
+      );
     } finally {
       setIsUploading(false);
     }

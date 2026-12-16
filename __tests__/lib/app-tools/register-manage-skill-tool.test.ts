@@ -47,7 +47,7 @@ describe("registerManageSkillTool", () => {
     );
   });
 
-  it("handles create with slug normalisation, ROUTES.SKILLS.detail, and error catching", async () => {
+  it("handles create with slug normalisation, ROUTES.SETTINGS.SKILLS.detail, and error catching", async () => {
     const { manage_skill } = registerManageSkillTool("user-1");
 
     const badSlug = await manage_skill.execute!(
@@ -61,6 +61,21 @@ describe("registerManageSkillTool", () => {
       { toolCallId: "tc-1", messages: [] },
     );
     expect(badSlug).toEqual({ success: false, error: expect.any(String) });
+
+    const emptyBody = await manage_skill.execute!(
+      {
+        action: "create",
+        name: "clean-code",
+        displayName: "Bad",
+        description: "Desc",
+        content: "   ",
+      },
+      { toolCallId: "tc-1b", messages: [] },
+    );
+    expect(emptyBody).toEqual({
+      success: false,
+      error: "SKILL.md content cannot be empty.",
+    });
 
     mockCreateSkillForUser.mockResolvedValueOnce({
       id: "sk-1",
@@ -94,7 +109,7 @@ describe("registerManageSkillTool", () => {
       name: "clean-code",
       skillName: "clean-code",
       displayName: "Clean Code",
-      route: ROUTES.SKILLS.detail("sk-1"),
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
     });
 
     mockCreateSkillForUser.mockRejectedValueOnce(new Error("Duplicate slug"));
@@ -159,7 +174,7 @@ describe("registerManageSkillTool", () => {
       skillId: "sk-1",
       name: "clean-code",
       skillName: "clean-code",
-      route: ROUTES.SKILLS.detail("sk-1"),
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
     });
 
     mockUpdateSkillForUser.mockResolvedValueOnce({
@@ -185,7 +200,7 @@ describe("registerManageSkillTool", () => {
       skillId: "sk-1",
       name: "clean-code",
       skillName: "clean-code",
-      route: ROUTES.SKILLS.detail("sk-1"),
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
     });
 
     expect(
@@ -239,7 +254,7 @@ describe("registerManageSkillTool", () => {
       skillName: "clean-code",
       path: "references/guide.md",
       target: "files",
-      route: ROUTES.SKILLS.detail("sk-1"),
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
     });
 
     expect(
@@ -288,7 +303,7 @@ describe("registerManageSkillTool", () => {
       name: "clean-code",
       skillName: "clean-code",
       path: "references/guide.md",
-      route: ROUTES.SKILLS.detail("sk-1"),
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
     });
   });
 
@@ -321,5 +336,148 @@ describe("registerManageSkillTool", () => {
         enabled: false,
       }).success,
     ).toBe(true);
+  });
+
+  it("catches thrown errors in update, write_file, and delete_file", async () => {
+    const { manage_skill } = registerManageSkillTool("user-1");
+
+    mockUpdateSkillForUser.mockRejectedValueOnce(new Error("DB update failed"));
+    expect(
+      await manage_skill.execute!(
+        { action: "update", skillName: "clean-code", enabled: true },
+        { toolCallId: "tc-err-1", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "DB update failed" });
+
+    mockWriteSkillFileForUser.mockRejectedValueOnce("write boom");
+    expect(
+      await manage_skill.execute!(
+        { action: "write_file", skillName: "clean-code", path: "a.md", content: "hi" },
+        { toolCallId: "tc-err-2", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "write boom" });
+
+    mockDeleteSkillFileForUser.mockRejectedValueOnce(new Error("delete boom"));
+    expect(
+      await manage_skill.execute!(
+        { action: "delete_file", skillName: "clean-code", path: "a.md" },
+        { toolCallId: "tc-err-3", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "delete boom" });
+  });
+
+  it("rejects whitespace-only content and forwards valid content in update", async () => {
+    const { manage_skill } = registerManageSkillTool("user-1");
+
+    const emptyUpdate = await manage_skill.execute!(
+      { action: "update", skillName: "clean-code", content: "   " },
+      { toolCallId: "tc-upd-empty", messages: [] },
+    );
+    expect(emptyUpdate).toEqual({
+      success: false,
+      error: "SKILL.md content cannot be empty.",
+    });
+    expect(mockUpdateSkillForUser).not.toHaveBeenCalled();
+
+    mockUpdateSkillForUser.mockResolvedValueOnce({
+      id: "sk-1",
+      name: "clean-code",
+      displayName: "Clean Code",
+    });
+    const validUpdate = await manage_skill.execute!(
+      { action: "update", skillName: "clean-code", content: "# Updated" },
+      { toolCallId: "tc-upd-valid", messages: [] },
+    );
+    expect(mockUpdateSkillForUser).toHaveBeenCalledWith("user-1", "clean-code", {
+      content: "# Updated",
+    });
+    expect(validUpdate).toEqual({
+      success: true,
+      action: "update",
+      id: "sk-1",
+      skillId: "sk-1",
+      name: "clean-code",
+      skillName: "clean-code",
+      route: ROUTES.SETTINGS.SKILLS.detail("sk-1"),
+    });
+  });
+
+  it("validates required fields per action in inputSchema", () => {
+    const { manage_skill } = registerManageSkillTool("user-1");
+    const schema = manage_skill.inputSchema as {
+      safeParse: (v: unknown) => { success: boolean };
+    };
+
+    expect(schema.safeParse({ action: "create" }).success).toBe(false);
+    expect(
+      schema.safeParse({
+        action: "create",
+        name: "a",
+        displayName: "A",
+        description: "D",
+        content: "C",
+      }).success,
+    ).toBe(true);
+    expect(schema.safeParse({ action: "update" }).success).toBe(false);
+    expect(
+      schema.safeParse({ action: "write_file", skillName: "clean-code" })
+        .success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        action: "write_file",
+        skillName: "clean-code",
+        path: "a.md",
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ action: "delete_file", skillName: "clean-code" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("handles omitted optional fields in execute fallbacks", async () => {
+    const { manage_skill } = registerManageSkillTool("user-1");
+
+    expect(
+      await manage_skill.execute!(
+        { action: "create", content: "body" },
+        { toolCallId: "tc-omit-1", messages: [] },
+      ),
+    ).toEqual({ success: false, error: expect.any(String) });
+
+    expect(
+      await manage_skill.execute!(
+        { action: "update" },
+        { toolCallId: "tc-omit-2", messages: [] },
+      ),
+    ).toEqual({ success: false, error: expect.any(String) });
+
+    mockWriteSkillFileForUser.mockResolvedValueOnce({ error: "Invalid path" });
+    expect(
+      await manage_skill.execute!(
+        { action: "write_file", skillName: "clean-code" },
+        { toolCallId: "tc-omit-3", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "Invalid path" });
+    expect(mockWriteSkillFileForUser).toHaveBeenCalledWith(
+      "user-1",
+      "clean-code",
+      "",
+      "",
+    );
+
+    mockDeleteSkillFileForUser.mockResolvedValueOnce({ error: "Invalid path" });
+    expect(
+      await manage_skill.execute!(
+        { action: "delete_file", skillName: "clean-code" },
+        { toolCallId: "tc-omit-4", messages: [] },
+      ),
+    ).toEqual({ success: false, error: "Invalid path" });
+    expect(mockDeleteSkillFileForUser).toHaveBeenCalledWith(
+      "user-1",
+      "clean-code",
+      "",
+    );
   });
 });

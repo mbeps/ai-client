@@ -5,32 +5,31 @@ import type {
   ToolPermissionMode,
 } from "@/types/tool/approval";
 
-const SCRATCHPAD_AND_ALIAS_TOOLS = [
+const SCRATCHPAD_TOOLS = [
   "scratchpad_write",
   "scratchpad_read",
   "scratchpad_list",
-  "manage_memory",
 ] as const;
 
 /**
  * Internal tool names that execute without prompting by default.
- * Derived from `INTERNAL_TOOL_CATALOGUE` plus turn scratchpad tools and aliases.
+ * Derived from `INTERNAL_TOOL_CATALOGUE` plus turn scratchpad tools.
  */
 export const DEFAULT_AUTO_APPROVED_INTERNAL_TOOLS: ReadonlySet<string> =
   new Set([
     ...INTERNAL_TOOL_CATALOGUE.filter(
       (tool) => tool.defaultApproval === "auto",
     ).map((tool) => tool.name),
-    ...SCRATCHPAD_AND_ALIAS_TOOLS,
+    ...SCRATCHPAD_TOOLS,
   ]);
 
 /**
  * Complete set of recognised internal tool names, including gated skill
- * mutation tools, scratchpad tools, and legacy aliases.
+ * mutation tools and scratchpad tools.
  */
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...INTERNAL_TOOL_CATALOGUE.map((tool) => tool.name),
-  ...SCRATCHPAD_AND_ALIAS_TOOLS,
+  ...SCRATCHPAD_TOOLS,
 ]);
 
 /**
@@ -104,7 +103,7 @@ export function resolveInternalToolApproval(
 }
 
 /**
- * Checks whether an internal tool (or its legacy alias) is explicitly blocked.
+ * Checks whether an internal tool is explicitly blocked.
  *
  * @param toolName - Runtime internal tool name
  * @param overrides - Optional per-user internal tool permission overrides
@@ -114,13 +113,7 @@ export function isInternalToolBlocked(
   toolName: string,
   overrides?: Record<string, ToolPermissionMode | undefined>,
 ): boolean {
-  if (resolveInternalToolApproval(toolName, overrides) === "block") {
-    return true;
-  }
-  return (
-    toolName === "manage_memory" &&
-    resolveInternalToolApproval("save_memory", overrides) === "block"
-  );
+  return resolveInternalToolApproval(toolName, overrides) === "block";
 }
 
 /**

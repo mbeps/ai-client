@@ -1,30 +1,26 @@
-import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import { getExtension } from "@/lib/chat/downloads/download-type-inference";
 import {
   isFileProducerOrMutationTool,
+  isInternalNonProducerTool,
   isStagingTool,
+  isToolErrorResult,
 } from "@/lib/chat/tool-download-fallback";
+
+export { isToolErrorResult };
 
 const STORAGE_URL_SUBSTRINGS = [
   "/attachments/",
   "/outputs/",
   "/workflow-outputs/",
-  "/transforms/",
+  "/workflow-inputs/",
+  "/ai-client-uploads/",
   "X-Amz-Signature",
   "X-Amz-Credential",
   ":9000/",
+  "[::1]",
   "s3.",
   ".amazonaws.com",
 ];
-
-const INTERNAL_EXCLUDED_TOOLS = new Set([
-  ...INTERNAL_TOOL_NAMES,
-  "create_skill",
-  "update_skill",
-  "write_skill_file",
-  "read_skill_file",
-  "delete_skill_file",
-]);
 
 const WEB_SEARCH_TOOL_REGEX =
   /(?:^|_)(?:web_search|search_web|google_search|bing_search|duckduckgo|search_news|search_results|crawl|scrape|fetch_url|fetch_page|read_url|browse|retrieve|rival)(?:_|$)/i;
@@ -93,25 +89,11 @@ export function isExcludedDownloadTool(
   toolName: string,
   serverName?: string,
 ): boolean {
-  const lower = toolName.toLowerCase();
-  if (INTERNAL_EXCLUDED_TOOLS.has(lower) || lower.startsWith("scratchpad_")) {
+  if (isInternalNonProducerTool(toolName)) {
     return true;
   }
   if (isStagingTool(toolName)) return true;
   return isWebSearchOrRetrievalTool(toolName, serverName);
-}
-
-/**
- * Checks if a tool execution result represents an error payload.
- *
- * @param result - Tool execution result
- * @returns True if result indicates an error
- * @author Maruf Bepary
- */
-export function isToolErrorResult(result: unknown): boolean {
-  if (!result || typeof result !== "object") return false;
-  const obj = result as Record<string, unknown>;
-  return Boolean(obj.error) || obj.isError === true;
 }
 
 /**
@@ -121,7 +103,7 @@ export function isToolErrorResult(result: unknown): boolean {
  * @returns True if tool is a download tool
  * @author Maruf Bepary
  */
-export function isDownloadToolName(toolName: string): boolean {
+function isDownloadToolName(toolName: string): boolean {
   const lower = toolName.toLowerCase();
   return (
     lower.includes("download") ||
@@ -162,10 +144,22 @@ function extractPathFromRecord(payload: unknown): string | undefined {
  * @author Maruf Bepary
  */
 export function collectUnmodifiedStagedPaths(
-  toolCalls: any[],
-  toolResults: any[],
+  toolCalls: Array<{
+    toolCallId?: string;
+    toolName?: string;
+    args?: unknown;
+    serverName?: string;
+  }>,
+  toolResults: Array<{
+    toolCallId?: string;
+    result?: unknown;
+    serverName?: string;
+  }>,
 ): Set<string> {
-  const resultByCallId = new Map<string, any>();
+  const resultByCallId = new Map<
+    string,
+    { toolCallId?: string; result?: unknown; serverName?: string }
+  >();
   for (const tr of toolResults) {
     if (tr && typeof tr === "object" && typeof tr.toolCallId === "string") {
       resultByCallId.set(tr.toolCallId, tr);
@@ -184,7 +178,7 @@ export function collectUnmodifiedStagedPaths(
     if (!tc || typeof tc !== "object" || typeof tc.toolName !== "string") {
       continue;
     }
-    const tr = resultByCallId.get(tc.toolCallId);
+    const tr = tc.toolCallId ? resultByCallId.get(tc.toolCallId) : undefined;
     if (tr && isToolErrorResult(tr.result)) continue;
 
     const serverName: string | undefined = tr?.serverName ?? tc.serverName;

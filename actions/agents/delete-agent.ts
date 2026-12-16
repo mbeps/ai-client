@@ -1,6 +1,7 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
@@ -11,6 +12,12 @@ import { skill } from "@/drizzle/schemas/skill-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { acquireSubagentLinkLock } from "@/lib/agents/validate-subagent-links";
 import { requireSession } from "@/lib/auth/require-session";
+import {
+  arrayOverlapsSql,
+  clearWorkflowNodeAgentId,
+  removeIdsFromArraySql,
+  unbindWorkflowNodeJsonArray,
+} from "@/lib/db/unbind-array-refs";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -47,12 +54,21 @@ export const deleteAgent = defineAction(
       });
     }
 
+    const parsedIds = z.array(z.uuid()).max(100).safeParse(ids);
+    if (!parsedIds.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid agent IDs",
+      });
+    }
+    const uniqueIds = [...new Set(parsedIds.data)];
+
     const deletedCount = await db.transaction(async (tx) => {
       await acquireSubagentLinkLock(tx, session.user.id);
 
       const deleted = await tx
         .delete(agent)
-        .where(whereOwner(agent, ids, session.user.id))
+        .where(whereOwner(agent, uniqueIds, session.user.id))
         .returning({ id: agent.id });
 
       if (deleted.length === 0) {
@@ -61,75 +77,82 @@ export const deleteAgent = defineAction(
 
       const deletedIds = deleted.map((row) => row.id);
 
-      await tx
-        .update(chat)
-        .set({ agentId: null })
-        .where(
-          and(
-            eq(chat.userId, session.user.id),
-            inArray(chat.agentId, deletedIds),
+      await Promise.all([
+        tx
+          .update(chat)
+          .set({ agentId: null })
+          .where(
+            and(
+              eq(chat.userId, session.user.id),
+              inArray(chat.agentId, deletedIds),
+            ),
           ),
-        );
-
-      for (const deletedId of deletedIds) {
-        await Promise.all([
-          tx
-            .update(agent)
-            .set({
-              subagentIds: sql`array_remove(${agent.subagentIds}, ${deletedId})`,
-            })
-            .where(
-              and(
-                eq(agent.userId, session.user.id),
-                sql`${deletedId} = ANY(${agent.subagentIds})`,
-              ),
+        tx
+          .update(agent)
+          .set({
+            subagentIds: removeIdsFromArraySql(agent.subagentIds, deletedIds),
+          })
+          .where(
+            and(
+              eq(agent.userId, session.user.id),
+              arrayOverlapsSql(agent.subagentIds, deletedIds),
             ),
-          tx
-            .update(project)
-            .set({
-              subagentIds: sql`array_remove(${project.subagentIds}, ${deletedId})`,
-            })
-            .where(
-              and(
-                eq(project.userId, session.user.id),
-                sql`${deletedId} = ANY(${project.subagentIds})`,
-              ),
+          ),
+        tx
+          .update(project)
+          .set({
+            subagentIds: removeIdsFromArraySql(project.subagentIds, deletedIds),
+          })
+          .where(
+            and(
+              eq(project.userId, session.user.id),
+              arrayOverlapsSql(project.subagentIds, deletedIds),
             ),
-          tx
-            .update(workflow)
-            .set({
-              subagentIds: sql`array_remove(${workflow.subagentIds}, ${deletedId})`,
-            })
-            .where(
-              and(
-                eq(workflow.userId, session.user.id),
-                sql`${deletedId} = ANY(${workflow.subagentIds})`,
-              ),
+          ),
+        tx
+          .update(workflow)
+          .set({
+            subagentIds: removeIdsFromArraySql(
+              workflow.subagentIds,
+              deletedIds,
             ),
-          tx
-            .update(skill)
-            .set({
-              agentIds: sql`array_remove(${skill.agentIds}, ${deletedId})`,
-            })
-            .where(
-              and(
-                eq(skill.userId, session.user.id),
-                sql`${deletedId} = ANY(${skill.agentIds})`,
-              ),
+          })
+          .where(
+            and(
+              eq(workflow.userId, session.user.id),
+              arrayOverlapsSql(workflow.subagentIds, deletedIds),
             ),
-          tx
-            .update(prompt)
-            .set({
-              agentIds: sql`array_remove(${prompt.agentIds}, ${deletedId})`,
-            })
-            .where(
-              and(
-                eq(prompt.userId, session.user.id),
-                sql`${deletedId} = ANY(${prompt.agentIds})`,
-              ),
+          ),
+        tx
+          .update(skill)
+          .set({
+            agentIds: removeIdsFromArraySql(skill.agentIds, deletedIds),
+          })
+          .where(
+            and(
+              eq(skill.userId, session.user.id),
+              arrayOverlapsSql(skill.agentIds, deletedIds),
             ),
-        ]);
-      }
+          ),
+        tx
+          .update(prompt)
+          .set({
+            agentIds: removeIdsFromArraySql(prompt.agentIds, deletedIds),
+          })
+          .where(
+            and(
+              eq(prompt.userId, session.user.id),
+              arrayOverlapsSql(prompt.agentIds, deletedIds),
+            ),
+          ),
+        clearWorkflowNodeAgentId(tx, session.user.id, deletedIds),
+        unbindWorkflowNodeJsonArray(
+          tx,
+          session.user.id,
+          "subagentIds",
+          deletedIds,
+        ),
+      ]);
 
       return deleted.length;
     });

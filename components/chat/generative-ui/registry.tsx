@@ -184,21 +184,27 @@ const { registry } = defineRegistry(generativeUICatalog, {
         <AlertDescription>{props.description}</AlertDescription>
       </Alert>
     ),
-    Progress: ({ props }) => (
-      <div className="space-y-1.5">
-        {(props.label || props.showValue) && (
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">{props.label ?? ""}</span>
-            {props.showValue && (
-              <span className="font-mono font-medium tabular-nums">
-                {Math.round(props.value)}%
-              </span>
-            )}
-          </div>
-        )}
-        <Progress value={props.value} />
-      </div>
-    ),
+    Progress: ({ props }) => {
+      const safeValue =
+        typeof props.value === "number" && Number.isFinite(props.value)
+          ? Math.min(100, Math.max(0, props.value))
+          : 0;
+      return (
+        <div className="space-y-1.5">
+          {(props.label || props.showValue) && (
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">{props.label ?? ""}</span>
+              {props.showValue && (
+                <span className="font-mono font-medium tabular-nums">
+                  {Math.round(safeValue)}%
+                </span>
+              )}
+            </div>
+          )}
+          <Progress value={safeValue} />
+        </div>
+      );
+    },
     DataTable: ({ props }) => (
       <DataTableComponent
         columns={props.columns}
@@ -209,17 +215,18 @@ const { registry } = defineRegistry(generativeUICatalog, {
     ),
     Tabs: ({ props, children }) => {
       const childArray = Children.toArray(children);
-      const firstValue = props.defaultValue ?? props.tabs[0]?.value ?? "";
+      const tabs = Array.isArray(props.tabs) ? props.tabs : [];
+      const firstValue = props.defaultValue ?? tabs[0]?.value ?? "";
       return (
         <Tabs defaultValue={firstValue} className="w-full">
           <TabsList>
-            {props.tabs.map((tab) => (
+            {tabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
               </TabsTrigger>
             ))}
           </TabsList>
-          {props.tabs.map((tab, index) => (
+          {tabs.map((tab, index) => (
             <TabsContent key={tab.value} value={tab.value} className="pt-2">
               {childArray.length > 1 ? childArray[index] : children}
             </TabsContent>
@@ -228,6 +235,7 @@ const { registry } = defineRegistry(generativeUICatalog, {
       );
     },
     Accordion: ({ props }) => {
+      const items = Array.isArray(props.items) ? props.items : [];
       if (props.type === "multiple") {
         const defaultVals = Array.isArray(props.defaultValue)
           ? props.defaultValue
@@ -236,7 +244,7 @@ const { registry } = defineRegistry(generativeUICatalog, {
             : undefined;
         return (
           <Accordion type="multiple" defaultValue={defaultVals}>
-            {props.items.map((item) => (
+            {items.map((item) => (
               <AccordionItem key={item.value} value={item.value}>
                 <AccordionTrigger>{item.title}</AccordionTrigger>
                 <AccordionContent>{item.content}</AccordionContent>
@@ -250,7 +258,7 @@ const { registry } = defineRegistry(generativeUICatalog, {
         typeof props.defaultValue === "string" ? props.defaultValue : undefined;
       return (
         <Accordion type="single" collapsible defaultValue={defaultVal}>
-          {props.items.map((item) => (
+          {items.map((item) => (
             <AccordionItem key={item.value} value={item.value}>
               <AccordionTrigger>{item.title}</AccordionTrigger>
               <AccordionContent>{item.content}</AccordionContent>

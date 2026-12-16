@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Form } from "@/components/ui/form";
@@ -230,5 +231,204 @@ describe("ServerFormFields", () => {
   it("does not render public server toggle when showPublicToggle is false", () => {
     render(<TestFormWrapper showPublicToggle={false} isInstalled={false} />);
     expect(screen.queryByLabelText(/public server/i)).toBeNull();
+  });
+
+  it("handles styled mode, installed servers, clearHeaders toggle, and switching auth tab to none", () => {
+    const onClearHeadersChange = vi.fn();
+    render(
+      <TestFormWrapper
+        styled={true}
+        isInstalled={true}
+        headerPlaceholder="Saved key"
+        clearHeaders={false}
+        onClearHeadersChange={onClearHeadersChange}
+        defaultValues={{
+          name: "Installed Server",
+          url: "https://example.com",
+          authType: "headers",
+          headers: JSON.stringify({
+            "X-API-Key": "secret-xyz",
+            "X-Ignore-NonString": 123,
+          }),
+          oauthClientId: "",
+          oauthClientSecret: "",
+          oauthScope: "",
+          isPublic: false,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getAllByText("Managed by the upstream community server."),
+    ).toHaveLength(2);
+    expect(screen.getByDisplayValue("secret-xyz")).toBeDefined();
+
+    const clearSwitch = screen.getByLabelText("Clear saved headers on save");
+    fireEvent.click(clearSwitch);
+    expect(onClearHeadersChange).toHaveBeenCalledWith(true);
+
+    // Clicking "No Auth" tab while isInstalled=true is a no-op
+    fireEvent.click(screen.getByRole("tab", { name: /no auth/i }));
+    expect(screen.getByLabelText("API Key")).toBeDefined();
+  });
+
+  it("clears headers when switching from headers to none on non-installed server", async () => {
+    let formRef: ReturnType<typeof useForm> | undefined;
+    function CaptureForm() {
+      const form = useForm({
+        defaultValues: {
+          name: "S",
+          url: "https://example.com",
+          authType: "headers",
+          headers: JSON.stringify({ Authorization: "Bearer tok" }),
+          oauthClientId: "",
+          oauthClientSecret: "",
+          oauthScope: "",
+          isPublic: false,
+        },
+      });
+      formRef = form;
+      return (
+        <Form {...form}>
+          <form>
+            <ServerFormFields form={form} />
+          </form>
+        </Form>
+      );
+    }
+
+    render(<CaptureForm />);
+    expect(screen.getByDisplayValue("tok")).toBeDefined();
+
+    // Update API key with explicit Bearer prefix and empty Header Name
+    const trigger = screen.getByRole("button", { name: /advanced settings/i });
+    fireEvent.click(trigger);
+    fireEvent.change(screen.getByLabelText("Header Name"), {
+      target: { value: "   " },
+    });
+    fireEvent.change(screen.getByLabelText("API Key"), {
+      target: { value: "Bearer already-prefixed" },
+    });
+    expect(formRef?.getValues("headers")).toBe(
+      JSON.stringify({ Authorization: "Bearer already-prefixed" }),
+    );
+
+    // Clear API key -> headers becomes ""
+    fireEvent.change(screen.getByLabelText("API Key"), {
+      target: { value: "" },
+    });
+    expect(formRef?.getValues("headers")).toBe("");
+
+    // Switch tab to "oauth" then "none" via userEvent on Radix TabsTrigger
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /oauth 2\.1/i }));
+    await user.click(screen.getByRole("tab", { name: /no auth/i }));
+    expect(formRef?.getValues("headers")).toBe("");
+  });
+
+  it("handles malformed/non-object JSON headers and undefined authType", () => {
+    const { rerender } = render(
+      <TestFormWrapper
+        defaultValues={{
+          name: "Bad JSON",
+          url: "https://example.com",
+          authType: "headers",
+          headers: "{not-valid-json",
+          isPublic: false,
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+
+    rerender(
+      <TestFormWrapper
+        key="array-json"
+        defaultValues={{
+          name: "Array JSON",
+          url: "https://example.com",
+          authType: "headers",
+          headers: "[1, 2, 3]",
+          isPublic: false,
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+
+    rerender(
+      <TestFormWrapper
+        key="custom-only-json"
+        defaultValues={{
+          name: "Custom Only JSON",
+          url: "https://example.com",
+          authType: "headers",
+          headers: JSON.stringify({ "X-Custom": "val" }),
+          isPublic: false,
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+
+    rerender(
+      <TestFormWrapper
+        key="undef-auth"
+        defaultValues={{
+          name: "Undef Auth",
+          url: "https://example.com",
+          authType: undefined,
+          headers: "",
+          isPublic: false,
+        }}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /no auth/i })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+  });
+
+  it("renders OAuth loading states, installed OAuth placeholder, and undefined OAuth fields", () => {
+    const { rerender } = render(
+      <TestFormWrapper
+        defaultValues={{
+          name: "OAuth",
+          url: "https://example.com",
+          authType: "oauth",
+          headers: "",
+          oauthClientId: undefined,
+          oauthClientSecret: undefined,
+          oauthScope: undefined,
+          isPublic: false,
+        }}
+        serverId="srv-1"
+        oauthConnected={false}
+        isOAuthConnecting={true}
+        isInstalled={true}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /connect account/i }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /advanced settings/i }));
+    expect(
+      screen.getByPlaceholderText("Installed server client secret"),
+    ).toBeDefined();
+    expect(screen.getByLabelText(/custom scope/i)).toBeDisabled();
+
+    rerender(
+      <TestFormWrapper
+        defaultValues={{
+          name: "OAuth",
+          url: "https://example.com",
+          authType: "oauth",
+          headers: "",
+          isPublic: false,
+        }}
+        serverId="srv-1"
+        oauthConnected={true}
+        isOAuthDisconnecting={true}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /disconnect/i })).toBeDisabled();
   });
 });

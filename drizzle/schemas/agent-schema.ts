@@ -1,34 +1,15 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { check, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  type AgentGuardrails,
+  DEFAULT_AGENT_GUARDRAILS,
+} from "@/config/agent-guardrails";
 import {
   entityIdColumn,
   timestampColumns,
   userForeignKeyColumn,
 } from "@/drizzle/schemas/schema-helpers";
 import { REASONING_EFFORTS } from "@/schemas/providers/provider-registry";
-
-/**
- * Controls how a delegated Layer-2 subagent can interact with the shared scratchpad.
- */
-export type ScratchpadAccessMode = "read_write" | "read_only" | "none";
-
-/**
- * Execution guardrails governing a Layer-2 delegated subagent run.
- */
-export interface AgentGuardrails {
-  maxSteps: number;
-  scratchpadAccess: ScratchpadAccessMode;
-  isolateTools: boolean;
-}
-
-/**
- * Default execution guardrails applied to newly created user agents.
- */
-export const DEFAULT_AGENT_GUARDRAILS: AgentGuardrails = {
-  maxSteps: 10,
-  scratchpadAccess: "read_write",
-  isolateTools: true,
-};
 
 /**
  * Stores unified AI Agent personas (replacing legacy assistants and standalone subagents).
@@ -67,8 +48,17 @@ export const agent = pgTable(
       .$type<AgentGuardrails>()
       .notNull()
       .default(DEFAULT_AGENT_GUARDRAILS),
-    avatar: text("avatar"),
     ...timestampColumns(),
   },
-  (table) => [index("agent_user_id_idx").on(table.userId)],
+  (table) => [
+    index("agent_user_id_idx").on(table.userId),
+    check(
+      "agent_skill_mode_check",
+      sql`${table.skillMode} in ('dynamic', 'none', 'specific')`,
+    ),
+    check(
+      "agent_prompt_mode_check",
+      sql`${table.promptMode} in ('all', 'none', 'specific')`,
+    ),
+  ],
 );

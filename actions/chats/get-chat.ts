@@ -34,8 +34,17 @@ export const getChat = defineAction(
         agentName: agent.name,
       })
       .from(chat)
-      .leftJoin(project, eq(chat.projectId, project.id))
-      .leftJoin(agent, eq(chat.agentId, agent.id))
+      .leftJoin(
+        project,
+        and(
+          eq(chat.projectId, project.id),
+          eq(project.userId, session.user.id),
+        ),
+      )
+      .leftJoin(
+        agent,
+        and(eq(chat.agentId, agent.id), eq(agent.userId, session.user.id)),
+      )
       .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)));
 
     if (!chatRow) {
@@ -72,7 +81,6 @@ export const getChat = defineAction(
       attachments,
       projectName: chatRow.projectName ?? undefined,
       agentName: resolvedAgentName,
-      assistantName: resolvedAgentName,
     });
   },
 );

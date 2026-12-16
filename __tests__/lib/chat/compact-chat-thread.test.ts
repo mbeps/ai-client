@@ -1,4 +1,6 @@
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { message } from "@/drizzle/schemas/chat-schema";
 
 const mockGenerateText = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() => vi.fn());
@@ -87,7 +89,6 @@ describe("compactChatThread", () => {
     await expect(
       compactChatThread({
         chatId: "chat-1",
-        userId: "user-1",
         thread: [makeMessage("m1", "user", "hi")],
         resolved: makeResolved(10000),
       }),
@@ -126,7 +127,6 @@ describe("compactChatThread", () => {
 
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread,
       resolved: makeResolved(128000),
       expectedLeafId: "m2",
@@ -154,7 +154,6 @@ describe("compactChatThread", () => {
 
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread,
       resolved: makeResolved(200),
     });
@@ -175,7 +174,6 @@ describe("compactChatThread", () => {
     await expect(
       compactChatThread({
         chatId: "chat-1",
-        userId: "user-1",
         thread: [
           makeMessage("m1", "user", "hello"),
           makeMessage("m2", "assistant", "world"),
@@ -198,7 +196,6 @@ describe("compactChatThread", () => {
 
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread,
       resolved: makeResolved(128000),
       auto: true,
@@ -209,6 +206,10 @@ describe("compactChatThread", () => {
     expect(mockUpdateSet).toHaveBeenCalledWith({
       parentId: expect.any(String),
     });
+    expect(mockUpdateWhere).toHaveBeenCalledTimes(1);
+    expect(mockUpdateWhere).toHaveBeenCalledWith(
+      and(eq(message.id, "m3"), eq(message.chatId, "chat-1")),
+    );
     expect(mockUpdateReturning).not.toHaveBeenCalled();
   });
 
@@ -222,7 +223,6 @@ describe("compactChatThread", () => {
 
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread,
       resolved: makeResolved(128000),
       auto: true,
@@ -245,7 +245,6 @@ describe("compactChatThread", () => {
 
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread,
       resolved: makeResolved(128000),
       auto: true,
@@ -265,7 +264,6 @@ describe("compactChatThread", () => {
     await expect(
       compactChatThread({
         chatId: "chat-1",
-        userId: "user-1",
         thread: [
           makeMessage("m1", "user", "hello"),
           makeMessage("m2", "assistant", "hi"),
@@ -281,7 +279,6 @@ describe("compactChatThread", () => {
   it("handles reparentUserMessageId when messagesToCompact is empty and minMessagesToCompact is 0", async () => {
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread: [makeMessage("m1", "user", "only msg", { parentId: undefined as any })],
       resolved: makeResolved(128000),
       reparentUserMessageId: "m1",
@@ -298,7 +295,6 @@ describe("compactChatThread", () => {
   it("sets parentId to null when thread is empty and minMessagesToCompact is 0", async () => {
     const result = await compactChatThread({
       chatId: "chat-1",
-      userId: "user-1",
       thread: [],
       resolved: makeResolved(128000),
       minMessagesToCompact: 0,
@@ -308,5 +304,63 @@ describe("compactChatThread", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: null }),
     );
+  });
+
+  it("forwards abortSignal to generateText", async () => {
+    mockGenerateText.mockResolvedValueOnce({ text: "Compacted summary" });
+    const controller = new AbortController();
+
+    await compactChatThread({
+      chatId: "chat-1",
+      thread: [
+        makeMessage("m1", "user", "Hello"),
+        makeMessage("m2", "assistant", "Hi there"),
+      ],
+      resolved: makeResolved(128000),
+      abortSignal: controller.signal,
+    });
+
+    expect(mockGenerateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+      }),
+    );
+  });
+
+  it("aborts immediately before calling generateText when abortSignal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException("User stopped", "AbortError"));
+
+    await expect(
+      compactChatThread({
+        chatId: "chat-1",
+        thread: [
+          makeMessage("m1", "user", "Hello"),
+          makeMessage("m2", "assistant", "Hi there"),
+        ],
+        resolved: makeResolved(128000),
+        abortSignal: controller.signal,
+      }),
+    ).rejects.toThrow(/User stopped/);
+
+    expect(mockGenerateText).not.toHaveBeenCalled();
+  });
+
+  it("throws default AbortError when abortSignal.aborted is true and reason is undefined", async () => {
+    const fakeSignal = { aborted: true, reason: undefined } as unknown as AbortSignal;
+
+    await expect(
+      compactChatThread({
+        chatId: "chat-1",
+        thread: [
+          makeMessage("m1", "user", "Hello"),
+          makeMessage("m2", "assistant", "Hi there"),
+        ],
+        resolved: makeResolved(128000),
+        abortSignal: fakeSignal,
+      }),
+    ).rejects.toThrow(/Aborted/);
+
+    expect(mockGenerateText).not.toHaveBeenCalled();
   });
 });

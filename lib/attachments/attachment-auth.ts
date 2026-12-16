@@ -29,7 +29,7 @@ export async function requireUserAttachment(
   id: string,
 ): Promise<AuthorizedAttachmentContext> {
   const session = await requireSession();
-  const parsed = z.string().uuid().safeParse(id);
+  const parsed = z.uuid().safeParse(id);
   if (!parsed.success) {
     throw new AppException({
       code: ERROR_CODE.INVALID_INPUT,

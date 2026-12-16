@@ -1,22 +1,24 @@
 import { inngest } from "@/lib/inngest/client";
 import {
+  HTTP_TIMEOUT_MS,
+  resolveInngestApiBaseUrl,
+  resolveInngestHeaders,
+} from "@/lib/inngest/config";
+import {
   computeDurationMs,
   extractErrorMessage,
   extractInlinePayloadData,
   extractTriggerEventId,
-  HTTP_TIMEOUT_MS,
   isAlreadyEndedError,
   isMismatchedUser,
   normalizeRunFields,
-  resolveInngestApiBaseUrl,
-  resolveInngestHeaders,
   resolveJobMetadata,
   resolveJobType,
 } from "@/lib/inngest/run-service/run-metadata";
-import { getLogger, logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import type { JobItem, JobStatus, ListJobsResult } from "@/types/jobs";
 
-const log = getLogger(["inngest", "run-service"]);
+const log = getLogger(["app", "inngest", "run-service"]);
 
 /**
  * Fetches triggering event payload data from Inngest when inline trigger data is absent.
@@ -37,9 +39,9 @@ async function fetchEventPayload(
   signal: AbortSignal,
   cache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   >,
-): Promise<{ data?: Record<string, any>; name?: string } | null> {
+): Promise<{ data?: Record<string, unknown>; name?: string } | null> {
   const cached = cache.get(eventId);
   if (cached) return cached;
 
@@ -82,15 +84,18 @@ async function fetchEventPayload(
  * @author Maruf Bepary
  */
 export async function resolveRunEventData(
-  run: Record<string, any>,
+  run: Record<string, unknown>,
   baseUrl: string,
   headers: Record<string, string>,
   signal: AbortSignal,
   eventCache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   > = new Map(),
-): Promise<{ payloadData?: Record<string, any>; eventNameFallback?: string }> {
+): Promise<{
+  payloadData?: Record<string, unknown>;
+  eventNameFallback?: string;
+}> {
   let payloadData = extractInlinePayloadData(run);
   let eventNameFallback: string | undefined;
 
@@ -125,13 +130,18 @@ export async function resolveRunEventData(
  * @returns Fully constructed URL
  * @author Maruf Bepary
  */
+const EVENT_DEREF_CONCURRENCY = 10;
+
 function buildRunsUrl(
   baseUrl: string,
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number },
+  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
 ): URL {
   const url = new URL(`${baseUrl}/v2/runs`);
-  url.searchParams.set("query", `event.data.userId == "${userId}"`);
+  const query = options?.chatId
+    ? `event.data.userId == ${JSON.stringify(userId)} && event.data.chatId == ${JSON.stringify(options.chatId)}`
+    : `event.data.userId == ${JSON.stringify(userId)}`;
+  url.searchParams.set("query", query);
   url.searchParams.set("limit", String(options?.limit ?? 20));
 
   if (options?.status && options.status.length > 0) {
@@ -156,14 +166,14 @@ function buildRunsUrl(
  * @author Maruf Bepary
  */
 async function buildJobItem(
-  run: Record<string, any>,
+  run: Record<string, unknown>,
   baseUrl: string,
   userId: string,
   headers: Record<string, string>,
   signal: AbortSignal,
   eventCache: Map<
     string,
-    Promise<{ data?: Record<string, any>; name?: string } | null>
+    Promise<{ data?: Record<string, unknown>; name?: string } | null>
   >,
 ): Promise<JobItem | null> {
   const { payloadData, eventNameFallback } = await resolveRunEventData(
@@ -189,7 +199,7 @@ async function buildJobItem(
   );
 
   return {
-    id: run.id,
+    id: String(run.id ?? ""),
     functionId: norm.functionId,
     functionName: norm.functionName,
     eventName: norm.eventName,
@@ -218,10 +228,10 @@ async function buildJobItem(
  */
 export async function fetchUserInngestRuns(
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number },
+  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
 ): Promise<ListJobsResult> {
   try {
-    logger.debug("Fetching Inngest runs for app", {
+    log.debug("Fetching Inngest runs for app", {
       appId: inngest.id,
       userId,
     });
@@ -245,17 +255,24 @@ export async function fetchUserInngestRuns(
     }
 
     const body = await res.json();
-    const runs: any[] = Array.isArray(body?.data) ? body.data : [];
+    const runs: Array<Record<string, unknown>> = Array.isArray(body?.data)
+      ? body.data
+      : [];
     const eventCache = new Map<
       string,
-      Promise<{ data?: Record<string, any>; name?: string } | null>
+      Promise<{ data?: Record<string, unknown>; name?: string } | null>
     >();
 
-    const jobResults = await Promise.all(
-      runs.map((run) =>
-        buildJobItem(run, baseUrl, userId, headers, signal, eventCache),
-      ),
-    );
+    const jobResults: Array<JobItem | null> = [];
+    for (let i = 0; i < runs.length; i += EVENT_DEREF_CONCURRENCY) {
+      const batch = runs.slice(i, i + EVENT_DEREF_CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map((run) =>
+          buildJobItem(run, baseUrl, userId, headers, signal, eventCache),
+        ),
+      );
+      jobResults.push(...batchResults);
+    }
 
     const jobs = jobResults.filter((job): job is JobItem => job !== null);
     return { jobs };

@@ -13,7 +13,7 @@ import { sendPasswordResetEmail } from "@/lib/emails/password-reset-email";
 import { sendWelcomeEmail } from "@/lib/emails/welcome-email";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["lib", "auth"]);
+const log = getLogger(["app", "lib", "auth"]);
 
 /**
  * Better Auth server instance for all authentication operations. **SERVER-ONLY** — never import in client components.

@@ -91,17 +91,13 @@ describe("NewProjectPage", () => {
     expect(cancelLink).toHaveAttribute("href", ROUTES.PROJECTS.path);
   });
 
-  it("shows an error toast if name is empty upon submission", async () => {
-    const user = userEvent.setup();
+  it("disables creation when the name is empty", () => {
     render(<NewProjectPage />);
 
-    // Click the top Create Project button
     const createButtons = screen.getAllByRole("button", {
       name: /create project/i,
     });
-    await user.click(createButtons[0]);
-
-    expect(mockToastError).toHaveBeenCalledWith("Project name is required");
+    expect(createButtons[0]).toBeDisabled();
     expect(mockCreateProject).not.toHaveBeenCalled();
   });
 

@@ -95,7 +95,7 @@ describe("generateStructuredObject", () => {
     expect(generateTextMock).toHaveBeenCalledWith({
       model,
       output: expect.objectContaining({ type: "object" }),
-      system: "Return structured data.",
+      instructions: "Return structured data.",
       prompt: "Analyze doc.",
       temperature: 0,
     });
@@ -334,7 +334,7 @@ describe("generateStructuredObject", () => {
     expect(result).toEqual({ title: "RecoveredFallback", count: 7 });
     expect(generateTextMock).toHaveBeenCalledTimes(2);
     expect(generateTextMock.mock.calls[1][0]).not.toHaveProperty("output");
-    expect(generateTextMock.mock.calls[1][0].system).toContain("JSON Schema");
+    expect(generateTextMock.mock.calls[1][0].instructions).toContain("JSON Schema");
   });
 
   it("recovers JSON after dangling </think> closing tag, trailing commas, and leading narrative braces", async () => {
@@ -393,5 +393,40 @@ describe("generateStructuredObject", () => {
       title: 'Escaped "quote" and {braces}',
       count: 11,
     });
+  });
+
+  it("forwards optional timeout and abortSignal to both primary and fallback generateText calls", async () => {
+    const controller = new AbortController();
+    const timeout = { firstChunkMs: 180_000, stepMs: 300_000 };
+
+    generateTextMock
+      .mockRejectedValueOnce(
+        new NoObjectGeneratedErrorMock({
+          message: "No object",
+          text: "",
+        }),
+      )
+      .mockResolvedValueOnce({
+        text: '{"title":"Fallback","count":1}',
+      });
+
+    const result = await generateStructuredObject({
+      model,
+      schema: sampleSchema,
+      system: "System",
+      prompt: "Prompt",
+      timeout,
+      abortSignal: controller.signal,
+    });
+
+    expect(result).toEqual({ title: "Fallback", count: 1 });
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ timeout, abortSignal: controller.signal }),
+    );
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ timeout, abortSignal: controller.signal }),
+    );
   });
 });

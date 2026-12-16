@@ -1,14 +1,41 @@
 import { MCP_SETTINGS } from "@/config/mcp";
 import { getLogger } from "@/lib/logger";
-import { withTimeout } from "@/lib/mcp/with-timeout";
-
-const log = getLogger(["app", "mcp", "discover"]);
-
 import { withMcpServer } from "@/lib/mcp/with-mcp-server";
+import { withTimeout } from "@/lib/mcp/with-timeout";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { DiscoveredResource } from "@/types/mcp/discovered-resource";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+
+const log = getLogger(["app", "mcp", "discover"]);
+
+type McpDiscoveryClient = Parameters<Parameters<typeof withMcpServer>[1]>[0];
+interface RawMcpTool {
+  name: string;
+  description?: string;
+  inputSchema?: unknown;
+}
+interface RawMcpResource {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+interface RawMcpResourceTemplate {
+  uriTemplate: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+interface RawMcpPrompt {
+  name: string;
+  description?: string;
+  arguments?: Array<{
+    name: string;
+    description?: string;
+    required?: boolean;
+  }>;
+}
 
 /**
  * Checks if an error from the MCP client indicates an unsupported capability or missing method.
@@ -48,7 +75,7 @@ function getErrorMessage(err: unknown): string {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function mapTool(tool: any): DiscoveredTool {
+function mapTool(tool: RawMcpTool): DiscoveredTool {
   return {
     name: tool.name,
     description: tool.description ?? "",
@@ -63,7 +90,7 @@ function mapTool(tool: any): DiscoveredTool {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function mapResource(res: any): DiscoveredResource {
+function mapResource(res: RawMcpResource): DiscoveredResource {
   return {
     uri: res.uri,
     name: res.name,
@@ -79,7 +106,7 @@ function mapResource(res: any): DiscoveredResource {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function mapResourceTemplate(tmpl: any): DiscoveredResource {
+function mapResourceTemplate(tmpl: RawMcpResourceTemplate): DiscoveredResource {
   return {
     uri: tmpl.uriTemplate,
     name: tmpl.name,
@@ -96,11 +123,14 @@ function mapResourceTemplate(tmpl: any): DiscoveredResource {
  * @returns The resolved result
  * @author Maruf Bepary
  */
-function mapPrompt(prompt: any, server: McpServerConfig): DiscoveredPrompt {
+function mapPrompt(
+  prompt: RawMcpPrompt,
+  server: McpServerConfig,
+): DiscoveredPrompt {
   return {
     name: prompt.name,
     description: prompt.description ?? "",
-    arguments: prompt.arguments?.map((arg: any) => ({
+    arguments: prompt.arguments?.map((arg) => ({
       name: arg.name,
       description: arg.description ?? "",
       required: arg.required ?? false,
@@ -118,28 +148,58 @@ function mapPrompt(prompt: any, server: McpServerConfig): DiscoveredPrompt {
  * @returns The resolved result
  * @author Maruf Bepary
  */
+/**
+ * Collects paginated MCP discovery results up to `MAX_DISCOVERY_PAGES` and
+ * `MAX_MCP_ITEMS_PER_SERVER`, breaking on repeated cursors.
+ */
+async function collectPaginated<TRaw, TMapped>(
+  fetchPage: (
+    cursor?: string,
+  ) => Promise<{ items: TRaw[]; nextCursor?: string }>,
+  mapItem: (item: TRaw) => TMapped,
+): Promise<TMapped[]> {
+  const collected: TMapped[] = [];
+  let cursor: string | undefined;
+  const seenCursors = new Set<string>();
+  let page = 0;
+
+  do {
+    if (cursor) {
+      if (seenCursors.has(cursor)) break;
+      seenCursors.add(cursor);
+    }
+    if (++page > MCP_SETTINGS.MAX_DISCOVERY_PAGES) break;
+
+    const { items, nextCursor } = await fetchPage(cursor);
+    const remaining = MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER - collected.length;
+
+    for (const item of items.slice(0, remaining)) {
+      collected.push(mapItem(item));
+    }
+    if (collected.length >= MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER) break;
+
+    cursor = nextCursor;
+  } while (cursor);
+
+  return collected;
+}
+
 async function discoverServerTools(
-  client: any,
+  client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredTool[]> {
-  const tools: DiscoveredTool[] = [];
   try {
-    let toolCursor: string | undefined;
-    do {
+    return await collectPaginated(async (cursor) => {
       const result = (await withTimeout(
         client.listTools({
-          params: toolCursor ? { cursor: toolCursor } : undefined,
+          params: cursor ? { cursor } : undefined,
         }),
         MCP_SETTINGS.MCP_TIMEOUT_MS,
         `discoverTools listTools: ${server.name}`,
-      )) as any;
-
-      for (const tool of result.tools) {
-        tools.push(mapTool(tool));
-      }
-      toolCursor = result.nextCursor;
-    } while (toolCursor);
-  } catch (e: any) {
+      )) as { tools: RawMcpTool[]; nextCursor?: string };
+      return { items: result.tools, nextCursor: result.nextCursor };
+    }, mapTool);
+  } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "tools")) {
       log.error("Failed to list tools for server {serverName}: {error}", {
         serverName: server.name,
@@ -147,8 +207,8 @@ async function discoverServerTools(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return tools;
 }
 
 /**
@@ -160,29 +220,21 @@ async function discoverServerTools(
  * @author Maruf Bepary
  */
 async function fetchDirectResources(
-  client: any,
+  client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredResource[]> {
-  const resources: DiscoveredResource[] = [];
   try {
-    let resCursor: string | undefined;
-    do {
+    return await collectPaginated(async (cursor) => {
       const result = (await withTimeout(
         client.listResources({
-          params: resCursor ? { cursor: resCursor } : undefined,
+          params: cursor ? { cursor } : undefined,
         }),
         MCP_SETTINGS.MCP_TIMEOUT_MS,
         `discoverTools listResources: ${server.name}`,
-      )) as any;
-
-      if (result.resources) {
-        for (const res of result.resources) {
-          resources.push(mapResource(res));
-        }
-      }
-      resCursor = result.nextCursor;
-    } while (resCursor);
-  } catch (e: any) {
+      )) as { resources?: RawMcpResource[]; nextCursor?: string };
+      return { items: result.resources ?? [], nextCursor: result.nextCursor };
+    }, mapResource);
+  } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "resources")) {
       log.error("Failed to list resources for server {serverName}: {error}", {
         serverName: server.name,
@@ -190,8 +242,8 @@ async function fetchDirectResources(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return resources;
 }
 
 /**
@@ -203,7 +255,7 @@ async function fetchDirectResources(
  * @author Maruf Bepary
  */
 async function fetchResourceTemplates(
-  client: any,
+  client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredResource[]> {
   const templates: DiscoveredResource[] = [];
@@ -212,14 +264,14 @@ async function fetchResourceTemplates(
       client.listResourceTemplates(),
       MCP_SETTINGS.MCP_TIMEOUT_MS,
       `discoverTools listResourceTemplates: ${server.name}`,
-    )) as any;
+    )) as { resourceTemplates?: RawMcpResourceTemplate[] };
 
     if (templateResult.resourceTemplates) {
       for (const tmpl of templateResult.resourceTemplates) {
         templates.push(mapResourceTemplate(tmpl));
       }
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "resources")) {
       log.error(
         "Failed to list resource templates for server {serverName}: {error}",
@@ -243,12 +295,17 @@ async function fetchResourceTemplates(
  * @author Maruf Bepary
  */
 async function discoverServerResources(
-  client: any,
+  client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredResource[]> {
-  const directResources = await fetchDirectResources(client, server);
-  const resourceTemplates = await fetchResourceTemplates(client, server);
-  return [...directResources, ...resourceTemplates];
+  const [directResources, resourceTemplates] = await Promise.all([
+    fetchDirectResources(client, server),
+    fetchResourceTemplates(client, server),
+  ]);
+  return [...directResources, ...resourceTemplates].slice(
+    0,
+    MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER,
+  );
 }
 
 /**
@@ -260,29 +317,24 @@ async function discoverServerResources(
  * @author Maruf Bepary
  */
 async function discoverServerPrompts(
-  client: any,
+  client: McpDiscoveryClient,
   server: McpServerConfig,
 ): Promise<DiscoveredPrompt[]> {
-  const prompts: DiscoveredPrompt[] = [];
   try {
-    let promptCursor: string | undefined;
-    do {
-      const result = (await withTimeout(
-        client.experimental_listPrompts({
-          params: promptCursor ? { cursor: promptCursor } : undefined,
-        }),
-        MCP_SETTINGS.MCP_TIMEOUT_MS,
-        `discoverTools listPrompts: ${server.name}`,
-      )) as any;
-
-      if (result.prompts) {
-        for (const prompt of result.prompts) {
-          prompts.push(mapPrompt(prompt, server));
-        }
-      }
-      promptCursor = result.nextCursor;
-    } while (promptCursor);
-  } catch (e: any) {
+    return await collectPaginated(
+      async (cursor) => {
+        const result = (await withTimeout(
+          client.listPrompts({
+            params: cursor ? { cursor } : undefined,
+          }),
+          MCP_SETTINGS.MCP_TIMEOUT_MS,
+          `discoverTools listPrompts: ${server.name}`,
+        )) as { prompts?: RawMcpPrompt[]; nextCursor?: string };
+        return { items: result.prompts ?? [], nextCursor: result.nextCursor };
+      },
+      (prompt) => mapPrompt(prompt, server),
+    );
+  } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "prompts")) {
       log.error("Failed to list prompts for server {serverName}: {error}", {
         serverName: server.name,
@@ -290,8 +342,22 @@ async function discoverServerPrompts(
         error: getErrorMessage(e),
       });
     }
+    return [];
   }
-  return prompts;
+}
+
+/**
+ * Discovers only prompts exposed by an MCP server without listing tools or resources.
+ *
+ * @param server - MCP server configuration with connection details
+ * @returns Array of discovered prompts
+ */
+export async function discoverServerPromptsOnly(
+  server: McpServerConfig,
+): Promise<DiscoveredPrompt[]> {
+  return withMcpServer(server, (client) =>
+    discoverServerPrompts(client, server),
+  );
 }
 
 /**

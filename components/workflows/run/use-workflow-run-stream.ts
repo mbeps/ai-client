@@ -3,6 +3,7 @@
 import { useRealtime } from "inngest/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
 import { startWorkflowRunAction } from "@/actions/workflow-runs/start-workflow-run";
 import {
@@ -13,6 +14,7 @@ import {
   applyToolApprovalRequiredToNode,
   applyToolCallToNode,
   applyToolResultToNode,
+  mapRunRowToWorkflowRun,
 } from "@/components/workflows/run/state-helpers";
 import { useApiError } from "@/hooks/use-api-error";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
@@ -151,7 +153,11 @@ function reduceWorkflowStreamEvent(
           ? { ...prev, status: "failed", errorMessage: event.message }
           : prev,
       );
-      handleApiError(new Error(event.message));
+      handleApiError(
+        event.code
+          ? { code: event.code, message: event.message }
+          : new Error(event.message),
+      );
       break;
     }
   }
@@ -172,21 +178,28 @@ export function useWorkflowRunStream({
   const { handleApiError } = useApiError();
   const [streamError, setStreamError] = useState<string | null>(null);
   const activeNodeRef = useRef<string | null>(null);
-  const lastProcessedIndexRef = useRef(0);
+  const processedMessagesRef = useRef(new WeakSet<object>());
+  const prevRunIdRef = useRef(runId);
   const hasStartedRef = useRef(false);
   const autoStartAttemptedRef = useRef(false);
+  const currentRunIdRef = useRef(runId);
+  currentRunIdRef.current = runId;
 
   const isExecutionActive =
-    run?.status === "pending" ||
-    run?.status === "running" ||
-    run?.status === "awaiting_review" ||
-    run?.status === "awaiting_tool_approval";
+    run?.id === runId &&
+    (run.status === "pending" ||
+      run.status === "running" ||
+      run.status === "awaiting_review" ||
+      run.status === "awaiting_tool_approval");
 
   useEffect(() => {
-    lastProcessedIndexRef.current = 0;
+    void runId;
+    activeNodeRef.current = null;
+    processedMessagesRef.current = new WeakSet();
     hasStartedRef.current = false;
     autoStartAttemptedRef.current = false;
-  }, []);
+    setStreamError(null);
+  }, [runId]);
 
   const startRun = useCallback((targetRunId: string) => {
     if (hasStartedRef.current) return;
@@ -194,12 +207,14 @@ export function useWorkflowRunStream({
     setStreamError(null);
     void startWorkflowRunAction(targetRunId)
       .then((res) => {
+        if (currentRunIdRef.current !== targetRunId) return;
         if (!res.ok) {
           hasStartedRef.current = false;
           setStreamError(res.error.message || "Failed to start workflow run");
         }
       })
       .catch((err) => {
+        if (currentRunIdRef.current !== targetRunId) return;
         hasStartedRef.current = false;
         setStreamError(
           err instanceof Error ? err.message : "Failed to start workflow run",
@@ -211,6 +226,7 @@ export function useWorkflowRunStream({
     if (
       !run ||
       !workflow ||
+      run.id !== runId ||
       run.status !== "pending" ||
       autoStartAttemptedRef.current
     ) {
@@ -218,7 +234,7 @@ export function useWorkflowRunStream({
     }
     autoStartAttemptedRef.current = true;
     startRun(run.id);
-  }, [run, workflow, startRun]);
+  }, [runId, run, workflow, startRun]);
 
   const retryStart = useCallback(() => {
     if (!run || !workflow || run.status !== "pending") return;
@@ -234,23 +250,91 @@ export function useWorkflowRunStream({
 
   const apiBaseUrl = useMemo(() => getRealtimeApiBaseUrl(), []);
 
-  const { messages } = useRealtime({
+  const { messages, error, connectionStatus } = useRealtime({
     channel: runId ? workflowRunChannel({ runId }) : undefined,
     topics: ["progress"] as const,
     token: fetchToken,
     enabled: Boolean(runId && isExecutionActive),
     historyLimit: null,
+    pauseOnHidden: false,
     apiBaseUrl,
   });
 
+  const reconcileFromDb = useCallback(async (): Promise<boolean> => {
+    if (!runId) return false;
+    try {
+      const res = await getWorkflowRun(runId);
+      if (currentRunIdRef.current !== runId) return true;
+      if (!res.ok || !res.value) return false;
+
+      const mapped = mapRunRowToWorkflowRun(res.value);
+      setRun(mapped);
+      setNodeStates(mapped.nodeStates);
+      if (mapped.status === "completed") {
+        if (mapped.outputAttachmentIds.length > 0) {
+          void loadAttachmentUrls(mapped.outputAttachmentIds);
+        }
+        return true;
+      }
+      if (mapped.status === "failed") {
+        if (mapped.errorMessage) {
+          setStreamError(mapped.errorMessage);
+        }
+        return true;
+      }
+    } catch {
+      // Ignore transient reconciliation errors
+    }
+    return false;
+  }, [runId, setRun, setNodeStates, loadAttachmentUrls]);
+
   useEffect(() => {
-    const start =
-      messages.all.length < lastProcessedIndexRef.current
-        ? 0
-        : lastProcessedIndexRef.current;
-    for (let i = start; i < messages.all.length; i++) {
-      const msg = messages.all[i];
-      if (msg?.data) {
+    if (!error || !isExecutionActive) return;
+    let cancelled = false;
+    void reconcileFromDb().then((settled) => {
+      if (cancelled || settled) return;
+      const errMsg =
+        error instanceof Error ? error.message : "Workflow stream error";
+      setStreamError(errMsg);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [error, isExecutionActive, reconcileFromDb]);
+
+  useEffect(() => {
+    if (!isExecutionActive || !runId) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const runCheck = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void reconcileFromDb().finally(() => {
+        inFlight = false;
+      });
+    };
+
+    if (connectionStatus === "open") {
+      runCheck();
+    }
+    const timer = setInterval(runCheck, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isExecutionActive, runId, connectionStatus, reconcileFromDb]);
+
+  useEffect(() => {
+    if (prevRunIdRef.current !== runId) {
+      prevRunIdRef.current = runId;
+      processedMessagesRef.current = new WeakSet();
+    }
+    for (const msg of messages.all) {
+      if (!msg || typeof msg !== "object") continue;
+      if (processedMessagesRef.current.has(msg)) continue;
+      processedMessagesRef.current.add(msg);
+      if (msg.data) {
         reduceWorkflowStreamEvent(
           msg.data as WorkflowStreamEvent,
           activeNodeRef,
@@ -263,8 +347,8 @@ export function useWorkflowRunStream({
         );
       }
     }
-    lastProcessedIndexRef.current = messages.all.length;
   }, [
+    runId,
     messages.all,
     setRun,
     setNodeStates,

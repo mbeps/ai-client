@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import { useShallow } from "zustand/react/shallow";
 import { getKnowledgebase } from "@/actions/knowledgebases/get-knowledgebase";
+import { listModels } from "@/actions/models/list-models";
 import { listProviders } from "@/actions/providers/list-providers";
 import { getSkill } from "@/actions/skills/get-skill";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
@@ -18,14 +19,18 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
+import {
+  type HydratableResource,
+  useResourceHydration,
+} from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 
-/**
- * Friendly labels for known route segments.
- */
+const log = getLogger(["app", "breadcrumbs"]);
+
 const ROUTE_LABELS: Record<string, string> = {
   chats: "Chats",
   projects: "Projects",
@@ -41,47 +46,91 @@ const ROUTE_LABELS: Record<string, string> = {
   danger: "Danger Zone",
   general: "General",
   settings: "Settings",
+  models: "Models",
+  providers: "Providers",
+  connectors: "Connectors",
+  memory: "Memory",
+  app: "App",
   prompts: "Prompts",
   workflows: "Workflows",
   translation: "Translation",
   new: "New",
 };
 
-/**
- * UUID regex for identifying entity IDs in path segments.
- */
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Represents store lookup entities.
- *
- * @author Maruf Bepary
- */
-interface StoreLookupEntities {
-  projects: Array<{ id: string }>;
-  agents: Array<{ id: string }>;
-  prompts: Array<{ id: string }>;
-  skills: Array<{ id: string }>;
-  mcpServers: Array<{ id: string }>;
-  workflows: Array<{ id: string }>;
+const DYNAMIC_SEGMENT_RESOLVERS: Record<
+  string,
+  (segment: string) => Promise<string | null>
+> = {
+  workflowRun: async (segment) => {
+    const res = await getWorkflowRun(segment);
+    return res.ok && res.value
+      ? format(new Date(res.value.createdAt), "dd/MM/yyyy HH:mm")
+      : null;
+  },
+  workflows: async (segment) => {
+    const res = await getWorkflow(segment);
+    return res.ok && res.value ? res.value.name : null;
+  },
+  knowledgebases: async (segment) => {
+    const res = await getKnowledgebase(segment);
+    return res.ok && res.value ? res.value.name : null;
+  },
+  providers: async (segment) => {
+    const res = await listProviders();
+    if (!res.ok) return null;
+    return res.value.find((p) => p.id === segment)?.name ?? null;
+  },
+  models: async (segment) => {
+    const res = await listModels();
+    if (!res.ok) return null;
+    const model = res.value.find((item) => item.id === segment);
+    return model ? model.label || model.modelId : null;
+  },
+  skills: async (segment) => {
+    const res = await getSkill(segment);
+    return res.ok ? res.value.displayName || res.value.name : null;
+  },
+};
+
+function selectResolverKey(
+  prevSegment: string | undefined,
+  pathname: string,
+): keyof typeof DYNAMIC_SEGMENT_RESOLVERS | null {
+  if (pathname.startsWith(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
+    if (prevSegment && UUID_REGEX.test(prevSegment)) return "workflowRun";
+    if (prevSegment === "workflows") return "workflows";
+    return null;
+  }
+  if (prevSegment && prevSegment in DYNAMIC_SEGMENT_RESOLVERS) {
+    return prevSegment as keyof typeof DYNAMIC_SEGMENT_RESOLVERS;
+  }
+  return null;
 }
 
-/**
- * Represents breadcrumb label context.
- *
- * @author Maruf Bepary
- */
+async function resolveDynamicSegmentLabel(
+  segment: string,
+  prevSegment: string | undefined,
+  pathname: string,
+): Promise<string | null> {
+  const key = selectResolverKey(prevSegment, pathname);
+  if (!key) return null;
+  try {
+    return await DYNAMIC_SEGMENT_RESOLVERS[key](segment);
+  } catch (err) {
+    log.error(`Failed to resolve ${key} label`, { error: err });
+    return null;
+  }
+}
+
 interface BreadcrumbLabelContext {
   isChatSegment: boolean;
   currentChatData?: {
     title?: string;
     projectId?: string | null;
-    projectName?: string | null;
     agentId?: string | null;
-    agentName?: string | null;
-    assistantId?: string | null;
-    assistantName?: string | null;
   };
   projects: Array<{ id: string; name: string }>;
   agents: Array<{ id: string; name: string }>;
@@ -92,271 +141,48 @@ interface BreadcrumbLabelContext {
   resolvedLabels: Record<string, string>;
 }
 
-/**
- * Resolves a workflow run segment to a formatted creation date string.
- *
- * @param segment - Run UUID segment
- * @returns Formatted date string or null if not found/error
- */
-async function resolveWorkflowRunLabel(
+function resolveStoreEntityLabel(
   segment: string,
-): Promise<string | null> {
-  try {
-    const res = await getWorkflowRun(segment);
-    if (res.ok && res.value) {
-      return format(new Date(res.value.createdAt), "dd/MM/yyyy HH:mm");
-    }
-  } catch (err) {
-    logger.error("Failed to resolve run label", err);
-  }
-  return null;
+  ctx: Omit<
+    BreadcrumbLabelContext,
+    "isChatSegment" | "currentChatData" | "resolvedLabels"
+  >,
+): string | undefined {
+  return (
+    ctx.projects.find((p) => p.id === segment)?.name ??
+    ctx.agents.find((a) => a.id === segment)?.name ??
+    getBuiltInAgentById(segment)?.name ??
+    ctx.prompts.find((p) => p.id === segment)?.title ??
+    (() => {
+      const skill = ctx.skills.find((s) => s.id === segment);
+      return skill ? skill.displayName || skill.name : undefined;
+    })() ??
+    ctx.mcpServers.find((s) => s.id === segment)?.name ??
+    ctx.workflows.find((w) => w.id === segment)?.name
+  );
 }
 
-/**
- * Resolves a workflow segment to its name.
- *
- * @param segment - Workflow UUID segment
- * @returns Workflow name or null if not found/error
- */
-async function resolveWorkflowLabel(segment: string): Promise<string | null> {
-  try {
-    const res = await getWorkflow(segment);
-    if (res.ok && res.value) {
-      return res.value.name;
-    }
-  } catch (err) {
-    logger.error("Failed to resolve workflow label", err);
-  }
-  return null;
-}
-
-/**
- * Resolves a knowledgebase segment to its knowledgebase name.
- *
- * @param segment - Knowledgebase UUID segment
- * @returns Knowledgebase name or null if not found/error
- */
-async function resolveKnowledgebaseLabel(
-  segment: string,
-): Promise<string | null> {
-  try {
-    const res = await getKnowledgebase(segment);
-    if (res.ok && res.value) {
-      return res.value.name;
-    }
-  } catch (err) {
-    logger.error("Failed to resolve knowledgebase label", err);
-  }
-  return null;
-}
-
-/**
- * Resolves an AI provider segment to its provider name.
- *
- * @param segment - Provider UUID segment
- * @returns Provider name or null if not found/error
- */
-async function resolveProviderLabel(segment: string): Promise<string | null> {
-  try {
-    const res = await listProviders();
-    if (res.ok) {
-      const provider = res.value.find((p) => p.id === segment);
-      if (provider) {
-        return provider.name;
-      }
-    }
-  } catch (err) {
-    logger.error("Failed to resolve provider label", err);
-  }
-  return null;
-}
-
-/**
- * Resolves a skill segment to its display name or internal name.
- *
- * @param segment - Skill UUID segment
- * @returns Skill display name / name or null if not found/error
- */
-async function resolveSkillLabel(segment: string): Promise<string | null> {
-  try {
-    const res = await getSkill(segment);
-    if (res.ok) {
-      return res.value.displayName || res.value.name;
-    }
-  } catch (err) {
-    logger.error("Failed to resolve skill label", err);
-  }
-  return null;
-}
-
-/**
- * Resolves a dynamic URL segment to its human-readable label via server actions.
- *
- * @param segment - Target URL path segment to resolve
- * @param prevSegment - Preceding path segment providing context
- * @param pathname - Full URL pathname for routing disambiguation
- * @returns Resolved label or null if the segment does not match dynamic entities
- */
-async function resolveDynamicSegmentLabel(
-  segment: string,
-  prevSegment: string | undefined,
-  pathname: string,
-): Promise<string | null> {
-  if (pathname.startsWith(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
-    if (prevSegment && UUID_REGEX.test(prevSegment)) {
-      return resolveWorkflowRunLabel(segment);
-    }
-    if (prevSegment === "workflows") {
-      return resolveWorkflowLabel(segment);
-    }
-    return null;
-  }
-
-  if (prevSegment === "knowledgebases") {
-    return resolveKnowledgebaseLabel(segment);
-  }
-  if (prevSegment === "providers") {
-    return resolveProviderLabel(segment);
-  }
-  if (prevSegment === "skills") {
-    return resolveSkillLabel(segment);
-  }
-  return null;
-}
-
-/**
- * Checks whether a given path segment already exists in store collections.
- *
- * @param segment - Segment to test
- * @param store - Current store entity collections
- * @param chatId - Active chat ID from the URL if present
- * @param hasCurrentChat - Whether active chat data is already present in store
- * @returns True if already present in store
- */
-function isSegmentInStore(
-  segment: string,
-  store: StoreLookupEntities,
-  chatId: string | null,
-  hasCurrentChat: boolean,
-): boolean {
-  if (chatId === segment && hasCurrentChat) return true;
-  if (store.projects.some((p) => p.id === segment)) return true;
-  if (store.agents.some((a) => a.id === segment)) return true;
-  if (store.prompts.some((p) => p.id === segment)) return true;
-  if (store.skills.some((s) => s.id === segment)) return true;
-  if (store.mcpServers.some((s) => s.id === segment)) return true;
-  if (store.workflows.some((w) => w.id === segment)) return true;
-  return false;
-}
-
-/**
- * Formats fallback display text for segments that do not resolve to named entities.
- *
- * @param segment - Path segment to format
- * @returns Human-friendly label
- */
 function formatFallbackSegment(segment: string): string {
   const routeLabel = ROUTE_LABELS[segment.toLowerCase()];
   if (routeLabel) return routeLabel;
   return segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, " ");
 }
 
-/**
- * Resolves a segment label from store-backed entities.
- *
- * @param segment - Path segment
- * @param ctx - Entity lists from the store
- * @returns Entity name/title or undefined
- */
-function resolveStoreEntityLabel(
-  segment: string,
-  ctx: Pick<
-    BreadcrumbLabelContext,
-    "projects" | "agents" | "prompts" | "skills" | "mcpServers" | "workflows"
-  >,
-): string | undefined {
-  const project = ctx.projects.find((p) => p.id === segment);
-  if (project) return project.name;
-
-  const agent = ctx.agents.find((a) => a.id === segment);
-  if (agent) return agent.name;
-
-  const prompt = ctx.prompts.find((p) => p.id === segment);
-  if (prompt) return prompt.title;
-
-  const skill = ctx.skills.find((s) => s.id === segment);
-  if (skill) return skill.displayName || skill.name;
-
-  const mcp = ctx.mcpServers.find((s) => s.id === segment);
-  if (mcp) return mcp.name;
-
-  const wf = ctx.workflows.find((w) => w.id === segment);
-  if (wf) return wf.name;
-
-  return undefined;
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
-/**
- * Resolves project or assistant parent names from the active chat context.
- *
- * @param segment - Path segment
- * @param chatData - Active chat data
- * @returns Parent project or assistant name, or undefined
- */
-function resolveChatParentLabel(
-  segment: string,
-  chatData: NonNullable<BreadcrumbLabelContext["currentChatData"]>,
-): string | undefined {
-  if (chatData.projectId === segment && chatData.projectName) {
-    return chatData.projectName;
-  }
-  if (chatData.agentId === segment && chatData.agentName) {
-    return chatData.agentName;
-  }
-  if (chatData.assistantId === segment && chatData.assistantName) {
-    return chatData.assistantName;
-  }
-  return undefined;
-}
-
-/**
- * Resolves a breadcrumb label from active chat context.
- *
- * @param segment - Path segment
- * @param isChatSegment - Whether this segment represents the active chat ID
- * @param currentChatData - Active chat data from store if present
- * @returns Chat, project, or assistant title/name from the active chat
- */
-function resolveChatContextLabel(
-  segment: string,
-  isChatSegment: boolean,
-  currentChatData?: BreadcrumbLabelContext["currentChatData"],
-): string | undefined {
-  if (!currentChatData) return undefined;
-  if (isChatSegment && currentChatData.title) {
-    return currentChatData.title;
-  }
-  return resolveChatParentLabel(segment, currentChatData);
-}
-
-/**
- * Computes the final user-facing breadcrumb display label for a path segment.
- *
- * @param segment - Path segment to resolve
- * @param ctx - Context containing store entities, chat data, and resolved labels
- * @returns Human-readable breadcrumb label
- */
 function resolveBreadcrumbDisplayLabel(
   segment: string,
   ctx: BreadcrumbLabelContext,
 ): string {
-  const chatLabel = resolveChatContextLabel(
-    segment,
-    ctx.isChatSegment,
-    ctx.currentChatData,
-  );
-  if (chatLabel) return chatLabel;
-
+  if (ctx.isChatSegment && ctx.currentChatData?.title) {
+    return ctx.currentChatData.title;
+  }
   const storeLabel = resolveStoreEntityLabel(segment, ctx);
   if (storeLabel) return storeLabel;
 
@@ -364,6 +190,25 @@ function resolveBreadcrumbDisplayLabel(
   if (resolved) return resolved;
 
   return formatFallbackSegment(segment);
+}
+
+function extractChatIdFromSegments(pathSegments: string[]): string | null {
+  if (
+    pathSegments[0] === "chats" &&
+    pathSegments[1] &&
+    UUID_REGEX.test(pathSegments[1])
+  ) {
+    return pathSegments[1];
+  }
+  if (
+    (pathSegments[0] === "projects" || pathSegments[0] === "agents") &&
+    pathSegments.length >= 3 &&
+    pathSegments[2] &&
+    UUID_REGEX.test(pathSegments[2])
+  ) {
+    return pathSegments[2];
+  }
+  return null;
 }
 
 /**
@@ -374,157 +219,111 @@ function resolveBreadcrumbDisplayLabel(
  */
 export function DynamicBreadcrumbs() {
   const pathname = usePathname();
-  const {
-    projects,
-    agents,
-    prompts,
-    skills,
-    mcpServers,
-    publicMcpServers,
-    workflows,
-    loadProjects,
-    loadPrompts,
-    loadAgents,
-    loadSkills,
-    loadMcpServers,
-    loadPublicMcpServers,
-    loadWorkflows,
-  } = useAppStore(
-    useShallow((state) => ({
-      projects: state.projects,
-      agents: state.agents,
-      prompts: state.prompts,
-      skills: state.skills,
-      mcpServers: state.mcpServers,
-      publicMcpServers: state.publicMcpServers,
-      workflows: state.workflows,
-      loadProjects: state.loadProjects,
-      loadPrompts: state.loadPrompts,
-      loadAgents: state.loadAgents,
-      loadSkills: state.loadSkills,
-      loadMcpServers: state.loadMcpServers,
-      loadPublicMcpServers: state.loadPublicMcpServers,
-      loadWorkflows: state.loadWorkflows,
-    })),
-  );
+  const { projects, agents, prompts, skills, mcpServers, workflows } =
+    useAppStore(
+      useShallow((state) => ({
+        projects: state.projects,
+        agents: state.agents,
+        prompts: state.prompts,
+        skills: state.skills,
+        mcpServers: state.mcpServers,
+        workflows: state.workflows,
+      })),
+    );
 
-  // Narrow subscription: only the single chat whose ID appears in the current URL
   const pathSegments = React.useMemo(
     () => getPathSegments(pathname),
     [pathname],
   );
-  const chatId = React.useMemo(() => {
-    // /chats/[id]
-    if (
-      pathSegments[0] === "chats" &&
-      pathSegments[1] &&
-      UUID_REGEX.test(pathSegments[1])
-    ) {
-      return pathSegments[1];
-    }
-    // /projects/[id]/[chatId] or /agents/[id]/[chatId]
-    if (
-      (pathSegments[0] === "projects" || pathSegments[0] === "agents") &&
-      pathSegments.length >= 3 &&
-      pathSegments[2] &&
-      UUID_REGEX.test(pathSegments[2])
-    ) {
-      return pathSegments[2];
-    }
-    return null;
-  }, [pathSegments]);
+  const chatId = React.useMemo(
+    () => extractChatIdFromSegments(pathSegments),
+    [pathSegments],
+  );
 
-  const currentChatData = useAppStore((s) =>
-    chatId ? s.chats[chatId] : undefined,
+  const neededResources = React.useMemo<HydratableResource[]>(() => {
+    const needed: HydratableResource[] = [];
+    if (pathSegments.includes("projects") || chatId) needed.push("projects");
+    if (pathSegments.includes("agents") || chatId) needed.push("agents");
+    if (pathSegments.includes("prompts")) needed.push("prompts");
+    if (pathSegments.includes("skills")) needed.push("skills");
+    if (pathSegments.includes("connectors")) needed.push("mcpServers");
+    if (pathname.includes(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
+      needed.push("workflows");
+    }
+    return needed;
+  }, [pathSegments, pathname, chatId]);
+
+  useResourceHydration(neededResources);
+
+  const currentChatData = useAppStore(
+    useShallow((s) => {
+      const chat = chatId ? s.chats[chatId] : undefined;
+      return chat
+        ? {
+            title: chat.title,
+            projectId: chat.projectId,
+            agentId: chat.agentId,
+          }
+        : undefined;
+    }),
   );
 
   const [resolvedLabels, setResolvedLabels] = React.useState<
     Record<string, string>
   >({});
-  const resolutionAttempted = React.useRef<Set<string>>(new Set());
+  const resolvedLabelsRef = React.useRef(resolvedLabels);
+  resolvedLabelsRef.current = resolvedLabels;
 
-  // Load projects if not available
+  const mountedRef = React.useRef(true);
   React.useEffect(() => {
-    if (projects.length === 0) {
-      loadProjects().catch(() => {});
-    }
-  }, [projects.length, loadProjects]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
-  // Load agents if not available
-  React.useEffect(() => {
-    if (agents.length === 0) {
-      loadAgents().catch(() => {});
-    }
-  }, [agents.length, loadAgents]);
+  const inFlightSegmentsRef = React.useRef<Set<string>>(new Set());
+  const attemptedSegmentsRef = React.useRef<{
+    pathname: string;
+    segments: Set<string>;
+  }>({ pathname, segments: new Set() });
 
-  // Load prompts if not available
-  React.useEffect(() => {
-    if (prompts.length === 0) {
-      loadPrompts().catch(() => {});
-    }
-  }, [prompts.length, loadPrompts]);
+  if (attemptedSegmentsRef.current.pathname !== pathname) {
+    attemptedSegmentsRef.current = { pathname, segments: new Set() };
+  }
 
-  // Load skills if not available
-  React.useEffect(() => {
-    if (skills.length === 0) {
-      loadSkills().catch(() => {});
-    }
-  }, [skills.length, loadSkills]);
-
-  // Load MCP servers if not available
-  React.useEffect(() => {
-    if (mcpServers.length === 0) {
-      loadMcpServers().catch(() => {});
-    }
-  }, [mcpServers.length, loadMcpServers]);
-
-  // Load Public MCP servers — guard prevents re-fetch on every mount
-  React.useEffect(() => {
-    if (publicMcpServers.length === 0) {
-      loadPublicMcpServers().catch(() => {});
-    }
-  }, [publicMcpServers.length, loadPublicMcpServers]);
-
-  // Load workflows if on a workflow path
-  React.useEffect(() => {
-    if (
-      pathname.includes(ROUTES.WORKFLOWS.AUTOMATIONS.path) &&
-      workflows.length === 0
-    ) {
-      loadWorkflows().catch(() => {});
-    }
-  }, [pathname, workflows.length, loadWorkflows]);
-
-  // Resolve IDs that aren't in state
   React.useEffect(() => {
     const segments = getPathSegments(pathname);
+    const storeState = {
+      projects,
+      agents,
+      prompts,
+      skills,
+      mcpServers,
+      workflows,
+    };
+
+    const toResolve = segments
+      .map((segment, index) => ({ segment, prevSegment: segments[index - 1] }))
+      .filter(({ segment }) => {
+        if (!UUID_REGEX.test(segment)) return false;
+        if (resolvedLabelsRef.current[segment]) return false;
+        if (attemptedSegmentsRef.current.segments.has(segment)) return false;
+        if (inFlightSegmentsRef.current.has(segment)) return false;
+        if (chatId === segment && currentChatData) return false;
+        return !resolveStoreEntityLabel(segment, storeState);
+      });
+
+    if (toResolve.length === 0) return;
 
     const resolveAll = async () => {
       const updates: Record<string, string> = {};
 
       await Promise.all(
-        segments.map(async (segment, index) => {
-          const inStore = isSegmentInStore(
-            segment,
-            {
-              projects,
-              agents,
-              prompts,
-              skills,
-              mcpServers,
-              workflows,
-            },
-            chatId,
-            Boolean(currentChatData),
-          );
-
-          if (
-            UUID_REGEX.test(segment) &&
-            !resolvedLabels[segment] &&
-            !resolutionAttempted.current.has(segment) &&
-            !inStore
-          ) {
-            const prevSegment = segments[index - 1];
+        toResolve.map(async ({ segment, prevSegment }) => {
+          attemptedSegmentsRef.current.segments.add(segment);
+          inFlightSegmentsRef.current.add(segment);
+          try {
             const label = await resolveDynamicSegmentLabel(
               segment,
               prevSegment,
@@ -533,22 +332,18 @@ export function DynamicBreadcrumbs() {
             if (label) {
               updates[segment] = label;
             }
+          } finally {
+            inFlightSegmentsRef.current.delete(segment);
           }
         }),
       );
 
-      if (Object.keys(updates).length > 0) {
-        // Only mark as attempted once a label actually lands, so a failed
-        // fetch (or an unmount) retries on the next effect run instead of
-        // permanently falling back to the raw ID.
-        for (const id of Object.keys(updates)) {
-          resolutionAttempted.current.add(id);
-        }
+      if (mountedRef.current && Object.keys(updates).length > 0) {
         setResolvedLabels((prev) => ({ ...prev, ...updates }));
       }
     };
 
-    resolveAll();
+    void resolveAll();
   }, [
     pathname,
     projects,
@@ -559,31 +354,36 @@ export function DynamicBreadcrumbs() {
     workflows,
     chatId,
     currentChatData,
-    resolvedLabels,
   ]);
 
-  // Use path segments computed above (pathSegments)
   if (pathSegments.length === 0) return null;
 
   return (
     <Breadcrumb>
       <BreadcrumbList>
         {pathSegments.map((segment, index) => {
-          const href = `/${pathSegments.slice(0, index + 1).join("/")}`;
+          const path = `/${pathSegments.slice(0, index + 1).join("/")}`;
+          const href =
+            index === 1 &&
+            pathSegments[0] === "settings" &&
+            segment === "models"
+              ? ROUTES.SETTINGS.MODELS.path
+              : path;
           const isLast = index === pathSegments.length - 1;
-
-          const isChatSegment = chatId === segment;
-          const label = resolveBreadcrumbDisplayLabel(segment, {
-            isChatSegment,
-            currentChatData,
-            projects,
-            agents,
-            prompts,
-            skills,
-            mcpServers,
-            workflows,
-            resolvedLabels,
-          });
+          const label = resolveBreadcrumbDisplayLabel(
+            safeDecodeSegment(segment),
+            {
+              isChatSegment: chatId === segment,
+              currentChatData,
+              projects,
+              agents,
+              prompts,
+              skills,
+              mcpServers,
+              workflows,
+              resolvedLabels,
+            },
+          );
 
           return (
             <React.Fragment key={href}>

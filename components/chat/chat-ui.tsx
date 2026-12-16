@@ -1,9 +1,9 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
 
-import { useCallback, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { CanvasReopenButton } from "@/components/chat/canvas-reopen-button";
@@ -11,15 +11,6 @@ import {
   type ChatComposerSelections,
   ChatInput,
 } from "@/components/chat/chat-input";
-import {
-  checkCanMentionAssistant,
-  checkShouldShowReopen,
-  filterEnabledMcpServers,
-  resolveThread,
-  updateChatKnowledgebase,
-  useChatInitialSelections,
-  useChatScrollToBottom,
-} from "@/components/chat/chat-ui-helpers";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
@@ -29,21 +20,23 @@ import {
   findAssistant,
   findProject,
   resolveActiveChat,
+  resolveThread,
+  useChatInitialSelections,
 } from "@/components/chat/use-chat-initial-state";
 import {
   extractActiveStreamingCitations,
+  scrollElementToBottom,
   useChatMessageActions,
-  useInitialChatAutoSend,
 } from "@/components/chat/use-chat-message-actions";
-import { useChatStore } from "@/components/chat/use-chat-ui-store";
+import { useLazyChatCreation } from "@/components/chat/use-lazy-chat-creation";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
-import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
+import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
+import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
   useChatToolsStore,
@@ -51,7 +44,19 @@ import {
 import type { Chat } from "@/types/chat/chat";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
-export { resolveActiveChat } from "@/components/chat/use-chat-initial-state";
+function useChatScrollToBottom() {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = useCallback(() => {
+    scrollElementToBottom(scrollRef.current);
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [scrollToBottom]);
+
+  return scrollRef;
+}
 
 /**
  * Represents chat uiprops.
@@ -63,10 +68,8 @@ interface ChatUIProps {
   chatId?: string;
   /** Pre-fetched chat data from server for immediate rendering before store hydration. */
   initialChat?: Chat;
-  /** Optional message to send on component mount. Typically from query parameters. */
-  initialMessage?: string;
-  /** Callback invoked after the initial message is successfully sent. */
-  onInitialMessageSent?: () => void;
+  /** Whether the initialChat has been hydrated into the client store. */
+  hasHydrated?: boolean;
   /** Optional empty-state content rendered when the thread has no messages yet. */
   emptyState?: React.ReactNode;
 }
@@ -74,22 +77,29 @@ interface ChatUIProps {
 /**
  * Main chat interface component rendering messages, input, and artifacts.
  *
- * @param props - Configuration for the chat session ID and optional auto-messaging.
+ * @param props - Configuration for the chat session ID and hydration state.
  * @returns Chat UI with ScrollArea, MessageThread, StreamingSection, ChatInput, and ArtifactPanel.
  * @author Maruf Bepary
  */
 export function ChatUI({
   chatId: chatIdProp,
   initialChat,
-  initialMessage,
-  onInitialMessageSent,
+  hasHydrated = false,
   emptyState,
 }: ChatUIProps) {
+  const pathname = usePathname();
   const [createdChatId, setCreatedChatId] = useState<string | null>(null);
   const [prevChatIdProp, setPrevChatIdProp] = useState(chatIdProp);
+  const [prevPathname, setPrevPathname] = useState(pathname);
   if (chatIdProp !== prevChatIdProp) {
     setPrevChatIdProp(chatIdProp);
     setCreatedChatId(null);
+  }
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (!chatIdProp && pathname === ROUTES.HOME.path) {
+      setCreatedChatId(null);
+    }
   }
 
   const activeChatId = chatIdProp ?? createdChatId;
@@ -97,21 +107,21 @@ export function ChatUI({
   const streamChatId = activeChatId ?? "";
   const storeKey = activeChatId ?? "";
 
-  const {
-    storeChat,
-    createChatDb,
-    deleteMessageDb,
-    setCurrentLeafDb,
-    setKnowledgebaseDb,
-    mcpServers,
-    agents,
-    userSettings,
-    projects,
-    updateMessageMetadataDb,
-  } = useChatStore(storeKey);
-  const chat = resolveActiveChat(storeChat, initialChat, storeKey);
+  const storeChat = useAppStore((state) => state.chats[storeKey]);
+  const createChatDb = useAppStore((state) => state.createChatDb);
+  const deleteMessageDb = useAppStore((state) => state.deleteMessageDb);
+  const setCurrentLeafDb = useAppStore((state) => state.setCurrentLeafDb);
+  const setKnowledgebaseDb = useAppStore((state) => state.setKnowledgebaseDb);
+  const mcpServers = useAppStore((state) => state.mcpServers);
+  const agents = useAppStore((state) => state.agents);
+  const userSettings = useAppStore((state) => state.userSettings);
+  const projects = useAppStore((state) => state.projects);
+  const updateMessageMetadataDb = useAppStore(
+    (state) => state.updateMessageMetadataDb,
+  );
+  const chat = resolveActiveChat(storeChat, initialChat, storeKey, hasHydrated);
 
-  const hydration = useResourceHydration([
+  useResourceHydration([
     "mcpServers",
     "publicMcpServers",
     "agents",
@@ -120,12 +130,10 @@ export function ChatUI({
     "skills",
     "mcpPrompts",
     "userSettings",
+    "memories",
   ]);
 
-  const currentAssistant = findAssistant(
-    agents,
-    chat?.agentId ?? chat?.assistantId,
-  );
+  const currentAssistant = findAssistant(agents, chat?.agentId);
   const currentProject = findProject(projects, chat?.projectId);
 
   const thread = useMemo(
@@ -173,7 +181,7 @@ export function ChatUI({
     persistedApprovalMode ?? initialApprovalMode;
 
   const allEnabledServers = useMemo(
-    () => filterEnabledMcpServers(mcpServers),
+    () => mcpServers.filter((s) => s.enabled),
     [mcpServers],
   );
 
@@ -215,51 +223,24 @@ export function ChatUI({
     updateMessageMetadataDb,
   );
 
+  const handleCloseArtifactPanel = useCallback(() => {
+    setIsArtifactOpen(false);
+  }, [setIsArtifactOpen]);
+
   const handleKbChange = useCallback(
     (kbIds: string[]) => {
       if (!activeChatId) return;
-      updateChatKnowledgebase(activeChatId, kbIds, setKnowledgebaseDb);
+      setKnowledgebaseDb(activeChatId, kbIds[0] ?? null);
     },
     [activeChatId, setKnowledgebaseDb],
   );
 
-  const ensureChatId = useCallback(
-    async (
-      content: string,
-      selectedKbIds: string[],
-      selectedPromptId?: string | string[],
-    ): Promise<string | null> => {
-      if (activeChatId) return activeChatId;
-      const hasPrompt = Array.isArray(selectedPromptId)
-        ? selectedPromptId.length > 0
-        : Boolean(selectedPromptId);
-      if (!content.trim() && !hasPrompt) {
-        toast.error("Please enter a message before sending.");
-        return null;
-      }
-      try {
-        const title = content.trim().slice(0, 60) || "New Chat";
-        const newChatId = await createChatDb(title);
-        if (selectedKbIds.length > 0) {
-          await setKnowledgebaseDb(newChatId, selectedKbIds[0]);
-        }
-        useChatToolsStore
-          .getState()
-          .transferChatTools(NEW_CHAT_TOOLS_KEY, newChatId);
-        setCreatedChatId(newChatId);
-        if (typeof window !== "undefined") {
-          window.history.pushState(null, "", ROUTES.CHATS.detail(newChatId));
-        }
-        return newChatId;
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Failed to start chat",
-        );
-        return null;
-      }
-    },
-    [activeChatId, createChatDb, setKnowledgebaseDb],
-  );
+  const ensureChatId = useLazyChatCreation({
+    activeChatId,
+    createChatDb,
+    setKnowledgebaseDb,
+    onChatCreated: setCreatedChatId,
+  });
 
   const {
     handleSend,
@@ -270,6 +251,7 @@ export function ChatUI({
   } = useChatMessageActions({
     chatId: streamChatId,
     chat,
+    isStreaming: isLoading,
     streamResponse,
     deleteMessageDb,
     setCurrentLeafDb,
@@ -279,51 +261,10 @@ export function ChatUI({
   const scrollRef = useChatScrollToBottom();
   const { isCompacting, handleCompact } = useCompactChat(streamChatId);
 
-  const chatAgentId = chat?.agentId ?? chat?.assistantId;
-  const isAgentsReady =
-    !chatAgentId ||
-    Boolean(currentAssistant) ||
-    hydratedResources.has("agents");
-  const isProjectsReady =
-    !chat?.projectId ||
-    Boolean(currentProject) ||
-    hydratedResources.has("projects");
-  const isInitialContextReady =
-    !hydration?.isLoading && isAgentsReady && isProjectsReady;
-
-  useInitialChatAutoSend(
-    chat,
-    initialMessage,
-    onInitialMessageSent,
-    handleSend,
-    initialModelId,
-    effectiveInitialServerIds,
-    effectiveInitialSelectedTools,
-    initialKbIds,
-    initialSkillIds,
-    initialSubagentsEnabled,
-    initialSubagentModelId,
-    initialSubagentIds,
-    isInitialContextReady,
-    initialReasoningEffort,
-    effectiveInitialApprovalMode,
+  const parkedPending = useMemo(
+    () => findParkedPendingApprovals(thread),
+    [thread],
   );
-
-  const parkedPending = useMemo(() => {
-    for (let i = thread.length - 1; i >= 0; i--) {
-      const msg = thread[i];
-      if (msg.role !== "assistant") continue;
-      const meta = parseMessageMetadata(msg.metadata);
-      if (meta.pendingApprovals.length > 0) {
-        return {
-          messageId: msg.id,
-          approvals: meta.pendingApprovals,
-        };
-      }
-      break;
-    }
-    return null;
-  }, [thread]);
 
   const effectivePendingApprovals =
     pendingApprovals && pendingApprovals.length > 0
@@ -359,36 +300,29 @@ export function ChatUI({
       ? composerSelectionsState.selections
       : null;
 
-  const handleWidgetSend = useCallback(
-    async (prompt: string) => {
-      const trimmed = prompt.trim();
-      if (!trimmed || isLoading) return;
-      await handleSend(
-        trimmed,
-        [],
-        composerSelections?.modelId ?? initialModelId,
-        composerSelections?.serverIds ?? effectiveInitialServerIds,
+  const resolvedSelections = useMemo(
+    () => ({
+      modelId: composerSelections?.modelId ?? initialModelId,
+      serverIds: composerSelections?.serverIds ?? effectiveInitialServerIds,
+      selectedTools:
         composerSelections?.selectedTools ?? effectiveInitialSelectedTools,
-        undefined,
-        chat?.agentId ?? chat?.assistantId ?? undefined,
-        composerSelections?.kbIds ?? initialKbIds,
-        composerSelections?.skillIds ?? initialSkillIds,
+      kbIds: composerSelections?.kbIds ?? initialKbIds,
+      skillIds: composerSelections?.skillIds ?? initialSkillIds,
+      subagentsEnabled:
         composerSelections?.subagentsEnabled ?? initialSubagentsEnabled,
+      subagentModelId:
         composerSelections?.subagentModelId ?? initialSubagentModelId,
+      reasoningEffort:
         composerSelections?.reasoningEffort ?? initialReasoningEffort,
-        composerSelections?.subagentIds ?? initialSubagentIds,
+      subagentIds: composerSelections?.subagentIds ?? initialSubagentIds,
+      approvalMode:
         composerSelections?.approvalMode ?? effectiveInitialApprovalMode,
-      );
-    },
+    }),
     [
-      isLoading,
-      handleSend,
       composerSelections,
       initialModelId,
       effectiveInitialServerIds,
       effectiveInitialSelectedTools,
-      chat?.agentId,
-      chat?.assistantId,
       initialKbIds,
       initialSkillIds,
       initialSubagentsEnabled,
@@ -399,6 +333,30 @@ export function ChatUI({
     ],
   );
 
+  const handleWidgetSend = useCallback(
+    async (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!trimmed || isLoading) return;
+      await handleSend(
+        trimmed,
+        [],
+        resolvedSelections.modelId,
+        resolvedSelections.serverIds,
+        resolvedSelections.selectedTools,
+        undefined,
+        chat?.agentId ?? undefined,
+        resolvedSelections.kbIds,
+        resolvedSelections.skillIds,
+        resolvedSelections.subagentsEnabled,
+        resolvedSelections.subagentModelId,
+        resolvedSelections.reasoningEffort,
+        resolvedSelections.subagentIds,
+        resolvedSelections.approvalMode,
+      );
+    },
+    [isLoading, handleSend, resolvedSelections, chat?.agentId],
+  );
+
   if (activeChatId && !chat) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -407,18 +365,15 @@ export function ChatUI({
     );
   }
 
-  const chatAssistantId = chat?.agentId ?? chat?.assistantId;
+  const chatAssistantId = chat?.agentId;
   const activeArtifactId = activeArtifact?.id;
-  const assistantName = currentAssistant?.name;
-  const assistantPrompt = currentAssistant?.prompt ?? undefined;
-  const canMentionAssistant = checkCanMentionAssistant(
-    thread.length,
-    chatAssistantId,
-  );
-  const shouldShowReopen = checkShouldShowReopen(
-    isArtifactOpen,
-    allArtifacts.length,
-  );
+  const agentName = currentAssistant?.name;
+  const combinedSystemPrompt =
+    [currentProject?.globalPrompt, currentAssistant?.prompt]
+      .filter(Boolean)
+      .join("\n\n") || undefined;
+  const canMentionAssistant = thread.length === 0 && !chatAssistantId;
+  const shouldShowReopen = !isArtifactOpen && allArtifacts.length > 0;
 
   return (
     <GenerativeUIProvider
@@ -427,7 +382,7 @@ export function ChatUI({
     >
       <div className="relative flex h-full w-full overflow-hidden">
         <div className="relative flex h-full min-w-0 flex-1 flex-col">
-          <AgentBar agentName={assistantName} />
+          <AgentBar agentName={agentName} />
 
           <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
             <div className="px-4 py-6 md:px-8">
@@ -461,7 +416,7 @@ export function ChatUI({
                   isCanvasOpen={isArtifactOpen}
                   chatId={streamChatId}
                   assistantMessageId={assistantMessageId}
-                  assistantName={assistantName}
+                  agentName={agentName}
                 />
               </div>
             </div>
@@ -492,7 +447,7 @@ export function ChatUI({
                 onStop={stopStream}
                 servers={allEnabledServers}
                 activeChatAssistantId={chatAssistantId}
-                systemPrompt={assistantPrompt}
+                systemPrompt={combinedSystemPrompt}
                 canMentionAssistant={canMentionAssistant}
                 initialSelectedServerIds={effectiveInitialServerIds}
                 initialSelectedTools={effectiveInitialSelectedTools}
@@ -512,16 +467,16 @@ export function ChatUI({
                 projectId={chat?.projectId}
                 assistantId={chatAssistantId}
                 promptMode={
-                  currentProject?.promptMode || currentAssistant?.promptMode
+                  currentAssistant?.promptMode ?? currentProject?.promptMode
                 }
                 promptIds={
-                  currentProject?.promptIds || currentAssistant?.promptIds
+                  currentAssistant?.promptIds ?? currentProject?.promptIds
                 }
                 skillMode={
-                  currentProject?.skillMode || currentAssistant?.skillMode
+                  currentAssistant?.skillMode ?? currentProject?.skillMode
                 }
                 skillIds={
-                  currentProject?.skillIds || currentAssistant?.skillIds
+                  currentAssistant?.skillIds ?? currentProject?.skillIds
                 }
               />
             </div>
@@ -533,10 +488,10 @@ export function ChatUI({
         <ArtifactPanel
           isOpen={isArtifactOpen}
           artifact={activeArtifact}
-          onClose={() => setIsArtifactOpen(false)}
+          onClose={handleCloseArtifactPanel}
           artifacts={allArtifacts}
           currentIndex={artifactIndex}
-          onNavigate={(idx) => setArtifactIndex(idx)}
+          onNavigate={setArtifactIndex}
           onUpdate={handleUpdateArtifact}
         />
       </div>

@@ -8,9 +8,9 @@ const dbMock = vi.hoisted(() => ({
 
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
 
-const resolveProviderByRecordIdMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/chat/resolve-provider-by-record-id", () => ({
-  resolveProviderByRecordId: resolveProviderByRecordIdMock,
+const fetchProviderWithModelMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/chat/fetch-provider-with-model", () => ({
+  fetchProviderWithModel: fetchProviderWithModelMock,
 }));
 
 describe("resolveEmbeddingProvider", () => {
@@ -21,11 +21,15 @@ describe("resolveEmbeddingProvider", () => {
     };
     dbMock.select.mockReturnValue(mockSelect);
     const resolved = { modelId: "text-embedding-3-small" };
-    resolveProviderByRecordIdMock.mockResolvedValue(resolved);
+    fetchProviderWithModelMock.mockResolvedValue(resolved);
 
     const result = await resolveEmbeddingProvider("user-1");
     expect(result).toBe(resolved);
-    expect(resolveProviderByRecordIdMock).toHaveBeenCalledWith("user-1", "embed-uuid");
+    expect(fetchProviderWithModelMock).toHaveBeenCalledWith(
+      "user-1",
+      { recordId: "embed-uuid" },
+      expect.any(Array),
+    );
   });
 
   it("falls back when default resolution fails", async () => {
@@ -41,7 +45,7 @@ describe("resolveEmbeddingProvider", () => {
       where: vi.fn().mockResolvedValue([{ defaultEmbeddingModelId: "bad-uuid" }]),
     }).mockReturnValue(mockSelect);
 
-    resolveProviderByRecordIdMock
+    fetchProviderWithModelMock
       .mockRejectedValueOnce(new Error("Failed"))
       .mockResolvedValueOnce({ modelId: "fallback-embed-model" });
 
@@ -62,7 +66,7 @@ describe("resolveEmbeddingProvider", () => {
       where: vi.fn().mockResolvedValue([{ defaultEmbeddingModelId: "bad-uuid" }]),
     }).mockReturnValue(mockSelect);
 
-    resolveProviderByRecordIdMock
+    fetchProviderWithModelMock
       .mockRejectedValueOnce("String error failure")
       .mockResolvedValueOnce({ modelId: "fallback-embed-model" });
 

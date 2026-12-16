@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import * as graphPersistence from "@/lib/workflows/workflow-graph-persistence";
 
 const {
   mockInsertReturning,
@@ -8,6 +9,7 @@ const {
   mockUpdateWhere,
   mockUpdateSet,
   mockDeleteWhere,
+  mockSelectWhere,
   mockAssertWorkflowAgentsOwned,
   mockAssertWorkflowKbsOwned,
   mockValidateTargetSubagentIds,
@@ -20,11 +22,15 @@ const {
   const mockUpdateWhere = vi.fn(() => ({ returning: mockUpdateReturning }));
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
   const mockDeleteWhere = vi.fn();
+  const mockSelectWhere = vi.fn().mockResolvedValue([]);
   const mockAssertWorkflowAgentsOwned = vi.fn();
   const mockAssertWorkflowKbsOwned = vi.fn();
   const mockValidateTargetSubagentIds = vi.fn();
   const mockWithSubagentLinkLock = vi.fn();
   const mockDb = {
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({ where: mockSelectWhere })),
+    })),
     insert: vi.fn(() => ({ values: mockInsertValues })),
     update: vi.fn(() => ({ set: mockUpdateSet })),
     delete: vi.fn(() => ({ where: mockDeleteWhere })),
@@ -39,6 +45,7 @@ const {
     mockUpdateWhere,
     mockUpdateSet,
     mockDeleteWhere,
+    mockSelectWhere,
     mockAssertWorkflowAgentsOwned,
     mockAssertWorkflowKbsOwned,
     mockValidateTargetSubagentIds,
@@ -289,6 +296,32 @@ describe("workflow-service", () => {
   });
 
   describe("updateWorkflowForUser", () => {
+    it.each([undefined, []])("preserves the submitted graph if transaction remapping fails (edges: %s)", async (edges) => {
+      const original = graphPersistence.remapWorkflowGraphIds;
+      const spy = vi.spyOn(graphPersistence, "remapWorkflowGraphIds");
+      spy.mockImplementationOnce(original).mockReturnValueOnce({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "remapping failed" } });
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
+      const node = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      try {
+        expect(await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node], edges })).toEqual({ ok: true, value: SAMPLE_WF });
+        expect(mockInsertValues).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: NODE_A })]));
+      } finally {
+        spy.mockRestore();
+      }
+    });
+    it("rejects duplicate node IDs on update", async () => {
+      const node = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      const result = await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node, node], edges: [] });
+      expect(result).toMatchObject({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT } });
+    });
+
+    it("rejects duplicate edge IDs on update", async () => {
+      const trigger = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      const step = (id: string, variableName: string) => ({ id, type: "ai_step" as const, name: variableName, position: { x: 0, y: 0 }, data: { kind: "ai_step" as const, variableName, prompt: "Run", mcpServerIds: [], toolIds: [], requiresReview: false } });
+      const edge = (targetNodeId: string) => ({ id: EDGE_AB, sourceNodeId: NODE_A, targetNodeId, sourceHandle: "main", targetHandle: "main" });
+      const result = await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [trigger, step(NODE_B, "one"), step("third", "two")], edges: [edge(NODE_B), edge("third")] });
+      expect(result).toMatchObject({ ok: false, error: { message: "Duplicate edge IDs are not allowed in a workflow graph" } });
+    });
     it("rejects invalid schema input", async () => {
       const res = await updateWorkflowForUser(USER_ID, WF_ID, { name: "" });
       expect(res).toEqual({
@@ -456,6 +489,255 @@ describe("workflow-service", () => {
         name: "Meta only",
       });
       expect(metaOnlyRes).toEqual({ ok: true, value: SAMPLE_WF });
+    });
+
+    it("remaps all node and edge IDs on create and rejects intra-graph duplicates", async () => {
+      mockInsertReturning.mockResolvedValueOnce([SAMPLE_WF]);
+
+      const res = await createWorkflowForUser(USER_ID, {
+        name: "Remapped DAG",
+        nodes: [
+          {
+            id: "initial-trigger",
+            type: "manual_trigger",
+            name: "Trigger",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "manual_trigger",
+              variableName: "trigger",
+              requiresFileUpload: false,
+            },
+          },
+          {
+            id: "initial-step",
+            type: "ai_step",
+            name: "Step",
+            position: { x: 100, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "step1",
+              prompt: "Run",
+              mcpServerIds: [],
+              toolIds: [],
+              requiresReview: false,
+            },
+          },
+        ],
+        edges: [
+          {
+            id: "initial-edge",
+            sourceNodeId: "initial-trigger",
+            targetNodeId: "initial-step",
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+        ],
+      });
+
+      expect(res).toEqual({ ok: true, value: SAMPLE_WF });
+      const insertedNodes = mockInsertValues.mock.calls[1]?.[0] as Array<{
+        id: string;
+      }>;
+      const insertedEdges = mockInsertValues.mock.calls[2]?.[0] as Array<{
+        id: string;
+        sourceNodeId: string;
+        targetNodeId: string;
+      }>;
+      expect(insertedNodes[0].id).not.toBe("initial-trigger");
+      expect(insertedNodes[1].id).not.toBe("initial-step");
+      expect(insertedEdges[0].id).not.toBe("initial-edge");
+      expect(insertedEdges[0].sourceNodeId).toBe(insertedNodes[0].id);
+      expect(insertedEdges[0].targetNodeId).toBe(insertedNodes[1].id);
+
+      const dupNodeRes = await createWorkflowForUser(USER_ID, {
+        name: "Dup Node DAG",
+        nodes: [
+          {
+            id: NODE_A,
+            type: "manual_trigger",
+            name: "T1",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "manual_trigger",
+              variableName: "t1",
+              requiresFileUpload: false,
+            },
+          },
+          {
+            id: NODE_A,
+            type: "ai_step",
+            name: "S1",
+            position: { x: 100, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "s1",
+              prompt: "Run",
+              mcpServerIds: [],
+              toolIds: [],
+              requiresReview: false,
+            },
+          },
+        ],
+        edges: [],
+      });
+      expect(dupNodeRes.ok).toBe(false);
+      if (!dupNodeRes.ok) {
+        expect(dupNodeRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+
+      const dupEdgeRes = await createWorkflowForUser(USER_ID, {
+        name: "Dup Edge DAG",
+        nodes: [
+          {
+            id: NODE_A,
+            type: "manual_trigger",
+            name: "T1",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "manual_trigger",
+              variableName: "t1",
+              requiresFileUpload: false,
+            },
+          },
+          {
+            id: NODE_B,
+            type: "ai_step",
+            name: "S1",
+            position: { x: 100, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "s1",
+              prompt: "Run",
+              mcpServerIds: [],
+              toolIds: [],
+              requiresReview: false,
+            },
+          },
+        ],
+        edges: [
+          {
+            id: EDGE_AB,
+            sourceNodeId: NODE_A,
+            targetNodeId: NODE_B,
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+          {
+            id: EDGE_AB,
+            sourceNodeId: NODE_A,
+            targetNodeId: NODE_B,
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+        ],
+      });
+      expect(dupEdgeRes.ok).toBe(false);
+      if (!dupEdgeRes.ok) {
+        expect(dupEdgeRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    });
+
+    it("preserves owned node/edge IDs and remaps foreign IDs on update", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
+      mockSelectWhere
+        .mockResolvedValueOnce([{ id: NODE_A }])
+        .mockResolvedValueOnce([{ id: EDGE_AB }]);
+
+      const res = await updateWorkflowForUser(USER_ID, WF_ID, {
+        nodes: [
+          {
+            id: NODE_A,
+            type: "manual_trigger",
+            name: "Trigger",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "manual_trigger",
+              variableName: "trigger",
+              requiresFileUpload: false,
+            },
+          },
+          {
+            id: "foreign-node-id",
+            type: "ai_step",
+            name: "Step",
+            position: { x: 100, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "step1",
+              prompt: "Run",
+              mcpServerIds: [],
+              toolIds: [],
+              requiresReview: false,
+            },
+          },
+        ],
+        edges: [
+          {
+            id: EDGE_AB,
+            sourceNodeId: NODE_A,
+            targetNodeId: "foreign-node-id",
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+        ],
+      });
+
+      expect(res).toEqual({ ok: true, value: SAMPLE_WF });
+      const insertedNodes = mockInsertValues.mock.calls[0]?.[0] as Array<{
+        id: string;
+      }>;
+      const insertedEdges = mockInsertValues.mock.calls[1]?.[0] as Array<{
+        id: string;
+        sourceNodeId: string;
+        targetNodeId: string;
+      }>;
+      expect(insertedNodes[0].id).toBe(NODE_A);
+      expect(insertedNodes[1].id).not.toBe("foreign-node-id");
+      expect(insertedEdges[0].id).toBe(EDGE_AB);
+      expect(insertedEdges[0].sourceNodeId).toBe(NODE_A);
+      expect(insertedEdges[0].targetNodeId).toBe(insertedNodes[1].id);
+    });
+
+    it("validates the union of workflow and node subagentIds on create and update", async () => {
+      mockWithSubagentLinkLock.mockImplementationOnce(async (_uid, cb) =>
+        cb(mockDb),
+      );
+      mockValidateTargetSubagentIds.mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.INVALID_INPUT, message: "Invalid node subagent" },
+      });
+
+      const res = await createWorkflowForUser(USER_ID, {
+        name: "Node Subagent Check",
+        subagentIds: [],
+        nodes: [
+          {
+            id: NODE_A,
+            type: "ai_step",
+            name: "Step",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "s1",
+              prompt: "Run",
+              mcpServerIds: [],
+              toolIds: [],
+              subagentIds: [SUB_ID],
+              requiresReview: false,
+            },
+          },
+        ],
+        edges: [],
+      });
+
+      expect(res.ok).toBe(false);
+      expect(mockWithSubagentLinkLock).toHaveBeenCalledTimes(1);
+      expect(mockValidateTargetSubagentIds).toHaveBeenCalledWith(
+        USER_ID,
+        [SUB_ID],
+        undefined,
+        mockDb,
+      );
     });
   });
 });

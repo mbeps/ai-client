@@ -45,9 +45,21 @@ vi.mock("@/lib/workflows/execute-filter-node", () => ({
   executeFilterNode: (...args: unknown[]) => mockExecuteFilterNode(...args),
 }));
 
+const mockExecuteHttpRequestNode = vi.fn();
+vi.mock("@/lib/workflows/execute-http-node", () => ({
+  executeHttpRequestNode: (...args: unknown[]) =>
+    mockExecuteHttpRequestNode(...args),
+}));
+
 const mockResolveProvider = vi.fn();
 vi.mock("@/lib/chat/resolve-provider", () => ({
   resolveProvider: (...args: unknown[]) => mockResolveProvider(...args),
+}));
+
+const mockResolveDefaultChatProvider = vi.fn();
+vi.mock("@/lib/chat/resolve-default-chat-provider", () => ({
+  resolveDefaultChatProvider: (...args: unknown[]) =>
+    mockResolveDefaultChatProvider(...args),
 }));
 
 const baseWorkflowRow = {
@@ -96,7 +108,6 @@ const baseAgent: Agent = {
     maxToolCalls: 20,
     allowSubagentDelegation: true,
   },
-  avatar: null,
   isBuiltIn: false,
   isOrchestrator: true,
   createdAt: new Date(),
@@ -171,19 +182,22 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     });
 
     expect(outcome.status).toBe("completed");
-    expect(mockResolveLinkedSubagents).toHaveBeenCalledWith("user-1", [
-      "agent-1",
-    ]);
+    expect(mockResolveLinkedSubagents).toHaveBeenCalledWith(
+      "user-1",
+      ["agent-1"],
+      { allowUnlinkable: true },
+    );
     expect(mockLoadWorkflowContext).toHaveBeenCalledWith(
       expect.objectContaining({
         modelOverride: "agent-model",
-        nodeOverride: {
+        nodeOverride: expect.objectContaining({
+          agentId: "agent-1",
           reasoningEffort: "high",
           knowledgeBaseIds: ["agent-kb"],
           skillMode: "specific",
           skillIds: ["agent-skill-1"],
           subagentIds: ["sub-agent-1"],
-        },
+        }),
       }),
     );
     expect(mockExecuteAiStepNode).toHaveBeenCalledWith(
@@ -231,13 +245,14 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     expect(mockLoadWorkflowContext).toHaveBeenCalledWith(
       expect.objectContaining({
         modelOverride: "node-model",
-        nodeOverride: {
+        nodeOverride: expect.objectContaining({
+          agentId: "agent-1",
           reasoningEffort: "medium",
           knowledgeBaseIds: ["node-kb"],
           skillMode: "none",
           skillIds: [],
           subagentIds: ["node-sub-1"],
-        },
+        }),
       }),
     );
     expect(mockExecuteAiStepNode).toHaveBeenCalledWith(
@@ -603,15 +618,11 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     );
   });
 
-  it("closes workflow context via mcpCleanup when resolving default chat model for filter node", async () => {
-    const mockMcpCleanup = vi.fn().mockResolvedValue(undefined);
+  it("resolves default chat model via resolveDefaultChatProvider without loadWorkflowContext", async () => {
     const mockChat = vi.fn(() => ({ id: "chat-model" }));
-    mockLoadWorkflowContext.mockResolvedValueOnce({
-      resolvedProvider: {
-        sdkProvider: { chat: mockChat },
-        modelId: "default-model",
-      },
-      mcpCleanup: mockMcpCleanup,
+    mockResolveDefaultChatProvider.mockResolvedValueOnce({
+      sdkProvider: { chat: mockChat },
+      modelId: "default-model",
     });
     mockExecuteFilterNode.mockResolvedValueOnce({
       status: "completed",
@@ -651,7 +662,595 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     });
 
     expect(outcome.status).toBe("completed");
-    expect(mockMcpCleanup).toHaveBeenCalledTimes(1);
+    expect(mockLoadWorkflowContext).not.toHaveBeenCalled();
+    expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith("user-1");
     expect(mockChat).toHaveBeenCalledWith("default-model");
+  });
+
+  it("forwards stepIdPrefix in executeNodeWithGates (initial and approval resume) and handles memoized pause replay", async () => {
+    const emit = vi.fn().mockResolvedValue(undefined);
+    mockSelectFromWhere.mockResolvedValue([{ id: "run-1", status: "running" }]);
+    mockUpdateReturning.mockResolvedValue([{ id: "run-1" }]);
+    mockExecuteHttpRequestNode
+      .mockResolvedValueOnce({ status: 200, statusText: "OK", data: {}, summary: "OK" })
+      .mockResolvedValueOnce({ status: 200, statusText: "OK", data: {}, summary: "OK" });
+
+    // 1. Before-review memoized pause replay + stepIdPrefix forwarding on http_request
+    const nodeStatesReview: Record<string, any> = {};
+    const stepMemoReview = {
+      run: vi.fn(async (id: string, fn: () => Promise<unknown>) => {
+        if (id === "loop-1-iter-0-pause-before-review-http-1") {
+          return "memo-gate-1";
+        }
+        return fn();
+      }),
+      waitForEvent: vi.fn().mockResolvedValue({
+        data: { runId: "run-1", nodeId: "http-1", gateId: "memo-gate-1", approved: true },
+      }),
+    } as any;
+
+    const httpNode: WorkflowNode = {
+      id: "http-1",
+      type: "http_request",
+      name: "HTTP",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "http_request",
+        variableName: "httpOut",
+        method: "GET",
+        url: "https://example.com",
+        headers: [],
+        requiresReview: true,
+      },
+    };
+
+    const reviewRes = await executeNodeWithGates({
+      step: stepMemoReview,
+      runId: "run-1",
+      userId: "user-1",
+      node: httpNode,
+      stepIndex: 0,
+      allNodes: [httpNode],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+      dryRun: false,
+      nodeStates: nodeStatesReview,
+      emit,
+      stepIdPrefix: "loop-1-iter-0-",
+    });
+
+    expect(reviewRes.status).toBe("completed");
+    expect(nodeStatesReview["http-1"]).toMatchObject({ status: "completed" });
+    expect(mockExecuteHttpRequestNode).toHaveBeenCalledWith(
+      expect.objectContaining({ stepIdPrefix: "loop-1-iter-0-" }),
+    );
+
+    // 2. Tool approval resume forwards stepIdPrefix and fails when exceeding max rounds
+    const nodeStatesTool: Record<string, any> = {};
+    const mockApprovalOutcome = {
+      status: "awaiting_tool_approval" as const,
+      pendingApprovals: [{ approvalId: "ap-1", toolCallId: "tc-1", toolName: "t", args: {} }],
+      approvalMessages: [],
+      toolCalls: [],
+    };
+    mockLoadWorkflowContext.mockResolvedValue({
+      resolvedProvider: { sdkProvider: { chat: vi.fn() }, modelId: "m1" },
+      allServers: [],
+      mcpTools: {},
+      toolSourceMap: {},
+      toolServerIdMap: {},
+      toolRawNameMap: {},
+      kbContext: "",
+      availableSkills: [],
+      selectedSkills: [],
+      linkedSubagents: [],
+      mcpCleanup: vi.fn().mockResolvedValue(undefined),
+    });
+    mockExecuteAiStepNode.mockResolvedValue(mockApprovalOutcome);
+
+    const stepMaxRounds = {
+      run: vi.fn(async (id: string, fn: () => Promise<unknown>) => {
+        if (id.includes("pause-tool-approval")) {
+          return "memo-tool-gate";
+        }
+        return fn();
+      }),
+      waitForEvent: vi.fn().mockResolvedValue({
+        data: {
+          runId: "run-1",
+          nodeId: "node-1",
+          gateId: "memo-tool-gate",
+          approved: true,
+          toolDecisions: [{ approvalId: "ap-1", approved: true }],
+        },
+      }),
+    } as any;
+
+    const maxRes = await executeNodeWithGates({
+      step: stepMaxRounds,
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [makeAiNode()],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+      dryRun: false,
+      nodeStates: nodeStatesTool,
+      emit,
+      stepIdPrefix: "loop-1-iter-1-",
+    });
+
+    expect(maxRes).toEqual({ status: "failed" });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        currentNodeId: "node-1",
+        errorMessage: "Maximum tool approval rounds exceeded",
+        nodeStates: expect.objectContaining({
+          "node-1": expect.objectContaining({
+            status: "failed",
+            errorMessage: "Maximum tool approval rounds exceeded",
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("returns undefined model when resolveProvider lacks sdkProvider.chat and handles nodeModelId without nodeReasoningEffort", async () => {
+    mockSelectFromWhere.mockResolvedValue([{ id: "run-1", status: "running" }]);
+    mockResolveProvider.mockResolvedValueOnce({ sdkProvider: {}, modelId: "" });
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+
+    const outcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-2",
+        type: "filter",
+        name: "Filter",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f2",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+          modelId: "node-model-only",
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+
+    expect(outcome.status).toBe("completed");
+    expect(mockExecuteFilterNode).toHaveBeenCalledWith(
+      expect.objectContaining({ model: undefined }),
+    );
+
+    mockResolveProvider.mockResolvedValueOnce({
+      sdkProvider: { chat: vi.fn() },
+      modelId: "",
+    });
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+    const outcomeNoModelId = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-3",
+        type: "filter",
+        name: "Filter 3",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f3",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(outcomeNoModelId.status).toBe("completed");
+
+    mockResolveProvider.mockResolvedValueOnce({
+      sdkProvider: undefined,
+      modelId: "m1",
+    });
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+    const outcomeNoSdk = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-4",
+        type: "filter",
+        name: "Filter 4",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f4",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(outcomeNoSdk.status).toBe("completed");
+
+    mockResolveDefaultChatProvider.mockRejectedValueOnce(new Error("No default"));
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+    const outcomeDefaultErr = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-5",
+        type: "filter",
+        name: "Filter 5",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f5",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: { ...baseWorkflowRow, modelId: null, reasoningEffort: null },
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(outcomeDefaultErr.status).toBe("completed");
+
+    // resolveNodeChatModel forwards nodeReasoningEffort to resolveDefaultChatProvider when modelId is null
+    mockResolveDefaultChatProvider.mockResolvedValueOnce({
+      modelId: "gpt-4o",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+    });
+    mockExecuteFilterNode.mockResolvedValueOnce({
+      activeHandles: ["main"],
+      items: [],
+      excluded: [],
+      count: 0,
+      totalCount: 0,
+      reasoning: "none",
+    });
+    await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "filter-6",
+        type: "filter",
+        name: "Filter 6",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "filter",
+          variableName: "f6",
+          itemsTemplate: "{{items}}",
+          evaluationMode: "llm",
+          reasoningEffort: "high",
+          llmPrompt: "Keep",
+          continueWhenEmpty: true,
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: { ...baseWorkflowRow, modelId: null, reasoningEffort: null },
+      initialData: {},
+      contextData: { items: [] },
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith("user-1", "high");
+
+    // Trigger nodes (manual_trigger & webhook_trigger) and if_condition (llm & deterministic)
+    const manualOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-1",
+        type: "manual_trigger",
+        name: "Manual",
+        position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "trigger" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { hello: "world" },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(manualOut.status).toBe("completed");
+
+    const webhookOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-2",
+        type: "webhook_trigger",
+        name: "Webhook",
+        position: { x: 0, y: 0 },
+        data: { kind: "webhook_trigger", variableName: "missingVar" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { webhook: { body: { ok: true } } },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(webhookOut.status).toBe("completed");
+
+    const webhookFallbackOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "trig-3",
+        type: "webhook_trigger",
+        name: "Webhook 2",
+        position: { x: 0, y: 0 },
+        data: { kind: "webhook_trigger", variableName: "missingVar" },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: { raw: 1 },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(webhookFallbackOut.status).toBe("completed");
+
+    const ifDetOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "if-det",
+        type: "if_condition",
+        name: "If Det",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "if_condition",
+          variableName: "cond1",
+          evaluationMode: "deterministic",
+          logic: "and",
+          rules: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(ifDetOut.status).toBe("completed");
+
+    mockResolveProvider.mockResolvedValueOnce({
+      modelId: "gpt-4o",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+    });
+    await expect(
+      executeSingleWorkflowNode({
+        runId: "run-1",
+        userId: "user-1",
+        node: {
+          id: "if-llm",
+          type: "if_condition",
+          name: "If LLM",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "if_condition",
+            variableName: "cond2",
+            evaluationMode: "llm",
+            logic: "and",
+            rules: [],
+            llmConditionPrompt: "check",
+          },
+        } as WorkflowNode,
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        dryRun: false,
+        emit: vi.fn(),
+      }),
+    ).rejects.toThrow();
+
+    // Cancelled run (currentRun missing)
+    mockSelectFromWhere.mockResolvedValueOnce([]);
+    const cancelledOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(cancelledOut).toEqual({ status: "cancelled" });
+
+    // resolveNodeChatModel catch + outputAttachmentIds + sharedCanvas: false + ai_step failed
+    mockResolveProvider.mockRejectedValueOnce(new Error("bad model"));
+    await expect(
+      executeSingleWorkflowNode({
+        runId: "run-1",
+        userId: "user-1",
+        node: {
+          id: "if-err",
+          type: "if_condition",
+          name: "If Err",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "if_condition",
+            variableName: "condErr",
+            evaluationMode: "llm",
+            logic: "and",
+            rules: [],
+            llmConditionPrompt: "check",
+          },
+        } as WorkflowNode,
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        dryRun: false,
+        emit: vi.fn(),
+      }),
+    ).rejects.toThrow("No model configured");
+
+    mockExecuteAiStepNode.mockResolvedValueOnce({ status: "failed" });
+    const aiFailOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(aiFailOut).toEqual({ status: "failed" });
+
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "ok",
+      artifact: null,
+      currentOutputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      toolCalls: [],
+    });
+    const aiNoSharedCanvas = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: {
+        ...baseWorkflowRow,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"], sharedCanvas: false },
+      },
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-out-1"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(aiNoSharedCanvas.status).toBe("completed");
   });
 });

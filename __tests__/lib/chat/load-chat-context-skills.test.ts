@@ -77,7 +77,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: "proj-1",
-        assistantId: "asst-1",
+        agentId: "asst-1",
         knowledgebaseId: null,
         projectTableId: "proj-1",
         projectGlobalPrompt: null,
@@ -115,7 +115,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: "proj-1",
-        assistantId: "asst-1",
+        agentId: "asst-1",
         knowledgebaseId: null,
         projectTableId: "proj-1",
         projectGlobalPrompt: null,
@@ -142,7 +142,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: null,
-        assistantId: null,
+        agentId: null,
         knowledgebaseId: null,
         projectTableId: null,
         projectGlobalPrompt: null,
@@ -171,7 +171,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: "proj-1",
-        assistantId: null,
+        agentId: null,
         knowledgebaseId: null,
         projectTableId: "proj-1",
         projectGlobalPrompt: null,
@@ -203,7 +203,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: "proj-1",
-        assistantId: null,
+        agentId: null,
         knowledgebaseId: null,
         projectTableId: "proj-1",
         projectGlobalPrompt: null,
@@ -239,7 +239,7 @@ describe("loadChatContext skill configuration", () => {
       {
         id: "chat-1",
         projectId: null,
-        assistantId: null,
+        agentId: null,
         knowledgebaseId: null,
         projectTableId: null,
         projectGlobalPrompt: null,
@@ -263,5 +263,51 @@ describe("loadChatContext skill configuration", () => {
 
     expect(ctx.selectedSkills.map((s) => s.name)).toEqual(["skill-two"]);
     expect(ctx.availableSkills.map((s) => s.name)).toEqual(["skill-one"]);
+  });
+
+  it("scopes orchestrator skills to global/project/orchestrator while preserving subagent skills in userSkills", async () => {
+    const globalSkill = { ...SKILL_ONE, projectIds: [], agentIds: [] };
+    const orchSkill = { ...SKILL_TWO, projectIds: [], agentIds: ["orch-1"] };
+    const subSkill = { ...SKILL_THREE, projectIds: [], agentIds: ["sub-1"] };
+
+    chainable.__queueWhere([
+      {
+        id: "chat-1",
+        projectId: null,
+        agentId: "orch-1",
+        knowledgebaseId: null,
+        projectTableId: null,
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+        projectSkillMode: null,
+        projectSkillIds: null,
+      },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "orch-1",
+        prompt: null,
+        skillMode: "dynamic",
+        skillIds: [],
+        subagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([globalSkill, orchSkill, subSkill]); // all enabled user skills
+
+    const ctx = await loadChatContext("chat-1", "user-1");
+
+    // Orchestrator only sees global + orch-1 skills, not sub-1 skills
+    expect(ctx.availableSkills.map((s) => s.name)).toEqual([
+      "skill-one",
+      "skill-two",
+    ]);
+    // userSkills retains sub-1 skill for leaf subagent resolution
+    expect(ctx.userSkills?.map((s) => s.name)).toEqual([
+      "skill-one",
+      "skill-two",
+      "skill-three",
+    ]);
   });
 });

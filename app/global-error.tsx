@@ -1,7 +1,9 @@
 "use client";
 
+import "./globals.css";
 import { Home, RotateCcw } from "lucide-react";
 import { ErrorPage } from "@/components/shared/error-page";
+import { ROUTES } from "@/config/routes";
 
 /**
  * Root global error boundary for uncaught exceptions in root layout.
@@ -26,10 +28,11 @@ export default function GlobalError({
           reset={reset}
           heading="Something went wrong"
           fallbackDescription="A critical application error occurred. Please try reloading."
-          linkHref="/"
+          linkHref={ROUTES.HOME.path}
           linkLabel="Go home"
           linkIcon={Home}
           resetIcon={RotateCcw}
+          useNativeLink
         />
       </body>
     </html>

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
@@ -60,6 +61,11 @@ vi.mock("@/actions/user-settings/get-user-settings", () => ({
   getUserSettings: vi.fn(),
 }));
 
+// Memories
+vi.mock("@/actions/memories/list-memories", () => ({
+  listMemories: vi.fn(),
+}));
+
 // Discover All Prompts
 vi.mock("@/actions/mcp/discover-all-prompts", () => ({
   discoverAllPrompts: vi.fn(),
@@ -67,12 +73,13 @@ vi.mock("@/actions/mcp/discover-all-prompts", () => ({
 
 import { listAgents as listAgentsAction } from "@/actions/agents/list-agents";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { listMcpServers as listMcpServersAction } from "@/actions/mcp-servers/list-mcp-servers";
 import { listPublicMcpServers as listPublicMcpServersAction } from "@/actions/mcp-servers/list-public-mcp-servers";
 import { listSkills as listSkillsAction } from "@/actions/skills/list-skills";
 import { listWorkflows as listWorkflowsAction } from "@/actions/workflows/list-workflows";
 import { getUserSettings as getUserSettingsAction } from "@/actions/user-settings/get-user-settings";
+import { listMemories as listMemoriesAction } from "@/actions/memories/list-memories";
 import { discoverAllPrompts as discoverAllPromptsAction } from "@/actions/mcp/discover-all-prompts";
 // ─── Import mocked modules for per-test configuration ─────────────────────
 import { listProjects as listProjectsAction } from "@/actions/projects/list-projects";
@@ -133,7 +140,6 @@ const makeAgentRow = (
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   usedByCount: 0,
   userId: "user-1",
   createdAt: NOW,
@@ -299,7 +305,6 @@ describe("EntitySlice — Agents", () => {
             id: "chat-1",
             title: "Agent Chat",
             agentId: "leaf-1",
-            assistantId: "leaf-1",
             messages: {},
             currentLeafId: null,
             createdAt: new Date(),
@@ -317,7 +322,72 @@ describe("EntitySlice — Agents", () => {
       expect(orch?.isOrchestrator).toBe(true);
       expect(state.projects[0].subagentIds).toEqual([]);
       expect(state.chats["chat-1"].agentId).toBeUndefined();
-      expect(state.chats["chat-1"].assistantId).toBeUndefined();
+    });
+
+    it("strips deleted agentId from prompts and skills", () => {
+      useAppStore.setState({
+        agents: [
+          {
+            ...BUILT_IN_AGENTS[0],
+            id: "leaf-1",
+            name: "Leaf",
+            isBuiltIn: false,
+            subagentIds: [],
+          },
+        ],
+        prompts: [
+          {
+            id: "p1",
+            userId: "u1",
+            title: "Prompt 1",
+            shortcut: "p1",
+            content: "hi",
+            projectIds: ["proj-1"],
+            agentIds: ["leaf-1", "other-agent"],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+        skills: [
+          {
+            id: "s1",
+            userId: "u1",
+            name: "skill-1",
+            displayName: "Skill 1",
+            description: "desc",
+            content: "body",
+            files: [],
+            enabled: true,
+            projectIds: [],
+            agentIds: ["leaf-1"],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      });
+
+      useAppStore.getState().deleteAgent("leaf-1");
+
+      const state = useAppStore.getState();
+      expect(state.prompts[0].agentIds).toEqual(["other-agent"]);
+      expect(state.skills[0].agentIds).toEqual([]);
+    });
+
+    it("addMemory deduplicates by id so repeated saves do not duplicate keys", () => {
+      const m1 = {
+        id: "mem-1",
+        userId: "u1",
+        content: "First",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      const m1Updated = { ...m1, content: "Updated", updatedAt: new Date() };
+      useAppStore.getState().addMemory(m1);
+      useAppStore.getState().addMemory(m1Updated);
+
+      const memories = useAppStore.getState().memories;
+      expect(memories).toHaveLength(1);
+      expect(memories[0].content).toBe("Updated");
     });
   });
 });
@@ -430,7 +500,197 @@ describe("EntitySlice — loadError", () => {
     vi.mocked(listAgentsAction).mockRejectedValueOnce(new Error("boom"));
     await expect(
       useAppStore.getState().loadAgents(),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
+  });
+
+  it("loaders return true on success and false on { ok: false } or thrown error", async () => {
+    vi.mocked(listProjectsAction).mockResolvedValueOnce([makeProjectRow("p1")]);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(true);
+
+    vi.mocked(listProjectsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [makeProjectRow("p2")],
+    } as never);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(true);
+    expect(useAppStore.getState().projects[0]?.id).toBe("p2");
+
+    vi.mocked(listProjectsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(false);
+
+    vi.mocked(listProjectsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadProjects()).resolves.toBe(false);
+
+    vi.mocked(listAgentsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [],
+    } as never);
+    await expect(useAppStore.getState().loadAgents()).resolves.toBe(true);
+
+    vi.mocked(listAgentsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadAgents()).resolves.toBe(false);
+
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
+      ok: true,
+      value: [],
+    } as never);
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(true);
+
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(false);
+
+    vi.mocked(discoverAllPromptsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(false);
+
+    vi.mocked(getUserSettingsAction).mockResolvedValueOnce({
+      ok: true,
+      value: { id: "us-1", userId: "u1" },
+    } as never);
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(true);
+
+    vi.mocked(getUserSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "err" },
+    } as never);
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(false);
+
+    vi.mocked(getUserSettingsAction).mockRejectedValueOnce(new Error("fail"));
+    await expect(useAppStore.getState().loadUserSettings()).resolves.toBe(false);
+  });
+
+  it("discards stale resolved data and caught errors when clearHydrationState() runs mid-flight", async () => {
+    useAppStore.setState({ ...RESET_STATE, loadError: null, userSettings: null });
+    let resolveProjects!: (v: unknown[]) => void;
+    vi.mocked(listProjectsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveProjects = r;
+      }) as never,
+    );
+
+    const pPromise = useAppStore.getState().loadProjects();
+    clearHydrationState();
+    resolveProjects([makeProjectRow("stale-p")]);
+    await expect(pPromise).resolves.toBe(false);
+    expect(useAppStore.getState().projects).toEqual([]);
+    expect(useAppStore.getState().loadError).toBeNull();
+
+    let rejectAgents!: (e: Error) => void;
+    vi.mocked(listAgentsAction).mockReturnValueOnce(
+      new Promise((_r, rej) => {
+        rejectAgents = rej;
+      }) as never,
+    );
+    const aPromise = useAppStore.getState().loadAgents();
+    clearHydrationState();
+    rejectAgents(new Error("stale error"));
+    await expect(aPromise).resolves.toBe(false);
+    expect(useAppStore.getState().loadError).toBeNull();
+
+    let resolveAgents!: (v: unknown) => void;
+    vi.mocked(listAgentsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveAgents = r;
+      }) as never,
+    );
+    const aResolvePromise = useAppStore.getState().loadAgents();
+    clearHydrationState();
+    resolveAgents({ ok: true, value: [] });
+    await expect(aResolvePromise).resolves.toBe(false);
+    expect(useAppStore.getState().agents).toEqual([]);
+
+    let resolveMcp!: (v: unknown) => void;
+    vi.mocked(discoverAllPromptsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveMcp = r;
+      }) as never,
+    );
+    const mPromise = useAppStore.getState().loadMcpPrompts();
+    clearHydrationState();
+    resolveMcp({ ok: true, value: [{ name: "stale" }] });
+    await expect(mPromise).resolves.toBe(false);
+    expect(useAppStore.getState().mcpPrompts).toEqual([]);
+
+    let resolveSettings!: (v: unknown) => void;
+    vi.mocked(getUserSettingsAction).mockReturnValueOnce(
+      new Promise((r) => {
+        resolveSettings = r;
+      }) as never,
+    );
+    const sPromise = useAppStore.getState().loadUserSettings();
+    clearHydrationState();
+    resolveSettings({ ok: true, value: { id: "stale", userId: "u1" } });
+    await expect(sPromise).resolves.toBe(false);
+    expect(useAppStore.getState().userSettings).toBeNull();
+  });
+
+  it("loads, updates, and removes memories and preserves unrelated prompts on deleteAgent", async () => {
+    useAppStore.setState({
+      ...RESET_STATE,
+      prompts: [
+        {
+          id: "pr-unrelated",
+          userId: "u1",
+          title: "Unrelated",
+          shortcut: "/u",
+          content: "hi",
+          projectIds: [],
+          agentIds: ["other-agent"],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+    useAppStore.getState().deleteAgent("missing-agent");
+    expect(useAppStore.getState().prompts[0]?.agentIds).toEqual(["other-agent"]);
+
+    vi.mocked(listMemoriesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "mem-1",
+          userId: "u1",
+          content: "Likes TypeScript",
+          createdAt: new Date("2026-01-01"),
+          updatedAt: new Date("2026-01-01"),
+        },
+      ],
+    } as never);
+    await expect(useAppStore.getState().loadMemories()).resolves.toBe(true);
+    expect(useAppStore.getState().memories).toHaveLength(1);
+
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Loves TypeScript",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-02"),
+    });
+    expect(useAppStore.getState().memories[0]?.content).toBe("Loves TypeScript");
+
+    useAppStore.getState().addMemory({
+      id: "mem-2",
+      userId: "u1",
+      content: "Uses Podman",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-01"),
+    });
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Updated again",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-03"),
+    });
+    useAppStore.getState().removeMemories(["mem-1"]);
+    expect(useAppStore.getState().memories.map((m) => m.id)).toEqual(["mem-2"]);
   });
 });
 
@@ -468,6 +728,68 @@ describe("T5.4 resetEntityState clears entity state", () => {
     expect(useAppStore.getState().userSettings).toBeNull();
   });
 
+  it("loads, updates, and removes memories and preserves unrelated prompts on deleteAgent", async () => {
+    useAppStore.setState({
+      ...RESET_STATE,
+      prompts: [
+        {
+          id: "pr-unrelated",
+          userId: "u1",
+          title: "Unrelated",
+          shortcut: "/u",
+          content: "hi",
+          projectIds: [],
+          agentIds: ["other-agent"],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+    useAppStore.getState().deleteAgent("missing-agent");
+    expect(useAppStore.getState().prompts[0]?.agentIds).toEqual(["other-agent"]);
+
+    vi.mocked(listMemoriesAction).mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "mem-1",
+          userId: "u1",
+          content: "Likes TypeScript",
+          createdAt: new Date("2026-01-01"),
+          updatedAt: new Date("2026-01-01"),
+        },
+      ],
+    } as never);
+    await expect(useAppStore.getState().loadMemories()).resolves.toBe(true);
+    expect(useAppStore.getState().memories).toHaveLength(1);
+
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Loves TypeScript",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-02"),
+    });
+    expect(useAppStore.getState().memories[0]?.content).toBe("Loves TypeScript");
+
+    useAppStore.getState().addMemory({
+      id: "mem-2",
+      userId: "u1",
+      content: "Uses Podman",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-01"),
+    });
+    useAppStore.getState().updateMemory({
+      id: "mem-1",
+      userId: "u1",
+      content: "Updated again",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-03"),
+    });
+    useAppStore.getState().removeMemories(["mem-1"]);
+    expect(useAppStore.getState().memories.map((m) => m.id)).toEqual(["mem-2"]);
+  });
+
   it("resetChatState clears chats", () => {
     useAppStore.setState((s) => ({
       ...s,
@@ -476,7 +798,7 @@ describe("T5.4 resetEntityState clears entity state", () => {
           id: "c1",
           title: "Chat",
           projectId: undefined,
-          assistantId: undefined,
+          agentId: undefined,
           knowledgebaseId: null,
           updatedAt: new Date(),
           messages: {},
@@ -545,6 +867,7 @@ describe("T5.4 resetEntityState clears entity state", () => {
         nodeCount: 2,
         hasManualTrigger: true,
         hasWebhookTrigger: false,
+        webhookSecret: "super-secret",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } as any,
@@ -570,6 +893,8 @@ describe("T5.4 resetEntityState clears entity state", () => {
     const workflows = useAppStore.getState().workflows;
     expect(workflows).toHaveLength(2);
     expect(workflows[0].nodeCount).toBe(2);
+    expect("webhookSecret" in workflows[0]).toBe(false);
+    expect(workflows[0].webhookSecret).toBeUndefined();
     expect(workflows[1].description).toBe("");
     expect(workflows[1].tools).toEqual([]);
   });
@@ -718,7 +1043,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           promptIds: null,
           subagentIds: undefined,
           guardrails: { maxSteps: 10, scratchpadAccess: false, isolateTools: true },
-          avatar: null,
           usedByCount: 2,
           createdAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -739,7 +1063,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           promptIds: null,
           subagentIds: null,
           guardrails: null,
-          avatar: null,
           usedByCount: undefined,
           createdAt: "2026-01-01T00:00:00.000Z",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -793,7 +1116,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           promptIds: [],
           subagentIds: [],
           guardrails: DEFAULT_AGENT_GUARDRAILS,
-          avatar: null,
           isBuiltIn: false,
           isOrchestrator: false,
           usedByCount: 1,
@@ -816,7 +1138,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           promptIds: [],
           subagentIds: ["leaf-1"],
           guardrails: DEFAULT_AGENT_GUARDRAILS,
-          avatar: null,
           isBuiltIn: false,
           isOrchestrator: true,
           usedByCount: 0,
@@ -839,7 +1160,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           promptIds: [],
           subagentIds: [],
           guardrails: DEFAULT_AGENT_GUARDRAILS,
-          avatar: null,
           isBuiltIn: false,
           isOrchestrator: false,
           usedByCount: 0,
@@ -881,12 +1201,45 @@ describe("T5.4 resetEntityState clears entity state", () => {
           updatedAt: new Date(),
         },
       ],
+      workflows: [
+        {
+          id: "wf-with-sub",
+          userId: "u1",
+          name: "WF 1",
+          description: "",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: ["leaf-1", "other"],
+          requiresFileUpload: false,
+          canvasConfig: { enabled: true, allowedTypes: ["markdown"], defaultType: "any" },
+          approvalConfig: { defaultReviewGate: "none", toolApprovalMode: "auto", autoApprovedTools: [] },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: "wf-no-sub",
+          userId: "u1",
+          name: "WF 2",
+          description: "",
+          tools: [],
+          skillMode: "dynamic",
+          skillIds: [],
+          knowledgeBaseIds: [],
+          subagentIds: ["other"],
+          requiresFileUpload: false,
+          canvasConfig: { enabled: true, allowedTypes: ["markdown"], defaultType: "any" },
+          approvalConfig: { defaultReviewGate: "none", toolApprovalMode: "auto", autoApprovedTools: [] },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
       chats: {
         c1: {
           id: "c1",
           title: "Bound",
           agentId: "leaf-1",
-          assistantId: "leaf-1",
           messages: {},
           currentLeafId: null,
           createdAt: new Date(),
@@ -896,7 +1249,6 @@ describe("T5.4 resetEntityState clears entity state", () => {
           id: "c2",
           title: "Unbound",
           agentId: "other",
-          assistantId: "other",
           messages: {},
           currentLeafId: null,
           createdAt: new Date(),
@@ -918,8 +1270,53 @@ describe("T5.4 resetEntityState clears entity state", () => {
     expect(
       state.projects.find((p) => p.id === "proj-no-sub")?.subagentIds,
     ).toEqual([]);
+    expect(
+      state.workflows.find((w) => w.id === "wf-with-sub")?.subagentIds,
+    ).toEqual(["other"]);
+    expect(
+      state.workflows.find((w) => w.id === "wf-no-sub")?.subagentIds,
+    ).toEqual(["other"]);
     expect(state.chats.c1.agentId).toBeUndefined();
-    expect(state.chats.c1.assistantId).toBeUndefined();
     expect(state.chats.c2.agentId).toBe("other");
+  });
+
+  describe("updateUserSettingsState", () => {
+    it("does not fabricate a partial row when userSettings is null", () => {
+      useAppStore.setState({ userSettings: null });
+      useAppStore.getState().updateUserSettingsState({ memoryEnabled: false });
+      expect(useAppStore.getState().userSettings).toBeNull();
+    });
+
+    it("stores a full row when userSettings is null and id + userId are provided", () => {
+      useAppStore.setState({ userSettings: null });
+      const fullRow = {
+        id: "s-1",
+        userId: "u-1",
+        globalSystemPrompt: "Hi",
+        memoryEnabled: true,
+        defaultAutoApprove: false,
+      } as any;
+      useAppStore.getState().updateUserSettingsState(fullRow);
+      expect(useAppStore.getState().userSettings).toEqual(fullRow);
+    });
+
+    it("merges partial updates into an existing userSettings row", () => {
+      useAppStore.setState({
+        userSettings: {
+          id: "s-1",
+          userId: "u-1",
+          globalSystemPrompt: "Existing",
+          memoryEnabled: true,
+          defaultAutoApprove: false,
+        } as any,
+      });
+      useAppStore.getState().updateUserSettingsState({ memoryEnabled: false });
+      expect(useAppStore.getState().userSettings).toMatchObject({
+        id: "s-1",
+        userId: "u-1",
+        globalSystemPrompt: "Existing",
+        memoryEnabled: false,
+      });
+    });
   });
 });

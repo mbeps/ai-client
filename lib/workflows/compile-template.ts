@@ -1,5 +1,11 @@
 import { NonRetriableError } from "inngest";
 
+const FORBIDDEN_PATH_SEGMENTS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 function resolvePath(
   context: Record<string, unknown>,
   rawPath: string,
@@ -9,11 +15,17 @@ function resolvePath(
   let current: unknown = context;
 
   for (const segment of segments) {
+    if (FORBIDDEN_PATH_SEGMENTS.has(segment)) {
+      return undefined;
+    }
     if (
       current === null ||
       current === undefined ||
       typeof current !== "object"
     ) {
+      return undefined;
+    }
+    if (!Object.prototype.hasOwnProperty.call(current, segment)) {
       return undefined;
     }
     current = (current as Record<string, unknown>)[segment];

@@ -7,14 +7,95 @@ import type {
   IfConditionRule,
 } from "@/types/workflows/workflow";
 
+const WORKFLOW_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
+
 const llmConditionResultSchema = z.object({
   result: z.boolean(),
   reasoning: z.string(),
 });
 
+const MAX_REGEX_PATTERN_LENGTH = 200;
+const MAX_REGEX_INPUT_LENGTH = 10_000;
+const BACKREF_RE = /\\(?:[1-9]|k<)/;
+const QUANTIFIER_CHARS = new Set(["+", "*", "?", "{"]);
+
+function isSafeRegexPattern(pattern: string): boolean {
+  if (pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
+  if (BACKREF_RE.test(pattern)) return false;
+
+  let inCharClass = false;
+  const groupStack: Array<{ hasQuantifier: boolean; hasAlternation: boolean }> =
+    [];
+
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === "]") inCharClass = false;
+      continue;
+    }
+    if (ch === "[") {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === "(") {
+      if (groupStack.length >= 1) return false;
+      groupStack.push({ hasQuantifier: false, hasAlternation: false });
+      continue;
+    }
+    if (ch === ")") {
+      const closed = groupStack.pop();
+      if (!closed) continue;
+      const next = pattern[i + 1];
+      const isQuantified = next !== undefined && QUANTIFIER_CHARS.has(next);
+      if (isQuantified && (closed.hasQuantifier || closed.hasAlternation)) {
+        return false;
+      }
+      continue;
+    }
+    const top = groupStack[groupStack.length - 1];
+    if (top) {
+      if (ch === "|") top.hasAlternation = true;
+      else if (QUANTIFIER_CHARS.has(ch)) top.hasQuantifier = true;
+    }
+  }
+  return true;
+}
+
+/**
+ * Precompiles safe regex rules once so repeated evaluations across items reuse
+ * the same `RegExp` instances. Invalid or unsafe patterns map to `null`.
+ */
+export function compileRuleRegexes(
+  rules: IfConditionRule[],
+): Map<string, RegExp | null> {
+  const map = new Map<string, RegExp | null>();
+  for (const rule of rules) {
+    if (rule.operator !== "regex") continue;
+    const pattern = rule.rightValue ?? "";
+    if (!isSafeRegexPattern(pattern)) {
+      map.set(rule.id, null);
+      continue;
+    }
+    try {
+      map.set(rule.id, new RegExp(pattern));
+    } catch {
+      map.set(rule.id, null);
+    }
+  }
+  return map;
+}
+
 function evaluateSingleRule(
   rule: IfConditionRule,
   context: Record<string, unknown>,
+  compiledRegexes: Map<string, RegExp | null>,
 ): boolean {
   const left = compileWorkflowTemplate(rule.leftTemplate, context);
   const right = rule.rightValue ?? "";
@@ -33,18 +114,18 @@ function evaluateSingleRule(
     case "ends_with":
       return left.endsWith(right);
     case "regex": {
-      try {
-        return new RegExp(right).test(left);
-      } catch {
-        return false;
-      }
+      if (left.length > MAX_REGEX_INPUT_LENGTH) return false;
+      const compiled = compiledRegexes.get(rule.id);
+      return compiled ? compiled.test(left) : false;
     }
     case "gt": {
+      if (!left.trim() || !right.trim()) return false;
       const lNum = Number(left);
       const rNum = Number(right);
       return Number.isFinite(lNum) && Number.isFinite(rNum) && lNum > rNum;
     }
     case "lt": {
+      if (!left.trim() || !right.trim()) return false;
       const lNum = Number(left);
       const rNum = Number(right);
       return Number.isFinite(lNum) && Number.isFinite(rNum) && lNum < rNum;
@@ -63,6 +144,7 @@ export function evaluateDeterministicRules(
   rules: IfConditionRule[],
   logic: "and" | "or",
   context: Record<string, unknown>,
+  compiledRegexes?: Map<string, RegExp | null>,
 ): { matched: boolean; summary: string } {
   if (rules.length === 0) {
     return {
@@ -71,9 +153,10 @@ export function evaluateDeterministicRules(
     };
   }
 
+  const regexes = compiledRegexes ?? compileRuleRegexes(rules);
   let passedCount = 0;
   for (const rule of rules) {
-    if (evaluateSingleRule(rule, context)) {
+    if (evaluateSingleRule(rule, context, regexes)) {
       passedCount += 1;
     }
   }
@@ -139,6 +222,7 @@ export async function evaluateIfConditionNode(params: {
     system:
       "You evaluate a workflow condition and return whether it is true or false with concise reasoning.",
     prompt: compiledPrompt,
+    timeout: WORKFLOW_LLM_TIMEOUT,
   });
 
   const reasoning = detSummary

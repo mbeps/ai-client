@@ -1,5 +1,6 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getLogger } from "@/lib/logger";
+import { ensureBucket } from "@/lib/storage/ensure-bucket";
 import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 
 const log = getLogger(["app", "storage", "s3"]);
@@ -13,7 +14,6 @@ const log = getLogger(["app", "storage", "s3"]);
  * @param body - File data as Buffer or Uint8Array
  * @param contentType - MIME type for the object (e.g., image/png, application/pdf)
  * @throws {Error} When S3 upload fails (network, credentials, bucket permissions)
- * @see {@link persist-modified-files.ts} for MCP file re-upload after modification
  */
 export async function uploadObject(
   key: string,
@@ -28,6 +28,7 @@ export async function uploadObject(
       contentType,
     },
   );
+  await ensureBucket();
   await s3Client.send(
     new PutObjectCommand({
       Bucket: S3_BUCKET,

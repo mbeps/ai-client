@@ -53,7 +53,6 @@ describe("buildWorkflowBuilderSystemPrompt", () => {
     expect(prompt).toContain("Invoice Flow");
     expect(prompt).toContain('"id":"wf-1"');
     expect(prompt).toContain("manual_trigger");
-    expect(prompt).toContain("requiresFileUpload");
     expect(prompt).toContain("webhook_trigger");
     expect(prompt).toContain("secretHeaderName");
     expect(prompt).toContain("ai_step");

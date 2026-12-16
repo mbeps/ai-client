@@ -7,8 +7,10 @@ import {
 import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
+  hasSkillPathCollision,
   isSkillBodyPath,
   SKILL_FILE_PATH_ERROR,
+  skillBundledFilePathSchema,
   SkillBundleBudgetError,
   skillFilePathSchema,
 } from "@/schemas/skill/skill-file";
@@ -81,6 +83,51 @@ describe("skillFilePathSchema", () => {
 
   it("rejects a path that is nothing but whitespace", () => {
     expect(skillFilePathSchema.safeParse("  ").success).toBe(false);
+  });
+
+  it("rejects whitespace-padded traversal, dot, empty, and reserved segments", () => {
+    expect(skillFilePathSchema.safeParse("foo/ .. /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/ . /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/   /bar.md").success).toBe(false);
+    expect(skillFilePathSchema.safeParse("foo/ __MACOSX /bar.md").success).toBe(
+      false,
+    );
+  });
+});
+
+describe("hasSkillPathCollision", () => {
+  it("returns false for disjoint paths", () => {
+    expect(
+      hasSkillPathCollision(["references/guide.md", "references/api.md", "scripts/run.sh"]),
+    ).toBe(false);
+  });
+
+  it("detects case-insensitive duplicate paths", () => {
+    expect(
+      hasSkillPathCollision(["references/Guide.md", "references/guide.md"]),
+    ).toBe(true);
+  });
+
+  it("detects file/folder ancestor collisions in both directions", () => {
+    expect(hasSkillPathCollision(["references", "references/guide.md"])).toBe(true);
+    expect(hasSkillPathCollision(["references/guide.md", "References"])).toBe(true);
+  });
+});
+
+describe("skillBundledFilePathSchema", () => {
+  it("accepts bundled reference paths", () => {
+    expect(skillBundledFilePathSchema.parse("references/guide.md")).toBe(
+      "references/guide.md",
+    );
+  });
+
+  it("rejects SKILL.md regardless of letter case", () => {
+    expect(skillBundledFilePathSchema.safeParse("SKILL.md").success).toBe(
+      false,
+    );
+    expect(skillBundledFilePathSchema.safeParse("skill.md").success).toBe(
+      false,
+    );
   });
 });
 
@@ -155,6 +202,14 @@ describe("assertSkillBodyWithinBudget", () => {
 
   it("rejects an oversized SKILL.md body", () => {
     expect(() => assertSkillBodyWithinBudget("x".repeat(300000))).toThrow(
+      SkillBundleBudgetError,
+    );
+  });
+
+  it("measures UTF-8 byte length rather than UTF-16 code units", () => {
+    // Each emoji is 2 UTF-16 code units (140k < 262144) but 4 UTF-8 bytes (280k > 262144)
+    const text = "😀".repeat(70_000);
+    expect(() => assertSkillBodyWithinBudget(text)).toThrow(
       SkillBundleBudgetError,
     );
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { AssistantMessageBody } from "@/components/chat/message/assistant-message-body";
 import { AttachmentGallery } from "@/components/chat/message/attachment-gallery";
@@ -12,10 +12,8 @@ import {
 } from "@/components/chat/message/message-bubble-header";
 import { deriveMessageBubbleViewData } from "@/components/chat/message/message-bubble-view-data";
 import { MessageTimelineSection } from "@/components/chat/message/message-timeline-section";
-import { useMessageEditing } from "@/components/chat/message/use-message-editing";
 import { UserMessageBody } from "@/components/chat/message/user-message-body";
 import { SITE_CONFIG } from "@/config/site";
-import { authClient } from "@/lib/auth/auth-client";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import { isCompactionMessage } from "@/lib/chat/is-compaction-message";
@@ -30,7 +28,15 @@ import type { Citation } from "@/types/chat/citation";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { Project } from "@/types/project/project";
+import type { Prompt } from "@/types/prompt/prompt";
+import type { Skill } from "@/types/skill/skill";
+import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const EMPTY_PROMPTS: Prompt[] = [];
+const EMPTY_SKILLS: Skill[] = [];
+const EMPTY_PROJECTS: Project[] = [];
 
 /**
  * Renders the user attachment section component.
@@ -66,9 +72,9 @@ interface MessageBubbleProps {
   /** Optional agents list to resolve agent names. */
   assistants?: Agent[];
   /** Callback to delete this message from the conversation tree. */
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   /** Callback to edit this message, which creates a new branch. */
-  onEdit: (
+  onEdit?: (
     id: string,
     newContent: string,
     attachments: Attachment[],
@@ -83,6 +89,7 @@ interface MessageBubbleProps {
     subagentModelId?: string,
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
+    approvalMode?: ApprovalMode,
   ) => void;
   /** Callback to regenerate an assistant response. */
   onRegenerate?: (id: string) => void;
@@ -92,7 +99,7 @@ interface MessageBubbleProps {
   /** Zero-based index of this message among its siblings. */
   currentSiblingIndex: number;
   /** Callback invoked with a sibling's ID when the user clicks a branch arrow. */
-  onNavigateBranch: (siblingId: string) => void;
+  onNavigateBranch?: (siblingId: string) => void;
   /** The full reasoning/thinking text produced by the model. */
   reasoning?: string;
   /** True while the model is actively streaming its reasoning. */
@@ -115,6 +122,14 @@ interface MessageBubbleProps {
   servers?: (McpServer | PublicMcpServer)[];
   /** Active thread messages for live context token calculation in edit mode. */
   thread?: Message[];
+  /** Lifted session user avatar URL for user message headers. */
+  userImage?: string | null;
+  /** Lifted session user display name for user message headers. */
+  userName?: string | null;
+  /** Whether the user has no configured chat models (lifted from MessageThread). */
+  hasNoModels?: boolean;
+  /** Whether user chat models are currently loading (lifted from MessageThread). */
+  isModelsLoading?: boolean;
 }
 
 /**
@@ -124,7 +139,9 @@ interface MessageBubbleProps {
  * @returns The rendered JSX element.
  * @author Maruf Bepary
  */
-export function MessageBubble(props: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble(
+  props: MessageBubbleProps,
+) {
   const {
     message,
     parentMessage,
@@ -147,13 +164,33 @@ export function MessageBubble(props: MessageBubbleProps) {
     chatId,
     servers,
     thread,
+    userImage,
+    userName,
+    hasNoModels,
+    isModelsLoading,
   } = props;
-  const { data: session } = authClient.useSession();
   const isUser = message.role === "user";
-  const prompts = useAppStore((state) => state.prompts);
-  const skills = useAppStore((state) => state.skills);
+  const [isEditing, setIsEditing] = useState(false);
+  const prompts = useAppStore((state) =>
+    isUser ? state.prompts : EMPTY_PROMPTS,
+  );
+  const skills = useAppStore((state) => (isUser ? state.skills : EMPTY_SKILLS));
   const storeAgents = useAppStore((state) => state.agents);
+  const chat = useAppStore((state) =>
+    chatId ? state.chats[chatId] : undefined,
+  );
+  const projects = useAppStore((state) =>
+    isUser && isEditing ? state.projects : EMPTY_PROJECTS,
+  );
   const assistantsList = assistantsProp ?? storeAgents;
+  const effectiveChatAssistantId = chat?.agentId ?? assistantId ?? undefined;
+  const currentProject =
+    isUser && isEditing && chat?.projectId
+      ? projects.find((p) => p.id === chat.projectId)
+      : undefined;
+  const currentAssistant = effectiveChatAssistantId
+    ? assistantsList?.find((a) => a.id === effectiveChatAssistantId)
+    : undefined;
 
   const viewData = useMemo(
     () => deriveMessageBubbleViewData(message, isUser, streamingCitations),
@@ -197,7 +234,8 @@ export function MessageBubble(props: MessageBubbleProps) {
     [message, activeToolCalls],
   );
 
-  const { isEditing, handleStartEdit, handleCancel } = useMessageEditing();
+  const handleStartEdit = useCallback(() => setIsEditing(true), []);
+  const handleCancel = useCallback(() => setIsEditing(false), []);
 
   const handleSaveMessage = useCallback(
     (
@@ -214,8 +252,9 @@ export function MessageBubble(props: MessageBubbleProps) {
       subagentModelId?: string,
       reasoningEffort?: ReasoningEffort,
       subagentIds?: string[],
+      approvalMode?: ApprovalMode,
     ) => {
-      onEdit(
+      onEdit?.(
         message.id,
         content,
         attachments,
@@ -230,6 +269,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         subagentModelId,
         reasoningEffort,
         subagentIds,
+        approvalMode,
       );
       handleCancel();
     },
@@ -252,9 +292,9 @@ export function MessageBubble(props: MessageBubbleProps) {
     >
       <MessageHeader
         isUser={isUser}
-        image={session?.user?.image}
-        name={session?.user?.name}
-        assistantName={resolvedAssistantName}
+        image={userImage}
+        name={userName}
+        agentName={resolvedAssistantName}
       />
 
       <div className={cn("min-w-0 flex-1", !isEditing && "overflow-hidden")}>
@@ -265,6 +305,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             isStreamingReasoning={isStreamingReasoning}
             toolData={viewData.toolData}
             activeToolCalls={activeToolCalls}
+            pendingApprovals={viewData.parsedMetadata.pendingApprovals}
             messageId={message.id}
             chatId={chatId}
           />
@@ -314,9 +355,23 @@ export function MessageBubble(props: MessageBubbleProps) {
                       initialSubagentIds: viewData.parsedMetadata.subagentIds,
                       initialReasoningEffort:
                         viewData.parsedMetadata.reasoningEffort,
+                      initialApprovalMode: viewData.parsedMetadata.approvalMode,
                       servers,
                       thread,
                       activeChatAssistantId: assistantId,
+                      projectId: chat?.projectId,
+                      assistantId: effectiveChatAssistantId,
+                      promptMode:
+                        currentAssistant?.promptMode ??
+                        currentProject?.promptMode,
+                      promptIds:
+                        currentAssistant?.promptIds ??
+                        currentProject?.promptIds,
+                      skillMode:
+                        currentAssistant?.skillMode ??
+                        currentProject?.skillMode,
+                      skillIds:
+                        currentAssistant?.skillIds ?? currentProject?.skillIds,
                       onCancel: handleCancel,
                       onSend: handleSaveMessage,
                     }
@@ -341,7 +396,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           isEditing={isEditing}
           message={message}
           isUser={isUser}
-          onEdit={handleStartEdit}
+          onEdit={onEdit ? handleStartEdit : undefined}
           onDelete={onDelete}
           siblings={siblings}
           currentSiblingIndex={currentSiblingIndex}
@@ -349,8 +404,10 @@ export function MessageBubble(props: MessageBubbleProps) {
           onRegenerate={onRegenerate}
           editContent={viewData.promptMeta?.userContent}
           metadata={viewData.parsedMetadata}
+          hasNoModels={hasNoModels}
+          isModelsLoading={isModelsLoading}
         />
       </div>
     </div>
   );
-}
+});

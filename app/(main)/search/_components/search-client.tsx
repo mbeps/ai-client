@@ -88,7 +88,10 @@ export function SearchClient({
         return item.data.title.toLowerCase().includes(q);
       case "project":
       case "agent":
-        return item.data.name.toLowerCase().includes(q);
+        return (
+          item.data.name.toLowerCase().includes(q) ||
+          (item.data.description?.toLowerCase().includes(q) ?? false)
+        );
       default:
         return false;
     }
@@ -171,7 +174,7 @@ export function SearchClient({
       extraFilters={
         <Select
           value={filterType}
-          onValueChange={(val: any) => setFilterType(val)}
+          onValueChange={(val: typeof filterType) => setFilterType(val)}
         >
           <SelectTrigger className="w-full md:w-[180px]">
             <SelectValue placeholder="Filter by type" />

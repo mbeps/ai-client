@@ -138,4 +138,11 @@ describe("loadChats — attachment type mapping (T7.2)", () => {
     const msg = useAppStore.getState().chats["chat-1"]?.messages["msg-1"];
     expect(msg?.attachments[0].type).toBe("spreadsheet");
   });
+
+  it("maps .csv filename with text/plain MIME type to 'spreadsheet'", () => {
+    const att = { ...makeAttachmentRow("att-csv-plain", "text/plain"), name: "data.csv" };
+    useAppStore.getState().loadChats([chatRow], [msgRow], [att]);
+    const msg = useAppStore.getState().chats["chat-1"]?.messages["msg-1"];
+    expect(msg?.attachments[0].type).toBe("spreadsheet");
+  });
 });

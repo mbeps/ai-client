@@ -63,6 +63,16 @@ export const updateInternalToolApproval = defineAction(
         message: "Unknown internal tool",
       });
     }
+    if (
+      "isPromptOnly" in catalogueEntry &&
+      catalogueEntry.isPromptOnly &&
+      approval === "ask"
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Prompt-only tools cannot require approval",
+      });
+    }
 
     const row = await db.transaction(async (tx) => {
       await tx

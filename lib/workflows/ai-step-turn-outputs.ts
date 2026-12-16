@@ -1,6 +1,7 @@
+import type { ModelMessage } from "ai";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
-import { RATE_LIMIT_ERROR_CODE } from "@/lib/error/rate-limit-error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
@@ -21,7 +22,20 @@ export interface StepTurnOutputs {
  * Emits realtime tool events and aggregates artifact/spreadsheet side effects for an AI step.
  */
 export async function collectStepTurnOutputs(params: {
-  steps: any[];
+  steps: Array<{
+    toolCalls?: Array<{
+      toolCallId: string;
+      toolName: string;
+      input?: unknown;
+      args?: unknown;
+    }>;
+    toolResults?: Array<{
+      toolCallId: string;
+      toolName: string;
+      output?: unknown;
+      result?: unknown;
+    }>;
+  }>;
   resumedResults: Array<{
     toolCallId: string;
     toolName: string;
@@ -97,7 +111,7 @@ export async function collectStepTurnOutputs(params: {
     }
 
     for (const tr of stepInfo.toolResults ?? []) {
-      const payload = tr.result ?? tr.output;
+      const payload = tr.output ?? tr.result;
       const formattedResult =
         typeof payload === "object" && payload !== null
           ? JSON.stringify(payload, null, 2)
@@ -127,6 +141,63 @@ export async function collectStepTurnOutputs(params: {
   };
 }
 
+function unwrapToolResultOutput(output: unknown): unknown {
+  if (
+    typeof output === "object" &&
+    output !== null &&
+    "value" in output &&
+    "type" in output
+  ) {
+    return (output as { value: unknown }).value;
+  }
+  return output;
+}
+
+/**
+ * Reconstructs completed auto-approved Round 1 tool calls and results from
+ * `approvalResume.messages` so resumed AI steps retain prior tool outputs.
+ */
+export function extractResumedToolResults(messages?: ModelMessage[]): Array<{
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  result: unknown;
+}> {
+  if (!messages || messages.length === 0) return [];
+
+  const callArgsById = new Map<string, unknown>();
+  for (const msg of messages) {
+    if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type === "tool-call") {
+        callArgsById.set(part.toolCallId, part.input);
+      }
+    }
+  }
+
+  const results: Array<{
+    toolCallId: string;
+    toolName: string;
+    args: unknown;
+    result: unknown;
+  }> = [];
+
+  for (const msg of messages) {
+    if (msg.role !== "tool" || !Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type !== "tool-result") continue;
+      results.push({
+        toolCallId: part.toolCallId,
+        toolName: part.toolName,
+        args: callArgsById.get(part.toolCallId),
+        result: unwrapToolResultOutput(part.output),
+      });
+    }
+  }
+
+  return results;
+}
+
 /**
  * Classifies errors raised inside an AI step into structured error codes and safe messages.
  */
@@ -143,7 +214,7 @@ export function classifyAiStepError(err: unknown): {
   if (isRateLimitError(err)) {
     return {
       message: normalizeRateLimitMessage(err),
-      code: RATE_LIMIT_ERROR_CODE,
+      code: ERROR_CODE.RATE_LIMIT,
     };
   }
   return {

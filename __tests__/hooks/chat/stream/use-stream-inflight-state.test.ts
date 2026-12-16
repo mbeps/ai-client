@@ -1,11 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearInflightState,
+  clearAllInflightState,
   restoreCachedStreamState,
   saveInflightState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
 
 describe("use-stream-inflight-state", () => {
+  it("clears pending streams and only their storage entries", () => {
+    sessionStorage.setItem("other", "keep");
+    sessionStorage.setItem("chat_inflight_old", "old");
+    saveInflightState("pending", { text: "pending", reasoning: "", toolCalls: [], assistantMessageId: null });
+    clearAllInflightState();
+    vi.advanceTimersByTime(300);
+    expect(sessionStorage.getItem("other")).toBe("keep");
+    expect(sessionStorage.getItem("chat_inflight_old")).toBeNull();
+    expect(sessionStorage.getItem("chat_inflight_pending")).toBeNull();
+  });
+
+  it("tolerates storage access errors while clearing all state", () => {
+    const spy = vi.spyOn(Storage.prototype, "key").mockImplementation(() => { throw new Error("unavailable"); });
+    sessionStorage.setItem("chat_inflight_old", "old");
+    expect(() => clearAllInflightState()).not.toThrow();
+    spy.mockRestore();
+  });
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();

@@ -13,64 +13,85 @@ import { cn } from "@/lib/utils";
 export interface ScopeConfiguratorProps {
   projectIds: string[];
   onProjectIdsChange: (ids: string[]) => void;
-  assistantIds: string[];
-  onAssistantIdsChange: (ids: string[]) => void;
+  agentIds: string[];
+  onAgentIdsChange: (ids: string[]) => void;
   disabled?: boolean;
   projects?: EntitySelectItem[];
-  assistants?: EntitySelectItem[];
+  agents?: EntitySelectItem[];
   className?: string;
+  description?: string;
 }
 
 /**
  * Unified scope configuration component allowing selection of Global availability
- * or multi-entity scoping across both projects and assistants simultaneously.
+ * or multi-entity scoping across both projects and agents simultaneously.
  *
  * @author Maruf Bepary
  */
 export function ScopeConfigurator({
   projectIds,
   onProjectIdsChange,
-  assistantIds,
-  onAssistantIdsChange,
+  agentIds,
+  onAgentIdsChange,
   disabled = false,
   projects: customProjects,
-  assistants: customAssistants,
+  agents: customAgents,
   className,
+  description = "Control where this resource can be invoked.",
 }: ScopeConfiguratorProps) {
   const storeProjects = useAppStore((state) => state.projects);
   const storeAgents = useAppStore((state) => state.agents);
 
   const projects = customProjects ?? storeProjects;
-  const assistants = customAssistants ?? storeAgents;
+  const agents = customAgents ?? storeAgents;
 
-  const isInitiallyScoped = projectIds.length > 0 || assistantIds.length > 0;
+  const hasSelections = projectIds.length > 0 || agentIds.length > 0;
   const [mode, setMode] = React.useState<"global" | "scoped">(
-    isInitiallyScoped ? "scoped" : "global",
+    hasSelections ? "scoped" : "global",
   );
+  const prevHadSelectionsRef = React.useRef(hasSelections);
 
-  // Sync mode if external IDs change to non-empty
+  // Sync mode when external selections change between empty and non-empty
   React.useEffect(() => {
-    if (projectIds.length > 0 || assistantIds.length > 0) {
+    if (hasSelections) {
       setMode("scoped");
+    } else if (prevHadSelectionsRef.current) {
+      setMode("global");
     }
-  }, [projectIds.length, assistantIds.length]);
+    prevHadSelectionsRef.current = hasSelections;
+  }, [hasSelections]);
 
   const handleSelectMode = (newMode: "global" | "scoped") => {
     setMode(newMode);
     if (newMode === "global") {
       onProjectIdsChange([]);
-      onAssistantIdsChange([]);
+      onAgentIdsChange([]);
     }
   };
 
-  const hasSelections = projectIds.length > 0 || assistantIds.length > 0;
+  const handleRadioKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (
+      e.key === "ArrowRight" ||
+      e.key === "ArrowDown" ||
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowUp"
+    ) {
+      e.preventDefault();
+      const nextMode = mode === "global" ? "scoped" : "global";
+      handleSelectMode(nextMode);
+      const sibling =
+        e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+          '[role="radio"]',
+        )[nextMode === "global" ? 0 : 1];
+      sibling?.focus();
+    }
+  };
 
   return (
     <div className={cn("space-y-6", className)}>
       <div className="space-y-2">
-        <p className="text-muted-foreground text-sm">
-          Control where this resource can be invoked.
-        </p>
+        <p className="text-muted-foreground text-sm">{description}</p>
         <div
           role="radiogroup"
           aria-label="Scope Mode Selection"
@@ -80,8 +101,10 @@ export function ScopeConfigurator({
             type="button"
             role="radio"
             aria-checked={mode === "global"}
+            tabIndex={mode === "global" ? 0 : -1}
             disabled={disabled}
             onClick={() => handleSelectMode("global")}
+            onKeyDown={handleRadioKeyDown}
             className={cn(
               "group bg-card hover:bg-accent/40 relative flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all",
               mode === "global"
@@ -119,8 +142,10 @@ export function ScopeConfigurator({
             type="button"
             role="radio"
             aria-checked={mode === "scoped"}
+            tabIndex={mode === "scoped" ? 0 : -1}
             disabled={disabled}
             onClick={() => handleSelectMode("scoped")}
+            onKeyDown={handleRadioKeyDown}
             className={cn(
               "group bg-card hover:bg-accent/40 relative flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-left transition-all",
               mode === "scoped"
@@ -154,7 +179,7 @@ export function ScopeConfigurator({
                     variant="secondary"
                     className="px-1.5 py-0 text-[10px]"
                   >
-                    {projectIds.length + assistantIds.length} active
+                    {projectIds.length + agentIds.length} active
                   </Badge>
                 )}
               </div>
@@ -200,9 +225,9 @@ export function ScopeConfigurator({
                 <Bot className="text-muted-foreground h-4 w-4" />
                 <span className="text-sm font-medium">Agents</span>
               </div>
-              {assistantIds.length > 0 && (
+              {agentIds.length > 0 && (
                 <span className="text-muted-foreground text-xs">
-                  {assistantIds.length} selected
+                  {agentIds.length} selected
                 </span>
               )}
             </div>
@@ -210,9 +235,9 @@ export function ScopeConfigurator({
               Select agents where this can be invoked.
             </p>
             <EntityMultiSelect
-              items={assistants}
-              selectedIds={assistantIds}
-              onChange={onAssistantIdsChange}
+              items={agents}
+              selectedIds={agentIds}
+              onChange={onAgentIdsChange}
               placeholder="Select agents..."
               searchPlaceholder="Search agents..."
               emptyMessage="No agents available."

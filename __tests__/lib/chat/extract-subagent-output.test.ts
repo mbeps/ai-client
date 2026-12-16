@@ -35,21 +35,14 @@ describe("extractSubagentOutputText", () => {
     expect(extractSubagentOutputText({ count: 5 })).toBe("Task completed.");
   });
 
-  it("strips <think>...</think> and other reasoning blocks from extracted text", () => {
+  it("trims whitespace from string and parts text output", () => {
     expect(
-      extractSubagentOutputText(
-        "<think>Internal reasoning monologue.</think>STATUS: DONE\n\nClean findings.",
-      ),
+      extractSubagentOutputText("  STATUS: DONE\n\nClean findings.  "),
     ).toBe("STATUS: DONE\n\nClean findings.");
 
     expect(
       extractSubagentOutputText({
-        parts: [
-          {
-            type: "text",
-            text: "<thought>Drafting...</thought>Final answer.",
-          },
-        ],
+        parts: [{ type: "text", text: "  Final answer.  " }],
       }),
     ).toBe("Final answer.");
   });

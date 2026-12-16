@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
@@ -22,6 +23,21 @@ export type ScratchpadFile = {
   updatedAt: Date;
 };
 
+const scratchpadIdSchema = z
+  .string()
+  .max(128)
+  .refine((val) => !val.includes("\0"), "Invalid identifier");
+
+const getScratchpadInputSchema = z.object({
+  chatIdOrMessageId: scratchpadIdSchema,
+  messageId: scratchpadIdSchema.optional(),
+  options: z
+    .object({
+      summaryOnly: z.boolean().optional(),
+    })
+    .optional(),
+});
+
 /**
  * Server action to fetch all scratchpad files for a specific assistant message.
  * Enforces authenticated session and user ownership of the parent chat.
@@ -35,19 +51,32 @@ export const getScratchpadFilesAction = defineAction(
   async (
     chatIdOrMessageId: string,
     messageId?: string,
+    options?: { summaryOnly?: boolean },
   ): Promise<Result<ScratchpadFile[], CommonError>> => {
     const session = await requireSession();
     const userId = session.user.id;
 
+    const parsed = getScratchpadInputSchema.safeParse({
+      chatIdOrMessageId,
+      messageId,
+      options,
+    });
+    if (!parsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid scratchpad request parameters.",
+      });
+    }
+
     let effectiveChatId: string | null = null;
     let effectiveMessageId: string | null = null;
 
-    if (messageId !== undefined) {
-      effectiveChatId = chatIdOrMessageId;
-      effectiveMessageId = messageId;
+    if (parsed.data.messageId !== undefined) {
+      effectiveChatId = parsed.data.chatIdOrMessageId;
+      effectiveMessageId = parsed.data.messageId;
     } else {
       // 1-argument mode: backward compatibility
-      effectiveMessageId = chatIdOrMessageId;
+      effectiveMessageId = parsed.data.chatIdOrMessageId;
     }
 
     // If effectiveMessageId is "streaming" or empty, return [] safely without error
@@ -94,21 +123,32 @@ export const getScratchpadFilesAction = defineAction(
       eq(subagentScratchpad.messageId, effectiveMessageId),
     );
 
-    // Fetch full details of scratchpad files for the viewer
-    const files = await db
-      .select({
-        id: subagentScratchpad.id,
-        filePath: subagentScratchpad.filePath,
-        content: subagentScratchpad.content,
-        writtenByRole: subagentScratchpad.writtenByRole,
-        version: subagentScratchpad.version,
-        createdAt: subagentScratchpad.createdAt,
-        updatedAt: subagentScratchpad.updatedAt,
-      })
-      .from(subagentScratchpad)
-      .where(whereClause)
-      .orderBy(subagentScratchpad.filePath);
+    const baseFields = {
+      id: subagentScratchpad.id,
+      filePath: subagentScratchpad.filePath,
+      writtenByRole: subagentScratchpad.writtenByRole,
+      version: subagentScratchpad.version,
+      createdAt: subagentScratchpad.createdAt,
+      updatedAt: subagentScratchpad.updatedAt,
+    };
 
-    return ok(files);
+    const rows = options?.summaryOnly
+      ? (
+          await db
+            .select(baseFields)
+            .from(subagentScratchpad)
+            .where(whereClause)
+            .orderBy(subagentScratchpad.filePath)
+        ).map((r) => ({ ...r, content: "" }))
+      : await db
+          .select({
+            ...baseFields,
+            content: subagentScratchpad.content,
+          })
+          .from(subagentScratchpad)
+          .where(whereClause)
+          .orderBy(subagentScratchpad.filePath);
+
+    return ok(rows);
   },
 );

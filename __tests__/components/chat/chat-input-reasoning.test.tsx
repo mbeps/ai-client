@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChatInput } from "@/components/chat/chat-input";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { CHAT_ATTACHMENT_ACCEPT } from "@/config/attachments";
 
 vi.mock("@/config/env", () => ({
   env: {
@@ -67,20 +68,6 @@ vi.mock("@/hooks/use-api-error", () => ({
 
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: () => [],
-}));
-
-vi.mock("@/hooks/use-local-prompts", () => ({
-  useLocalPrompts: () => ({
-    prompts: [],
-  }),
-}));
-
-vi.mock("@/hooks/use-skills", () => ({
-  useSkills: () => ({
-    skills: [],
-    installedSkills: [],
-    isLoading: false,
-  }),
 }));
 
 describe("ChatInput Reasoning Effort", () => {
@@ -182,5 +169,54 @@ describe("ChatInput Reasoning Effort", () => {
 
     const textarea = screen.getByRole("textbox");
     expect(textarea).toHaveClass("bg-transparent", "dark:bg-transparent");
+  });
+
+  it("syncs reasoningEffort when initialReasoningEffort prop changes (e.g. branch switch)", () => {
+    const handleSend = vi.fn();
+    const { rerender } = render(
+      <TooltipProvider>
+        <ChatInput
+          onSend={handleSend}
+          initialModelId="o3-mini"
+          initialReasoningEffort="low"
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /Reasoning effort: Low/i }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <TooltipProvider>
+        <ChatInput
+          onSend={handleSend}
+          initialModelId="o3-mini"
+          initialReasoningEffort="high"
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /Reasoning effort: High/i }),
+    ).toBeInTheDocument();
+
+    const textarea = screen.getByRole("textbox");
+    fireEvent.change(textarea, { target: { value: "Branch message" } });
+    fireEvent.click(screen.getByLabelText("Send message"));
+
+    expect(handleSend).toHaveBeenCalledTimes(1);
+    expect(handleSend.mock.calls[0][11]).toBe("high");
+  });
+
+  it("wires CHAT_ATTACHMENT_ACCEPT on the hidden file input", () => {
+    const { container } = render(
+      <TooltipProvider>
+        <ChatInput onSend={vi.fn()} initialModelId="gpt-4o" />
+      </TooltipProvider>,
+    );
+
+    const fileInput = container.querySelector('input[type="file"]');
+    expect(fileInput).toHaveAttribute("accept", CHAT_ATTACHMENT_ACCEPT);
   });
 });

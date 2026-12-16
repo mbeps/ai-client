@@ -32,6 +32,17 @@ describe("fenceBlock", () => {
   it("handles empty content", () => {
     expect(fenceBlock("")).toBe("```\n\n```");
   });
+
+  it("handles 80,000+ backtick runs without stack overflow", () => {
+    const content = "` ".repeat(80_000);
+    const out = fenceBlock(content);
+    expect(out.startsWith("```\n")).toBe(true);
+    expect(out.endsWith("\n```")).toBe(true);
+
+    const longRun = "`".repeat(80_000);
+    const outLong = fenceBlock(longRun);
+    expect(outLong.startsWith("`".repeat(80_001))).toBe(true);
+  });
 });
 
 describe("formatActiveSkill", () => {

@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/sidebar/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 
 // Mutable store state — mutate per test in beforeEach
 const mockStoreState = {
@@ -41,8 +42,12 @@ vi.mock("@/components/sidebar/sidebar-user-footer", () => ({
   SidebarUserFooter: () => <div data-testid="sidebar-user-footer">User Footer</div>,
 }));
 
+const mockChatOptions = vi.fn();
 vi.mock("@/components/chat/chat-options", () => ({
-  ChatOptions: () => null,
+  ChatOptions: (props: unknown) => {
+    mockChatOptions(props);
+    return null;
+  },
 }));
 
 describe("AppSidebar", () => {
@@ -291,5 +296,119 @@ describe("AppSidebar", () => {
       useChatToolsStore.getState().toolsByChat[NEW_CHAT_TOOLS_KEY],
     ).toBeUndefined();
     expect(useChatToolsStore.getState().draftResetNonce).toBe(prevNonce + 1);
+  });
+
+  it("marks Search, Projects, Agents, Knowledgebases, and Running Jobs active when pathname matches", async () => {
+    const cases: Array<[string, RegExp]> = [
+      [ROUTES.SEARCH.path, /search/i],
+      [ROUTES.PROJECTS.detail("p-1"), /projects/i],
+      [ROUTES.AGENTS.detail("a-1"), /agents/i],
+      [ROUTES.KNOWLEDGEBASES.detail("kb-1"), /knowledgebases/i],
+      [ROUTES.JOBS.path, /running jobs/i],
+    ];
+
+    for (const [path, label] of cases) {
+      mockUsePathname.mockReturnValue(path);
+      const { unmount } = render(
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </TooltipProvider>,
+      );
+      expect(screen.getByRole("link", { name: label })).toHaveAttribute("data-active", "true");
+      unmount();
+    }
+  });
+
+  it("links agent chats to ROUTES.AGENTS.chat and suppresses redirectPath on non-active chat delete", async () => {
+    mockStoreState.chats = {
+      "chat-agent": {
+        id: "chat-agent",
+        title: "Agent Chat",
+        projectId: null,
+        agentId: "agent-1",
+        workflowId: null,
+        updatedAt: new Date("2026-11-26T12:00:00Z"),
+        messages: {},
+        currentLeafId: null,
+      },
+      "chat-plain": {
+        id: "chat-plain",
+        title: "Plain Chat",
+        projectId: null,
+        agentId: null,
+        workflowId: null,
+        updatedAt: new Date("2026-11-26T10:00:00Z"),
+        messages: {},
+        currentLeafId: null,
+      },
+    };
+    const agentHref = ROUTES.AGENTS.chat("agent-1", "chat-agent");
+    mockUsePathname.mockReturnValue(agentHref);
+
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </TooltipProvider>,
+      );
+    });
+
+    expect(screen.getByRole("link", { name: /agent chat/i })).toHaveAttribute("href", agentHref);
+    const calls = mockChatOptions.mock.calls.map((c) => c[0] as { chat: { id: string }; redirectPath?: string });
+    const activeCall = calls.find((c) => c.chat.id === "chat-agent");
+    const inactiveCall = calls.find((c) => c.chat.id === "chat-plain");
+    expect(activeCall?.redirectPath).toBe(ROUTES.CHATS.path);
+    expect(inactiveCall?.redirectPath).toBe("");
+  });
+
+  it("discards listChats() result when clearHydrationState() runs or component unmounts mid-flight", async () => {
+    const { listChats } = await import("@/actions/chats/list-chats");
+    let resolveList!: (val: unknown) => void;
+    vi.mocked(listChats).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }) as never,
+    );
+
+    render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+
+    clearHydrationState();
+    await act(async () => {
+      resolveList({ ok: true, value: [{ id: "stale-chat" }] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(mockStoreState.loadChats).not.toHaveBeenCalled();
+
+    let resolveUnmount!: (val: unknown) => void;
+    vi.mocked(listChats).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveUnmount = resolve;
+      }) as never,
+    );
+    const { unmount } = render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+    unmount();
+    await act(async () => {
+      resolveUnmount({ ok: true, value: [{ id: "unmounted-chat" }] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(mockStoreState.loadChats).not.toHaveBeenCalled();
   });
 });

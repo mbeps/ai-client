@@ -41,7 +41,7 @@ const chainable = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
 
@@ -95,6 +95,7 @@ describe("Project Server Actions", () => {
 
   describe("createProject", () => {
     it("creates a project with all optional fields provided", async () => {
+      chainable.where.mockResolvedValueOnce([{ total: 0 }]); // per-user project cap count
       chainable.returning.mockResolvedValueOnce([SAMPLE_PROJECT]);
 
       const result = await createProject({
@@ -110,6 +111,7 @@ describe("Project Server Actions", () => {
     });
 
     it("creates a project with only name and defaults optional fields to null / [] / DEFAULT_ENABLED_TOOLS", async () => {
+      chainable.where.mockResolvedValueOnce([{ total: 0 }]); // per-user project cap count
       const minimalProject = {
         ...SAMPLE_PROJECT,
         description: null,
@@ -138,6 +140,7 @@ describe("Project Server Actions", () => {
     });
 
     it("stores empty tools array when explicitly supplied", async () => {
+      chainable.where.mockResolvedValueOnce([{ total: 0 }]); // per-user project cap count
       chainable.returning.mockResolvedValueOnce([SAMPLE_PROJECT]);
 
       await createProject({
@@ -153,6 +156,7 @@ describe("Project Server Actions", () => {
     });
 
     it("stores skillMode and skillIds when supplied", async () => {
+      chainable.where.mockResolvedValueOnce([{ total: 0 }]); // per-user project cap count
       chainable.returning.mockResolvedValueOnce([SAMPLE_PROJECT]);
 
       await createProject({
@@ -171,12 +175,13 @@ describe("Project Server Actions", () => {
   });
 
   describe("deleteProject", () => {
-    it("deletes project and unbinds from chat table in transaction", async () => {
+    it("deletes project and unbinds skills/prompts in one transaction (chats rely on FK SET NULL)", async () => {
       chainable.returning.mockResolvedValueOnce([{ id: PROJECT_ID }]);
 
       const result = await deleteProject(PROJECT_ID);
       expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
-      expect(chainable.update).toHaveBeenCalled();
+      // Only the skill + prompt array unbinds; chat.project_id is FK ON DELETE SET NULL.
+      expect(chainable.update).toHaveBeenCalledTimes(2);
       expect(chainable.delete).toHaveBeenCalled();
     });
   });

@@ -30,14 +30,6 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.PROJECTS.new).toBe("/projects/new");
   });
 
-  it("ASSISTANTS path", () => {
-    expect(ROUTES.ASSISTANTS.path).toBe("/assistants");
-  });
-
-  it("ASSISTANTS.new path", () => {
-    expect(ROUTES.ASSISTANTS.new).toBe("/assistants/new");
-  });
-
   it("AGENTS paths and dynamic helpers", () => {
     expect(ROUTES.AGENTS.path).toBe("/agents");
     expect(ROUTES.AGENTS.name).toBe("Agents");
@@ -88,18 +80,6 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.SETTINGS.TOOLS.path).toBe("/settings/tools");
   });
 
-  it("CONNECTORS.new path", () => {
-    expect(ROUTES.CONNECTORS.new).toBe("/settings/connectors/new");
-  });
-
-  it("PROMPTS.new path", () => {
-    expect(ROUTES.PROMPTS.new).toBe("/settings/prompts/new");
-  });
-
-  it("SKILLS.new path", () => {
-    expect(ROUTES.SKILLS.new).toBe("/settings/skills/new");
-  });
-
   it("PROFILE path", () => {
     expect(ROUTES.PROFILE.path).toBe("/profile");
   });
@@ -128,7 +108,24 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.API.AUTH.path).toBe("/api/auth");
   });
 
-  it("API.WEBHOOKS.workflow path", () => {
+  it("API.CHAT path and name", () => {
+    expect(ROUTES.API.CHAT.path).toBe("/api/chat");
+    expect(ROUTES.API.CHAT.name).toBe("Chat API");
+  });
+
+  it("API.CHAT_STOP path and name", () => {
+    expect(ROUTES.API.CHAT_STOP.path).toBe("/api/chat/stop");
+    expect(ROUTES.API.CHAT_STOP.name).toBe("Chat Stop API");
+  });
+
+  it("API.INNGEST path and name", () => {
+    expect(ROUTES.API.INNGEST.path).toBe("/api/inngest");
+    expect(ROUTES.API.INNGEST.name).toBe("Inngest API");
+  });
+
+  it("API.WEBHOOKS path, name, and workflow helper", () => {
+    expect(ROUTES.API.WEBHOOKS.path).toBe("/api/webhooks/workflows");
+    expect(ROUTES.API.WEBHOOKS.name).toBe("Workflow Webhooks API");
     expect(ROUTES.API.WEBHOOKS.workflow("wf-1")).toBe(
       "/api/webhooks/workflows/wf-1",
     );
@@ -164,16 +161,6 @@ describe("ROUTES — dynamic helpers", () => {
     );
   });
 
-  it("ASSISTANTS.detail returns correct path", () => {
-    expect(ROUTES.ASSISTANTS.detail("asst-789")).toBe("/assistants/asst-789");
-  });
-
-  it("ASSISTANTS.chat returns correct path", () => {
-    expect(ROUTES.ASSISTANTS.chat("asst-1", "chat-2")).toBe(
-      "/assistants/asst-1/chat-2",
-    );
-  });
-
   it("KNOWLEDGEBASES.detail returns correct path", () => {
     expect(ROUTES.KNOWLEDGEBASES.detail("kb-abc")).toBe(
       "/knowledgebases/kb-abc",
@@ -198,6 +185,12 @@ describe("ROUTES — dynamic helpers", () => {
     );
   });
 
+  it("SETTINGS.MODELS.detail returns correct path", () => {
+    expect(ROUTES.SETTINGS.MODELS.detail("model-id")).toBe(
+      "/settings/models/model-id",
+    );
+  });
+
   it("SETTINGS.PROVIDERS.detail appends the id after the providers base path", () => {
     // Guards against the helper being hardcoded or dropping the id.
     expect(ROUTES.SETTINGS.PROVIDERS.detail("openai")).toBe(
@@ -211,24 +204,6 @@ describe("ROUTES — dynamic helpers", () => {
   it("SETTINGS.SKILLS.detail returns correct path", () => {
     expect(ROUTES.SETTINGS.SKILLS.detail("skill-id")).toBe(
       "/settings/skills/skill-id",
-    );
-  });
-
-  it("CONNECTORS.detail returns correct path", () => {
-    expect(ROUTES.CONNECTORS.detail("connector-xyz")).toBe(
-      "/settings/connectors/connector-xyz",
-    );
-  });
-
-  it("PROMPTS.detail returns correct path", () => {
-    expect(ROUTES.PROMPTS.detail("prompt-xyz")).toBe(
-      "/settings/prompts/prompt-xyz",
-    );
-  });
-
-  it("SKILLS.detail returns correct path", () => {
-    expect(ROUTES.SKILLS.detail("skill-xyz")).toBe(
-      "/settings/skills/skill-xyz",
     );
   });
 

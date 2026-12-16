@@ -54,11 +54,14 @@ import { inngest } from "@/lib/inngest/client";
 describe("ingestKbDocument action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Ownership check finds the document with its kbId.
+    // Ownership check finds the document with its kbId and snapshot fields.
     chainable.where.mockResolvedValue([
       {
         id: "00000000-0000-4000-8000-000000000001",
         kbId: "kb-123",
+        status: "pending",
+        statusMessage: null,
+        ingestSteps: { uploading: { status: "completed" } },
       },
     ]);
   });
@@ -137,5 +140,39 @@ describe("ingestKbDocument action", () => {
     if (!result.ok) {
       expect(result.error.code).toBe("INTERNAL");
     }
+  });
+
+  it("restores snapshotted status, statusMessage, and ingestSteps when inngest.send fails", async () => {
+    const snapshotSteps = {
+      uploading: { status: "completed" },
+      extracting: { status: "failed", error: "Prev err" },
+    };
+    chainable.where
+      .mockResolvedValueOnce([
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          kbId: "kb-123",
+          status: "failed",
+          statusMessage: "Prev err",
+          ingestSteps: snapshotSteps,
+        },
+      ])
+      .mockResolvedValue(undefined);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+
+    const result = await ingestKbDocument(
+      "00000000-0000-4000-8000-000000000001",
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INTERNAL");
+    }
+    expect(chainable.set).toHaveBeenLastCalledWith({
+      status: "failed",
+      statusMessage: "Prev err",
+      ingestSteps: snapshotSteps,
+      updatedAt: expect.any(Date),
+    });
   });
 });

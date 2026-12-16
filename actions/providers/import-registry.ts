@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -9,6 +9,7 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -45,6 +46,36 @@ export type ImportRegistryError =
       readonly duplicateModelIds?: readonly string[];
     };
 
+type IncomingModel =
+  ImportProviderRegistryInput["providers"][number]["models"][number];
+
+/** Maps an imported model definition onto an `ai_model` insert row. */
+function toModelInsertRow(
+  userId: string,
+  providerId: string,
+  model: IncomingModel,
+): typeof aiModel.$inferInsert {
+  return {
+    providerId,
+    userId,
+    modelId: model.modelId,
+    label: model.label,
+    modelType: model.modelType,
+    contextWindow: model.contextWindow,
+    embeddingDimensions: model.embeddingDimensions,
+    capTools: model.capabilities.tools,
+    capVision: model.capabilities.vision,
+    capReasoning: model.capabilities.reasoning,
+    capStructuredOutput: model.capabilities.structuredOutput,
+    reasoningEffortFormat: model.reasoningEffortFormat ?? "none",
+    modelOptions: model.modelOptions
+      ? JSON.stringify(model.modelOptions)
+      : null,
+    isManuallyAdded: model.isManuallyAdded,
+    isEnabled: model.isEnabled ?? true,
+  };
+}
+
 /**
  * Imports a provider registry export payload, creating or updating providers and nested models.
  *
@@ -59,6 +90,20 @@ export const importProviderRegistry = defineAction(
     const session = await requireSession();
     const parsed = importProviderRegistryInputSchema.parse(input);
 
+    const blockedChecks = await Promise.all(
+      parsed.providers.map(async (p) => ({
+        baseUrl: p.baseUrl,
+        blocked: await isBlockedUrl(p.baseUrl),
+      })),
+    );
+    const blockedProvider = blockedChecks.find((check) => check.blocked);
+    if (blockedProvider) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: `Provider URL "${blockedProvider.baseUrl}" is blocked by SSRF protection`,
+      });
+    }
+
     let providersCreated = 0;
     let providersUpdated = 0;
     let modelsCreated = 0;
@@ -67,37 +112,39 @@ export const importProviderRegistry = defineAction(
 
     try {
       await db.transaction(async (tx) => {
-        const touchedProviderIds = new Set<string>();
-        const incomingNames = new Set(parsed.providers.map((p) => p.name));
-
-        for (const incomingProvider of parsed.providers) {
-          let existingProvider: typeof aiProvider.$inferSelect | undefined;
-          const [matchedByName] = await tx
+        const [existingProviders, existingModels] = await Promise.all([
+          tx
             .select()
             .from(aiProvider)
-            .where(
-              and(
-                eq(aiProvider.userId, session.user.id),
-                eq(aiProvider.name, incomingProvider.name),
-              ),
-            );
-          existingProvider = matchedByName;
+            .where(eq(aiProvider.userId, session.user.id)),
+          tx
+            .select({
+              providerId: aiModel.providerId,
+              modelId: aiModel.modelId,
+            })
+            .from(aiModel)
+            .where(eq(aiModel.userId, session.user.id)),
+        ]);
 
-          if (!existingProvider) {
-            const urlCandidates = await tx
-              .select()
-              .from(aiProvider)
-              .where(
-                and(
-                  eq(aiProvider.userId, session.user.id),
-                  eq(aiProvider.baseUrl, incomingProvider.baseUrl),
-                ),
-              );
-            existingProvider = urlCandidates.find(
+        const providerByName = new Map(
+          existingProviders.map((p) => [p.name, p]),
+        );
+        const existingModelKeys = new Set(
+          existingModels.map((m) => `${m.providerId}:${m.modelId}`),
+        );
+        const touchedProviderIds = new Set<string>();
+        const incomingNames = new Set(parsed.providers.map((p) => p.name));
+        const modelsToInsert: (typeof aiModel.$inferInsert)[] = [];
+
+        for (const incomingProvider of parsed.providers) {
+          const existingProvider =
+            providerByName.get(incomingProvider.name) ??
+            existingProviders.find(
               (c) =>
-                !touchedProviderIds.has(c.id) && !incomingNames.has(c.name),
+                c.baseUrl === incomingProvider.baseUrl &&
+                !touchedProviderIds.has(c.id) &&
+                !incomingNames.has(c.name),
             );
-          }
 
           const encrypted = toEncryptedProviderValues({
             apiKey: incomingProvider.apiKey ?? null,
@@ -146,42 +193,17 @@ export const importProviderRegistry = defineAction(
           }
 
           for (const incomingModel of incomingProvider.models) {
-            const [existingModel] = await tx
-              .select({ id: aiModel.id })
-              .from(aiModel)
-              .where(
-                and(
-                  eq(aiModel.providerId, provider.id),
-                  eq(aiModel.modelId, incomingModel.modelId),
-                ),
-              );
-
-            if (existingModel) {
+            const modelKey = `${provider.id}:${incomingModel.modelId}`;
+            if (existingModelKeys.has(modelKey)) {
               modelsSkipped += 1;
               duplicateModelIds.push(incomingModel.modelId);
               continue;
             }
 
-            await tx.insert(aiModel).values({
-              providerId: provider.id,
-              userId: session.user.id,
-              modelId: incomingModel.modelId,
-              label: incomingModel.label,
-              modelType: incomingModel.modelType,
-              contextWindow: incomingModel.contextWindow,
-              embeddingDimensions: incomingModel.embeddingDimensions,
-              capTools: incomingModel.capabilities.tools,
-              capVision: incomingModel.capabilities.vision,
-              capReasoning: incomingModel.capabilities.reasoning,
-              capStructuredOutput: incomingModel.capabilities.structuredOutput,
-              reasoningEffortFormat:
-                incomingModel.reasoningEffortFormat ?? "none",
-              modelOptions: incomingModel.modelOptions
-                ? JSON.stringify(incomingModel.modelOptions)
-                : null,
-              isManuallyAdded: incomingModel.isManuallyAdded,
-              isEnabled: incomingModel.isEnabled ?? true,
-            });
+            existingModelKeys.add(modelKey);
+            modelsToInsert.push(
+              toModelInsertRow(session.user.id, provider.id, incomingModel),
+            );
 
             modelsCreated += 1;
           }
@@ -190,10 +212,21 @@ export const importProviderRegistry = defineAction(
         if (duplicateModelIds.length > 0) {
           throw new AppException({
             code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
-            message: `${duplicateModelIds.length} model(s) skipped (already exist). Force import to overwrite?`,
+            message: `Import aborted: ${duplicateModelIds.length} duplicate model(s) already exist. No changes were saved.`,
             duplicateCount: duplicateModelIds.length,
             duplicateModelIds,
           });
+        }
+
+        const MODEL_INSERT_BATCH_SIZE = 500;
+        for (
+          let i = 0;
+          i < modelsToInsert.length;
+          i += MODEL_INSERT_BATCH_SIZE
+        ) {
+          await tx
+            .insert(aiModel)
+            .values(modelsToInsert.slice(i, i + MODEL_INSERT_BATCH_SIZE));
         }
       });
     } catch (err) {

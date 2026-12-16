@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import type { RagMode } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { useUserModels } from "@/hooks/use-user-models";
 
@@ -23,6 +24,7 @@ interface UploadDocumentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpload: (file: File) => void;
+  ragMode?: RagMode;
 }
 
 /**
@@ -32,19 +34,23 @@ interface UploadDocumentDialogProps {
  * @param props.open - Whether the dialog is visible.
  * @param props.onOpenChange - Callback to control dialog visibility.
  * @param props.onUpload - Callback invoked with the validated File to upload.
+ * @param props.ragMode - Knowledge base RAG mode; file_read mode does not require embedding models.
  * @author Maruf Bepary
  */
 export function UploadDocumentDialog({
   open,
   onOpenChange,
   onUpload,
+  ragMode = "hybrid",
 }: UploadDocumentDialogProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const requiresEmbedding = ragMode !== "file_read";
   const { models, isLoading: isModelsLoading } = useUserModels("embedding");
-  const hasNoModels = !isModelsLoading && models.length === 0;
+  const hasNoModels =
+    requiresEmbedding && !isModelsLoading && models.length === 0;
 
   const reset = () => {
     setFile(null);
@@ -143,7 +149,11 @@ export function UploadDocumentDialog({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={!file || !!error || isModelsLoading || hasNoModels}
+            disabled={
+              !file ||
+              !!error ||
+              (requiresEmbedding && (isModelsLoading || hasNoModels))
+            }
           >
             <Upload className="mr-2 h-4 w-4" />
             Upload

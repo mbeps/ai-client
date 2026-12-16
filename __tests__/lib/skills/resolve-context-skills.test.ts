@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveContextSkills } from "@/lib/skills/resolve-context-skills";
+import {
+  filterSkillRowsForScope,
+  resolveContextSkills,
+  resolveSkillPromptSections,
+} from "@/lib/skills/resolve-context-skills";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 const skillOne = {
@@ -209,6 +213,86 @@ describe("resolveContextSkills", () => {
       });
 
       expect(result).toEqual({ availableSkills: [], selectedSkills: [] });
+    });
+  });
+
+  describe("resolveSkillPromptSections", () => {
+    it("formats preloaded skills and omits catalog when includeCatalog is false", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "specific",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne, skillTwo],
+      });
+
+      expect(sections).toHaveLength(1);
+      expect(sections[0]).toContain("Skill One");
+      expect(sections[0]).toContain("One body");
+    });
+
+    it("appends available skills catalog when includeCatalog is true", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "specific",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne, skillTwo],
+        includeCatalog: true,
+      });
+
+      expect(sections).toHaveLength(2);
+      expect(sections[1]).toContain("skill-two");
+    });
+
+    it("returns empty array when skillMode is none", () => {
+      const sections = resolveSkillPromptSections({
+        skillMode: "none",
+        skillIds: ["sk-1"],
+        userSkills: [skillOne],
+        includeCatalog: true,
+      });
+
+      expect(sections).toEqual([]);
+    });
+  });
+
+  describe("filterSkillRowsForScope", () => {
+    const globalSkill = {
+      ...skillOne,
+      projectIds: [],
+      agentIds: [],
+    } as SkillRow;
+    const projectSkill = {
+      ...skillTwo,
+      projectIds: ["proj-1"],
+      agentIds: [],
+    } as SkillRow;
+    const agentSkill = {
+      ...skillThree,
+      projectIds: [],
+      agentIds: ["agent-1"],
+    } as SkillRow;
+    const otherAgentSkill = {
+      ...skillThree,
+      id: "sk-4",
+      name: "skill-four",
+      projectIds: ["proj-2"],
+      agentIds: ["agent-2"],
+    } as SkillRow;
+
+    it("returns only global skills when neither projectId nor agentId is provided", () => {
+      const result = filterSkillRowsForScope(
+        [globalSkill, projectSkill, agentSkill, otherAgentSkill],
+        { projectId: null, agentId: null },
+      );
+
+      expect(result.map((s) => s.id)).toEqual(["sk-1"]);
+    });
+
+    it("includes global, matching project, and matching agent skills while excluding unrelated scopes", () => {
+      const result = filterSkillRowsForScope(
+        [globalSkill, projectSkill, agentSkill, otherAgentSkill],
+        { projectId: "proj-1", agentId: "agent-1" },
+      );
+
+      expect(result.map((s) => s.id)).toEqual(["sk-1", "sk-2", "sk-3"]);
     });
   });
 });

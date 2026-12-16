@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { processAttachment } from "@/lib/attachments/process-attachment";
 import * as extractDoc from "@/lib/attachments/extract-document";
+import * as resolveMime from "@/lib/attachments/resolve-mime-type";
 
 vi.mock("@/lib/storage/s3-instance", () => ({
   s3Client: {},
@@ -9,7 +10,8 @@ vi.mock("@/lib/storage/s3-instance", () => ({
 
 describe("processAttachment lib", () => {
   it("processes image attachment without text extraction", async () => {
-    const file = new File(["fake-image-bytes"], "test.png", { type: "image/png" });
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = new File([pngBytes], "test.png", { type: "image/png" });
     const res = await processAttachment(file, []);
     expect(res.id).toBeDefined();
     expect(res.type).toBe("image");
@@ -25,7 +27,8 @@ describe("processAttachment lib", () => {
   });
 
   it("handles FileReader error when reading image data URL", async () => {
-    const file = new File(["fake-image-bytes"], "test.jpg", { type: "image/jpeg" });
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const file = new File([jpegBytes], "test.jpg", { type: "image/jpeg" });
     const originalReadAsDataURL = FileReader.prototype.readAsDataURL;
     FileReader.prototype.readAsDataURL = function () {
       setTimeout(() => {
@@ -89,6 +92,16 @@ describe("processAttachment lib", () => {
     expect(res.dataUrl).toBe("");
     expect(extractTextSpy).toHaveBeenCalledWith(file);
     extractTextSpy.mockRestore();
+  });
+
+  it("calls resolveMimeType only once and classifies .csv with text/plain as spreadsheet", async () => {
+    const spy = vi.spyOn(resolveMime, "resolveMimeType");
+    const file = new File(["a,b\n1,2"], "data.csv", { type: "text/plain" });
+    const res = await processAttachment(file, []);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.type).toBe("spreadsheet");
+    spy.mockRestore();
   });
 });
 

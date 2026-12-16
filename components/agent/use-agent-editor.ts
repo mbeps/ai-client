@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { updateAgent } from "@/actions/agents/update-agent";
 import {
   type AgentGuardrails,
   DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+} from "@/config/agent-guardrails";
+import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";
@@ -42,7 +43,7 @@ export function buildInitialAgentForm(agent?: Agent): AgentFormState {
       prompt: "",
       subagentPrompt: "",
       selectedKbIds: [],
-      selectedTools: new Set<string>(),
+      selectedTools: new Set<string>(DEFAULT_ENABLED_TOOLS),
       skillMode: "dynamic",
       selectedSkillIds: new Set<string>(),
       promptMode: "all",
@@ -75,27 +76,48 @@ export function buildInitialAgentForm(agent?: Agent): AgentFormState {
  */
 export function useAgentEditor(agentId: string, agent?: Agent) {
   const loadAgents = useAppStore((state) => state.loadAgents);
-  const [form, setForm] = useState<AgentFormState>(() =>
+  const [formState, setFormState] = useState<AgentFormState>(() =>
     buildInitialAgentForm(agent),
   );
   const [saving, setSaving] = useState(false);
+  const isDirtyRef = useRef(false);
+  const editVersionRef = useRef(0);
+  const lastSyncedAgentIdRef = useRef<string | undefined>(agent?.id);
 
   useEffect(() => {
-    if (agent) {
-      setForm(buildInitialAgentForm(agent));
+    if (!agent) return;
+    if (lastSyncedAgentIdRef.current !== agent.id) {
+      lastSyncedAgentIdRef.current = agent.id;
+      isDirtyRef.current = false;
+      setFormState(buildInitialAgentForm(agent));
+      return;
+    }
+    if (!isDirtyRef.current) {
+      setFormState(buildInitialAgentForm(agent));
     }
   }, [agent]);
+
+  const setForm: React.Dispatch<React.SetStateAction<AgentFormState>> =
+    useCallback((updater) => {
+      isDirtyRef.current = true;
+      editVersionRef.current += 1;
+      setFormState(updater);
+    }, []);
 
   const savePatch = async (
     patch: Parameters<typeof updateAgent>[1],
     successMessage: string,
   ) => {
+    const saveVersion = editVersionRef.current;
     setSaving(true);
     try {
       const res = await updateAgent(agentId, patch);
       if (!res.ok) {
         toast.error(res.error.message || "Failed to update agent");
         return;
+      }
+      if (editVersionRef.current === saveVersion) {
+        isDirtyRef.current = false;
       }
       await loadAgents();
       toast.success(successMessage);
@@ -107,17 +129,17 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
   };
 
   return {
-    form,
+    form: formState,
     setForm,
     saving,
     handleSaveDetails: () => {
-      if (!form.name.trim()) return;
+      if (!formState.name.trim()) return;
       return savePatch(
         {
-          name: form.name.trim(),
-          description: form.description.trim(),
-          modelId: form.modelId,
-          reasoningEffort: form.modelId ? form.reasoningEffort : null,
+          name: formState.name.trim(),
+          description: formState.description.trim(),
+          modelId: formState.modelId,
+          reasoningEffort: formState.modelId ? formState.reasoningEffort : null,
         },
         "Agent details saved",
       );
@@ -125,31 +147,34 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
     handleSavePrompts: () =>
       savePatch(
         {
-          prompt: form.prompt,
-          subagentPrompt: form.subagentPrompt,
-          promptMode: form.promptMode,
-          promptIds: Array.from(form.selectedPromptIds),
+          prompt: formState.prompt,
+          subagentPrompt: formState.subagentPrompt,
+          promptMode: formState.promptMode,
+          promptIds: Array.from(formState.selectedPromptIds),
         },
         "Prompts saved",
       ),
     handleSaveTools: () =>
-      savePatch({ tools: Array.from(form.selectedTools) }, "Tools saved"),
+      savePatch({ tools: Array.from(formState.selectedTools) }, "Tools saved"),
     handleSaveKbs: () =>
       savePatch(
-        { knowledgebaseIds: form.selectedKbIds },
+        { knowledgebaseIds: formState.selectedKbIds },
         "Knowledge bases saved",
       ),
     handleSaveSkills: () =>
       savePatch(
         {
-          skillMode: form.skillMode,
-          skillIds: Array.from(form.selectedSkillIds),
+          skillMode: formState.skillMode,
+          skillIds: Array.from(formState.selectedSkillIds),
         },
         "Skills saved",
       ),
     handleSaveSubagents: () =>
-      savePatch({ subagentIds: form.selectedSubagentIds }, "Subagents saved"),
+      savePatch(
+        { subagentIds: formState.selectedSubagentIds },
+        "Subagents saved",
+      ),
     handleSaveGuardrails: () =>
-      savePatch({ guardrails: form.guardrails }, "Guardrails saved"),
+      savePatch({ guardrails: formState.guardrails }, "Guardrails saved"),
   };
 }

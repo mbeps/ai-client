@@ -107,6 +107,7 @@ export function ProviderCard({
               checked={provider.isEnabled}
               onCheckedChange={onToggle}
               disabled={isBusy}
+              aria-label={`Toggle ${provider.name}`}
             />
           </div>
         </div>
@@ -119,6 +120,7 @@ export function ProviderCard({
               size="icon"
               className="h-8 w-8"
               disabled={isBusy}
+              aria-label="Provider actions"
             >
               <MoreVertical className="h-4 w-4" />
             </Button>

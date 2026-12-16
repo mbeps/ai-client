@@ -1,8 +1,18 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
+import { agent } from "@/drizzle/schemas/agent-schema";
+import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { workflow } from "@/drizzle/schemas/workflow-schema";
+import {
+  arrayOverlapsSql,
+  removeIdsFromArraySql,
+  unbindWorkflowNodeJsonArray,
+} from "@/lib/db/unbind-array-refs";
+import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { assertNameAvailable } from "@/lib/skills/skill-name-availability";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
 import type {
@@ -45,6 +55,46 @@ export async function getSkillForUser(
   return resolveSkillRow(userId, idOrName);
 }
 
+function dedupeIds(ids: string[] | undefined): string[] | undefined {
+  return ids ? [...new Set(ids)] : undefined;
+}
+
+/**
+ * Verifies that every referenced project and agent ID belongs to `userId`.
+ * Throws `NOT_FOUND` when any ID is missing or owned by another user.
+ */
+async function assertScopedEntityOwnership(
+  userId: string,
+  projectIds: string[] | undefined,
+  agentIds: string[] | undefined,
+): Promise<void> {
+  if (projectIds && projectIds.length > 0) {
+    const owned = await db
+      .select({ id: project.id })
+      .from(project)
+      .where(whereOwner(project, projectIds, userId));
+    if (owned.length !== projectIds.length) {
+      throw new AppException({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "One or more projects not found",
+      });
+    }
+  }
+
+  if (agentIds && agentIds.length > 0) {
+    const owned = await db
+      .select({ id: agent.id })
+      .from(agent)
+      .where(whereOwner(agent, agentIds, userId));
+    if (owned.length !== agentIds.length) {
+      throw new AppException({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "One or more agents not found",
+      });
+    }
+  }
+}
+
 /**
  * Creates a skill for the user, rejecting a slug the user already holds.
  *
@@ -57,6 +107,10 @@ export async function createSkillForUser(
   userId: string,
   data: z.input<typeof createSkillSchema>,
 ): Promise<SkillRow> {
+  const projectIds = dedupeIds(data.projectIds) ?? [];
+  const agentIds = dedupeIds(data.agentIds) ?? [];
+  await assertScopedEntityOwnership(userId, projectIds, agentIds);
+
   const nameRes = await assertNameAvailable(userId, data.name);
   if (!nameRes.ok) {
     throw new AppException(nameRes.error);
@@ -76,8 +130,8 @@ export async function createSkillForUser(
       content: data.content,
       files: data.files ?? [],
       enabled: data.enabled ?? true,
-      projectIds: data.projectIds ?? [],
-      agentIds: data.agentIds ?? data.assistantIds ?? [],
+      projectIds,
+      agentIds,
     })
     .returning();
 
@@ -98,15 +152,9 @@ export async function updateSkillForUser(
   idOrName: string,
   data: UpdateSkillInput,
 ): Promise<SkillRow | null> {
-  const existing = await resolveSkillRow(userId, idOrName);
-  if (!existing) return null;
-
-  if (data.name) {
-    const nameRes = await assertNameAvailable(userId, data.name, existing.id);
-    if (!nameRes.ok) {
-      throw new AppException(nameRes.error);
-    }
-  }
+  const projectIds = dedupeIds(data.projectIds);
+  const resolvedAgentIds = dedupeIds(data.agentIds);
+  await assertScopedEntityOwnership(userId, projectIds, resolvedAgentIds);
 
   if (data.content !== undefined) {
     assertSkillBodyWithinBudget(data.content);
@@ -116,45 +164,116 @@ export async function updateSkillForUser(
     assertSkillBundleWithinBudget(data.files);
   }
 
-  const resolvedAgentIds = data.agentIds ?? data.assistantIds;
-  const [row] = await db
-    .update(skill)
-    .set({
-      ...(data.name ? { name: data.name } : {}),
-      ...(data.displayName ? { displayName: data.displayName } : {}),
-      ...(data.description ? { description: data.description } : {}),
-      ...(data.content !== undefined ? { content: data.content } : {}),
-      ...(data.files !== undefined ? { files: data.files } : {}),
-      ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
-      ...(data.projectIds !== undefined ? { projectIds: data.projectIds } : {}),
-      ...(resolvedAgentIds !== undefined ? { agentIds: resolvedAgentIds } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-    .returning();
+  return db.transaction(async (tx) => {
+    const existing = await resolveSkillRow(userId, idOrName, tx, true);
+    if (!existing) return null;
 
-  return (row as SkillRow) ?? null;
+    if (data.name) {
+      const nameRes = await assertNameAvailable(
+        userId,
+        data.name,
+        existing.id,
+        tx,
+      );
+      if (!nameRes.ok) {
+        throw new AppException(nameRes.error);
+      }
+    }
+
+    const [row] = await tx
+      .update(skill)
+      .set({
+        ...(data.name ? { name: data.name } : {}),
+        ...(data.displayName ? { displayName: data.displayName } : {}),
+        ...(data.description ? { description: data.description } : {}),
+        ...(data.content !== undefined ? { content: data.content } : {}),
+        ...(data.files !== undefined ? { files: data.files } : {}),
+        ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
+        ...(projectIds !== undefined ? { projectIds } : {}),
+        ...(resolvedAgentIds !== undefined
+          ? { agentIds: resolvedAgentIds }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
+      .returning();
+
+    return (row as SkillRow) ?? null;
+  });
+}
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function unbindSkillRefs(
+  tx: DbTx,
+  userId: string,
+  deletedIds: string[],
+): Promise<void> {
+  await Promise.all([
+    tx
+      .update(agent)
+      .set({ skillIds: removeIdsFromArraySql(agent.skillIds, deletedIds) })
+      .where(
+        and(
+          eq(agent.userId, userId),
+          arrayOverlapsSql(agent.skillIds, deletedIds),
+        ),
+      ),
+    tx
+      .update(project)
+      .set({
+        skillIds: removeIdsFromArraySql(project.skillIds, deletedIds),
+      })
+      .where(
+        and(
+          eq(project.userId, userId),
+          arrayOverlapsSql(project.skillIds, deletedIds),
+        ),
+      ),
+    tx
+      .update(workflow)
+      .set({
+        skillIds: removeIdsFromArraySql(workflow.skillIds, deletedIds),
+      })
+      .where(
+        and(
+          eq(workflow.userId, userId),
+          arrayOverlapsSql(workflow.skillIds, deletedIds),
+        ),
+      ),
+    unbindWorkflowNodeJsonArray(tx, userId, "skillIds", deletedIds),
+  ]);
 }
 
 /**
- * Deletes a skill owned by the user and reports how many rows went.
+ * Batch-deletes multiple skills by UUID owned by the user in a single transaction.
  *
  * @param userId - User identifier
- * @param idOrName - Target id or name
- * @returns The resolved result
- * @author Maruf Bepary
+ * @param ids - Skill UUIDs to delete
+ * @returns The deleted row count
  */
-export async function deleteSkillForUser(
+export async function deleteSkillsForUser(
   userId: string,
-  idOrName: string,
+  ids: string[],
 ): Promise<{ deletedCount: number }> {
-  const existing = await resolveSkillRow(userId, idOrName);
-  if (!existing) return { deletedCount: 0 };
+  if (ids.length === 0) return { deletedCount: 0 };
 
-  const deleted = await db
-    .delete(skill)
-    .where(and(eq(skill.id, existing.id), eq(skill.userId, userId)))
-    .returning({ id: skill.id });
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(skill)
+      .where(whereOwner(skill, ids, userId))
+      .returning({ id: skill.id });
 
-  return { deletedCount: deleted.length };
+    if (deleted.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    await unbindSkillRefs(
+      tx,
+      userId,
+      deleted.map((r) => r.id),
+    );
+
+    return { deletedCount: deleted.length };
+  });
 }

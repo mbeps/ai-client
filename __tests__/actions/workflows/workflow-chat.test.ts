@@ -14,6 +14,9 @@ const mockInsertValues = vi.hoisted(() =>
   vi.fn(() => ({ returning: mockInsertReturning })),
 );
 
+const mockExecute = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+const mockTransaction = vi.hoisted(() => vi.fn());
+
 vi.mock("@/drizzle/db", () => {
   const mockDb = {
     select: vi.fn(() => ({
@@ -24,7 +27,12 @@ vi.mock("@/drizzle/db", () => {
     insert: vi.fn(() => ({
       values: mockInsertValues,
     })),
+    execute: mockExecute,
+    transaction: mockTransaction,
   };
+  mockTransaction.mockImplementation(
+    async (fn: (tx: typeof mockDb) => Promise<unknown>) => fn(mockDb),
+  );
   return {
     db: mockDb,
   };
@@ -36,6 +44,9 @@ import {
   listWorkflowChats,
 } from "@/actions/workflows/get-or-create-workflow-chat";
 
+const WF_ID = "11111111-1111-4111-8111-111111111111";
+const WF_FOREIGN = "22222222-2222-4222-8222-222222222222";
+
 describe("workflow chat actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,10 +54,19 @@ describe("workflow chat actions", () => {
   });
 
   describe("getOrCreateWorkflowChat", () => {
+    it("returns INVALID_INPUT for non-UUID workflowId", async () => {
+      const result = await getOrCreateWorkflowChat("not-a-uuid");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+      expect(mockSelectWhere).not.toHaveBeenCalled();
+    });
+
     it("returns NOT_FOUND when workflow is missing or owned by another user", async () => {
       mockSelectWhere.mockResolvedValueOnce([]);
 
-      const result = await getOrCreateWorkflowChat("wf-foreign");
+      const result = await getOrCreateWorkflowChat(WF_FOREIGN);
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -60,15 +80,15 @@ describe("workflow chat actions", () => {
         id: "chat-existing",
         title: "Builder: My Flow",
         userId: "user-1",
-        workflowId: "wf-1",
+        workflowId: WF_ID,
       };
       mockSelectWhere
-        .mockResolvedValueOnce([{ id: "wf-1", name: "My Flow" }])
+        .mockResolvedValueOnce([{ id: WF_ID, name: "My Flow" }])
         .mockReturnValueOnce({ orderBy: mockSelectOrderBy });
       mockSelectOrderBy.mockReturnValueOnce({ limit: mockSelectLimit });
       mockSelectLimit.mockResolvedValueOnce([existingChat]);
 
-      const result = await getOrCreateWorkflowChat("wf-1");
+      const result = await getOrCreateWorkflowChat(WF_ID);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -82,25 +102,27 @@ describe("workflow chat actions", () => {
         id: "chat-new",
         title: "Builder: My Flow",
         userId: "user-1",
-        workflowId: "wf-1",
+        workflowId: WF_ID,
       };
       mockSelectWhere
-        .mockResolvedValueOnce([{ id: "wf-1", name: "My Flow" }])
+        .mockResolvedValueOnce([{ id: WF_ID, name: "My Flow" }])
         .mockReturnValueOnce({ orderBy: mockSelectOrderBy });
       mockSelectOrderBy.mockReturnValueOnce({ limit: mockSelectLimit });
       mockSelectLimit.mockResolvedValueOnce([]);
       mockInsertReturning.mockResolvedValueOnce([createdChat]);
 
-      const result = await getOrCreateWorkflowChat("wf-1");
+      const result = await getOrCreateWorkflowChat(WF_ID);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual(createdChat);
       }
+      expect(mockTransaction).toHaveBeenCalledOnce();
+      expect(mockExecute).toHaveBeenCalledOnce();
       expect(mockInsertValues).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: "user-1",
-          workflowId: "wf-1",
+          workflowId: WF_ID,
           title: "Builder: My Flow",
         }),
       );
@@ -108,10 +130,18 @@ describe("workflow chat actions", () => {
   });
 
   describe("createWorkflowChat", () => {
+    it("returns INVALID_INPUT for non-UUID workflowId", async () => {
+      const result = await createWorkflowChat("not-a-uuid");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    });
+
     it("returns NOT_FOUND when workflow is not owned by user", async () => {
       mockSelectWhere.mockResolvedValueOnce([]);
 
-      const result = await createWorkflowChat("wf-foreign");
+      const result = await createWorkflowChat(WF_FOREIGN);
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -125,12 +155,12 @@ describe("workflow chat actions", () => {
         id: "chat-fresh",
         title: "Builder: My Flow",
         userId: "user-1",
-        workflowId: "wf-1",
+        workflowId: WF_ID,
       };
-      mockSelectWhere.mockResolvedValueOnce([{ id: "wf-1", name: "My Flow" }]);
+      mockSelectWhere.mockResolvedValueOnce([{ id: WF_ID, name: "My Flow" }]);
       mockInsertReturning.mockResolvedValueOnce([freshChat]);
 
-      const result = await createWorkflowChat("wf-1");
+      const result = await createWorkflowChat(WF_ID);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -139,7 +169,7 @@ describe("workflow chat actions", () => {
       expect(mockInsertValues).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: "user-1",
-          workflowId: "wf-1",
+          workflowId: WF_ID,
           title: "Builder: My Flow",
         }),
       );
@@ -147,10 +177,18 @@ describe("workflow chat actions", () => {
   });
 
   describe("listWorkflowChats", () => {
+    it("returns INVALID_INPUT for non-UUID workflowId", async () => {
+      const result = await listWorkflowChats("not-a-uuid");
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    });
+
     it("returns NOT_FOUND when workflow is not owned by user", async () => {
       mockSelectWhere.mockResolvedValueOnce([]);
 
-      const result = await listWorkflowChats("wf-foreign");
+      const result = await listWorkflowChats(WF_FOREIGN);
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -158,22 +196,24 @@ describe("workflow chat actions", () => {
       }
     });
 
-    it("returns all builder chats for the workflow ordered by updatedAt", async () => {
+    it("returns all builder chats for the workflow ordered by updatedAt with limit 100", async () => {
       const rows = [
-        { id: "chat-2", title: "Second", workflowId: "wf-1" },
-        { id: "chat-1", title: "First", workflowId: "wf-1" },
+        { id: "chat-2", title: "Second", workflowId: WF_ID },
+        { id: "chat-1", title: "First", workflowId: WF_ID },
       ];
       mockSelectWhere
-        .mockResolvedValueOnce([{ id: "wf-1", name: "My Flow" }])
+        .mockResolvedValueOnce([{ id: WF_ID, name: "My Flow" }])
         .mockReturnValueOnce({ orderBy: mockSelectOrderBy });
-      mockSelectOrderBy.mockResolvedValueOnce(rows);
+      mockSelectOrderBy.mockReturnValueOnce({ limit: mockSelectLimit });
+      mockSelectLimit.mockResolvedValueOnce(rows);
 
-      const result = await listWorkflowChats("wf-1");
+      const result = await listWorkflowChats(WF_ID);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual(rows);
       }
+      expect(mockSelectLimit).toHaveBeenCalledWith(100);
     });
   });
 });

@@ -2,12 +2,15 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+
+const log = getLogger(["app", "actions", "chats"]);
 
 /**
  * Checks whether an Inngest background generation job is currently running
@@ -27,13 +30,19 @@ export const isChatGenerating = defineAction(
     try {
       const session = await requireSession();
 
+      const chatRow = await findOwnedChat(chatId, session.user.id);
+      if (!chatRow) {
+        return ok(false);
+      }
+
       if (chatAbortRegistry.has(chatId)) {
         return ok(true);
       }
 
       const result = await fetchUserInngestRuns(session.user.id, {
         status: ["RUNNING", "QUEUED"],
-        limit: 100,
+        limit: 5,
+        chatId,
       });
 
       if (!result.jobs || result.jobs.length === 0) {
@@ -46,7 +55,7 @@ export const isChatGenerating = defineAction(
         ),
       );
     } catch (err) {
-      logger.warn("Failed to check if chat is generating", { chatId, err });
+      log.warn("Failed to check if chat is generating", { chatId, err });
       return ok(false);
     }
   },

@@ -18,6 +18,7 @@ export type FileContextResult = {
 export async function buildFileContext(
   inputAttachmentIds: string[],
   userId: string,
+  options?: { includePresignedUrls?: boolean },
 ): Promise<FileContextResult> {
   if (inputAttachmentIds.length === 0) {
     return { fileContext: "", attachmentRows: [] };
@@ -33,8 +34,8 @@ export async function buildFileContext(
       ),
     );
 
-  if (attachmentRows.length === 0) {
-    return { fileContext: "", attachmentRows: [] };
+  if (attachmentRows.length === 0 || options?.includePresignedUrls === false) {
+    return { fileContext: "", attachmentRows };
   }
 
   const urlResults = await Promise.allSettled(
@@ -45,9 +46,7 @@ export async function buildFileContext(
   attachmentRows.forEach((row, idx) => {
     const result = urlResults[idx];
     if (result.status === "fulfilled") {
-      const isOutput =
-        row.key.includes("workflow-outputs/") ||
-        row.key.includes("transform-outputs/");
+      const isOutput = row.key.includes("workflow-outputs/");
       const prefix = isOutput ? "[Current workbook]" : "[Input]";
       fileLines.push(`${prefix} ${row.name}: ${result.value}`);
     }
@@ -55,10 +54,8 @@ export async function buildFileContext(
 
   let fileContext = "";
   if (fileLines.length > 0) {
-    const hasOutputWorkbook = attachmentRows.some(
-      (row) =>
-        row.key.includes("workflow-outputs/") ||
-        row.key.includes("transform-outputs/"),
+    const hasOutputWorkbook = attachmentRows.some((row) =>
+      row.key.includes("workflow-outputs/"),
     );
     fileContext = hasOutputWorkbook
       ? `The current workbook is the [Current workbook] file below. Use the upload_file tool (passing file_content=<URL> and filename=<name>) before processing. Do not treat the original input as an equal candidate now that a current workbook exists:\n${fileLines.join("\n")}`

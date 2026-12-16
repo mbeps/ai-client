@@ -2,8 +2,10 @@ import { toast } from "sonner";
 import { PROMPTS } from "@/config/prompts";
 import type { BuildMetadataOptions } from "@/hooks/chat/stream/use-stream-types";
 import { resolveMcpPrompt } from "@/lib/chat/resolve-mcp-prompt";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Builds the metadata object for the user message, tracking model, tools, and prompt info.
@@ -22,7 +24,7 @@ export function buildMetadata(
   };
 
   const stringEntries: [string, string | undefined][] = [
-    ["assistantId", options.selectedAssistantId],
+    ["agentId", options.selectedAssistantId],
     ["subagentModelId", options.subagentModelId],
   ];
   for (const [key, val] of stringEntries) {
@@ -49,6 +51,9 @@ export function buildMetadata(
   if (options.approvalMode !== undefined) {
     metadataObj.approvalMode = options.approvalMode;
   }
+  if (options.attachments && options.attachments.length > 0) {
+    metadataObj.hasAttachments = true;
+  }
   return metadataObj;
 }
 
@@ -68,10 +73,11 @@ async function resolveSinglePromptChunk(
     const parts = promptId.split(":");
     const serverId = parts[1];
     const promptName = parts.slice(2).join(":");
+    if (!serverId || !promptName) return undefined;
     try {
       return await resolveMcpPrompt(serverId, promptName);
     } catch (err) {
-      logger.error("Failed to load MCP prompt", err);
+      log.error("Failed to load MCP prompt", { error: err });
       toast.error("Failed to load MCP prompt. Sending message without it.");
       return undefined;
     }
@@ -98,20 +104,31 @@ export async function resolveContent(
   if (selectedPromptIds.length === 0) return { fullContent: content };
 
   const promptChunks: string[] = [];
+  const resolvedPromptIds: string[] = [];
   const prompts = useAppStore.getState().prompts;
 
-  for (const promptId of selectedPromptIds) {
-    const chunk = await resolveSinglePromptChunk(promptId, prompts);
-    if (chunk) promptChunks.push(chunk);
+  const resolvedChunks = await Promise.all(
+    selectedPromptIds.map((promptId) =>
+      resolveSinglePromptChunk(promptId, prompts),
+    ),
+  );
+
+  for (let i = 0; i < selectedPromptIds.length; i++) {
+    const chunk = resolvedChunks[i];
+    if (chunk) {
+      promptChunks.push(chunk);
+      resolvedPromptIds.push(selectedPromptIds[i]);
+    }
   }
 
-  meta.promptIds = selectedPromptIds;
-  if (selectedPromptIds[0]) meta.promptId = selectedPromptIds[0];
-  meta.userContent = content;
+  meta.promptIds = resolvedPromptIds;
+  if (resolvedPromptIds[0]) meta.promptId = resolvedPromptIds[0];
 
   if (promptChunks.length === 0) {
     return { fullContent: content };
   }
+
+  meta.userContent = content;
 
   return {
     fullContent:

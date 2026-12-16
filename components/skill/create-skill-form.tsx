@@ -33,7 +33,7 @@ const createSkillFormSchema = z.object({
   content: createSkillSchema.shape.content,
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
-  assistantIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
 });
 
 /**
@@ -92,9 +92,9 @@ export function CreateSkillForm({
   const initialProjectIds = defaultProjectId
     ? [defaultProjectId]
     : (defaultValues.projectIds ?? []);
-  const initialAssistantIds = defaultAssistantId
+  const initialAgentIds = defaultAssistantId
     ? [defaultAssistantId]
-    : (defaultValues.assistantIds ?? []);
+    : (defaultValues.agentIds ?? []);
 
   const form = useForm<
     CreateSkillFormInputValues,
@@ -109,7 +109,7 @@ export function CreateSkillForm({
       content: defaultValues.content ?? "",
       enabled: defaultValues.enabled ?? true,
       projectIds: initialProjectIds,
-      assistantIds: initialAssistantIds,
+      agentIds: initialAgentIds,
     },
   });
 
@@ -178,9 +178,9 @@ export function CreateSkillForm({
             onProjectIdsChange={(ids) =>
               form.setValue("projectIds", ids, { shouldDirty: true })
             }
-            assistantIds={form.watch("assistantIds") ?? []}
-            onAssistantIdsChange={(ids) =>
-              form.setValue("assistantIds", ids, { shouldDirty: true })
+            agentIds={form.watch("agentIds") ?? []}
+            onAgentIdsChange={(ids) =>
+              form.setValue("agentIds", ids, { shouldDirty: true })
             }
             disabled={isSubmitting}
           />

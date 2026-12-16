@@ -33,8 +33,12 @@ export async function fetchProviderRegistryWithCache<T>(
     return entry.data;
   }
 
-  if (entry.inFlight) {
+  if (!force && entry.inFlight) {
     return entry.inFlight;
+  }
+
+  if (force) {
+    entry.generation += 1;
   }
 
   const currentGeneration = entry.generation;

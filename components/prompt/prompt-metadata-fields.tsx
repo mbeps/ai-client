@@ -1,6 +1,7 @@
 "use client";
 
 import type { UseFormReturn } from "react-hook-form";
+import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import {
   FormControl,
   FormDescription,
@@ -10,7 +11,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import type { PromptFormValues } from "./prompt-form";
 
 /**
  * Props for the PromptMetadataFields component.

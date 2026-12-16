@@ -1,4 +1,4 @@
-import { KB_NOT_READY_ERROR_CODE } from "@/lib/error/kb-not-ready-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Error thrown when a knowledge base is not ready for search or retrieval operations.
@@ -8,7 +8,7 @@ import { KB_NOT_READY_ERROR_CODE } from "@/lib/error/kb-not-ready-error-code";
  * @author Maruf Bepary
  */
 export class KnowledgebaseNotReadyError extends Error {
-  readonly code = KB_NOT_READY_ERROR_CODE;
+  readonly code = ERROR_CODE.KB_NOT_READY;
   readonly kbId: string;
   readonly status: string;
 

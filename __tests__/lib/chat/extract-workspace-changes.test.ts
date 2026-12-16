@@ -30,7 +30,7 @@ describe("extractWorkspaceChangesFromToolResults", () => {
       { toolName: "update_skill", result: { skillId: "s2" } },
       { toolName: "write_skill_file", result: { skillId: "s3" } },
       { toolName: "delete_skill_file", result: { skillId: "s4" } },
-      { toolName: "manage_memory", result: { id: "m2" } },
+      { toolName: "save_memory", result: { id: "m2" } },
     ]);
 
     expect(domains).toEqual(new Set(["skills", "memories"]));
@@ -49,6 +49,7 @@ describe("extractWorkspaceChangesFromToolResults", () => {
       { toolName: "manage_prompt", result: '"just a string"' },
       { toolName: "manage_skill", result: null },
       { toolName: "manage_skill" },
+      { toolName: "manage_memory", result: { id: "m2" } },
     ]);
 
     expect(domains).toEqual(new Set());

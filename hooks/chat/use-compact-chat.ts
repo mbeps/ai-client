@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { compactChat } from "@/actions/chats/compact-chat";
 import { useApiError } from "@/hooks/use-api-error";
@@ -18,13 +18,28 @@ export function useCompactChat(chatId: string) {
   const addMessage = useAppStore((state) => state.addMessage);
   const { handleApiError } = useApiError();
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   const handleCompact = useCallback(
     async (modelId?: string) => {
       if (isCompacting) return;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       setIsCompacting(true);
       const toastId = toast.loading("Compacting conversation...");
       try {
         const res = await compactChat({ chatId, modelId });
+        if (controller.signal.aborted) {
+          toast.dismiss(toastId);
+          return;
+        }
         if (!res.ok) {
           if (!handleApiError(res.error)) {
             toast.error(res.error.message || "Failed to compact conversation", {

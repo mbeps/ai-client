@@ -36,6 +36,30 @@ import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registr
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
+const MIN_CONTEXT_WINDOW = 1;
+const MAX_CONTEXT_WINDOW = 10_000_000;
+const MIN_EMBEDDING_DIMENSIONS = 1;
+const MAX_EMBEDDING_DIMENSIONS = 100_000;
+
+/**
+ * Parses and validates a positive integer string within inclusive bounds.
+ *
+ * @param raw - Raw string input
+ * @param min - Minimum inclusive integer
+ * @param max - Maximum inclusive integer
+ * @returns Validated integer or null when invalid
+ * @author Maruf Bepary
+ */
+function parseBoundedInt(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    return null;
+  }
+  return parsed;
+}
+
 /**
  * Constructs initial model form state from an existing model or defaults.
  *
@@ -44,7 +68,7 @@ import type { AiProviderRow } from "@/types/provider/ai-provider-row";
  * @returns Initialized ModelFormState
  * @author Maruf Bepary
  */
-export function buildInitialModelFormState(
+function buildInitialModelFormState(
   model: AiModelRow | null | undefined,
   providers: AiProviderRow[],
 ): ModelFormState {
@@ -55,7 +79,7 @@ export function buildInitialModelFormState(
       modelId: "",
       label: "",
       modelType: "chat",
-      contextWindow: "4096",
+      contextWindow: "128000",
       embeddingDimensions: "",
       capTools: false,
       capVision: false,
@@ -87,6 +111,102 @@ export function buildInitialModelFormState(
       (model.reasoningEffortFormat as ReasoningEffortFormat) ?? "none",
     modelOptions: model.modelOptions ?? "",
     isEnabled: Boolean(model.isEnabled),
+  };
+}
+
+type ModelPayloadResult =
+  | { ok: true; payload: ReturnType<typeof toModelPayload> }
+  | { ok: false; error: string };
+
+/** Shapes validated form values into the create/update action payload. */
+function toModelPayload(
+  form: ModelFormState,
+  contextWindow: number,
+  embeddingDimensions: number | null,
+  modelOptions: Record<string, unknown> | null,
+) {
+  return {
+    providerId: form.providerId,
+    modelId: form.modelId.trim(),
+    label: form.label.trim(),
+    modelType: form.modelType,
+    contextWindow,
+    embeddingDimensions,
+    capTools: form.capTools,
+    capVision: form.capVision,
+    capReasoning: form.capReasoning,
+    capStructuredOutput: form.capStructuredOutput,
+    reasoningEffortFormat: form.reasoningEffortFormat,
+    modelOptions,
+    isEnabled: form.isEnabled,
+  };
+}
+
+/**
+ * Validates the numeric and JSON fields of the form and builds the action payload.
+ *
+ * @param form - Current form state
+ * @returns The payload, or the first user-facing validation error
+ */
+function buildModelPayload(form: ModelFormState): ModelPayloadResult {
+  const contextWindow = parseBoundedInt(
+    form.contextWindow,
+    MIN_CONTEXT_WINDOW,
+    MAX_CONTEXT_WINDOW,
+  );
+  if (contextWindow === null) {
+    return {
+      ok: false,
+      error: `Context window must be an integer between ${MIN_CONTEXT_WINDOW} and ${MAX_CONTEXT_WINDOW.toLocaleString()}`,
+    };
+  }
+
+  let embeddingDimensions: number | null = null;
+  const requiresEmbeddingDimension =
+    form.modelType === "embedding" || form.modelType === "both";
+  if (
+    requiresEmbeddingDimension &&
+    form.embeddingDimensions.trim().length > 0
+  ) {
+    embeddingDimensions = parseBoundedInt(
+      form.embeddingDimensions,
+      MIN_EMBEDDING_DIMENSIONS,
+      MAX_EMBEDDING_DIMENSIONS,
+    );
+    if (embeddingDimensions === null) {
+      return {
+        ok: false,
+        error: `Embedding dimensions must be an integer between ${MIN_EMBEDDING_DIMENSIONS} and ${MAX_EMBEDDING_DIMENSIONS.toLocaleString()}`,
+      };
+    }
+  }
+
+  let modelOptions: Record<string, unknown> | null = null;
+  if (form.modelOptions.trim().length > 0) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(form.modelOptions);
+    } catch {
+      return { ok: false, error: "Invalid JSON format in Model Options" };
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return { ok: false, error: "Model options must be a valid JSON object" };
+    }
+    modelOptions = parsed as Record<string, unknown>;
+  }
+
+  return {
+    ok: true,
+    payload: toModelPayload(
+      form,
+      contextWindow,
+      embeddingDimensions,
+      modelOptions,
+    ),
   };
 }
 
@@ -134,9 +254,6 @@ export function ModelEditorForm({
     setForm((prev) => ({ ...prev, [field]: val }));
   };
 
-  const requiresEmbeddingDimension =
-    form.modelType === "embedding" || form.modelType === "both";
-
   const canSave =
     form.providerId.trim().length > 0 &&
     form.modelId.trim().length > 0 &&
@@ -144,49 +261,15 @@ export function ModelEditorForm({
     !isSaving;
 
   const handleSave = async (): Promise<void> => {
-    if (!canSave) return;
-
-    let parsedOptions: Record<string, unknown> | null = null;
-    if (form.modelOptions.trim().length > 0) {
-      try {
-        const parsed = JSON.parse(form.modelOptions);
-        if (
-          typeof parsed !== "object" ||
-          parsed === null ||
-          Array.isArray(parsed)
-        ) {
-          toast.error("Model options must be a valid JSON object");
-          return;
-        }
-        parsedOptions = parsed as Record<string, unknown>;
-      } catch {
-        toast.error("Invalid JSON format in Model Options");
-        return;
-      }
+    const built = buildModelPayload(form);
+    if (!built.ok) {
+      toast.error(built.error);
+      return;
     }
+    const { payload } = built;
 
     setIsSaving(true);
     try {
-      const payload = {
-        providerId: form.providerId,
-        modelId: form.modelId.trim(),
-        label: form.label.trim(),
-        modelType: form.modelType,
-        contextWindow: Number(form.contextWindow) || 4096,
-        embeddingDimensions:
-          requiresEmbeddingDimension &&
-          form.embeddingDimensions.trim().length > 0
-            ? Number(form.embeddingDimensions)
-            : null,
-        capTools: form.capTools,
-        capVision: form.capVision,
-        capReasoning: form.capReasoning,
-        capStructuredOutput: form.capStructuredOutput,
-        reasoningEffortFormat: form.reasoningEffortFormat,
-        modelOptions: parsedOptions,
-        isEnabled: form.isEnabled,
-      };
-
       if (isEdit && model) {
         const res = await updateModels(model.id, {
           label: payload.label,

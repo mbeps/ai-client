@@ -2,7 +2,7 @@ import { ROUTES } from "@/config/routes";
 import { INTERNAL_TOOL_CATALOGUE } from "@/config/tools";
 
 /** One structured help topic entry for `app_help`. */
-export interface AppHelpTopicEntry {
+interface AppHelpTopicEntry {
   topic: string;
   title: string;
   route: string;

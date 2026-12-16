@@ -219,7 +219,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       model: "gpt-x",
       selectedServerIds: ["srv1"],
       selectedTools: ["srv1:tool:t"],
-      selectedAssistantId: "asst-1",
+      selectedAgentId: "asst-1",
       selectedKbIds: ["kb-1"],
     });
   });
@@ -928,7 +928,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     expect(mockGetChat).toHaveBeenCalledWith("chat-1");
     expect(mockBuildChatFromRows).toHaveBeenCalled();
     expect(mockStoreState.upsertChat).toHaveBeenCalled();
-    expect(onDone).toHaveBeenCalledWith("recovered reply");
+    expect(onDone).toHaveBeenCalledWith("recovered reply", undefined);
     expect(result.current.isLoading).toBe(false);
 
     vi.useRealTimers();
@@ -1283,7 +1283,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
 
-    expect(onDone).toHaveBeenCalledWith("Synced message");
+    expect(onDone).toHaveBeenCalledWith("Synced message", undefined);
     expect(result.current.isLoading).toBe(false);
 
     vi.useRealTimers();
@@ -1434,6 +1434,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       toolResults: [],
       finishReason: "stop",
       stopped: true,
+      pendingApprovals: [],
     });
     expect(mockStoreState.addMessage).toHaveBeenCalledWith("chat-1", {
       role: "assistant",
@@ -1451,7 +1452,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     });
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      expect.any(Error),
+      { error: expect.any(Error) },
     );
     expect(result.current.isLoading).toBe(false);
   });
@@ -1689,13 +1690,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         parentId: "leaf-user-1",
       }),
     );
-    expect(mockPersist).toHaveBeenCalledWith(
-      "chat-1",
-      expect.objectContaining({
-        content: "orphan partial",
-        parentId: "leaf-user-1",
-      }),
-    );
+    expect(mockPersist).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop",
       expect.objectContaining({ method: "DELETE" }),
@@ -1845,13 +1840,12 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         );
       });
 
-      // selectedPromptIds[0] is truthy, so meta.promptId is still written.
       const metadata = JSON.parse(
         mockPersist.mock.calls[0][1].metadata as string,
       );
-      expect(metadata.promptId).toBe("mcp:srv-1:empty");
-      expect(metadata.promptIds).toEqual(["mcp:srv-1:empty"]);
-      expect(metadata.userContent).toBe("hello");
+      expect(metadata.promptId).toBeUndefined();
+      expect(metadata.promptIds).toEqual([]);
+      expect(metadata.userContent).toBeUndefined();
     });
 
     it("writes a defined metadata string to both the optimistic insert and persistMessage", async () => {
@@ -1992,7 +1986,10 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       expect(mockStoreState.addMessage).not.toHaveBeenCalled();
       expect(mockGetChat).toHaveBeenCalledWith("chat-1");
       expect(mockStoreState.upsertChat).toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalledWith("full complete reply from database");
+      expect(onDone).toHaveBeenCalledWith(
+        "full complete reply from database",
+        undefined,
+      );
       expect(result.current.isLoading).toBe(false);
 
       // Verify executeRejoinFinish when onDone is omitted
@@ -2178,13 +2175,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
           parentId: "u1",
         }),
       );
-      expect(mockPersist).toHaveBeenCalledWith(
-        "chat-1",
-        expect.objectContaining({
-          content: "tail",
-          parentId: "u1",
-        }),
-      );
+      expect(mockPersist).not.toHaveBeenCalled();
       expect(global.fetch).toHaveBeenCalledWith(
         "/api/chat/stop",
         expect.objectContaining({ method: "DELETE" }),
@@ -2345,7 +2336,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
 
       expect(mockGetChat).toHaveBeenCalledWith("chat-1");
       expect(mockStoreState.upsertChat).toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalledWith("already finished reply");
+      expect(onDone).toHaveBeenCalledWith("already finished reply", undefined);
       expect(result.current.isLoading).toBe(false);
     });
   });
@@ -2425,7 +2416,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       });
       expect(mockLogError).toHaveBeenCalledWith(
         "Failed to sync chat from DB",
-        { code: "INTERNAL", message: "Generic DB error" },
+        { error: { code: "INTERNAL", message: "Generic DB error" } },
       );
     });
 
@@ -2553,7 +2544,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       });
       expect(mockLogError).toHaveBeenCalledWith(
         "Failed to refetch chat on rejoin finish",
-        { code: "INTERNAL", message: "Generic rejoin error" },
+        { error: { code: "INTERNAL", message: "Generic rejoin error" } },
       );
     });
 
@@ -2747,7 +2738,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         await Promise.resolve();
       });
 
-      expect(onDone).toHaveBeenCalledWith("Final answer");
+      expect(onDone).toHaveBeenCalledWith("Final answer", []);
     });
 
     it("handles non-404 error when fetching realtime token without setting chatNotFound", async () => {
@@ -2886,7 +2877,10 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(onDoneNoLeaf).toHaveBeenCalledWith("First assistant msg");
+      expect(onDoneNoLeaf).toHaveBeenCalledWith(
+        "First assistant msg",
+        undefined,
+      );
       uNoLeaf();
     });
 
@@ -3305,6 +3299,249 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       );
 
       unmount();
+    });
+  });
+
+  describe("Task 2A.2: ref isolation, render stability & post-approval mount rejoin", () => {
+    it("resets all mutable stream refs when switching chatId after stop and approval", async () => {
+      mockStoreState.chats = {
+        "chat-1": {
+          id: "chat-1",
+          currentLeafId: "u1",
+          messages: { u1: { id: "u1", role: "user", content: "q1" } },
+        },
+        "chat-2": {
+          id: "chat-2",
+          currentLeafId: "u2",
+          messages: { u2: { id: "u2", role: "user", content: "q2" } },
+        },
+      };
+
+      const { result, rerender, unmount } = renderHook(
+        ({ id }) => useStreamResponse(id),
+        { initialProps: { id: "chat-1" } },
+      );
+
+      await act(async () => {
+        await result.current.streamResponse("u1", "q1", null, [], "gpt-4o");
+      });
+
+      await act(async () => {
+        realtimeState.messages.delta = [
+          { data: { type: "start", messageId: "a1" } },
+          { data: { type: "text-delta", text: "partial" } },
+          {
+            data: {
+              type: "tool-approval-required",
+              approvals: [
+                {
+                  approvalId: "app-1",
+                  toolCallId: "tc-1",
+                  toolName: "my_tool",
+                  args: {},
+                  signature: "sig-1",
+                },
+              ],
+            },
+          },
+        ];
+        rerender({ id: "chat-1" });
+      });
+
+      expect(result.current.pendingApprovals).toHaveLength(1);
+
+      await act(async () => {
+        await result.current.stopStream();
+      });
+
+      // Switch to chat-2: stoppedRef, awaitingApprovalRef, and all other refs must reset
+      realtimeState.messages.delta = [];
+      rerender({ id: "chat-2" });
+
+      expect(result.current.pendingApprovals).toEqual([]);
+      expect(result.current.assistantMessageId).toBeNull();
+
+      // New stream event on chat-2 must NOT be dropped by stale stoppedRef
+      await act(async () => {
+        realtimeState.messages.delta = [
+          { data: { type: "start", messageId: "a2" } },
+          { data: { type: "text-delta", text: "chat-2 hello" } },
+        ];
+        rerender({ id: "chat-2" });
+      });
+
+      expect(result.current.isLoading).toBe(true);
+      expect(result.current.assistantMessageId).toBe("a2");
+      expect(result.current.streamingContent).toBe("chat-2 hello");
+
+      unmount();
+    });
+
+    it("keeps watchdog setInterval stable across 10 token renders with inline onDone", async () => {
+      vi.useFakeTimers();
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+      const onDoneCalls: string[] = [];
+
+      mockStoreState.chats = {
+        "chat-1": {
+          id: "chat-1",
+          currentLeafId: "u1",
+          messages: { u1: { id: "u1", role: "user", content: "q1" } },
+        },
+      };
+
+      const { result, rerender, unmount } = renderHook(
+        ({ tick }) =>
+          useStreamResponse("chat-1", {
+            onDone: (content) => onDoneCalls.push(`${tick}:${content}`),
+          }),
+        { initialProps: { tick: 0 } },
+      );
+
+      await act(async () => {
+        await result.current.streamResponse("u1", "q1", null, [], "gpt-4o");
+      });
+
+      const intervalCallsBeforeTokens = setIntervalSpy.mock.calls.length;
+      const clearCallsBeforeTokens = clearIntervalSpy.mock.calls.length;
+
+      for (let i = 1; i <= 10; i++) {
+        await act(async () => {
+          realtimeState.messages.delta = [
+            ...realtimeState.messages.delta,
+            { data: { type: "text-delta", text: `tok${i} ` } },
+          ];
+          rerender({ tick: i });
+        });
+      }
+
+      // Watchdog interval must not be torn down and recreated on token deltas or inline onDone
+      expect(setIntervalSpy.mock.calls.length).toBe(intervalCallsBeforeTokens);
+      expect(clearIntervalSpy.mock.calls.length).toBe(clearCallsBeforeTokens);
+
+      await act(async () => {
+        realtimeState.messages.delta = [
+          ...realtimeState.messages.delta,
+          {
+            data: {
+              type: "finish",
+              messageId: "a1",
+              finishReason: "stop",
+              usage: {},
+            },
+          },
+        ];
+        rerender({ tick: 11 });
+      });
+
+      expect(onDoneCalls).toHaveLength(1);
+      expect(onDoneCalls[0]).toContain("tok1 tok2 ");
+
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+      vi.useRealTimers();
+      unmount();
+    });
+
+    it("rejoins on mount when activeLeaf is an in-progress assistant message (finishReason: null) and skips finished assistant leaves", async () => {
+      mockIsChatGenerating.mockClear();
+      mockIsChatGenerating.mockResolvedValueOnce({ ok: true, value: true });
+      mockStoreState.chats = {
+        "chat-rejoin-asst": {
+          id: "chat-rejoin-asst",
+          currentLeafId: "asst-1",
+          messages: {
+            "user-1": { id: "user-1", role: "user", content: "q1" },
+            "asst-1": {
+              id: "asst-1",
+              role: "assistant",
+              parentId: "user-1",
+              content: "",
+              metadata: JSON.stringify({ finishReason: null, model: "gpt-4o" }),
+            },
+          },
+        },
+      };
+
+      const { result, unmount } = renderHook(() =>
+        useStreamResponse("chat-rejoin-asst"),
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(mockIsChatGenerating).toHaveBeenCalledWith("chat-rejoin-asst");
+      expect(result.current.isLoading).toBe(true);
+      expect(result.current.assistantMessageId).toBe("asst-1");
+
+      // Stopping while rejoined on assistant leaf resolves parentId = "user-1"
+      await act(async () => {
+        realtimeState.messages.delta = [
+          { data: { type: "text-delta", text: "resumed" } },
+        ];
+      });
+
+      unmount();
+
+      // Finished assistant leaf (finishReason: "stop") must NOT call isChatGenerating
+      mockIsChatGenerating.mockClear();
+      mockStoreState.chats = {
+        "chat-finished-asst": {
+          id: "chat-finished-asst",
+          currentLeafId: "asst-2",
+          messages: {
+            "user-2": { id: "user-2", role: "user", content: "q2" },
+            "asst-2": {
+              id: "asst-2",
+              role: "assistant",
+              parentId: "user-2",
+              content: "done",
+              metadata: JSON.stringify({ finishReason: "stop", model: "gpt-4o" }),
+            },
+          },
+        },
+      };
+
+      const { result: rDone, unmount: unmountDone } = renderHook(() =>
+        useStreamResponse("chat-finished-asst"),
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(mockIsChatGenerating).not.toHaveBeenCalled();
+      expect(rDone.current.isLoading).toBe(false);
+      unmountDone();
+
+      // In-progress assistant leaf with missing parentId falls back to userMessageId: null
+      mockIsChatGenerating.mockClear();
+      mockIsChatGenerating.mockResolvedValueOnce({ ok: true, value: true });
+      mockStoreState.chats = {
+        "chat-orphan-asst": {
+          id: "chat-orphan-asst",
+          currentLeafId: "asst-orphan",
+          messages: {
+            "asst-orphan": {
+              id: "asst-orphan",
+              role: "assistant",
+              content: "",
+              metadata: JSON.stringify({ finishReason: null }),
+            },
+          },
+        },
+      };
+      const { result: rOrphan, unmount: unmountOrphan } = renderHook(() =>
+        useStreamResponse("chat-orphan-asst"),
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockIsChatGenerating).toHaveBeenCalledWith("chat-orphan-asst");
+      expect(rOrphan.current.assistantMessageId).toBe("asst-orphan");
+      unmountOrphan();
     });
   });
 });

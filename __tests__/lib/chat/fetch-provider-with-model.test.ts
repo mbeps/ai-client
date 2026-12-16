@@ -29,7 +29,8 @@ describe("fetchProviderWithModel", () => {
     const mockQuery = {
       from: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
-      where: vi.fn().mockResolvedValue([]),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }),
     };
     dbMock.select.mockReturnValue(mockQuery);
 
@@ -42,12 +43,15 @@ describe("fetchProviderWithModel", () => {
     const mockQuery = {
       from: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
-      where: vi.fn().mockResolvedValue([
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue([
         {
           provider: { id: "p-1", name: "OpenAI", isEnabled: false, baseUrl: "https://api.openai.com" },
           model: { id: "m-1", label: "GPT-4", isEnabled: true },
         },
-      ]),
+        ]),
+      }),
     };
     dbMock.select.mockReturnValue(mockQuery);
 
@@ -60,12 +64,15 @@ describe("fetchProviderWithModel", () => {
     const mockQuery = {
       from: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
-      where: vi.fn().mockResolvedValue([
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue([
         {
           provider: { id: "p-1", name: "Internal", isEnabled: true, baseUrl: "http://localhost:80" },
           model: { id: "m-1", label: "Model", isEnabled: true },
         },
-      ]),
+        ]),
+      }),
     };
     dbMock.select.mockReturnValue(mockQuery);
     isBlockedUrlMock.mockResolvedValue(true);
@@ -76,6 +83,7 @@ describe("fetchProviderWithModel", () => {
   });
 
   it("returns resolved provider when checks pass", async () => {
+    const limitMock = vi.fn();
     const row = {
       provider: { id: "p-1", name: "OpenAI", isEnabled: true, baseUrl: "https://api.openai.com" },
       model: { id: "m-1", label: "GPT-4", isEnabled: true },
@@ -83,8 +91,10 @@ describe("fetchProviderWithModel", () => {
     const mockQuery = {
       from: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
-      where: vi.fn().mockResolvedValue([row]),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnValue({ limit: limitMock }),
     };
+    limitMock.mockResolvedValue([row]);
     dbMock.select.mockReturnValue(mockQuery);
     isBlockedUrlMock.mockResolvedValue(false);
     const fakeResolved = { modelId: "gpt-4" };
@@ -93,6 +103,7 @@ describe("fetchProviderWithModel", () => {
     const result = await fetchProviderWithModel("user-1", { modelId: "openai/gpt-4" });
     expect(result).toBe(fakeResolved);
     expect(buildResolvedProviderMock).toHaveBeenCalledWith(row, "user-1");
+    expect(limitMock).toHaveBeenCalledWith(1);
 
     await fetchProviderWithModel("user-1", { modelId: "openai/gpt-4" }, [], "high");
     expect(buildResolvedProviderMock).toHaveBeenCalledWith(row, "user-1", "high");

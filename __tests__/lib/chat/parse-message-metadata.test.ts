@@ -32,6 +32,7 @@ describe("parseMessageMetadata", () => {
       pendingApprovals: [],
       approvalRound: 0,
       parentUserMessageId: null,
+      promptIds: undefined,
     });
   });
 
@@ -386,9 +387,46 @@ describe("parseMessageMetadata", () => {
       pendingApprovals: [],
       approvalRound: 0,
       parentUserMessageId: null,
+      promptIds: undefined,
     });
 
     vi.restoreAllMocks();
+  });
+
+  it("reads assistantId from agentId first with legacy assistantId fallback", () => {
+    expect(
+      parseMessageMetadata(JSON.stringify({ agentId: "ag-1" })).assistantId,
+    ).toBe("ag-1");
+    expect(
+      parseMessageMetadata(JSON.stringify({ assistantId: "as-1" })).assistantId,
+    ).toBe("as-1");
+    expect(
+      parseMessageMetadata(
+        JSON.stringify({ agentId: "ag-1", assistantId: "as-1" }),
+      ).assistantId,
+    ).toBe("ag-1");
+    expect(
+      parseMessageMetadata(JSON.stringify({ agentId: 123 })).assistantId,
+    ).toBeUndefined();
+  });
+
+  it("extracts promptIds even when userContent is absent", () => {
+    expect(
+      parseMessageMetadata(JSON.stringify({ promptIds: ["p1", 42] })).promptIds,
+    ).toEqual(["p1"]);
+    expect(
+      parseMessageMetadata(
+        JSON.stringify({ promptIds: [], promptId: "p2" }),
+      ).promptIds,
+    ).toEqual(["p2"]);
+    expect(
+      parseMessageMetadata(
+        JSON.stringify({ promptIds: [123], promptId: "p2" }),
+      ).promptIds,
+    ).toEqual(["p2"]);
+    expect(
+      parseMessageMetadata(JSON.stringify({ promptIds: [] })).promptIds,
+    ).toBeUndefined();
   });
 
   it("logs the Error message rather than the stringified error on a JSON syntax error", () => {

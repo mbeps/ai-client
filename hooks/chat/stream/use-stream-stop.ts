@@ -1,10 +1,14 @@
 import { persistMessage } from "@/actions/chats/persist-message";
+import { ROUTES } from "@/config/routes";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Searches messages for the most recent valid model ID stored in assistant metadata.
@@ -92,7 +96,7 @@ function resolveUserMessageIdForStop(
  */
 export async function executeStopStream(
   chatId: string,
-  addMessage: (chatId: string, msg: any) => void,
+  addMessage: (chatId: string, msg: AddMessageParams) => void,
   resetStreamingState: () => void,
   refs: StreamRefsObject,
 ) {
@@ -127,13 +131,13 @@ export async function executeStopStream(
   resetStreamingState();
 
   try {
-    await fetch("/api/chat/stop", {
+    await fetch(ROUTES.API.CHAT_STOP.path, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chatId }),
     });
   } catch (err) {
-    logger.error("Failed to abort chat stream on server", err);
+    log.error("Failed to abort chat stream on server", { error: err });
   }
 
   if (hasPartial && userMsgId) {
@@ -147,6 +151,7 @@ export async function executeStopStream(
       completedTools,
       finishReason: "stop",
       stopped: true,
+      pendingApprovals: [],
     });
     addMessage(chatId, {
       role: "assistant",
@@ -156,19 +161,21 @@ export async function executeStopStream(
       metadata: stopMetadata,
       reasoning: reasoning || undefined,
     });
-    try {
-      const res = await persistMessage(chatId, {
-        id: messageId,
-        role: "assistant",
-        content: partialText,
-        parentId: userMsgId,
-        metadata: stopMetadata,
-      });
-      if (res && !res.ok) {
-        logger.error("Failed to persist stopped message", res.error);
+    if (!refs.rejoinedRef.current) {
+      try {
+        const res = await persistMessage(chatId, {
+          id: messageId,
+          role: "assistant",
+          content: partialText,
+          parentId: userMsgId,
+          metadata: stopMetadata,
+        });
+        if (res && !res.ok) {
+          log.error("Failed to persist stopped message", { error: res.error });
+        }
+      } catch (err) {
+        log.error("Failed to persist stopped message", { error: err });
       }
-    } catch (err) {
-      logger.error("Failed to persist stopped message", err);
     }
   }
 }

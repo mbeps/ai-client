@@ -1,7 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
-import { hydratedResources } from "@/lib/store/hydrated-resources";
+import {
+  clearHydrationState,
+  hydratedResources,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 // Safety-net mocks
@@ -164,10 +168,12 @@ describe("useResourceHydration", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("logs error via logger.error when resource loader throws", async () => {
+  it("logs error via getLogger when resource loader throws", async () => {
     hydratedResources.clear();
-    const { logger } = await import("@/lib/logger");
-    const spy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const { getLogger } = await import("@/lib/logger");
+    const spy = vi
+      .spyOn(getLogger(["app", "hydration"]), "error")
+      .mockImplementation(() => {});
 
     useAppStore.setState({
       loadProjects: vi.fn().mockRejectedValue(new Error("Network failure")),
@@ -180,8 +186,8 @@ describe("useResourceHydration", () => {
     });
 
     expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining("[Hydration] Failed to load projects"),
-      expect.any(Error),
+      expect.stringContaining("Failed to load projects"),
+      expect.objectContaining({ error: expect.any(Error) }),
     );
     spy.mockRestore();
   });
@@ -279,5 +285,104 @@ describe("useResourceHydration", () => {
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.loadingResources).toEqual([]);
+  });
+
+  it("deduplicates concurrent sibling hydrations via module-level in-flight map", async () => {
+    hydratedResources.clear();
+    let resolveLoad!: (ok: boolean) => void;
+    const loadProjects = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    useAppStore.setState({ loadProjects });
+
+    renderHook(() => useResourceHydration(["projects"]));
+    renderHook(() => useResourceHydration(["projects"]));
+
+    expect(loadProjects).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveLoad(true);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("projects")).toBe(true);
+  });
+
+  it("does not add resource to hydratedResources when loader returns false and retries on remount", async () => {
+    clearHydrationState();
+    const loadProjects = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    useAppStore.setState({ loadProjects });
+
+    const { unmount } = renderHook(() => useResourceHydration(["projects"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(hydratedResources.has("projects")).toBe(false);
+    unmount();
+
+    renderHook(() => useResourceHydration(["projects"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(loadProjects).toHaveBeenCalledTimes(2);
+    expect(hydratedResources.has("projects")).toBe(true);
+  });
+
+  it("sibling success does not mask sibling failure when both load concurrently", async () => {
+    clearHydrationState();
+    const loadProjects = vi.fn().mockResolvedValueOnce(false);
+    const loadAgents = vi.fn().mockResolvedValueOnce(true);
+    useAppStore.setState({ loadProjects, loadAgents, loadError: null });
+
+    renderHook(() => useResourceHydration(["projects", "agents"]));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("agents")).toBe(true);
+    expect(hydratedResources.has("projects")).toBe(false);
+  });
+
+  it("discards stale mid-flight hydration when clearHydrationState() runs and preserves newer epoch inFlightHydrations", async () => {
+    clearHydrationState();
+    let resolveOld!: (ok: boolean) => void;
+    const loadProjects = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () => new Promise<boolean>(() => {}), // stays pending in new epoch
+      );
+    useAppStore.setState({ loadProjects });
+
+    renderHook(() => useResourceHydration(["projects"]));
+    expect(inFlightHydrations.has("projects")).toBe(true);
+
+    // Simulate sign-out / account switch
+    clearHydrationState();
+    expect(inFlightHydrations.has("projects")).toBe(false);
+
+    // Start new epoch load before old resolves
+    renderHook(() => useResourceHydration(["projects"]));
+    const newEntry = inFlightHydrations.get("projects");
+    expect(newEntry).toBeDefined();
+
+    await act(async () => {
+      resolveOld(true);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(hydratedResources.has("projects")).toBe(false);
+    expect(inFlightHydrations.get("projects")).toBe(newEntry);
   });
 });

@@ -8,6 +8,7 @@ import {
 } from "@/components/shared/subagent-picker/subagent-group-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isLinkableBuiltInAgentId } from "@/config/built-in-agents";
 import { cn } from "@/lib/utils";
 import type { Agent } from "@/types/agent/agent";
 
@@ -55,7 +56,7 @@ export function SubagentPicker({
           !a.isOrchestrator &&
           a.subagentIds.length === 0 &&
           a.id !== excludeAgentId &&
-          a.id !== "builtin:kb-reader",
+          (!a.isBuiltIn || isLinkableBuiltInAgentId(a.id)),
       ),
     [agents, excludeAgentId],
   );

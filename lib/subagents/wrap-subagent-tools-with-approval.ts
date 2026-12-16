@@ -1,3 +1,4 @@
+import type { ToolSet } from "ai";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
@@ -55,14 +56,13 @@ async function runWithAssistantApprovalLock<T>(
  * approval gating.
  */
 export interface WrapSubagentToolsWithApprovalParams {
-  workerTools: Record<string, any>;
+  workerTools: ToolSet;
   toolApprovalMap: ToolApprovalMap;
   subagentId: string;
   subagentName: string;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
   assistantMessageId: string;
-  chatId: string;
   abortSignal: AbortSignal;
   emit: (data: ChatStreamEvent) => Promise<void>;
   persistPendingApprovals: (
@@ -71,6 +71,7 @@ export interface WrapSubagentToolsWithApprovalParams {
   ) => Promise<void>;
   getNextRound: () => number;
   maxRounds: number;
+  refreshApprovalMap?: () => Promise<ToolApprovalMap>;
 }
 
 /**
@@ -85,7 +86,7 @@ export interface WrapSubagentToolsWithApprovalParams {
  */
 export function wrapSubagentToolsWithApproval(
   params: WrapSubagentToolsWithApprovalParams,
-): Record<string, any> {
+): ToolSet {
   const {
     workerTools,
     toolApprovalMap,
@@ -99,8 +100,10 @@ export function wrapSubagentToolsWithApproval(
     persistPendingApprovals,
     getNextRound,
     maxRounds,
+    refreshApprovalMap,
   } = params;
 
+  let currentApprovalMap = toolApprovalMap;
   let pendingBatch: QueuedSubagentApproval[] = [];
   let flushScheduled = false;
 
@@ -159,6 +162,17 @@ export function wrapSubagentToolsWithApproval(
       return;
     }
 
+    if (
+      refreshApprovalMap &&
+      Array.from(decisions.values()).some((approved) => approved === true)
+    ) {
+      try {
+        currentApprovalMap = await refreshApprovalMap();
+      } catch {
+        // Keep currentApprovalMap if refresh fails transiently
+      }
+    }
+
     for (const entry of batch) {
       if (abortSignal.aborted) {
         entry.reject(resolveAbortReason(abortSignal));
@@ -179,7 +193,7 @@ export function wrapSubagentToolsWithApproval(
     }
   };
 
-  const wrapped: Record<string, any> = {};
+  const wrapped: ToolSet = {};
 
   for (const [toolName, toolDef] of Object.entries(workerTools)) {
     if (toolApprovalMap[toolName] !== "user-approval") {
@@ -188,47 +202,58 @@ export function wrapSubagentToolsWithApproval(
     }
 
     const originalExecute = toolDef?.execute;
+    const wrappedExecute: NonNullable<ToolSet[string]["execute"]> = async (
+      args,
+      execOptions,
+    ) => {
+      const runOriginal = async () => {
+        if (typeof originalExecute !== "function") {
+          return { error: "Tool has no execute handler" };
+        }
+        return originalExecute(args, execOptions);
+      };
+
+      if (currentApprovalMap[toolName] !== "user-approval") {
+        return runOriginal();
+      }
+
+      const toolCallId =
+        typeof execOptions?.toolCallId === "string" && execOptions.toolCallId
+          ? execOptions.toolCallId
+          : crypto.randomUUID();
+
+      const approval: PendingApproval = {
+        approvalId: crypto.randomUUID(),
+        toolCallId,
+        toolName,
+        serverName: toolSourceMap[toolName],
+        serverId: toolServerIdMap[toolName],
+        subagentId,
+        subagentName,
+        args,
+        signature: "",
+      };
+
+      return new Promise((resolve, reject) => {
+        pendingBatch.push({
+          approval,
+          runOriginal,
+          resolve,
+          reject,
+        });
+
+        if (!flushScheduled) {
+          flushScheduled = true;
+          queueMicrotask(() => {
+            void flushBatch();
+          });
+        }
+      });
+    };
+
     wrapped[toolName] = {
       ...toolDef,
-      execute: (args: unknown, execOptions: Record<string, unknown> = {}) => {
-        const toolCallId =
-          typeof execOptions.toolCallId === "string" && execOptions.toolCallId
-            ? execOptions.toolCallId
-            : crypto.randomUUID();
-
-        const approval: PendingApproval = {
-          approvalId: crypto.randomUUID(),
-          toolCallId,
-          toolName,
-          serverName: toolSourceMap[toolName],
-          serverId: toolServerIdMap[toolName],
-          subagentId,
-          subagentName,
-          args,
-          signature: "",
-        };
-
-        return new Promise((resolve, reject) => {
-          pendingBatch.push({
-            approval,
-            runOriginal: async () => {
-              if (typeof originalExecute !== "function") {
-                return { error: "Tool has no execute handler" };
-              }
-              return originalExecute(args, execOptions);
-            },
-            resolve,
-            reject,
-          });
-
-          if (!flushScheduled) {
-            flushScheduled = true;
-            queueMicrotask(() => {
-              void flushBatch();
-            });
-          }
-        });
-      },
+      execute: wrappedExecute,
     };
   }
 

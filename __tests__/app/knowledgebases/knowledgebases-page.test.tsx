@@ -68,4 +68,37 @@ describe("KnowledgebasesPage", () => {
       ),
     ).not.toBeInTheDocument();
   });
+
+  it("renders loading skeleton on cold mount and hides it after load", async () => {
+    let resolveList!: (val: { ok: true; value: unknown[] }) => void;
+    mockListKnowledgebases.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+
+    const { container } = render(<KnowledgebasesPage />);
+    expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
+
+    resolveList({
+      ok: true,
+      value: [
+        {
+          id: "kb-1",
+          name: "My KB",
+          description: "Desc",
+          documentCount: 0,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          userId: "u1",
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("My KB")).toBeInTheDocument();
+    });
+    expect(container.querySelector(".animate-pulse")).not.toBeInTheDocument();
+  });
 });

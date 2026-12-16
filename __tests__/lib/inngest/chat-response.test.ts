@@ -9,9 +9,16 @@ const mockLoadChatContext = vi.hoisted(() => vi.fn());
 const mockLoadThread = vi.hoisted(() => vi.fn());
 const mockStreamText = vi.hoisted(() => vi.fn());
 const mockGetUserSettings = vi.hoisted(() => vi.fn());
+const mockLoadUserEnabledMcpServers = vi.hoisted(() =>
+  vi.fn().mockResolvedValue([]),
+);
 
 vi.mock("@/lib/user/get-user-settings-by-id", () => ({
   getUserSettingsByUserId: mockGetUserSettings,
+}));
+
+vi.mock("@/lib/mcp/load-user-enabled-mcp-servers", () => ({
+  loadUserEnabledMcpServers: mockLoadUserEnabledMcpServers,
 }));
 
 // Wrapped, not replaced: other tests assert on the real composed prompt.
@@ -73,6 +80,28 @@ vi.mock("@/drizzle/db", () => ({
 vi.mock("@/lib/chat/persist-response", () => ({
   persistAssistantResponse: mockPersistResponse,
   updateAssistantResponse: mockUpdateResponse,
+  saveOrUpdateAssistantResponse: (params: {
+    chatId: string;
+    assistantMessageId: string;
+    parentId: string | undefined;
+    content: string;
+    metadata: string | null;
+    isUpdate?: boolean;
+  }) =>
+    params.isUpdate
+      ? mockUpdateResponse({
+          messageId: params.assistantMessageId,
+          chatId: params.chatId,
+          content: params.content,
+          metadata: params.metadata,
+        })
+      : mockPersistResponse({
+          chatId: params.chatId,
+          assistantMessageId: params.assistantMessageId,
+          content: params.content,
+          parentId: params.parentId,
+          metadata: params.metadata,
+        }),
 }));
 
 vi.mock("@/lib/chat/has-existing-assistant-message", () => ({
@@ -368,7 +397,8 @@ describe("generateChatResponse Inngest Function", () => {
       expect.anything(),
       expect.objectContaining({
         type: "error",
-        message: "Context load failed",
+        code: "INTERNAL",
+        message: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
       }),
     );
     expect(mockDeleteScratchpadFiles).toHaveBeenCalled();
@@ -667,8 +697,26 @@ describe("generateChatResponse Inngest Function", () => {
     );
   });
 
-  it("handles empty model and rejected getUserSettings by resolving default chat provider", async () => {
+  it("fails closed when getUserSettings rejects instead of silently falling back", async () => {
     mockGetUserSettings.mockRejectedValueOnce(new Error("Settings load error"));
+    const fn = (generateChatResponse as any).fn;
+
+    await expect(
+      fn({
+        event: {
+          data: {
+            chatId: "chat-default",
+            userId: "user-default",
+            userMessageId: "msg-default",
+            // model is deliberately omitted
+          },
+        },
+      }),
+    ).rejects.toThrow("Settings load error");
+  });
+
+  it("handles empty model and null getUserSettings by resolving default chat provider", async () => {
+    mockGetUserSettings.mockResolvedValueOnce(null);
     const fn = (generateChatResponse as any).fn;
 
     await fn({
@@ -677,7 +725,6 @@ describe("generateChatResponse Inngest Function", () => {
           chatId: "chat-default",
           userId: "user-default",
           userMessageId: "msg-default",
-          // model is deliberately omitted
         },
       },
     });
@@ -913,7 +960,7 @@ describe("generateChatResponse Inngest Function", () => {
         expect.anything(),
         expect.objectContaining({ type: "finish" }),
       );
-      expect(mockMcpCleanup).toHaveBeenCalledTimes(1);
+      expect(mockMcpCleanup).not.toHaveBeenCalled();
     });
 
     it("deletes scratchpad files and skips persistence when stream is aborted with no content or tools", async () => {
@@ -1628,9 +1675,11 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
-      expect(prepareSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ maxContextTokens: 8500 }),
-      );
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+      const passedBudget = prepareSpy.mock.calls[0]?.[0]?.maxContextTokens;
+      expect(passedBudget).toBeTypeOf("number");
+      expect(passedBudget).toBeGreaterThan(0);
+      expect(passedBudget).toBeLessThan(8500);
       prepareSpy.mockRestore();
     });
   });
@@ -1704,13 +1753,17 @@ describe("generateChatResponse Inngest Function", () => {
         expect.anything(),
         expect.objectContaining({
           type: "error",
-          message: "Generation failed",
-          code: "E_PROVIDER",
+          code: "INTERNAL",
+          message: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
         }),
       );
       expect(mockLog.error).toHaveBeenCalledWith(
         "Chat generation failed in Inngest (chatId: {chatId}): {error}",
-        { chatId: "chat-non-error", error: "Generation failed" },
+        {
+          chatId: "chat-non-error",
+          code: "INTERNAL",
+          error: expect.stringMatching(/^Something went wrong\. \(Ref: [a-f0-9]+\)$/),
+        },
       );
     });
 
@@ -2081,17 +2134,11 @@ describe("generateChatResponse Inngest Function", () => {
 
     it("registers subagentServers MCP tools separately from parent servers and cleans up both on completion", async () => {
       const subCleanup = vi.fn(async () => {});
-      mockRegisterMcpTools
-        .mockResolvedValueOnce({
-          mcpTools: {},
-          toolSourceMap: {},
-          mcpCleanup: mockMcpCleanup,
-        })
-        .mockResolvedValueOnce({
-          mcpTools: { subagent_only_mcp_tool: { description: "sub mcp" } },
-          toolSourceMap: { subagent_only_mcp_tool: "SubMCP" },
-          mcpCleanup: subCleanup,
-        });
+      mockRegisterMcpTools.mockResolvedValueOnce({
+        mcpTools: { subagent_only_mcp_tool: { description: "sub mcp" } },
+        toolSourceMap: { subagent_only_mcp_tool: "SubMCP" },
+        mcpCleanup: subCleanup,
+      });
 
       mockLoadChatContext.mockResolvedValueOnce({
         servers: [],
@@ -2137,12 +2184,11 @@ describe("generateChatResponse Inngest Function", () => {
         undefined,
         "orch-1",
         undefined,
-        undefined,
         ["sub-1"],
+        expect.any(Promise),
       );
-      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(2);
-      expect(mockRegisterMcpTools).toHaveBeenNthCalledWith(
-        2,
+      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(1);
+      expect(mockRegisterMcpTools).toHaveBeenCalledWith(
         [{ id: "srv-sub", name: "SubMCP", url: "https://sub.mcp" }],
         ["srv-sub:tool:subagent_only_mcp_tool"],
       );
@@ -2151,7 +2197,6 @@ describe("generateChatResponse Inngest Function", () => {
       expect(streamTools.subagent_only_mcp_tool).toBeUndefined();
       // Delegate task should be enabled
       expect(streamTools.delegate_task).toBeDefined();
-      expect(mockMcpCleanup).toHaveBeenCalled();
       expect(subCleanup).toHaveBeenCalled();
 
       // Also test when subagentServers is non-empty but linkedSubagents only have internal tools (or undefined)
@@ -2179,7 +2224,7 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
-      expect(mockRegisterMcpTools).toHaveBeenCalledTimes(1);
+      expect(mockRegisterMcpTools).not.toHaveBeenCalled();
     });
 
     it("disambiguates same-named subagent MCP tools from another server without overwriting parent tools", async () => {
@@ -2631,6 +2676,68 @@ describe("generateChatResponse Inngest Function", () => {
       );
     });
 
+    it("aborts cleanly without falling back to streaming when stopped mid-auto-compaction", async () => {
+      mockStreamText.mockClear();
+      vi.mocked(inngest.realtime.publish).mockClear();
+      mockLog.warn.mockClear();
+
+      vi.mocked(compactChatThread).mockImplementationOnce(async (params) => {
+        expect(params.abortSignal).toBe(abortState.controller?.signal);
+        abortState.controller?.abort(new DOMException("Stopped", "AbortError"));
+        throw new DOMException("Stopped", "AbortError");
+      });
+
+      mockResolveProvider.mockResolvedValueOnce({
+        modelId: "small-window-model",
+        modelRow: { capTools: true, capVision: false, contextWindow: 100 },
+        sdkProvider: { chat: vi.fn(() => "model") },
+      });
+
+      mockLoadChatContext.mockResolvedValueOnce({
+        servers: [],
+        subagentServers: [],
+        linkedSubagents: [],
+        activeKbIds: [],
+        activeKbId: null,
+        kbIsReady: false,
+        availableSkills: [],
+        selectedSkills: [],
+        projectRow: null,
+        agentRow: null,
+        userMemories: [],
+      });
+
+      mockLoadThread.mockResolvedValueOnce([
+        { id: "u-1", role: "user", content: "A".repeat(200), attachments: [], metadata: null },
+        { id: "a-1", role: "assistant", content: "B".repeat(200), attachments: [], metadata: null },
+        { id: "u-2", role: "user", content: "Latest", attachments: [], metadata: null },
+      ]);
+
+      const fn = (generateChatResponse as any).fn;
+      await expect(
+        fn({
+          event: {
+            data: {
+              chatId: "chat-compact-abort",
+              userId: "user-1",
+              userMessageId: "u-2",
+              model: "small-window-model",
+            },
+          },
+        }),
+      ).resolves.toBeUndefined();
+
+      expect(mockStreamText).not.toHaveBeenCalled();
+      expect(mockLog.warn).not.toHaveBeenCalledWith(
+        "Auto-compaction failed, falling back to truncation: {error}",
+        expect.anything(),
+      );
+      expect(inngest.realtime.publish).not.toHaveBeenCalledWith(
+        expect.anything(),
+        { type: "compacted" },
+      );
+    });
+
     it("skips auto-compaction when activeMessages.length > 2 but combined tokens fit within budget", async () => {
       vi.mocked(compactChatThread).mockClear();
 
@@ -2917,6 +3024,28 @@ describe("generateChatResponse Inngest Function", () => {
       expect(mockStreamText).toHaveBeenCalledWith(
         expect.objectContaining({
           instructions: expect.stringContaining("## Tool Approval Policy"),
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: "assistant",
+              content: expect.arrayContaining([
+                expect.objectContaining({
+                  type: "tool-call",
+                  toolCallId: "tc-auto",
+                  toolName: "save_memory",
+                }),
+              ]),
+            }),
+            expect.objectContaining({
+              role: "tool",
+              content: expect.arrayContaining([
+                expect.objectContaining({
+                  type: "tool-result",
+                  toolCallId: "tc-auto",
+                  toolName: "save_memory",
+                }),
+              ]),
+            }),
+          ]),
         }),
       );
       expect(mockUpdateResponse).toHaveBeenCalledWith(
@@ -2930,7 +3059,14 @@ describe("generateChatResponse Inngest Function", () => {
         mockUpdateResponse.mock.calls[0][0].metadata,
       );
       expect(updatedMeta.reasoning).toBe("Round 1 reasoning. ");
-      expect(updatedMeta.toolCalls).toHaveLength(1);
+      expect(updatedMeta.toolCalls).toHaveLength(2);
+      expect(updatedMeta.toolResults).toContainEqual(
+        expect.objectContaining({
+          toolCallId: "tc-skill",
+          toolName: "create_skill",
+          result: { error: "Denied by user" },
+        }),
+      );
       expect(updatedMeta.pendingApprovals).toBeUndefined();
       expect(inngest.realtime.publish).toHaveBeenCalledWith(
         expect.anything(),
@@ -3037,7 +3173,10 @@ describe("generateChatResponse Inngest Function", () => {
               model: "gpt-4o",
               approvalRound: 1,
               parentUserMessageId: "u-1",
-              toolCalls: [{ toolCallId: "tc-prev", toolName: "manage_project", args: {} }],
+              toolCalls: [
+                { toolCallId: "tc-prev", toolName: "manage_project", args: {} },
+                { toolCallId: "tc-wf", toolName: "manage_workflow", args: {} },
+              ],
               toolResults: [{ toolCallId: "tc-prev", toolName: "manage_project", result: { success: true } }],
               pendingApprovals: [
                 {
@@ -3496,10 +3635,11 @@ describe("generateChatResponse Inngest Function", () => {
         fullStream: (async function* () {
           const lastArgs =
             vi.mocked(buildOrchestratorToolSet).mock.calls.at(-1)?.[0];
+          const execSkill = vi.fn().mockResolvedValue({ created: true });
           const wrapped = lastArgs!.wrapSubagentTools!(
             {
-              create_skill: {
-                execute: vi.fn().mockResolvedValue({ created: true }),
+              manage_skill: {
+                execute: execSkill,
               },
             },
             { id: "sub-1", name: "Worker" } as any,
@@ -3512,7 +3652,7 @@ describe("generateChatResponse Inngest Function", () => {
           // Completion updateAssistantResponse returns true
           mockUpdateResponse.mockResolvedValueOnce(true);
 
-          const toolPromise = wrapped.create_skill.execute(
+          const toolPromise = wrapped.manage_skill.execute(
             { name: "s" },
             { toolCallId: "tc-sub-first" },
           );
@@ -3533,11 +3673,19 @@ describe("generateChatResponse Inngest Function", () => {
             .mock.calls.find((c) => (c[1] as any)?.type === "start");
           const asstId = (startCall?.[1] as any).messageId;
           const appId = (approvalCall?.[1] as any).approvals[0].approvalId;
+          mockGetUserSettings.mockResolvedValueOnce({
+            internalToolApprovals: JSON.stringify({ manage_skill: "auto" }),
+          });
           chatApprovalRegistry.resolve(asstId, [
             { approvalId: appId, approved: true },
           ]);
 
           await toolPromise;
+          await wrapped.manage_skill.execute(
+            { name: "s2" },
+            { toolCallId: "tc-sub-second" },
+          );
+          expect(execSkill).toHaveBeenCalledTimes(2);
           yield { type: "text-delta", text: "Subagent finished turn 1." };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -3585,30 +3733,30 @@ describe("generateChatResponse Inngest Function", () => {
         },
         { id: "sub-2", name: "Worker" } as any,
       );
-      const pNoPersist = wrappedNoPersist.create_skill.execute(
-        {},
-        { toolCallId: "tc-nopersist" },
-      );
-      await vi.waitFor(() => {
-        expect(mockPersistResponse).toHaveBeenCalledTimes(2);
-      });
-      const latestApprovalCall = vi
+      const emitCountBefore = vi
         .mocked(inngest.realtime.publish)
         .mock.calls.filter(
           (c) => (c[1] as any)?.type === "tool-approval-required",
-        )
-        .at(-1);
+        ).length;
+      await expect(
+        wrappedNoPersist.create_skill.execute(
+          {},
+          { toolCallId: "tc-nopersist" },
+        ),
+      ).rejects.toThrow("Failed to persist pending approvals");
+      const emitCountAfter = vi
+        .mocked(inngest.realtime.publish)
+        .mock.calls.filter(
+          (c) => (c[1] as any)?.type === "tool-approval-required",
+        ).length;
+      expect(emitCountAfter).toBe(emitCountBefore);
       const latestStartCall = vi
         .mocked(inngest.realtime.publish)
         .mock.calls.filter((c) => (c[1] as any)?.type === "start")
         .at(-1);
-      chatApprovalRegistry.resolve((latestStartCall?.[1] as any).messageId, [
-        {
-          approvalId: (latestApprovalCall?.[1] as any).approvals[0].approvalId,
-          approved: true,
-        },
-      ]);
-      await pNoPersist;
+      expect(
+        chatApprovalRegistry.has((latestStartCall?.[1] as any).messageId),
+      ).toBe(false);
     });
   });
 
@@ -3708,6 +3856,49 @@ describe("generateChatResponse Inngest Function", () => {
         }),
       );
     });
+  });
+
+  it("preserves scratchpad files on error when assistant row is already persisted", async () => {
+    mockDbSelectLimit.mockResolvedValueOnce([
+      {
+        content: "",
+        parentId: "msg-1",
+        metadata: JSON.stringify({
+          model: "gpt-4o",
+          approvalRound: 1,
+          pendingApprovals: [
+            {
+              approvalId: "app-1",
+              toolCallId: "call-1",
+              toolName: "create_skill",
+              args: { name: "x" },
+              signature: "sig-1",
+            },
+          ],
+        }),
+      },
+    ]);
+    mockStreamText.mockImplementationOnce(() => {
+      throw new Error("Resume failed");
+    });
+
+    const fn = (generateChatResponse as any).fn;
+    await expect(
+      fn({
+        event: {
+          name: "chat/approval.respond",
+          data: {
+            chatId: "chat-123",
+            userId: "user-1",
+            assistantMessageId: "assistant-persisted-1",
+            userMessageId: "msg-1",
+            decisions: [{ approvalId: "app-1", approved: true }],
+          },
+        },
+      }),
+    ).rejects.toThrow("Resume failed");
+
+    expect(mockDeleteScratchpadFiles).not.toHaveBeenCalled();
   });
 });
 

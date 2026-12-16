@@ -102,15 +102,21 @@ describe("compactChat action", () => {
 
     expect(mockResolveProvider).toHaveBeenCalledWith("user-1", "claude-3-7");
     expect(mockResolveDefaultChatProvider).not.toHaveBeenCalled();
+    expect(mockLoadThreadFromDb).toHaveBeenCalledWith(
+      VALID_CHAT_ID,
+      "m2",
+      "user-1",
+      { resolveImages: false },
+    );
     expect(mockCompactChatThread).toHaveBeenCalledWith(
       expect.objectContaining({
         chatId: VALID_CHAT_ID,
-        userId: "user-1",
         resolved: { modelId: "selected-model" },
         auto: false,
         expectedLeafId: "m2",
       }),
     );
+    expect(mockCompactChatThread.mock.calls[0][0]).not.toHaveProperty("userId");
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.value.compactedCount).toBe(2);

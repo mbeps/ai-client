@@ -23,11 +23,11 @@ const CSP = [
   `default-src 'self'`,
   `script-src 'self' 'unsafe-inline' 'unsafe-eval'`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob: https: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:*" : ""}`
+  `img-src 'self' data: blob: https: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* http://[::1]:*" : ""}`
     .trim()
     .replace(/\s+/g, " "),
   `font-src 'self' data:`,
-  `connect-src 'self' https: ws: wss: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*" : ""}`
+  `connect-src 'self' https: ws: wss: ${s3Origin ? `${s3Origin} ` : ""}${isDev ? "http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*" : ""}`
     .trim()
     .replace(/\s+/g, " "),
   `frame-src 'self'`,
@@ -35,6 +35,8 @@ const CSP = [
   `media-src 'self'`,
   `worker-src 'self' blob:`,
   `frame-ancestors 'none'`,
+  `base-uri 'self'`,
+  `form-action 'self'`,
 ].join("; ");
 
 /**
@@ -44,7 +46,7 @@ const CSP = [
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
-      bodySizeLimit: "50mb",
+      bodySizeLimit: "55mb",
     },
   },
   images: {
@@ -66,8 +68,11 @@ const nextConfig: NextConfig = {
     const securityHeaders = [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "DENY" },
-      { key: "X-XSS-Protection", value: "1; mode=block" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=()",
+      },
       { key: "Content-Security-Policy", value: CSP },
     ];
 

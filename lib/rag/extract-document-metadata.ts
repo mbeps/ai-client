@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RAG_CONFIG } from "@/config/rag";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import { getLogger } from "@/lib/logger";
 import { resolveKbModelProvider } from "@/lib/rag/resolve-kb-model-provider";
@@ -107,6 +108,28 @@ function inferDocumentType(
 }
 
 /**
+ * Builds fallback window-sized table of contents entries when a document has no headings.
+ */
+export function buildWindowToc(chunkCount: number): KbTocEntry[] {
+  const entries: KbTocEntry[] = [];
+  const numWindows = Math.ceil(chunkCount / CHUNK_WINDOW_SIZE);
+  for (let w = 0; w < numWindows; w++) {
+    const start = w * CHUNK_WINDOW_SIZE;
+    const end = Math.min(start + CHUNK_WINDOW_SIZE - 1, chunkCount - 1);
+    const title =
+      start === end
+        ? `Section ${w + 1} (Chunk ${start})`
+        : `Section ${w + 1} (Chunks ${start}–${end})`;
+    entries.push({
+      title,
+      chunkStartIndex: start,
+      chunkEndIndex: end,
+    });
+  }
+  return entries;
+}
+
+/**
  * Builds a deterministic structural table of contents by scanning chunks for headings,
  * falling back to window-sized chunk ranges when no headings exist.
  *
@@ -150,22 +173,7 @@ export function buildDeterministicToc(chunks: string[]): KbTocEntry[] {
     });
   }
 
-  const entries: KbTocEntry[] = [];
-  const numWindows = Math.ceil(chunks.length / CHUNK_WINDOW_SIZE);
-  for (let w = 0; w < numWindows; w++) {
-    const start = w * CHUNK_WINDOW_SIZE;
-    const end = Math.min(start + CHUNK_WINDOW_SIZE - 1, chunks.length - 1);
-    const title =
-      start === end
-        ? `Section ${w + 1} (Chunk ${start})`
-        : `Section ${w + 1} (Chunks ${start}–${end})`;
-    entries.push({
-      title,
-      chunkStartIndex: start,
-      chunkEndIndex: end,
-    });
-  }
-  return entries;
+  return buildWindowToc(chunks.length);
 }
 
 /**
@@ -255,18 +263,35 @@ export async function extractDocumentMetadata({
       system: METADATA_SYSTEM_PROMPT,
       prompt: `Document Name: ${documentName}\n\nDocument Chunks:\n${sampledText}`,
       temperature: 0,
+      timeout: RAG_CONFIG.LLM_TIMEOUT,
     });
 
     const sanitizedToc = sanitizeTocEntries(
       data.tableOfContents,
       chunks.length,
     );
+    let finalToc: KbTocEntry[];
+    if (sanitizedToc.length === 0) {
+      finalToc = deterministicToc;
+    } else {
+      const maxCoveredEnd = sanitizedToc.reduce(
+        (max, entry) => Math.max(max, entry.chunkEndIndex),
+        0,
+      );
+      if (maxCoveredEnd < chunks.length - 1) {
+        const tailEntries = deterministicToc.filter(
+          (entry) => entry.chunkEndIndex > maxCoveredEnd,
+        );
+        finalToc = [...sanitizedToc, ...tailEntries];
+      } else {
+        finalToc = sanitizedToc;
+      }
+    }
     return {
       documentType: data.documentType,
       summary: data.summary.trim() || deterministicSummary,
       keyEntities: data.keyEntities.map((e) => e.trim()).filter(Boolean),
-      tableOfContents:
-        sanitizedToc.length > 0 ? sanitizedToc : deterministicToc,
+      tableOfContents: finalToc,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

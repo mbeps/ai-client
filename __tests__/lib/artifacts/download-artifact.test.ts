@@ -46,22 +46,22 @@ describe("downloadArtifact", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns early if window is undefined or artifact is missing", () => {
+  it("returns early if window is undefined or artifact is missing", async () => {
     vi.stubGlobal("window", undefined);
-    expect(() =>
+    await expect(
       downloadArtifact({
         id: "1",
         title: "Test",
         type: "markdown",
         content: "hello",
       }),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
 
     vi.unstubAllGlobals();
-    expect(() => downloadArtifact(undefined as any)).not.toThrow();
+    await expect(downloadArtifact(undefined as any)).resolves.toBeUndefined();
   });
 
-  it("exports multi-sheet spreadsheet artifact as XLSX with cell object unpacking and default sheet name", () => {
+  it("exports multi-sheet spreadsheet artifact as XLSX with cell object unpacking and default sheet name", async () => {
     const sheetArtifact: ArtifactData = {
       id: "art-1",
       title: "Q3 Forecast",
@@ -79,7 +79,7 @@ describe("downloadArtifact", () => {
       }),
     };
 
-    downloadArtifact(sheetArtifact);
+    await downloadArtifact(sheetArtifact);
 
     expect(mockWriteFile).toHaveBeenCalledWith(
       expect.anything(),
@@ -92,7 +92,7 @@ describe("downloadArtifact", () => {
     );
   });
 
-  it("exports legacy array-format spreadsheet artifact using json_to_sheet", () => {
+  it("exports legacy array-format spreadsheet artifact using json_to_sheet", async () => {
     const legacyArtifact: ArtifactData = {
       id: "art-legacy",
       title: "", // test default title fallback "artifact"
@@ -103,7 +103,7 @@ describe("downloadArtifact", () => {
       ]),
     };
 
-    downloadArtifact(legacyArtifact);
+    await downloadArtifact(legacyArtifact);
 
     expect(mockJsonToSheet).toHaveBeenCalled();
     expect(mockWriteFile).toHaveBeenCalledWith(
@@ -112,7 +112,7 @@ describe("downloadArtifact", () => {
     );
   });
 
-  it("handles unrecognized JSON object shape in spreadsheet artifact gracefully", () => {
+  it("handles unrecognized JSON object shape in spreadsheet artifact gracefully", async () => {
     const unrecognizedArtifact: ArtifactData = {
       id: "art-unrec",
       title: "Empty Workbook",
@@ -120,28 +120,34 @@ describe("downloadArtifact", () => {
       content: JSON.stringify({ other: "data" }),
     };
 
-    downloadArtifact(unrecognizedArtifact);
+    await downloadArtifact(unrecognizedArtifact);
     expect(mockWriteFile).toHaveBeenCalledWith(
       expect.anything(),
       "empty_workbook.xlsx",
     );
   });
 
-  it("handles malformed JSON in spreadsheet artifact gracefully without throwing", () => {
-    const createObjectUrlSpy = vi.spyOn(window.URL, "createObjectURL");
-    const brokenArtifact: ArtifactData = {
-      id: "art-broken",
-      title: "Broken Sheet",
+  it("handles CSV spreadsheet artifact and writeFile errors gracefully without throwing", async () => {
+    const csvArtifact: ArtifactData = {
+      id: "art-csv",
+      title: "CSV Sheet",
       type: "spreadsheet",
-      content: "{invalid-json",
+      content: "Name,Value\nAlpha,1",
     };
 
-    expect(() => downloadArtifact(brokenArtifact)).not.toThrow();
-    expect(mockWriteFile).not.toHaveBeenCalled();
-    expect(createObjectUrlSpy).not.toHaveBeenCalled();
+    await downloadArtifact(csvArtifact);
+    expect(mockWriteFile).toHaveBeenCalledWith(
+      expect.anything(),
+      "csv_sheet.xlsx",
+    );
+
+    mockWriteFile.mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    await expect(downloadArtifact(csvArtifact)).resolves.toBeUndefined();
   });
 
-  it("exports markdown artifact as .md file", () => {
+  it("exports markdown artifact as .md file", async () => {
     const appendSpy = vi.spyOn(document.body, "appendChild");
     const removeSpy = vi.spyOn(document.body, "removeChild");
     const createObjectUrlSpy = vi
@@ -158,7 +164,7 @@ describe("downloadArtifact", () => {
       content: "# Technical Specification\nDetails here.",
     };
 
-    downloadArtifact(mdArtifact);
+    await downloadArtifact(mdArtifact);
 
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
     expect(appendSpy).toHaveBeenCalledTimes(1);
@@ -168,7 +174,7 @@ describe("downloadArtifact", () => {
     expect(anchor.download).toBe("technical_spec.md");
   });
 
-  it("exports HTML artifact as .html file with text/html mimeType", () => {
+  it("exports HTML artifact as .html file with text/html mimeType", async () => {
     const appendSpy = vi.spyOn(document.body, "appendChild");
     vi.spyOn(document.body, "removeChild").mockImplementation(() => null as any);
     vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:mock-html-url");
@@ -181,13 +187,13 @@ describe("downloadArtifact", () => {
       content: "<div>Hello World</div>",
     };
 
-    downloadArtifact(htmlArtifact);
+    await downloadArtifact(htmlArtifact);
 
     const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
     expect(anchor.download).toBe("interactive_widget.html");
   });
 
-  it("exports Mermaid artifact as .mmd file", () => {
+  it("exports Mermaid artifact as .mmd file", async () => {
     const appendSpy = vi.spyOn(document.body, "appendChild");
     vi.spyOn(document.body, "removeChild").mockImplementation(() => null as any);
     vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:mock-mermaid-url");
@@ -200,13 +206,13 @@ describe("downloadArtifact", () => {
       content: "graph TD\nA-->B",
     };
 
-    downloadArtifact(mermaidArtifact);
+    await downloadArtifact(mermaidArtifact);
 
     const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
     expect(anchor.download).toBe("architecture_flow.mmd");
   });
 
-  it("exports UI artifact as .ui.json file with application/json mimeType", () => {
+  it("exports UI artifact as .ui.json file with application/json mimeType", async () => {
     const appendSpy = vi.spyOn(document.body, "appendChild");
     vi.spyOn(document.body, "removeChild").mockImplementation(() => null as any);
     const createObjectUrlSpy = vi
@@ -221,7 +227,7 @@ describe("downloadArtifact", () => {
       content: '{"root":"card","elements":{}}',
     };
 
-    downloadArtifact(uiArtifact);
+    await downloadArtifact(uiArtifact);
 
     const blobArg = createObjectUrlSpy.mock.calls[0][0] as Blob;
     expect(blobArg.type).toBe("application/json;charset=utf-8");
@@ -229,7 +235,7 @@ describe("downloadArtifact", () => {
     expect(anchor.download).toBe("revenue_dashboard.ui.json");
   });
 
-  it("exports unknown/other artifact type as .txt file", () => {
+  it("exports unknown/other artifact type as .txt file", async () => {
     const appendSpy = vi.spyOn(document.body, "appendChild");
     vi.spyOn(document.body, "removeChild").mockImplementation(() => null as any);
     vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:mock-txt-url");
@@ -242,7 +248,7 @@ describe("downloadArtifact", () => {
       content: "Just plain text notes",
     };
 
-    downloadArtifact(otherArtifact);
+    await downloadArtifact(otherArtifact);
 
     const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
     expect(anchor.download).toBe("plain_notes.txt");

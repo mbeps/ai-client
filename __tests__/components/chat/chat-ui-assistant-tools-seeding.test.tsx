@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChatUI } from "@/components/chat/chat-ui";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 import type { Chat } from "@/types/chat/chat";
 import type { Project } from "@/types/project/project";
@@ -12,6 +12,7 @@ vi.mock("@blocknote/mantine/style.css", () => ({}));
 vi.mock("@blocknote/core/fonts/inter.css", () => ({}));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/chats",
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -100,7 +101,6 @@ describe("ChatUI - assistant tools seeding", () => {
       promptIds: [],
       subagentIds: [],
       guardrails: { ...DEFAULT_AGENT_GUARDRAILS },
-      avatar: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -109,7 +109,7 @@ describe("ChatUI - assistant tools seeding", () => {
       id: "chat-1",
       userId: "user-1",
       title: "Markdown conversion assistant",
-      assistantId: "asst-1",
+      agentId: "asst-1",
       projectId: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -159,7 +159,7 @@ describe("ChatUI - assistant tools seeding", () => {
       id: "chat-2",
       userId: "user-1",
       title: "Project Chat",
-      assistantId: null,
+      agentId: null,
       projectId: "proj-1",
       createdAt: new Date(),
       updatedAt: new Date(),

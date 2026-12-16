@@ -31,5 +31,6 @@
     "editor.defaultFormatter": "biomejs.biome"
   },
   "files.autoSave": "off",
-  "testing.automaticallyOpenPeekView": "never"
+  "testing.automaticallyOpenPeekView": "never",
+  "chat.disableAIFeatures": false
 }

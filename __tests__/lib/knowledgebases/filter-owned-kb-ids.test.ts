@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { filterOwnedKbIds } from "@/lib/knowledgebases/filter-owned-kb-ids";
+import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),

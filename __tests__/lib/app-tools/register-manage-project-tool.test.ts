@@ -18,6 +18,13 @@ import { registerManageProjectTool } from "@/lib/app-tools/register-manage-proje
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("registerManageProjectTool", () => {
+  it("validates action-specific requirements and normalizes JSON fields", () => {
+    const schema = registerManageProjectTool("user-1").manage_project.inputSchema as any;
+    expect(schema.safeParse({ action: "create" }).success).toBe(false);
+    expect(schema.safeParse({ action: "update" }).success).toBe(false);
+    expect(schema.parse({ action: "create", name: "Project", tools: '["search"]' })).toMatchObject({ tools: ["search"] });
+    expect(schema.safeParse({ action: "update", id: PROJECT_ID }).success).toBe(true);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

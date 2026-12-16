@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { deletePrompt } from "@/actions/prompts/delete-prompt";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
+import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
@@ -34,33 +35,22 @@ export function PromptCard({ prompt }: PromptCardProps) {
 
   const detailUrl = ROUTES.SETTINGS.PROMPTS.detail(prompt.id);
 
-  const projectCount = prompt.projectIds?.length ?? 0;
-  const resolvedAgentIds = prompt.agentIds?.length
-    ? prompt.agentIds
-    : (prompt.assistantIds ?? []);
-  const agentCount = resolvedAgentIds.length;
-
-  let scopeLabel = "Global";
-  if (projectCount > 0 && agentCount > 0) {
-    scopeLabel = `${projectCount} Proj, ${agentCount} Agent`;
-  } else if (projectCount === 1) {
-    scopeLabel = `Project: ${projects.find((p) => p.id === prompt.projectIds[0])?.name || "Project"}`;
-  } else if (projectCount > 1) {
-    scopeLabel = `${projectCount} Projects`;
-  } else if (agentCount === 1) {
-    scopeLabel = `Agent: ${agents.find((a) => a.id === resolvedAgentIds[0])?.name || "Agent"}`;
-  } else if (agentCount > 1) {
-    scopeLabel = `${agentCount} Agents`;
-  }
+  const scopeLabel = formatEntityScopeLabel(prompt, projects, agents);
 
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await deletePrompt(prompt.id);
+      const res = await deletePrompt(prompt.id);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to delete prompt");
+        return;
+      }
       await loadPrompts();
       toast.success("Prompt deleted");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete prompt");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete prompt",
+      );
     } finally {
       setIsDeleting(false);
     }
@@ -100,6 +90,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
         </div>
 
         <div
+          role="group"
           className="flex shrink-0 items-center gap-1"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}

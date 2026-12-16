@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createProjectSchema, projectSchema, updateProjectSchema } from "@/schemas/project/project";
-import { createAgentSchema, agentEntitySchema, updateAgentSchema } from "@/schemas/agent/agent";
+import { createAgentSchema, updateAgentSchema } from "@/schemas/agent/agent";
 import {
   createWorkflowSchema,
   updateWorkflowSchema,
@@ -49,7 +49,6 @@ describe("Skill Config Schemas", () => {
     });
     expect(updateData.skillMode).toBe("specific");
     expect(updateData.skillIds).toEqual(["skill-a"]);
-    expect(agentEntitySchema.shape.skillMode).toBeDefined();
   });
 
   it("should accept skillMode and skillIds in workflow schemas", () => {

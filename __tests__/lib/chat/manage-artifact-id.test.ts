@@ -14,19 +14,11 @@ vi.mock("@/lib/rag/hybrid-search", () => ({
   hybridSearch: mockHybridSearch,
 }));
 
-import { registerMcpTools } from "@/lib/chat/register-mcp-tools";
+import { registerArtifactTool } from "@/lib/chat/register-artifact-tool";
 
 describe("manage_artifact — artifact identity (ART-02)", () => {
   it("returns an artifact with a stable unique id", async () => {
-    const { mcpTools } = await registerMcpTools(
-      [],
-      undefined,
-      true,
-      null,
-      false,
-      "user-1",
-    );
-    const tool = mcpTools.manage_artifact;
+    const { manage_artifact: tool } = registerArtifactTool();
     expect(tool).toBeDefined();
 
     // Pull the execute fn out of the AI SDK tool wrapper
@@ -38,15 +30,8 @@ describe("manage_artifact — artifact identity (ART-02)", () => {
   });
 
   it("assigns distinct ids to separate artifacts", async () => {
-    const { mcpTools } = await registerMcpTools(
-      [],
-      undefined,
-      true,
-      null,
-      false,
-      "user-1",
-    );
-    const execute = (mcpTools.manage_artifact as any).execute;
+    const { manage_artifact: mcpTool } = registerArtifactTool();
+    const execute = (mcpTool as any).execute;
 
     const a = await execute({ type: "markdown", content: "# a" });
     const b = await execute({ type: "markdown", content: "# b" });

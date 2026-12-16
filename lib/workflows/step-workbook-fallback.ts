@@ -1,5 +1,7 @@
+import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
 import { getLogger } from "@/lib/logger";
+import { assertZipBufferWithinBounds } from "@/lib/utils/zip-bounds";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { extractDownloadFilePayload } from "@/lib/workflows/extract-download-file-payload";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
@@ -14,6 +16,7 @@ function buildWorkbookFallbackArtifact(
 ): Record<string, unknown> | null {
   try {
     const buf = Buffer.from(fileContent, "base64");
+    assertZipBufferWithinBounds(buf);
     const wb = xlsx.read(buf, { type: "buffer" });
     const sheets = wb.SheetNames.map((name) => {
       const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
@@ -41,7 +44,7 @@ function isStepToolExecutable(
   name: string,
   runToolSourceMap: Record<string, string>,
   stepServerNames: Set<string>,
-  runMcpTools: Record<string, any>,
+  runMcpTools: ToolSet,
 ): boolean {
   const src = runToolSourceMap[name];
   return Boolean(
@@ -54,7 +57,7 @@ function isStepToolExecutable(
 function resolveStepDownloadToolName(
   runToolSourceMap: Record<string, string>,
   stepServerNames: Set<string>,
-  runMcpTools: Record<string, any>,
+  runMcpTools: ToolSet,
 ): string | null {
   const preferred = [
     "download_file",
@@ -95,7 +98,7 @@ export interface ApplyDownloadFallbackParams {
   userId: string;
   runId: string;
   defaultFilename: string;
-  runMcpTools: Record<string, any>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   stepServerNames: Set<string>;
   currentOutputIds: string[];
@@ -132,15 +135,22 @@ export async function applyDownloadFallbackIfMutated(
   );
   if (!downloadToolName) return null;
 
-  const downloadTool = params.runMcpTools[downloadToolName] as {
-    execute: (args: Record<string, string>) => Promise<unknown>;
+  const downloadTool = params.runMcpTools[downloadToolName]!;
+
+  const toolOptions: ToolExecutionOptions<unknown> = {
+    toolCallId: `fallback-${params.stepIndex}`,
+    messages: [],
+    context: undefined,
   };
 
   try {
-    const downloaded = await downloadTool.execute({
-      file_path: params.currentWorkbookPath,
-      path: params.currentWorkbookPath,
-    });
+    const downloaded = await downloadTool.execute!(
+      {
+        file_path: params.currentWorkbookPath,
+        path: params.currentWorkbookPath,
+      },
+      toolOptions,
+    );
     const downloadPayload = extractDownloadFilePayload(downloaded);
     if (!downloadPayload) return null;
 

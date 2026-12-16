@@ -64,6 +64,15 @@ describe("getKnowledgebase action", () => {
     expect(result).toEqual({ ok: true, value: kbRow });
   });
 
+  it("returns INVALID_INPUT if id is not a valid UUID", async () => {
+    const result = await getKnowledgebase("not-a-uuid");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_INPUT");
+    }
+    expect(chainable.limit).not.toHaveBeenCalled();
+  });
+
   it("returns NOT_FOUND error if knowledgebase not found or not owned by user", async () => {
     chainable.limit.mockResolvedValueOnce([]);
 

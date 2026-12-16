@@ -3,8 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockDeletePrompt = vi.fn();
+const mockToastError = vi.fn();
+const mockToastSuccess = vi.fn();
 vi.mock("@/actions/prompts/delete-prompt", () => ({
   deletePrompt: (id: string) => mockDeletePrompt(id),
+}));
+vi.mock("sonner", () => ({
+  toast: {
+    error: (...args: unknown[]) => mockToastError(...args),
+    success: (...args: unknown[]) => mockToastSuccess(...args),
+  },
 }));
 
 import { PromptCard } from "@/components/prompt/prompt-card";
@@ -42,7 +50,7 @@ describe("PromptCard", () => {
     shortcut: "glob",
     content: "Global prompt content",
     projectIds: [],
-    assistantIds: [],
+    agentIds: [],
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -62,7 +70,7 @@ describe("PromptCard", () => {
       title: "Project Prompt",
       shortcut: "/proj",
       projectIds: ["proj-1"],
-      assistantIds: [],
+      agentIds: [],
     };
 
     render(<PromptCard prompt={projectPrompt} />);
@@ -78,7 +86,7 @@ describe("PromptCard", () => {
       id: "p3",
       title: "Assistant Prompt",
       projectIds: [],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     };
 
     render(<PromptCard prompt={assistantPrompt} />);
@@ -93,7 +101,7 @@ describe("PromptCard", () => {
       id: "p4",
       title: "Multi Prompt",
       projectIds: ["proj-1", "proj-2"],
-      assistantIds: ["asst-1", "asst-2"],
+      agentIds: ["asst-1", "asst-2"],
     };
 
     render(<PromptCard prompt={multiPrompt} />);
@@ -118,6 +126,39 @@ describe("PromptCard", () => {
 
     await waitFor(() => {
       expect(mockDeletePrompt).toHaveBeenCalledWith("p1");
+    });
+    expect(mockToastSuccess).toHaveBeenCalledWith("Prompt deleted");
+  });
+
+  it("shows error toast and does not reload when deletePrompt returns ok: false", async () => {
+    const user = userEvent.setup();
+    const mockLoadPrompts = vi.fn();
+    useAppStore.setState({ loadPrompts: mockLoadPrompts });
+    mockDeletePrompt.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Delete failed" },
+    });
+
+    render(<PromptCard prompt={basePrompt} />);
+
+    await user.click(screen.getByLabelText("Delete prompt"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith("Delete failed");
+    });
+    expect(mockLoadPrompts).not.toHaveBeenCalled();
+    expect(mockToastSuccess).not.toHaveBeenCalled();
+
+    mockDeletePrompt.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "" },
+    });
+    await user.click(screen.getByLabelText("Delete prompt"));
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith("Failed to delete prompt");
     });
   });
 });

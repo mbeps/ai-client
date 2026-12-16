@@ -74,6 +74,7 @@ export function KnowledgebaseCard({
             </div>
           </div>
           <div
+            role="group"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >

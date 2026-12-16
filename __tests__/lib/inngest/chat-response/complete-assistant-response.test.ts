@@ -9,6 +9,28 @@ const mockUpdateResponse = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/chat/persist-response", () => ({
   persistAssistantResponse: mockPersistResponse,
   updateAssistantResponse: mockUpdateResponse,
+  saveOrUpdateAssistantResponse: (params: {
+    chatId: string;
+    assistantMessageId: string;
+    parentId: string | undefined;
+    content: string;
+    metadata: string | null;
+    isUpdate?: boolean;
+  }) =>
+    params.isUpdate
+      ? mockUpdateResponse({
+          messageId: params.assistantMessageId,
+          chatId: params.chatId,
+          content: params.content,
+          metadata: params.metadata,
+        })
+      : mockPersistResponse({
+          chatId: params.chatId,
+          assistantMessageId: params.assistantMessageId,
+          content: params.content,
+          parentId: params.parentId,
+          metadata: params.metadata,
+        }),
 }));
 
 const mockHasExistingAssistantMessage = vi.hoisted(() => vi.fn());
@@ -386,6 +408,48 @@ describe("complete-assistant-response", () => {
           messageId: "asst-sub-abort",
           chatId: "chat-sub-abort",
           content: "Partial after subagent",
+        }),
+      );
+      expect(mockPersistResponse).not.toHaveBeenCalled();
+    });
+
+    it("forwards isUpdate when completeAssistantResponse aborts before persistence and forwards abortSignal/toolApproval to download fallback", async () => {
+      mockUpdateResponse.mockResolvedValueOnce(true);
+      const controller = new AbortController();
+      const emit = vi.fn().mockResolvedValue(undefined);
+      const toolApproval = { download_file: "user-approval" as const };
+
+      await completeAssistantResponse({
+        chatId: "chat-abort-upd",
+        assistantMessageId: "asst-abort-upd",
+        userMessageId: "user-abort-upd",
+        accumulatedText: "Partial",
+        accumulatedReasoning: "",
+        resolvedModelId: "gpt-4o",
+        completedTools: [],
+        allTools: { download_file: {} },
+        toolSourceMap: {},
+        safeFinishReason: Promise.resolve("stop"),
+        safeUsage: Promise.resolve(undefined).then((v) => {
+          controller.abort();
+          return v;
+        }),
+        abortSignal: controller.signal,
+        emit,
+        isUpdate: true,
+        toolApproval,
+      });
+
+      expect(mockExecuteDownloadFallback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          abortSignal: controller.signal,
+          toolApproval,
+        }),
+      );
+      expect(mockUpdateResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageId: "asst-abort-upd",
+          chatId: "chat-abort-upd",
         }),
       );
       expect(mockPersistResponse).not.toHaveBeenCalled();

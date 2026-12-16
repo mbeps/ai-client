@@ -139,5 +139,25 @@ describe("getMcpTools", () => {
 
     expect(Object.keys(tools)).toEqual(["allowedTool"]);
   });
+
+  it("blocks all tools when server.blockedTools includes wildcard '*'", async () => {
+    connectServerMock.mockResolvedValueOnce({
+      serverId: "s1",
+      serverName: "server-1",
+      tools: {
+        toolA: { description: "A" },
+        toolB: { description: "B" },
+      },
+      close: vi.fn(),
+    });
+
+    const servers = [
+      { id: "s1", name: "server-1", blockedTools: ["*"] },
+    ] as McpServerConfig[];
+
+    const { tools } = await getMcpTools(servers);
+
+    expect(Object.keys(tools)).toEqual([]);
+  });
 });
 

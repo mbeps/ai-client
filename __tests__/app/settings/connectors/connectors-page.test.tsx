@@ -1,7 +1,18 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectorsPage from "@/app/settings/connectors/page";
 import type { McpServer } from "@/types/mcp/mcp-server";
+
+const mockReplace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
+
+const mockToastError = vi.hoisted(() => vi.fn());
+const mockToastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({
+  toast: { error: mockToastError, success: mockToastSuccess },
+}));
 
 const mockLoadMcpServers = vi.fn();
 
@@ -48,6 +59,11 @@ vi.mock("@/lib/store/use-app-store", () => ({
 }));
 
 describe("ConnectorsPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState({}, "", "/settings/connectors");
+  });
+
   it("renders MCP servers in alphabetical order regardless of updatedAt recency", () => {
     const { container } = render(<ConnectorsPage />);
 
@@ -59,6 +75,22 @@ describe("ConnectorsPage", () => {
     const names = Array.from(serverHeadings).map((h) => h.textContent);
 
     expect(names).toEqual(["Excel MCP", "Maruf", "Mock Public Tools"]);
+  });
+
+  it("toasts OAuth error and strips oauth/error/error_description/ref query params", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/connectors?error=oauth_rejected&error_description=Access%20denied&ref=abc123",
+    );
+    render(<ConnectorsPage />);
+
+    expect(mockToastError).toHaveBeenCalledWith(
+      "OAuth connection failed: Access denied (Ref: abc123)",
+    );
+    expect(mockReplace).toHaveBeenCalledWith("/settings/connectors", {
+      scroll: false,
+    });
   });
 });
 

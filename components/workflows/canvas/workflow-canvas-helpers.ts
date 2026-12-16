@@ -10,9 +10,7 @@ import type {
 
 const HANDLE_LABELS = new Set(["true", "false", "body", "done"]);
 
-export function mapRunStatus(
-  state?: WorkflowNodeRunState,
-): WorkflowVisualNodeStatus {
+function mapRunStatus(state?: WorkflowNodeRunState): WorkflowVisualNodeStatus {
   return state ? state.status : "pending";
 }
 
@@ -23,6 +21,7 @@ export function toReactFlowNodes(params: {
   agentById: Map<string, Agent>;
   selectedNodeId: string | null;
   nodeStates?: Record<string, WorkflowNodeRunState>;
+  requiresFileUpload?: boolean;
   readOnly: boolean;
   onConfigure?: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -33,6 +32,7 @@ export function toReactFlowNodes(params: {
     agentById,
     selectedNodeId,
     nodeStates,
+    requiresFileUpload,
     readOnly,
     onConfigure,
     onDelete,
@@ -53,6 +53,9 @@ export function toReactFlowNodes(params: {
         label: node.name,
         nodeData: node.data,
         status: mapRunStatus(nodeStates?.[node.id]),
+        ...(node.data.kind === "manual_trigger"
+          ? { requiresFileUpload: Boolean(requiresFileUpload) }
+          : {}),
         ...(agentId
           ? {
               linkedAgent: matchedAgent
@@ -122,8 +125,9 @@ export function mapConnectedEdges(
   connection: Connection,
   rfEdges: Edge[],
 ): WorkflowEdge[] {
+  const existingIds = new Set(rfEdges.map((edge) => edge.id));
   return addEdge(connection, rfEdges).map((edge) => ({
-    id: edge.id || crypto.randomUUID(),
+    id: existingIds.has(edge.id) ? edge.id : crypto.randomUUID(),
     sourceNodeId: edge.source,
     targetNodeId: edge.target,
     sourceHandle: edge.sourceHandle ?? "main",

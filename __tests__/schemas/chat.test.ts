@@ -5,7 +5,6 @@ import {
   chatRequestSchema,
   createChatSchema,
   manageArtifactSchema,
-  messageMetadataSchema,
   moveChatSchema,
   persistMessageSchema,
   renameChatSchema,
@@ -68,6 +67,28 @@ describe("persistMessageSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts empty user content when metadata.hasAttachments is true", () => {
+    const result = persistMessageSchema.safeParse({
+      id: VALID_UUID,
+      role: "user",
+      content: "",
+      parentId: null,
+      metadata: JSON.stringify({ hasAttachments: true }),
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects empty user content when metadata is invalid JSON", () => {
+    const result = persistMessageSchema.safeParse({
+      id: VALID_UUID,
+      role: "user",
+      content: "",
+      parentId: null,
+      metadata: "{bad json",
+    });
+    expect(result.success).toBe(false);
+  });
+
   it("rejects invalid role", () => {
     const result = persistMessageSchema.safeParse({
       id: VALID_UUID,
@@ -98,19 +119,19 @@ describe("createChatSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts title with projectId and assistantId", () => {
+  it("accepts title with projectId and agentId", () => {
     const result = createChatSchema.safeParse({
       title: "My Chat",
       projectId: VALID_UUID,
-      assistantId: VALID_UUID,
+      agentId: VALID_UUID,
     });
     expect(result.success).toBe(true);
   });
 
-  it("accepts null projectId and null assistantId", () => {
+  it("accepts null projectId and null agentId", () => {
     const result = createChatSchema.safeParse({
       projectId: null,
-      assistantId: null,
+      agentId: null,
     });
     expect(result.success).toBe(true);
   });
@@ -182,44 +203,6 @@ describe("moveChatSchema", () => {
 });
 
 // ---------------------------------------------------------------------------
-// messageMetadataSchema
-// ---------------------------------------------------------------------------
-describe("messageMetadataSchema", () => {
-  it("accepts empty object — all optional", () => {
-    const result = messageMetadataSchema.safeParse({});
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts full valid metadata", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [
-        { toolCallId: "id1", toolName: "search", args: { q: "test" } },
-      ],
-      toolResults: [
-        { toolCallId: "id1", toolName: "search", result: { data: [] } },
-      ],
-      reasoning: "I thought about this.",
-      model: "gpt-4",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts toolCalls with unknown args", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [{ toolCallId: "x", toolName: "calc", args: 42 }],
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects toolCalls missing toolCallId", () => {
-    const result = messageMetadataSchema.safeParse({
-      toolCalls: [{ toolName: "search", args: {} }],
-    });
-    expect(result.success).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // chatRequestSchema (Phase 4A — thread loaded server-side, no messages field)
 // ---------------------------------------------------------------------------
 describe("chatRequestSchema", () => {
@@ -261,7 +244,7 @@ describe("chatRequestSchema", () => {
       model: "gpt-4",
       selectedServerIds: ["server-1"],
       selectedTools: ["search"],
-      selectedAssistantId: VALID_UUID,
+      selectedAgentId: VALID_UUID,
       selectedSkillIds: ["skill-1"],
       selectedKbIds: [VALID_UUID],
     });
@@ -300,13 +283,31 @@ describe("chatRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects model longer than 100 characters", () => {
-    const result = chatRequestSchema.safeParse({
-      chatId: VALID_UUID,
-      userMessageId: VALID_UUID,
-      model: "m".repeat(101),
-    });
-    expect(result.success).toBe(false);
+  it("accepts model up to 255 characters and rejects model longer than 255 characters (DB-19)", () => {
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        model: "m".repeat(255),
+        subagentModelId: "s".repeat(255),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        model: "m".repeat(256),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chatRequestSchema.safeParse({
+        chatId: VALID_UUID,
+        userMessageId: VALID_UUID,
+        subagentModelId: "s".repeat(256),
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects more than 20 selectedServerIds", () => {
@@ -469,7 +470,7 @@ describe("approvalDecisionSchema", () => {
   });
 });
 
-describe("approvalMode in chatRequestSchema and messageMetadataSchema", () => {
+describe("approvalMode in chatRequestSchema", () => {
   it("accepts optional approvalMode in chatRequestSchema", () => {
     const res = chatRequestSchema.safeParse({
       chatId: VALID_UUID,
@@ -486,14 +487,5 @@ describe("approvalMode in chatRequestSchema and messageMetadataSchema", () => {
       approvalMode: "deny",
     });
     expect(res.success).toBe(false);
-  });
-
-  it("accepts optional approvalMode in messageMetadataSchema", () => {
-    expect(
-      messageMetadataSchema.safeParse({ approvalMode: "ask" }).success,
-    ).toBe(true);
-    expect(
-      messageMetadataSchema.safeParse({ approvalMode: "invalid" }).success,
-    ).toBe(false);
   });
 });

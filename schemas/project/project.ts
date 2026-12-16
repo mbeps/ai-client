@@ -18,7 +18,7 @@ import { skillIdsSchema, skillModeSchema } from "@/schemas/skill/skill-config";
  * knowledgebaseId optionally binds all chats to a shared knowledge base for RAG context.
  * Use with createProject server action to create a new chat grouping and prompt scope.
  *
- * @see {@link lib/actions/projects/create-project.ts} for creation action
+ * @see {@link actions/projects/create-project.ts} for creation action
  * @see {@link types/project/project.ts} for database representation
  * @author Maruf Bepary
  */
@@ -26,13 +26,16 @@ export const createProjectSchema = z.object({
   name: nameField,
   description: descriptionField,
   globalPrompt: contentField.optional(),
-  tools: z.array(z.string()).optional(),
+  tools: z.array(z.string().max(255)).max(200).optional(),
   skillMode: skillModeSchema.optional(),
   skillIds: skillIdsSchema.optional(),
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
-  subagentIds: z.array(subagentTargetIdField).optional(),
-  knowledgebaseId: z.string().nullable().optional(),
+  subagentIds: z.array(subagentTargetIdField).max(20).optional(),
+  knowledgebaseId: z
+    .union([idField, z.literal("")])
+    .nullable()
+    .optional(),
 });
 
 /**
@@ -41,7 +44,7 @@ export const createProjectSchema = z.object({
  * Omitted fields preserve existing values.
  * Use with updateProject server action to modify existing project metadata and prompts.
  *
- * @see {@link lib/actions/projects/update-project.ts} for update action
+ * @see {@link actions/projects/update-project.ts} for update action
  * @author Maruf Bepary
  */
 export const updateProjectSchema = createProjectSchema
@@ -54,9 +57,9 @@ export const updateProjectSchema = createProjectSchema
   .partial()
   .extend({
     skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
-    skillIds: z.array(z.string()).optional(),
+    skillIds: z.array(z.string().max(100)).max(100).optional(),
     promptMode: z.enum(["all", "none", "specific"]).optional(),
-    promptIds: z.array(z.string()).optional(),
+    promptIds: z.array(z.string().max(100)).max(100).optional(),
   });
 
 /**
@@ -65,7 +68,7 @@ export const updateProjectSchema = createProjectSchema
  * Quick name changes without modifying description, prompt, or tools.
  * Use with renameProject server action for efficient name updates.
  *
- * @see {@link lib/actions/projects/rename-project.ts} for rename action
+ * @see {@link actions/projects/rename-project.ts} for rename action
  * @see {@link schemas/shared-fields.ts} for renameSchema definition
  * @author Maruf Bepary
  */

@@ -18,7 +18,7 @@ vi.mock("@/config/env", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
 
@@ -86,6 +86,8 @@ import { deleteProject } from "@/actions/projects/delete-project";
 import { listProjects } from "@/actions/projects/list-projects";
 import { renameProject } from "@/actions/projects/rename-project";
 import { updateProject } from "@/actions/projects/update-project";
+import { prompt } from "@/drizzle/schemas/prompt-schema";
+import { skill } from "@/drizzle/schemas/skill-schema";
 import { requireSession } from "@/lib/auth/require-session";
 
 const PROJECT_ROW = {
@@ -134,6 +136,7 @@ beforeEach(() => {
 // ── createProject ─────────────────────────────────────────────────────────────
 describe("createProject", () => {
   it("inserts a project and returns the new row", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([PROJECT_ROW]);
     const result = await createProject({ name: "Test Project" });
     expect(result).toEqual({ ok: true, value: PROJECT_ROW });
@@ -144,6 +147,7 @@ describe("createProject", () => {
   });
 
   it("stores description and globalPrompt when provided", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([
       { ...PROJECT_ROW, description: "Desc", globalPrompt: "System prompt" },
     ]);
@@ -165,6 +169,7 @@ describe("createProject", () => {
   });
 
   it("sets description and globalPrompt to null when omitted", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([PROJECT_ROW]);
     await createProject({ name: "Test Project" });
     expect(chainable.values).toHaveBeenCalledWith(
@@ -226,15 +231,16 @@ describe("listProjects", () => {
 describe("deleteProject", () => {
   const VALID_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 
-  it("runs a transaction to unlink chats and delete project", async () => {
+  it("runs a transaction to delete project and unlink skills and prompts (DB-08)", async () => {
     chainable.returning.mockResolvedValueOnce([{ id: VALID_UUID }]);
     await expect(deleteProject(VALID_UUID)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
     expect(chainable.transaction).toHaveBeenCalledOnce();
-    expect(chainable.update).toHaveBeenCalledOnce(); // unlink chats
-    expect(chainable.set).toHaveBeenCalledWith({ projectId: null });
+    expect(chainable.update).toHaveBeenCalledTimes(2);
+    expect(chainable.update).toHaveBeenCalledWith(skill);
+    expect(chainable.update).toHaveBeenCalledWith(prompt);
     expect(chainable.delete).toHaveBeenCalledOnce(); // delete project
   });
 
@@ -326,13 +332,14 @@ describe("updateProject", () => {
   });
 
   it("updates optional fields (description, tools, skillMode, skillIds, knowledgebaseId)", async () => {
+    const KB_UUID = "11111111-1111-4111-8111-111111111111";
     chainable.returning.mockResolvedValueOnce([PROJECT_ROW]);
     await updateProject(VALID_UUID, {
       description: "Updated desc",
       tools: ["tool-1"],
       skillMode: "specific",
       skillIds: ["skill-1"],
-      knowledgebaseId: "kb-1",
+      knowledgebaseId: KB_UUID,
     });
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -340,7 +347,7 @@ describe("updateProject", () => {
         tools: ["tool-1"],
         skillMode: "specific",
         skillIds: ["skill-1"],
-        knowledgebaseId: "kb-1",
+        knowledgebaseId: KB_UUID,
       }),
     );
   });
@@ -450,6 +457,7 @@ describe("updateProject", () => {
   });
 
   it("validates subagentIds in createProject and rejects invalid target", async () => {
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.for.mockResolvedValueOnce([]);
     const badRes = await createProject({
       name: "Proj",
@@ -461,6 +469,7 @@ describe("updateProject", () => {
     });
     expect(chainable.insert).not.toHaveBeenCalled();
 
+    chainable.where.mockResolvedValueOnce([{ total: 0 }]);
     chainable.returning.mockResolvedValueOnce([
       { ...PROJECT_ROW, subagentIds: ["builtin:researcher"] },
     ]);

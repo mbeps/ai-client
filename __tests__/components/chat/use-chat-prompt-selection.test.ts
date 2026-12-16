@@ -27,13 +27,19 @@ const mockPrompt2: MentionPromptItem = {
 };
 
 describe("useChatPromptSelection", () => {
-  it("initializes with empty set when selectedPrompts is undefined", () => {
-    const { result } = renderHook(() =>
+  it("initializes with empty set and keeps stable selectedPromptIds ref when selectedPrompts is undefined", () => {
+    const { result, rerender } = renderHook(() =>
       useChatPromptSelection(undefined, undefined),
     );
 
-    expect(result.current.promptList).toEqual([]);
-    expect(result.current.selectedPromptIds.size).toBe(0);
+    const firstSet = result.current.selectedPromptIds;
+    const firstList = result.current.promptList;
+    expect(firstList).toEqual([]);
+    expect(firstSet.size).toBe(0);
+
+    rerender();
+    expect(result.current.promptList).toBe(firstList);
+    expect(result.current.selectedPromptIds).toBe(firstSet);
   });
 
   it("toggles prompts in and out of selection", () => {

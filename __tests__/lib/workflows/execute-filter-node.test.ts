@@ -187,4 +187,41 @@ describe("executeFilterNode", () => {
     expect(res.excluded).toEqual(["b"]);
     expect(res.reasoning).toBe("LLM filter: 1/2 matched");
   });
+
+  it("splits LLM filter batches by 50,000 char budget, handles single >50k item, and passes timeout", async () => {
+    const bigStr = "x".repeat(30_000);
+    const oversizedStr = "y".repeat(55_000);
+    vi.mocked(generateStructuredObject)
+      .mockResolvedValueOnce({ matchingIndices: [0], reasoning: "b1" })
+      .mockResolvedValueOnce({ matchingIndices: [0], reasoning: "b2" })
+      .mockResolvedValueOnce({ matchingIndices: [0], reasoning: "b3" });
+
+    const res = await executeFilterNode({
+      data: makeBaseData({
+        evaluationMode: "llm",
+        llmFilterPrompt: "Keep",
+      }),
+      context: { step1: { items: [bigStr, bigStr, oversizedStr] } },
+      model: mockModel,
+    });
+
+    expect(generateStructuredObject).toHaveBeenCalledTimes(3);
+    expect(generateStructuredObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+      }),
+    );
+    expect(res.count).toBe(3);
+
+    vi.mocked(generateStructuredObject).mockResolvedValueOnce({
+      matchingIndices: [],
+      reasoning: "none",
+    });
+    const undefRes = await executeFilterNode({
+      data: makeBaseData({ evaluationMode: "llm", llmFilterPrompt: "Keep" }),
+      context: { step1: { items: [undefined] } },
+      model: mockModel,
+    });
+    expect(undefRes.count).toBe(0);
+  });
 });

@@ -223,4 +223,51 @@ describe("exportProviderRegistry", () => {
     expect(exportedModels[2].reasoningEffortFormat).toBe("openai");
     expect(exportedModels[2].modelOptions).toBeNull();
   });
+
+  it("returns null for non-plain-object JSON modelOptions (arrays and primitives) and groups multiple providers", async () => {
+    const secondProvider = {
+      ...PROVIDER_ROW,
+      id: "provider-2",
+      name: "OpenAI",
+      baseUrl: "https://api.openai.com/v1",
+    };
+    const models = [
+      {
+        ...MODEL_ROW,
+        id: "m-arr",
+        providerId: "provider-1",
+        modelOptions: "[1, 2, 3]",
+      },
+      {
+        ...MODEL_ROW,
+        id: "m-prim",
+        providerId: "provider-2",
+        modelOptions: '"hello"',
+      },
+    ];
+
+    chainable.where
+      .mockResolvedValueOnce([PROVIDER_ROW, secondProvider])
+      .mockResolvedValueOnce(models);
+
+    const res = await exportProviderRegistry();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.value.providers).toHaveLength(2);
+    expect(res.value.providers[0].models[0].modelOptions).toBeNull();
+    expect(res.value.providers[1].models[0].modelOptions).toBeNull();
+  });
+
+  it("exports providers that have zero models", async () => {
+    chainable.where
+      .mockResolvedValueOnce([PROVIDER_ROW])
+      .mockResolvedValueOnce([]);
+
+    const res = await exportProviderRegistry();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.value.providers).toHaveLength(1);
+    expect(res.value.providers[0].models).toEqual([]);
+  });
 });

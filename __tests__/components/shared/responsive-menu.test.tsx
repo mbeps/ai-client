@@ -63,7 +63,7 @@ describe("ResponsiveMenu", () => {
         />,
       );
 
-      const trigger = screen.getByRole("button");
+      const trigger = screen.getByRole("button", { name: "Test Menu" });
       await user.click(trigger);
 
       // Link Item renders as an anchor with menuitem role due to asChild
@@ -121,7 +121,7 @@ describe("ResponsiveMenu", () => {
         />,
       );
 
-      const trigger = screen.getByRole("button");
+      const trigger = screen.getByRole("button", { name: "Mobile Menu Title" });
       await user.click(trigger);
 
       // Mobile drawer links
@@ -160,7 +160,7 @@ describe("ResponsiveMenu", () => {
         />,
       );
 
-      const trigger = screen.getByRole("button");
+      const trigger = screen.getByRole("button", { name: "Mobile Menu" });
       await user.click(trigger);
 
       const link = screen.getByRole("link", { name: /clickable link item/i });

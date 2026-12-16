@@ -3,6 +3,7 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
 const {
+  mockSelectWhere,
   mockInsertReturning,
   mockInsertValues,
   mockUpdateReturning,
@@ -13,6 +14,8 @@ const {
   mockWithSubagentLinkLock,
   mockDb,
 } = vi.hoisted(() => {
+  const mockSelectWhere = vi.fn();
+  const mockSelectFrom = vi.fn(() => ({ where: mockSelectWhere }));
   const mockInsertReturning = vi.fn();
   const mockInsertValues = vi.fn(() => ({ returning: mockInsertReturning }));
   const mockUpdateReturning = vi.fn();
@@ -22,10 +25,12 @@ const {
   const mockValidateTargetSubagentIds = vi.fn();
   const mockWithSubagentLinkLock = vi.fn();
   const mockDb = {
+    select: vi.fn(() => ({ from: mockSelectFrom })),
     insert: vi.fn(() => ({ values: mockInsertValues })),
     update: vi.fn(() => ({ set: mockUpdateSet })),
   };
   return {
+    mockSelectWhere,
     mockInsertReturning,
     mockInsertValues,
     mockUpdateReturning,
@@ -39,7 +44,7 @@ const {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
 vi.mock("@/lib/agents/validate-subagent-links", () => ({
@@ -79,6 +84,7 @@ const SAMPLE_PROJECT = {
 describe("project-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectWhere.mockResolvedValue([{ total: 0 }]);
     mockFilterOwnedKbIds.mockResolvedValue([KB_ID]);
     mockValidateTargetSubagentIds.mockResolvedValue({ ok: true, value: true });
     mockWithSubagentLinkLock.mockImplementation(
@@ -155,6 +161,60 @@ describe("project-service", () => {
         subagentIds: [SUB_ID],
       });
       expect(okRes).toEqual({ ok: true, value: SAMPLE_PROJECT });
+    });
+
+    it("enforces per-user project cap (UG-16)", async () => {
+      mockSelectWhere.mockResolvedValueOnce([{ total: 100 }]);
+      const res = await createProjectForUser(USER_ID, { name: "Too Many" });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: expect.stringContaining("100"),
+        }),
+      });
+      expect(mockInsertValues).not.toHaveBeenCalled();
+    });
+
+    it("deduplicates ID arrays on create and update", async () => {
+      mockInsertReturning.mockResolvedValueOnce([SAMPLE_PROJECT]);
+      await createProjectForUser(USER_ID, {
+        name: "Dedup",
+        tools: ["t1", "t1"],
+        skillIds: ["s1", "s1"],
+        promptIds: ["p1", "p1"],
+        subagentIds: [SUB_ID, SUB_ID],
+      });
+      expect(mockValidateTargetSubagentIds).toHaveBeenCalledWith(
+        USER_ID,
+        [SUB_ID],
+        undefined,
+        mockDb,
+      );
+      expect(mockInsertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tools: ["t1"],
+          skillIds: ["s1"],
+          promptIds: ["p1"],
+          subagentIds: [SUB_ID],
+        }),
+      );
+
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_PROJECT]);
+      await updateProjectForUser(USER_ID, PROJECT_ID, {
+        tools: ["t2", "t2"],
+        skillIds: ["s2", "s2"],
+        promptIds: ["p2", "p2"],
+        subagentIds: [SUB_ID, SUB_ID],
+      });
+      expect(mockUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tools: ["t2"],
+          skillIds: ["s2"],
+          promptIds: ["p2"],
+          subagentIds: [SUB_ID],
+        }),
+      );
     });
   });
 

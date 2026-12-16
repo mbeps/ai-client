@@ -53,18 +53,20 @@ function mapToolPartToState(
   index: number,
 ): ToolCallState {
   const state = part.state;
-  const isDone = state === "output-available" || state === "output-error";
-  const result =
-    state === "output-error"
-      ? {
-          error:
-            typeof part.errorText === "string"
-              ? part.errorText
-              : "Tool execution failed",
-        }
-      : state === "output-available"
-        ? part.output
-        : undefined;
+  const isErrorState = state === "output-error" || state === "output-denied";
+  const isDone = state === "output-available" || isErrorState;
+  const fallbackError =
+    state === "output-denied"
+      ? "Tool execution denied"
+      : "Tool execution failed";
+  const result = isErrorState
+    ? {
+        error:
+          typeof part.errorText === "string" ? part.errorText : fallbackError,
+      }
+    : state === "output-available"
+      ? part.output
+      : undefined;
 
   return {
     toolCallId:

@@ -20,10 +20,18 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
+const mockFindOwnedChat = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+);
+
+vi.mock("@/lib/chat/find-owned-chat", () => ({
+  findOwnedChat: mockFindOwnedChat,
+}));
+
 const mockDbSelect = vi.hoisted(() => {
   const chain = {
     from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockResolvedValue([{ id: "11111111-1111-4111-8111-111111111111" }]),
+    where: vi.fn().mockResolvedValue([{ id: "22222222-2222-4222-8222-222222222222" }]),
   };
   return {
     select: vi.fn(() => chain),
@@ -33,7 +41,7 @@ const mockDbSelect = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: mockDbSelect }));
 vi.mock("@/drizzle/schemas/chat-schema", () => ({
-  chat: { id: "id", userId: "userId" },
+  message: { id: "id", chatId: "chatId" },
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -72,8 +80,11 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: false,
       retryAfterSeconds: 42,
     });
+    mockFindOwnedChat.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
     mockDbSelect.chain.where.mockResolvedValue([
-      { id: "11111111-1111-4111-8111-111111111111" },
+      { id: "22222222-2222-4222-8222-222222222222" },
     ]);
   });
 
@@ -82,7 +93,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+    mockFindOwnedChat.mockResolvedValueOnce(null);
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",
@@ -178,9 +189,14 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
   });
 
   it("returns 400 when request body is not valid JSON", async () => {
-    const req = {
-      json: vi.fn().mockRejectedValue(new Error("Unexpected token")),
-    } as unknown as Request;
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: "{not-valid-json",
+    });
 
     const res = await POST(req);
     expect(res.status).toBe(400);
@@ -190,7 +206,40 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
     });
   });
 
+  it("returns 413 when payload exceeds 64 KB and 404 when userMessageId is missing in chat", async () => {
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    const hugeRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ pad: "a".repeat(70 * 1024) }),
+      }),
+    );
+    expect(hugeRes.status).toBe(413);
+
+    mockFindOwnedChat.mockResolvedValueOnce({
+      id: "11111111-1111-4111-8111-111111111111",
+    });
+    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+    const missingMsgRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(missingMsgRes.status).toBe(404);
+  });
+
   it("returns 400 when schema validation fails", async () => {
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
     const req = new Request("http://localhost/api/chat", {
       method: "POST",
       body: JSON.stringify({
@@ -295,7 +344,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockDbSelect.chain.where.mockRejectedValueOnce(new Error("Database connection lost"));
+    mockFindOwnedChat.mockRejectedValueOnce(new Error("Database connection lost"));
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",

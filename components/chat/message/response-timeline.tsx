@@ -8,6 +8,7 @@ import { Trace } from "@/components/ui/trace";
 import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
 import type { ToolCall } from "@/types/chat/tool-call";
 import type { ToolResult } from "@/types/chat/tool-result";
+import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
@@ -19,6 +20,7 @@ export interface ResponseTimelineProps {
   toolCalls?: ToolCall[];
   toolResults?: ToolResult[];
   activeToolCalls?: ToolCallState[];
+  pendingApprovals?: PendingApproval[];
   messageId?: string;
   chatId?: string;
 }
@@ -34,6 +36,7 @@ export function ResponseTimeline({
   toolCalls,
   toolResults,
   activeToolCalls,
+  pendingApprovals,
   messageId,
   chatId,
 }: ResponseTimelineProps) {
@@ -45,8 +48,16 @@ export function ResponseTimeline({
         activeToolCalls,
         toolCalls,
         toolResults,
+        pendingApprovals,
       }),
-    [reasoning, isStreamingReasoning, activeToolCalls, toolCalls, toolResults],
+    [
+      reasoning,
+      isStreamingReasoning,
+      activeToolCalls,
+      toolCalls,
+      toolResults,
+      pendingApprovals,
+    ],
   );
 
   if (steps.length === 0) return null;

@@ -75,9 +75,28 @@ describe("next.config", () => {
     vi.stubEnv("S3_ENDPOINT", "");
     const { default: config } = await importConfig();
 
-    expect(config.experimental.serverActions.bodySizeLimit).toBe("50mb");
+    expect(config.experimental.serverActions.bodySizeLimit).toBe("55mb");
     const hostnames = config.images.remotePatterns.map((p) => p.hostname);
     expect(hostnames).toContain("avatars.githubusercontent.com");
     expect(hostnames).toContain("cdn.discordapp.com");
+  });
+
+  it("omits deprecated X-XSS-Protection, adds Permissions-Policy, and hardens CSP directives", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("S3_ENDPOINT", "");
+    const { default: config } = await importConfig();
+
+    const headers = await config.headers();
+    const allHeaders = headers[0].headers;
+
+    expect(allHeaders.some((h) => h.key === "X-XSS-Protection")).toBe(false);
+    const permissions = allHeaders.find((h) => h.key === "Permissions-Policy");
+    expect(permissions?.value).toContain("camera=()");
+    expect(permissions?.value).toContain("microphone=()");
+    expect(permissions?.value).toContain("geolocation=()");
+
+    const csp = allHeaders.find((h) => h.key === "Content-Security-Policy")?.value;
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
   });
 });

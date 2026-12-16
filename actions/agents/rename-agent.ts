@@ -2,6 +2,7 @@
 
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { agent } from "@/drizzle/schemas/agent-schema";
+import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { renameEntityFactory } from "@/lib/factories/rename-entity-factory";
@@ -26,6 +27,8 @@ const renameCustomAgent = renameEntityFactory<AgentRow>({
  */
 export const renameAgent = defineAction(
   async (id: string, name: string): Promise<Result<AgentRow, CommonError>> => {
+    // Authenticate first so anonymous callers cannot probe built-in IDs.
+    await requireSession();
     if (isBuiltInAgentId(id)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

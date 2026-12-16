@@ -1,4 +1,4 @@
-import type { ScratchpadAccessMode } from "@/drizzle/schemas/agent-schema";
+import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
 /**
@@ -10,9 +10,6 @@ export interface SubagentExecutionMetadata {
   isSubagent: true;
   agentRole: string;
   agent?: Agent;
-  parentInvocationId: string;
-  runId: string;
-  allocatedModel: string;
   scratchpadAccess?: ScratchpadAccessMode;
   scratchpadFiles?: string[];
   preloadedSkillInstructions?: string[];

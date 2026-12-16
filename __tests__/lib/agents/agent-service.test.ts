@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
 const {
+  mockSelectWhere,
   mockInsertReturning,
   mockInsertValues,
   mockUpdateReturning,
@@ -15,6 +16,8 @@ const {
   mockWithSubagentLinkLock,
   mockDb,
 } = vi.hoisted(() => {
+  const mockSelectWhere = vi.fn();
+  const mockSelectFrom = vi.fn(() => ({ where: mockSelectWhere }));
   const mockInsertReturning = vi.fn();
   const mockInsertValues = vi.fn(() => ({ returning: mockInsertReturning }));
   const mockUpdateReturning = vi.fn();
@@ -25,10 +28,12 @@ const {
   const mockValidateAgentCanBecomeOrchestrator = vi.fn();
   const mockWithSubagentLinkLock = vi.fn();
   const mockDb = {
+    select: vi.fn(() => ({ from: mockSelectFrom })),
     insert: vi.fn(() => ({ values: mockInsertValues })),
     update: vi.fn(() => ({ set: mockUpdateSet })),
   };
   return {
+    mockSelectWhere,
     mockInsertReturning,
     mockInsertValues,
     mockUpdateReturning,
@@ -43,7 +48,7 @@ const {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
 vi.mock("@/lib/agents/validate-subagent-links", () => ({
@@ -82,7 +87,6 @@ const SAMPLE_AGENT = {
   promptIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -90,6 +94,7 @@ const SAMPLE_AGENT = {
 describe("agent-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectWhere.mockResolvedValue([{ total: 0 }]);
     mockFilterOwnedKbIds.mockResolvedValue([KB_ID]);
     mockValidateTargetSubagentIds.mockResolvedValue({ ok: true, value: true });
     mockValidateAgentCanBecomeOrchestrator.mockResolvedValue({
@@ -160,6 +165,46 @@ describe("agent-service", () => {
         subagentIds: [SUB_ID],
       });
       expect(okRes).toEqual({ ok: true, value: SAMPLE_AGENT });
+    });
+
+    it("enforces per-user agent cap (UG-16)", async () => {
+      mockSelectWhere.mockResolvedValueOnce([{ total: 100 }]);
+      const res = await createAgentForUser(USER_ID, { name: "Too Many" });
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: expect.stringContaining("100"),
+        }),
+      });
+      expect(mockInsertValues).not.toHaveBeenCalled();
+    });
+
+    it("deduplicates ID arrays before persisting", async () => {
+      mockInsertReturning.mockResolvedValueOnce([SAMPLE_AGENT]);
+      await createAgentForUser(USER_ID, {
+        name: "Dedup",
+        knowledgebaseIds: [KB_ID, KB_ID],
+        tools: ["t1", "t1"],
+        skillIds: ["s1", "s1"],
+        promptIds: ["p1", "p1"],
+        subagentIds: [SUB_ID, SUB_ID],
+      });
+      expect(mockValidateTargetSubagentIds).toHaveBeenCalledWith(
+        USER_ID,
+        [SUB_ID],
+        undefined,
+        mockDb,
+      );
+      expect(mockInsertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          knowledgebaseIds: [KB_ID],
+          tools: ["t1"],
+          skillIds: ["s1"],
+          promptIds: ["p1"],
+          subagentIds: [SUB_ID],
+        }),
+      );
     });
   });
 
@@ -256,7 +301,6 @@ describe("agent-service", () => {
         promptIds: ["p1"],
         subagentIds: [SUB_ID],
         guardrails: DEFAULT_AGENT_GUARDRAILS,
-        avatar: "https://example.com/bot.png",
       });
       expect(okRes).toEqual({ ok: true, value: SAMPLE_AGENT });
     });
@@ -270,6 +314,56 @@ describe("agent-service", () => {
         ok: false,
         error: expect.objectContaining({ code: ERROR_CODE.NOT_FOUND }),
       });
+    });
+
+    it("merges partial guardrails via SQL JSONB concatenation and skips empty guardrails", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_AGENT]);
+      await updateAgentForUser(USER_ID, AGENT_ID, {
+        guardrails: { maxSteps: 5 },
+      });
+      const partialSet = mockUpdateSet.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(partialSet.guardrails).toBeDefined();
+      expect(partialSet.guardrails).not.toEqual({ maxSteps: 5 });
+
+      mockUpdateSet.mockClear();
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_AGENT]);
+      await updateAgentForUser(USER_ID, AGENT_ID, {
+        guardrails: {},
+      });
+      const emptySet = mockUpdateSet.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(emptySet.guardrails).toBeUndefined();
+    });
+
+    it("deduplicates ID arrays on update", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_AGENT]);
+      await updateAgentForUser(USER_ID, AGENT_ID, {
+        knowledgebaseIds: [KB_ID, KB_ID],
+        tools: ["t1", "t1"],
+        skillIds: ["s1", "s1"],
+        promptIds: ["p1", "p1"],
+        subagentIds: [SUB_ID, SUB_ID],
+      });
+      expect(mockValidateTargetSubagentIds).toHaveBeenCalledWith(
+        USER_ID,
+        [SUB_ID],
+        AGENT_ID,
+        mockDb,
+      );
+      expect(mockUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          knowledgebaseIds: [KB_ID],
+          tools: ["t1"],
+          skillIds: ["s1"],
+          promptIds: ["p1"],
+          subagentIds: [SUB_ID],
+        }),
+      );
     });
   });
 });

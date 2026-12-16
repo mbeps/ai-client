@@ -6,6 +6,7 @@ import { ProjectCard } from "@/components/project/project-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 /**
@@ -19,7 +20,7 @@ import { useAppStore } from "@/lib/store/use-app-store";
  */
 export default function ProjectsPage() {
   const projects = useAppStore((state) => state.projects);
-  const loadProjects = useAppStore((state) => state.loadProjects);
+  const { isLoading } = useResourceHydration(["projects"]);
 
   return (
     <ResourceListPage
@@ -30,7 +31,7 @@ export default function ProjectsPage() {
       renderCard={(project) => <ProjectCard project={project} />}
       emptyStateMessage="No projects yet. Create one to group chats with a shared system prompt."
       searchPlaceholder="Search projects..."
-      onMount={loadProjects}
+      isLoading={isLoading && projects.length === 0}
       action={
         <Button asChild className="w-full md:w-auto">
           <Link href={ROUTES.PROJECTS.new}>

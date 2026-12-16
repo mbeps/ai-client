@@ -136,23 +136,23 @@ describe("createPromptSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts valid assistantIds", () => {
+  it("accepts valid agentIds", () => {
     const result = createPromptSchema.safeParse({
       title: "Title",
       content: "Content",
       shortcut: "shortcut",
-      assistantIds: ["asst-123", "asst-456"],
+      agentIds: ["asst-123", "asst-456"],
     });
     expect(result.success).toBe(true);
   });
 
-  it("accepts both projectIds and assistantIds provided together", () => {
+  it("accepts both projectIds and agentIds provided together", () => {
     const result = createPromptSchema.safeParse({
       title: "Title",
       content: "Content",
       shortcut: "shortcut",
       projectIds: ["proj-123"],
-      assistantIds: ["asst-123"],
+      agentIds: ["asst-123"],
     });
     expect(result.success).toBe(true);
   });
@@ -180,12 +180,24 @@ describe("updatePromptSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts updating projectIds and assistantIds together", () => {
+  it("accepts updating projectIds and agentIds together", () => {
     const result = updatePromptSchema.safeParse({
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
     });
     expect(result.success).toBe(true);
+  });
+
+  it("enforces max 100 items and max 100 chars per ID on updatePromptSchema", () => {
+    expect(
+      updatePromptSchema.safeParse({ projectIds: Array(101).fill("p") }).success,
+    ).toBe(false);
+    expect(
+      updatePromptSchema.safeParse({ agentIds: Array(101).fill("a") }).success,
+    ).toBe(false);
+    expect(
+      updatePromptSchema.safeParse({ projectIds: ["x".repeat(101)] }).success,
+    ).toBe(false);
   });
 });
 
@@ -211,7 +223,7 @@ describe("promptSchema, promptModeSchema, promptIdsSchema", () => {
       shortcut: "shortcut",
       content: "Content",
       projectIds: ["proj-1"],
-      assistantIds: ["asst-1"],
+      agentIds: ["asst-1"],
       createdAt: new Date(),
       updatedAt: new Date(),
     };

@@ -1,4 +1,4 @@
-import * as xlsx from "xlsx";
+import { buildSpreadsheetWorkbook } from "@/lib/artifacts/build-spreadsheet-workbook";
 import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 
@@ -6,7 +6,7 @@ const log = getLogger(["app", "artifacts", "download"]);
 
 /**
  * Downloads a canvas artifact as a file matching its content type:
- * - Spreadsheet: exported as `.xlsx` workbook
+ * - Spreadsheet: exported as `.xlsx` workbook (dynamically loading `xlsx`)
  * - Markdown: exported as `.md` file
  * - HTML: exported as `.html` file
  * - Mermaid: exported as `.mmd` diagram
@@ -15,7 +15,7 @@ const log = getLogger(["app", "artifacts", "download"]);
  * @param artifact - The artifact data to export.
  * @author Maruf Bepary
  */
-export function downloadArtifact(artifact: ArtifactData): void {
+export async function downloadArtifact(artifact: ArtifactData): Promise<void> {
   if (typeof window === "undefined" || !artifact) return;
 
   const title = artifact.title || "artifact";
@@ -23,34 +23,8 @@ export function downloadArtifact(artifact: ArtifactData): void {
 
   if (artifact.type === "spreadsheet") {
     try {
-      const parsed = JSON.parse(artifact.content);
-      const workbook = xlsx.utils.book_new();
-
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        Array.isArray(parsed.sheets)
-      ) {
-        // Multi-sheet format
-        parsed.sheets.forEach((sheet: any) => {
-          const flatData = sheet.data.map((row: any) =>
-            row.map((cell: any) =>
-              cell && typeof cell === "object" && "v" in cell ? cell.v : cell,
-            ),
-          );
-          const worksheet = xlsx.utils.aoa_to_sheet(flatData);
-          xlsx.utils.book_append_sheet(
-            workbook,
-            worksheet,
-            sheet.name || "Sheet1",
-          );
-        });
-      } else if (Array.isArray(parsed)) {
-        // Legacy array format
-        const worksheet = xlsx.utils.json_to_sheet(parsed);
-        xlsx.utils.book_append_sheet(workbook, worksheet, "Sheet1");
-      }
-
+      const xlsx = await import("xlsx");
+      const workbook = buildSpreadsheetWorkbook(xlsx, artifact.content);
       xlsx.writeFile(workbook, `${safeTitle}.xlsx`);
     } catch (err) {
       log.error("Failed to export spreadsheet artifact as XLSX", { err });

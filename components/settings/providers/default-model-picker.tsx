@@ -120,8 +120,12 @@ function ModelSelectRow({
         <Combobox
           items={items}
           value={value}
-          onValueChange={(nextValue) => onSelect(nextValue as ModelItem)}
-          itemToStringValue={(item) => (item as ModelItem).label}
+          onValueChange={(nextValue) => {
+            if (nextValue) {
+              onSelect(nextValue as ModelItem);
+            }
+          }}
+          itemToStringValue={(item) => (item as ModelItem | null)?.label ?? ""}
           disabled={disabled}
         >
           <ComboboxInput
@@ -215,7 +219,7 @@ export function DefaultModelPicker({
         toast.error(res.error.message || fallbackError);
         return;
       }
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
       toast.success(successMessage);
     } catch (error) {

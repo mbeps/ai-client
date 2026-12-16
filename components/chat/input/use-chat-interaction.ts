@@ -11,7 +11,8 @@ import {
 } from "@/hooks/chat/use-mention-commands";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
-import { AttachmentVisionUnsupportedError } from "@/lib/error/attachment-vision-unsupported-error";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { filterAccessibleSkills } from "@/lib/skills/filter-accessible-skills";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -78,14 +79,21 @@ export interface ChatInteractionProps {
  * @author Maruf Bepary
  */
 function calculateSkillTokens(
-  skills: Skill[],
+  accessibleSkills: Skill[],
   selectedSkills: Set<string>,
   supportsTools: boolean,
+  skillMode?: "dynamic" | "none" | "specific",
 ): { selectedSkillTokens: number; availableSkillCount: number } {
-  const enabledSkills = skills.filter((s) => s.enabled);
+  if (skillMode === "none") {
+    return { selectedSkillTokens: 0, availableSkillCount: 0 };
+  }
   let injected = 0;
-  for (const skill of enabledSkills) {
-    if (!selectedSkills.has(skill.id)) continue;
+  let unselectedCount = 0;
+  for (const skill of accessibleSkills) {
+    if (!selectedSkills.has(skill.id)) {
+      unselectedCount += 1;
+      continue;
+    }
     injected += estimateTokens(skill.content);
     if (skill.files) {
       for (const f of skill.files) {
@@ -93,21 +101,19 @@ function calculateSkillTokens(
       }
     }
   }
-  const catalog = supportsTools ? enabledSkills.length : 0;
+  const catalog = supportsTools ? unselectedCount : 0;
   return { selectedSkillTokens: injected, availableSkillCount: catalog };
 }
 
 /**
- * Checks is send disabled.
+ * Checks whether sending is disabled.
  *
- * @param hasNoModels - Target has no models
- * @param input - Target input
- * @param attachmentsCount - Target attachments count
- * @param hasPrompts - Target has prompts
- * @param hasAssistant - Target has assistant
- * @param skillsCount - Target skills count
- * @param kbsCount - Target kbs count
- * @returns The resolved result
+ * @param hasNoModels - Whether no models are configured
+ * @param isModelsLoading - Whether models are still loading
+ * @param input - Current text input
+ * @param attachmentsCount - Number of staged attachments
+ * @param hasPrompts - Whether slash/MCP prompts are attached
+ * @returns True when sending should be disabled
  * @author Maruf Bepary
  */
 function checkIsSendDisabled(
@@ -116,19 +122,9 @@ function checkIsSendDisabled(
   input: string,
   attachmentsCount: number,
   hasPrompts: boolean,
-  hasAssistant: boolean,
-  skillsCount: number,
-  kbsCount: number,
 ): boolean {
   if (hasNoModels || isModelsLoading) return true;
-  return (
-    !input.trim() &&
-    attachmentsCount === 0 &&
-    !hasPrompts &&
-    !hasAssistant &&
-    skillsCount === 0 &&
-    kbsCount === 0
-  );
+  return !input.trim() && attachmentsCount === 0 && !hasPrompts;
 }
 
 /**
@@ -143,8 +139,6 @@ export interface UseChatInteractionOptions {
   setInput: (val: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   canMentionAssistant: boolean;
-  thread?: import("@/types/message/message").Message[];
-  onCompact?: (modelId?: string) => void | Promise<void>;
   reasoningEffort?: ReasoningEffort;
 }
 
@@ -160,7 +154,12 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     options;
 
   const handleVisionUnsupported = useCallback(
-    () => services.handleApiError(new AttachmentVisionUnsupportedError()),
+    () =>
+      services.handleApiError({
+        code: ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED,
+        message:
+          "The selected model does not support image analysis. Please switch to a vision-enabled model.",
+      }),
     [services.handleApiError],
   );
 
@@ -172,30 +171,45 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
 
   const selections = useChatInputSelections(props);
 
-  const { selectedSkillTokens, availableSkillCount } = calculateSkillTokens(
-    services.skills,
-    selections.selectedSkills,
-    services.supportsTools,
+  const skillScopeContext = useMemo(
+    () => ({
+      projectId: props.projectId,
+      agentId: props.assistantId,
+      skillMode: props.skillMode,
+      skillIds: props.skillIds,
+    }),
+    [props.projectId, props.assistantId, props.skillMode, props.skillIds],
+  );
+
+  const accessibleSkills = useMemo(
+    () => filterAccessibleSkills(services.skills, skillScopeContext),
+    [services.skills, skillScopeContext],
+  );
+
+  const { selectedSkillTokens, availableSkillCount } = useMemo(
+    () =>
+      calculateSkillTokens(
+        accessibleSkills,
+        selections.selectedSkills,
+        services.supportsTools,
+        props.skillMode,
+      ),
+    [
+      accessibleSkills,
+      selections.selectedSkills,
+      services.supportsTools,
+      props.skillMode,
+    ],
   );
 
   const promptScopeContext = useMemo(
     () => ({
       projectId: props.projectId,
-      assistantId: props.assistantId,
+      agentId: props.assistantId,
       promptMode: props.promptMode,
       allowedPromptIds: props.promptIds,
     }),
     [props.projectId, props.assistantId, props.promptMode, props.promptIds],
-  );
-
-  const skillScopeContext = useMemo(
-    () => ({
-      projectId: props.projectId,
-      assistantId: props.assistantId,
-      skillMode: props.skillMode,
-      skillIds: props.skillIds,
-    }),
-    [props.projectId, props.assistantId, props.skillMode, props.skillIds],
   );
 
   const canCompact = useMemo(
@@ -306,9 +320,6 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     input,
     attachments.attachments.length,
     prompts.promptList.length > 0,
-    Boolean(mentions.selectedAssistant),
-    selections.selectedSkills.size,
-    selections.selectedKbs.size,
   );
 
   const submit = useChatSubmit({

@@ -1,3 +1,5 @@
+import { parseJsonRecord } from "@/lib/chat/parse-json-record";
+
 /** Workspace entity domains that can be mutated by chat tools. */
 export type WorkspaceChangeDomain =
   | "skills"
@@ -18,24 +20,7 @@ const TOOL_DOMAIN_MAP: Record<string, WorkspaceChangeDomain | undefined> = {
   manage_prompt: "prompts",
   manage_workflow: "workflows",
   save_memory: "memories",
-  manage_memory: "memories",
 };
-
-function readPayload(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw === "string") {
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object"
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  }
-  return raw && typeof raw === "object"
-    ? (raw as Record<string, unknown>)
-    : null;
-}
 
 function isSuccessfulMutation(payload: Record<string, unknown>): boolean {
   if (payload.success === false || payload.error) {
@@ -71,7 +56,7 @@ export function extractWorkspaceChangesFromToolResults(
     const domain = TOOL_DOMAIN_MAP[record.toolName];
     if (!domain) continue;
 
-    const payload = readPayload(record.result);
+    const payload = parseJsonRecord(record.result);
     if (!payload || !isSuccessfulMutation(payload)) continue;
 
     domains.add(domain);

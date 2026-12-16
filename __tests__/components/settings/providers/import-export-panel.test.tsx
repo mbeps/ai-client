@@ -169,7 +169,9 @@ describe("ImportExportPanel UI component", () => {
       expect(importProviderRegistry).toHaveBeenCalledTimes(1);
     });
 
-    expect(invalidateProviderRegistryCache).toHaveBeenCalledTimes(1);
+    expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
+      silent: true,
+    });
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("Imported: 1 providers, 2 models");
     expect(fileInput.value).toBe("");
@@ -241,6 +243,104 @@ describe("ImportExportPanel UI component", () => {
     });
 
     expect(fileInput.value).toBe("");
+  });
+
+  describe("import validation", () => {
+    function pick(file: File) {
+      const utils = render(
+        <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
+      );
+      const input = utils.container.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+      return input;
+    }
+
+    it("rejects files larger than 5 MB without reading or importing them", async () => {
+      const file = new File(["{}"], "big.json", { type: "application/json" });
+      Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
+      const textSpy = vi.spyOn(file, "text");
+
+      pick(file);
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "Import file is too large (max 5 MB)",
+        ),
+      );
+      expect(textSpy).not.toHaveBeenCalled();
+      expect(importProviderRegistry).not.toHaveBeenCalled();
+    });
+
+    it("rejects malformed JSON", async () => {
+      pick(new File(["{nope"], "bad.json", { type: "application/json" }));
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Import file is not valid JSON"),
+      );
+      expect(importProviderRegistry).not.toHaveBeenCalled();
+    });
+
+    it("rejects JSON that does not match the registry schema", async () => {
+      pick(new File(['{"providers":"x"}'], "bad.json", { type: "application/json" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(importProviderRegistry).not.toHaveBeenCalled();
+    });
+
+    it("surfaces server-side import errors", async () => {
+      vi.mocked(importProviderRegistry).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "blocked" },
+      } as never);
+      pick(
+        new File(
+          [
+            JSON.stringify({
+              version: "1",
+              exportedAt: new Date().toISOString(),
+              providers: [
+                { name: "A", baseUrl: "http://localhost:11434/v1", requiresKey: false, models: [] },
+              ],
+            }),
+          ],
+          "ok.json",
+          { type: "application/json" },
+        ),
+      );
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("blocked"));
+    });
+  });
+
+  describe("export failures", () => {
+    it("toasts when export-all returns an error result or throws", async () => {
+      const user = userEvent.setup();
+      render(<ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />);
+      vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
+        ok: false,
+        error: { message: "nope" },
+      } as never);
+      await user.click(screen.getByRole("button", { name: /Export All/i }));
+      expect(toast.error).toHaveBeenCalledWith("nope");
+
+      vi.mocked(exportProviderRegistry).mockRejectedValueOnce(new Error("boom"));
+      await user.click(screen.getByRole("button", { name: /Export All/i }));
+      expect(toast.error).toHaveBeenCalledWith("boom");
+    });
+
+    it("toasts when a single-provider export fails or throws", async () => {
+      const user = userEvent.setup();
+      render(<ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />);
+      vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
+        ok: false,
+        error: { message: "" },
+      } as never);
+      await user.click(screen.getByRole("button", { name: /OpenAI/i }));
+      expect(toast.error).toHaveBeenCalledWith("Failed to export provider");
+
+      vi.mocked(exportProviderRegistry).mockRejectedValueOnce("x");
+      await user.click(screen.getByRole("button", { name: /OpenAI/i }));
+      expect(toast.error).toHaveBeenLastCalledWith("Failed to export provider");
+    });
   });
 });
 

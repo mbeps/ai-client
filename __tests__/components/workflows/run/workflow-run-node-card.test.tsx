@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { WorkflowRunNodeCard } from "@/components/workflows/run/workflow-run-node-card";
 import type {
   WorkflowNode,
@@ -147,5 +147,31 @@ describe("WorkflowRunNodeCard", () => {
 
     expect(screen.getByText("Iterations: 4/5")).toBeInTheDocument();
     expect(screen.getByText("Truncated")).toBeInTheDocument();
+  });
+
+  it("supports keyboard activation on node card header and stops propagation from output buttons", () => {
+    const onClick = vi.fn();
+    const state: WorkflowNodeRunState = {
+      status: "completed",
+      summary: "Hello",
+    };
+
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={state}
+        isSelected={false}
+        onClick={onClick}
+      />,
+    );
+
+    const headerBtn = screen.getByRole("button", {
+      name: "Select Extract Invoices",
+    });
+    fireEvent.keyDown(headerBtn, { key: "Enter" });
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(headerBtn, { key: " " });
+    expect(onClick).toHaveBeenCalledTimes(2);
   });
 });

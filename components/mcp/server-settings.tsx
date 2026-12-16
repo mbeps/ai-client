@@ -66,7 +66,7 @@ export function ServerSettings({ serverId }: ServerSettingsProps) {
       await loadMcpServers();
       toast.success(isInstalled ? "Tool uninstalled" : "MCP server deleted");
       router.refresh();
-      router.push(ROUTES.CONNECTORS.path);
+      router.push(ROUTES.SETTINGS.CONNECTORS.path);
     } catch {
       toast.error(
         isInstalled

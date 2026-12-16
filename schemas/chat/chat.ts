@@ -1,12 +1,18 @@
 import { z } from "zod";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
 import { PROMPTS } from "@/config/prompts";
+import { tryParseJson } from "@/lib/app-tools/normalise-tool-input";
 import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
 } from "@/schemas/agent/agent";
 import { reasoningEffortSchema } from "@/schemas/providers/provider-registry";
-import { dateField, idField } from "@/schemas/shared-fields";
+import { dateField, idField, modelIdField } from "@/schemas/shared-fields";
+
+/**
+ * Maximum allowed serialized metadata length (1 MB) for chat messages.
+ */
+export const MAX_MESSAGE_METADATA_LENGTH = 1_000_000;
 
 /**
  * Validates per-chat or per-tool execution approval mode.
@@ -30,7 +36,7 @@ export const approvalDecisionSchema = z
  * Metadata stores JSON-serialized tool calls and extended-thinking tokens.
  * Use when saving individual messages in a chat conversation tree structure.
  *
- * @see {@link lib/actions/chats/}} for message persistence actions
+ * @see {@link actions/chats/}} for message persistence actions
  * @see {@link types/message/message.ts} for Message type
  * @author Maruf Bepary
  */
@@ -40,33 +46,47 @@ export const persistMessageSchema = z
     role: z.enum(["user", "assistant", "system"]),
     content: z.string(),
     parentId: idField.nullable(),
-    metadata: z.string().nullable().optional(),
+    metadata: z.string().max(MAX_MESSAGE_METADATA_LENGTH).nullable().optional(),
   })
   .refine(
     (val) => {
-      if (val.role === "user") {
-        return val.content.trim().length > 0;
+      if (val.role !== "user") {
+        return true;
       }
-      return true;
+      if (val.content.trim().length > 0) {
+        return true;
+      }
+      if (val.metadata) {
+        try {
+          const parsed = JSON.parse(val.metadata) as {
+            hasAttachments?: unknown;
+          };
+          if (parsed?.hasAttachments === true) {
+            return true;
+          }
+        } catch {
+          return false;
+        }
+      }
+      return false;
     },
     { message: "User message content cannot be empty", path: ["content"] },
   );
 
 /**
  * Validates chat creation data from form input or API calls.
- * Title optional (1-255 chars); projectId and assistantId optional UUIDs for binding chats to resources.
- * Null values allow chats without project or assistant association (standalone chats).
+ * Title optional (1-255 chars); projectId and agentId optional IDs for binding chats to resources.
+ * Null values allow chats without project or agent association (standalone chats).
  * Use when creating a new conversation thread via createChat server action.
- * Enables flexible chat organization via optional project/assistant scoping.
+ * Enables flexible chat organization via optional project/agent scoping.
  *
- * @see {@link lib/actions/chats/create-chat.ts} for chat creation action
+ * @see {@link actions/chats/create-chat.ts} for chat creation action
  * @author Maruf Bepary
  */
 export const createChatSchema = z.object({
   title: z.string().min(1).max(255).optional(),
   projectId: idField.nullable().optional(),
   agentId: agentIdOrBuiltInField.nullable().optional(),
-  assistantId: idField.nullable().optional(),
 });
 
 /**
@@ -75,7 +95,7 @@ export const createChatSchema = z.object({
  * Single-field schema for efficient rename requests.
  * Use when renaming an existing chat conversation via renameChat server action.
  *
- * @see {@link lib/actions/chats/rename-chat.ts} for rename action
+ * @see {@link actions/chats/rename-chat.ts} for rename action
  * @author Maruf Bepary
  */
 export const renameChatSchema = z.object({
@@ -88,7 +108,7 @@ export const renameChatSchema = z.object({
  * Allows "unbinding" chats from projects (standalone mode) when null is provided.
  * Use when reassigning a chat to a different project or unbinding it via moveChatserver action.
  *
- * @see {@link lib/actions/chats/move-chat.ts} for move action
+ * @see {@link actions/chats/move-chat.ts} for move action
  * @author Maruf Bepary
  */
 export const moveChatSchema = z.object({
@@ -97,7 +117,7 @@ export const moveChatSchema = z.object({
 
 /**
  * Validates the full chat object for the store.
- * Includes metadata for navigation and display (projectName, assistantName).
+ * Includes metadata for navigation and display (projectName, agentName).
  * currentLeafId tracks the active message in the tree for branching conversations.
  * All fields required for complete chat state representation in Zustand store.
  *
@@ -108,59 +128,13 @@ export const chatSchema = z.object({
   title: z.string(),
   projectId: idField.nullable().optional(),
   agentId: agentIdOrBuiltInField.nullable().optional(),
-  assistantId: idField.nullable().optional(),
   workflowId: idField.nullable().optional(),
   knowledgebaseId: idField.nullable().optional(),
   projectName: z.string().optional(),
   agentName: z.string().optional(),
-  assistantName: z.string().optional(),
   createdAt: dateField.optional(),
   updatedAt: z.date(),
   currentLeafId: idField.nullable(),
-});
-
-/**
- * Validates message metadata capturing AI reasoning, tool invocations, and results.
- * Stores optional tool calls array (with ids, names, args), tool results array.
- * Reasoning text from extended-thinking models; model identifier for audit/versioning.
- * All fields optional since not all messages have tools or reasoning.
- * Use when persisting extended message context with tool execution traces and AI thinking.
- *
- * @see {@link lib/actions/chats/}} for message persistence with metadata
- * @author Maruf Bepary
- */
-export const messageMetadataSchema = z.object({
-  toolCalls: z
-    .array(
-      z.object({
-        toolCallId: z.string(),
-        toolName: z.string(),
-        args: z.unknown(),
-      }),
-    )
-    .optional(),
-  toolResults: z
-    .array(
-      z.object({
-        toolCallId: z.string(),
-        toolName: z.string(),
-        result: z.unknown(),
-      }),
-    )
-    .optional(),
-  reasoning: z.string().optional(),
-  reasoningEffort: reasoningEffortSchema.optional(),
-  approvalMode: approvalModeSchema.optional(),
-  model: z.string().optional(),
-  compaction: z
-    .object({
-      compactedCount: z.number().int().nonnegative(),
-      originalTokens: z.number().int().nonnegative().optional(),
-      compactedTokens: z.number().int().nonnegative().optional(),
-      model: z.string().optional(),
-      auto: z.boolean().optional(),
-    })
-    .optional(),
 });
 
 /**
@@ -171,7 +145,7 @@ export const messageMetadataSchema = z.object({
 export const compactChatSchema = z
   .object({
     chatId: idField,
-    modelId: z.string().max(100).optional(),
+    modelId: modelIdField.optional(),
   })
   .strict();
 
@@ -186,16 +160,15 @@ export const chatRequestSchema = z
   .object({
     chatId: idField,
     userMessageId: idField,
-    model: z.string().max(100).optional(),
+    model: modelIdField.optional(),
     selectedServerIds: z.array(z.string()).max(20).optional(),
     selectedTools: z.array(z.string()).max(100).optional(),
     selectedAgentId: agentIdOrBuiltInField.optional(),
-    selectedAssistantId: idField.optional(),
     selectedSkillIds: z.array(z.string()).max(20).optional(),
     selectedKbIds: z.array(idField).max(5).optional(),
     subagentsEnabled: z.boolean().optional(),
     subagentIds: z.array(subagentTargetIdField).max(20).optional(),
-    subagentModelId: z.string().max(100).optional(),
+    subagentModelId: modelIdField.optional(),
     reasoningEffort: reasoningEffortSchema.optional(),
     approvalMode: approvalModeSchema.optional(),
   })
@@ -234,42 +207,24 @@ const manageArtifactBaseFields = {
 };
 
 /**
- * Normalises input for manage_artifact tool.
- * Tolerates JSON strings and nested { artifact: ... } wrappers from various AI models,
- * allowing the advertised JSON Schema to remain a clean, single-object schema.
- *
- * @param val - Raw input parameter passed from model invocation
- * @returns Normalised unnested input object or original value
- * @author Maruf Bepary
+ * Unwraps JSON strings and nested `{ [key]: ... }` wrappers from AI model tool calls,
+ * allowing advertised JSON Schemas to remain flat single-object schemas.
  */
-function normaliseManageArtifactInput(val: unknown): unknown {
-  let target = val;
-  if (typeof target === "string") {
-    try {
-      target = JSON.parse(target);
-    } catch {
-      return val;
-    }
-  }
+function unwrapToolWrapper(val: unknown, key: string): unknown {
+  const target = tryParseJson(val);
   if (
     typeof target === "object" &&
     target !== null &&
     !Array.isArray(target) &&
-    "artifact" in target &&
-    typeof (target as { artifact?: unknown }).artifact === "object" &&
-    (target as { artifact?: unknown }).artifact !== null
+    key in target &&
+    typeof (target as Record<string, unknown>)[key] === "object" &&
+    (target as Record<string, unknown>)[key] !== null
   ) {
-    return (target as { artifact: unknown }).artifact;
+    return (target as Record<string, unknown>)[key];
   }
   return target;
 }
 
-/**
- * Base Zod object schema for manage_artifact tool parameters before preprocessing.
- * Defines the strict shape of artifact modifications and creation payloads.
- *
- * @author Maruf Bepary
- */
 const manageArtifactBaseSchema = z.object(manageArtifactBaseFields);
 
 /**
@@ -278,16 +233,13 @@ const manageArtifactBaseSchema = z.object(manageArtifactBaseFields);
  * while advertising a clean single-object schema to AI models without anyOf.
  */
 export const manageArtifactSchema = Object.assign(
-  z.preprocess(normaliseManageArtifactInput, manageArtifactBaseSchema),
+  z.preprocess(
+    (val) => unwrapToolWrapper(val, "artifact"),
+    manageArtifactBaseSchema,
+  ),
   { shape: manageArtifactBaseSchema.shape },
 );
 
-/**
- * Base Zod schema defining the query payload for searching knowledge bases.
- * Enforces string trimming and length bounds for vector search.
- *
- * @author Maruf Bepary
- */
 const searchKnowledgeBaseBaseSchema = z.object({
   query: z
     .string()
@@ -300,46 +252,13 @@ const searchKnowledgeBaseBaseSchema = z.object({
 });
 
 /**
- * Normalises input for search_knowledge_base tool.
- * Tolerates JSON strings and nested { search_knowledge_base: ... } wrappers,
- * allowing the advertised JSON Schema to remain a clean, single-object schema.
- *
- * @param val - Raw input parameter passed from model tool call
- * @returns Normalised query object or raw value
- * @author Maruf Bepary
- */
-function normaliseSearchKnowledgeBaseInput(val: unknown): unknown {
-  let target = val;
-  if (typeof target === "string") {
-    try {
-      target = JSON.parse(target);
-    } catch {
-      return val;
-    }
-  }
-  if (
-    typeof target === "object" &&
-    target !== null &&
-    !Array.isArray(target) &&
-    "search_knowledge_base" in target &&
-    typeof (target as { search_knowledge_base?: unknown })
-      .search_knowledge_base === "object" &&
-    (target as { search_knowledge_base?: unknown }).search_knowledge_base !==
-      null
-  ) {
-    return (target as { search_knowledge_base: unknown }).search_knowledge_base;
-  }
-  return target;
-}
-
-/**
  * Validates parameters for the internal search_knowledge_base tool.
  * Uses preprocess to tolerate JSON strings and nested wrappers,
  * advertising a clean single-object schema to AI models without anyOf.
  */
 export const searchKnowledgeBaseSchema = Object.assign(
   z.preprocess(
-    normaliseSearchKnowledgeBaseInput,
+    (val) => unwrapToolWrapper(val, "search_knowledge_base"),
     searchKnowledgeBaseBaseSchema,
   ),
   { shape: searchKnowledgeBaseBaseSchema.shape },
@@ -351,7 +270,7 @@ export const searchKnowledgeBaseSchema = Object.assign(
  * Null value allows disabling RAG context for the chat.
  * Use when associating or disassociating a knowledge base with a chat via updateChatKnowledgebase action.
  *
- * @see {@link lib/actions/chats/update-chat-knowledgebase.ts} for update action
+ * @see {@link actions/chats/update-chat-knowledgebase.ts} for update action
  * @author Maruf Bepary
  */
 export const updateChatKnowledgebaseSchema = z.object({

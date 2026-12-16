@@ -44,16 +44,25 @@ export function ProjectSettingsTab({
       </div>
       <div className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium">Project Name</label>
+          <label htmlFor="project-name-input" className="text-sm font-medium">
+            Project Name
+          </label>
           <Input
+            id="project-name-input"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Project name"
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium">Description</label>
+          <label
+            htmlFor="project-description-input"
+            className="text-sm font-medium"
+          >
+            Description
+          </label>
           <Textarea
+            id="project-description-input"
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
             placeholder="Describe this project..."

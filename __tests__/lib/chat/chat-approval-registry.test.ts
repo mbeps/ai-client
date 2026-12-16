@@ -200,4 +200,25 @@ describe("chatApprovalRegistry", () => {
 
     expect(() => ac.abort()).not.toThrow();
   });
+
+  it("reuses the same globalThis instance across module reloads outside test env", async () => {
+    const sym = Symbol.for("ai-client.chatApprovalRegistry");
+    try {
+      vi.resetModules();
+      vi.doMock("@/config/env", () => ({
+        env: { NODE_ENV: "production", VITEST: undefined },
+      }));
+      const mod1 = await import("@/lib/chat/chat-approval-registry");
+      vi.resetModules();
+      const mod2 = await import("@/lib/chat/chat-approval-registry");
+      expect(mod1.chatApprovalRegistry).toBe(mod2.chatApprovalRegistry);
+      expect((globalThis as Record<symbol, unknown>)[sym]).toBe(
+        mod1.chatApprovalRegistry,
+      );
+    } finally {
+      delete (globalThis as Record<symbol, unknown>)[sym];
+      vi.doUnmock("@/config/env");
+      vi.resetModules();
+    }
+  });
 });

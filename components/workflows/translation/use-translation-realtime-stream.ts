@@ -2,6 +2,8 @@
 
 import { useRealtime } from "inngest/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { toast } from "sonner";
+import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import { getTranslationRealtimeToken } from "@/actions/workflows/get-translation-realtime-token";
 import {
   applyTranslationRealtimeEvent,
@@ -34,20 +36,19 @@ export interface UseTranslationRealtimeStreamParams {
  */
 function processNewRealtimeMessages(
   allMessages: readonly unknown[],
-  lastIndex: number,
+  processedMessages: WeakSet<object>,
   setTranslatedText: React.Dispatch<React.SetStateAction<string>>,
   setIsLoading: (loading: boolean) => void,
-): number {
-  const startIndex = allMessages.length < lastIndex ? 0 : lastIndex;
-  for (let i = startIndex; i < allMessages.length; i++) {
-    const msg = allMessages[i] as
-      | { data?: RealtimeTranslationEvent }
-      | undefined;
-    if (msg?.data) {
+): void {
+  for (const rawMsg of allMessages) {
+    if (!rawMsg || typeof rawMsg !== "object") continue;
+    if (processedMessages.has(rawMsg)) continue;
+    processedMessages.add(rawMsg);
+    const msg = rawMsg as { data?: RealtimeTranslationEvent };
+    if (msg.data) {
       applyTranslationRealtimeEvent(msg.data, setTranslatedText, setIsLoading);
     }
   }
-  return allMessages.length;
 }
 
 /**
@@ -62,7 +63,8 @@ export function useTranslationRealtimeStream(
 ) {
   const { activeTranslationId, isLoading, setTranslatedText, setIsLoading } =
     params;
-  const lastProcessedIndexRef = useRef(0);
+  const processedMessagesRef = useRef(new WeakSet<object>());
+  const prevIdRef = useRef<string | null>(activeTranslationId);
   const apiBaseUrl = useMemo(() => getRealtimeApiBaseUrl(), []);
 
   const fetchTranslationToken = useCallback(async () => {
@@ -72,7 +74,7 @@ export function useTranslationRealtimeStream(
     return res.value;
   }, [activeTranslationId]);
 
-  const { messages } = useRealtime({
+  const { messages, error, connectionStatus } = useRealtime({
     channel: activeTranslationId
       ? translationChannel({ translationId: activeTranslationId })
       : undefined,
@@ -80,20 +82,85 @@ export function useTranslationRealtimeStream(
     token: fetchTranslationToken,
     enabled: Boolean(activeTranslationId && isLoading),
     historyLimit: null,
+    pauseOnHidden: false,
     apiBaseUrl,
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset pointer on translationId change
-  useEffect(() => {
-    lastProcessedIndexRef.current = 0;
-  }, [activeTranslationId]);
+  const reconcileFromDb = useCallback(async (): Promise<boolean> => {
+    if (!activeTranslationId) return false;
+    try {
+      const res = await getLatestTranslationAction();
+      if (!res.ok || !res.value || res.value.id !== activeTranslationId) {
+        return false;
+      }
+      if (res.value.status === "completed") {
+        if (res.value.translatedText) {
+          setTranslatedText(res.value.translatedText);
+        }
+        setIsLoading(false);
+        return true;
+      }
+      if (res.value.status === "failed") {
+        setIsLoading(false);
+        toast.error(res.value.errorMessage || "Translation failed");
+        return true;
+      }
+    } catch {
+      // Ignore transient reconciliation error
+    }
+    return false;
+  }, [activeTranslationId, setIsLoading, setTranslatedText]);
 
   useEffect(() => {
-    lastProcessedIndexRef.current = processNewRealtimeMessages(
+    if (!error || !isLoading) return;
+    let cancelled = false;
+    void reconcileFromDb().then((settled) => {
+      if (cancelled) return;
+      if (!settled) {
+        setIsLoading(false);
+        toast.error(
+          error instanceof Error ? error.message : "Translation stream error",
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [error, isLoading, reconcileFromDb, setIsLoading]);
+
+  useEffect(() => {
+    if (!isLoading || !activeTranslationId) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const runCheck = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      void reconcileFromDb().finally(() => {
+        inFlight = false;
+      });
+    };
+
+    if (connectionStatus === "open") {
+      runCheck();
+    }
+    const timer = setInterval(runCheck, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isLoading, activeTranslationId, connectionStatus, reconcileFromDb]);
+
+  useEffect(() => {
+    if (prevIdRef.current !== activeTranslationId) {
+      prevIdRef.current = activeTranslationId;
+      processedMessagesRef.current = new WeakSet();
+    }
+    processNewRealtimeMessages(
       messages.all,
-      lastProcessedIndexRef.current,
+      processedMessagesRef.current,
       setTranslatedText,
       setIsLoading,
     );
-  }, [messages.all, setTranslatedText, setIsLoading]);
+  }, [activeTranslationId, messages.all, setTranslatedText, setIsLoading]);
 }

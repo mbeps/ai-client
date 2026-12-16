@@ -9,17 +9,16 @@ import { KnowledgebaseNotReadyError } from "@/lib/error/knowledgebase-not-ready-
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { getLogger } from "@/lib/logger";
+import { applyRRF } from "@/lib/rag/apply-rrf";
+import { embedQuery } from "@/lib/rag/embed-query";
 import {
   deletePointsByDocumentId,
   searchKeywordChunks,
   searchSemanticVectors,
 } from "@/lib/rag/qdrant-client";
+import type { ChunkResult, ScoredChunk } from "@/types/rag/chunk-result";
 
 const log = getLogger(["app", "rag", "search"]);
-
-import { applyRRF } from "@/lib/rag/apply-rrf";
-import { embedQuery } from "@/lib/rag/embed-query";
-import type { ChunkResult, ScoredChunk } from "@/types/rag/chunk-result";
 
 /**
  * Performs hybrid retrieval over one or more knowledge bases using vector + full-text search in Qdrant.
@@ -48,7 +47,12 @@ export async function hybridSearch(
   userId: string,
   topK = env.RAG_TOP_K,
   documentIds?: string[],
+  abortSignal?: AbortSignal,
 ): Promise<ChunkResult[]> {
+  if (topK <= 0) {
+    return [];
+  }
+
   const normalizedQuery = query.trim();
 
   if (!normalizedQuery) {
@@ -83,7 +87,9 @@ export async function hybridSearch(
   // 2. Search
   let embedding: number[];
   try {
-    embedding = await embedQuery(normalizedQuery, userId);
+    embedding = abortSignal
+      ? await embedQuery(normalizedQuery, userId, abortSignal)
+      : await embedQuery(normalizedQuery, userId);
   } catch (err) {
     if (isRateLimitError(err)) {
       throw new RateLimitError(normalizeRateLimitMessage(err));
@@ -139,6 +145,7 @@ export async function hybridSearch(
         and(
           inArray(kbDocument.id, candidateDocIds),
           inArray(kbDocument.kbId, kbIds),
+          eq(kbDocument.status, "ready"),
         ),
       );
     const existingDocIds = new Set(existingDocs.map((d) => d.id));

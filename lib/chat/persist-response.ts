@@ -3,7 +3,7 @@ import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { getLogger } from "@/lib/logger";
 
-const log = getLogger(["chat", "persist"]);
+const log = getLogger(["app", "chat", "persist"]);
 
 /**
  * Represents persist assistant response params.
@@ -30,62 +30,64 @@ export async function persistAssistantResponse(
 ): Promise<boolean> {
   const { chatId, assistantMessageId, content, parentId, metadata } = params;
 
-  if (parentId) {
-    const [parentExists] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.id, parentId), eq(message.chatId, chatId)))
-      .limit(1);
-
-    if (!parentExists) {
-      log.info(
-        "Parent message deleted concurrently; skipping assistant persistence (chatId: {chatId}, parentId: {parentId})",
-        { chatId, parentId },
-      );
-      return false;
-    }
-
-    // If the client already persisted a partial message (user pressed Stop),
-    // skip insertion to avoid overwriting the saved partial content.
-    const [existing] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(
-        and(
-          eq(message.chatId, chatId),
-          eq(message.parentId, parentId),
-          eq(message.role, "assistant"),
-        ),
-      )
-      .limit(1);
-
-    if (existing) return false;
-  }
-
   try {
-    const [inserted] = await db
-      .insert(message)
-      .values({
-        id: assistantMessageId,
-        chatId,
-        role: "assistant",
-        content,
-        parentId: parentId ?? null,
-        metadata,
-      })
-      .onConflictDoNothing()
-      .returning({ id: message.id });
+    return await db.transaction(async (tx) => {
+      if (parentId) {
+        const [parentExists] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(and(eq(message.id, parentId), eq(message.chatId, chatId)))
+          .limit(1);
 
-    if (!inserted) {
-      return false;
-    }
+        if (!parentExists) {
+          log.info(
+            "Parent message deleted concurrently; skipping assistant persistence (chatId: {chatId}, parentId: {parentId})",
+            { chatId, parentId },
+          );
+          return false;
+        }
 
-    await db
-      .update(chat)
-      .set({ currentLeafId: assistantMessageId, updatedAt: new Date() })
-      .where(eq(chat.id, chatId));
+        // If the client already persisted a partial message (user pressed Stop),
+        // skip insertion to avoid overwriting the saved partial content.
+        const [existing] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(
+            and(
+              eq(message.chatId, chatId),
+              eq(message.parentId, parentId),
+              eq(message.role, "assistant"),
+            ),
+          )
+          .limit(1);
 
-    return true;
+        if (existing) return false;
+      }
+
+      const [inserted] = await tx
+        .insert(message)
+        .values({
+          id: assistantMessageId,
+          chatId,
+          role: "assistant",
+          content,
+          parentId: parentId ?? null,
+          metadata,
+        })
+        .onConflictDoNothing()
+        .returning({ id: message.id });
+
+      if (!inserted) {
+        return false;
+      }
+
+      await tx
+        .update(chat)
+        .set({ currentLeafId: assistantMessageId, updatedAt: new Date() })
+        .where(eq(chat.id, chatId));
+
+      return true;
+    });
   } catch (error: unknown) {
     const err = error as Record<string, unknown> | null;
     const cause = err?.cause as Record<string, unknown> | undefined;
@@ -96,8 +98,7 @@ export async function persistAssistantResponse(
     const isFkViolation =
       code === "23503" ||
       messageText.includes("foreign key constraint") ||
-      messageText.includes("message_chat_id_chat_id_fk") ||
-      messageText.includes("message_parent_id_message_id_fk");
+      messageText.includes("message_chat_id_chat_id_fk");
 
     if (isFkViolation) {
       log.info(
@@ -150,4 +151,35 @@ export async function updateAssistantResponse(
     .returning({ id: message.id });
 
   return Boolean(updated);
+}
+
+/**
+ * Persists a new assistant response or updates an existing parked/partial row.
+ *
+ * @param params - Target message identifiers, payload, and update flag
+ * @returns `true` if persisted or updated, `false` otherwise
+ */
+export async function saveOrUpdateAssistantResponse(params: {
+  chatId: string;
+  assistantMessageId: string;
+  parentId: string | undefined;
+  content: string;
+  metadata: string | null;
+  isUpdate?: boolean;
+}): Promise<boolean> {
+  if (params.isUpdate) {
+    return updateAssistantResponse({
+      messageId: params.assistantMessageId,
+      chatId: params.chatId,
+      content: params.content,
+      metadata: params.metadata,
+    });
+  }
+  return persistAssistantResponse({
+    chatId: params.chatId,
+    assistantMessageId: params.assistantMessageId,
+    content: params.content,
+    parentId: params.parentId,
+    metadata: params.metadata,
+  });
 }

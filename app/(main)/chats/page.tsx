@@ -17,7 +17,6 @@ export default async function ChatsPage() {
     title: row.title,
     projectId: row.projectId ?? undefined,
     agentId: row.agentId ?? undefined,
-    assistantId: row.agentId ?? undefined,
     workflowId: row.workflowId ?? undefined,
     knowledgebaseId: row.knowledgebaseId ?? null,
     createdAt: new Date(row.createdAt),

@@ -14,9 +14,11 @@ vi.mock("next/headers", () => ({
 }));
 
 const getMcpOAuthCredentialByStateMock = vi.hoisted(() => vi.fn());
-const saveMcpOAuthCredentialMock = vi.hoisted(() => vi.fn());
+const saveMcpOAuthCredentialMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
 vi.mock("@/lib/mcp/oauth/mcp-oauth-credentials", () => ({
-  getMcpOAuthCredentialByState: getMcpOAuthCredentialByStateMock,
+  claimMcpOAuthCredentialByState: getMcpOAuthCredentialByStateMock,
   saveMcpOAuthCredential: saveMcpOAuthCredentialMock,
 }));
 
@@ -29,16 +31,30 @@ vi.mock("@ai-sdk/mcp", async (importOriginal) => {
   };
 });
 
-const dbMock = vi.hoisted(() => ({
-  query: {
+const dbMock = vi.hoisted(() => {
+  const query = {
     mcpServer: {
       findFirst: vi.fn(),
     },
     userMcpServerInstall: {
       findFirst: vi.fn(),
     },
-  },
-}));
+  };
+  return {
+    query,
+    select: vi.fn(() => ({
+      from: vi.fn((table: { id?: unknown }) => ({
+        where: vi.fn(async () => {
+          const isInstall = "serverId" in table;
+          const row = isInstall
+            ? await query.userMcpServerInstall.findFirst()
+            : await query.mcpServer.findFirst();
+          return row ? [row] : [];
+        }),
+      })),
+    })),
+  };
+});
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
 
 import { GET } from "@/app/api/mcp/oauth/callback/route";
@@ -86,18 +102,20 @@ describe("GET /api/mcp/oauth/callback", () => {
     expect(res.headers.get("location")).toContain("error=invalid_or_expired_state");
   });
 
-  it("redirects to error=forbidden when state userId does not match session", async () => {
+  it("passes session.user.id to claimMcpOAuthCredentialByState and redirects on null", async () => {
     getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
-    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce({
-      userId: "user-attacker",
-      serverId: "srv-1",
-    });
+    getMcpOAuthCredentialByStateMock.mockResolvedValueOnce(null);
 
     const req = new Request("http://localhost:3000/api/mcp/oauth/callback?code=c1&state=s1");
     const res = await GET(req);
 
+    expect(getMcpOAuthCredentialByStateMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "s1",
+      "user-1",
+    );
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toContain("error=forbidden");
+    expect(res.headers.get("location")).toContain("error=invalid_or_expired_state");
   });
 
   it("redirects to error=server_not_found when server row does not exist", async () => {
@@ -123,9 +141,11 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-1",
+      userId: "user-1",
       name: "OAuth Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
     });
     mcpAuthMock.mockResolvedValueOnce("AUTHORIZED");
 
@@ -137,7 +157,7 @@ describe("GET /api/mcp/oauth/callback", () => {
       expect.anything(),
       expect.objectContaining({
         serverId: "srv-1",
-        oauthState: null,
+        codeVerifier: null,
       }),
     );
     expect(res.status).toBe(307);
@@ -152,9 +172,11 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-1",
+      userId: "user-1",
       name: "OAuth Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
     });
     mcpAuthMock.mockRejectedValueOnce(new Error("Exchange error"));
 
@@ -173,14 +195,18 @@ describe("GET /api/mcp/oauth/callback", () => {
     });
     dbMock.query.mcpServer.findFirst.mockResolvedValueOnce({
       id: "srv-installed",
+      userId: "owner-1",
       name: "Public Server",
       url: "https://example.com/mcp",
       authType: "oauth",
+      enabled: true,
       isPublic: true,
       oauthClientId: null,
       oauthClientSecret: null,
     });
     dbMock.query.userMcpServerInstall.findFirst.mockResolvedValueOnce({
+      id: "inst-1",
+      enabled: true,
       oauthClientId: "install-client-id",
       oauthClientSecret: "install-client-secret",
     });
@@ -203,5 +229,31 @@ describe("GET /api/mcp/oauth/callback", () => {
     expect(res.headers.get("location")).toContain(
       "/settings/connectors/srv-installed?oauth=connected",
     );
+  });
+
+  it("catches unexpected errors in outer try/catch and redirects cleanly", async () => {
+    getSessionMock.mockRejectedValueOnce(new Error("Auth service down"));
+    const req = new Request(
+      "http://localhost:3000/api/mcp/oauth/callback?code=c1&state=s1",
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("error=oauth_callback_failed");
+  });
+
+  it("caps and sanitizes reflected error_description", async () => {
+    getSessionMock.mockResolvedValueOnce({ user: { id: "user-1" } });
+    const longDesc = `${"x".repeat(300)}\r\n<script>alert(1)</script>`;
+    const req = new Request(
+      `http://localhost:3000/api/mcp/oauth/callback?error=access_denied&error_description=${encodeURIComponent(longDesc)}`,
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    const parsed = new URL(location);
+    const reflected = parsed.searchParams.get("error_description") ?? "";
+    expect(reflected.length).toBeLessThanOrEqual(200);
+    expect(reflected).not.toContain("\r");
+    expect(reflected).not.toContain("\n");
   });
 });

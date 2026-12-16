@@ -98,3 +98,9 @@ describe("normalizeIngestErrorMessage", () => {
     expect(normalizeIngestErrorMessage(error)).toBe("Something unexpected happened");
   });
 });
+
+it("limits recursive JSON error unwrapping", () => {
+  let message = "underlying failure";
+  for (let i = 0; i < 6; i++) message = JSON.stringify({ message });
+  expect(normalizeIngestErrorMessage(new Error(message))).toBe(JSON.stringify({ message: "underlying failure" }));
+});

@@ -12,6 +12,21 @@ let initialized = false;
 const DIM = "\x1b[2m";
 const RESET = "\x1b[0m";
 
+function formatProperties(properties: Record<string, unknown>): string {
+  const keys = Object.keys(properties);
+  if (keys.length === 0) return "";
+  try {
+    const serialized = JSON.stringify(properties, (_key, value) =>
+      value instanceof Error
+        ? { name: value.name, message: value.message, stack: value.stack }
+        : value,
+    );
+    return ` ${DIM}${serialized}${RESET}`;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * ANSI console formatter with aligned columns, generous spacing, and subtle delimiters.
  */
@@ -31,8 +46,10 @@ const consoleFormatter = getAnsiColorFormatter({
     const levelStr = record.level.toUpperCase();
     const levelPad = " ".repeat(Math.max(0, 7 - levelStr.length));
 
+    const propsSuffix = formatProperties(record.properties);
+
     // 3. Assemble aligned row
-    return `${timestamp}  ${level}${levelPad}  ${paddedCategory}  ${DIM}│${RESET}  ${message}`;
+    return `${timestamp}  ${level}${levelPad}  ${paddedCategory}  ${DIM}│${RESET}  ${message}${propsSuffix}`;
   },
 });
 
@@ -42,14 +59,10 @@ const consoleFormatter = getAnsiColorFormatter({
 export function configureLoggingSync(): void {
   if (initialized) return;
 
-  const isTest =
-    typeof process !== "undefined" &&
-    ((env as any)?.NODE_ENV === "test" || Boolean((env as any)?.VITEST));
+  const isTest = env.NODE_ENV === "test" || Boolean(env.VITEST);
 
-  const logLevel =
-    typeof process !== "undefined" && (env as any)?.LOG_LEVEL
-      ? ((env as any).LOG_LEVEL as LogLevel)
-      : "info";
+  const logLevel: LogLevel =
+    typeof env.LOG_LEVEL === "string" ? env.LOG_LEVEL : "info";
 
   try {
     configureSync({
@@ -83,12 +96,12 @@ export function configureLoggingSync(): void {
 
   // Route AI SDK warnings through LogTape instead of unformatted process.emitWarning
   const aiWarningLog = getLogTapeLogger(["app", "ai", "warnings"]);
-  (globalThis as any).AI_SDK_LOG_WARNINGS = ({
+  (globalThis as unknown as Record<string, unknown>).AI_SDK_LOG_WARNINGS = ({
     warnings,
     provider,
     model,
   }: {
-    warnings: any[];
+    warnings: Array<{ type?: string; [key: string]: unknown }>;
     provider?: string;
     model?: string;
   }) => {
@@ -106,21 +119,19 @@ export function configureLoggingSync(): void {
           },
         );
       } else {
+        const featureText = w.feature
+          ? w.details
+            ? `${w.feature} - ${w.details}`
+            : w.feature
+          : undefined;
         aiWarningLog.warn("AI SDK warning ({provider}/{model}): {message}", {
           provider: resolvedProvider,
           model: resolvedModel,
-          message: w.message ?? w.feature ?? String(w),
+          message: w.message ?? featureText ?? String(w),
         });
       }
     }
   };
-}
-
-/**
- * Async entry point for application startup (optional instrumentation hook).
- */
-export async function configureLogging(): Promise<void> {
-  configureLoggingSync();
 }
 
 /**
@@ -138,44 +149,3 @@ export function getLogger(
   }
   return getLogTapeLogger(...args);
 }
-
-/**
- * Backward-compatible facade delegating to LogTape's root app logger.
- * Preserves legacy callsites while core modules migrate to domain-scoped getLogger.
- */
-export const logger = {
-  debug: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
-    getLogger(["app"]).debug(msg, ctx ?? {});
-  },
-  info: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
-    getLogger(["app"]).info(msg, ctx ?? {});
-  },
-  warn: (msg: string, ctx?: any, _userId?: string, _traceId?: string) => {
-    getLogger(["app"]).warn(msg, ctx ?? {});
-  },
-  error: (
-    msg: string,
-    err?: any,
-    ctx?: any,
-    _userId?: string,
-    _traceId?: string,
-  ) => {
-    const errorDetails =
-      err instanceof Error
-        ? { message: err.message, stack: err.stack, ...ctx }
-        : err !== undefined
-          ? { error: err, ...ctx }
-          : (ctx ?? {});
-    getLogger(["app"]).error(msg, errorDetails);
-  },
-  audit: (
-    action: string,
-    metadata: { userId: string; [key: string]: any },
-    _traceId?: string,
-  ) => {
-    getLogger(["app", "audit"]).info("Audit: {action}", {
-      action,
-      ...metadata,
-    });
-  },
-};

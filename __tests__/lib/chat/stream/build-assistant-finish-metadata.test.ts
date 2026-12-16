@@ -113,4 +113,60 @@ describe("buildAssistantFinishMetadata", () => {
       result: { error: "Tool execution was interrupted" },
     });
   });
+
+  it("omits synthetic interrupted error for paused tools when pendingApprovals is non-empty", () => {
+    const json = buildAssistantFinishMetadata({
+      model: "gpt-4o",
+      reasoning: "thinking",
+      completedTools: [
+        {
+          toolCallId: "tc-done",
+          toolName: "read_file",
+          args: { path: "a.txt" },
+          result: { content: "ok" },
+        },
+        {
+          toolCallId: "tc-done-mcp",
+          toolName: "list_issues",
+          serverName: "github",
+          args: {},
+          result: { issues: [] },
+        },
+        {
+          toolCallId: "tc-paused",
+          toolName: "write_file",
+          args: { path: "b.txt" },
+          result: undefined,
+        },
+      ],
+      pendingApprovals: [
+        {
+          approvalId: "app-1",
+          toolCallId: "tc-paused",
+          toolName: "write_file",
+          args: { path: "b.txt" },
+          signature: "sig-1",
+        },
+      ],
+      approvalRound: 1,
+      parentUserMessageId: "user-1",
+    });
+
+    const parsed = JSON.parse(json);
+    expect(parsed.toolCalls).toHaveLength(3);
+    expect(parsed.toolResults).toEqual([
+      {
+        toolCallId: "tc-done",
+        toolName: "read_file",
+        result: { content: "ok" },
+      },
+      {
+        toolCallId: "tc-done-mcp",
+        toolName: "list_issues",
+        serverName: "github",
+        result: { issues: [] },
+      },
+    ]);
+    expect(parsed.pendingApprovals).toHaveLength(1);
+  });
 });

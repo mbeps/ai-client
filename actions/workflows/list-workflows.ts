@@ -18,10 +18,29 @@ export const listWorkflows = defineAction(
     const session = await requireSession();
 
     const rows = await db
-      .select()
+      .select({
+        id: workflow.id,
+        userId: workflow.userId,
+        name: workflow.name,
+        description: workflow.description,
+        globalContext: workflow.globalContext,
+        modelId: workflow.modelId,
+        reasoningEffort: workflow.reasoningEffort,
+        tools: workflow.tools,
+        skillMode: workflow.skillMode,
+        skillIds: workflow.skillIds,
+        knowledgeBaseIds: workflow.knowledgeBaseIds,
+        subagentIds: workflow.subagentIds,
+        requiresFileUpload: workflow.requiresFileUpload,
+        canvasConfig: workflow.canvasConfig,
+        approvalConfig: workflow.approvalConfig,
+        createdAt: workflow.createdAt,
+        updatedAt: workflow.updatedAt,
+      })
       .from(workflow)
       .where(eq(workflow.userId, session.user.id))
-      .orderBy(desc(workflow.updatedAt));
+      .orderBy(desc(workflow.updatedAt))
+      .limit(200);
 
     if (rows.length === 0) {
       return ok([]);
@@ -68,7 +87,6 @@ export const listWorkflows = defineAction(
           requiresFileUpload: row.requiresFileUpload,
           canvasConfig: row.canvasConfig,
           approvalConfig: row.approvalConfig,
-          webhookSecret: row.webhookSecret,
           nodeCount: meta?.count ?? 0,
           hasManualTrigger: meta?.hasManual ?? false,
           hasWebhookTrigger: meta?.hasWebhook ?? false,

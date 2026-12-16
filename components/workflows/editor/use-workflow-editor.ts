@@ -1,14 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createWorkflow } from "@/actions/workflows/create-workflow";
 import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
 import { regenerateWebhookSecret } from "@/actions/workflows/regenerate-webhook-secret";
 import { updateWorkflow } from "@/actions/workflows/update-workflow";
-import { useWorkflowEditorStore } from "@/components/workflows/canvas/workflow-editor-store";
 import { useWorkflowEditorForm } from "@/components/workflows/editor/use-workflow-editor-form";
 import { useWorkflowRunDialog } from "@/components/workflows/editor/use-workflow-run-dialog";
 import { useWorkflowRuns } from "@/components/workflows/editor/use-workflow-runs";
@@ -20,6 +19,7 @@ import {
 } from "@/components/workflows/editor/workflow-editor-helpers";
 import { ROUTES } from "@/config/routes";
 import { useUserModels } from "@/hooks/use-user-models";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 import {
   extractLoopBodyMap,
   validateAndSortWorkflowGraph,
@@ -34,14 +34,6 @@ export interface UseWorkflowEditorParams {
   id: string;
   isNew: boolean;
   handleApiError: (err: unknown, fallbackMessage?: string) => boolean;
-}
-
-function hasManualTriggerFileUpload(nodes: WorkflowNode[]): boolean {
-  return nodes.some(
-    (node) =>
-      node.data.kind === "manual_trigger" &&
-      Boolean(node.data.requiresFileUpload),
-  );
 }
 
 /**
@@ -62,14 +54,20 @@ export function useWorkflowEditor({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const mountedRef = useRef(true);
+  const mutationSyncSeqRef = useRef(0);
 
-  const requiresFileUpload =
-    form.requiresFileUpload || hasManualTriggerFileUpload(form.nodes);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const { runs, isLoadingRuns } = useWorkflowRuns(id, isNew, handleApiError);
   const runDialog = useWorkflowRunDialog({
     workflowId: id,
-    requiresFileUpload,
+    requiresFileUpload: form.requiresFileUpload,
     handleApiError,
   });
 
@@ -80,47 +78,25 @@ export function useWorkflowEditor({
   ) => {
     const newNode =
       configuredNode ?? createDefaultWorkflowNode(type, position, form.nodes);
-    const nextNodes = [...form.nodes, newNode];
-    form.setNodes(nextNodes);
-    if (newNode.data.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
+    form.setNodes([...form.nodes, newNode]);
     if (!configuredNode) {
       setSelectedNodeId(newNode.id);
     }
   };
 
   const handleUpdateNode = (nodeId: string, updates: Partial<WorkflowNode>) => {
-    const nextNodes = form.nodes.map((node) =>
-      node.id === nodeId ? { ...node, ...updates } : node,
+    form.setNodes(
+      form.nodes.map((node) =>
+        node.id === nodeId ? { ...node, ...updates } : node,
+      ),
     );
-    form.setNodes(nextNodes);
-    if (updates.data?.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
   };
 
   const handleDeleteNode = (nodeId: string) => {
-    const deletedNode = form.nodes.find((node) => node.id === nodeId);
-    const nextNodes = form.nodes.filter((node) => node.id !== nodeId);
-    form.setNodes(nextNodes);
+    form.setNodes(form.nodes.filter((node) => node.id !== nodeId));
     form.setEdges(
       form.edges.filter(
         (edge) => edge.sourceNodeId !== nodeId && edge.targetNodeId !== nodeId,
-      ),
-    );
-    if (deletedNode?.data.kind === "manual_trigger") {
-      form.setRequiresFileUpload(hasManualTriggerFileUpload(nextNodes));
-    }
-  };
-
-  const handleRequiresFileUploadChange = (requires: boolean) => {
-    form.setRequiresFileUpload(requires);
-    form.setNodes(
-      form.nodes.map((node) =>
-        node.data.kind === "manual_trigger"
-          ? { ...node, data: { ...node.data, requiresFileUpload: requires } }
-          : node,
       ),
     );
   };
@@ -169,12 +145,20 @@ export function useWorkflowEditor({
       skillIds: form.skillIds,
       knowledgeBaseIds: form.knowledgeBaseIds,
       subagentIds: form.subagentIds,
-      requiresFileUpload,
+      requiresFileUpload: form.requiresFileUpload,
       canvasConfig: form.canvasConfig,
       approvalConfig: form.approvalConfig,
       nodes: form.nodes,
       edges: form.edges,
     });
+  };
+
+  const syncRemappedGraphIds = async () => {
+    const refreshed = await getWorkflow(id).catch(() => null);
+    if (refreshed?.ok && refreshed.value && mountedRef.current) {
+      form.setNodes(refreshed.value.nodes);
+      form.setEdges(refreshed.value.edges);
+    }
   };
 
   const handleSave = async (redirectQuery?: string) => {
@@ -201,6 +185,7 @@ export function useWorkflowEditor({
           handleApiError(res.error, "Failed to update workflow");
           return;
         }
+        await syncRemappedGraphIds();
         toast.success("Workflow updated successfully");
       }
     } catch (err) {
@@ -221,6 +206,7 @@ export function useWorkflowEditor({
       handleApiError(res.error, "Failed to save workflow before chat");
       return false;
     }
+    await syncRemappedGraphIds();
     return true;
   };
 
@@ -228,7 +214,9 @@ export function useWorkflowEditor({
 
   const handleWorkflowMutated = async () => {
     if (isNew) return;
+    const seq = ++mutationSyncSeqRef.current;
     const res = await getWorkflow(id);
+    if (!mountedRef.current || seq !== mutationSyncSeqRef.current) return;
     if (!res.ok) return;
     hydrateWorkflowFormState(res.value, {
       setName: form.setName,
@@ -280,8 +268,6 @@ export function useWorkflowEditor({
 
   return {
     ...form,
-    requiresFileUpload,
-    setRequiresFileUpload: handleRequiresFileUploadChange,
     hasNoModels,
     isSaving,
     isDeleting,

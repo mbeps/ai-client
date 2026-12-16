@@ -1,17 +1,18 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
-import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -31,17 +32,13 @@ const log = getLogger(["app", "actions", "model"]);
 export const setDefaultEmbeddingModel = defineAction(
   async (modelId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
+    const validatedModelId = idField.parse(modelId);
 
-    const [model] = await db
-      .select({ id: aiModel.id })
-      .from(aiModel)
-      .where(
-        and(
-          eq(aiModel.id, modelId),
-          eq(aiModel.userId, session.user.id),
-          inArray(aiModel.modelType, ["embedding", "both"]),
-        ),
-      );
+    const model = await findOwnedEnabledModel(
+      session.user.id,
+      validatedModelId,
+      ["embedding", "both"],
+    );
 
     if (!model) {
       return fail({
@@ -50,30 +47,47 @@ export const setDefaultEmbeddingModel = defineAction(
       });
     }
 
-    await db
-      .insert(userSettings)
-      .values({
-        userId: session.user.id,
-        defaultEmbeddingModelId: model.id,
-      })
-      .onConflictDoUpdate({
-        target: userSettings.userId,
-        set: {
-          defaultEmbeddingModelId: model.id,
-          updatedAt: new Date(),
-        },
-      });
-
-    if (env.RAG_MODE !== "file_read") {
-      // Mark all user's knowledgebases as stale
-      await db
-        .update(knowledgebase)
-        .set({
-          indexStatus: "stale",
-          updatedAt: new Date(),
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          defaultEmbeddingModelId: userSettings.defaultEmbeddingModelId,
         })
-        .where(eq(knowledgebase.userId, session.user.id));
-    }
+        .from(userSettings)
+        .where(eq(userSettings.userId, session.user.id));
+
+      await tx
+        .insert(userSettings)
+        .values({
+          userId: session.user.id,
+          defaultEmbeddingModelId: model.id,
+        })
+        .onConflictDoUpdate({
+          target: userSettings.userId,
+          set: {
+            defaultEmbeddingModelId: model.id,
+            updatedAt: new Date(),
+          },
+        });
+
+      if (
+        env.RAG_MODE !== "file_read" &&
+        existing?.defaultEmbeddingModelId !== model.id
+      ) {
+        // Mark all non-indexing user knowledgebases as stale
+        await tx
+          .update(knowledgebase)
+          .set({
+            indexStatus: "stale",
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(knowledgebase.userId, session.user.id),
+              ne(knowledgebase.indexStatus, "indexing"),
+            ),
+          );
+      }
+    });
 
     log.info("Default embedding model updated (id: {modelId})", {
       modelId,

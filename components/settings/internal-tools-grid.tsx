@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { updateInternalToolApproval } from "@/actions/user-settings/update-internal-tool-approval";
 import { InternalToolCard } from "@/components/settings/internal-tool-card";
@@ -12,6 +12,7 @@ import type {
   INTERNAL_TOOL_CATALOGUE,
   InternalToolCategory,
 } from "@/config/tools";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
@@ -36,16 +37,12 @@ const PERMISSION_TOAST_MESSAGE: Record<ToolPermissionMode, string> = {
  * {@link updateInternalToolApproval}.
  */
 export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
+  useResourceHydration(["userSettings"]);
   const userSettings = useAppStore((s) => s.userSettings);
-  const loadUserSettings = useAppStore((s) => s.loadUserSettings);
   const updateUserSettingsState = useAppStore((s) => s.updateUserSettingsState);
-  const [pendingTool, setPendingTool] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!userSettings) {
-      void loadUserSettings();
-    }
-  }, [loadUserSettings, userSettings]);
+  const [pendingTools, setPendingTools] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const overrides = useMemo(
     () => parseInternalToolApprovals(userSettings?.internalToolApprovals),
@@ -54,7 +51,7 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
 
   const handleToggleApproval = useCallback(
     async (toolName: string, nextApproval: ToolPermissionMode) => {
-      setPendingTool(toolName);
+      setPendingTools((prev) => new Set(prev).add(toolName));
       try {
         const res = await updateInternalToolApproval({
           toolName,
@@ -66,8 +63,14 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
         }
         updateUserSettingsState(res.value);
         toast.success(PERMISSION_TOAST_MESSAGE[nextApproval]);
+      } catch {
+        toast.error("Failed to update tool approval");
       } finally {
-        setPendingTool(null);
+        setPendingTools((prev) => {
+          const next = new Set(prev);
+          next.delete(toolName);
+          return next;
+        });
       }
     },
     [updateUserSettingsState],
@@ -93,11 +96,13 @@ export function InternalToolsGrid({ groups }: InternalToolsGridProps) {
                 name={tool.name}
                 displayName={tool.displayName}
                 description={tool.description}
-                category={tool.category}
                 approvalMode={resolveInternalToolApproval(tool.name, overrides)}
                 defaultApproval={tool.defaultApproval}
+                isPromptOnly={
+                  "isPromptOnly" in tool ? tool.isPromptOnly : false
+                }
                 onToggleApproval={handleToggleApproval}
-                disabled={pendingTool === tool.name}
+                disabled={pendingTools.has(tool.name)}
               />
             ))}
           </div>

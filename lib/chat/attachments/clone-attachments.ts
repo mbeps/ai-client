@@ -37,14 +37,20 @@ export async function cloneAttachments(
 
     const results = res.value;
 
-    return results.map((result) => {
-      const original = attachmentsToClone.find((a) => a.key === result.key);
-      return {
-        ...original!,
-        id: result.id,
-        key: result.key,
-        extractedText: result.extractedText ?? original?.extractedText,
-      } as Attachment;
+    return results.flatMap((result) => {
+      const original =
+        (result.sourceId
+          ? attachmentsToClone.find((a) => a.id === result.sourceId)
+          : undefined) ?? attachmentsToClone.find((a) => a.key === result.key);
+      if (!original) return [];
+      return [
+        {
+          ...original,
+          id: result.id,
+          key: result.key,
+          extractedText: result.extractedText ?? original.extractedText,
+        },
+      ];
     });
   } catch (err) {
     log.error("Attachment batch clone failed: {error}", {

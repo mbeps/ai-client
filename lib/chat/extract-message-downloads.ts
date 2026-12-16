@@ -10,12 +10,11 @@ import {
   getExtension,
   inferDownloadType,
 } from "@/lib/chat/downloads/download-type-inference";
+import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
-
-export { inferDownloadType };
 
 type RegisterDownloadFn = (
   url: string,
@@ -37,11 +36,22 @@ function canonicalizeUrl(url: string, rawTitle?: string): string {
   }
 }
 
-function resolveMcpServerName(tr: any, raw: any): string | undefined {
+function resolveMcpServerName(
+  tr: { serverName?: unknown },
+  raw: unknown,
+): string | undefined {
+  const rawRec = raw as
+    | {
+        _meta?: Record<string, { name?: string }>;
+        structuredContent?: { _meta?: Record<string, { name?: string }> };
+      }
+    | null
+    | undefined;
   return (
-    tr?.serverName ||
-    raw?._meta?.["io.modelcontextprotocol/serverInfo"]?.name ||
-    raw?.structuredContent?._meta?.["io.modelcontextprotocol/serverInfo"]?.name
+    (typeof tr?.serverName === "string" ? tr.serverName : undefined) ||
+    rawRec?._meta?.["io.modelcontextprotocol/serverInfo"]?.name ||
+    rawRec?.structuredContent?._meta?.["io.modelcontextprotocol/serverInfo"]
+      ?.name
   );
 }
 
@@ -73,25 +83,11 @@ function processToolOutput(
   }
 }
 
-function parseMetadataObject(
-  metadata: unknown,
-): Record<string, unknown> | null {
-  if (!metadata) return null;
-  try {
-    const meta = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
-    return typeof meta === "object" && meta !== null
-      ? (meta as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function extractDownloadsFromPersistedMetadata(
   metadata: unknown,
   registerItem: RegisterDownloadFn,
 ): void {
-  const meta = parseMetadataObject(metadata);
+  const meta = parseJsonRecord(metadata);
   if (!meta || !Array.isArray(meta.toolResults)) return;
 
   const toolCallsList = Array.isArray(meta.toolCalls) ? meta.toolCalls : [];
@@ -105,8 +101,8 @@ function extractDownloadsFromPersistedMetadata(
     const trRec = tr as Record<string, unknown>;
     const toolName =
       (typeof trRec.toolName === "string" && trRec.toolName) || "tool";
-    const matchingCall = toolCallsList.find(
-      (c: any) => c?.toolCallId === trRec.toolCallId,
+    const matchingCall = (toolCallsList as Array<Record<string, unknown>>).find(
+      (c) => c?.toolCallId === trRec.toolCallId,
     );
     const serverName = resolveMcpServerName(trRec, trRec.result);
     processToolOutput(
@@ -206,7 +202,7 @@ export function extractMessageDownloads(
     const filenameFromUrl = extractFilenameFromUrl(url);
     const trimmedTitle = rawTitle?.trim();
     let title: string;
-    if (trimmedTitle && !/^download|link|here|file$/i.test(trimmedTitle)) {
+    if (trimmedTitle && !/^(?:download|link|here|file)$/i.test(trimmedTitle)) {
       title = trimmedTitle;
     } else if (url.startsWith("data:")) {
       title = trimmedTitle || "download";

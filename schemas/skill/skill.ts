@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { dateField, idField, nameField } from "@/schemas/shared-fields";
-import { skillFilePathSchema } from "@/schemas/skill/skill-file";
+import {
+  hasSkillPathCollision,
+  skillBundledFilePathSchema,
+} from "@/schemas/skill/skill-file";
 
 /**
  * Maximum character length allowed for skill descriptions across schemas and database records.
@@ -37,26 +40,32 @@ const skillDescriptionSchema = z
  * @author Maruf Bepary
  */
 export const skillFileSchema = z.object({
-  path: skillFilePathSchema,
+  path: skillBundledFilePathSchema,
   content: z.string(),
 });
+
+export const bundledFilesSchema = z
+  .array(skillFileSchema)
+  .refine((files) => !hasSkillPathCollision(files.map((file) => file.path)), {
+    message:
+      "Bundled file paths must be unique (case-insensitive) and cannot conflict with parent folders",
+  });
 
 const baseSkillFields = {
   name: skillSlugSchema,
   displayName: nameField,
   description: skillDescriptionSchema,
   content: z.string().min(1, "Instructions content (SKILL.md) is required"),
-  files: z.array(skillFileSchema).default([]),
+  files: bundledFilesSchema.default([]),
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
 };
 
 /**
  * Validates new Agent Skill creation.
  * Follows Open Agent Skills specification requirements.
- * projectIds and assistantIds arrays scope the skill to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the skill to specific projects and/or agents.
  *
  * @author Maruf Bepary
  */
@@ -64,17 +73,24 @@ export const createSkillSchema = z.object(baseSkillFields);
 
 /**
  * Validates partial skill updates.
- * projectIds and assistantIds arrays scope the skill to specific projects and/or assistants.
+ * projectIds and agentIds arrays scope the skill to specific projects and/or agents.
  *
  * @author Maruf Bepary
  */
 export const updateSkillSchema = z
   .object(baseSkillFields)
-  .omit({ files: true, enabled: true })
+  .omit({
+    files: true,
+    enabled: true,
+    projectIds: true,
+    agentIds: true,
+  })
   .partial()
   .extend({
-    files: z.array(skillFileSchema).optional(),
+    files: bundledFilesSchema.optional(),
     enabled: z.boolean().optional(),
+    projectIds: z.array(z.string()).optional(),
+    agentIds: z.array(z.string()).optional(),
   });
 
 /**
@@ -92,22 +108,9 @@ export const skillSchema = z.object({
   files: z.array(skillFileSchema).default([]),
   enabled: z.boolean().default(true),
   projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).optional(),
-  assistantIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
   createdAt: dateField,
   updatedAt: dateField,
 });
 
-/**
- * Input payload shape for creating a new custom agent skill.
- *
- * @author Maruf Bepary
- */
-export type CreateSkillInput = z.infer<typeof createSkillSchema>;
-
-/**
- * Input payload shape for updating an existing agent skill.
- *
- * @author Maruf Bepary
- */
 export type UpdateSkillInput = z.infer<typeof updateSkillSchema>;

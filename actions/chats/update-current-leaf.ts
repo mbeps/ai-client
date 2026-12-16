@@ -3,8 +3,9 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { chat } from "@/drizzle/schemas/chat-schema";
+import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
@@ -31,8 +32,8 @@ export const updateCurrentLeaf = defineAction(
   ): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
 
-    const parsedChatId = z.string().uuid().safeParse(chatId);
-    const parsedLeafId = z.string().uuid().safeParse(leafId);
+    const parsedChatId = z.uuid().safeParse(chatId);
+    const parsedLeafId = z.uuid().safeParse(leafId);
 
     if (!parsedChatId.success || !parsedLeafId.success) {
       return fail({
@@ -44,20 +45,39 @@ export const updateCurrentLeaf = defineAction(
     const validatedChatId = parsedChatId.data;
     const validatedLeafId = parsedLeafId.data;
 
-    const [updated] = await db
+    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
+
+    if (!chatRow) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
+    const [leafRow] = await db
+      .select({ id: message.id })
+      .from(message)
+      .where(
+        and(
+          eq(message.id, validatedLeafId),
+          eq(message.chatId, validatedChatId),
+        ),
+      );
+
+    if (!leafRow) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Message not found",
+      });
+    }
+
+    await db
       .update(chat)
       .set({ currentLeafId: validatedLeafId, updatedAt: new Date() })
       .where(
         and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
       )
       .returning({ id: chat.id });
-
-    if (!updated) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
 
     log.debug(
       "Updated current chat leaf pointer (chatId: {chatId}, leafId: {leafId})",

@@ -99,6 +99,45 @@ describe("SkillsPicker", () => {
 
     expect(handleSelectSkills).toHaveBeenCalledWith(new Set(["s1", "s2"]));
   });
+
+  it("disables search, select all, and item toggling when disabled is true", () => {
+    const onToggleSkill = vi.fn();
+    render(
+      <SkillsPicker
+        skills={mockSkills}
+        selectedIds={new Set()}
+        onToggleSkill={onToggleSkill}
+        disabled={true}
+      />,
+    );
+
+    expect(screen.getByPlaceholderText("Search skills...")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /select all/i })).toBeDisabled();
+    fireEvent.click(screen.getByText("AI SDK Nextjs"));
+    expect(onToggleSkill).not.toHaveBeenCalled();
+  });
+
+  it("supports keyboard activation via Enter and Space on skill items", () => {
+    const onToggleSkill = vi.fn();
+    render(
+      <SkillsPicker
+        skills={mockSkills}
+        selectedIds={new Set()}
+        onToggleSkill={onToggleSkill}
+      />,
+    );
+
+    const item = screen
+      .getByText("AI SDK Nextjs")
+      .closest('[role="button"]') as HTMLElement;
+    expect(item).not.toBeNull();
+
+    fireEvent.keyDown(item, { key: "Enter" });
+    expect(onToggleSkill).toHaveBeenCalledWith("s1");
+
+    fireEvent.keyDown(item, { key: " " });
+    expect(onToggleSkill).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("SkillsPickerDialog", () => {

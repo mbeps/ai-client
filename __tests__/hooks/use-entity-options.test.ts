@@ -104,6 +104,26 @@ describe("useEntityOptions", () => {
       expect(mockToastSuccess).toHaveBeenCalledWith("Project renamed");
     });
 
+    it("returns false on Result failure and true on success", async () => {
+      const onRename = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, error: { message: "Denied" } })
+        .mockResolvedValueOnce({ ok: true, value: {} });
+      const { result } = renderHook(() =>
+        useEntityOptions({ id: "ent-1", type: "Project", onRename }),
+      );
+
+      let firstOk: boolean | undefined;
+      let secondOk: boolean | undefined;
+      await act(async () => {
+        firstOk = await result.current.handleRename("Fail Name");
+        secondOk = await result.current.handleRename("Good Name");
+      });
+
+      expect(firstOk).toBe(false);
+      expect(secondOk).toBe(true);
+    });
+
     it("shows an error toast and re-throws on failure", async () => {
       const onRename = vi.fn().mockRejectedValue(new Error("rename failed"));
       const { result } = renderHook(() =>

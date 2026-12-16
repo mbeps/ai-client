@@ -1,10 +1,12 @@
-import { generateText, isStepCount } from "ai";
+import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
+import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import {
   classifyAiStepError,
   collectStepTurnOutputs,
+  extractResumedToolResults,
 } from "@/lib/workflows/ai-step-turn-outputs";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import {
@@ -20,13 +22,12 @@ import {
   resolveStepCanvasPolicy,
   resolveStepFileContext,
 } from "@/lib/workflows/step-tool-filtering";
-import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
   applyCanvasToolEnforcement,
-  executeResumedToolDecisions,
-  type ResumedToolDecision,
+  extractWorkflowPendingApprovals,
   resolveWorkflowToolApprovalMap,
-  wrapToolsForWorkflowApproval,
+  type WorkflowApprovalResume,
 } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -41,6 +42,11 @@ import type {
   WorkflowApprovalConfig,
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
+
+export const WORKFLOW_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
 
 /** Parameters for `executeAiStepNode`. */
 export interface ExecuteAiStepNodeParams {
@@ -59,9 +65,11 @@ export interface ExecuteAiStepNodeParams {
   };
   context: Record<string, unknown>;
   resolvedProvider: ResolvedProvider;
-  allServers: any[];
-  runMcpTools: Record<string, any>;
+  allServers: Array<{ id: string; name: string }>;
+  runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
+  runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
   kbContext: string;
   skillCatalog: SkillSummary[];
   preloadedSkills: SkillRow[];
@@ -72,9 +80,10 @@ export interface ExecuteAiStepNodeParams {
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
-  resumedToolDecisions?: ResumedToolDecision[];
+  approvalResume?: WorkflowApprovalResume;
   agentPersonaPrompt?: string;
   effectiveTools?: string[];
+  fileContext?: string;
 }
 
 /** Result returned by `executeAiStepNode`. */
@@ -93,6 +102,7 @@ export type ExecuteAiStepNodeResult =
   | {
       status: "awaiting_tool_approval";
       pendingApprovals: PendingApproval[];
+      approvalMessages?: ModelMessage[];
       toolCalls: ToolCallState[];
     }
   | {
@@ -117,7 +127,212 @@ async function runStructuredExtraction(params: {
     schemaDescription: `Structured output for workflow step "${params.nodeName}"`,
     system: params.system,
     prompt: params.prompt,
+    timeout: WORKFLOW_LLM_TIMEOUT,
   })) as Record<string, unknown>;
+}
+
+async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
+  const {
+    nodeId,
+    userId,
+    data,
+    workflow,
+    context,
+    resolvedProvider,
+    allServers,
+    runMcpTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
+    kbContext,
+    skillCatalog,
+    preloadedSkills,
+    linkedSubagents,
+    currentAttachmentRows,
+    activeWorkbookFilePath,
+    activeArtifact,
+    dryRun,
+    approvalResume,
+    agentPersonaPrompt,
+    effectiveTools,
+  } = params;
+
+  const isStructured = data.outputMode === "structured";
+  const structuredFields = data.structuredOutputSchema?.fields ?? [];
+  const shouldDisableCanvas = isStructured || data.outputMode === "text";
+  const effectiveStepData = shouldDisableCanvas
+    ? { ...data, canvasMode: "disabled" as const }
+    : data;
+
+  const compiledPrompt = compileWorkflowTemplate(data.prompt, context);
+  const {
+    filteredTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    stepServerNames,
+  } = filterStepTools({
+    step: effectiveTools
+      ? { ...effectiveStepData, toolIds: effectiveTools }
+      : effectiveStepData,
+    workflowRow: effectiveTools
+      ? { ...workflow, tools: effectiveTools }
+      : workflow,
+    allServers,
+    runMcpTools,
+    runToolSourceMap,
+    runToolServerIdMap,
+    runToolRawNameMap,
+    userId,
+    skillCatalog,
+    activeWorkbookFilePath,
+    currentAttachmentRows,
+    dryRun,
+    linkedSubagents,
+    resolvedProvider,
+  });
+
+  assertStepModelCapabilities(
+    resolvedProvider,
+    filteredTools,
+    currentAttachmentRows,
+  );
+
+  const canvasPolicy = resolveStepCanvasPolicy(
+    effectiveStepData.canvasMode,
+    workflow.canvasConfig,
+  );
+  const enforcedTools = applyCanvasToolEnforcement(
+    filteredTools,
+    canvasPolicy.enforcedType,
+  );
+  const approvalMap = resolveWorkflowToolApprovalMap(
+    Object.keys(enforcedTools),
+    data.toolApprovalMode,
+    workflow.approvalConfig,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+  );
+
+  const fileContext =
+    activeWorkbookFilePath || params.fileContext === undefined
+      ? await resolveStepFileContext(
+          activeWorkbookFilePath,
+          currentAttachmentRows,
+          userId,
+        )
+      : params.fileContext;
+
+  const baseSystemPrompt = buildStepSystemPrompt({
+    compiledPrompt,
+    nodeData: data,
+    workflowRow: {
+      globalContext: workflow.globalContext,
+      canvasConfig: workflow.canvasConfig,
+    },
+    filteredTools: enforcedTools,
+    skillCatalog,
+    preloadedSkills,
+    kbContext,
+    fileContext,
+    dryRun,
+    linkedSubagents,
+    activeArtifact,
+    agentPersonaPrompt,
+  });
+
+  const hasDeniedDecision = Boolean(
+    approvalResume?.decisions.some((d) => !d.approved),
+  );
+  const systemPrompt = hasDeniedDecision
+    ? `${baseSystemPrompt}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
+    : baseSystemPrompt;
+
+  const initialUserMessage = "Please execute the task.";
+  const messages: ModelMessage[] = approvalResume
+    ? [
+        ...approvalResume.messages,
+        ...buildApprovalResumeMessages(
+          approvalResume.pendingApprovals,
+          approvalResume.decisions,
+        ),
+      ]
+    : [{ role: "user", content: initialUserMessage }];
+
+  return {
+    isStructured,
+    structuredFields,
+    enforcedTools,
+    toolSourceMap,
+    toolServerIdMap,
+    stepServerNames,
+    approvalMap,
+    systemPrompt,
+    initialUserMessage,
+    messages,
+    model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+    hasTools: Object.keys(enforcedTools).length > 0,
+    nodeId,
+  };
+}
+
+function buildPass1Instructions(
+  systemPrompt: string,
+  isStructured: boolean,
+  hasTools: boolean,
+  structuredFields: StructuredOutputField[],
+): string {
+  if (!isStructured || !hasTools) {
+    return systemPrompt;
+  }
+  const fieldList = structuredFields
+    .map(
+      (f) =>
+        `- ${f.name} (${f.type})${f.description ? `: ${f.description}` : ""}`,
+    )
+    .join("\n");
+  return `${systemPrompt}\n\nTarget structured output fields (ensure your final response includes all facts needed for these fields):\n${fieldList}`;
+}
+
+async function extractStructuredOutputAfterTools(params: {
+  model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
+  fields: StructuredOutputField[];
+  variableName: string;
+  nodeName: string;
+  resultText: string;
+  toolCalls: ToolCallState[];
+}): Promise<Record<string, unknown>> {
+  const { model, fields, variableName, nodeName, resultText, toolCalls } =
+    params;
+  const toolResultsText =
+    toolCalls.length > 0
+      ? toolCalls
+          .map((tc) => {
+            const serialized =
+              typeof tc.result === "string"
+                ? tc.result
+                : JSON.stringify(tc.result ?? null);
+            return `[${tc.toolName}]: ${serialized.slice(0, 2000)}`;
+          })
+          .join("\n")
+      : "";
+  const extractionPrompt = [
+    resultText || "Extract structured output from the completed task.",
+    toolResultsText ? `Tool outputs:\n${toolResultsText}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return runStructuredExtraction({
+    model,
+    fields,
+    variableName,
+    nodeName,
+    system:
+      "Extract and format the final response into the required structured JSON schema.",
+    prompt: extractionPrompt,
+  });
 }
 
 /**
@@ -135,151 +350,39 @@ export async function executeAiStepNode(
     userId,
     data,
     workflow,
-    context,
-    resolvedProvider,
-    allServers,
     runMcpTools,
     runToolSourceMap,
-    kbContext,
-    skillCatalog,
-    preloadedSkills,
-    linkedSubagents,
     currentAttachmentRows,
     currentOutputAttachmentIds,
     activeWorkbookFilePath,
     activeArtifact,
-    dryRun,
     emit,
-    resumedToolDecisions,
-    agentPersonaPrompt,
-    effectiveTools,
+    approvalResume,
   } = params;
 
   try {
     const isStructured = data.outputMode === "structured";
     const structuredFields = data.structuredOutputSchema?.fields ?? [];
     if (isStructured && structuredFields.length === 0) {
+      const errorMessage =
+        "Structured output mode requires at least one output field.";
+      await failWorkflowRun(runId, nodeId, errorMessage, emit);
       return {
         status: "failed",
-        errorMessage:
-          "Structured output mode requires at least one output field.",
+        errorMessage,
       };
     }
 
-    const shouldDisableCanvas = isStructured || data.outputMode === "text";
-    const effectiveStepData = shouldDisableCanvas
-      ? { ...data, canvasMode: "disabled" as const }
-      : data;
+    const prepared = await prepareAiStepExecution(params);
 
-    const compiledPrompt = compileWorkflowTemplate(data.prompt, context);
-    const { filteredTools, toolSourceMap, stepServerNames } = filterStepTools({
-      step: effectiveTools
-        ? { ...effectiveStepData, toolIds: effectiveTools }
-        : effectiveStepData,
-      workflowRow: effectiveTools
-        ? { ...workflow, tools: effectiveTools }
-        : workflow,
-      allServers,
-      runMcpTools,
-      runToolSourceMap,
-      userId,
-      skillCatalog,
-      activeWorkbookFilePath,
-      currentAttachmentRows,
-      dryRun,
-      linkedSubagents,
-      resolvedProvider,
-    });
-
-    assertStepModelCapabilities(
-      resolvedProvider,
-      filteredTools,
-      currentAttachmentRows,
-    );
-
-    const canvasPolicy = resolveStepCanvasPolicy(
-      effectiveStepData.canvasMode,
-      workflow.canvasConfig,
-    );
-    const enforcedTools = applyCanvasToolEnforcement(
-      filteredTools,
-      canvasPolicy.enforcedType,
-    );
-
-    const approvalMap = resolveWorkflowToolApprovalMap(
-      Object.keys(enforcedTools),
-      data.toolApprovalMode,
-      workflow.approvalConfig,
-      toolSourceMap,
-    );
-
-    let resumedSummary = "";
-    let resumedRawResults: Array<{
-      toolCallId: string;
-      toolName: string;
-      args: unknown;
-      result: unknown;
-    }> = [];
-
-    if (resumedToolDecisions && resumedToolDecisions.length > 0) {
-      const resumed = await executeResumedToolDecisions({
-        decisions: resumedToolDecisions,
-        rawTools: enforcedTools,
-        toolSourceMap,
-        nodeId,
-        emit,
-      });
-      resumedSummary = resumed.summaryLines.join("\n");
-      resumedRawResults = resumed.rawResults;
-    }
-
-    const interceptedApprovals: PendingApproval[] = [];
-    const wrappedTools = wrapToolsForWorkflowApproval({
-      tools: enforcedTools,
-      approvalMap,
-      toolSourceMap,
-      interceptedApprovals,
-      resumedToolDecisions,
-    });
-
-    const fileContext = await resolveStepFileContext(
-      activeWorkbookFilePath,
-      currentAttachmentRows,
-      userId,
-    );
-
-    const systemPrompt = buildStepSystemPrompt({
-      compiledPrompt,
-      nodeData: data,
-      workflowRow: {
-        globalContext: workflow.globalContext,
-        canvasConfig: workflow.canvasConfig,
-      },
-      filteredTools: wrappedTools,
-      skillCatalog,
-      preloadedSkills,
-      kbContext,
-      fileContext,
-      dryRun,
-      linkedSubagents,
-      activeArtifact,
-      agentPersonaPrompt,
-    });
-
-    const userMessage = resumedSummary
-      ? `Approved/denied tool decisions were processed:\n${resumedSummary}\n\nPlease complete the task and summarise the outcome.`
-      : "Please execute the task.";
-
-    const model = resolvedProvider.sdkProvider.chat(resolvedProvider.modelId);
-
-    if (isStructured && Object.keys(wrappedTools).length === 0) {
+    if (prepared.isStructured && !prepared.hasTools) {
       const structuredOutput = await runStructuredExtraction({
-        model,
-        fields: structuredFields,
+        model: prepared.model,
+        fields: prepared.structuredFields,
         variableName: data.variableName,
         nodeName,
-        system: systemPrompt,
-        prompt: userMessage,
+        system: prepared.systemPrompt,
+        prompt: prepared.initialUserMessage,
       });
 
       return {
@@ -294,43 +397,61 @@ export async function executeAiStepNode(
       };
     }
 
-    const pass1Instructions =
-      isStructured && Object.keys(wrappedTools).length > 0
-        ? `${systemPrompt}\n\nTarget structured output fields (ensure your final response includes all facts needed for these fields):\n${structuredFields
-            .map(
-              (f) =>
-                `- ${f.name} (${f.type})${f.description ? `: ${f.description}` : ""}`,
-            )
-            .join("\n")}`
-        : systemPrompt;
+    const pass1Instructions = buildPass1Instructions(
+      prepared.systemPrompt,
+      prepared.isStructured,
+      prepared.hasTools,
+      prepared.structuredFields,
+    );
 
+    const hasUserApproval = Object.values(prepared.approvalMap).includes(
+      "user-approval",
+    );
     const result = await generateText({
-      model,
+      model: prepared.model,
       instructions: pass1Instructions,
-      messages: [{ role: "user", content: userMessage }],
-      tools: wrappedTools,
+      messages: prepared.messages,
+      ...(prepared.hasTools ? { tools: prepared.enforcedTools } : {}),
+      ...(prepared.hasTools && hasUserApproval
+        ? {
+            toolApproval: prepared.approvalMap,
+            experimental_toolApprovalSecret:
+              env.TOOL_APPROVAL_SECRET ?? env.ENCRYPTION_SECRET,
+          }
+        : {}),
       stopWhen: isStepCount(env.CHAT_MAX_STEPS),
       maxRetries: 1,
+      timeout: WORKFLOW_LLM_TIMEOUT,
     });
 
-    if (interceptedApprovals.length > 0) {
+    const { pendingApprovals, approvalMessages } =
+      extractWorkflowPendingApprovals({
+        priorMessages: prepared.messages,
+        responseMessages: result.responseMessages ?? [],
+        toolSourceMap: prepared.toolSourceMap,
+        toolServerIdMap: prepared.toolServerIdMap,
+      });
+
+    if (pendingApprovals.length > 0) {
       return {
         status: "awaiting_tool_approval",
-        pendingApprovals: interceptedApprovals,
+        pendingApprovals,
+        approvalMessages,
         toolCalls: [],
       };
     }
 
     const turn = await collectStepTurnOutputs({
       steps: result.steps ?? [],
-      resumedResults: resumedRawResults,
-      toolSourceMap,
+      resumedResults: extractResumedToolResults(approvalResume?.messages),
+      toolSourceMap: prepared.toolSourceMap,
       nodeId,
       initialWorkbookFilePath: activeWorkbookFilePath,
       emit,
     });
 
     const persisted = await handleStepArtifactOutput({
+      nodeId,
       stepName: nodeName,
       stepIndex,
       userId,
@@ -342,7 +463,7 @@ export async function executeAiStepNode(
       currentAttachmentRows,
       runMcpTools,
       runToolSourceMap,
-      stepServerNames,
+      stepServerNames: prepared.stepServerNames,
       emit,
     });
 
@@ -361,37 +482,16 @@ export async function executeAiStepNode(
         ? { ...rawArtifact, id: activeArtifact.id }
         : rawArtifact;
 
-    let structuredOutput: Record<string, unknown> | undefined;
-    if (isStructured) {
-      const toolResultsText =
-        turn.toolCalls.length > 0
-          ? turn.toolCalls
-              .map((tc) => {
-                const serialized =
-                  typeof tc.result === "string"
-                    ? tc.result
-                    : JSON.stringify(tc.result ?? null);
-                return `[${tc.toolName}]: ${serialized.slice(0, 2000)}`;
-              })
-              .join("\n")
-          : "";
-      const extractionPrompt = [
-        result.text || "Extract structured output from the completed task.",
-        toolResultsText ? `Tool outputs:\n${toolResultsText}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-
-      structuredOutput = await runStructuredExtraction({
-        model,
-        fields: structuredFields,
-        variableName: data.variableName,
-        nodeName,
-        system:
-          "Extract and format the final response into the required structured JSON schema.",
-        prompt: extractionPrompt,
-      });
-    }
+    const structuredOutput = prepared.isStructured
+      ? await extractStructuredOutputAfterTools({
+          model: prepared.model,
+          fields: prepared.structuredFields,
+          variableName: data.variableName,
+          nodeName,
+          resultText: result.text,
+          toolCalls: turn.toolCalls,
+        })
+      : undefined;
 
     return {
       status: "completed",
@@ -408,16 +508,9 @@ export async function executeAiStepNode(
     };
   } catch (err) {
     const classified = classifyAiStepError(err);
-    await updateActiveWorkflowRun(runId, {
-      status: "failed",
-      currentNodeId: nodeId,
-      errorMessage: classified.message,
-    });
-    await emit({
-      type: "error",
-      nodeId,
-      message: `Node "${nodeName}" failed: ${classified.message}`,
+    await failWorkflowRun(runId, nodeId, classified.message, emit, {
       code: classified.code,
+      emitMessage: `Node "${nodeName}" failed: ${classified.message}`,
     });
     return {
       status: "failed",

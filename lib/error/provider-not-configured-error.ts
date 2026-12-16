@@ -1,4 +1,4 @@
-import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-configured-error-code";
+import { ERROR_CODE } from "@/lib/error/error-code";
 
 /**
  * Error thrown when an AI provider or model is not configured or enabled.
@@ -7,7 +7,7 @@ import { PROVIDER_NOT_CONFIGURED_ERROR_CODE } from "@/lib/error/provider-not-con
  * @author Maruf Bepary
  */
 export class ProviderNotConfiguredError extends Error {
-  readonly code = PROVIDER_NOT_CONFIGURED_ERROR_CODE;
+  readonly code = ERROR_CODE.PROVIDER_NOT_CONFIGURED;
 
   constructor(message = "No AI provider/model configured for this request") {
     super(message);

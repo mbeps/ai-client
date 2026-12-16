@@ -3,6 +3,24 @@ import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 describe("buildTraceSteps", () => {
+  it("restores orphaned direct approvals without duplicating existing or subagent calls", () => {
+    const approval = {
+      approvalId: "approval-1",
+      toolCallId: "call-1",
+      toolName: "app_help",
+      args: { query: "help" },
+      signature: "signature",
+    };
+    expect(buildTraceSteps({ pendingApprovals: [approval] })).toEqual([
+      expect.objectContaining({ toolCallId: "call-1", state: "running" }),
+    ]);
+    expect(
+      buildTraceSteps({
+        toolCalls: [{ toolCallId: "call-1", toolName: "app_help", args: {} }],
+        pendingApprovals: [approval, { ...approval, toolCallId: "child", subagentId: "agent" }],
+      }),
+    ).toHaveLength(1);
+  });
   it("omits reasoning step when reasoning is absent or empty and not streaming", () => {
     const steps = buildTraceSteps({
       reasoning: "   ",
@@ -464,6 +482,64 @@ describe("buildTraceSteps", () => {
           state: "error",
         },
       ]);
+    });
+
+    it("renders paused main tools and paused delegate_task as running when matching pendingApprovals", () => {
+      const steps = buildTraceSteps({
+        toolCalls: [
+          {
+            toolCallId: "tc-done",
+            toolName: "read_file",
+            args: {},
+          },
+          {
+            toolCallId: "tc-paused-main",
+            toolName: "delete_file",
+            args: {},
+          },
+          {
+            toolCallId: "tc-paused-sub",
+            toolName: "delegate_task",
+            args: { role: "researcher", taskBrief: "Investigate" },
+          },
+          {
+            toolCallId: "tc-missing",
+            toolName: "orphan_tool",
+            args: {},
+          },
+        ],
+        toolResults: [
+          {
+            toolCallId: "tc-done",
+            toolName: "read_file",
+            result: { ok: true },
+          },
+        ],
+        pendingApprovals: [
+          {
+            approvalId: "app-main",
+            toolCallId: "tc-paused-main",
+            toolName: "delete_file",
+            args: {},
+            signature: "sig-main",
+          },
+          {
+            approvalId: "app-sub",
+            toolCallId: "tc-inner-sub-tool",
+            toolName: "sub_tool",
+            subagentId: "builtin:researcher",
+            subagentName: "Researcher",
+            args: {},
+            signature: "",
+          },
+        ],
+      });
+
+      expect(steps).toHaveLength(4);
+      expect(steps[0].state).toBe("done");
+      expect(steps[1].state).toBe("running");
+      expect(steps[2].state).toBe("running");
+      expect(steps[3].state).toBe("error");
     });
   });
 });

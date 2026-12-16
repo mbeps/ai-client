@@ -17,7 +17,10 @@ import type { MessageMap } from "@/types/message/message-map";
  */
 export function getDeepestLeaf(messages: MessageMap, nodeId: string): string {
   let current = nodeId;
+  const visited = new Set<string>();
   while (messages[current]?.childrenIds.length > 0) {
+    if (visited.has(current)) break;
+    visited.add(current);
     const children = messages[current].childrenIds;
     current = children[children.length - 1];
   }

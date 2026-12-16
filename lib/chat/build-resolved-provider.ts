@@ -25,7 +25,7 @@ const log = getLogger(["app", "chat", "provider"]);
  */
 export function buildResolvedProvider(
   row: { provider: AiProviderRow; model: AiModelRow },
-  userId: string,
+  _userId: string,
   reasoningEffort?: ReasoningEffort,
 ): ResolvedProvider {
   const decryptedApiKey = decryptProviderField(
@@ -33,14 +33,12 @@ export function buildResolvedProvider(
     null,
     "apiKey",
     row.provider.id,
-    userId,
   );
   const decryptedHeaders = decryptProviderField(
     row.provider.headers,
     "{}",
     "headers",
     row.provider.id,
-    userId,
   );
 
   const headers = parseProviderHeaders(decryptedHeaders);

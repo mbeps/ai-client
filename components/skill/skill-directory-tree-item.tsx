@@ -104,14 +104,18 @@ export function SkillDirectoryTreeItem({
     return (
       <div className="select-none">
         <div
+          role="treeitem"
+          aria-expanded={isOpen}
           style={indentStyle}
           onDragOver={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(true);
           }}
           onDragLeave={() => setIsDragOver(false)}
           onDrop={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragOver(false);
             const source = e.dataTransfer.getData("text/plain");
             if (source && onMoveFile) {
@@ -190,7 +194,7 @@ export function SkillDirectoryTreeItem({
         </div>
 
         {isOpen && node.children && node.children.length > 0 && (
-          <div className="mt-0.5 space-y-0.5">
+          <div role="group" className="mt-0.5 space-y-0.5">
             {node.children.map((child) => (
               <SkillDirectoryTreeItem
                 key={child.id}
@@ -218,6 +222,8 @@ export function SkillDirectoryTreeItem({
 
   return (
     <div
+      role="treeitem"
+      aria-selected={isSelected}
       style={indentStyle}
       draggable={!node.isRootSkillMd}
       onDragStart={(e) => {

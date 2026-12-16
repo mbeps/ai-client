@@ -7,18 +7,17 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getChat } from "@/actions/chats/get-chat";
 import {
   createWorkflowChat,
   getOrCreateWorkflowChat,
 } from "@/actions/workflows/get-or-create-workflow-chat";
 import { ChatInput, type ChatInputProps } from "@/components/chat/chat-input";
-import { resolveThread } from "@/components/chat/chat-ui-helpers";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
-import { useChatStore } from "@/components/chat/use-chat-ui-store";
+import { resolveThread } from "@/components/chat/use-chat-initial-state";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { WorkflowChatHistoryDialog } from "@/components/workflows/editor/workflow-chat-history-dialog";
@@ -26,6 +25,7 @@ import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useApiError } from "@/hooks/use-api-error";
 import { useUserModels } from "@/hooks/use-user-models";
+import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -33,6 +33,99 @@ const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
   INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
   INTERNAL_TOOL_IDS.INTERACTIVE_UI,
 ] as const;
+
+function hasSuccessfulWorkflowMutation(
+  toolResults?: readonly {
+    toolName?: string;
+    result?: unknown;
+    status?: string;
+  }[],
+): boolean {
+  if (!Array.isArray(toolResults)) return false;
+  return toolResults.some((item) => {
+    if (item.toolName !== "manage_workflow") return false;
+    if (item.status === "error") return false;
+    const res = item.result;
+    if (
+      res &&
+      typeof res === "object" &&
+      "error" in res &&
+      (res as { error?: unknown }).error
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function WorkflowBuilderNewDraftState(props: {
+  isCreatingDraft: boolean;
+  onCreateDraftClick: () => void;
+}) {
+  const { isCreatingDraft, onCreateDraftClick } = props;
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <Sparkles className="text-muted-foreground h-8 w-8" />
+      <div className="space-y-1">
+        <p className="text-sm font-medium">AI Workflow Builder</p>
+        <p className="text-muted-foreground text-xs">
+          Save this draft first to build and edit nodes with AI.
+        </p>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        disabled={isCreatingDraft}
+        onClick={onCreateDraftClick}
+      >
+        {isCreatingDraft && (
+          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+        )}
+        {isCreatingDraft
+          ? "Creating Draft..."
+          : "Create Draft & Start AI Builder"}
+      </Button>
+    </div>
+  );
+}
+
+function WorkflowBuilderHeader(props: {
+  isStreaming: boolean;
+  isResetting: boolean;
+  onOpenHistory: () => void;
+  onNewChat: () => void;
+}) {
+  const { isStreaming, isResetting, onOpenHistory, onNewChat } = props;
+  return (
+    <div className="flex items-center justify-between border-b px-3 py-2">
+      <span className="text-xs font-medium">AI Workflow Builder</span>
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs"
+          disabled={isStreaming}
+          onClick={onOpenHistory}
+        >
+          <History className="h-3 w-3" />
+          History
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs"
+          disabled={isResetting || isStreaming}
+          onClick={onNewChat}
+        >
+          <RotateCcw className="h-3 w-3" />
+          New chat
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Props for {@link WorkflowBuilderChat}. */
 export interface WorkflowBuilderChatProps {
@@ -58,7 +151,7 @@ export function WorkflowBuilderChat({
   const [chatId, setChatId] = useState<string | null>(null);
   const [isCreatingDraft, setIsCreatingDraft] = useState(false);
   const creatingDraftRef = useRef(false);
-  const { storeChat } = useChatStore(chatId ?? "");
+  const storeChat = useAppStore((s) => (chatId ? s.chats[chatId] : undefined));
   const [isLoadingChat, setIsLoadingChat] = useState(!isNew);
   const [isResetting, setIsResetting] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -67,7 +160,9 @@ export function WorkflowBuilderChat({
   );
   const { models } = useUserModels("chat");
   const selectedModel = selectedModelId
-    ? models.find((m) => m.id === selectedModelId)
+    ? models.find(
+        (m) => m.id === selectedModelId || m.modelId === selectedModelId,
+      )
     : undefined;
   const isNonToolModel = selectedModel?.capTools === false;
 
@@ -129,8 +224,10 @@ export function WorkflowBuilderChat({
     streamResponse,
     stopStream,
   } = useStreamResponse(chatId ?? "", {
-    onDone: () => {
-      void onWorkflowMutated?.();
+    onDone: (_content, toolResults) => {
+      if (hasSuccessfulWorkflowMutation(toolResults)) {
+        void onWorkflowMutated?.();
+      }
     },
   });
 
@@ -166,18 +263,18 @@ export function WorkflowBuilderChat({
     selectedKnowledgebases,
     selectedSkillIds,
     subagentsEnabled,
-    canvasMode,
+    subagentModelId,
     reasoningEffort,
-    _selectedProviderId,
+    subagentIds,
     approvalMode,
   ) => {
-    if (!chatId) return;
+    if (!chatId) return false;
     if (onBeforeSend) {
       const okToSend = await onBeforeSend();
-      if (!okToSend) return;
+      if (!okToSend) return false;
     }
 
-    await streamResponse(
+    return await streamResponse(
       crypto.randomUUID(),
       content,
       storeChat?.currentLeafId ?? null,
@@ -190,9 +287,9 @@ export function WorkflowBuilderChat({
       selectedKnowledgebases,
       selectedSkillIds,
       subagentsEnabled,
-      canvasMode,
+      subagentModelId,
       reasoningEffort,
-      [],
+      subagentIds,
       approvalMode,
     );
   };
@@ -209,30 +306,22 @@ export function WorkflowBuilderChat({
     }
   };
 
+  const thread = useMemo(
+    () => resolveThread(storeChat?.messages, storeChat?.currentLeafId),
+    [storeChat?.messages, storeChat?.currentLeafId],
+  );
+
+  const parkedPending = useMemo(
+    () => findParkedPendingApprovals(thread),
+    [thread],
+  );
+
   if (isNew) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <Sparkles className="text-muted-foreground h-8 w-8" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">AI Workflow Builder</p>
-          <p className="text-muted-foreground text-xs">
-            Save this draft first to build and edit nodes with AI.
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          disabled={isCreatingDraft}
-          onClick={() => void handleCreateDraftClick()}
-        >
-          {isCreatingDraft && (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          )}
-          {isCreatingDraft
-            ? "Creating Draft..."
-            : "Create Draft & Start AI Builder"}
-        </Button>
-      </div>
+      <WorkflowBuilderNewDraftState
+        isCreatingDraft={isCreatingDraft}
+        onCreateDraftClick={() => void handleCreateDraftClick()}
+      />
     );
   }
 
@@ -244,37 +333,23 @@ export function WorkflowBuilderChat({
     );
   }
 
-  const thread = resolveThread(storeChat?.messages, storeChat?.currentLeafId);
+  const effectivePendingApprovals =
+    pendingApprovals.length > 0
+      ? pendingApprovals
+      : (parkedPending?.approvals ?? []);
+  const effectiveApprovalMessageId =
+    pendingApprovals.length > 0
+      ? (assistantMessageId ?? parkedPending?.messageId ?? null)
+      : (parkedPending?.messageId ?? null);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b px-3 py-2">
-        <span className="text-xs font-medium">AI Workflow Builder</span>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={isStreaming}
-            onClick={() => setIsHistoryOpen(true)}
-          >
-            <History className="h-3 w-3" />
-            History
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={isResetting || isStreaming}
-            onClick={handleNewChat}
-          >
-            <RotateCcw className="h-3 w-3" />
-            New chat
-          </Button>
-        </div>
-      </div>
+      <WorkflowBuilderHeader
+        isStreaming={isStreaming}
+        isResetting={isResetting}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        onNewChat={handleNewChat}
+      />
 
       <WorkflowChatHistoryDialog
         isOpen={isHistoryOpen}
@@ -287,16 +362,7 @@ export function WorkflowBuilderChat({
       />
 
       <ScrollArea className="min-h-0 flex-1 px-3 py-2">
-        {storeChat && (
-          <MessageThread
-            thread={thread}
-            chat={storeChat}
-            onEdit={() => {}}
-            onDelete={() => {}}
-            onRegenerate={() => {}}
-            onNavigateBranch={() => {}}
-          />
-        )}
+        {storeChat && <MessageThread thread={thread} chat={storeChat} />}
         <StreamingSection
           isLoading={isStreaming}
           streamingContent={streamingContent}
@@ -310,10 +376,10 @@ export function WorkflowBuilderChat({
       </ScrollArea>
 
       <ToolApprovalDialog
-        pendingApprovals={pendingApprovals}
+        pendingApprovals={effectivePendingApprovals}
         onSubmit={(decisions) => {
-          if (assistantMessageId) {
-            void submitToolApprovals(assistantMessageId, decisions);
+          if (effectiveApprovalMessageId) {
+            void submitToolApprovals(effectiveApprovalMessageId, decisions);
           }
         }}
         disabled={Boolean(approvalsDisabled)}

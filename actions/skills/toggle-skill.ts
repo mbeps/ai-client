@@ -27,18 +27,25 @@ export const toggleSkillEnabled = defineAction(
     enabled: boolean,
   ): Promise<Result<SkillRow, CommonError>> => {
     const session = await requireSession();
-    const validatedId = z.string().uuid().safeParse(id);
+    const validatedId = z.uuid().safeParse(id);
     if (!validatedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "Invalid skill ID",
       });
     }
+    const validatedEnabled = z.boolean().safeParse(enabled);
+    if (!validatedEnabled.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid enabled flag",
+      });
+    }
 
     const [row] = await db
       .update(skill)
       .set({
-        enabled,
+        enabled: validatedEnabled.data,
         updatedAt: new Date(),
       })
       .where(

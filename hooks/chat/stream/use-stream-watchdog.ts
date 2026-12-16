@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
-import { logger } from "@/lib/logger";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "chat", "stream"]);
 
 /**
  * Evaluates whether stream conditions warrant triggering a database sync.
@@ -29,9 +31,10 @@ function shouldTriggerWatchdogSync(params: {
     return true;
   }
   return (
-    (!params.hasActiveCallingTools || params.isAwaitingApproval) &&
-    params.timeSinceStart > 5000 &&
-    params.timeSinceLastChunk > 5000
+    ((!params.hasActiveCallingTools || params.isAwaitingApproval) &&
+      params.timeSinceStart > 5000 &&
+      params.timeSinceLastChunk > 5000) ||
+    (params.hasActiveCallingTools && params.timeSinceLastChunk > 60_000)
   );
 }
 
@@ -53,6 +56,7 @@ function shouldAbortStalledWatchdog(params: {
   if (params.isAwaitingApproval) return false;
   if (params.isConnectionError && params.attempts >= 10) return true;
   if (!params.hasReceivedAnyChunk && params.noChunkAttempts >= 4) return true;
+  if (params.hasActiveCallingTools && params.attempts >= 60) return true;
   return !params.hasActiveCallingTools && params.attempts >= 30;
 }
 
@@ -68,6 +72,7 @@ async function executeWatchdogTick(params: {
   syncFromDb: () => Promise<boolean>;
   setIsStreaming: (is: boolean) => void;
   getStatus: () => ReturnType<typeof createWatchdogTickStatus>;
+  isCancelled: () => boolean;
   attempts: number;
   noChunkAttempts: number;
 }) {
@@ -75,6 +80,7 @@ async function executeWatchdogTick(params: {
   if (!initialTick.shouldSync) return;
 
   const synced = await params.syncFromDb();
+  if (params.isCancelled()) return;
   if (synced) {
     clearInflightState(params.chatId);
     clearInterval(params.interval);
@@ -96,6 +102,7 @@ async function executeWatchdogTick(params: {
   ) {
     if (!liveTick.isConnectionError) {
       const res = await isChatGenerating(params.chatId);
+      if (params.isCancelled()) return;
       const isGenerating = res.ok ? res.value : false;
       if (isGenerating) return;
     }
@@ -192,42 +199,61 @@ export function useStreamWatchdog(
 
   useEffect(() => {
     if (realtimeError) {
-      logger.error("Inngest Realtime connection error:", realtimeError);
+      log.error("Inngest Realtime connection error:", { error: realtimeError });
     }
     if ((realtimeError || connectionStatus === "error") && isStreaming) {
       void syncFromDb();
     }
   }, [realtimeError, connectionStatus, isStreaming, syncFromDb]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: watchdog responds only to stream status and connection changes
   useEffect(() => {
     if (!isStreaming || chatNotFound) return;
 
+    let cancelled = false;
+    let inFlight = false;
     let attempts = 0;
     let noChunkAttempts = 0;
     const interval = setInterval(async () => {
-      attempts++;
-      if (refs.pendingRef.current.dispatched !== false) {
-        noChunkAttempts++;
-      }
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        attempts++;
+        if (refs.pendingRef.current.dispatched !== false) {
+          noChunkAttempts++;
+        }
 
-      await executeWatchdogTick({
-        chatId,
-        interval,
-        syncFromDb,
-        setIsStreaming,
-        getStatus: () =>
-          createWatchdogTickStatus(
-            refs,
-            connectionStatusRef.current,
-            realtimeError,
-            attempts,
-          ),
-        attempts,
-        noChunkAttempts,
-      });
+        await executeWatchdogTick({
+          chatId,
+          interval,
+          syncFromDb,
+          setIsStreaming,
+          getStatus: () =>
+            createWatchdogTickStatus(
+              refs,
+              connectionStatusRef.current,
+              realtimeError,
+              attempts,
+            ),
+          isCancelled: () => cancelled,
+          attempts,
+          noChunkAttempts,
+        });
+      } finally {
+        inFlight = false;
+      }
     }, 2000);
 
-    return () => clearInterval(interval);
-  }, [isStreaming, chatNotFound, realtimeError, syncFromDb, chatId]);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [
+    isStreaming,
+    chatNotFound,
+    realtimeError,
+    syncFromDb,
+    chatId,
+    refs,
+    setIsStreaming,
+  ]);
 }

@@ -8,7 +8,11 @@ import { importProviderRegistry } from "@/actions/providers/import-registry";
 import { Button } from "@/components/ui/button";
 import { useApiError } from "@/hooks/use-api-error";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import { importProviderRegistryInputSchema } from "@/schemas/providers/provider-registry";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+
+/** Upper bound for an import file, checked before reading it into memory. */
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
  * Represents import export panel props.
@@ -105,9 +109,23 @@ export function ImportExportPanel({
   const importFile = async (file: File): Promise<void> => {
     setIsBusy(true);
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as unknown;
-      const res = await importProviderRegistry(parsed as never);
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        toast.error("Import file is too large (max 5 MB)");
+        return;
+      }
+      let json: unknown;
+      try {
+        json = JSON.parse(await file.text());
+      } catch {
+        toast.error("Import file is not valid JSON");
+        return;
+      }
+      const parsed = importProviderRegistryInputSchema.safeParse(json);
+      if (!parsed.success) {
+        toast.error(parsed.error.issues[0]?.message ?? "Invalid registry file");
+        return;
+      }
+      const res = await importProviderRegistry(parsed.data);
       if (!res.ok) {
         if (!handleApiError(res.error)) {
           toast.error(res.error.message || "Failed to import registry");
@@ -115,7 +133,7 @@ export function ImportExportPanel({
         return;
       }
       const result = res.value;
-      invalidateProviderRegistryCache();
+      invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
 
       const message =

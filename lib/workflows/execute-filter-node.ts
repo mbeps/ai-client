@@ -5,11 +5,19 @@ import {
   compileWorkflowTemplate,
   resolveWorkflowTemplateValue,
 } from "@/lib/workflows/compile-template";
-import { evaluateDeterministicRules } from "@/lib/workflows/evaluate-if-condition";
+import {
+  compileRuleRegexes,
+  evaluateDeterministicRules,
+} from "@/lib/workflows/evaluate-if-condition";
 import type { FilterNodeData } from "@/types/workflows/workflow";
 
 const MAX_FILTER_ITEMS = 500;
 const LLM_BATCH_SIZE = 100;
+const MAX_LLM_FILTER_BATCH_CHARS = 50_000;
+const WORKFLOW_LLM_TIMEOUT = {
+  firstChunkMs: 180_000,
+  stepMs: 300_000,
+} as const;
 
 const llmFilterResultSchema = z.object({
   matchingIndices: z.array(z.number().int()),
@@ -72,14 +80,20 @@ function filterDeterministic(
 ): { items: unknown[]; excluded: unknown[]; reasoning: string } {
   const items: unknown[] = [];
   const excluded: unknown[] = [];
+  const compiledRegexes = compileRuleRegexes(data.rules);
 
   for (let index = 0; index < source.length; index += 1) {
     const item = source[index];
-    const { matched } = evaluateDeterministicRules(data.rules, data.logic, {
-      ...context,
-      item,
-      index,
-    });
+    const { matched } = evaluateDeterministicRules(
+      data.rules,
+      data.logic,
+      {
+        ...context,
+        item,
+        index,
+      },
+      compiledRegexes,
+    );
     if (matched) {
       items.push(item);
     } else {
@@ -92,6 +106,35 @@ function filterDeterministic(
     excluded,
     reasoning: `Deterministic filter (${data.logic.toUpperCase()}): ${items.length}/${source.length} matched`,
   };
+}
+
+function buildLlmBatches(
+  source: unknown[],
+): Array<{ offset: number; items: unknown[] }> {
+  const batches: Array<{ offset: number; items: unknown[] }> = [];
+  let offset = 0;
+  while (offset < source.length) {
+    const batch: unknown[] = [];
+    let batchChars = 0;
+    while (
+      offset + batch.length < source.length &&
+      batch.length < LLM_BATCH_SIZE
+    ) {
+      const nextItem = source[offset + batch.length];
+      const nextChars = JSON.stringify(nextItem)?.length ?? 0;
+      if (
+        batch.length > 0 &&
+        batchChars + nextChars > MAX_LLM_FILTER_BATCH_CHARS
+      ) {
+        break;
+      }
+      batch.push(nextItem);
+      batchChars += nextChars;
+    }
+    batches.push({ offset, items: batch });
+    offset += batch.length;
+  }
+  return batches;
 }
 
 async function filterWithLlm(
@@ -111,8 +154,7 @@ async function filterWithLlm(
   const matchedIndices = new Set<number>();
   const reasonings: string[] = [];
 
-  for (let offset = 0; offset < source.length; offset += LLM_BATCH_SIZE) {
-    const batch = source.slice(offset, offset + LLM_BATCH_SIZE);
+  for (const { offset, items: batch } of buildLlmBatches(source)) {
     const indexedBatch = batch.map((item, idx) => ({ index: idx, item }));
 
     const output = await generateStructuredObject({
@@ -124,6 +166,7 @@ async function filterWithLlm(
       system:
         "You filter items against the given criteria. Return only the 0-based `matchingIndices` from the provided batch and concise `reasoning`.",
       prompt: `Criteria:\n${compiledCriteria}\n\nItems:\n${JSON.stringify(indexedBatch)}`,
+      timeout: WORKFLOW_LLM_TIMEOUT,
     });
 
     for (const idx of output.matchingIndices) {

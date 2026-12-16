@@ -1,20 +1,19 @@
 "use server";
 
 import { auth as mcpAuth } from "@ai-sdk/mcp";
-import { and, eq, or } from "drizzle-orm";
 import { z } from "zod";
+import { MCP_SETTINGS } from "@/config/mcp";
 import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
+import { resolveEffectiveMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
+import { withTimeout } from "@/lib/mcp/with-timeout";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -23,7 +22,10 @@ import type { Result } from "@/types/result";
 const log = getLogger(["app", "actions", "mcp", "oauth", "initiate"]);
 
 const initiateMcpOAuthSchema = z.object({
-  serverId: z.string().min(1, "Server ID is required"),
+  serverId: z
+    .string()
+    .min(1, "Server ID is required")
+    .pipe(z.uuid("Invalid MCP server ID")),
 });
 
 export type InitiateMcpOAuthInput = z.infer<typeof initiateMcpOAuthSchema>;
@@ -58,45 +60,24 @@ export const initiateMcpOAuth = defineAction(
 
     const { serverId } = parsed.data;
 
-    const [row, installRow] = await Promise.all([
-      db
-        .select()
-        .from(mcpServer)
-        .where(
-          and(
-            eq(mcpServer.id, serverId),
-            or(
-              eq(mcpServer.userId, session.user.id),
-              eq(mcpServer.isPublic, true),
-            ),
-          ),
-        )
-        .then((rows) => rows[0] ?? null),
-      db
-        .select()
-        .from(userMcpServerInstall)
-        .where(
-          and(
-            eq(userMcpServerInstall.userId, session.user.id),
-            eq(userMcpServerInstall.serverId, serverId),
-          ),
-        )
-        .then((rows) => rows[0] ?? null),
-    ]);
-
-    if (!row) {
+    const resolved = await resolveEffectiveMcpServerRow(
+      serverId,
+      session.user.id,
+    );
+    if (!resolved.ok) {
       return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "MCP Server not found",
+        code:
+          resolved.reason === "disabled"
+            ? ERROR_CODE.FORBIDDEN
+            : ERROR_CODE.NOT_FOUND,
+        message:
+          resolved.reason === "disabled"
+            ? "MCP server is disabled"
+            : "MCP Server not found",
       });
     }
 
-    const effectiveRow = {
-      ...row,
-      oauthClientId: installRow?.oauthClientId ?? row.oauthClientId,
-      oauthClientSecret: installRow?.oauthClientSecret ?? row.oauthClientSecret,
-    };
-
+    const effectiveRow = resolved.row;
     const serverConfig = mcpServerRowToConfig(effectiveRow, session.user.id);
     const provider = new McpOAuthProvider({
       server: serverConfig,
@@ -105,11 +86,15 @@ export const initiateMcpOAuth = defineAction(
     });
 
     try {
-      const authResult = await mcpAuth(provider, {
-        serverUrl: row.url,
-        scope: serverConfig.oauthScope ?? undefined,
-        fetchFn: safeMcpFetch,
-      });
+      const authResult = await withTimeout(
+        mcpAuth(provider, {
+          serverUrl: effectiveRow.url,
+          scope: serverConfig.oauthScope ?? undefined,
+          fetchFn: safeMcpFetch,
+        }),
+        MCP_SETTINGS.MCP_TIMEOUT_MS,
+        "OAuth authorization initiation",
+      );
 
       if (authResult === "AUTHORIZED") {
         return ok({ alreadyAuthorized: true });
@@ -128,6 +113,9 @@ export const initiateMcpOAuth = defineAction(
         ref,
       });
     } catch (error) {
+      if (error instanceof AppException) {
+        return fail(error.error);
+      }
       const ref = crypto.randomUUID().slice(0, 8);
       log.error("Failed to initiate MCP OAuth flow (ref: {ref}): {error}", {
         ref,
@@ -137,10 +125,7 @@ export const initiateMcpOAuth = defineAction(
 
       return fail({
         code: ERROR_CODE.INTERNAL,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Failed to initiate OAuth flow",
+        message: "Failed to initiate OAuth flow",
         ref,
       });
     }

@@ -22,7 +22,6 @@ export function buildHydratedChat(
     title: row.title,
     projectId: row.projectId ?? undefined,
     agentId: row.agentId ?? undefined,
-    assistantId: row.agentId ?? undefined,
     workflowId: row.workflowId ?? undefined,
     knowledgebaseId: row.knowledgebaseId ?? null,
     createdAt: resolveCreatedAt(row.createdAt, existing?.createdAt),

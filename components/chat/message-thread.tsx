@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
+import { useUserModels } from "@/hooks/use-user-models";
+import { authClient } from "@/lib/auth/auth-client";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Attachment } from "@/types/attachment/attachment";
@@ -10,6 +12,7 @@ import type { Chat } from "@/types/chat/chat";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { ApprovalMode } from "@/types/tool/approval";
 
 /**
  * Props for the MessageThread component.
@@ -20,7 +23,7 @@ interface MessageThreadProps {
   /** The full chat record (for message lookups and assistant ID). */
   chat: Chat;
   /** Callback to edit a message (creates a new branch). */
-  onEdit: (
+  onEdit?: (
     id: string,
     newContent: string,
     attachments: Attachment[],
@@ -35,13 +38,14 @@ interface MessageThreadProps {
     subagentModelId?: string,
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
+    approvalMode?: ApprovalMode,
   ) => void;
   /** Callback to delete a message. */
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
   /** Callback to regenerate an assistant response. */
-  onRegenerate: (id: string) => void;
+  onRegenerate?: (id: string) => void;
   /** Callback to navigate to a sibling branch by message ID. */
-  onNavigateBranch: (messageId: string) => void;
+  onNavigateBranch?: (messageId: string) => void;
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
   /** Active artifact id if canvas is currently open. */
@@ -60,7 +64,7 @@ interface MessageThreadProps {
  * @param props - Thread data, callbacks, and chat context.
  * @returns A fragment of MessageBubble components or an empty-state prompt.
  */
-export function MessageThread({
+export const MessageThread = memo(function MessageThread({
   thread,
   chat,
   onEdit,
@@ -73,12 +77,42 @@ export function MessageThread({
   servers,
 }: MessageThreadProps) {
   const { knowledgebases } = useKnowledgebases();
+  const { data: session } = authClient.useSession();
+  const { models, isLoading: isModelsLoading } = useUserModels("chat");
+  const hasNoModels = !isModelsLoading && models.length === 0;
+  const userImage = session?.user?.image;
+  const userName = session?.user?.name;
+
   const handleNavigateBranch = useCallback(
     (siblingId: string) => {
-      onNavigateBranch(siblingId);
+      onNavigateBranch?.(siblingId);
     },
     [onNavigateBranch],
   );
+
+  const siblingsByMessageId = useMemo(() => {
+    const rootSiblings = Object.values(chat.messages).filter(
+      (m) => !m.parentId,
+    );
+    const map = new Map<
+      string,
+      { parent: Message | null; siblings: Message[]; currentIndex: number }
+    >();
+
+    for (const msg of thread) {
+      const parent = msg.parentId
+        ? (chat.messages[msg.parentId] ?? null)
+        : null;
+      const siblings = parent
+        ? parent.childrenIds
+            .map((id) => chat.messages[id])
+            .filter((m): m is Message => Boolean(m))
+        : rootSiblings;
+      const currentIndex = siblings.findIndex((s) => s.id === msg.id);
+      map.set(msg.id, { parent, siblings, currentIndex });
+    }
+    return map;
+  }, [thread, chat.messages]);
 
   if (thread.length === 0) {
     return (
@@ -92,16 +126,10 @@ export function MessageThread({
   return (
     <>
       {thread.map((msg, index) => {
-        const parent = msg.parentId ? chat.messages[msg.parentId] : null;
-        const siblingsIds = parent
-          ? parent.childrenIds
-          : Object.values(chat.messages)
-              .filter((m) => !m.parentId)
-              .map((m) => m.id);
-        const siblings = siblingsIds
-          .map((id) => chat.messages[id])
-          .filter(Boolean);
-        const currentIndex = siblings.findIndex((s) => s.id === msg.id);
+        const entry = siblingsByMessageId.get(msg.id);
+        const parent = entry?.parent ?? null;
+        const siblings = entry?.siblings ?? [];
+        const currentIndex = entry?.currentIndex ?? -1;
 
         return (
           <MessageBubble
@@ -109,13 +137,15 @@ export function MessageThread({
             message={msg}
             parentMessage={parent}
             isLatest={index === thread.length - 1}
-            assistantId={chat?.assistantId}
+            assistantId={chat?.agentId}
             onDelete={onDelete}
             onEdit={onEdit}
             onRegenerate={onRegenerate}
             siblings={siblings}
             currentSiblingIndex={currentIndex}
-            onNavigateBranch={handleNavigateBranch}
+            onNavigateBranch={
+              onNavigateBranch ? handleNavigateBranch : undefined
+            }
             reasoning={msg.reasoning}
             isStreamingReasoning={false}
             onToggleArtifact={onToggleArtifact}
@@ -125,9 +155,13 @@ export function MessageThread({
             chatId={chat.id}
             servers={servers}
             thread={thread}
+            userImage={userImage}
+            userName={userName}
+            hasNoModels={hasNoModels}
+            isModelsLoading={isModelsLoading}
           />
         );
       })}
     </>
   );
-}
+});

@@ -14,21 +14,31 @@ export async function resolveMcpPrompt(
 ): Promise<string> {
   const { getMcpPrompt } = await import("@/actions/mcp/get-mcp-prompt");
   const mcpPromptResult = await getMcpPrompt(serverId, promptName);
-  const promptData =
-    mcpPromptResult &&
+  const isResult =
     typeof mcpPromptResult === "object" &&
-    "ok" in mcpPromptResult
-      ? mcpPromptResult.ok
-        ? mcpPromptResult.value
-        : null
-      : mcpPromptResult;
-  if (!promptData || !(promptData as any).messages) {
+    mcpPromptResult !== null &&
+    "ok" in mcpPromptResult;
+
+  if (isResult && !mcpPromptResult.ok) {
+    throw new Error(
+      mcpPromptResult.error?.message ||
+        `Failed to load MCP prompt "${promptName}"`,
+    );
+  }
+  const promptData = isResult ? mcpPromptResult.value : mcpPromptResult;
+  type McpPromptPayload = {
+    messages?: Array<{
+      content?: string | { type?: string; text?: string };
+    }>;
+  };
+  const messages = (promptData as McpPromptPayload | null)?.messages;
+  if (!messages) {
     return "";
   }
-  const mcpContent = (promptData as any).messages
-    .map((m: any) => {
+  const mcpContent = messages
+    .map((m) => {
       if (typeof m.content === "string") return m.content;
-      if (m.content?.type === "text") return m.content.text;
+      if (m.content?.type === "text") return m.content.text ?? "";
       if (m.content?.text) return m.content.text;
       return "";
     })

@@ -20,19 +20,8 @@ import type { Result } from "@/types/result";
  * @author Maruf Bepary
  */
 const ingestKbDocumentSchema = z.object({
-  documentId: z.string().uuid("Invalid document ID format"),
+  documentId: z.uuid("Invalid document ID format"),
 });
-
-/**
- * Result returned by the document ingestion server action.
- *
- * @author Maruf Bepary
- */
-export type IngestKbDocumentResult = {
-  success: boolean;
-  error?: string;
-  code?: string;
-};
 
 /**
  * Next.js Server Action to trigger the ingestion process (extraction, chunking, embedding) for a document.
@@ -56,9 +45,15 @@ export const ingestKbDocument = defineAction(
     }
     const validatedId = validation.data.documentId;
 
-    // 2. Validate Ownership
+    // 2. Validate Ownership & snapshot pre-update state
     const [doc] = await db
-      .select({ id: kbDocument.id, kbId: kbDocument.kbId })
+      .select({
+        id: kbDocument.id,
+        kbId: kbDocument.kbId,
+        status: kbDocument.status,
+        statusMessage: kbDocument.statusMessage,
+        ingestSteps: kbDocument.ingestSteps,
+      })
       .from(kbDocument)
       .where(
         and(
@@ -87,14 +82,27 @@ export const ingestKbDocument = defineAction(
       })
       .where(eq(kbDocument.id, validatedId));
 
-    await inngest.send({
-      name: "knowledgebase/document.ingest",
-      data: {
-        documentId: validatedId,
-        userId: session.user.id,
-        kbId: doc.kbId,
-      },
-    });
+    try {
+      await inngest.send({
+        name: "knowledgebase/document.ingest",
+        data: {
+          documentId: validatedId,
+          userId: session.user.id,
+          kbId: doc.kbId,
+        },
+      });
+    } catch (error) {
+      await db
+        .update(kbDocument)
+        .set({
+          status: doc.status,
+          statusMessage: doc.statusMessage,
+          ingestSteps: doc.ingestSteps,
+          updatedAt: new Date(),
+        })
+        .where(eq(kbDocument.id, validatedId));
+      throw error;
+    }
 
     return ok(undefined);
   },

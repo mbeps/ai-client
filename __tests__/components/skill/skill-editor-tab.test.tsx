@@ -64,4 +64,31 @@ describe("SkillEditorTab", () => {
 
     expect(onSave).toHaveBeenCalledTimes(1);
   });
+
+  it("wires Move and Rename buttons on non-SKILL.md files to modal request callbacks without calling window.prompt", async () => {
+    const user = userEvent.setup();
+    const promptSpy = vi.spyOn(window, "prompt").mockImplementation(() => "hacked.md");
+    const onRequestMoveFile = vi.fn();
+    const onRequestRenameFile = vi.fn();
+
+    render(
+      <SkillEditorTab
+        {...defaultProps}
+        selectedFilePath="references/guide.md"
+        activeContent="Guide content"
+        isSkillMd={false}
+        onRequestMoveFile={onRequestMoveFile}
+        onRequestRenameFile={onRequestRenameFile}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /rename/i }));
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(onRequestRenameFile).toHaveBeenCalledWith("references/guide.md");
+
+    await user.click(screen.getByRole("button", { name: /move/i }));
+    expect(onRequestMoveFile).toHaveBeenCalledWith("references/guide.md");
+
+    promptSpy.mockRestore();
+  });
 });

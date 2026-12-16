@@ -1,12 +1,12 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import { db } from "@/drizzle/db";
 import {
   KB_RELATION_TYPES,
   type KbRelationType,
-  kbDocumentRelation,
-} from "@/drizzle/schemas/kb-document-relation-schema";
+} from "@/config/knowledgebase";
+import { db } from "@/drizzle/db";
+import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import type {
   KbDocumentRow,

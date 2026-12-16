@@ -1,9 +1,11 @@
 import { randomUUID } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
+import { buildSpreadsheetWorkbook } from "@/lib/artifacts/build-spreadsheet-workbook";
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
 import { getLogger } from "@/lib/logger";
 import { uploadObject } from "@/lib/storage/upload-object";
@@ -63,58 +65,8 @@ function inferMimeTypeFromFilename(filename: string): string {
   return (ext && EXTENSION_MIME_MAP[ext]) || "application/octet-stream";
 }
 
-function appendMultiSheets(
-  workbook: XLSX.WorkBook,
-  sheets: Array<{ name?: string; data?: unknown[][] }>,
-): void {
-  for (const sheet of sheets) {
-    const rawData = sheet.data || [];
-    const rows =
-      Array.isArray(rawData) &&
-      rawData.length === 1 &&
-      Array.isArray(rawData[0]) &&
-      Array.isArray((rawData[0] as unknown[])[0])
-        ? (rawData[0] as unknown[][])
-        : rawData;
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet.name || "Sheet1");
-  }
-}
-
-function appendSheetsFromParsed(
-  workbook: XLSX.WorkBook,
-  parsed: unknown,
-): void {
-  if (Array.isArray(parsed)) {
-    const ws = XLSX.utils.aoa_to_sheet(parsed);
-    XLSX.utils.book_append_sheet(workbook, ws, "Sheet1");
-    return;
-  }
-
-  if (!parsed || typeof parsed !== "object") {
-    return;
-  }
-
-  const obj = parsed as Record<string, unknown>;
-  if (Array.isArray(obj.data)) {
-    const ws = XLSX.utils.aoa_to_sheet(obj.data as unknown[][]);
-    const name = typeof obj.name === "string" ? obj.name : "Sheet1";
-    XLSX.utils.book_append_sheet(workbook, ws, name);
-    return;
-  }
-
-  if (Array.isArray(obj.sheets)) {
-    appendMultiSheets(
-      workbook,
-      obj.sheets as Array<{ name?: string; data?: unknown[][] }>,
-    );
-  }
-}
-
 function buildSpreadsheetBuffer(artifactContent: string): Buffer {
-  const parsed = JSON.parse(artifactContent);
-  const workbook = XLSX.utils.book_new();
-  appendSheetsFromParsed(workbook, parsed);
+  const workbook = buildSpreadsheetWorkbook(XLSX, artifactContent);
 
   if (workbook.SheetNames.length === 0) {
     throw new InvalidArtifactFormatError(
@@ -184,6 +136,16 @@ export async function persistWorkflowArtifact(
   try {
     const payload = resolveArtifactPayload(input);
     if (!payload) return null;
+
+    if (payload.fileBuffer.length > MAX_SPREADSHEET_SIZE_BYTES) {
+      log.warn("Workflow artifact exceeds 50 MB size limit", {
+        kind: input.kind,
+        runId,
+        stepIndex: input.stepIndex,
+        size: payload.fileBuffer.length,
+      });
+      return null;
+    }
 
     const { fileBuffer, outputName, mimeType } = payload;
     const outputAttachmentId = randomUUID();

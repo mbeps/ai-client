@@ -22,12 +22,12 @@ export interface InternalToolCardProps {
   displayName?: string;
   /** One-line summary of what the tool does. */
   description: string;
-  /** Tool category label rendered as a metadata pill when provided. */
-  category?: string;
   /** Effective permission mode for this tool ("auto", "ask", or "block"). */
   approvalMode?: ToolPermissionMode;
   /** Catalogue default approval mode for this tool. */
   defaultApproval?: ApprovalMode;
+  /** Prompt-only directives have no executable tool call, so "ask" is omitted. */
+  isPromptOnly?: boolean;
   /** Callback invoked when the user changes or resets the permission mode. */
   onToggleApproval?: (
     toolName: string,
@@ -75,11 +75,15 @@ export function InternalToolCard({
   description,
   approvalMode,
   defaultApproval,
+  isPromptOnly = false,
   onToggleApproval,
   disabled = false,
 }: InternalToolCardProps) {
   const effectiveApproval: ToolPermissionMode =
     approvalMode ?? defaultApproval ?? "auto";
+  const visibleOptions = isPromptOnly
+    ? PERMISSION_OPTIONS.filter((option) => option.mode !== "ask")
+    : PERMISSION_OPTIONS;
   const isOverridden =
     defaultApproval !== undefined && effectiveApproval !== defaultApproval;
   const label = displayName ?? name;
@@ -100,9 +104,9 @@ export function InternalToolCard({
     }
 
     event.preventDefault();
-    const count = PERMISSION_OPTIONS.length;
+    const count = visibleOptions.length;
     const nextIndex = (index + delta + count) % count;
-    const nextOption = PERMISSION_OPTIONS[nextIndex];
+    const nextOption = visibleOptions[nextIndex];
     radioRefs.current[nextIndex]?.focus();
     if (isInteractive && effectiveApproval !== nextOption.mode) {
       onToggleApproval?.(name, nextOption.mode);
@@ -130,7 +134,7 @@ export function InternalToolCard({
             aria-label={`${label} permission`}
             className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
           >
-            {PERMISSION_OPTIONS.map((option, index) => {
+            {visibleOptions.map((option, index) => {
               const isSelected = effectiveApproval === option.mode;
               const Icon = option.icon;
               return (
@@ -164,6 +168,12 @@ export function InternalToolCard({
               );
             })}
           </div>
+
+          {isPromptOnly && (
+            <span className="text-muted-foreground text-xs">
+              Prompt-only (Allow / Block)
+            </span>
+          )}
 
           {isOverridden && (
             <div className="text-muted-foreground flex items-center gap-2 text-xs">

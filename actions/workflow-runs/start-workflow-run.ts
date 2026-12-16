@@ -9,6 +9,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -18,6 +19,12 @@ import type { Result } from "@/types/result";
 export const startWorkflowRunAction = defineAction(
   async (runId: string): Promise<Result<{ success: boolean }, CommonError>> => {
     const session = await requireSession();
+    if (!idField.safeParse(runId).success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid ID format",
+      });
+    }
 
     const [claimed] = await db
       .update(workflowRun)

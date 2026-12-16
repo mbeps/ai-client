@@ -1,10 +1,10 @@
 "use server";
 
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
-import { workflow } from "@/drizzle/schemas/workflow-schema";
+import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
@@ -29,27 +29,38 @@ export const listAgents = defineAction(
   async (): Promise<Result<AgentRowWithUsage[], CommonError>> => {
     const session = await requireSession();
 
-    const [agentRows, projectRefs, workflowRefs] = await Promise.all([
-      db
-        .select()
-        .from(agent)
-        .where(eq(agent.userId, session.user.id))
-        .orderBy(desc(agent.updatedAt)),
-      db
-        .select({ subagentIds: project.subagentIds })
-        .from(project)
-        .where(eq(project.userId, session.user.id)),
-      db
-        .select({ subagentIds: workflow.subagentIds })
-        .from(workflow)
-        .where(eq(workflow.userId, session.user.id)),
-    ]);
+    const [agentRows, projectRefs, workflowRefs, workflowNodeRefs] =
+      await Promise.all([
+        db
+          .select()
+          .from(agent)
+          .where(eq(agent.userId, session.user.id))
+          .orderBy(desc(agent.updatedAt)),
+        db
+          .select({ subagentIds: project.subagentIds })
+          .from(project)
+          .where(eq(project.userId, session.user.id)),
+        db
+          .select({ subagentIds: workflow.subagentIds })
+          .from(workflow)
+          .where(eq(workflow.userId, session.user.id)),
+        db
+          .select({
+            subagentIds: sql<unknown>`${workflowNode.data}->'subagentIds'`,
+          })
+          .from(workflowNode)
+          .innerJoin(workflow, eq(workflowNode.workflowId, workflow.id))
+          .where(eq(workflow.userId, session.user.id)),
+      ]);
 
     const usageCounts = new Map<string, number>();
+    const addUsage = (id: string) => {
+      usageCounts.set(id, (usageCounts.get(id) ?? 0) + 1);
+    };
     const countRefs = (lists: { subagentIds: string[] }[]) => {
       for (const entry of lists) {
         for (const subId of entry.subagentIds) {
-          usageCounts.set(subId, (usageCounts.get(subId) ?? 0) + 1);
+          addUsage(subId);
         }
       }
     };
@@ -57,6 +68,16 @@ export const listAgents = defineAction(
     countRefs(agentRows);
     countRefs(projectRefs);
     countRefs(workflowRefs);
+
+    for (const node of workflowNodeRefs) {
+      if (Array.isArray(node.subagentIds)) {
+        for (const subId of node.subagentIds) {
+          if (typeof subId === "string" && subId.length > 0) {
+            addUsage(subId);
+          }
+        }
+      }
+    }
 
     return ok(
       agentRows.map((row) => ({

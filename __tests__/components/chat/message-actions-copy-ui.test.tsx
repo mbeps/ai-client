@@ -114,4 +114,32 @@ describe("MessageActions Copy with Generative UI", () => {
     expect(mockToast.success).toHaveBeenCalledWith("Copied to clipboard");
     expect(mockToast.info).not.toHaveBeenCalled();
   });
+
+  it("hides Edit, Delete, Regenerate, and branch navigation buttons when callbacks are omitted", () => {
+    render(
+      <TooltipProvider>
+        <MessageActions
+          message={baseMessage}
+          isUser={true}
+          contentToCopy="Hello"
+          siblings={[baseMessage, { ...baseMessage, id: "msg-2" }]}
+          currentSiblingIndex={0}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Copy markdown" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit message" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete message" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Regenerate response" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("1 / 2")).not.toBeInTheDocument();
+  });
 });

@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import {
   buildToolApproval,
+  isInternalToolBlocked,
   parseInternalToolApprovals,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
@@ -11,6 +12,7 @@ import { message } from "@/drizzle/schemas/chat-schema";
 import { assembleModelMessages } from "@/lib/chat/assemble-model-messages";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
+import { estimateToolDefinitionsTokens } from "@/lib/chat/calculate-context-tokens";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
 import { compactChatThread } from "@/lib/chat/compact-chat-thread";
@@ -25,7 +27,6 @@ import {
   estimateModelMessageTokens,
   prepareChatMessages,
 } from "@/lib/chat/prepare-chat-messages";
-import { registerMcpTools } from "@/lib/chat/register-mcp-tools";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
@@ -39,382 +40,29 @@ import {
   resolveOrchestratorMaxSteps,
   validateModelCapabilities,
 } from "@/lib/inngest/chat-response/chat-execution-config";
-import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-response-types";
+import { createStreamEmitter } from "@/lib/inngest/chat-response/chat-stream-consumer";
+import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/chat-synthesis-pass";
+import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
 import {
-  consumeModelStream,
-  createStreamEmitter,
-} from "@/lib/inngest/chat-response/chat-stream-consumer";
+  buildMcpToolPolicyMaps,
+  setupChatMcpTools,
+} from "@/lib/inngest/chat-response/mcp-tool-setup";
 import {
-  needsFallbackSynthesis,
-  runSynthesisFallbackPass,
-} from "@/lib/inngest/chat-response/chat-synthesis-pass";
-import {
-  completeAssistantResponse,
-  persistAbortedAssistantResponse,
-} from "@/lib/inngest/chat-response/complete-assistant-response";
+  type ExecutionAccumulator,
+  executeModelStreamPipeline,
+} from "@/lib/inngest/chat-response/stream-pipeline";
 import { buildOrchestratorToolSet } from "@/lib/inngest/chat-response/tool-set-builder";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import { wrapSubagentToolsWithApproval } from "@/lib/subagents/wrap-subagent-tools-with-approval";
+import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import { buildWorkflowBuilderSystemPrompt } from "@/lib/workflows/build-workflow-builder-prompt";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { Agent } from "@/types/agent/agent";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
-const log = getLogger(["inngest", "chat", "response"]);
-
-/**
- * Registers MCP tools when supported by the active model, or determines external server status.
- * Separately registers isolated MCP tools for linked subagents so subagent MCP tools
- * never leak into the parent orchestrator's active tool set.
- *
- * @param isToolCallingModel - Whether the resolved model supports function calling
- * @param servers - Active external MCP servers for the parent orchestrator
- * @param selectedTools - Explicitly selected tool identifiers for the parent orchestrator
- * @param subagentServers - External MCP servers required by linked subagents
- * @param linkedSubagents - Linked subagents whose tool configurations may reference external MCP servers
- * @returns Registered tool state, subagent tool pool, source mapping, cleanup callback, and external availability flag
- * @author Maruf Bepary
- */
-function mergeSubagentMcpTools(
-  parentMcpTools: Record<string, any>,
-  parentToolSourceMap: Record<string, string>,
-  parentToolServerIdMap: Record<string, string>,
-  parentToolRawNameMap: Record<string, string>,
-  subMcp: {
-    mcpTools: Record<string, any>;
-    toolSourceMap: Record<string, string>;
-    toolServerIdMap?: Record<string, string>;
-    toolRawNameMap?: Record<string, string>;
-  },
-): {
-  subagentMcpTools: Record<string, any>;
-  mergedToolSourceMap: Record<string, string>;
-  mergedToolServerIdMap: Record<string, string>;
-  mergedToolRawNameMap: Record<string, string>;
-} {
-  const subagentMcpTools: Record<string, any> = { ...parentMcpTools };
-  const mergedToolSourceMap: Record<string, string> = {
-    ...parentToolSourceMap,
-  };
-  const mergedToolServerIdMap: Record<string, string> = {
-    ...parentToolServerIdMap,
-  };
-  const mergedToolRawNameMap: Record<string, string> = {
-    ...parentToolRawNameMap,
-  };
-
-  for (const [name, toolDef] of Object.entries(subMcp.mcpTools)) {
-    const incomingServerId = subMcp.toolServerIdMap?.[name];
-    const incomingServerName = subMcp.toolSourceMap[name];
-    const incomingRawName = subMcp.toolRawNameMap?.[name] ?? name;
-
-    if (!(name in subagentMcpTools)) {
-      subagentMcpTools[name] = toolDef;
-      if (incomingServerName) mergedToolSourceMap[name] = incomingServerName;
-      if (incomingServerId) mergedToolServerIdMap[name] = incomingServerId;
-      mergedToolRawNameMap[name] = incomingRawName;
-      continue;
-    }
-
-    const existingServerId = mergedToolServerIdMap[name];
-    const existingServerName = mergedToolSourceMap[name];
-    if (
-      (incomingServerId && existingServerId === incomingServerId) ||
-      (!incomingServerId &&
-        incomingServerName &&
-        existingServerName === incomingServerName)
-    ) {
-      continue;
-    }
-
-    let counter = 2;
-    let finalName = `${name.slice(0, 62)}_${counter}`;
-    while (finalName in subagentMcpTools) {
-      counter++;
-      const suffix = `_${counter}`;
-      finalName = `${name.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
-    }
-
-    subagentMcpTools[finalName] = toolDef;
-    if (incomingServerName) mergedToolSourceMap[finalName] = incomingServerName;
-    if (incomingServerId) mergedToolServerIdMap[finalName] = incomingServerId;
-    mergedToolRawNameMap[finalName] = incomingRawName;
-  }
-
-  return {
-    subagentMcpTools,
-    mergedToolSourceMap,
-    mergedToolServerIdMap,
-    mergedToolRawNameMap,
-  };
-}
-
-async function setupChatMcpTools(
-  isToolCallingModel: boolean,
-  servers: unknown,
-  selectedTools?: string[],
-  subagentServers?: unknown,
-  linkedSubagents?: readonly { tools: string[] }[],
-): Promise<{
-  mcpTools: Record<string, any>;
-  subagentMcpTools: Record<string, any>;
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap: Record<string, string>;
-  toolRawNameMap: Record<string, string>;
-  mcpCleanup: () => Promise<void>;
-  hasExternalMcpTools: boolean;
-}> {
-  if (!isToolCallingModel) {
-    const hasExternalServers =
-      (Array.isArray(servers) ? servers.length : 0) > 0;
-    return {
-      mcpTools: {},
-      subagentMcpTools: {},
-      toolSourceMap: {},
-      toolServerIdMap: {},
-      toolRawNameMap: {},
-      mcpCleanup: async () => {},
-      hasExternalMcpTools: hasExternalServers,
-    };
-  }
-
-  const {
-    mcpTools,
-    toolSourceMap,
-    toolServerIdMap = {},
-    toolRawNameMap = {},
-    mcpCleanup,
-  } = await registerMcpTools(servers as any, selectedTools);
-
-  if (Array.isArray(subagentServers) && subagentServers.length > 0) {
-    const subagentSelectedTools = Array.from(
-      new Set(
-        (linkedSubagents ?? [])
-          .flatMap((a) => a.tools)
-          .filter((t) => !t.startsWith("internal:tool:")),
-      ),
-    );
-    if (subagentSelectedTools.length > 0) {
-      const subMcp = await registerMcpTools(
-        subagentServers as any,
-        subagentSelectedTools,
-      );
-      const {
-        subagentMcpTools,
-        mergedToolSourceMap,
-        mergedToolServerIdMap,
-        mergedToolRawNameMap,
-      } = mergeSubagentMcpTools(
-        mcpTools,
-        toolSourceMap,
-        toolServerIdMap,
-        toolRawNameMap,
-        subMcp,
-      );
-      return {
-        mcpTools,
-        subagentMcpTools,
-        toolSourceMap: mergedToolSourceMap,
-        toolServerIdMap: mergedToolServerIdMap,
-        toolRawNameMap: mergedToolRawNameMap,
-        mcpCleanup: async () => {
-          await Promise.allSettled([mcpCleanup(), subMcp.mcpCleanup()]);
-        },
-        hasExternalMcpTools: Object.keys(mcpTools).length > 0,
-      };
-    }
-  }
-
-  return {
-    mcpTools,
-    subagentMcpTools: mcpTools,
-    toolSourceMap,
-    toolServerIdMap,
-    toolRawNameMap,
-    mcpCleanup,
-    hasExternalMcpTools: Object.keys(mcpTools).length > 0,
-  };
-}
-
-/**
- * Mutable state tracker for stream text, reasoning, and completed tools.
- */
-interface ExecutionAccumulator {
-  accumulatedText: string;
-  accumulatedReasoning: string;
-  completedTools: CompletedToolRecord[];
-}
-
-/**
- * Executes model streaming, handling user aborts, fallback synthesis, and final assistant persistence.
- *
- * @author Maruf Bepary
- */
-async function executeModelStreamPipeline(options: {
-  chatId: string;
-  assistantMessageId: string;
-  userMessageId: string;
-  resolvedModelId: string;
-  abortController: AbortController;
-  emit: ReturnType<typeof createStreamEmitter>;
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap: Record<string, string>;
-  finalMessages: ReturnType<typeof prepareChatMessages>;
-  hasArtifactTool: boolean;
-  artifactTools: Record<string, any>;
-  resolved: any;
-  systemPrompt: string;
-  allTools: Record<string, any> | undefined;
-  result: ReturnType<typeof streamText>;
-  accumulator: ExecutionAccumulator;
-  persistAbortedResponse: () => Promise<boolean>;
-  reasoningEffort?: ReasoningEffort;
-  linkedSubagents?: readonly Agent[];
-  assistantRowState: { persisted: boolean };
-  approvalRound: number;
-}): Promise<void> {
-  const {
-    chatId,
-    assistantMessageId,
-    userMessageId,
-    resolvedModelId,
-    abortController,
-    emit,
-    toolSourceMap,
-    toolServerIdMap,
-    finalMessages,
-    hasArtifactTool,
-    artifactTools,
-    resolved,
-    systemPrompt,
-    allTools,
-    result,
-    accumulator,
-    persistAbortedResponse,
-    linkedSubagents,
-    assistantRowState,
-    approvalRound,
-  } = options;
-
-  const safeFinishReason = Promise.resolve(result.finishReason).catch(
-    () => "stop",
-  );
-  const safeUsage = Promise.resolve(result.usage).catch(() => undefined);
-
-  const streamState = await consumeModelStream(
-    result.fullStream,
-    abortController.signal,
-    emit,
-    toolSourceMap,
-    accumulator.completedTools,
-    linkedSubagents,
-    {
-      toolServerIdMap,
-      round: approvalRound + 1,
-      maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,
-    },
-  );
-
-  accumulator.accumulatedText += streamState.accumulatedText;
-  accumulator.accumulatedReasoning += streamState.accumulatedReasoning;
-
-  if (streamState.aborted) {
-    log.info("Stream loop aborted by user (chatId: {chatId})", { chatId });
-    await persistAbortedResponse();
-    return;
-  }
-
-  if (streamState.pendingApprovals.length > 0) {
-    const round = approvalRound + 1;
-    const metadata = buildAssistantFinishMetadata({
-      model: resolvedModelId,
-      reasoning: accumulator.accumulatedReasoning,
-      completedTools: accumulator.completedTools,
-      pendingApprovals: streamState.pendingApprovals,
-      approvalRound: round,
-      parentUserMessageId: userMessageId,
-    });
-
-    const persisted = assistantRowState.persisted
-      ? await updateAssistantResponse({
-          messageId: assistantMessageId,
-          chatId,
-          content: accumulator.accumulatedText,
-          metadata,
-        })
-      : await persistAssistantResponse({
-          chatId,
-          assistantMessageId,
-          content: accumulator.accumulatedText,
-          parentId: userMessageId,
-          metadata,
-        });
-
-    if (!persisted) {
-      return;
-    }
-
-    assistantRowState.persisted = true;
-    await emit({
-      type: "tool-approval-required",
-      approvals: streamState.pendingApprovals,
-      round,
-    });
-    return;
-  }
-
-  if (
-    needsFallbackSynthesis(
-      abortController.signal.aborted,
-      accumulator.accumulatedText,
-      accumulator.completedTools.length,
-    )
-  ) {
-    const synthState = await runSynthesisFallbackPass({
-      chatId,
-      finalMessages,
-      completedTools: accumulator.completedTools,
-      hasArtifactTool,
-      artifactTools,
-      resolved,
-      resolvedModelId,
-      abortController,
-      systemPrompt,
-      emit,
-      toolSourceMap,
-      reasoningEffort: options.reasoningEffort,
-    });
-    accumulator.accumulatedText += synthState.text;
-    accumulator.accumulatedReasoning += synthState.reasoning;
-  }
-
-  if (abortController.signal.aborted) {
-    log.info("Chat generation cleanly aborted by user (chatId: {chatId})", {
-      chatId,
-    });
-    await persistAbortedResponse();
-    return;
-  }
-
-  await completeAssistantResponse({
-    chatId,
-    assistantMessageId,
-    userMessageId,
-    accumulatedText: accumulator.accumulatedText,
-    accumulatedReasoning: accumulator.accumulatedReasoning,
-    resolvedModelId,
-    completedTools: accumulator.completedTools,
-    allTools,
-    toolSourceMap,
-    safeFinishReason,
-    safeUsage,
-    abortSignal: abortController.signal,
-    emit,
-    isUpdate: assistantRowState.persisted,
-  });
-}
+const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Handles errors during chat generation, persisting partial responses on abort
@@ -429,10 +77,11 @@ async function handleChatExecutionError(
   assistantMessageId: string,
   persistAbortedResponse: () => Promise<boolean>,
   emit: ReturnType<typeof createStreamEmitter>,
+  assistantRowPersisted: boolean,
 ): Promise<void> {
   if (isAbortError(error, signal)) {
     await persistAbortedResponse();
-  } else {
+  } else if (!assistantRowPersisted) {
     await deleteScratchpadFiles(assistantMessageId);
   }
   await handleChatGenerationError(error, signal, chatId, emit);
@@ -473,37 +122,302 @@ async function readUserSelection(userMessageId: string, chatId: string) {
   return parseMessageMetadata(row?.metadata);
 }
 
-function buildMcpToolPolicyMaps(
-  servers:
-    | Array<{
-        id?: string;
-        autoApprovedTools?: string[];
-        blockedTools?: string[];
-      }>
-    | undefined,
-  subagentServers:
-    | Array<{
-        id?: string;
-        autoApprovedTools?: string[];
-        blockedTools?: string[];
-      }>
-    | undefined,
-): {
-  autoApprovedMcpToolsByServer: Record<string, string[]>;
-  blockedMcpToolsByServer: Record<string, string[]>;
-} {
-  const autoApprovedMcpToolsByServer: Record<string, string[]> = {};
-  const blockedMcpToolsByServer: Record<string, string[]> = {};
-  for (const server of [...(servers ?? []), ...(subagentServers ?? [])]) {
-    if (!server.id) continue;
-    if (Array.isArray(server.autoApprovedTools)) {
-      autoApprovedMcpToolsByServer[server.id] = server.autoApprovedTools;
-    }
-    if (Array.isArray(server.blockedTools)) {
-      blockedMcpToolsByServer[server.id] = server.blockedTools;
+interface ApprovalResumeOverrides {
+  userMessageId: string;
+  model?: string;
+  reasoningEffort?: ReasoningEffort;
+  selectedServerIds?: string[];
+  selectedTools?: string[];
+  selectedAgentId?: string;
+  selectedSkillIds?: string[];
+  selectedKbIds?: string[];
+  subagentsEnabled?: boolean;
+  subagentModelId?: string;
+  subagentIds?: string[];
+  approvalMode?: ApprovalMode;
+  approvalRound: number;
+  parkedApprovals: PendingApproval[];
+}
+
+async function hydrateApprovalResumeState(params: {
+  assistantMessageId: string;
+  chatId: string;
+  eventUserMessageId?: string;
+  accumulator: ExecutionAccumulator;
+}): Promise<ApprovalResumeOverrides | null> {
+  const { assistantMessageId, chatId, eventUserMessageId, accumulator } =
+    params;
+  const parked = await readParkedApproval(assistantMessageId, chatId);
+  if (!parked || parked.meta.pendingApprovals.length === 0) {
+    return null;
+  }
+  const userMessageId =
+    eventUserMessageId ??
+    parked.meta.parentUserMessageId ??
+    parked.parentId ??
+    "";
+  if (!userMessageId) {
+    return null;
+  }
+
+  const userMeta = await readUserSelection(userMessageId, chatId);
+  accumulator.accumulatedText = parked.content;
+  accumulator.accumulatedReasoning = parked.meta.reasoning ?? "";
+  accumulator.completedTools = (parked.meta.toolData?.toolCalls ?? []).map(
+    (tc) => ({
+      toolCallId: tc.toolCallId,
+      toolName: tc.toolName,
+      args: tc.args,
+      serverName: tc.serverName,
+      result: parked.meta.toolData?.toolResults.find(
+        (tr) => tr.toolCallId === tc.toolCallId,
+      )?.result,
+    }),
+  );
+
+  const parkedApprovals = parked.meta.pendingApprovals;
+  for (const pa of parkedApprovals) {
+    if (
+      !accumulator.completedTools.some((tc) => tc.toolCallId === pa.toolCallId)
+    ) {
+      accumulator.completedTools.push({
+        toolCallId: pa.toolCallId,
+        toolName: pa.toolName,
+        args: pa.args,
+        serverName: pa.serverName,
+      });
     }
   }
-  return { autoApprovedMcpToolsByServer, blockedMcpToolsByServer };
+
+  return {
+    userMessageId,
+    model: userMeta.modelId ?? parked.meta.modelId ?? undefined,
+    reasoningEffort: userMeta.reasoningEffort,
+    selectedServerIds: userMeta.selectedServerIds ?? undefined,
+    selectedTools: userMeta.selectedTools ?? undefined,
+    selectedAgentId: userMeta.assistantId,
+    selectedSkillIds: userMeta.selectedSkillIds ?? undefined,
+    selectedKbIds: userMeta.selectedKbIds ?? undefined,
+    subagentsEnabled: userMeta.subagentsEnabled,
+    subagentModelId: userMeta.subagentModelId,
+    subagentIds: userMeta.subagentIds,
+    approvalMode: userMeta.approvalMode ?? parked.meta.approvalMode,
+    approvalRound: parked.meta.approvalRound,
+    parkedApprovals,
+  };
+}
+
+function collectPreUnlockedToolNames(
+  parkedApprovals: readonly PendingApproval[],
+  completedTools: ExecutionAccumulator["completedTools"],
+): Set<string> {
+  const searchedToolNames = completedTools.flatMap((t) => {
+    if (t.toolName !== "search_app_tools") return [];
+    const res = t.result as { tools?: Array<{ name?: unknown }> } | undefined;
+    if (!res || !Array.isArray(res.tools)) return [];
+    return res.tools
+      .map((item) => item?.name)
+      .filter((name): name is string => typeof name === "string");
+  });
+
+  return new Set([
+    ...parkedApprovals.map((a) => a.toolName),
+    ...completedTools.map((t) => t.toolName),
+    ...searchedToolNames,
+  ]);
+}
+
+function createSubagentToolWrapper(params: {
+  userId: string;
+  chatId: string;
+  assistantMessageId: string;
+  userMessageId: string;
+  resolvedModelId: string;
+  resolvedApprovalMode: ApprovalMode;
+  internalToolOverrides: ReturnType<typeof parseInternalToolApprovals>;
+  autoApprovedMcpToolsByServer: Record<string, string[]>;
+  blockedMcpToolsByServer: Record<string, string[]>;
+  toolSourceMap: Record<string, string>;
+  toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
+  accumulator: ExecutionAccumulator;
+  assistantRowState: { persisted: boolean };
+  abortSignal: AbortSignal;
+  emit: ReturnType<typeof createStreamEmitter>;
+  getNextRound: () => number;
+}) {
+  return (
+    workerTools: Parameters<
+      typeof wrapSubagentToolsWithApproval
+    >[0]["workerTools"],
+    targetAgent: { id: string; name: string },
+  ) => {
+    const subagentApprovalMap = buildToolApproval(
+      Object.keys(workerTools),
+      params.resolvedApprovalMode,
+      {
+        internalToolOverrides: params.internalToolOverrides,
+        autoApprovedMcpToolsByServer: params.autoApprovedMcpToolsByServer,
+        blockedMcpToolsByServer: params.blockedMcpToolsByServer,
+        toolServerIdMap: params.toolServerIdMap,
+        toolRawNameMap: params.toolRawNameMap,
+      },
+    );
+    return wrapSubagentToolsWithApproval({
+      workerTools,
+      toolApprovalMap: subagentApprovalMap,
+      subagentId: targetAgent.id,
+      subagentName: targetAgent.name,
+      toolSourceMap: params.toolSourceMap,
+      toolServerIdMap: params.toolServerIdMap,
+      assistantMessageId: params.assistantMessageId,
+      abortSignal: params.abortSignal,
+      emit: params.emit,
+      persistPendingApprovals: async (approvals, round) => {
+        const metadata = buildAssistantFinishMetadata({
+          model: params.resolvedModelId,
+          reasoning: params.accumulator.accumulatedReasoning,
+          completedTools: params.accumulator.completedTools,
+          pendingApprovals: approvals,
+          approvalRound: round,
+          parentUserMessageId: params.userMessageId,
+        });
+        const updated = await updateAssistantResponse({
+          messageId: params.assistantMessageId,
+          chatId: params.chatId,
+          content: params.accumulator.accumulatedText,
+          metadata,
+        });
+        if (updated) {
+          params.assistantRowState.persisted = true;
+          return;
+        }
+        const created = await persistAssistantResponse({
+          chatId: params.chatId,
+          assistantMessageId: params.assistantMessageId,
+          content: params.accumulator.accumulatedText,
+          parentId: params.userMessageId,
+          metadata,
+        });
+        if (!created) {
+          throw new Error("Failed to persist pending approvals");
+        }
+        params.assistantRowState.persisted = true;
+      },
+      getNextRound: params.getNextRound,
+      maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,
+      refreshApprovalMap: async () => {
+        const [latestSettings, latestServers] = await Promise.all([
+          getUserSettingsByUserId(params.userId),
+          loadUserEnabledMcpServers(params.userId),
+        ]);
+        const latestOverrides = parseInternalToolApprovals(
+          latestSettings?.internalToolApprovals,
+        );
+        const latestPolicies = buildMcpToolPolicyMaps(latestServers, undefined);
+        return buildToolApproval(
+          Object.keys(workerTools),
+          params.resolvedApprovalMode,
+          {
+            internalToolOverrides: latestOverrides,
+            autoApprovedMcpToolsByServer:
+              latestPolicies.autoApprovedMcpToolsByServer,
+            blockedMcpToolsByServer: latestPolicies.blockedMcpToolsByServer,
+            toolServerIdMap: params.toolServerIdMap,
+            toolRawNameMap: params.toolRawNameMap,
+          },
+        );
+      },
+    });
+  };
+}
+
+async function maybeCompactThreadHistory(params: {
+  chatId: string;
+  userMessageId: string;
+  thread: Awaited<ReturnType<typeof loadChatExecutionResources>>["thread"];
+  activeMessages: Awaited<
+    ReturnType<typeof loadChatExecutionResources>
+  >["thread"];
+  resolved: Awaited<ReturnType<typeof loadChatExecutionResources>>["resolved"];
+  maxContextTokens: number | undefined;
+  systemPrompt: string;
+  toolDefinitionsTokens: number;
+  abortSignal: AbortSignal;
+  emit: ReturnType<typeof createStreamEmitter>;
+  buildEffectiveSystemPrompt: (summary: string | undefined) => Promise<string>;
+}): Promise<{
+  systemPrompt: string;
+  effectiveHistory: Awaited<
+    ReturnType<typeof loadChatExecutionResources>
+  >["thread"];
+  preAssembledMessages?: ReturnType<typeof assembleModelMessages>;
+}> {
+  const {
+    chatId,
+    userMessageId,
+    thread,
+    activeMessages,
+    resolved,
+    maxContextTokens,
+    systemPrompt,
+    toolDefinitionsTokens,
+    abortSignal,
+    emit,
+    buildEffectiveSystemPrompt,
+  } = params;
+
+  if (maxContextTokens === undefined || activeMessages.length <= 2) {
+    return { systemPrompt, effectiveHistory: activeMessages };
+  }
+
+  const assembled = assembleModelMessages(activeMessages);
+  const estimatedHistoryTokens = assembled.reduce(
+    (sum, m) => sum + estimateModelMessageTokens(m),
+    0,
+  );
+  const nonHistoryOverheadTokens =
+    estimateTokens(systemPrompt) + toolDefinitionsTokens;
+
+  if (estimatedHistoryTokens + nonHistoryOverheadTokens <= maxContextTokens) {
+    return {
+      systemPrompt,
+      effectiveHistory: activeMessages,
+      preAssembledMessages: assembled,
+    };
+  }
+
+  try {
+    await emit({ type: "compacting" });
+    const compacted = await compactChatThread({
+      chatId,
+      thread,
+      resolved,
+      auto: true,
+      reparentUserMessageId: userMessageId,
+      abortSignal,
+    });
+    const nextSystemPrompt = await buildEffectiveSystemPrompt(
+      compacted.summary,
+    );
+    await emit({ type: "compacted" });
+    return {
+      systemPrompt: nextSystemPrompt,
+      effectiveHistory: [thread[thread.length - 1]],
+    };
+  } catch (err) {
+    if (abortSignal.aborted) {
+      throw err;
+    }
+    log.warn("Auto-compaction failed, falling back to truncation: {error}", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {
+      systemPrompt,
+      effectiveHistory: activeMessages,
+      preAssembledMessages: assembled,
+    };
+  }
 }
 
 /**
@@ -544,8 +458,6 @@ export const generateChatResponse = inngest.createFunction(
     let selectedServerIds: string[] | undefined = event.data.selectedServerIds;
     let selectedTools: string[] | undefined = event.data.selectedTools;
     let selectedAgentId: string | undefined = event.data.selectedAgentId;
-    const selectedAssistantId: string | undefined =
-      event.data.selectedAssistantId;
     let selectedSkillIds: string[] | undefined = event.data.selectedSkillIds;
     let selectedKbIds: string[] | undefined = event.data.selectedKbIds;
     let subagentsEnabled: boolean | undefined = event.data.subagentsEnabled;
@@ -588,71 +500,28 @@ export const generateChatResponse = inngest.createFunction(
 
     try {
       if (isApprovalResume) {
-        const parked = await readParkedApproval(assistantMessageId, chatId);
-        if (!parked || parked.meta.pendingApprovals.length === 0) {
-          return;
-        }
-        userMessageId =
-          event.data.userMessageId ??
-          parked.meta.parentUserMessageId ??
-          parked.parentId ??
-          "";
-        if (!userMessageId) {
-          return;
-        }
-
-        const userMeta = await readUserSelection(userMessageId, chatId);
-        model = userMeta.modelId ?? parked.meta.modelId ?? undefined;
+        const resumeState = await hydrateApprovalResumeState({
+          assistantMessageId,
+          chatId,
+          eventUserMessageId: event.data.userMessageId,
+          accumulator,
+        });
+        if (!resumeState) return;
+        userMessageId = resumeState.userMessageId;
+        model = resumeState.model;
         resolvedModelId = model ?? "";
-        reasoningEffort = userMeta.reasoningEffort;
-        selectedServerIds = userMeta.selectedServerIds ?? undefined;
-        selectedTools = userMeta.selectedTools ?? undefined;
-        selectedAgentId = userMeta.assistantId;
-        selectedSkillIds = userMeta.selectedSkillIds ?? undefined;
-        selectedKbIds = userMeta.selectedKbIds ?? undefined;
-        subagentsEnabled = userMeta.subagentsEnabled;
-        subagentModelId = userMeta.subagentModelId;
-        subagentIds = userMeta.subagentIds;
-        approvalMode = userMeta.approvalMode ?? parked.meta.approvalMode;
-
-        accumulator.accumulatedText = parked.content;
-        accumulator.accumulatedReasoning = parked.meta.reasoning ?? "";
-        accumulator.completedTools = (
-          parked.meta.toolData?.toolCalls ?? []
-        ).map((tc) => ({
-          toolCallId: tc.toolCallId,
-          toolName: tc.toolName,
-          args: tc.args,
-          serverName: tc.serverName,
-          result: parked.meta.toolData?.toolResults.find(
-            (tr) => tr.toolCallId === tc.toolCallId,
-          )?.result,
-        }));
-        approvalRound = parked.meta.approvalRound;
-        parkedApprovals = parked.meta.pendingApprovals;
-
-        const approvedDecisionIds = new Set(
-          event.data.decisions
-            .filter(
-              (d: { approvalId: string; approved: boolean }) => d.approved,
-            )
-            .map((d: { approvalId: string }) => d.approvalId),
-        );
-        for (const pa of parkedApprovals) {
-          if (
-            approvedDecisionIds.has(pa.approvalId) &&
-            !accumulator.completedTools.some(
-              (tc) => tc.toolCallId === pa.toolCallId,
-            )
-          ) {
-            accumulator.completedTools.push({
-              toolCallId: pa.toolCallId,
-              toolName: pa.toolName,
-              args: pa.args,
-              serverName: pa.serverName,
-            });
-          }
-        }
+        reasoningEffort = resumeState.reasoningEffort;
+        selectedServerIds = resumeState.selectedServerIds;
+        selectedTools = resumeState.selectedTools;
+        selectedAgentId = resumeState.selectedAgentId;
+        selectedSkillIds = resumeState.selectedSkillIds;
+        selectedKbIds = resumeState.selectedKbIds;
+        subagentsEnabled = resumeState.subagentsEnabled;
+        subagentModelId = resumeState.subagentModelId;
+        subagentIds = resumeState.subagentIds;
+        approvalMode = resumeState.approvalMode;
+        approvalRound = resumeState.approvalRound;
+        parkedApprovals = resumeState.parkedApprovals;
       }
 
       await emit({ type: "start", messageId: assistantMessageId });
@@ -667,7 +536,6 @@ export const generateChatResponse = inngest.createFunction(
           selectedServerIds,
           selectedKbIds,
           selectedAgentId,
-          selectedAssistantId,
           selectedSkillIds,
           selectedSubagentIds: subagentIds,
         });
@@ -697,14 +565,13 @@ export const generateChatResponse = inngest.createFunction(
       mcpCleanup = mcpState.mcpCleanup;
 
       const sliced = sliceThreadFromLatestCompaction(thread);
-      let compactionSummary = sliced.compactionSummary;
       const activeMessages = sliced.activeMessages;
 
       validateModelCapabilities({
         isToolCallingModel,
         hasExternalMcpTools: mcpState.hasExternalMcpTools,
         selectedTools,
-        thread: activeMessages as any,
+        thread: activeMessages,
         capVision: resolved.modelRow.capVision,
       });
 
@@ -713,68 +580,6 @@ export const generateChatResponse = inngest.createFunction(
       }
 
       const fileAttachments = extractFileAttachments(thread);
-      const maxContextTokens = resolved.modelRow?.contextWindow
-        ? Math.floor(resolved.modelRow.contextWindow * 0.85)
-        : undefined;
-
-      const summaryTokens = compactionSummary
-        ? estimateTokens(compactionSummary)
-        : 0;
-
-      let effectiveHistory = activeMessages;
-      if (maxContextTokens !== undefined && activeMessages.length > 2) {
-        const estimatedHistoryTokens = assembleModelMessages(
-          activeMessages,
-        ).reduce((sum, m) => sum + estimateModelMessageTokens(m), 0);
-
-        if (estimatedHistoryTokens + summaryTokens > maxContextTokens) {
-          try {
-            await emit({ type: "compacting" });
-            const compacted = await compactChatThread({
-              chatId,
-              userId,
-              thread,
-              resolved,
-              auto: true,
-              reparentUserMessageId: userMessageId,
-            });
-            compactionSummary = compacted.summary;
-            effectiveHistory = [thread[thread.length - 1]];
-            await emit({ type: "compacted" });
-          } catch (err) {
-            log.warn(
-              "Auto-compaction failed, falling back to truncation: {error}",
-              {
-                error: err instanceof Error ? err.message : String(err),
-              },
-            );
-          }
-        }
-      }
-
-      const finalSummaryTokens = compactionSummary
-        ? estimateTokens(compactionSummary)
-        : 0;
-      const historyTokenBudget =
-        maxContextTokens !== undefined
-          ? Math.max(1, maxContextTokens - finalSummaryTokens)
-          : undefined;
-
-      const preparedMessages = prepareChatMessages({
-        history: effectiveHistory,
-        maxContextTokens: historyTokenBudget,
-      });
-      const finalMessages =
-        isApprovalResume && parkedApprovals.length > 0
-          ? [
-              ...preparedMessages,
-              ...buildApprovalResumeMessages(
-                parkedApprovals,
-                event.data.decisions,
-              ),
-            ]
-          : preparedMessages;
-
       const internalToolOverrides = parseInternalToolApprovals(
         userSettings?.internalToolApprovals,
       );
@@ -783,24 +588,32 @@ export const generateChatResponse = inngest.createFunction(
       const resolvedApprovalMode: ApprovalMode =
         approvalMode ?? (userSettings?.defaultAutoApprove ? "auto" : "ask");
 
-      const searchedToolNames = accumulator.completedTools.flatMap((t) => {
-        if (t.toolName !== "search_app_tools") return [];
-        const res = t.result as
-          | { tools?: Array<{ name?: unknown }> }
-          | undefined;
-        if (!res || !Array.isArray(res.tools)) return [];
-        return res.tools
-          .map((item) => item?.name)
-          .filter((name): name is string => typeof name === "string");
-      });
-
       const preUnlockedToolNames = isApprovalResume
-        ? new Set([
-            ...parkedApprovals.map((a) => a.toolName),
-            ...accumulator.completedTools.map((t) => t.toolName),
-            ...searchedToolNames,
-          ])
+        ? collectPreUnlockedToolNames(
+            parkedApprovals,
+            accumulator.completedTools,
+          )
         : undefined;
+
+      const wrapSubagentTools = createSubagentToolWrapper({
+        userId,
+        chatId,
+        assistantMessageId,
+        userMessageId,
+        resolvedModelId,
+        resolvedApprovalMode,
+        internalToolOverrides,
+        autoApprovedMcpToolsByServer,
+        blockedMcpToolsByServer,
+        toolSourceMap: mcpState.toolSourceMap,
+        toolServerIdMap: mcpState.toolServerIdMap,
+        toolRawNameMap: mcpState.toolRawNameMap,
+        accumulator,
+        assistantRowState,
+        abortSignal: abortController.signal,
+        emit,
+        getNextRound: () => ++approvalRound,
+      });
 
       const {
         allTools,
@@ -828,63 +641,7 @@ export const generateChatResponse = inngest.createFunction(
         workerResolved,
         internalToolOverrides,
         preUnlockedToolNames,
-        wrapSubagentTools: (workerTools, targetAgent) => {
-          const subagentApprovalMap = buildToolApproval(
-            Object.keys(workerTools),
-            resolvedApprovalMode,
-            {
-              internalToolOverrides,
-              autoApprovedMcpToolsByServer,
-              blockedMcpToolsByServer,
-              toolServerIdMap: mcpState.toolServerIdMap,
-              toolRawNameMap: mcpState.toolRawNameMap,
-            },
-          );
-          return wrapSubagentToolsWithApproval({
-            workerTools,
-            toolApprovalMap: subagentApprovalMap,
-            subagentId: targetAgent.id,
-            subagentName: targetAgent.name,
-            toolSourceMap: mcpState.toolSourceMap,
-            toolServerIdMap: mcpState.toolServerIdMap,
-            assistantMessageId,
-            chatId,
-            abortSignal: abortController.signal,
-            emit,
-            persistPendingApprovals: async (approvals, round) => {
-              const metadata = buildAssistantFinishMetadata({
-                model: resolvedModelId,
-                reasoning: accumulator.accumulatedReasoning,
-                completedTools: accumulator.completedTools,
-                pendingApprovals: approvals,
-                approvalRound: round,
-                parentUserMessageId: userMessageId,
-              });
-              const updated = await updateAssistantResponse({
-                messageId: assistantMessageId,
-                chatId,
-                content: accumulator.accumulatedText,
-                metadata,
-              });
-              if (updated) {
-                assistantRowState.persisted = true;
-              } else {
-                const created = await persistAssistantResponse({
-                  chatId,
-                  assistantMessageId,
-                  content: accumulator.accumulatedText,
-                  parentId: userMessageId,
-                  metadata,
-                });
-                if (created) {
-                  assistantRowState.persisted = true;
-                }
-              }
-            },
-            getNextRound: () => ++approvalRound,
-            maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,
-          });
-        },
+        wrapSubagentTools,
       });
 
       const toolApproval = allTools
@@ -906,40 +663,106 @@ export const generateChatResponse = inngest.createFunction(
         : extractThreadCanvasArtifacts(thread);
       const isInteractiveUiEnabled =
         !isWorkflowBuilderChat &&
+        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
         (selectedTools === undefined ||
           selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
-
-      const baseSystemPrompt = isWorkflowBuilderChat
-        ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
-            compactionSummary,
-          })
-        : buildSystemPrompt(
-            userSettings?.globalSystemPrompt,
-            ctx.projectRow?.globalPrompt,
-            ctx.agentRow?.prompt,
-            isToolCallingModel && hasKbTool,
-            {
-              attachmentNames: fileAttachments.map((a) => a.name),
-              availableSkills: ctx.availableSkills,
-              selectedSkills: ctx.selectedSkills,
-              supportsTools: isToolCallingModel,
-              userContext: { name: userName, email: userEmail },
-              userMemories: ctx.userMemories,
-              isSubagentDelegationEnabled,
-              availableSubagents: ctx.linkedSubagents,
-              canvasArtifacts,
-              compactionSummary,
-              isInteractiveUiEnabled,
-            },
-          );
 
       const hasDeniedDecision =
         isApprovalResume &&
         Array.isArray(event.data.decisions) &&
         event.data.decisions.some((d: { approved: boolean }) => !d.approved);
-      const systemPrompt = hasDeniedDecision
-        ? `${baseSystemPrompt}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
-        : baseSystemPrompt;
+
+      const buildEffectiveSystemPrompt = async (
+        summary: string | undefined,
+      ): Promise<string> => {
+        const base = isWorkflowBuilderChat
+          ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
+              compactionSummary: summary,
+            })
+          : buildSystemPrompt(
+              userSettings?.globalSystemPrompt,
+              ctx.projectRow?.globalPrompt,
+              ctx.agentRow?.prompt,
+              isToolCallingModel && hasKbTool,
+              {
+                attachmentNames: fileAttachments.map((a) => a.name),
+                availableSkills: ctx.availableSkills,
+                selectedSkills: ctx.selectedSkills,
+                supportsTools: isToolCallingModel,
+                userContext: { name: userName, email: userEmail },
+                userMemories: ctx.userMemories,
+                canSaveMemory: Boolean(allTools && "save_memory" in allTools),
+                isSubagentDelegationEnabled,
+                availableSubagents: ctx.linkedSubagents,
+                canvasArtifacts,
+                compactionSummary: summary,
+                isInteractiveUiEnabled,
+              },
+            );
+        return hasDeniedDecision
+          ? `${base}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
+          : base;
+      };
+
+      const initialSystemPrompt = await buildEffectiveSystemPrompt(
+        sliced.compactionSummary,
+      );
+      const toolDefinitionsTokens = estimateToolDefinitionsTokens(
+        allTools ? Object.keys(allTools) : [],
+        isToolCallingModel ? (ctx.servers?.length ?? 0) : 0,
+      );
+
+      const maxContextTokens = resolved.modelRow?.contextWindow
+        ? Math.floor(resolved.modelRow.contextWindow * 0.85)
+        : undefined;
+
+      const { systemPrompt, effectiveHistory, preAssembledMessages } =
+        await maybeCompactThreadHistory({
+          chatId,
+          userMessageId,
+          thread,
+          activeMessages,
+          resolved,
+          maxContextTokens,
+          systemPrompt: initialSystemPrompt,
+          toolDefinitionsTokens,
+          abortSignal: abortController.signal,
+          emit,
+          buildEffectiveSystemPrompt,
+        });
+
+      const finalNonHistoryOverheadTokens =
+        estimateTokens(systemPrompt) + toolDefinitionsTokens;
+      const historyTokenBudget =
+        maxContextTokens !== undefined
+          ? Math.max(1, maxContextTokens - finalNonHistoryOverheadTokens)
+          : undefined;
+
+      const preparedMessages = prepareChatMessages({
+        history: effectiveHistory,
+        maxContextTokens: historyTokenBudget,
+        preAssembledMessages,
+      });
+      const priorCompletedTools = isApprovalResume
+        ? accumulator.completedTools.filter(
+            (tc) =>
+              tc.result !== undefined &&
+              !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
+          )
+        : [];
+      const priorStepMessages =
+        buildCompletedToolsMessages(priorCompletedTools);
+      const finalMessages =
+        isApprovalResume && parkedApprovals.length > 0
+          ? [
+              ...preparedMessages,
+              ...priorStepMessages,
+              ...buildApprovalResumeMessages(
+                parkedApprovals,
+                event.data.decisions,
+              ),
+            ]
+          : preparedMessages;
 
       const result = streamText(
         buildStreamExecutionConfig({
@@ -981,6 +804,7 @@ export const generateChatResponse = inngest.createFunction(
         linkedSubagents: ctx.linkedSubagents,
         assistantRowState,
         approvalRound,
+        toolApproval,
       });
     } catch (error: unknown) {
       await handleChatExecutionError(
@@ -990,6 +814,7 @@ export const generateChatResponse = inngest.createFunction(
         assistantMessageId,
         persistAbortedResponse,
         emit,
+        assistantRowState.persisted,
       );
     } finally {
       chatApprovalRegistry.cancel(assistantMessageId);

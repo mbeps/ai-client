@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { inngest } from "@/lib/inngest/client";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/require-session", () => ({
@@ -7,7 +8,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 }));
 
 const mockFilterOwnedKbIds = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/knowledgebases/filter-owned-kb-ids", () => ({
+vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: mockFilterOwnedKbIds,
 }));
 
@@ -18,8 +19,16 @@ vi.mock("@/lib/agents/validate-subagent-links", () => ({
   withSubagentLinkLock: mockWithSubagentLinkLock,
 }));
 
+const mockSweepOrphanedAttachmentKeys = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
+  sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
+}));
+
 const mockSelectWhere = vi.hoisted(() => vi.fn());
 const mockSelectOrderBy = vi.hoisted(() => vi.fn());
+const mockSelectLimit = vi.hoisted(() => vi.fn());
 const mockInsertReturning = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() =>
   vi.fn(() => ({ returning: mockInsertReturning })),
@@ -39,15 +48,34 @@ const mockDeleteWhere = vi.hoisted(() =>
 const mockDb = vi.hoisted(() => ({
   select: vi.fn(() => ({
     from: vi.fn(() => ({
+      innerJoin: vi.fn(() => ({
+        innerJoin: vi.fn(() => ({
+          where: mockSelectWhere,
+        })),
+      })),
       where: (...args: unknown[]) => {
         const res = mockSelectWhere(...args);
         if (res && typeof (res as any).orderBy === "function") {
           return res;
         }
         return Object.assign(Promise.resolve(res), {
-          orderBy: mockSelectOrderBy,
+          orderBy: (...orderArgs: unknown[]) => {
+            const orderRes = mockSelectOrderBy(...orderArgs);
+            return Object.assign(Promise.resolve(orderRes), {
+              limit: mockSelectLimit,
+            });
+          },
         });
       },
+    })),
+  })),
+  selectDistinct: vi.fn(() => ({
+    from: vi.fn(() => ({
+      innerJoin: vi.fn(() => ({
+        innerJoin: vi.fn(() => ({
+          where: mockSelectWhere,
+        })),
+      })),
     })),
   })),
   insert: vi.fn(() => ({ values: mockInsertValues })),
@@ -65,6 +93,11 @@ import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { regenerateWebhookSecret } from "@/actions/workflows/regenerate-webhook-secret";
 import { renameWorkflow } from "@/actions/workflows/rename-workflow";
 import { updateWorkflow } from "@/actions/workflows/update-workflow";
+import {
+  createWorkflowRunSchema,
+  createWorkflowSchema,
+  updateWorkflowSchema,
+} from "@/schemas/workflows/workflow";
 
 const WF_ID = "11111111-1111-4111-8111-111111111111";
 const SUB_ID = "33333333-3333-4333-8333-333333333333";
@@ -111,6 +144,7 @@ describe("Workflow Server Actions", () => {
     mockDeleteReturning.mockResolvedValue([{ id: WF_ID }]);
     mockSelectWhere.mockResolvedValue([]);
     mockSelectOrderBy.mockResolvedValue([]);
+    mockSelectLimit.mockResolvedValue([]);
   });
 
   it("createWorkflow creates default nodes/edges, validates cycles, KB ownership, and subagent links", async () => {
@@ -301,11 +335,11 @@ describe("Workflow Server Actions", () => {
   });
 
   it("listWorkflows returns workflows enriched with nodeCount and trigger flags", async () => {
-    mockSelectOrderBy.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([]);
     const emptyList = await listWorkflows();
     expect(emptyList).toEqual({ ok: true, value: [] });
 
-    mockSelectOrderBy.mockResolvedValueOnce([
+    mockSelectLimit.mockResolvedValueOnce([
       sampleRow,
       { ...sampleRow, id: "22222222-2222-4222-8222-222222222222", tools: null, skillIds: null, knowledgeBaseIds: null, subagentIds: null },
     ]);
@@ -352,12 +386,63 @@ describe("Workflow Server Actions", () => {
     const missRegen = await regenerateWebhookSecret(WF_ID);
     expect(missRegen.ok).toBe(false);
 
+    mockSelectWhere
+      .mockResolvedValueOnce([{ key: "attachments/u/chat-1.png" }])
+      .mockResolvedValueOnce([
+        { id: "run-1", status: "running" },
+        { id: "run-2", status: "completed" },
+        { id: "run-3", status: "awaiting_review" },
+      ]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([{ key: "workflow-outputs/u/out-1.xlsx" }])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
     const del = await deleteWorkflow(WF_ID);
     expect(del.ok).toBe(true);
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "attachments/u/chat-1.png",
+      "workflow-outputs/u/out-1.xlsx",
+    ]);
+    expect(inngest.send).toHaveBeenCalledWith([
+      { name: "workflows/run.cancel", data: { runId: "run-1" } },
+      { name: "workflows/run.cancel", data: { runId: "run-3" } },
+    ]);
 
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-4", status: "pending" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delInngestDown = await deleteWorkflow(WF_ID);
+    expect(delInngestDown.ok).toBe(true);
+
+    vi.mocked(inngest.send).mockRejectedValueOnce("raw-string-err");
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-4b", status: "pending" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delInngestStringErr = await deleteWorkflow(WF_ID);
+    expect(delInngestStringErr.ok).toBe(true);
+
+    vi.mocked(inngest.send).mockClear();
+    mockSelectWhere
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "run-5", status: "completed" }]);
+    mockDeleteReturning
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: WF_ID }]);
+    const delCompletedOnly = await deleteWorkflow(WF_ID);
+    expect(delCompletedOnly.ok).toBe(true);
+    expect(inngest.send).not.toHaveBeenCalled();
+
+    mockSweepOrphanedAttachmentKeys.mockClear();
     mockDeleteReturning.mockResolvedValueOnce([]);
     const delMiss = await deleteWorkflow(WF_ID);
     expect(delMiss.ok).toBe(false);
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
   });
 
   it("rejects dangling edge endpoints and foreign node knowledgeBaseIds in createWorkflow and updateWorkflow", async () => {
@@ -440,5 +525,81 @@ describe("Workflow Server Actions", () => {
     });
     expect(foreignStepKbUpdate.ok).toBe(false);
     if (!foreignStepKbUpdate.ok) expect(foreignStepKbUpdate.error.code).toBe(ERROR_CODE.FORBIDDEN);
+  });
+
+  it("rejects non-UUID IDs in workflow actions and omits webhookSecret from listWorkflows", async () => {
+    for (const badRes of [
+      await getWorkflow("bad-id"),
+      await updateWorkflow("bad-id", { name: "X" }),
+      await deleteWorkflow("bad-id"),
+      await renameWorkflow("bad-id", { name: "X" }),
+      await regenerateWebhookSecret("bad-id"),
+    ]) {
+      expect(badRes.ok).toBe(false);
+      if (!badRes.ok) {
+        expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    }
+
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_ID, userId: "user-1", name: "WF", webhookSecret: "sec", tools: [], skillMode: "dynamic", skillIds: [], knowledgeBaseIds: [], subagentIds: [], requiresFileUpload: false, canvasConfig: {}, approvalConfig: {}, createdAt: new Date(), updatedAt: new Date() }])
+      .mockResolvedValueOnce([]);
+    const listed = await listWorkflows();
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value[0]).not.toHaveProperty("webhookSecret");
+    }
+
+    expect(
+      createWorkflowSchema.safeParse({
+        name: "BadKind",
+        description: null,
+        nodes: [
+          {
+            id: "n1",
+            type: "manual_trigger",
+            name: "N1",
+            position: { x: 0, y: 0 },
+            data: { kind: "webhook_trigger", variableName: "v1" },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createWorkflowSchema.safeParse({
+        name: "DupVar",
+        description: null,
+        nodes: [
+          {
+            id: "n1",
+            type: "manual_trigger",
+            name: "N1",
+            position: { x: 0, y: 0 },
+            data: { kind: "manual_trigger", variableName: "dup" },
+          },
+          {
+            id: "n2",
+            type: "manual_trigger",
+            name: "N2",
+            position: { x: 10, y: 0 },
+            data: { kind: "manual_trigger", variableName: "dup" },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateWorkflowSchema.safeParse({
+        edges: [{ id: "e1", sourceNodeId: "n1", targetNodeId: "n2" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createWorkflowRunSchema.safeParse({
+        workflowId: WF_ID,
+        initialData: { huge: "x".repeat(256 * 1024 + 1) },
+      }).success,
+    ).toBe(false);
   });
 });

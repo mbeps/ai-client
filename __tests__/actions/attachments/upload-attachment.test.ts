@@ -30,6 +30,8 @@ const chainable = vi.hoisted(() => {
     "insert",
     "values",
     "delete",
+    "for",
+    "transaction",
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
@@ -53,8 +55,11 @@ vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: checkRateLimitMock,
 }));
 
+const ensureBucketMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
 vi.mock("@/lib/storage/ensure-bucket", () => ({
-  ensureBucket: vi.fn().mockResolvedValue(undefined),
+  ensureBucket: ensureBucketMock,
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -96,15 +101,22 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    // call 1: ownership select; later calls: compensation delete (not awaited)
-    let whereCall = 0;
-    chainable.where.mockImplementation(() => {
-      whereCall++;
-      return whereCall === 1
-        ? Promise.resolve([{ chatUserId: "user-1" }])
-        : chainable;
+    chainable.for.mockResolvedValue([{ chatUserId: "user-1" }]);
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: unknown) => unknown) => cb(chainable),
+    );
+    let isMessageOwnerQuery = false;
+    chainable.innerJoin.mockImplementation(() => {
+      isMessageOwnerQuery = true;
+      return chainable;
     });
-    chainable.where.mockImplementation(() => Promise.resolve([{ chatUserId: "user-1" }]));
+    chainable.where.mockImplementation(() => {
+      if (isMessageOwnerQuery) {
+        isMessageOwnerQuery = false;
+        return chainable;
+      }
+      return Promise.resolve([]);
+    });
     chainable.returning.mockResolvedValue([ATTACHMENT_ROW]);
     uploadObjectMock.mockResolvedValue(undefined);
     checkRateLimitMock.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
@@ -191,7 +203,7 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
   });
 
   it("throws Forbidden when message owner is missing or does not match current user", async () => {
-    chainable.where.mockReturnValueOnce(Promise.resolve([]));
+    chainable.for.mockResolvedValueOnce([]);
     const res1 = await uploadAttachment(makeFormData());
     expect(res1).toEqual({
       ok: false,
@@ -201,7 +213,7 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
-    chainable.where.mockReturnValueOnce(Promise.resolve([{ chatUserId: "other-user" }]));
+    chainable.for.mockResolvedValueOnce([{ chatUserId: "other-user" }]);
     const res2 = await uploadAttachment(makeFormData());
     expect(res2).toEqual({
       ok: false,
@@ -227,8 +239,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
   });
 
   it("enforces image and document size limits", async () => {
+    const pngBytes = new Uint8Array(2 * 1024 * 1024 + 1);
+    pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const fdImage = new FormData();
-    fdImage.append("file", new File([new Uint8Array(2 * 1024 * 1024 + 1)], "pic.png", { type: "image/png" }));
+    fdImage.append("file", new File([pngBytes], "pic.png", { type: "image/png" }));
     fdImage.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdImage)).toEqual({
@@ -239,8 +253,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
+    const pdfBytes = new Uint8Array(20 * 1024 * 1024 + 1);
+    pdfBytes.set([0x25, 0x50, 0x44, 0x46]);
     const fdDoc = new FormData();
-    fdDoc.append("file", new File([new Uint8Array(20 * 1024 * 1024 + 1)], "doc.pdf", { type: "application/pdf" }));
+    fdDoc.append("file", new File([pdfBytes], "doc.pdf", { type: "application/pdf" }));
     fdDoc.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdDoc)).toEqual({
@@ -251,8 +267,10 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
+    const zipBytes = new Uint8Array(50 * 1024 * 1024 + 1);
+    zipBytes.set([0x50, 0x4b, 0x03, 0x04]);
     const fdSheet = new FormData();
-    fdSheet.append("file", new File([new Uint8Array(50 * 1024 * 1024 + 1)], "sheet.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    fdSheet.append("file", new File([zipBytes], "sheet.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     fdSheet.append("messageId", "22222222-2222-4222-8222-222222222222");
 
     expect(await uploadAttachment(fdSheet)).toEqual({
@@ -260,6 +278,37 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       error: expect.objectContaining({
         code: "FILE_TOO_LARGE",
         message: "File exceeds the 50 MB size limit.",
+      }),
+    });
+  });
+
+  it("enforces max 5 attachments and max 3 images per message", async () => {
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce(Array.from({ length: 5 }, () => ({ mimeType: "text/plain" })));
+
+    expect(await uploadAttachment(makeFormData())).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 5 attachments allowed per message",
+      }),
+    });
+
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce(Array.from({ length: 3 }, () => ({ mimeType: "image/png" })));
+
+    const fdImg = new FormData();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    fdImg.append("file", new File([png], "pic.png", { type: "image/png" }));
+    fdImg.append("messageId", "22222222-2222-4222-8222-222222222222");
+
+    expect(await uploadAttachment(fdImg)).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 3 images allowed per message",
       }),
     });
   });
@@ -321,5 +370,90 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
         message: "Invalid messageId provided",
       }),
     });
+  });
+
+  it("rejects 4th spoofed PNG with empty file.type using resolved MIME quota", async () => {
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce(Array.from({ length: 3 }, () => ({ mimeType: "image/png" })));
+
+    const fd = new FormData();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    fd.append("file", new File([png], "spoofed.png", { type: "" }));
+    fd.append("messageId", "22222222-2222-4222-8222-222222222222");
+
+    const res = await uploadAttachment(fd);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "INVALID_INPUT",
+        message: "Maximum 3 images allowed per message",
+      }),
+    });
+  });
+
+  it("sanitizes extractedText (>50k chars and NUL bytes) for documents and ignores it for images or non-strings", async () => {
+    const fdDoc = new FormData();
+    fdDoc.append("file", new File([new Uint8Array(5)], "doc.txt", { type: "text/plain" }));
+    fdDoc.append("messageId", "22222222-2222-4222-8222-222222222222");
+    fdDoc.append("extractedText", `${"a\u0000".repeat(30_000)}`);
+
+    await uploadAttachment(fdDoc);
+    expect(chainable.values).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        extractedText: "a".repeat(30_000).slice(0, 50_000),
+      }),
+    );
+
+    const fdLongDoc = new FormData();
+    fdLongDoc.append("file", new File([new Uint8Array(5)], "long.txt", { type: "text/plain" }));
+    fdLongDoc.append("messageId", "22222222-2222-4222-8222-222222222222");
+    fdLongDoc.append("extractedText", "x".repeat(60_000));
+
+    await uploadAttachment(fdLongDoc);
+    expect(chainable.values).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        extractedText: "x".repeat(50_000),
+      }),
+    );
+
+    const fdImg = new FormData();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    fdImg.append("file", new File([png], "pic.png", { type: "image/png" }));
+    fdImg.append("messageId", "22222222-2222-4222-8222-222222222222");
+    fdImg.append("extractedText", "should be ignored for image");
+
+    await uploadAttachment(fdImg);
+    expect(chainable.values).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        extractedText: null,
+      }),
+    );
+
+    const fdNulOnlyDoc = new FormData();
+    fdNulOnlyDoc.append("file", new File([new Uint8Array(5)], "empty.txt", { type: "text/plain" }));
+    fdNulOnlyDoc.append("messageId", "22222222-2222-4222-8222-222222222222");
+    fdNulOnlyDoc.append("extractedText", "\u0000\u0000");
+
+    await uploadAttachment(fdNulOnlyDoc);
+    expect(chainable.values).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        extractedText: null,
+      }),
+    );
+  });
+
+  it("validates MIME and size before touching db.transaction, locks parent message FOR UPDATE, and never calls ensureBucket", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array([0x00, 0x01])], "bad.bin", { type: "application/octet-stream" }));
+    fd.append("messageId", "22222222-2222-4222-8222-222222222222");
+
+    await uploadAttachment(fd);
+    expect(chainable.transaction).not.toHaveBeenCalled();
+
+    await uploadAttachment(makeFormData());
+    expect(chainable.transaction).toHaveBeenCalledTimes(1);
+    expect(chainable.for).toHaveBeenCalledWith("update");
+    expect(ensureBucketMock).not.toHaveBeenCalled();
   });
 });

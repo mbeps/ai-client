@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
@@ -22,6 +24,13 @@ vi.mock("@/lib/storage/upload-object", () => ({
   uploadObject: mockUploadObject,
 }));
 
+const mockSweepOrphanedAttachmentKeys = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
+  sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
+}));
+
 const mockGetSubscriptionToken = vi.hoisted(() => vi.fn());
 vi.mock("inngest/react", () => ({
   getClientSubscriptionToken: mockGetSubscriptionToken,
@@ -41,26 +50,35 @@ const mockUpdateWhere = vi.hoisted(() =>
 const mockUpdateSet = vi.hoisted(() =>
   vi.fn(() => ({ where: mockUpdateWhere })),
 );
+const mockDeleteReturning = vi.hoisted(() => vi.fn());
+const mockDeleteWhere = vi.hoisted(() =>
+  vi.fn(() => ({ returning: mockDeleteReturning })),
+);
+
+const mockDb = vi.hoisted(() => ({
+  select: vi.fn(() => ({
+    from: vi.fn(() => ({
+      where: (...args: unknown[]) => {
+        const direct = mockSelectWhere(...args);
+        return Object.assign(Promise.resolve(direct), {
+          limit: mockSelectLimit,
+          orderBy: mockSelectOrderBy,
+        });
+      },
+    })),
+  })),
+  insert: vi.fn(() => ({ values: mockInsertValues })),
+  update: vi.fn(() => ({ set: mockUpdateSet })),
+  delete: vi.fn(() => ({ where: mockDeleteWhere })),
+  transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockDb)),
+}));
 
 vi.mock("@/drizzle/db", () => ({
-  db: {
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: (...args: unknown[]) => {
-          const direct = mockSelectWhere(...args);
-          return Object.assign(Promise.resolve(direct), {
-            limit: mockSelectLimit,
-            orderBy: mockSelectOrderBy,
-          });
-        },
-      })),
-    })),
-    insert: vi.fn(() => ({ values: mockInsertValues })),
-    update: vi.fn(() => ({ set: mockUpdateSet })),
-  },
+  db: mockDb,
 }));
 
 import { approveWorkflowRunAction } from "@/actions/workflow-runs/approve-workflow-run";
+import { cleanupUnclaimedWorkflowInputs } from "@/actions/workflow-runs/cleanup-unclaimed-workflow-inputs";
 import { createWorkflowRun } from "@/actions/workflow-runs/create-workflow-run";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
@@ -83,13 +101,26 @@ describe("Workflow Run Server Actions", () => {
     mockGetSubscriptionToken.mockResolvedValue({ token: "rt-token" });
     mockSelectLimit.mockResolvedValue([{ id: WF_ID, userId: "user-1" }]);
     mockSelectWhere.mockResolvedValue([{ id: RUN_ID, workflowId: WF_ID, userId: "user-1" }]);
-    mockSelectOrderBy.mockResolvedValue([]);
+    mockSelectOrderBy.mockImplementation(() => ({
+      limit: mockSelectLimit,
+    }));
     mockInsertReturning.mockResolvedValue([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
     mockUpdateReturning.mockResolvedValue([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "running" },
     ]);
+    mockDeleteReturning.mockResolvedValue([]);
+  });
+
+  it("converts unexpected transaction errors at the action boundary", async () => {
+    mockDb.transaction.mockRejectedValueOnce(new Error("database unavailable"));
+    expect(await createWorkflowRun({ workflowId: WF_ID })).toMatchObject({ ok: false, error: { code: ERROR_CODE.INTERNAL } });
+  });
+
+  it("allows a tool gate with no pending approvals", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "awaiting_tool_approval", currentNodeId: "node", nodeStates: { node: { gateId: "gate", status: "awaiting_tool_approval" } } }]);
+    expect(await approveWorkflowRunAction({ runId: RUN_ID, nodeId: "node", approved: true })).toMatchObject({ ok: true });
   });
 
   it("createWorkflowRun validates input, verifies workflow ownership, and inserts run", async () => {
@@ -169,6 +200,7 @@ describe("Workflow Run Server Actions", () => {
     });
     expect(res.ok).toBe(true);
     expect(inngest.send).toHaveBeenCalledWith({
+      id: `wf-approval:${RUN_ID}:node-1:gate-1`,
       name: "workflows/run.approved",
       data: {
         runId: RUN_ID,
@@ -232,19 +264,22 @@ describe("Workflow Run Server Actions", () => {
     });
     expect(bulkReject.ok).toBe(true);
 
-    // Works when nodeStates is null or pendingToolApprovals is undefined
+    // Rejects with CONFLICT when activeGateId is missing (nodeStates is null or gateId omitted)
     mockSelectWhere.mockResolvedValueOnce([
       {
         ...waitingToolRun,
         nodeStates: null,
       },
     ]);
-    const nullStatesOk = await approveWorkflowRunAction({
+    const nullStatesRes = await approveWorkflowRunAction({
       runId: RUN_ID,
       nodeId: "node-1",
       approved: true,
     });
-    expect(nullStatesOk.ok).toBe(true);
+    expect(nullStatesRes.ok).toBe(false);
+    if (!nullStatesRes.ok) {
+      expect(nullStatesRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
 
     mockSelectWhere.mockResolvedValueOnce([
       {
@@ -252,14 +287,18 @@ describe("Workflow Run Server Actions", () => {
         nodeStates: { "node-1": { status: "awaiting_tool_approval" } },
       },
     ]);
-    const noPendingListOk = await approveWorkflowRunAction({
+    const noGateRes = await approveWorkflowRunAction({
       runId: RUN_ID,
       nodeId: "node-1",
       approved: true,
     });
-    expect(noPendingListOk.ok).toBe(true);
+    expect(noGateRes.ok).toBe(false);
+    if (!noGateRes.ok) {
+      expect(noGateRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
 
-    // Works for awaiting_review without toolDecisions
+    // Works for awaiting_review without toolDecisions and passes idempotent event id
+    vi.mocked(inngest.send).mockClear();
     mockSelectWhere.mockResolvedValueOnce([
       {
         id: RUN_ID,
@@ -279,6 +318,12 @@ describe("Workflow Run Server Actions", () => {
       approved: true,
     });
     expect(reviewRes.ok).toBe(true);
+    expect(inngest.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: `wf-approval:${RUN_ID}:node-1:gate-rev`,
+        name: "workflows/run.approved",
+      }),
+    );
 
     mockSelectWhere.mockResolvedValueOnce([]);
     const miss = await approveWorkflowRunAction({
@@ -307,7 +352,7 @@ describe("Workflow Run Server Actions", () => {
     const miss = await getWorkflowRun(RUN_ID);
     expect(miss.ok).toBe(false);
 
-    mockSelectOrderBy.mockResolvedValueOnce([{ id: RUN_ID }]);
+    mockSelectLimit.mockResolvedValueOnce([{ id: RUN_ID }]);
     const listed = await listWorkflowRuns(WF_ID);
     expect(listed.ok).toBe(true);
 
@@ -348,5 +393,237 @@ describe("Workflow Run Server Actions", () => {
     const tooBig = await uploadWorkflowRunInput(bigFd);
     expect(tooBig.ok).toBe(false);
     if (!tooBig.ok) expect(tooBig.error.code).toBe(ERROR_CODE.FILE_TOO_LARGE);
+  });
+
+  it("uploadWorkflowRunInput enforces 20-file cap, sanitises filenames, uses DB-first batch insert, and compensates on S3 failure (DB-07)", async () => {
+    const emptyRes = await uploadWorkflowRunInput(new FormData());
+    expect(emptyRes).toEqual({ ok: true, value: [] });
+
+    const overCapFd = new FormData();
+    for (let i = 0; i < 21; i++) {
+      overCapFd.append("files", new File(["a"], `file-${i}.xlsx`));
+    }
+    const capRes = await uploadWorkflowRunInput(overCapFd);
+    expect(capRes.ok).toBe(false);
+    if (!capRes.ok) {
+      expect(capRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+
+    const nonFileFd = new FormData();
+    nonFileFd.append("files", "not-a-file");
+    const nonFileRes = await uploadWorkflowRunInput(nonFileFd);
+    expect(nonFileRes.ok).toBe(false);
+    if (!nonFileRes.ok) {
+      expect(nonFileRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+
+    const order: string[] = [];
+    mockInsertReturning.mockImplementationOnce(async () => {
+      order.push("db-insert");
+      return [{ id: "att-1", name: "../evil file?.xlsx" }];
+    });
+    mockUploadObject.mockImplementationOnce(async (key: string) => {
+      order.push("s3-upload");
+      const filenamePart = key.slice(key.lastIndexOf("/") + 1);
+      expect(filenamePart).not.toContain(" ");
+      expect(filenamePart).not.toContain("?");
+      expect(filenamePart).toContain("_evil_file_.xlsx");
+    });
+
+    const dirtyFd = new FormData();
+    dirtyFd.append("files", new File(["a,b"], "../evil file?.xlsx"));
+    const dirtyRes = await uploadWorkflowRunInput(dirtyFd);
+    expect(dirtyRes.ok).toBe(true);
+    expect(order).toEqual(["db-insert", "s3-upload"]);
+
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: "att-fail-1", name: "a.xlsx" },
+      { id: "att-fail-2", name: "b.xlsx" },
+    ]);
+    mockUploadObject
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("S3 outage"));
+
+    const failFd = new FormData();
+    failFd.append("files", new File(["a"], "a.xlsx"));
+    failFd.append("files", new File(["b"], "b.xlsx"));
+    const failRes = await uploadWorkflowRunInput(failFd);
+    expect(failRes.ok).toBe(false);
+    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalled();
+  });
+
+  it("createWorkflowRun verifies inputAttachmentIds ownership and links attachment.workflowRunId in transaction (DB-07)", async () => {
+    const ATT_1 = "33333333-3333-4333-8333-333333333333";
+    const ATT_2 = "44444444-4444-4444-8444-444444444444";
+
+    // Unowned or missing attachment -> NOT_FOUND without inserting workflowRun
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflow .where().limit(1)
+      .mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
+    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockInsertValues.mockClear();
+
+    const unownedRes = await createWorkflowRun({
+      workflowId: WF_ID,
+      inputAttachmentIds: [ATT_1, ATT_2],
+    });
+    expect(unownedRes.ok).toBe(false);
+    if (!unownedRes.ok) {
+      expect(unownedRes.error.code).toBe(ERROR_CODE.NOT_FOUND);
+    }
+    expect(mockInsertValues).not.toHaveBeenCalled();
+
+    // Owned unattached attachments -> inserts workflowRun and sets attachment.workflowRunId
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflow .where().limit(1)
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
+    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
+
+    const okRes = await createWorkflowRun({
+      workflowId: WF_ID,
+      inputAttachmentIds: [ATT_1, ATT_2, ATT_1],
+    });
+    expect(okRes.ok).toBe(true);
+    expect(mockDb.transaction).toHaveBeenCalled();
+    expect(mockUpdateSet).toHaveBeenCalledWith({ workflowRunId: RUN_ID });
+
+    // Both SELECT and UPDATE predicates must enforce messageId IS NULL and workflowRunId IS NULL
+    const dialect = new PgDialect();
+    const selectPredicateSql = dialect.sqlToQuery(
+      mockSelectWhere.mock.calls.at(-1)?.[0] as SQL,
+    ).sql;
+    const updatePredicateSql = dialect.sqlToQuery(
+      mockUpdateWhere.mock.calls.at(-1)?.[0] as SQL,
+    ).sql;
+    expect(selectPredicateSql).toContain('"attachment"."message_id" is null');
+    expect(selectPredicateSql).toContain('"attachment"."workflow_run_id" is null');
+    expect(updatePredicateSql).toContain('"attachment"."message_id" is null');
+    expect(updatePredicateSql).toContain('"attachment"."workflow_run_id" is null');
+
+    // Concurrent claim race where UPDATE claims fewer rows than expected -> CONFLICT
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflow .where().limit(1)
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
+    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([{ id: ATT_1 }]); // only 1 of 2 claimed
+
+    const conflictRes = await createWorkflowRun({
+      workflowId: WF_ID,
+      inputAttachmentIds: [ATT_1, ATT_2],
+    });
+    expect(conflictRes.ok).toBe(false);
+    if (!conflictRes.ok) {
+      expect(conflictRes.error.code).toBe(ERROR_CODE.CONFLICT);
+    }
+  });
+
+  it("uploadWorkflowRunInput waits for all in-flight S3 uploads to settle before cleanup on partial failure", async () => {
+    const events: string[] = [];
+    mockInsertReturning.mockResolvedValueOnce([
+      { id: "att-slow-1", name: "a.xlsx" },
+      { id: "att-fast-fail", name: "b.xlsx" },
+    ]);
+    mockUploadObject
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              events.push("slow-upload-settled");
+              resolve();
+            }, 15);
+          }),
+      )
+      .mockRejectedValueOnce(new Error("S3 fast failure"));
+    mockDeleteWhere.mockImplementationOnce(async () => {
+      events.push("db-delete");
+      return [];
+    });
+    mockSweepOrphanedAttachmentKeys.mockImplementationOnce(async () => {
+      events.push("s3-sweep");
+    });
+
+    const fd = new FormData();
+    fd.append("files", new File(["a"], "a.xlsx"));
+    fd.append("files", new File(["b"], "b.xlsx"));
+
+    const res = await uploadWorkflowRunInput(fd);
+    expect(res.ok).toBe(false);
+    expect(events).toEqual(["slow-upload-settled", "db-delete", "s3-sweep"]);
+  });
+
+  it("rejects non-UUID IDs in workflow-run actions, returns retryAfterSeconds on rate limit, and rejects >50 MB cumulative batch", async () => {
+    for (const badRes of [
+      await getWorkflowRun("bad-id"),
+      await listWorkflowRuns("bad-id"),
+      await startWorkflowRunAction("bad-id"),
+      await getWorkflowRunRealtimeToken("bad-id"),
+    ]) {
+      expect(badRes.ok).toBe(false);
+      if (!badRes.ok) {
+        expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      }
+    }
+
+    mockCheckRateLimit.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 42,
+    });
+    const fdRl = new FormData();
+    fdRl.append("files", new File(["a"], "a.xlsx"));
+    const rlRes = await uploadWorkflowRunInput(fdRl);
+    expect(rlRes.ok).toBe(false);
+    if (!rlRes.ok) {
+      expect(rlRes.error).toEqual(
+        expect.objectContaining({
+          code: ERROR_CODE.RATE_LIMIT,
+          retryAfterSeconds: 42,
+        }),
+      );
+    }
+
+    const batchFd = new FormData();
+    const f1 = new File(["a"], "a.xlsx");
+    const f2 = new File(["b"], "b.xlsx");
+    Object.defineProperty(f1, "size", { value: 30 * 1024 * 1024 });
+    Object.defineProperty(f2, "size", { value: 25 * 1024 * 1024 });
+    batchFd.append("files", f1);
+    batchFd.append("files", f2);
+    const batchRes = await uploadWorkflowRunInput(batchFd);
+    expect(batchRes.ok).toBe(false);
+    if (!batchRes.ok) {
+      expect(batchRes.error.code).toBe(ERROR_CODE.FILE_TOO_LARGE);
+    }
+  });
+
+  it("cleanupUnclaimedWorkflowInputs validates IDs, deletes owned unclaimed attachments, and sweeps S3 keys", async () => {
+    const ATT_UUID = "00000000-0000-4000-8000-0000000000a1";
+    const badRes = await cleanupUnclaimedWorkflowInputs(["not-a-uuid"]);
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) expect(badRes.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    const emptyRes = await cleanupUnclaimedWorkflowInputs([]);
+    expect(emptyRes).toEqual({ ok: true, value: { deletedIds: [] } });
+
+    mockDeleteReturning.mockResolvedValueOnce([]);
+    const noneRes = await cleanupUnclaimedWorkflowInputs([ATT_UUID]);
+    expect(noneRes).toEqual({ ok: true, value: { deletedIds: [] } });
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
+
+    mockDeleteReturning.mockResolvedValueOnce([
+      { id: ATT_UUID, key: "workflow-inputs/user-1/a.xlsx" },
+    ]);
+    const okRes = await cleanupUnclaimedWorkflowInputs([ATT_UUID, ATT_UUID]);
+    expect(okRes).toEqual({ ok: true, value: { deletedIds: [ATT_UUID] } });
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "workflow-inputs/user-1/a.xlsx",
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SubagentConfigDialog } from "@/components/chat/subagent-config-dialog";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/drizzle/schemas/agent-schema";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
 const mockUseAppStore = vi.hoisted(() => vi.fn());
@@ -49,7 +49,6 @@ const makeLeafAgent = (id: string, name: string): Agent => ({
   knowledgebaseIds: [],
   subagentIds: [],
   guardrails: DEFAULT_AGENT_GUARDRAILS,
-  avatar: null,
   isBuiltIn: false,
   isOrchestrator: false,
   createdAt: new Date(),
@@ -135,7 +134,7 @@ describe("SubagentConfigDialog", () => {
     expect(screen.getByText("Worker")).toBeInTheDocument();
   });
 
-  it("calls onOpenChange(false) when Done button is clicked", () => {
+  it("renders a single Done button without Cancel or Reasoning Effort slider (UG-01)", () => {
     const handleOpenChange = vi.fn();
     render(
       <SubagentConfigDialog
@@ -143,29 +142,16 @@ describe("SubagentConfigDialog", () => {
         onOpenChange={handleOpenChange}
         subagentsEnabled={true}
         onToggleSubagents={vi.fn()}
+        subagentModelId="o3-mini"
         onSubagentModelChange={vi.fn()}
       />,
     );
+
+    expect(screen.queryByRole("button", { name: /Cancel/i })).toBeNull();
+    expect(screen.queryByText("Reasoning Effort")).toBeNull();
 
     const doneButton = screen.getByRole("button", { name: /Done/i });
     fireEvent.click(doneButton);
-    expect(handleOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("calls onOpenChange(false) when Cancel button is clicked", () => {
-    const handleOpenChange = vi.fn();
-    render(
-      <SubagentConfigDialog
-        open={true}
-        onOpenChange={handleOpenChange}
-        subagentsEnabled={true}
-        onToggleSubagents={vi.fn()}
-        onSubagentModelChange={vi.fn()}
-      />,
-    );
-
-    const cancelButton = screen.getByRole("button", { name: /Cancel/i });
-    fireEvent.click(cancelButton);
     expect(handleOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -200,40 +186,5 @@ describe("SubagentConfigDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Deselect All/i }));
     expect(onSelectSubagentIds).toHaveBeenCalledWith([]);
-  });
-
-  it("shows reasoning effort slider only for supported models and notifies on change", () => {
-    const onEffortChange = vi.fn();
-    const { rerender } = render(
-      <SubagentConfigDialog
-        open={true}
-        onOpenChange={vi.fn()}
-        subagentsEnabled={true}
-        onToggleSubagents={vi.fn()}
-        subagentModelId="gpt-4o"
-        onSubagentModelChange={vi.fn()}
-        subagentReasoningEffort="medium"
-        onSubagentReasoningEffortChange={onEffortChange}
-      />,
-    );
-
-    expect(screen.queryByText("Reasoning Effort")).toBeNull();
-
-    rerender(
-      <SubagentConfigDialog
-        open={true}
-        onOpenChange={vi.fn()}
-        subagentsEnabled={true}
-        onToggleSubagents={vi.fn()}
-        subagentModelId="o3-mini"
-        onSubagentModelChange={vi.fn()}
-        subagentReasoningEffort="medium"
-        onSubagentReasoningEffortChange={onEffortChange}
-      />,
-    );
-
-    expect(screen.getByText("Reasoning Effort")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
-    expect(onEffortChange).toHaveBeenCalledWith("high");
   });
 });

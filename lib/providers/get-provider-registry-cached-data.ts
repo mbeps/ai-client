@@ -14,7 +14,8 @@ import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store
  */
 export function getProviderRegistryCachedData<T>(
   key: "providers" | "models",
+  options?: { silent?: boolean },
 ): T | null {
-  providerRegistryCacheStore.sweep();
+  providerRegistryCacheStore.sweep(options);
   return providerRegistryCacheStore.entryFor<T>(key).data;
 }

@@ -1,17 +1,23 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
+  isLinkableBuiltInAgentId,
 } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
-import {
-  agent,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/drizzle/schemas/agent-schema";
+import { agent } from "@/drizzle/schemas/agent-schema";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 
-function mapAgentRowToEntity(row: AgentRow): Agent {
+/**
+ * Maps a raw `agent` database row into a normalized `Agent` domain entity.
+ *
+ * @param row - Raw database row from `agent` table
+ * @returns Normalized `Agent` entity
+ * @author Maruf Bepary
+ */
+export function mapAgentRowToEntity(row: AgentRow): Agent {
   const subagentIds = row.subagentIds ?? [];
   return {
     id: row.id,
@@ -30,7 +36,6 @@ function mapAgentRowToEntity(row: AgentRow): Agent {
     promptIds: row.promptIds ?? [],
     subagentIds,
     guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-    avatar: row.avatar ?? null,
     isBuiltIn: false,
     isOrchestrator: subagentIds.length > 0,
     createdAt: row.createdAt,
@@ -50,17 +55,22 @@ function mapAgentRowToEntity(row: AgentRow): Agent {
 export async function resolveLinkedSubagents(
   userId: string,
   targetIds: readonly string[],
+  options?: { allowUnlinkable?: boolean },
 ): Promise<Agent[]> {
   if (targetIds.length === 0) {
     return [];
   }
 
+  const uniqueTargetIds = [...new Set(targetIds)];
+  const allowUnlinkable = options?.allowUnlinkable === true;
   const builtInMap = new Map<string, Agent>();
   const customIds: string[] = [];
 
-  for (const id of targetIds) {
+  for (const id of uniqueTargetIds) {
     if (isBuiltInAgentId(id)) {
-      builtInMap.set(id, getBuiltInAgentById(id)!);
+      if (allowUnlinkable || isLinkableBuiltInAgentId(id)) {
+        builtInMap.set(id, getBuiltInAgentById(id)!);
+      }
     } else {
       customIds.push(id);
     }
@@ -75,11 +85,14 @@ export async function resolveLinkedSubagents(
         and(inArray(agent.id, customIds), eq(agent.userId, userId)),
       )) as AgentRow[];
     for (const row of rows) {
-      customMap.set(row.id, mapAgentRowToEntity(row));
+      const entity = mapAgentRowToEntity(row);
+      if (allowUnlinkable || !entity.isOrchestrator) {
+        customMap.set(row.id, entity);
+      }
     }
   }
 
-  return targetIds
+  return uniqueTargetIds
     .map((id) => builtInMap.get(id) ?? customMap.get(id))
     .filter((a): a is Agent => Boolean(a));
 }
