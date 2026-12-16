@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { PROMPTS } from "@/config/prompts";
 
 describe("config/prompts", () => {
+  it("formats compaction context and optional previous summaries", () => {
+    expect(PROMPTS.SYSTEM.COMPACTION_SUMMARY_CONTEXT("Earlier choice")).toContain("Earlier choice");
+    expect(PROMPTS.COMPACTION.PROMPT("turns")).not.toContain("Previous Summary");
+    expect(PROMPTS.COMPACTION.PROMPT("turns", "  ")).not.toContain("Previous Summary");
+    expect(PROMPTS.COMPACTION.PROMPT("turns", "  prior  ")).toContain("## Previous Summary\nprior\n\n## Conversation Turns to Compact\nturns");
+  });
+
+  it("omits empty image notes and preserves non-empty notes", () => {
+    expect(PROMPTS.WORKFLOWS.TRANSLATE("English", "French", "  ", true)).not.toContain("Additional user notes:");
+    expect(PROMPTS.WORKFLOWS.TRANSLATE("English", "French", "  context  ", true)).toContain("Additional user notes:\ncontext");
+  });
   it("defines system, tools, schema, and UI constants", () => {
     expect(PROMPTS.SYSTEM.KNOWLEDGE_BASE_TOOL_INSTRUCTION).toContain("knowledge base");
     expect(PROMPTS.TOOLS.MANAGE_ARTIFACT.DEFAULT_TITLE).toBe("Generated Artifact");

@@ -66,6 +66,8 @@ describe("DownloadCard", () => {
     await user.keyboard("{Enter}");
     expect(downloadSpy).toHaveBeenCalledTimes(1);
 
+    await waitFor(() => expect(card).toBeEnabled());
+    card.focus();
     await user.keyboard(" ");
     expect(downloadSpy).toHaveBeenCalledTimes(2);
 

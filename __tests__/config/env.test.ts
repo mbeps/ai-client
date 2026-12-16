@@ -49,9 +49,19 @@ const expectedDefaults: Record<(typeof newVars)[number], number | boolean> = {
 describe("env configuration and validation", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   describe("server env validation", () => {
+    it("normalizes warn to warning", () => {
+      expect(validateEnv({ ...baseRequiredServerEnv, LOG_LEVEL: "warn" }, true).LOG_LEVEL).toBe("warning");
+    });
+
+    it("selects client validation by default in a production browser", () => {
+      vi.stubGlobal("window", {});
+      vi.stubEnv("NODE_ENV", "production");
+      expect(validateEnv({ NODE_ENV: "production" }).NODE_ENV).toBe("production");
+    });
     it("parses defaults when optional tunables are absent", () => {
       const parsed = validateEnv(baseRequiredServerEnv, true);
       for (const name of newVars) {
