@@ -429,7 +429,9 @@ export function JobRunCard({
               <Badge variant="secondary" className="px-1.5 text-[11px]">
                 {typeMeta.label}
               </Badge>
-              <JobStatusBadge status={job.status} />
+              {!(job.approval && job.status === "COMPLETED") && (
+                <JobStatusBadge status={job.status} />
+              )}
               {job.approval && <JobApprovalBadge approval={job.approval} />}
               {job.entityDeleted && <JobDeletedBadge />}
             </div>

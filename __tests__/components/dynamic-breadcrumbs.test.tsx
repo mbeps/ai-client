@@ -43,6 +43,9 @@ vi.mock("@/actions/skills/get-skill", () => ({
 }));
 
 const mockListProviders = vi.fn();
+vi.mock("@/actions/models/list-models", () => ({
+  listModels: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+}));
 vi.mock("@/actions/providers/list-providers", () => ({
   listProviders: (...args: any[]) => mockListProviders(...args),
 }));
@@ -70,6 +73,21 @@ import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 describe("DynamicBreadcrumbs", () => {
+  it("links the models breadcrumb to the models settings tab", () => {
+    mockPathname.mockReturnValue("/settings/models/new");
+    render(<DynamicBreadcrumbs />);
+    expect(screen.getByRole("link", { name: "Models" })).toHaveAttribute(
+      "href", "/settings/providers?tab=models",
+    );
+  });
+
+  it("decodes built-in agent names and tolerates malformed encoding", () => {
+    mockPathname.mockReturnValue("/agents/builtin%3Aresearcher");
+    const { rerender } = render(<DynamicBreadcrumbs />);
+    expect(screen.getByText("Researcher")).toBeInTheDocument();
+    mockPathname.mockReturnValue("/agents/%E0%A4%A");
+    expect(() => rerender(<DynamicBreadcrumbs />)).not.toThrow();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     clearHydrationState();

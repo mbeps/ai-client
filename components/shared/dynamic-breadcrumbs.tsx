@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import { useShallow } from "zustand/react/shallow";
 import { getKnowledgebase } from "@/actions/knowledgebases/get-knowledgebase";
+import { listModels } from "@/actions/models/list-models";
 import { listProviders } from "@/actions/providers/list-providers";
 import { getSkill } from "@/actions/skills/get-skill";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
@@ -18,6 +19,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import {
   type HydratableResource,
@@ -44,6 +46,11 @@ const ROUTE_LABELS: Record<string, string> = {
   danger: "Danger Zone",
   general: "General",
   settings: "Settings",
+  models: "Models",
+  providers: "Providers",
+  connectors: "Connectors",
+  memory: "Memory",
+  app: "App",
   prompts: "Prompts",
   workflows: "Workflows",
   translation: "Translation",
@@ -75,6 +82,12 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
     const res = await listProviders();
     if (!res.ok) return null;
     return res.value.find((p) => p.id === segment)?.name ?? null;
+  },
+  models: async (segment) => {
+    const res = await listModels();
+    if (!res.ok) return null;
+    const model = res.value.find((item) => item.id === segment);
+    return model ? model.label || model.modelId : null;
   },
   skills: async (segment) => {
     const res = await getSkill(segment);
@@ -138,6 +151,7 @@ function resolveStoreEntityLabel(
   return (
     ctx.projects.find((p) => p.id === segment)?.name ??
     ctx.agents.find((a) => a.id === segment)?.name ??
+    getBuiltInAgentById(segment)?.name ??
     ctx.prompts.find((p) => p.id === segment)?.title ??
     (() => {
       const skill = ctx.skills.find((s) => s.id === segment);
@@ -152,6 +166,14 @@ function formatFallbackSegment(segment: string): string {
   const routeLabel = ROUTE_LABELS[segment.toLowerCase()];
   if (routeLabel) return routeLabel;
   return segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, " ");
+}
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 function resolveBreadcrumbDisplayLabel(
@@ -340,19 +362,28 @@ export function DynamicBreadcrumbs() {
     <Breadcrumb>
       <BreadcrumbList>
         {pathSegments.map((segment, index) => {
-          const href = `/${pathSegments.slice(0, index + 1).join("/")}`;
+          const path = `/${pathSegments.slice(0, index + 1).join("/")}`;
+          const href =
+            index === 1 &&
+            pathSegments[0] === "settings" &&
+            segment === "models"
+              ? ROUTES.SETTINGS.MODELS.path
+              : path;
           const isLast = index === pathSegments.length - 1;
-          const label = resolveBreadcrumbDisplayLabel(segment, {
-            isChatSegment: chatId === segment,
-            currentChatData,
-            projects,
-            agents,
-            prompts,
-            skills,
-            mcpServers,
-            workflows,
-            resolvedLabels,
-          });
+          const label = resolveBreadcrumbDisplayLabel(
+            safeDecodeSegment(segment),
+            {
+              isChatSegment: chatId === segment,
+              currentChatData,
+              projects,
+              agents,
+              prompts,
+              skills,
+              mcpServers,
+              workflows,
+              resolvedLabels,
+            },
+          );
 
           return (
             <React.Fragment key={href}>

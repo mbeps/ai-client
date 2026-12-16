@@ -3,6 +3,24 @@ import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 describe("buildTraceSteps", () => {
+  it("restores orphaned direct approvals without duplicating existing or subagent calls", () => {
+    const approval = {
+      approvalId: "approval-1",
+      toolCallId: "call-1",
+      toolName: "app_help",
+      args: { query: "help" },
+      signature: "signature",
+    };
+    expect(buildTraceSteps({ pendingApprovals: [approval] })).toEqual([
+      expect.objectContaining({ toolCallId: "call-1", state: "running" }),
+    ]);
+    expect(
+      buildTraceSteps({
+        toolCalls: [{ toolCallId: "call-1", toolName: "app_help", args: {} }],
+        pendingApprovals: [approval, { ...approval, toolCallId: "child", subagentId: "agent" }],
+      }),
+    ).toHaveLength(1);
+  });
   it("omits reasoning step when reasoning is absent or empty and not streaming", () => {
     const steps = buildTraceSteps({
       reasoning: "   ",

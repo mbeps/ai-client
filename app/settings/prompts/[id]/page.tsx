@@ -128,9 +128,9 @@ export default function PromptDetailPage() {
         toast.error(res.error.message || "Failed to save prompt");
         return;
       }
+      await loadPrompts();
       form.reset(trimmedValues);
       toast.success("Prompt saved");
-      await loadPrompts();
       router.refresh();
     } catch {
       toast.error("Failed to save prompt");
@@ -167,7 +167,11 @@ export default function PromptDetailPage() {
       />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(handleSave)}>
+        <form
+          onSubmit={form.handleSubmit(handleSave, () =>
+            toast.error("Please check the prompt fields on each tab"),
+          )}
+        >
           <SidebarTabs
             value={tab}
             onValueChange={setTab}

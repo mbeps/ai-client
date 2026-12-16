@@ -30,12 +30,10 @@ export function PromptScopeTab({ form, isSubmitting }: PromptScopeTabProps) {
     <div className="space-y-6">
       <div className="space-y-1">
         <h3 className="text-lg font-semibold">Scope & Visibility</h3>
-        <p className="text-muted-foreground text-sm">
-          Control where this prompt shortcut can be invoked.
-        </p>
       </div>
 
       <ScopeConfigurator
+        description="Control where this prompt shortcut can be invoked."
         projectIds={projectIds}
         onProjectIdsChange={(ids) =>
           form.setValue("projectIds", ids, { shouldDirty: true })
@@ -48,7 +46,10 @@ export function PromptScopeTab({ form, isSubmitting }: PromptScopeTabProps) {
       />
 
       <div className="flex items-center gap-3 pt-2">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          disabled={isSubmitting || !form.formState.isDirty}
+        >
           <LoadingSwap isLoading={Boolean(isSubmitting)}>
             <div className="flex items-center">
               <Save className="mr-2 h-4 w-4" />

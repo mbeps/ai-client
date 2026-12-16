@@ -103,6 +103,7 @@ export function MessageActions({
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Previous response version"
             className="h-5 w-5"
             disabled={currentSiblingIndex <= 0}
             onClick={() => {
@@ -119,6 +120,7 @@ export function MessageActions({
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Next response version"
             className="h-5 w-5"
             disabled={
               currentSiblingIndex < 0 ||

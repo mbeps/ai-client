@@ -128,10 +128,12 @@ describe("Prompt Form Tabs", () => {
 
       const textarea = screen.getByLabelText("prompt-content-editor");
       expect(textarea).toHaveValue("Test Content");
+      expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
 
       await user.clear(textarea);
       await user.type(textarea, "New instructions");
       expect(textarea).toHaveValue("New instructions");
+      expect(screen.getByRole("button", { name: /save changes/i })).toBeEnabled();
     });
   });
 

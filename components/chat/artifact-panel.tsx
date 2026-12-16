@@ -399,7 +399,7 @@ export const ArtifactPanel = memo(function ArtifactPanel({
 
           <TabsContent
             value="spreadsheet"
-            className="m-0 h-full w-full border-none p-0 outline-none"
+            className="m-0 h-full w-full cursor-default border-none p-0 outline-none"
           >
             <SpreadsheetView
               key={`${artifact.messageId ?? "static"}-${currentIndex}`}

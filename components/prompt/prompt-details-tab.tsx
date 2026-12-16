@@ -38,7 +38,10 @@ export function PromptDetailsTab({
       <PromptMetadataFields form={form} />
 
       <div className="flex items-center gap-3 pt-2">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          disabled={isSubmitting || !form.formState.isDirty}
+        >
           <LoadingSwap isLoading={Boolean(isSubmitting)}>
             <div className="flex items-center">
               <Save className="mr-2 h-4 w-4" />

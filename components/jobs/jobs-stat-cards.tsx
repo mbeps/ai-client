@@ -143,12 +143,12 @@ function StatCardButton({
       aria-label={`${card.label} jobs, ${count} total`}
       onClick={onClick}
       className={cn(
-        "flex h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-all duration-150 select-none",
+        "flex h-12 cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left transition-all duration-150 select-none",
         "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden",
         isActive ? card.colorClasses.active : card.colorClasses.inactive,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <span
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-lg",
@@ -158,12 +158,15 @@ function StatCardButton({
           <Icon className="size-4" />
         </span>
         <span
-          className={cn("truncate text-sm font-medium", card.colorClasses.text)}
+          className={cn(
+            "shrink-0 text-sm font-medium whitespace-nowrap",
+            card.colorClasses.text,
+          )}
         >
           {card.label}
         </span>
         {awaitingCount > 0 && (
-          <span className="hidden rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 sm:inline-flex dark:text-amber-400">
+          <span className="hidden shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-amber-600 sm:inline-flex dark:text-amber-400">
             {awaitingCount} awaiting
           </span>
         )}

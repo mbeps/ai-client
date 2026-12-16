@@ -115,7 +115,7 @@ describe("jobs-filter unit tests", () => {
         },
       });
       expect(matchesJobFilter(pausedChatJob, "running", "")).toBe(true);
-      expect(matchesJobFilter(pausedChatJob, "completed", "")).toBe(true);
+      expect(matchesJobFilter(pausedChatJob, "completed", "")).toBe(false);
     });
   });
 
@@ -141,7 +141,7 @@ describe("jobs-filter unit tests", () => {
       expect(counts).toEqual({
         running: 3,
         queued: 1,
-        completed: 1,
+        completed: 0,
         failed: 2,
         all: 6,
       });

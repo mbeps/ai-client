@@ -320,6 +320,7 @@ describe("PromptDetailPage", () => {
 
     render(<PromptDetailPage />);
 
+    await user.type(screen.getByDisplayValue("Markdown Converter"), " updated");
     vi.mocked(updatePrompt).mockResolvedValueOnce({
       ok: false,
       error: { code: "INTERNAL", message: "" },

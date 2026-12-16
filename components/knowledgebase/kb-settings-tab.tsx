@@ -111,7 +111,11 @@ export function KbSettingsTab({
         </div>
         {ragMode !== "vector" && (
           <div className="space-y-2">
-            <label htmlFor="kb-metadata-model" className="text-sm font-medium">
+            <label
+              id="kb-metadata-model-label"
+              htmlFor="kb-metadata-model"
+              className="text-sm font-medium"
+            >
               Metadata &amp; Relations Model
             </label>
             <Select
@@ -122,7 +126,11 @@ export function KbSettingsTab({
                 )
               }
             >
-              <SelectTrigger id="kb-metadata-model" className="w-full">
+              <SelectTrigger
+                id="kb-metadata-model"
+                aria-labelledby="kb-metadata-model-label"
+                className="w-full"
+              >
                 <SelectValue placeholder={globalOptionLabel} />
               </SelectTrigger>
               <SelectContent>

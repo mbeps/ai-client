@@ -360,7 +360,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
   }
 
   return (
-    <div className="bg-background text-foreground relative flex h-full w-full flex-col overflow-hidden">
+    <div className="bg-background text-foreground relative flex h-full w-full cursor-default flex-col overflow-hidden">
       {/* Header with Search and Export */}
       <div className="bg-muted/20 flex shrink-0 items-center justify-between gap-2 border-b p-2">
         <div className="relative max-w-sm flex-1">
@@ -474,6 +474,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Previous sheet"
               className="h-6 w-6"
               disabled={clampedSheetIndex === 0}
               onClick={() =>
@@ -485,6 +486,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Next sheet"
               className="h-6 w-6"
               disabled={clampedSheetIndex === spreadsheetData.sheets.length - 1}
               onClick={() =>

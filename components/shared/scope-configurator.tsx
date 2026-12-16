@@ -19,6 +19,7 @@ export interface ScopeConfiguratorProps {
   projects?: EntitySelectItem[];
   agents?: EntitySelectItem[];
   className?: string;
+  description?: string;
 }
 
 /**
@@ -36,6 +37,7 @@ export function ScopeConfigurator({
   projects: customProjects,
   agents: customAgents,
   className,
+  description = "Control where this resource can be invoked.",
 }: ScopeConfiguratorProps) {
   const storeProjects = useAppStore((state) => state.projects);
   const storeAgents = useAppStore((state) => state.agents);
@@ -89,9 +91,7 @@ export function ScopeConfigurator({
   return (
     <div className={cn("space-y-6", className)}>
       <div className="space-y-2">
-        <p className="text-muted-foreground text-sm">
-          Control where this resource can be invoked.
-        </p>
+        <p className="text-muted-foreground text-sm">{description}</p>
         <div
           role="radiogroup"
           aria-label="Scope Mode Selection"

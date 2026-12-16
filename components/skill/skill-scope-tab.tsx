@@ -36,12 +36,10 @@ export function SkillScopeTab({
     <div className="space-y-6">
       <div className="space-y-1">
         <h3 className="text-lg font-semibold">Scope & Visibility</h3>
-        <p className="text-muted-foreground text-sm">
-          Control where this agent skill shortcut and tool can be invoked.
-        </p>
       </div>
 
       <ScopeConfigurator
+        description="Control where this agent skill shortcut and tool can be invoked."
         projectIds={projectIds}
         onProjectIdsChange={onProjectIdsChange}
         agentIds={agentIds}

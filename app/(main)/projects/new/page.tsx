@@ -194,7 +194,10 @@ export default function NewProjectPage() {
                 Cancel
               </Link>
             </Button>
-            <Button onClick={handleCreate} disabled={isCreating}>
+            <Button
+              onClick={handleCreate}
+              disabled={isCreating || !form.name.trim()}
+            >
               <LoadingSwap isLoading={isCreating}>
                 <div className="flex items-center">
                   <Plus className="mr-2 h-4 w-4" />

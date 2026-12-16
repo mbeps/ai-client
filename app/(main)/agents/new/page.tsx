@@ -132,8 +132,10 @@ export default function NewAgentPage() {
                 disabled={isCreating || !form.name.trim()}
               >
                 <LoadingSwap isLoading={isCreating}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Create Agent
+                  <div className="flex items-center">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Create Agent
+                  </div>
                 </LoadingSwap>
               </Button>
             </div>

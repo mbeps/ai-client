@@ -246,6 +246,21 @@ function buildPersistedTraceSteps(
       }),
     );
   }
+  const seenToolCallIds = new Set(toolCalls.map((call) => call.toolCallId));
+  for (const approval of pendingApprovals ?? []) {
+    if (approval.subagentId || seenToolCallIds.has(approval.toolCallId))
+      continue;
+    steps.push(
+      createToolOrSubagentStep({
+        key: `persisted-pending-${approval.toolCallId}`,
+        toolCallId: approval.toolCallId,
+        toolName: approval.toolName,
+        serverName: approval.serverName,
+        args: approval.args,
+        state: "running",
+      }),
+    );
+  }
   return steps;
 }
 
@@ -282,9 +297,13 @@ export function buildTraceSteps({
     return steps;
   }
 
-  if (toolCalls && toolCalls.length > 0) {
+  if (toolCalls?.length || pendingApprovals?.length) {
     steps.push(
-      ...buildPersistedTraceSteps(toolCalls, toolResults, pendingApprovals),
+      ...buildPersistedTraceSteps(
+        toolCalls ?? [],
+        toolResults,
+        pendingApprovals,
+      ),
     );
   }
 
