@@ -62,7 +62,7 @@ describe("StreamingAssistantBubble", () => {
     render(
       <StreamingAssistantBubble
         content="Streaming output"
-        assistantName="Research Bot"
+        agentName="Research Bot"
       />,
     );
 

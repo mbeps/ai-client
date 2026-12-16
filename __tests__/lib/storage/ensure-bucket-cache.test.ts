@@ -43,6 +43,16 @@ describe("ensureBucket — module-level caching (T7.6)", () => {
     ensureBucket = mod.ensureBucket;
   });
 
+  it.each([{ name: "BucketAlreadyOwnedByYou" }, { name: "BucketAlreadyExists" }, { $metadata: { httpStatusCode: 409 } }])("accepts a bucket creation race: %o", async (error) => {
+    mockSend.mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } }).mockRejectedValueOnce(error);
+    await expect(ensureBucket()).resolves.toBeUndefined();
+  });
+
+  it("propagates unexpected bucket creation errors", async () => {
+    mockSend.mockRejectedValueOnce({ name: "NotFound" }).mockRejectedValueOnce(new Error("creation failed"));
+    await expect(ensureBucket()).rejects.toThrow("creation failed");
+  });
+
   it("calls HeadBucketCommand on the first call", async () => {
     mockSend.mockResolvedValue({});
     await ensureBucket();

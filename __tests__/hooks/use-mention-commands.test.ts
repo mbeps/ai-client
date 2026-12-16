@@ -1227,7 +1227,7 @@ describe("useMentionCommands", () => {
         shortcut: "global",
         content: "Global content",
         projectIds: [],
-        assistantIds: [],
+        agentIds: [],
         updatedAt: new Date(),
       },
       {
@@ -1236,7 +1236,7 @@ describe("useMentionCommands", () => {
         shortcut: "proj",
         content: "Project content",
         projectIds: ["proj-1"],
-        assistantIds: [],
+        agentIds: [],
         updatedAt: new Date(),
       },
       {
@@ -1245,7 +1245,7 @@ describe("useMentionCommands", () => {
         shortcut: "asst",
         content: "Assistant content",
         projectIds: [],
-        assistantIds: ["asst-1"],
+        agentIds: ["asst-1"],
         updatedAt: new Date(),
       },
     ];
@@ -1323,7 +1323,7 @@ describe("useMentionCommands", () => {
         description: "Global description",
         enabled: true,
         projectIds: [],
-        assistantIds: [],
+        agentIds: [],
       },
       {
         id: "proj-sk-1",
@@ -1332,7 +1332,7 @@ describe("useMentionCommands", () => {
         description: "Project 1 description",
         enabled: true,
         projectIds: ["proj-1"],
-        assistantIds: [],
+        agentIds: [],
       },
       {
         id: "asst-sk-1",
@@ -1341,7 +1341,7 @@ describe("useMentionCommands", () => {
         description: "Assistant 1 description",
         enabled: true,
         projectIds: [],
-        assistantIds: ["asst-1"],
+        agentIds: ["asst-1"],
       },
     ];
 

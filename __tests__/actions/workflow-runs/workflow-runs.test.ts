@@ -113,6 +113,16 @@ describe("Workflow Run Server Actions", () => {
     mockDeleteReturning.mockResolvedValue([]);
   });
 
+  it("converts unexpected transaction errors at the action boundary", async () => {
+    mockDb.transaction.mockRejectedValueOnce(new Error("database unavailable"));
+    expect(await createWorkflowRun({ workflowId: WF_ID })).toMatchObject({ ok: false, error: { code: ERROR_CODE.INTERNAL } });
+  });
+
+  it("allows a tool gate with no pending approvals", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "awaiting_tool_approval", currentNodeId: "node", nodeStates: { node: { gateId: "gate", status: "awaiting_tool_approval" } } }]);
+    expect(await approveWorkflowRunAction({ runId: RUN_ID, nodeId: "node", approved: true })).toMatchObject({ ok: true });
+  });
+
   it("createWorkflowRun validates input, verifies workflow ownership, and inserts run", async () => {
     const res = await createWorkflowRun({ workflowId: WF_ID, dryRun: true });
     expect(res.ok).toBe(true);

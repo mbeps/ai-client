@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { buildSpreadsheetWorkbook } from "@/lib/artifacts/build-spreadsheet-workbook";
 
 describe("buildSpreadsheetWorkbook", () => {
+  it("tolerates malformed rows in array and object sheets", () => {
+    const wb = buildSpreadsheetWorkbook(xlsx, JSON.stringify({ sheets: [
+      { name: "Array", data: [["header"], null, ["value"]] },
+      { name: "Objects", data: [{ name: "Alice" }, null, 42] },
+    ] }));
+    expect(xlsx.utils.sheet_to_json(wb.Sheets.Array, { header: 1, blankrows: true })).toEqual([["header"], [], ["value"]]);
+    expect(xlsx.utils.sheet_to_json(wb.Sheets.Objects)).toEqual([{ name: "Alice" }]);
+  });
   it("builds multi-sheet workbook from AOA with {v} cell objects and sanitizes/dedupes <=31-char sheet names", () => {
     const longPrefix = "VeryLongDepartmentFinancialSummary";
     const content = JSON.stringify({

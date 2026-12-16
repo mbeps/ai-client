@@ -82,7 +82,7 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       id: "chat-123",
       title: "Design Discussion",
       projectId: undefined,
-      assistantId: undefined,
+      agentId: undefined,
       knowledgebaseId: null,
       messages: {},
       currentLeafId: null,
@@ -138,10 +138,10 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       expect(screen.getByText("Project Chat")).toBeInTheDocument();
     });
 
-    it("renders Link to assistant chat when assistantId is present", () => {
+    it("renders Link to assistant chat when agentId is present", () => {
       render(
         <ChatCard
-          chat={{ ...baseChat, id: "chat-789", assistantId: "asst-999" }}
+          chat={{ ...baseChat, id: "chat-789", agentId: "asst-999" }}
         />,
       );
 

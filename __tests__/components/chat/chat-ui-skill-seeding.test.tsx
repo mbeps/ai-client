@@ -143,7 +143,7 @@ describe("ChatUI - entity skill configuration reaches the composer", () => {
       setKnowledgebaseDb: vi.fn(),
     };
 
-    const chat = buildChat({ assistantId: "asst-1" });
+    const chat = buildChat({ agentId: "asst-1" });
     render(<ChatUI chatId="chat-1" initialChat={chat} />);
 
     expect(lastChatInputProps?.initialSelectedSkillIds).toEqual([
@@ -204,7 +204,7 @@ describe("ChatUI - entity skill configuration reaches the composer", () => {
       setKnowledgebaseDb: vi.fn(),
     };
 
-    const chat = buildChat({ assistantId: "asst-1" });
+    const chat = buildChat({ agentId: "asst-1" });
     render(<ChatUI chatId="chat-1" initialChat={chat} />);
 
     expect(lastChatInputProps?.initialSelectedSkillIds).toEqual([]);

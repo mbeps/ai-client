@@ -47,6 +47,25 @@ describe("entity factories", () => {
     requireSessionMock.mockResolvedValue({ user: { id: userId } });
   });
 
+  it("applies a create result transformer", async () => {
+    dbInsertMock.mockReturnValue({ values: () => ({ returning: async () => [{ id: "item" }] }) });
+    const action = createEntityFactory({ table: mockTable, schema: z.object({}), transformResult: (row: any) => ({ identifier: row.id }) });
+    expect(await action({})).toEqual({ ok: true, value: { identifier: "item" } });
+  });
+
+  it("renames an entity without an updatedAt column", async () => {
+    const set = vi.fn().mockReturnValue({ where: () => ({ returning: async () => [{ id: "id", name: "new" }] }) });
+    dbUpdateMock.mockReturnValue({ set });
+    const action = renameEntityFactory({ table: { id: mockTable.id, userId: mockTable.userId, name: mockTable.name }, validateId: false });
+    expect(await action("id", "new")).toMatchObject({ ok: true });
+    expect(set).toHaveBeenCalledWith({ name: "new" });
+  });
+
+  it("rejects an update whose mapped values are empty", async () => {
+    const action = updateEntityFactory({ table: mockTable, schema: z.object({}), mapValues: () => ({}) });
+    expect(await action("11111111-1111-4111-8111-111111111111", {})).toMatchObject({ ok: false, error: { message: "No fields provided to update" } });
+  });
+
   describe("createEntityFactory", () => {
     const schema = z.object({ title: z.string() });
 

@@ -66,7 +66,7 @@ describe("SkillScopeTab", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Control where this resource can be invoked."),
+      screen.getByText("Control where this agent skill shortcut and tool can be invoked."),
     ).toBeInTheDocument();
 
     const globalRadio = screen.getByRole("radio", { name: /global/i });

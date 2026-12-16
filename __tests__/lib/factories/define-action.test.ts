@@ -7,6 +7,10 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 
 describe("defineAction", () => {
+  it("uses a fallback for a Zod error with no issues", async () => {
+    const action = defineAction(async () => { throw new z.ZodError([]); });
+    expect(await action()).toMatchObject({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "Invalid input" } });
+  });
   it("passes through successful Result values", async () => {
     const action = defineAction(async (id: string) => {
       return ok({ id, title: "Chat" });

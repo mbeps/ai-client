@@ -222,6 +222,19 @@ describe("getPresignedUrl", () => {
 });
 
 describe("downloadObject", () => {
+  it("rejects oversized responses even when the body cannot be cancelled", async () => {
+    mockSend.mockResolvedValueOnce({ ContentLength: 10, Body: null });
+    await expect(downloadObject("large", { maxBytes: 1 })).rejects.toMatchObject({ error: { code: "FILE_TOO_LARGE" } });
+    mockSend.mockResolvedValueOnce({ ContentLength: 10, Body: {} });
+    await expect(downloadObject("large", { maxBytes: 1 })).rejects.toMatchObject({ error: { code: "FILE_TOO_LARGE" } });
+  });
+
+  it("forwards an abort signal to the storage client", async () => {
+    const controller = new AbortController();
+    mockSend.mockResolvedValueOnce({ Body: (async function* () { yield Buffer.from("ok"); })() });
+    await expect(downloadObject("key", { signal: controller.signal })).resolves.toEqual(Buffer.from("ok"));
+    expect(mockSend).toHaveBeenCalledWith(expect.anything(), { abortSignal: controller.signal });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

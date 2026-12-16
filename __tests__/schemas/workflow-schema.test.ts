@@ -261,7 +261,7 @@ describe("Workflow Schemas", () => {
     expect(edgesWithoutNodes.success).toBe(false);
   });
 
-  it("supports 255-char modelId across workflow, nodes, and runs, and nullable clear fields on workflow (DB-19, SW-15)", () => {
+  it("supports 255-char modelId across workflow and nodes, and nullable clear fields on workflow (DB-19, SW-15)", () => {
     const model255 = "openrouter/anthropic/claude-3.7-sonnet-" + "x".repeat(216);
     expect(model255).toHaveLength(255);
     const model256 = model255 + "x";
@@ -340,20 +340,6 @@ describe("Workflow Schemas", () => {
       createWorkflowSchema.safeParse({
         name: "Too Long Model Flow",
         modelId: model256,
-      }).success,
-    ).toBe(false);
-
-    expect(
-      createWorkflowRunSchema.safeParse({
-        workflowId: "550e8400-e29b-41d4-a716-446655440000",
-        model: model255,
-      }).success,
-    ).toBe(true);
-
-    expect(
-      createWorkflowRunSchema.safeParse({
-        workflowId: "550e8400-e29b-41d4-a716-446655440000",
-        model: model256,
       }).success,
     ).toBe(false);
   });

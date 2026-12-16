@@ -86,6 +86,8 @@ import { deleteProject } from "@/actions/projects/delete-project";
 import { listProjects } from "@/actions/projects/list-projects";
 import { renameProject } from "@/actions/projects/rename-project";
 import { updateProject } from "@/actions/projects/update-project";
+import { prompt } from "@/drizzle/schemas/prompt-schema";
+import { skill } from "@/drizzle/schemas/skill-schema";
 import { requireSession } from "@/lib/auth/require-session";
 
 const PROJECT_ROW = {
@@ -229,18 +231,16 @@ describe("listProjects", () => {
 describe("deleteProject", () => {
   const VALID_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 
-  it("runs a transaction to unlink chats, skills, and prompts and delete project (DB-08)", async () => {
-    chainable.where
-      .mockResolvedValueOnce([{ id: VALID_UUID }])
-      .mockReturnValue(chainable);
+  it("runs a transaction to delete project and unlink skills and prompts (DB-08)", async () => {
     chainable.returning.mockResolvedValueOnce([{ id: VALID_UUID }]);
     await expect(deleteProject(VALID_UUID)).resolves.toEqual({
       ok: true,
       value: { deletedCount: 1 },
     });
     expect(chainable.transaction).toHaveBeenCalledOnce();
-    expect(chainable.update).toHaveBeenCalledTimes(3); // unlink chats, skills, prompts
-    expect(chainable.set).toHaveBeenCalledWith({ projectId: null });
+    expect(chainable.update).toHaveBeenCalledTimes(2);
+    expect(chainable.update).toHaveBeenCalledWith(skill);
+    expect(chainable.update).toHaveBeenCalledWith(prompt);
     expect(chainable.delete).toHaveBeenCalledOnce(); // delete project
   });
 

@@ -329,7 +329,7 @@ describe("ProviderDetailPage", () => {
     render(<ProviderDetailPage />);
 
     await user.click(screen.getAllByRole("switch")[0]);
-    fireEvent.change(screen.getByLabelText(/api key/i), {
+    fireEvent.change(screen.getByLabelText(/^api key$/i), {
       target: { value: "sk-new" },
     });
     await user.click(

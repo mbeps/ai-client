@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import * as graphPersistence from "@/lib/workflows/workflow-graph-persistence";
 
 const {
   mockInsertReturning,
@@ -295,6 +296,32 @@ describe("workflow-service", () => {
   });
 
   describe("updateWorkflowForUser", () => {
+    it.each([undefined, []])("preserves the submitted graph if transaction remapping fails (edges: %s)", async (edges) => {
+      const original = graphPersistence.remapWorkflowGraphIds;
+      const spy = vi.spyOn(graphPersistence, "remapWorkflowGraphIds");
+      spy.mockImplementationOnce(original).mockReturnValueOnce({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "remapping failed" } });
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
+      const node = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      try {
+        expect(await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node], edges })).toEqual({ ok: true, value: SAMPLE_WF });
+        expect(mockInsertValues).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: NODE_A })]));
+      } finally {
+        spy.mockRestore();
+      }
+    });
+    it("rejects duplicate node IDs on update", async () => {
+      const node = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      const result = await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node, node], edges: [] });
+      expect(result).toMatchObject({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT } });
+    });
+
+    it("rejects duplicate edge IDs on update", async () => {
+      const trigger = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
+      const step = (id: string, variableName: string) => ({ id, type: "ai_step" as const, name: variableName, position: { x: 0, y: 0 }, data: { kind: "ai_step" as const, variableName, prompt: "Run", mcpServerIds: [], toolIds: [], requiresReview: false } });
+      const edge = (targetNodeId: string) => ({ id: EDGE_AB, sourceNodeId: NODE_A, targetNodeId, sourceHandle: "main", targetHandle: "main" });
+      const result = await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [trigger, step(NODE_B, "one"), step("third", "two")], edges: [edge(NODE_B), edge("third")] });
+      expect(result).toMatchObject({ ok: false, error: { message: "Duplicate edge IDs are not allowed in a workflow graph" } });
+    });
     it("rejects invalid schema input", async () => {
       const res = await updateWorkflowForUser(USER_ID, WF_ID, { name: "" });
       expect(res).toEqual({

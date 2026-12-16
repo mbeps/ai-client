@@ -72,6 +72,10 @@ describe("clean-tool-schema", () => {
   });
 
   describe("cleanToolSchema", () => {
+    it("leaves an array schema intact", () => {
+      const schema: unknown[] = [];
+      expect(cleanToolSchema({ inputSchema: { jsonSchema: schema } }).inputSchema.jsonSchema).toBe(schema);
+    });
     it("returns null or non-object tool definitions as-is", () => {
       expect(cleanToolSchema(null)).toBeNull();
       expect(cleanToolSchema(undefined)).toBeUndefined();
