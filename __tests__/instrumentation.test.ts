@@ -1,11 +1,27 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onRequestError, register } from "@/instrumentation";
+
+const { logError, getLogger, configureLoggingSync } = vi.hoisted(() => ({
+  logError: vi.fn(),
+  getLogger: vi.fn(),
+  configureLoggingSync: vi.fn(),
+}));
+
+vi.mock("@/lib/logger", () => ({
+  configureLoggingSync,
+  getLogger,
+}));
 
 describe("Instrumentation", () => {
   const originalRuntime = process.env.NEXT_RUNTIME;
 
+  beforeEach(() => {
+    getLogger.mockReturnValue({ error: logError });
+  });
+
   afterEach(() => {
     process.env.NEXT_RUNTIME = originalRuntime;
+    vi.clearAllMocks();
     vi.restoreAllMocks();
   });
 
@@ -17,6 +33,27 @@ describe("Instrumentation", () => {
   it("register configures logging when in nodejs runtime", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     await expect(register()).resolves.toBeUndefined();
+    expect(configureLoggingSync).toHaveBeenCalledOnce();
+  });
+
+  it("logs request metadata and the error stack in nodejs runtime", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    getLogger.mockReturnValue({ error: logError });
+    const error = Object.assign(new Error("crash"), { digest: "digest-1" });
+    const request = { path: "/api/chat", method: "POST", headers: {} };
+    const context = { routerKind: "App Router", routePath: "/api/chat", routeType: "route" };
+
+    await onRequestError(error, request, context);
+
+    expect(getLogger).toHaveBeenCalledWith(["app", "instrumentation"]);
+    expect(logError).toHaveBeenCalledWith(expect.any(String), {
+      digest: "digest-1",
+      path: "/api/chat",
+      method: "POST",
+      routeType: "route",
+      routePath: "/api/chat",
+      error: error.stack,
+    });
   });
 
   it("onRequestError does nothing outside nodejs runtime", async () => {
