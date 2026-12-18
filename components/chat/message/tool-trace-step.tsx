@@ -97,14 +97,14 @@ export function ToolTraceResultPanel({
       </div>
       <div
         className={cn(
-          "max-h-80 overflow-x-hidden overflow-y-auto rounded-md ring-1 ring-inset",
+          "max-h-80 overflow-auto rounded-lg border",
           isError
-            ? "bg-destructive/5 text-destructive ring-destructive/20"
-            : "bg-zinc-950/90 text-zinc-300 ring-white/5 dark:bg-black/40",
+            ? "border-destructive/20 bg-destructive/5 text-destructive"
+            : "border-border/60 bg-background/70 text-foreground/90",
         )}
       >
-        <div className="p-2.5">
-          <pre className="font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+        <div className="p-3">
+          <pre className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
             {typeof result === "string"
               ? result
               : JSON.stringify(result, null, 2)}
@@ -162,7 +162,7 @@ export function ToolTraceStep({
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
-        <div className="bg-muted/20 mt-2 space-y-3 rounded-md p-3">
+        <div className="border-border/60 bg-muted/20 mt-2 space-y-4 rounded-xl border p-3 sm:p-4">
           <TraceContextUsage args={args} result={result} />
           <div>
             <div className="mb-1.5 flex items-center gap-2">
@@ -171,9 +171,9 @@ export function ToolTraceStep({
               </span>
               <div className="bg-muted h-px flex-1" />
             </div>
-            <div className="max-h-60 overflow-x-hidden overflow-y-auto rounded-md bg-zinc-950/90 ring-1 ring-white/5 ring-inset dark:bg-black/40">
-              <div className="p-2.5">
-                <pre className="font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-zinc-300">
+            <div className="border-border/60 bg-background/70 max-h-60 overflow-auto rounded-lg border">
+              <div className="p-3">
+                <pre className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-foreground/90">
                   {JSON.stringify(args, null, 2)}
                 </pre>
               </div>
