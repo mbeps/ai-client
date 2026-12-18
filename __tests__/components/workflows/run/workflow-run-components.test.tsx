@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,7 +6,7 @@ import { WorkflowRunApprovalBanner } from "@/components/workflows/run/workflow-r
 import { WorkflowRunFilesSection } from "@/components/workflows/run/workflow-run-files-section";
 import { WorkflowRunHeader } from "@/components/workflows/run/workflow-run-header";
 import { WorkflowRunNodeCard } from "@/components/workflows/run/workflow-run-node-card";
-import { WorkflowRunPreviewPane } from "@/components/workflows/run/workflow-run-preview-pane";
+import { WorkflowRunPreviewContent, WorkflowRunPreviewPane } from "@/components/workflows/run/workflow-run-preview-pane";
 import { WorkflowRunTimeline } from "@/components/workflows/run/workflow-run-timeline";
 import type { WorkflowNode, WorkflowNodeRunState } from "@/types/workflows/workflow";
 
@@ -170,6 +170,8 @@ describe("Workflow Run Workbench Components", () => {
     );
 
     expect(screen.getByText("Invoice Flow")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: `Select ${sampleNodes[1].name}` }));
+    expect(onSelectNode).toHaveBeenCalledWith(sampleNodes[1].id);
     fireEvent.click(screen.getByRole("button", { name: /Timeline View/i }));
     expect(onViewModeChange).toHaveBeenCalledWith("timeline");
     expect(screen.getAllByText(/true/i).length).toBeGreaterThan(0);
@@ -257,5 +259,119 @@ describe("Workflow Run Workbench Components", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith("Failed to download file");
     });
+  });
+});
+
+describe("Approval decisions", () => {
+  it("submits entered review feedback and hides when the run is not waiting", () => {
+    const onSubmitReview = vi.fn();
+    const props = { onSubmitReview, onSubmitToolDecisions: vi.fn(), isSubmitting: false };
+    const { rerender } = render(<WorkflowRunApprovalBanner status="awaiting_review" {...props} />);
+    fireEvent.change(screen.getByPlaceholderText(/Optional review feedback/), { target: { value: "Confirm details" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject & Stop" }));
+    expect(onSubmitReview).toHaveBeenCalledExactlyOnceWith(false, "Confirm details");
+    rerender(<WorkflowRunApprovalBanner status="running" {...props} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])("sends mixed, allow-all, and deny-all decisions (uses legacy id=%s)", (legacy) => {
+    const onSubmitToolDecisions = vi.fn();
+    const item = { approvalId: legacy ? "" : "approval", toolCallId: "call", toolName: "lookup", args: { query: "calendar" }, serverId: "app", serverName: "Calendar", signature: "fixture" };
+    const key = legacy ? "call" : "approval";
+    render(<WorkflowRunApprovalBanner
+      status="awaiting_tool_approval"
+      currentNode={legacy ? null : {
+        id: "node", type: "manual_trigger", name: "Start", position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "input" },
+      }}
+      nodeState={{ status: "awaiting_tool_approval", pendingToolApprovals: [item, { ...item, approvalId: "second", toolCallId: "second-call" }] }}
+      onSubmitReview={vi.fn()} onSubmitToolDecisions={onSubmitToolDecisions} isSubmitting={false}
+    />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Deny" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Submit Decisions" }));
+    expect(onSubmitToolDecisions).toHaveBeenNthCalledWith(1, true, { [key]: false, second: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Allow" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Submit Decisions" }));
+    expect(onSubmitToolDecisions).toHaveBeenNthCalledWith(2, true, { [key]: true, second: true });
+    fireEvent.click(screen.getByRole("button", { name: "Approve All & Resume" }));
+    expect(onSubmitToolDecisions).toHaveBeenNthCalledWith(3, true, { [key]: true, second: true });
+    fireEvent.click(screen.getByRole("button", { name: "Reject & Stop" }));
+    expect(onSubmitToolDecisions).toHaveBeenNthCalledWith(4, false, { [key]: false, second: false });
+  });
+});
+
+describe("Workflow run outputs", () => {
+  it("offers only the last result, blocks concurrent downloads and allows retry", async () => {
+    const onViewModeChange = vi.fn();
+    const pending = Promise.withResolvers<void>();
+    mockDownloadFile.mockReset().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(undefined);
+    const meta = { url: "https://example.test/result", name: "result.csv" };
+    render(<WorkflowRunHeader
+      workflowId="wf" workflowName="Summary" status="completed" progress={100}
+      dryRun={false} viewMode="timeline" onViewModeChange={onViewModeChange}
+      outputAttachmentIds={["older", "final"]} attachmentMeta={{ final: meta }}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Graph View" }));
+    expect(onViewModeChange).toHaveBeenCalledExactlyOnceWith("graph");
+    const link = screen.getByRole("link", { name: "Download Final Result" });
+    expect(link).toHaveAttribute("download", meta.name);
+    fireEvent.click(link);
+    fireEvent.click(link);
+    expect(mockDownloadFile).toHaveBeenCalledExactlyOnceWith(meta.url, meta.name);
+    await act(async () => pending.reject(new Error("Network down")));
+    expect(mockToastError).toHaveBeenCalledWith("Failed to download output file");
+    await act(async () => { fireEvent.click(link); });
+    expect(mockDownloadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("omits missing file metadata and retains the original ordinal for unnamed outputs", () => {
+    const { rerender } = render(<WorkflowRunFilesSection attachmentMeta={{}} />);
+    expect(screen.queryByText("Output Files")).not.toBeInTheDocument();
+    rerender(<WorkflowRunFilesSection
+      attachmentMeta={{ file: { name: "", url: "https://example.test/file" } }}
+      outputAttachmentIds={["missing", "file"]}
+    />);
+    expect(screen.getByRole("link", { name: "Output 2" })).toHaveAttribute("href", "https://example.test/file");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it.each([
+    [true, null, "Loading artifact preview..."],
+    [false, null, "Select a node from the live graph or timeline to inspect its output artifact."],
+    [false, "node", "This node has not produced a Canvas artifact."],
+  ] as const)("shows the relevant empty preview (loading=%s, node=%s)", (loading, node, text) => {
+    render(<WorkflowRunPreviewContent isLoadingArtifact={loading} currentArtifact={null}
+      isArtifactOpen onCloseArtifact={vi.fn()} selectedNodeId={node} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-artifact-panel")).not.toBeInTheDocument();
+  });
+
+  it("selects a pending node with Enter or Space but ignores bubbled and unrelated keys", () => {
+    const select = vi.fn();
+    render(<WorkflowRunNodeCard node={sampleNodes[0]} isSelected={false} onClick={select} />);
+    expect(screen.getByText("pending")).toBeInTheDocument();
+    const header = screen.getByRole("button", { name: "Select Check Total" });
+    fireEvent.keyDown(header, { key: "Escape" });
+    fireEvent.keyDown(screen.getByText("Check Total"), { key: "Enter" });
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.keyDown(header, { key: "Enter" });
+    fireEvent.keyDown(header, { key: " " });
+    expect(select).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders a false branch, HTTP failure and tool trace without a reasoning summary", () => {
+    const select = vi.fn();
+    render(<TooltipProvider><WorkflowRunNodeCard node={sampleNodes[1]} isSelected={false} onClick={select}
+      state={{
+        status: "failed", branchTaken: "false", errorMessage: "Access denied",
+        httpResponse: { status: 403, statusText: "Forbidden", body: "", headers: {} },
+        toolCalls: [{ toolCallId: "call", toolName: "check_access", status: "complete", args: {} }],
+      }}
+    /></TooltipProvider>);
+    expect(screen.getByText("Branch: false")).toBeInTheDocument();
+    expect(screen.getByText("HTTP 403 Forbidden")).toBeInTheDocument();
+    expect(screen.getByText("Access denied")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("group"));
+    expect(select).toHaveBeenCalledOnce();
   });
 });

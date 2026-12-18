@@ -284,9 +284,7 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
   useEffect(() => {
     const selectedAssistant = mentions.selectedAssistant;
     if (!selectedAssistant) {
-      if (restoredAssistantIdRef.current !== undefined) {
-        restoredAssistantIdRef.current = undefined;
-      }
+      restoredAssistantIdRef.current = undefined;
       return;
     }
 

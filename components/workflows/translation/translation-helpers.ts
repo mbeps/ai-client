@@ -129,13 +129,10 @@ export function applyHydratedTranslation(
     return;
   }
 
-  const isCompletedWithText =
-    latest.status === "completed" && Boolean(latest.translatedText);
-  if (isCompletedWithText) {
+  const { translatedText } = latest;
+  if (latest.status === "completed" && translatedText) {
     setters.setSourceText((current) => current || latest.sourceText);
-    setters.setTranslatedText(
-      (current) => current || (latest.translatedText ?? ""),
-    );
+    setters.setTranslatedText((current) => current || translatedText);
     syncLanguagesAndModel(latest, setters);
   }
 }

@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SidebarTabs } from "@/components/shared/sidebar-tabs";
 import { WorkflowCanvasConfigTab } from "@/components/workflows/editor/workflow-canvas-config-tab";
 import { WorkflowCard } from "@/components/workflows/editor/workflow-card";
 import { WorkflowEditorTabs } from "@/components/workflows/editor/workflow-editor-tabs";
+import { WorkflowEditorTabsList } from "@/components/workflows/editor/workflow-editor-tabs-list";
 import { WorkflowRunDialog } from "@/components/workflows/editor/workflow-run-dialog";
 import { SPREADSHEET_EXTENSIONS } from "@/config/attachments";
 import {
@@ -62,6 +64,21 @@ const sampleNodes: WorkflowNode[] = [
 ];
 
 describe("Workflow Editor Tabs & Canvas Config", () => {
+  it("shows the saved run count and hides the Runs tab for a new workflow", () => {
+    const { rerender } = render(
+      <SidebarTabs defaultValue="canvas">
+        <WorkflowEditorTabsList isNew={false} nodeCount={1} runCount={3} />
+      </SidebarTabs>,
+    );
+    expect(screen.getByRole("tab", { name: /runs\s*3/i })).toBeInTheDocument();
+    rerender(
+      <SidebarTabs defaultValue="canvas">
+        <WorkflowEditorTabsList isNew nodeCount={1} runCount={0} />
+      </SidebarTabs>,
+    );
+    expect(screen.queryByRole("tab", { name: /runs/i })).not.toBeInTheDocument();
+  });
+
   it("renders WorkflowCanvasConfigTab and toggles format selection and shared canvas", () => {
     const onCanvasConfigChange = vi.fn();
 

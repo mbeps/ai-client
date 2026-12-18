@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { ToolPickerDialog } from "@/components/chat/tool-picker/tool-picker-dialog";
+import { PICKER_INTERNAL_TOOLS } from "@/config/tools";
 import type { McpServer } from "@/types/mcp/mcp-server";
 
 // Mock env
@@ -42,6 +44,101 @@ const mockServers: McpServer[] = [
 ];
 
 describe("ToolPickerList", () => {
+  const basicProps = () => ({
+    servers: mockServers,
+    selectedTools: new Set<string>(),
+    onToggleTool: vi.fn(),
+    onBulkSelect: vi.fn(),
+  });
+
+  it("renders discovered tools, selects individual tools, and filters by name and description", async () => {
+    const props = basicProps();
+    vi.mocked(discoverMcpServerTools).mockResolvedValueOnce({ ok: true, value: {
+      tools: [{ name: "read_calendar", description: "Look up appointments" }, { name: "list_tasks" }],
+      resources: [], prompts: [],
+    } });
+    const { rerender } = render(<ToolPickerList {...props} maxHeight="280px" />);
+    const server = screen.getByRole("button", { name: /Excel MCP/ });
+    fireEvent.click(server);
+    const readTool = await screen.findByText("read_calendar");
+    const checkboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(checkboxes[checkboxes.length - 2]);
+    expect(props.onToggleTool).toHaveBeenCalledWith("srv-1", "read_calendar");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all Excel MCP tools" }));
+    expect(props.onBulkSelect).toHaveBeenCalledWith("srv-1", ["read_calendar", "list_tasks"], true);
+    const excluded = PICKER_INTERNAL_TOOLS.map(({ id }) => id);
+    rerender(<ToolPickerList {...props} selectedTools={new Set(["srv-1:tool:read_calendar", "srv-1:tool:list_tasks"])} excludedInternalToolIds={excluded} />);
+    expect(screen.queryByText("Internal Tools")).not.toBeInTheDocument();
+    expect(screen.getByText("2/2 selected tools")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all Excel MCP tools" }));
+    expect(props.onBulkSelect).toHaveBeenLastCalledWith("srv-1", ["read_calendar", "list_tasks"], false);
+    fireEvent.click(server);
+    expect(readTool).not.toBeInTheDocument();
+    const search = screen.getByPlaceholderText(/Search tools/);
+    fireEvent.change(search, { target: { value: "appointments" } });
+    expect(screen.getByText("read_calendar")).toBeInTheDocument();
+    expect(screen.queryByText("list_tasks")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "list_tasks" } });
+    expect(screen.getByText("list_tasks")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText('No tools found matching "missing"')).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ ok: false, error: { message: "Permission refused" } }, "Permission refused", false],
+    [{ ok: false, error: { message: "" } }, "Failed to load", false],
+    [new Error("Network disconnected"), "Network disconnected", true],
+    ["network disconnected", "Failed to load", true],
+  ])("can retry an unsuccessful discovery (%j)", async (response, message, rejected) => {
+    const pending = Promise.withResolvers<any>();
+    vi.mocked(discoverMcpServerTools).mockReturnValueOnce(pending.promise);
+    render(<ToolPickerList {...basicProps()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Excel MCP/ }));
+    expect(screen.getByText("Discovering tools...")).toBeInTheDocument();
+    await act(async () => {
+      if (rejected) pending.reject(response);
+      else pending.resolve(response);
+    });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No tools available")).toBeInTheDocument();
+  });
+
+  it.each([true, false])("ignores discovery results after the picker closes (success=%s)", async (success) => {
+    const pending = Promise.withResolvers<any>();
+    vi.mocked(discoverMcpServerTools).mockReturnValueOnce(pending.promise);
+    const { unmount } = render(<ToolPickerList {...basicProps()} />);
+    unmount();
+    await act(async () => {
+      if (success) pending.resolve({ ok: true, value: { tools: [] } });
+      else pending.reject(new Error("Disconnected"));
+    });
+    expect(screen.queryByText("Excel MCP")).not.toBeInTheDocument();
+  });
+
+  it("shows the singular count and excludes hidden built-in tools from bulk selection", () => {
+    const tool = PICKER_INTERNAL_TOOLS[0];
+    const omitted = PICKER_INTERNAL_TOOLS.slice(1).map(({ id }) => id);
+    const props = { ...basicProps(), servers: [], excludedInternalToolIds: omitted };
+    const { rerender } = render(<ToolPickerList {...props} />);
+    expect(screen.getByText("1 tool available")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Internal Tools" }));
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    expect(props.onToggleTool).toHaveBeenCalledWith("internal", tool.toolName);
+    rerender(<ToolPickerList {...props} selectedTools={new Set([tool.id])} />);
+    expect(screen.getByText("1/1 selected tool")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Deselect All" }));
+    expect(props.onBulkSelect).toHaveBeenCalledExactlyOnceWith("internal", [tool.toolName], false);
+  });
+
+  it("cannot bulk select if all internal tools are excluded and there are no connectors", () => {
+    render(<ToolPickerList
+      {...basicProps()}
+      servers={undefined}
+      excludedInternalToolIds={PICKER_INTERNAL_TOOLS.map(({ id }) => id)}
+    />);
+    expect(screen.getByRole("button", { name: "Select All" })).toBeDisabled();
+  });
   it("renders internal tools and server names", () => {
     render(
       <ToolPickerList
@@ -182,6 +279,22 @@ describe("ToolPickerList", () => {
 });
 
 describe("ToolPickerDialog", () => {
+  it("displays the selection count on its default trigger", () => {
+    render(<ToolPickerDialog
+      selectedTools={new Set(["internal:tool:manage_artifact"])}
+      onBulkSelect={vi.fn()} onToggleTool={vi.fn()}
+    />);
+    const trigger = screen.getByRole("button", { name: /Select Tools\s*1/ });
+    expect(trigger).toBeEnabled();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("disables the default trigger when the model does not support tools", () => {
+    render(<ToolPickerDialog supportsTools={false} selectedTools={new Set()} onBulkSelect={vi.fn()} onToggleTool={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Tools Unsupported" })).toBeDisabled();
+  });
+
   it("renders dialog with Manage Tools link and selected count", () => {
     render(
       <ToolPickerDialog

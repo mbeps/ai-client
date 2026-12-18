@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 const mockWriteFile = vi.hoisted(() => vi.fn());
 const mockAoaToSheet = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
+const mockRead = vi.hoisted(() => vi.fn());
 
 vi.mock("xlsx", async (importOriginal) => {
   const actual = await importOriginal<typeof import("xlsx")>();
   return {
     ...actual,
+    read: mockRead.mockImplementation(actual.read),
     writeFile: mockWriteFile,
     utils: {
       ...actual.utils,
@@ -309,5 +311,84 @@ describe("SpreadsheetView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Summary" }));
     expect(searchInput).toHaveValue("");
     expect(screen.getByText("All good")).toBeInTheDocument();
+  });
+});
+
+describe("Spreadsheet navigation and legacy data", () => {
+  it("navigates with arrows and sheet buttons and clamps the active index when sheets disappear", () => {
+    const first = { name: "First", data: [["Header"], ["Alpha"]] };
+    const second = { name: "Second", data: [["Header"], ["Beta"]] };
+    const { rerender } = render(<SpreadsheetView title="Workbook" content={JSON.stringify({ sheets: [first, second] })} />);
+    const prev = screen.getByRole("button", { name: "Previous sheet" });
+    const next = screen.getByRole("button", { name: "Next sheet" });
+    expect(prev).toBeDisabled();
+    fireEvent.click(next);
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(next).toBeDisabled();
+    fireEvent.click(prev);
+    const search = screen.getByPlaceholderText("Search sheet...");
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("No matching results.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Second" }));
+    expect(search).toHaveValue("");
+    rerender(<SpreadsheetView title="Workbook" content={JSON.stringify({ sheets: [first] })} />);
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+  });
+
+  it("renders styled headers and cells, including absent values in mixed historic rows", () => {
+    render(<SpreadsheetView title="Styled" content={JSON.stringify([
+      [{ v: " Name " }, null, "Score"],
+      [{ v: "Beta", s: { bold: true, italic: true, color: "#ff0000", backgroundColor: "#00ff00", textAlign: "right" } }, { v: null }, 2],
+      [{ v: "Gamma", s: { textAlign: "center" } }, { v: "Value", s: { textAlign: "left" } }],
+      null,
+    ])} />);
+    expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Column 2" })).toBeInTheDocument();
+    expect(screen.getByText("Beta")).toHaveClass("font-bold", "italic", "text-right");
+    expect(screen.getByText("Beta")).toHaveStyle({ color: "rgb(255, 0, 0)", backgroundColor: "rgb(0, 255, 0)" });
+    expect(screen.getByText("Gamma")).toHaveClass("text-center");
+    expect(screen.getByText("Value")).toHaveClass("text-left");
+    fireEvent.change(screen.getByPlaceholderText("Search sheet..."), { target: { value: "beta" } });
+    expect(screen.queryByText("Gamma")).not.toBeInTheDocument();
+  });
+
+  it("handles sheets with no usable columns", () => {
+    const { rerender } = render(<SpreadsheetView title="Empty cols" content="[[]]" />);
+    expect(screen.getByText("This sheet contains no data.")).toBeInTheDocument();
+    rerender(<SpreadsheetView title="Empty cols" content="[{},null]" />);
+    expect(screen.getByText("This sheet contains no data.")).toBeInTheDocument();
+    rerender(<SpreadsheetView title="Empty cols" content={'[null,{" ":"Blank header"}]'} />);
+    expect(screen.getByRole("columnheader", { name: "Column 1" })).toBeInTheDocument();
+    expect(screen.getByText("Blank header")).toBeInTheDocument();
+  });
+
+  it("exports with a fallback filename when the title is blank", async () => {
+    mockWriteFile.mockClear();
+    render(<SpreadsheetView title="" content='[["Name"],["Alpha"]]' />);
+    fireEvent.click(screen.getByRole("button", { name: "Export XLSX" }));
+    await waitFor(() => expect(mockWriteFile).toHaveBeenCalledWith(expect.anything(), "spreadsheet.xlsx"));
+  });
+
+  it("shows the empty-state fallback if the CSV parser throws", async () => {
+    mockRead.mockImplementationOnce(() => { throw new Error("Unreadable spreadsheet"); });
+    render(<SpreadsheetView title="Preview" content={"Name,Score\nItem,42"} />);
+    expect(await screen.findByText("Empty Spreadsheet")).toBeInTheDocument();
+  });
+
+  it("keeps the preview visible if exporting fails", async () => {
+    mockWriteFile.mockClear().mockImplementationOnce(() => { throw new Error("Cannot write file"); });
+    render(<SpreadsheetView title="Preview" content='[["Name"],["Alpha"]]' />);
+    fireEvent.click(screen.getByRole("button", { name: "Export XLSX" }));
+    await waitFor(() => expect(mockWriteFile).toHaveBeenCalledOnce());
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("ignores a stale CSV parse after replacing the content (error=%s)", async (reject) => {
+    if (reject) mockRead.mockImplementationOnce(() => { throw new Error("Unreadable spreadsheet"); });
+    const { rerender } = render(<SpreadsheetView title="Preview" content={"Name\nOld CSV"} />);
+    rerender(<SpreadsheetView title="Preview" content='[["Name"],["New content"]]' />);
+    await waitFor(() => expect(mockRead).toHaveBeenCalledWith("Name\nOld CSV", expect.objectContaining({ type: "string" })));
+    expect(screen.getByText("New content")).toBeInTheDocument();
+    expect(screen.queryByText("Old CSV")).not.toBeInTheDocument();
   });
 });

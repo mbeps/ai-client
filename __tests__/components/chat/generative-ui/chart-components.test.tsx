@@ -20,6 +20,15 @@ const sampleData = [
 ];
 
 describe("chart-components", () => {
+  it("uses the empty fallback for non-array datasets and series", () => {
+    const { rerender, container } = render(<GenerativeAreaChart title="Area" data={null!} series={sampleSeries} xKey="month" />);
+    expect(container.querySelector('[data-slot="chart"]')).toBeNull();
+    rerender(<GenerativeAreaChart title="Area" data={sampleData} series={null!} xKey="month" />);
+    expect(container.querySelector('[data-slot="chart"]')).toBeNull();
+    rerender(<GenerativePieChart title="Pie" data={null!} />);
+    expect(container.querySelector('[data-slot="chart"]')).toBeNull();
+  });
+
   describe("GenerativeAreaChart", () => {
     it("renders title, description, and chart container with valid data", () => {
       const { container } = render(

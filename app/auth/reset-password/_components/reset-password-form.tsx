@@ -54,30 +54,6 @@ export function ResetPasswordForm() {
 
   const { isSubmitting } = form.formState;
 
-  async function handleResetPassword(data: ResetPasswordFormValues) {
-    if (token == null) return;
-
-    await authClient.resetPassword(
-      {
-        newPassword: data.password,
-        token,
-      },
-      {
-        onError: (error) => {
-          toast.error(error.error.message || "Failed to reset password");
-        },
-        onSuccess: () => {
-          toast.success("Password reset successful", {
-            description: "Redirection to login...",
-          });
-          setTimeout(() => {
-            router.push(ROUTES.AUTH.LOGIN.path);
-          }, 1000);
-        },
-      },
-    );
-  }
-
   if (token == null || error != null) {
     return (
       <div className="my-6 px-4">
@@ -100,6 +76,28 @@ export function ResetPasswordForm() {
       </div>
     );
   }
+
+  const handleResetPassword = async (data: ResetPasswordFormValues) => {
+    await authClient.resetPassword(
+      {
+        newPassword: data.password,
+        token,
+      },
+      {
+        onError: (error) => {
+          toast.error(error.error.message || "Failed to reset password");
+        },
+        onSuccess: () => {
+          toast.success("Password reset successful", {
+            description: "Redirection to login...",
+          });
+          setTimeout(() => {
+            router.push(ROUTES.AUTH.LOGIN.path);
+          }, 1000);
+        },
+      },
+    );
+  };
 
   return (
     <div className="my-6 px-4">

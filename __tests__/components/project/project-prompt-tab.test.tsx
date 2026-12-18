@@ -126,4 +126,22 @@ describe("ProjectPromptTab", () => {
     await user.click(saveBtn);
     expect(onSave).toHaveBeenCalledTimes(1);
   });
+
+  it("does not submit again while saving", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <ProjectPromptTab
+        projectId="proj-1"
+        globalPrompt=""
+        onGlobalPromptChange={vi.fn()}
+        onSave={onSave}
+        isSaving
+      />,
+    );
+    const button = screen.getByRole("button", { name: /save changes/i });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });

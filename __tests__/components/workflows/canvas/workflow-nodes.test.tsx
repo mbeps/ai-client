@@ -28,10 +28,18 @@ vi.mock("@xyflow/react", () => ({
 
 import { WORKFLOW_NODE_TYPES } from "@/components/workflows/canvas/node-types";
 import { AiStepNode } from "@/components/workflows/canvas/nodes/ai-step-node";
+import { FilterNode } from "@/components/workflows/canvas/nodes/filter-node";
 import { HttpRequestNode } from "@/components/workflows/canvas/nodes/http-request-node";
 import { IfConditionNode } from "@/components/workflows/canvas/nodes/if-condition-node";
+import { LoopNode } from "@/components/workflows/canvas/nodes/loop-node";
 import { ManualTriggerNode } from "@/components/workflows/canvas/nodes/manual-trigger-node";
 import { WebhookTriggerNode } from "@/components/workflows/canvas/nodes/webhook-trigger-node";
+import type { IfConditionRule } from "@/types/workflows/workflow";
+
+const rules: IfConditionRule[] = [
+  { id: "rule-1", leftTemplate: "{{item.name}}", operator: "is_not_empty" },
+  { id: "rule-2", leftTemplate: "{{item.priority}}", operator: "gt", rightValue: "1" },
+];
 
 describe("Workflow Custom Nodes & Registry", () => {
   it("exports module-scope WORKFLOW_NODE_TYPES with all 7 node types", () => {
@@ -83,7 +91,10 @@ describe("Workflow Custom Nodes & Registry", () => {
     expect(screen.getAllByTestId("handle-source-main")).toHaveLength(2);
   });
 
-  it("renders AiStepNode and HttpRequestNode with badges and status indicators", () => {
+  it.each([
+    ["https://api.example.com/notify", "https://api.example.com/notify"],
+    ["", "Configure URL..."],
+  ])("renders a workflow request with URL %j", (url, displayUrl) => {
     render(
       <>
         <AiStepNode
@@ -113,7 +124,7 @@ describe("Workflow Custom Nodes & Registry", () => {
               kind: "http_request",
               variableName: "notify",
               method: "POST",
-              url: "https://api.example.com/notify",
+              url,
               headers: [],
             },
           }}
@@ -125,6 +136,7 @@ describe("Workflow Custom Nodes & Registry", () => {
     expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByText("markdown")).toBeInTheDocument();
     expect(screen.getByText("Send Webhook")).toBeInTheDocument();
+    expect(screen.getByText(displayUrl)).toBeInTheDocument();
     expect(screen.getByText("POST")).toBeInTheDocument();
   });
 
@@ -152,6 +164,104 @@ describe("Workflow Custom Nodes & Registry", () => {
     expect(screen.getByTestId("handle-target-main")).toBeInTheDocument();
     expect(screen.getByTestId("handle-source-true")).toBeInTheDocument();
     expect(screen.getByTestId("handle-source-false")).toBeInTheDocument();
+  });
+
+  it.each([[1, "1 rule"], [2, "2 rules"]] as const)(
+    "shows the rule count for a branch with %i rules",
+    (count, label) => {
+      render(
+        <IfConditionNode
+          id="branch"
+          data={{
+            label: "Branch",
+            nodeData: {
+              kind: "if_condition",
+              variableName: "branch",
+              evaluationMode: "deterministic",
+              logic: "and",
+              rules: rules.slice(0, count),
+            },
+          }}
+        />,
+      );
+      expect(screen.getByText(label)).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["deterministic", 0, "Rules", null],
+    ["deterministic", 1, "Rules", "1 rule"],
+    ["deterministic", 2, "Rules", "2 rules"],
+    ["llm", 2, "LLM", null],
+  ] as const)("labels a %s filter with %i configured rules", (mode, count, modeLabel, countLabel) => {
+    render(
+      <FilterNode
+        id="filter"
+        data={{
+          label: "Filter",
+          nodeData: {
+            kind: "filter",
+            variableName: "filtered",
+            itemsTemplate: "{{trigger.items}}",
+            evaluationMode: mode,
+            logic: "and",
+            rules: rules.slice(0, count),
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(modeLabel)).toBeInTheDocument();
+    if (countLabel) expect(screen.getByText(countLabel)).toBeInTheDocument();
+    else expect(screen.queryByText(/^\d+ rules?$/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["count", 3, "3x"],
+    ["count", undefined, "1x"],
+    ["for_each", undefined, "max 20"],
+  ] as const)("displays limits for a %s loop with count %s", (mode, count, limit) => {
+    render(
+      <LoopNode
+        id="loop"
+        data={{
+          label: "Repeat",
+          nodeData: {
+            kind: "loop",
+            variableName: "loop",
+            mode,
+            count,
+            maxIterations: 20,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(limit)).toBeInTheDocument();
+    expect(screen.getByTestId("handle-source-body")).toBeInTheDocument();
+    expect(screen.getByTestId("handle-source-done")).toBeInTheDocument();
+  });
+
+  it("shows structured output instead of a canvas format and pluralizes tools", () => {
+    render(
+      <AiStepNode
+        id="structured"
+        data={{
+          label: "Structured",
+          nodeData: {
+            kind: "ai_step",
+            variableName: "step",
+            prompt: "Return a structured response",
+            mcpServerIds: [],
+            toolIds: ["lookup", "search"],
+            requiresReview: false,
+            outputMode: "structured",
+            canvasMode: "markdown",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("JSON")).toBeInTheDocument();
+    expect(screen.getByText("2 tools")).toBeInTheDocument();
+    expect(screen.queryByText("markdown")).not.toBeInTheDocument();
   });
 
   it("renders AiStepNode linked agent badge, Missing agent badge, and Needs info indicator", () => {

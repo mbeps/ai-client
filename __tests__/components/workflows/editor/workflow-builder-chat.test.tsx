@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowBuilderChat } from "@/components/workflows/editor/workflow-builder-chat";
 import * as parkedApprovalsHelper from "@/lib/chat/find-parked-pending-approvals";
@@ -25,6 +25,8 @@ let capturedOnDone:
     ) => void)
   | undefined;
 let mockPendingApprovals: unknown[] = [];
+let mockAssistantMessageId: string | null = null;
+let mockIsStreaming = false;
 let mockStoreChatMessages: Record<string, unknown> = {};
 let mockStoreChatCurrentLeafId: string | null = null;
 let capturedMessageThreadProps: Record<string, unknown> | undefined;
@@ -56,14 +58,14 @@ vi.mock("@/hooks/chat/use-stream-response", () => ({
   ) => {
     capturedOnDone = options?.onDone;
     return {
-      isLoading: false,
+      isLoading: mockIsStreaming,
       streamingContent: "",
       streamingReasoning: "",
       isStreamingReasoning: false,
       activeToolCalls: [
         { toolCallId: "tc-1", toolName: "manage_workflow", status: "done" },
       ],
-      assistantMessageId: null,
+      assistantMessageId: mockAssistantMessageId,
       pendingApprovals: mockPendingApprovals,
       approvalsDisabled: false,
       submitToolApprovals: mockHandleApprove,
@@ -132,11 +134,15 @@ vi.mock("@/components/chat/streaming-section", () => ({
 vi.mock("@/components/chat/tool-approval-dialog", () => ({
   ToolApprovalDialog: ({
     pendingApprovals,
+    onSubmit,
   }: {
     pendingApprovals: unknown[];
+    onSubmit: (decisions: Array<{ approvalId: string; approved: boolean }>) => void;
   }) =>
     pendingApprovals.length > 0 ? (
-      <div data-testid="tool-approval-dialog" />
+      <button data-testid="tool-approval-dialog" onClick={() => onSubmit([{ approvalId: "app-1", approved: true }])}>
+        Submit approval
+      </button>
     ) : null,
 }));
 
@@ -188,6 +194,8 @@ describe("WorkflowBuilderChat", () => {
     vi.clearAllMocks();
     capturedOnDone = undefined;
     mockPendingApprovals = [];
+    mockAssistantMessageId = null;
+    mockIsStreaming = false;
     mockStoreChatMessages = {};
     mockStoreChatCurrentLeafId = null;
     capturedMessageThreadProps = undefined;
@@ -247,7 +255,10 @@ describe("WorkflowBuilderChat", () => {
     const cta = screen.getByRole("button", {
       name: /create draft & start ai builder/i,
     });
-    fireEvent.click(cta);
+    act(() => {
+      cta.click();
+      cta.click();
+    });
     expect(onCreateDraft).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("button", { name: /creating draft/i }),
@@ -264,6 +275,13 @@ describe("WorkflowBuilderChat", () => {
         }),
       ).not.toBeDisabled();
     });
+  });
+
+  it("does nothing when a draft callback was not supplied", () => {
+    render(<WorkflowBuilderChat workflowId="new" isNew />);
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    expect(screen.getByRole("button", { name: /create draft/i })).toBeEnabled();
+    expect(mockGetOrCreateWorkflowChat).not.toHaveBeenCalled();
   });
 
   it("loads workflow chat and renders ChatInput with full toolbar", async () => {
@@ -324,12 +342,72 @@ describe("WorkflowBuilderChat", () => {
     capturedOnDone?.("Done", [
       { toolName: "other_tool", status: "complete", result: { ok: true } },
     ]);
+    capturedOnDone?.("Done", [{ toolName: "manage_workflow", status: "error" }]);
     expect(onWorkflowMutated).not.toHaveBeenCalled();
 
     capturedOnDone?.("Done", [
       { toolName: "manage_workflow", status: "complete", result: { ok: true } },
     ]);
     expect(onWorkflowMutated).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("surfaces a failed builder-session lookup (throw=%s)", async (throws) => {
+    const error = new Error("Session unavailable");
+    if (throws) mockGetOrCreateWorkflowChat.mockRejectedValueOnce(error);
+    else mockGetOrCreateWorkflowChat.mockResolvedValueOnce({ ok: false, error });
+    render(<WorkflowBuilderChat workflowId="wf-1" />);
+    await waitFor(() => expect(mockHandleApiError).toHaveBeenCalledWith(error, "Failed to load workflow builder chat"));
+    expect(mockGetChat).not.toHaveBeenCalled();
+  });
+
+  it("reports an incomplete transcript load and does not replace the active session when reset fails", async () => {
+    const historyError = { code: "INTERNAL", message: "Transcript unavailable" };
+    const resetError = { code: "INTERNAL", message: "Reset unavailable" };
+    mockGetChat.mockResolvedValueOnce({ ok: false, error: historyError });
+    mockCreateWorkflowChat.mockResolvedValueOnce({ ok: false, error: resetError });
+    render(<WorkflowBuilderChat workflowId="wf-1" />);
+    await screen.findByTestId("chat-input");
+    expect(mockHandleApiError).toHaveBeenCalledWith(historyError, "Failed to load workflow builder chat");
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(mockHandleApiError).toHaveBeenCalledWith(resetError, "Failed to create builder chat"));
+    expect(screen.getByTestId("message-thread")).toHaveAttribute("data-chat-id", "chat-wf-1");
+  });
+
+  it.each([false, true])("does not apply a stale builder lookup after changing workflows (error=%s)", async (reject) => {
+    const old = Promise.withResolvers<unknown>();
+    mockGetOrCreateWorkflowChat.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ ok: true, value: { id: "next" } });
+    const { rerender } = render(<WorkflowBuilderChat workflowId="wf-1" />);
+    rerender(<WorkflowBuilderChat workflowId="wf-2" />);
+    await screen.findByTestId("chat-input");
+    await act(async () => {
+      if (reject) old.reject(new Error("Stale workflow"));
+      else old.resolve({ ok: true, value: { id: "stale" } });
+    });
+    expect(mockHandleApiError).not.toHaveBeenCalled();
+    expect(mockGetChat).toHaveBeenCalledExactlyOnceWith("next");
+    expect(screen.getByTestId("message-thread")).toHaveAttribute("data-chat-id", "next");
+  });
+
+  it.each([null, "assistant"])("routes live decisions only when the assistant message ID is available (%s)", async (id) => {
+    mockPendingApprovals = [{ approvalId: "app-1" }];
+    mockAssistantMessageId = id;
+    mockIsStreaming = true;
+    render(<WorkflowBuilderChat workflowId="wf-1" />);
+    await screen.findByTestId("chat-input");
+    expect(screen.getByRole("button", { name: "History" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New chat" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Submit approval" }));
+    if (id) expect(mockHandleApprove).toHaveBeenCalledExactlyOnceWith(id, [{ approvalId: "app-1", approved: true }]);
+    else expect(mockHandleApprove).not.toHaveBeenCalled();
+  });
+
+  it("sends without a precondition callback using the active chat leaf", async () => {
+    mockStoreChatCurrentLeafId = "current-leaf";
+    render(<WorkflowBuilderChat workflowId="wf-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send Mock" }));
+    await waitFor(() => expect(mockStreamResponse).toHaveBeenCalledOnce());
+    expect(mockStreamResponse.mock.calls[0].slice(1, 4)).toEqual(["Add a filter node", "current-leaf", []]);
   });
 
   it("recovers parked pending approvals from persisted thread metadata on reload", async () => {
@@ -410,13 +488,14 @@ describe("WorkflowBuilderChat", () => {
       expect(mockListWorkflowChats).toHaveBeenCalledWith("wf-1");
     });
 
-    const searchInput = await screen.findByPlaceholderText(
-      "Search workflow chats...",
-    );
     expect(screen.getByText("Builder: Current")).toBeInTheDocument();
     expect(screen.getByText("Builder: Earlier Iteration")).toBeInTheDocument();
 
-    fireEvent.change(searchInput, { target: { value: "Earlier" } });
+    fireEvent.click(screen.getByText("Builder: Current"));
+    expect(mockGetChat).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: /history/i }));
+
+    fireEvent.change(await screen.findByPlaceholderText("Search workflow chats..."), { target: { value: "Earlier" } });
     expect(screen.queryByText("Builder: Current")).not.toBeInTheDocument();
     const earlierItem = screen.getByText("Builder: Earlier Iteration");
     fireEvent.click(earlierItem);
@@ -471,5 +550,49 @@ describe("WorkflowBuilderChat", () => {
     fireEvent.click(screen.getByRole("button", { name: /send mock/i }));
     await waitFor(() => expect(mockStreamResponse).toHaveBeenCalledTimes(1));
     expect(capturedOnSendResult).toBe(false);
+  });
+});
+
+describe("Builder chat history", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetOrCreateWorkflowChat.mockResolvedValue({ ok: true, value: { id: "current" } });
+    mockGetChat.mockResolvedValue({ ok: true, value: { id: "current", title: "Builder", messages: [], attachments: [], currentLeafId: null } });
+  });
+
+  it.each([true, false])("reports history lookup errors (thrown=%s)", async (throws) => {
+    const error = { code: "INTERNAL", message: "Unavailable" };
+    if (throws) mockListWorkflowChats.mockRejectedValueOnce(error);
+    else mockListWorkflowChats.mockResolvedValueOnce({ ok: false, error });
+    render(<WorkflowBuilderChat workflowId="wf" />);
+    fireEvent.click(await screen.findByRole("button", { name: "History" }));
+    await waitFor(() => expect(mockHandleApiError).toHaveBeenCalledWith(error, "Failed to load workflow chat history"));
+    expect(await screen.findByText("No workflow chats found.")).toBeInTheDocument();
+  });
+
+  it.each([true, false])("ignores a late history response after leaving the workflow (thrown=%s)", async (throws) => {
+    const pending = Promise.withResolvers<unknown>();
+    mockListWorkflowChats.mockReturnValueOnce(pending.promise);
+    const { unmount } = render(<WorkflowBuilderChat workflowId="wf" />);
+    fireEvent.click(await screen.findByRole("button", { name: "History" }));
+    expect(await screen.findByText("Loading history...")).toBeInTheDocument();
+    unmount();
+    await act(async () => {
+      if (throws) pending.reject(new Error("Stale lookup"));
+      else pending.resolve({ ok: true, value: [] });
+    });
+    expect(mockHandleApiError).not.toHaveBeenCalled();
+  });
+
+  it("shows sessions with missing or invalid dates without displaying an invalid date", async () => {
+    mockListWorkflowChats.mockResolvedValueOnce({ ok: true, value: [
+      { id: "old", title: "Archived", updatedAt: null },
+      { id: "other", title: "Imported", updatedAt: "invalid" },
+    ] });
+    render(<WorkflowBuilderChat workflowId="wf" />);
+    fireEvent.click(await screen.findByRole("button", { name: "History" }));
+    expect(await screen.findByText("Archived")).toBeInTheDocument();
+    expect(screen.getByText("Imported")).toBeInTheDocument();
+    expect(screen.queryByText(/invalid date/i)).not.toBeInTheDocument();
   });
 });

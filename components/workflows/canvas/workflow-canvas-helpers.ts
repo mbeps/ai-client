@@ -112,12 +112,10 @@ export function applyReactFlowNodesChanges(
   });
   if (!hasRemoved && !hasPositionChange) return null;
 
-  return nodes
-    .filter((n) => updatedMap.has(n.id))
-    .map((n) => ({
-      ...n,
-      position: updatedMap.get(n.id)?.position ?? n.position,
-    }));
+  return nodes.flatMap((node) => {
+    const updated = updatedMap.get(node.id);
+    return updated ? [{ ...node, position: updated.position }] : [];
+  });
 }
 
 /** Connect a new React Flow edge and map the full edge list back to domain edges. */

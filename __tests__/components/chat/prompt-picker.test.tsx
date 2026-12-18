@@ -56,6 +56,37 @@ const mockMcpPrompts: DiscoveredPrompt[] = [
 ];
 
 describe("PromptPicker", () => {
+  it("shows no results for an unmatched search and allows a group to collapse again", () => {
+    render(<PromptPicker prompts={mockPrompts} />);
+    const section = screen.getByRole("button", { name: /Internal Prompts/ });
+    fireEvent.click(section);
+    expect(screen.getByText("Fix Grammar")).toBeInTheDocument();
+    fireEvent.click(section);
+    expect(screen.queryByText("Fix Grammar")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search prompts..."), { target: { value: "missing" } });
+    expect(screen.getByText('No prompts found matching "missing"')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select All" })).toBeDisabled();
+  });
+
+  it("handles an empty default picker and singular unselected counts", () => {
+    const { rerender } = render(<PromptPicker maxHeight="" />);
+    expect(screen.getByText("No prompts found.")).toBeInTheDocument();
+    rerender(<PromptPicker prompts={[mockPrompts[0]]} maxHeight="" />);
+    expect(screen.getByText("1 prompt available")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(screen.getByText("1 prompt available")).toBeInTheDocument();
+  });
+
+  it.each([
+    [new Set(["p1"]), "Select All", ["p2"]],
+    [new Set(["p1", "p2"]), "Deselect All", ["p1", "p2"]],
+  ] as const)("supports individual callbacks when bulk callbacks are absent (%s)", (ids, label, changed) => {
+    const onTogglePrompt = vi.fn();
+    render(<PromptPicker prompts={mockPrompts} selectedPromptIds={ids} onTogglePrompt={onTogglePrompt} />);
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(onTogglePrompt.mock.calls.map(([item]) => item.id)).toEqual(changed);
+  });
+
   it("renders both custom and MCP prompts in accordions", () => {
     render(
       <PromptPicker
@@ -251,6 +282,14 @@ describe("PromptPicker", () => {
 });
 
 describe("PromptPickerDialog", () => {
+  it("uses its default trigger and clears selections through the dialog footer", () => {
+    const onClearAll = vi.fn();
+    render(<PromptPickerDialog prompts={mockPrompts} selectedPromptIds={new Set(["p1"])} onClearAll={onClearAll} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Prompt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear", exact: true }));
+    expect(onClearAll).toHaveBeenCalledOnce();
+  });
+
   it("renders empty state when there are no prompts", () => {
     render(
       <PromptPickerDialog
@@ -287,5 +326,27 @@ describe("PromptPickerDialog", () => {
         return element?.textContent === "1/3 selected prompts";
       }),
     ).toBeDefined();
+  });
+});
+
+describe("Prompt group keyboard and bulk actions", () => {
+  it("toggles a card with keyboard or checkbox without invoking the parent twice", () => {
+    const onTogglePrompt = vi.fn();
+    render(<PromptPicker
+      prompts={[{ ...mockPrompts[0], shortcut: "/trim", description: "Summary instructions" }]}
+      defaultExpanded
+      onTogglePrompt={onTogglePrompt}
+    />);
+    const card = screen.getByRole("button", { name: /Summarise Text/ });
+    const inner = card.querySelector('[role="checkbox"]')!;
+    fireEvent.keyDown(card, { key: "Tab" });
+    fireEvent.keyDown(inner, { key: "Enter" });
+    expect(onTogglePrompt).not.toHaveBeenCalled();
+    fireEvent.keyDown(card, { key: "Enter" });
+    fireEvent.keyDown(card, { key: " " });
+    fireEvent.click(inner);
+    expect(onTogglePrompt).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("/trim")).toBeInTheDocument();
+    expect(screen.getByText("Summary instructions")).toBeInTheDocument();
   });
 });

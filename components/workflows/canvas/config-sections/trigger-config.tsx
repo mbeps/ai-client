@@ -73,10 +73,9 @@ export function TriggerConfig({
 
   const endpointPath = ROUTES.API.WEBHOOKS.workflow(workflowId || "new");
 
-  const handleCopySecret = async () => {
-    if (!webhookSecret) return;
+  const handleCopySecret = async (secret: string) => {
     try {
-      await navigator.clipboard?.writeText(webhookSecret);
+      await navigator.clipboard?.writeText(secret);
       setCopied(true);
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
@@ -90,11 +89,10 @@ export function TriggerConfig({
     }
   };
 
-  const handleRegenerate = async () => {
-    if (!onRegenerateWebhookSecret) return;
+  const handleRegenerate = async (regenerate: () => Promise<void> | void) => {
     setIsRegenerating(true);
     try {
-      await onRegenerateWebhookSecret();
+      await regenerate();
     } finally {
       setIsRegenerating(false);
     }
@@ -132,7 +130,9 @@ export function TriggerConfig({
             variant="outline"
             size="sm"
             disabled={!webhookSecret}
-            onClick={handleCopySecret}
+            onClick={
+              webhookSecret ? () => handleCopySecret(webhookSecret) : undefined
+            }
           >
             {copied ? (
               <Check className="h-3.5 w-3.5" />
@@ -146,7 +146,7 @@ export function TriggerConfig({
               variant="outline"
               size="sm"
               disabled={isRegenerating}
-              onClick={handleRegenerate}
+              onClick={() => handleRegenerate(onRegenerateWebhookSecret)}
             >
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               Regenerate Secret

@@ -82,11 +82,9 @@ export function SkillsPicker({
       }
     } else {
       if (isAllSelected) {
-        filteredSkills.forEach((s) => {
-          if (selectedIds.has(s.id) || selectedIds.has(s.name)) {
-            onToggleSkill(s.id);
-          }
-        });
+        for (const skill of filteredSkills) {
+          onToggleSkill(skill.id);
+        }
       } else {
         filteredSkills.forEach((s) => {
           if (!selectedIds.has(s.id) && !selectedIds.has(s.name)) {
@@ -189,9 +187,9 @@ export function SkillsPicker({
                     <Checkbox
                       checked={isSelected}
                       disabled={disabled}
-                      onCheckedChange={() => {
-                        if (!disabled) onToggleSkill(s.id);
-                      }}
+                      onCheckedChange={
+                        disabled ? undefined : () => onToggleSkill(s.id)
+                      }
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>

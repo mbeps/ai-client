@@ -90,16 +90,11 @@ export const MessageThread = memo(function MessageThread({
     [onNavigateBranch],
   );
 
-  const siblingsByMessageId = useMemo(() => {
+  const threadBranches = useMemo(() => {
     const rootSiblings = Object.values(chat.messages).filter(
       (m) => !m.parentId,
     );
-    const map = new Map<
-      string,
-      { parent: Message | null; siblings: Message[]; currentIndex: number }
-    >();
-
-    for (const msg of thread) {
+    return thread.map((msg) => {
       const parent = msg.parentId
         ? (chat.messages[msg.parentId] ?? null)
         : null;
@@ -109,9 +104,8 @@ export const MessageThread = memo(function MessageThread({
             .filter((m): m is Message => Boolean(m))
         : rootSiblings;
       const currentIndex = siblings.findIndex((s) => s.id === msg.id);
-      map.set(msg.id, { parent, siblings, currentIndex });
-    }
-    return map;
+      return { parent, siblings, currentIndex };
+    });
   }, [thread, chat.messages]);
 
   if (thread.length === 0) {
@@ -126,10 +120,7 @@ export const MessageThread = memo(function MessageThread({
   return (
     <>
       {thread.map((msg, index) => {
-        const entry = siblingsByMessageId.get(msg.id);
-        const parent = entry?.parent ?? null;
-        const siblings = entry?.siblings ?? [];
-        const currentIndex = entry?.currentIndex ?? -1;
+        const { parent, siblings, currentIndex } = threadBranches[index];
 
         return (
           <MessageBubble
@@ -137,7 +128,7 @@ export const MessageThread = memo(function MessageThread({
             message={msg}
             parentMessage={parent}
             isLatest={index === thread.length - 1}
-            assistantId={chat?.agentId}
+            assistantId={chat.agentId}
             onDelete={onDelete}
             onEdit={onEdit}
             onRegenerate={onRegenerate}

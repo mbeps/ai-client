@@ -198,7 +198,8 @@ describe("SidebarUserFooter", () => {
     const themeTrigger = await screen.findByRole("menuitem", { name: /theme/i });
     expect(themeTrigger).toBeInTheDocument();
 
-    await user.keyboard("{Escape}");
+    await user.click(profileLink);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
   it("opens Theme submenu and switches between system, light, and dark", async () => {

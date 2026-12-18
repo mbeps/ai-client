@@ -84,7 +84,7 @@ export function WorkflowRightPanel({
   );
 
   useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
+    if (!window.matchMedia) return;
     const mql = window.matchMedia("(max-width: 1023px)");
     const onChange = () => setIsMobileViewport(mql.matches);
     onChange();

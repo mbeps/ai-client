@@ -294,6 +294,14 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       updatedAt: new Date(),
     };
 
+    it.each([["stale", "Stale"], ["indexing", "Indexing"]] as const)(
+      "reports a %s index in the list",
+      (indexStatus, label) => {
+        render(<KnowledgebaseCard knowledgebase={{ ...mockKb, indexStatus }} />);
+        expect(screen.getByText(label)).toBeInTheDocument();
+      },
+    );
+
     it("renders Link with ROUTES.KNOWLEDGEBASES.detail", () => {
       render(<KnowledgebaseCard knowledgebase={mockKb} />);
 

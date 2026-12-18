@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { format } from "date-fns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/navigation
@@ -71,6 +72,8 @@ const mockLoadWorkflows = vi.fn().mockResolvedValue(true);
 import { DynamicBreadcrumbs } from "@/components/shared/dynamic-breadcrumbs";
 import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+import { getSkill } from "@/actions/skills/get-skill";
+import { listModels } from "@/actions/models/list-models";
 
 describe("DynamicBreadcrumbs", () => {
   it("links the models breadcrumb to the models settings tab", () => {
@@ -321,6 +324,7 @@ describe("DynamicBreadcrumbs", () => {
 
     render(<DynamicBreadcrumbs />);
     expect(await screen.findByText("ETL Flow")).toBeDefined();
+    expect(await screen.findByText(format(new Date("2026-01-15T10:30:00Z"), "dd/MM/yyyy HH:mm"))).toBeInTheDocument();
 
     // Error branch in dynamic resolver
     const errKbId = "88888888-8888-4888-8888-888888888888";
@@ -329,5 +333,101 @@ describe("DynamicBreadcrumbs", () => {
     render(<DynamicBreadcrumbs />);
     await new Promise((r) => setTimeout(r, 20));
     expect(mockGetKnowledgebase).toHaveBeenCalledWith(errKbId);
+  });
+
+  it("does not render a breadcrumb at the site root", () => {
+    mockPathname.mockReturnValue("/");
+    render(<DynamicBreadcrumbs />);
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it.each(["/", "/workflows/archive/", "/archive/"])(
+    "does not look up a UUID outside its supported detail routes (%s)",
+    async (prefix) => {
+      mockPathname.mockReturnValue(`${prefix}12345678-1234-4234-8234-123456789abc`);
+      render(<DynamicBreadcrumbs />);
+      await act(async () => {});
+      expect(screen.getByText("12345678 1234 4234 8234 123456789abc")).toBeInTheDocument();
+      expect(mockGetWorkflow).not.toHaveBeenCalled();
+      expect(mockGetWorkflowRun).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["knowledgebases", mockGetKnowledgebase, { name: "Product manual" }, "Product manual"],
+    ["settings/skills", getSkill, { name: "review-drafts" }, "review-drafts"],
+    ["settings/skills", getSkill, { name: "review-drafts", displayName: "Review drafts" }, "Review drafts"],
+    ["settings/models", listModels, [{ label: "Reasoner", modelId: "reasoner" }], "Reasoner"],
+    ["settings/models", listModels, [{ label: "", modelId: "reasoner" }], "reasoner"],
+  ] as const)("resolves an unloaded label for %s", async (route, action, value, text) => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    vi.mocked(action).mockResolvedValueOnce({
+      ok: true,
+      value: Array.isArray(value) ? value.map((item) => ({ ...item, id })) : { ...value, id },
+    });
+    mockPathname.mockReturnValue(`/${route}/${id}`);
+    render(<DynamicBreadcrumbs />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["settings/models", listModels, { ok: true, value: [] }],
+    ["settings/models", listModels, { ok: false }],
+    ["settings/providers", mockListProviders, { ok: true, value: [] }],
+    ["settings/providers", mockListProviders, { ok: false }],
+    ["settings/skills", getSkill, { ok: false }],
+    ["workflows", mockGetWorkflow, { ok: false }],
+    ["workflows/66666666-6666-4666-8666-666666666666", mockGetWorkflowRun, { ok: true, value: null }],
+  ] as const)("keeps a readable fallback when %s does not resolve", async (route, action, response) => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    if (action === mockGetWorkflowRun) mockGetWorkflow.mockResolvedValueOnce({ ok: false });
+    vi.mocked(action).mockResolvedValueOnce(response);
+    mockPathname.mockReturnValue(`/${route}/${id}`);
+    render(<DynamicBreadcrumbs />);
+    await waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(screen.getByText("12345678 1234 4234 8234 123456789abc")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["settings/prompts", "prompts", { title: "Summarize" }, "Summarize"],
+    ["settings/connectors", "mcpServers", { name: "Calendar" }, "Calendar"],
+    ["settings/skills", "skills", { name: "validate-input" }, "validate-input"],
+    ["workflows", "workflows", { name: "Billing workflow" }, "Billing workflow"],
+  ] as const)("prefers the hydrated %s label", (route, storeKey, record, label) => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    useAppStore.setState({ [storeKey]: [{ id, ...record }] });
+    mockPathname.mockReturnValue(`/${route}/${id}`);
+    render(<DynamicBreadcrumbs />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("uses the stored title for standalone chats", () => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    useAppStore.setState({ chats: {
+      [id]: { id, title: "A conversation", userId: "user", currentLeafId: null, messages: {}, createdAt: new Date(), updatedAt: new Date() },
+    } });
+    mockPathname.mockReturnValue(`/chats/${id}`);
+    render(<DynamicBreadcrumbs />);
+    expect(screen.getByText("A conversation")).toBeInTheDocument();
+  });
+
+  it("reuses a pending lookup across navigation and does not re-fetch a resolved label", async () => {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    const pending = Promise.withResolvers<unknown>();
+    mockGetKnowledgebase.mockReturnValueOnce(pending.promise);
+    mockPathname.mockReturnValue(`/knowledgebases/${id}`);
+    const { rerender, unmount } = render(<DynamicBreadcrumbs />);
+    mockPathname.mockReturnValue("/knowledgebases");
+    rerender(<DynamicBreadcrumbs />);
+    mockPathname.mockReturnValue(`/knowledgebases/${id}`);
+    rerender(<DynamicBreadcrumbs />);
+    expect(mockGetKnowledgebase).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve({ ok: true, value: { name: "Resolved base" } }));
+    expect(screen.getByText("Resolved base")).toBeInTheDocument();
+    mockPathname.mockReturnValue(`/knowledgebases/${id}/documents`);
+    rerender(<DynamicBreadcrumbs />);
+    expect(mockGetKnowledgebase).toHaveBeenCalledOnce();
+    unmount();
   });
 });

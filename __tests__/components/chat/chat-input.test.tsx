@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatInput } from "@/components/chat/chat-input";
 import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
 
+const modelState = vi.hoisted(() => ({ hasNoModels: false }));
 vi.mock("@/components/chat/input/use-chat-input-services", () => ({
   useChatInputServices: () => ({
     mcpServers: [],
@@ -11,7 +12,7 @@ vi.mock("@/components/chat/input/use-chat-input-services", () => ({
     prompts: [],
     mcpPrompts: [],
     isMobile: false,
-    hasNoModels: false,
+    hasNoModels: modelState.hasNoModels,
     supportsVision: false,
     supportsTools: true,
     modelId: "gpt-4o",
@@ -124,4 +125,16 @@ describe("ChatInput minimalMode", () => {
     expect(args[8]).toEqual([]); // selectedSkillIds
     expect(args[9]).toBe(false); // subagentsEnabled
   });
+});
+
+it("shows provider setup guidance and disables the composer when no models are configured", () => {
+  modelState.hasNoModels = true;
+  try {
+    render(<ChatInput onSend={vi.fn()} />);
+    expect(screen.getByText("All providers are disabled or no models found")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/settings/providers");
+    expect(screen.getByPlaceholderText(/Set up a provider to start chatting/)).toBeDisabled();
+  } finally {
+    modelState.hasNoModels = false;
+  }
 });

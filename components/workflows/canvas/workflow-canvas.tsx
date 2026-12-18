@@ -158,8 +158,8 @@ function useWorkflowCanvasHandlers(params: {
   const getDropPosition = () => {
     const offset = (nodes.length % 5) * 28;
     const center = instance.screenToFlowPosition({
-      x: typeof window !== "undefined" ? window.innerWidth / 2 : 400,
-      y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
     });
     return {
       x: Math.round(center.x + offset),
@@ -316,10 +316,7 @@ function WorkflowCanvasInner({
 
   const openPanelForViewport = useCallback(() => {
     setPanelOpen(true);
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(max-width: 1023px)")?.matches
-    ) {
+    if (window.matchMedia?.("(max-width: 1023px)")?.matches) {
       setMobilePanelOpen(true);
     }
   }, []);

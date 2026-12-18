@@ -138,9 +138,62 @@ describe("SkillsPicker", () => {
     fireEvent.keyDown(item, { key: " " });
     expect(onToggleSkill).toHaveBeenCalledTimes(2);
   });
+
+  it("preserves hidden selections and clears both IDs and legacy slugs", () => {
+    const onToggleSkill = vi.fn();
+    const onSelectSkills = vi.fn();
+    render(<SkillsPicker
+      skills={mockSkills}
+      selectedIds={new Set(["s1", "design-patterns", "s2"])}
+      onToggleSkill={onToggleSkill}
+      onSelectSkills={onSelectSkills}
+      maxHeight=""
+    />);
+    expect(screen.getByText("2/2 selected skills")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search skills..."), { target: { value: "Software" } });
+    expect(screen.getByText("1/1 selected skill")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Deselect All" }));
+    expect(onSelectSkills).toHaveBeenCalledWith(new Set(["s1"]));
+    expect(onToggleSkill).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Set(["ai-sdk-nextjs"]), "Select All", ["s2"]],
+    [new Set(["ai-sdk-nextjs", "s2"]), "Deselect All", ["s1", "s2"]],
+  ] as const)("falls back to individual changes in toggle-only mode (%s)", (ids, label, changed) => {
+    const onToggleSkill = vi.fn();
+    render(<SkillsPicker skills={mockSkills} selectedIds={ids} onToggleSkill={onToggleSkill} />);
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(onToggleSkill.mock.calls.flat()).toEqual(changed);
+  });
+
+  it("only toggles once from the inner checkbox and distinguishes empty search results", () => {
+    const onToggleSkill = vi.fn();
+    render(<SkillsPicker
+      skills={[{ ...mockSkills[0], displayName: "", description: "" }, { ...mockSkills[1], enabled: false }]}
+      selectedIds={new Set()}
+      onToggleSkill={onToggleSkill}
+    />);
+    const row = screen.getByRole("button", { name: /ai-sdk-nextjs/ });
+    const checkbox = screen.getByRole("checkbox");
+    fireEvent.keyDown(row, { key: "Tab" });
+    fireEvent.keyDown(checkbox, { key: "Enter" });
+    expect(onToggleSkill).not.toHaveBeenCalled();
+    fireEvent.click(checkbox);
+    expect(onToggleSkill).toHaveBeenCalledExactlyOnceWith("s1");
+    fireEvent.change(screen.getByPlaceholderText("Search skills..."), { target: { value: "design" } });
+    expect(screen.getByText("No skills found.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select All" })).toBeDisabled();
+  });
 });
 
 describe("SkillsPickerDialog", () => {
+  it("opens from its default trigger", () => {
+    render(<SkillsPickerDialog skills={mockSkills} selectedSkills={new Set()} onToggleSkill={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Skills" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("renders empty state when there are no skills", () => {
     render(
       <SkillsPickerDialog

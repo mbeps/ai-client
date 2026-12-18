@@ -1052,3 +1052,266 @@ describe("Workflow Run Hooks", () => {
     expect(result.current.streamError).toBe("Rate limited");
   });
 });
+
+describe("Workflow run resource loading", () => {
+  const firstNode: WorkflowNode = {
+    id: "trigger",
+    name: "Trigger",
+    type: "manual_trigger",
+    position: { x: 0, y: 0 },
+    data: { kind: "manual_trigger", variableName: "input" },
+  };
+  const secondNode: WorkflowNode = {
+    id: "step",
+    name: "Review",
+    type: "ai_step",
+    position: { x: 100, y: 0 },
+    data: {
+      kind: "ai_step", variableName: "step", prompt: "Review", requiresReview: true,
+      toolIds: [], mcpServerIds: [],
+    },
+  };
+  const artifact = { id: "report", title: "Report", type: "markdown", content: "Ready" } as const;
+  const graph = { ...workflow, nodes: [firstNode, secondNode] };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ["completed", "step"],
+    ["running", "trigger"],
+  ] as const)("selects an appropriate node on opening a %s run", async (status, expectedNode) => {
+    mockGetWorkflowRun.mockResolvedValueOnce({ ok: true, value: {
+      ...makeRun(status),
+      nodeStates: { step: { status: "completed", artifact }, trigger: { status: "completed" } },
+      inputAttachmentIds: ["input", "expired"],
+      outputAttachmentIds: ["report"],
+    } });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: {
+      ...graph, nodes: [...graph.nodes, { ...secondNode, id: "unfinished" }],
+    } });
+    mockGetAttachmentUrl
+      .mockResolvedValueOnce({ ok: true, value: { url: "https://files.example.com/input", name: "input.txt" } })
+      .mockResolvedValueOnce({ ok: false, error: { code: ERROR_CODE.NOT_FOUND, message: "Expired" } })
+      .mockRejectedValueOnce(new Error("Unavailable"));
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.attachmentMeta).toEqual({
+      input: { url: "https://files.example.com/input", name: "input.txt" },
+    }));
+    expect(result.current.selectedNodeId).toBe(expectedNode);
+    expect(result.current.loadError).toBeNull();
+  });
+
+  it.each([
+    [false, { code: ERROR_CODE.NOT_FOUND, message: "Missing" }, null],
+    [false, { code: ERROR_CODE.INTERNAL, message: "" }, "Failed to load workflow run"],
+    [true, null, null],
+  ] as const)("handles a run lookup without a row (%s, %j)", async (ok, error, expected) => {
+    mockGetWorkflowRun.mockResolvedValueOnce(ok ? { ok, value: null } : { ok, error });
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.run).toBeNull();
+    expect(result.current.loadError).toBe(expected);
+    expect(mockGetWorkflow).not.toHaveBeenCalled();
+    await act(() => result.current.handleSubmitReview(true));
+    expect(mockApproveWorkflowRunAction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ ok: false, error: { code: ERROR_CODE.NOT_FOUND, message: "Deleted" } }, null],
+    [{ ok: false, error: { code: ERROR_CODE.INTERNAL, message: "" } }, "Failed to load workflow"],
+    [{ ok: false, error: { code: ERROR_CODE.INTERNAL, message: "Graph unavailable" } }, "Graph unavailable"],
+    [{ ok: true, value: null }, null],
+  ])("handles a workflow lookup without a graph (%j)", async (response, error) => {
+    mockGetWorkflowRun.mockResolvedValueOnce({ ok: true, value: makeRun("completed") });
+    mockGetWorkflow.mockResolvedValueOnce(response);
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.workflow).toBeNull();
+    expect(result.current.loadError).toBe(error);
+    expect(result.current.selectedNodeId).toBeNull();
+    if (!error) expect(result.current.run?.status).toBe("completed");
+  });
+
+  it.each([
+    [new Error("Network disconnected"), "Network disconnected"],
+    ["request rejected", "Failed to load workflow run"],
+  ])("reports a rejected load (%s)", async (reason, message) => {
+    mockGetWorkflowRun.mockRejectedValueOnce(reason);
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.loadError).toBe(message);
+  });
+
+  it.each([true, false])("submits each tool decision and resolves the active approval gate (approved=%s)", async (approved) => {
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true, value: { ...makeRun("awaiting_tool_approval"), currentNodeId: "step" },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: graph });
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({ ok: true, value: undefined });
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.selectedNodeId).toBe("step"));
+    await act(() => result.current.handleSubmitToolDecisions(approved, { call1: true, call2: false }));
+    expect(mockApproveWorkflowRunAction).toHaveBeenCalledWith({
+      runId: "run-1",
+      nodeId: "step",
+      approved,
+      feedback: undefined,
+      toolDecisions: [
+        { approvalId: "call1", approved: true },
+        { approvalId: "call2", approved: false },
+      ],
+    });
+    expect(result.current.run?.status).toBe(approved ? "running" : "failed");
+    expect(result.current.isApproving).toBe(false);
+  });
+
+  it.each(["Approval failed", ""])("leaves a rejected approval request at the gate (%j)", async (message) => {
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true, value: { ...makeRun("awaiting_review"), currentNodeId: "step" },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: graph });
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: false, error: { code: ERROR_CODE.INTERNAL, message },
+    });
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.selectedNodeId).toBe("step"));
+    await act(() => result.current.handleSubmitReview(true, ""));
+    expect(result.current.run?.status).toBe("awaiting_review");
+    expect(result.current.isApproving).toBe(false);
+    expect(mockToastError).toHaveBeenCalledWith(message || "Failed to submit approval");
+  });
+
+  it("does not overwrite a new run while an old graph request is pending", async () => {
+    const oldGraph = Promise.withResolvers<unknown>();
+    mockGetWorkflowRun
+      .mockResolvedValueOnce({ ok: true, value: makeRun("running") })
+      .mockResolvedValueOnce({ ok: true, value: { ...makeRun("completed"), id: "run-2" } });
+    mockGetWorkflow.mockReturnValueOnce(oldGraph.promise).mockResolvedValueOnce({ ok: true, value: graph });
+    const { result, rerender } = renderHook(({ id }) => useWorkflowRunData(id), {
+      initialProps: { id: "run-1" },
+    });
+    await waitFor(() => expect(mockGetWorkflow).toHaveBeenCalledOnce());
+    rerender({ id: "run-2" });
+    await waitFor(() => expect(result.current.run?.id).toBe("run-2"));
+    await act(async () => oldGraph.resolve({ ok: true, value: workflow }));
+    expect(result.current.workflow).toBe(graph);
+  });
+
+  it("does not bind an old graph or attachments after disposal", async () => {
+    const urls = Promise.withResolvers<unknown>();
+    mockGetWorkflowRun.mockResolvedValueOnce({ ok: true, value: makeRun("pending") });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: graph });
+    mockGetAttachmentUrl.mockReturnValueOnce(urls.promise);
+    const { result, unmount } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.workflow).toBe(graph));
+    let loading!: Promise<void>;
+    act(() => { loading = result.current.loadAttachmentUrls(["input"]); });
+    unmount();
+    await act(async () => {
+      urls.resolve({ ok: true, value: { url: "https://files.example.com/input", name: "input.txt" } });
+      await loading;
+    });
+    expect(result.current.attachmentMeta).toEqual({});
+  });
+
+  it("falls back to an input artifact when the selected node has no output", async () => {
+    mockGetAttachmentArtifact.mockResolvedValueOnce({ ok: true, value: artifact });
+    const { result } = renderHook(() => useWorkflowRunArtifacts({
+      nodeStates: {}, selectedNodeId: null, inputAttachmentIds: ["input"],
+    }));
+    await waitFor(() => expect(result.current.currentArtifact).toMatchObject({
+      id: "att-report", messageId: "node-input", title: "Output - Report",
+    }));
+    expect(result.current.hasAnyArtifact).toBe(true);
+  });
+
+  it.each([
+    undefined,
+    new Error("Artifact unavailable"),
+    "Network failure",
+  ])("stops loading when the attachment cannot be previewed (%s)", async (reason) => {
+    if (reason === undefined) {
+      mockGetAttachmentArtifact.mockResolvedValueOnce({ ok: false, error: { code: ERROR_CODE.NOT_FOUND } });
+    } else {
+      mockGetAttachmentArtifact.mockRejectedValueOnce(reason);
+    }
+    const { result } = renderHook(() => useWorkflowRunArtifacts({
+      nodeStates: {}, selectedNodeId: null, inputAttachmentIds: ["input"],
+    }));
+    await waitFor(() => expect(result.current.isLoadingArtifact).toBe(false));
+    expect(result.current.currentArtifact).toBeNull();
+    expect(result.current.hasAnyArtifact).toBe(true);
+  });
+
+  it("does not associate an off-screen attachment response with a newer selection", async () => {
+    const stale = Promise.withResolvers<unknown>();
+    mockGetAttachmentArtifact.mockReturnValueOnce(stale.promise);
+    const states: Record<string, WorkflowNodeRunState> = {
+      trigger: { status: "completed", outputAttachmentId: "old-file" },
+      step: { status: "completed", artifact },
+    };
+    const { result, rerender } = renderHook(({ selectedNodeId }) => useWorkflowRunArtifacts({
+      selectedNodeId, nodeStates: states, nodes: graph.nodes,
+    }), { initialProps: { selectedNodeId: "trigger" } });
+    expect(result.current.isLoadingArtifact).toBe(true);
+    rerender({ selectedNodeId: "step" });
+    await act(async () => stale.resolve({ ok: true, value: { ...artifact, id: "old" } }));
+    expect(result.current.currentArtifact?.id).toBe("report");
+    expect(result.current.isLoadingArtifact).toBe(false);
+  });
+});
+
+describe("Run cancellation boundaries", () => {
+  it("has no preview without a node artifact, loaded output or attached input", () => {
+    const { result } = renderHook(() => useWorkflowRunArtifacts({ selectedNodeId: null, nodeStates: {} }));
+    expect(result.current).toEqual({ isLoadingArtifact: false, currentArtifact: null, hasAnyArtifact: false });
+  });
+
+  it("does not apply approvals after the active run has been cleared", async () => {
+    const approval = Promise.withResolvers<unknown>();
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true, value: { ...makeRun("awaiting_review"), currentNodeId: "step" },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: workflow });
+    mockApproveWorkflowRunAction.mockReturnValueOnce(approval.promise);
+    const { result } = renderHook(() => useWorkflowRunData("run-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    let submitted!: Promise<void>;
+    act(() => { submitted = result.current.handleSubmitReview(true); });
+    act(() => result.current.setRun(null));
+    await act(async () => {
+      approval.resolve({ ok: true, value: undefined });
+      await submitted;
+    });
+    expect(result.current.run).toBeNull();
+    expect(result.current.isApproving).toBe(false);
+  });
+
+  it("does not report a transport failure for a run the viewer has left", async () => {
+    const old = Promise.withResolvers<unknown>();
+    mockGetWorkflowRun.mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ ok: true, value: { ...makeRun("completed"), id: "run-2" } });
+    mockGetWorkflow.mockResolvedValueOnce({ ok: true, value: workflow });
+    const { result, rerender } = renderHook(({ id }) => useWorkflowRunData(id), { initialProps: { id: "run-1" } });
+    rerender({ id: "run-2" });
+    await waitFor(() => expect(result.current.run?.id).toBe("run-2"));
+    await act(async () => old.reject(new Error("Stale network failure")));
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.run?.id).toBe("run-2");
+  });
+
+  it("does not attempt database reconciliation for a stream without a run ID", async () => {
+    mockGetWorkflowRun.mockClear();
+    mockRealtimeState.error = new Error("Unable to subscribe");
+    try {
+      const { result } = renderHook(() => useWorkflowRunStream({
+        runId: "", run: { ...makeRun("running"), id: "" }, workflow,
+        setRun: vi.fn(), setNodeStates: vi.fn(), setSelectedNodeId: vi.fn(), loadAttachmentUrls: vi.fn(),
+      }));
+      await waitFor(() => expect(result.current.streamError).toBe("Unable to subscribe"));
+      expect(mockGetWorkflowRun).not.toHaveBeenCalled();
+    } finally {
+      mockRealtimeState.error = null;
+    }
+  });
+});

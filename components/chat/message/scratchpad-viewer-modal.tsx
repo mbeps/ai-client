@@ -205,12 +205,11 @@ export function ScratchpadViewerModal({
 
   const activeFile = files.find((f) => f.id === selectedFileId) ?? files[0];
 
-  const handleCopy = async () => {
-    if (!activeFile) return;
+  const handleCopy = async (file: ScratchpadFile) => {
     try {
-      await navigator.clipboard.writeText(activeFile.content);
+      await navigator.clipboard.writeText(file.content);
       setCopied(true);
-      toast.success(`Copied ${activeFile.filePath} to clipboard`);
+      toast.success(`Copied ${file.filePath} to clipboard`);
       if (copyTimeoutRef.current !== null) {
         clearTimeout(copyTimeoutRef.current);
       }
@@ -303,7 +302,7 @@ export function ScratchpadViewerModal({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={handleCopy}
+                    onClick={() => handleCopy(activeFile)}
                     className="h-7 gap-1.5 text-xs"
                   >
                     {copied ? (

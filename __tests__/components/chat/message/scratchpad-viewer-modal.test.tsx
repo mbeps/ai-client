@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
 import { ScratchpadViewerModal } from "@/components/chat/message/scratchpad-viewer-modal";
 
@@ -38,6 +40,86 @@ vi.mock("sonner", () => ({
 }));
 
 describe("ScratchpadViewerModal", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("opens from its trigger, reports loading, and closes without a selected file", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getScratchpadFilesAction>>>();
+    vi.mocked(getScratchpadFilesAction).mockReturnValueOnce(pending.promise);
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(<ScratchpadViewerModal messageId="msg" onOpenChange={onOpenChange} trigger={<button>Open files</button>} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open files" }));
+    expect(onOpenChange).toHaveBeenNthCalledWith(1, true);
+    expect(screen.getByText("Loading files...")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    await act(async () => pending.resolve({ ok: true, value: [] }));
+    expect(screen.getByText(/no scratchpad files/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it.each([
+    [{ ok: false, error: { code: "INTERNAL", message: "Access denied", ref: "fixture" } }, false, "Access denied"],
+    [{ ok: false, error: { code: "INTERNAL", message: "", ref: "fixture" } }, false, "Failed to load scratchpad files"],
+    [new Error("Request interrupted"), true, "Request interrupted"],
+    ["request interrupted", true, "Failed to load scratchpad files"],
+  ])("reports loading errors and can refresh afterward (%j)", async (response, rejected, message) => {
+    if (rejected) vi.mocked(getScratchpadFilesAction).mockRejectedValueOnce(response);
+    else vi.mocked(getScratchpadFilesAction).mockResolvedValueOnce(response as Awaited<ReturnType<typeof getScratchpadFilesAction>>);
+    render(<ScratchpadViewerModal messageId="msg" open />);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Research Findings")).toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it("keeps the selected file when refreshing it", async () => {
+    render(<ScratchpadViewerModal messageId="msg" open />);
+    fireEvent.click(await screen.findByRole("button", { name: /architecture.json/ }));
+    expect(screen.getByText(/"version": "1.0"/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    expect(screen.getByText(/"version": "1.0"/)).toBeInTheDocument();
+  });
+
+  it("clears copied feedback after two seconds and handles a denied clipboard write", async () => {
+    userEvent.setup();
+    const clipboard = vi.spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Denied"));
+    render(<ScratchpadViewerModal messageId="msg" open />);
+    const copy = await screen.findByRole("button", { name: "Copy" });
+    vi.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.click(copy); });
+      expect(copy).toHaveTextContent("Copied");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await act(async () => { fireEvent.click(copy); });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(copy).toHaveTextContent("Copied");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(copy).toHaveTextContent("Copy");
+      await act(async () => { fireEvent.click(copy); });
+      expect(toast.error).toHaveBeenCalledWith("Failed to copy content");
+    } finally {
+      vi.useRealTimers();
+      clipboard.mockRestore();
+    }
+  });
+
+  it("ignores stale request rejection on navigation", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getScratchpadFilesAction>>>();
+    vi.mocked(getScratchpadFilesAction).mockReturnValueOnce(pending.promise);
+    const { rerender } = render(<ScratchpadViewerModal messageId="previous" open />);
+    rerender(<ScratchpadViewerModal messageId="current" open />);
+    expect(await screen.findByText("Research Findings")).toBeInTheDocument();
+    await act(async () => pending.reject(new Error("Stale rejection")));
+    expect(screen.queryByText("Stale rejection")).not.toBeInTheDocument();
+    expect(screen.getByText("Research Findings")).toBeInTheDocument();
+  });
+
   it("fetches and renders files when opened", async () => {
     render(
       <ScratchpadViewerModal messageId="msg-456" open={true} />,
@@ -70,12 +152,8 @@ describe("ScratchpadViewerModal", () => {
   });
 
   it("copies content to clipboard when copy button is clicked", async () => {
-    const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: writeTextMock,
-      },
-    });
+    userEvent.setup();
+    const writeTextMock = vi.spyOn(navigator.clipboard, "writeText");
 
     render(
       <ScratchpadViewerModal messageId="msg-456" open={true} />,
@@ -201,10 +279,8 @@ describe("ScratchpadViewerModal", () => {
 
   it("clears pending copy timeout on unmount", async () => {
     const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
-    const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: { writeText: writeTextMock },
-    });
+    userEvent.setup();
+    const writeTextMock = vi.spyOn(navigator.clipboard, "writeText");
 
     const { unmount } = render(
       <ScratchpadViewerModal messageId="msg-456" open={true} />,

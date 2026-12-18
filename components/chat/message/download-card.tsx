@@ -99,7 +99,6 @@ export function DownloadCard({
   }, [createdAt, item.createdAt]);
 
   const handleTriggerDownload = useCallback(async () => {
-    if (isDownloading) return;
     setIsDownloading(true);
     try {
       await downloadFile(item.url, item.title);
@@ -108,7 +107,7 @@ export function DownloadCard({
     } finally {
       setIsDownloading(false);
     }
-  }, [item.url, item.title, isDownloading]);
+  }, [item.url, item.title]);
 
   const renderIcon = () => {
     switch (item.type) {

@@ -8,9 +8,12 @@ import {
   applyToolCallToNode,
   applyToolResultToNode,
   calculateWorkflowProgress,
+  checkHasAnyArtifact,
   mapRunRowToWorkflowRun,
   resolveNodePreviewArtifact,
+  resolveTargetAttachmentId,
 } from "@/components/workflows/run/state-helpers";
+import type { WorkflowRunRow } from "@/drizzle/schemas/workflow-schema";
 import type { WorkflowNode, WorkflowNodeRunState } from "@/types/workflows/workflow";
 
 describe("Workflow Run State Helpers", () => {
@@ -52,7 +55,7 @@ describe("Workflow Run State Helpers", () => {
       contextData: {},
       inputAttachmentIds: ["att-1"],
       outputAttachmentIds: [],
-      errorMessage: null,
+      errorMessage: "Step interrupted",
       createdAt: "2026-11-23T10:00:00.000Z" as unknown as Date,
       updatedAt: "2026-11-23T10:01:00.000Z" as unknown as Date,
     });
@@ -60,6 +63,142 @@ describe("Workflow Run State Helpers", () => {
     expect(mapped.id).toBe("run-1");
     expect(mapped.dryRun).toBe(true);
     expect(mapped.createdAt).toBeInstanceOf(Date);
+    expect(mapped.errorMessage).toBe("Step interrupted");
+  });
+
+  it("normalizes missing fields in a webhook run snapshot", () => {
+    const date = new Date("2026-11-23T10:00:00Z");
+    // Realtime snapshots can omit data that is required on the database row.
+    const snapshot = {
+      id: "run-2",
+      workflowId: "wf-1",
+      userId: "user-1",
+      triggerType: "webhook",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: null,
+      nodeStates: null,
+      contextData: null,
+      inputAttachmentIds: null,
+      outputAttachmentIds: null,
+      errorMessage: null,
+      createdAt: date,
+      updatedAt: date,
+    };
+    expect(
+      mapRunRowToWorkflowRun(snapshot as unknown as WorkflowRunRow),
+    ).toEqual({
+      id: "run-2",
+      workflowId: "wf-1",
+      userId: "user-1",
+      triggerType: "webhook",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+      createdAt: date,
+      updatedAt: date,
+    });
+  });
+
+  it("does not restart the clock or duplicate a tool call on replay", () => {
+    const call = { toolCallId: "tc-1", toolName: "lookup", args: {} };
+    const states = applyToolCallToNode({}, "n2", call);
+    expect(states.n2.status).toBe("running");
+    expect(applyToolCallToNode(states, "n2", call)).toBe(states);
+
+    const startedAt = "2026-11-23T10:00:00Z";
+    states.n2.startedAt = startedAt;
+    expect(applyNodeStartEvent(states, "n2").n2).toMatchObject({
+      startedAt,
+      toolCalls: states.n2.toolCalls,
+    });
+  });
+
+  it("records results that arrive before their calls and preserves unrelated calls", () => {
+    const result = { toolCallId: "tc-1", toolName: "lookup", result: 42 };
+    const early = applyToolResultToNode({}, "n2", result);
+    expect(early.n2).toEqual({
+      status: "running",
+      toolCalls: [],
+      toolResults: [result],
+    });
+
+    const next = applyToolCallToNode(early, "n2", {
+      toolCallId: "tc-2",
+      toolName: "other",
+      args: {},
+    });
+    const anotherResult = { ...result, toolCallId: "tc-3" };
+    const updated = applyToolResultToNode(next, "n2", anotherResult);
+    expect(updated.n2.toolCalls).toEqual(next.n2.toolCalls);
+    expect(updated.n2.toolResults).toEqual([result, anotherResult]);
+
+    const completed = applyNodeCompleteToNode(updated, "n2", {
+      status: "completed",
+      toolCalls: [],
+      toolResults: [result],
+    });
+    expect(completed.n2.toolCalls).toEqual([]);
+    expect(completed.n2.toolResults).toEqual([result]);
+    expect(applyNodeCompleteToNode({}, "n1", { status: "failed" }).n1)
+      .toMatchObject({ status: "failed" });
+  });
+
+  it("does not count running nodes as finished or divide by zero", () => {
+    expect(calculateWorkflowProgress("running", {}, 0)).toBe(0);
+    expect(calculateWorkflowProgress("running", { n1: { status: "running" } }, 1))
+      .toBe(0);
+  });
+
+  it("prefers timed artifacts and uses node order when timestamps are missing", () => {
+    const artifact = { id: "art-1", type: "markdown", title: "", content: "Body" } as const;
+    const states: Record<string, WorkflowNodeRunState> = {
+      n1: { status: "completed", artifact },
+      n2: { status: "completed", artifact },
+    };
+    expect(resolveNodePreviewArtifact(null, sampleNodes, states)).toMatchObject({
+      title: "Summarize",
+      messageId: "node-n2",
+    });
+    states.n1.completedAt = "2026-11-23T10:00:00Z";
+    expect(resolveNodePreviewArtifact("missing", sampleNodes, states)).toMatchObject({
+      messageId: "node-n1",
+    });
+    states.n2.completedAt = "2026-11-23T11:00:00Z";
+    expect(resolveNodePreviewArtifact(null, sampleNodes, states)).toMatchObject({
+      messageId: "node-n2",
+    });
+    expect(resolveNodePreviewArtifact("unlisted", [], { unlisted: states.n1 })).toMatchObject({
+      title: "Step",
+    });
+    expect(resolveNodePreviewArtifact(null, sampleNodes, {})).toBeNull();
+  });
+
+  it("prefers a node output over inputs when selecting a preview attachment", () => {
+    const states: Record<string, WorkflowNodeRunState> = {
+      n1: { status: "completed" },
+      n2: { status: "completed", outputAttachmentId: "output" },
+    };
+    expect(resolveTargetAttachmentId("n2", states, ["input"])).toBe("output");
+    expect(resolveTargetAttachmentId("n1", states, ["input"])).toBe("input");
+    expect(resolveTargetAttachmentId("missing", states, [])).toBeNull();
+    expect(resolveTargetAttachmentId(null, states)).toBeNull();
+    expect(checkHasAnyArtifact(states)).toBe(true);
+    expect(checkHasAnyArtifact({}, ["input"])).toBe(true);
+    expect(checkHasAnyArtifact({ n1: states.n1 }, [])).toBe(false);
+    expect(checkHasAnyArtifact({
+      n1: {
+        status: "completed",
+        artifact: { id: "art-1", type: "markdown", title: "Report", content: "Body" },
+      },
+    })).toBe(true);
   });
 
   it("applies node lifecycle stream events deterministically", () => {

@@ -53,4 +53,14 @@ describe("AgentGuardrailsTab", () => {
     expect(onSave).toHaveBeenCalledOnce();
     expect(screen.getByLabelText(/scratchpad access/i)).toBeInTheDocument();
   });
+
+  it("disables the save button while saving", () => {
+    render(<AgentGuardrailsTab
+      guardrails={DEFAULT_AGENT_GUARDRAILS}
+      onGuardrailsChange={vi.fn()}
+      onSave={vi.fn()}
+      isSaving
+    />);
+    expect(screen.getByRole("button", { name: "Save Guardrails" })).toBeDisabled();
+  });
 });

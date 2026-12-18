@@ -143,4 +143,15 @@ describe("AgentKnowledgebasesTab", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create Agent/i }));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
+
+  it("shows bases with no description and disables an in-flight save", () => {
+    render(<AgentKnowledgebasesTab
+      knowledgebases={[{ ...mockKbs[0], description: null }]}
+      selectedKbIds={[]}
+      onSave={vi.fn()}
+      isSaving
+    />);
+    expect(screen.getByText("Docs KB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save Knowledge Bases" })).toBeDisabled();
+  });
 });

@@ -15,6 +15,12 @@ const rows = [
 ];
 
 describe("DataTableComponent", () => {
+  it("handles non-array rows and columns from older generated output", () => {
+    render(<DataTableComponent columns={null!} data={null!} />);
+    expect(screen.getByText("No data available")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+  });
+
   it("renders rows, headers, and safely formats null and object cells", () => {
     render(<DataTableComponent columns={columns} data={rows} />);
 

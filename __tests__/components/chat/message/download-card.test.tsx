@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { DownloadCard } from "@/components/chat/message/download-card";
 import * as downloadUtil from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 describe("DownloadCard", () => {
   const mockItem: DownloadItem = {
@@ -72,6 +75,56 @@ describe("DownloadCard", () => {
     expect(downloadSpy).toHaveBeenCalledTimes(2);
 
     downloadSpy.mockRestore();
+  });
+
+  it.each([
+    ["document", "Document"], ["archive", "Archive"], ["code", "Data / Code"],
+    ["image", "Image"], ["audio", "Audio"], ["video", "Video"], ["file", "File"],
+    ["legacy", "File"],
+  ] as const)("labels %s downloads and falls back to the source without size", (type, label) => {
+    render(<DownloadCard item={{ ...mockItem, type: type as DownloadItem["type"], size: undefined, createdAt: "invalid" }} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText("Excel MCP")).toBeInTheDocument();
+  });
+
+  it.each([[20, "20 B"], [2 * 1024 ** 2, "2.0 MB"]] as const)(
+    "formats size %s without fabricating a source",
+    (size, label) => {
+      render(<DownloadCard item={{ ...mockItem, size, source: undefined, createdAt: "2026-12-16T15:00:00Z" }} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.getByText(/16 Dec/)).toBeInTheDocument();
+    },
+  );
+
+  it("omits a timestamp when formatting fails", () => {
+    const date = new Date();
+    const getTime = vi.spyOn(date, "getTime").mockImplementation(() => { throw new Error("Timestamp unavailable"); });
+    try {
+      render(<DownloadCard item={{ ...mockItem, size: -1, source: undefined }} createdAt={date} />);
+      expect(screen.getByText("Spreadsheet").parentElement).toHaveTextContent(/^Spreadsheet$/);
+    } finally {
+      getTime.mockRestore();
+    }
+  });
+
+  it("disables the card during a download and restores it after a failure", async () => {
+    const pending = Promise.withResolvers<void>();
+    const download = vi.spyOn(downloadUtil, "downloadFile").mockReturnValueOnce(pending.promise);
+    try {
+      const user = userEvent.setup();
+      render(<DownloadCard item={mockItem} />);
+      const card = screen.getByRole("button");
+      await user.click(card);
+      expect(card).toBeDisabled();
+      expect(screen.getByText("Downloading...")).toBeInTheDocument();
+      await user.click(card);
+      expect(download).toHaveBeenCalledOnce();
+      await act(async () => pending.reject(new Error("Disconnected")));
+      expect(card).toBeEnabled();
+      expect(toast.error).toHaveBeenCalledWith("Failed to download file. Please try again.");
+    } finally {
+      download.mockRestore();
+    }
   });
 });
 

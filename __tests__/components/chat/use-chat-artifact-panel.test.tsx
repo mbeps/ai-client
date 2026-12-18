@@ -4,6 +4,7 @@ import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel"
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
+import type { ToolCallState } from "@/types/tool/tool-call";
 
 const mockToastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({
@@ -457,6 +458,172 @@ describe("useChatArtifactPanel", () => {
 
     expect(result.current.isArtifactOpen).toBe(false);
     expect(result.current.artifactIndex).toBe(-1);
+  });
+
+  it("keeps the selected index valid when the thread shrinks or the chat changes", () => {
+    const first = createArtifactMessage("msg-1", "art-1", "First");
+    const second = createArtifactMessage("msg-2", "art-2", "Second");
+    const third = createArtifactMessage("msg-3", "art-3", "Third");
+    const save = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ chatId, thread }) =>
+        useChatArtifactPanel(chatId, undefined, thread, [], null, save),
+      { initialProps: { chatId: "chat-1", thread: [first, second, third] } },
+    );
+    expect(result.current.activeArtifact?.id).toBe("art-3");
+    act(() => result.current.handleToggleArtifact(result.current.allArtifacts[0]));
+    act(() => result.current.handleUpdateArtifact("A historical edit"));
+    expect(save).not.toHaveBeenCalled();
+
+    rerender({ chatId: "chat-1", thread: [first, second] });
+    expect(result.current.activeArtifact?.id).toBe("art-1");
+    act(() => result.current.handleToggleArtifact(result.current.allArtifacts[1]));
+    rerender({ chatId: "chat-1", thread: [first] });
+    expect(result.current.activeArtifact?.id).toBe("art-1");
+    rerender({ chatId: "chat-1", thread: [] });
+    expect(result.current.isArtifactOpen).toBe(false);
+    expect(result.current.activeArtifact).toBeNull();
+
+    rerender({ chatId: "chat-1", thread: [first] });
+    rerender({ chatId: "chat-2", thread: [] });
+    expect(result.current.isArtifactOpen).toBe(false);
+    expect(result.current.artifactIndex).toBe(-1);
+  });
+
+  it("deduplicates replayed tool results and waits for closing Mermaid fences", () => {
+    const persisted = createArtifactMessage("msg-1", "art-1", "First");
+    const replay = createArtifactMessage("msg-2", "art-1", "Replay");
+    const calls: ToolCallState[] = [
+      {
+        toolName: "manage_artifact",
+        toolCallId: "tc-1",
+        status: "complete",
+        args: {},
+        result: {
+          artifact: { id: "art-1", type: "markdown", title: "Replay", content: "# First" },
+        },
+      },
+    ];
+    const save = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ streamingContent }) =>
+        useChatArtifactPanel("chat-1", undefined, [persisted, replay], calls, streamingContent, save),
+      { initialProps: { streamingContent: "```mermaid\nflowchart TD" } },
+    );
+    expect(result.current.allArtifacts.map(({ title }) => title)).toEqual(["First"]);
+    rerender({ streamingContent: "```mermaid\n# First\n```" });
+    expect(result.current.allArtifacts.map(({ title }) => title)).toEqual(["First"]);
+    rerender({ streamingContent: "```mermaid\n# First\n```\n```mermaid\nflowchart TD\n```" });
+    expect(result.current.allArtifacts.map(({ title }) => title)).toEqual([
+      "First",
+      "Mermaid Diagram 2",
+    ]);
+  });
+
+  it("preserves string-encoded tool results and skips unrelated results when saving", async () => {
+    const artifact = { id: "art-1", type: "markdown", title: "Notes", content: "Original" };
+    const otherResults = [
+      { toolName: "lookup", result: "not JSON" },
+      { toolName: "lookup", result: "42" },
+      { toolName: "lookup", result: { status: "found" } },
+      { toolName: "lookup", result: { id: "other", content: "Unchanged" } },
+    ];
+    const artifactResult = {
+      toolName: "manage_artifact",
+      toolCallId: "tc-artifact",
+      result: JSON.stringify(artifact),
+    };
+    const msg = {
+      ...createArtifactMessage("msg-1", artifact.id, artifact.title),
+      metadata: JSON.stringify({ toolResults: [...otherResults, artifactResult] }),
+    };
+    const chat: Chat = {
+      id: "chat-1",
+      userId: "u-1",
+      title: "Chat",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      currentLeafId: msg.id,
+      messages: { [msg.id]: msg },
+    };
+    mockToastError.mockClear();
+    const save = vi.fn().mockResolvedValue({ ok: true, value: undefined });
+    const { result } = renderHook(() =>
+      useChatArtifactPanel(chat.id, chat, [msg], [], null, save),
+    );
+    expect(result.current.activeArtifact?.content).toBe("Original");
+    await act(async () => result.current.handleUpdateArtifact("Edited"));
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      chat.id,
+      msg.id,
+      JSON.stringify({
+        toolResults: [
+          ...otherResults,
+          { ...artifactResult, result: JSON.stringify({ ...artifact, content: "Edited" }) },
+        ],
+      }),
+    );
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it.each([null, "{", "null", "{}", '{"toolResults":[]}'])(
+    "does not overwrite a message when its saved metadata cannot be edited (%j)",
+    (metadata) => {
+      const msg = createArtifactMessage("msg-1", "art-1", "Notes");
+      const chat: Chat = {
+        id: "chat-1",
+        userId: "u-1",
+        title: "Chat",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        currentLeafId: msg.id,
+        messages: { [msg.id]: { ...msg, metadata } },
+      };
+      const save = vi.fn();
+      const { result } = renderHook(() =>
+        useChatArtifactPanel(chat.id, chat, [msg], [], null, save),
+      );
+      expect(result.current.activeArtifact?.id).toBe("art-1");
+      act(() => result.current.handleUpdateArtifact("Edited"));
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("finds an artifact from a stale preview when its ID has changed", () => {
+    const msg = createArtifactMessage("msg-1", "art-1", "Notes");
+    const { result } = renderHook(() =>
+      useChatArtifactPanel("chat-1", undefined, [msg], [], null, vi.fn()),
+    );
+    const stalePreview = { ...result.current.allArtifacts[0], id: "stale-id" };
+    act(() => result.current.handleToggleArtifact(stalePreview));
+    expect(result.current.isArtifactOpen).toBe(false);
+    act(() => result.current.handleReopen());
+    expect(result.current.activeArtifact?.id).toBe("art-1");
+    expect(result.current.isArtifactOpen).toBe(true);
+  });
+
+  it("matches a streaming artifact to a preview by its type, title, and content", () => {
+    const { result } = renderHook(() =>
+      useChatArtifactPanel(
+        "chat-1",
+        undefined,
+        [],
+        [],
+        "```mermaid\nflowchart TD\n```",
+        vi.fn(),
+      ),
+    );
+    const preview = {
+      ...result.current.allArtifacts[0],
+      id: "preview-id",
+      messageId: "optimistic-message",
+    };
+    act(() =>
+      result.current.handleToggleArtifact({ ...preview, content: "Other diagram" }),
+    );
+    expect(result.current.isArtifactOpen).toBe(true);
+    act(() => result.current.handleToggleArtifact(preview));
+    expect(result.current.isArtifactOpen).toBe(false);
   });
 });
 

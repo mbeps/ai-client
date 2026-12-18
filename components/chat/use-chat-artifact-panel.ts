@@ -57,12 +57,11 @@ function updateToolResultArtifact(
 ): boolean {
   const raw = tr.result;
   const { parsed, isString } = parseArtifactResultPayload(raw);
-  if (!parsed || typeof parsed !== "object") return false;
-
-  const target = (parsed.artifact || parsed) as
-    | { id?: string; content?: string }
-    | undefined;
-  if (!target) return false;
+  if (!parsed) return false;
+  const target = (parsed.artifact || parsed) as {
+    id?: string;
+    content?: string;
+  };
 
   const resolvedId =
     typeof target.id === "string" && target.id.trim()
@@ -144,10 +143,9 @@ function collectMessageArtifacts(thread: Message[]): {
 
   for (const msg of thread) {
     for (const art of extractMessageArtifacts(msg)) {
-      const id = art.id || `${msg.id}-art-${artifacts.length}`;
-      if (!seenIds.has(id)) {
-        seenIds.add(id);
-        artifacts.push({ ...art, id });
+      if (!seenIds.has(art.id)) {
+        seenIds.add(art.id);
+        artifacts.push(art);
       }
     }
   }
@@ -173,7 +171,6 @@ function extractClosedMermaidBlocksKey(
 function collectStreamingToolArtifacts(
   activeToolCalls: ToolCallState[] | undefined,
   persistedSeenIds: Set<string>,
-  startIndex: number,
 ): ArtifactData[] {
   if (!activeToolCalls || activeToolCalls.length === 0) {
     return EMPTY_ARTIFACTS;
@@ -191,11 +188,9 @@ function collectStreamingToolArtifacts(
   const streamingArtifacts: ArtifactData[] = [];
   const seenIds = new Set(persistedSeenIds);
   for (const art of extractMessageArtifacts(streamingMsg, activeToolCalls)) {
-    const id =
-      art.id || `streaming-art-${startIndex + streamingArtifacts.length}`;
-    if (!seenIds.has(id)) {
-      seenIds.add(id);
-      streamingArtifacts.push({ ...art, id });
+    if (!seenIds.has(art.id)) {
+      seenIds.add(art.id);
+      streamingArtifacts.push(art);
     }
   }
   return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
@@ -303,7 +298,6 @@ function resolveNextArtifactState(
   prevLength: number,
   currentIndex: number,
 ): { nextIndex: number; shouldOpen?: boolean } | null {
-  if (currentLength === prevLength) return null;
   if (currentLength > prevLength) {
     return { nextIndex: currentLength - 1, shouldOpen: true };
   }
@@ -330,7 +324,7 @@ function resolveNextArtifactState(
 function updateArtifactMetadata(
   chat: Chat | undefined,
   chatId: string,
-  activeArtifact: ArtifactData | null,
+  activeArtifact: ArtifactData & { messageId: string },
   newContent: string,
   updateMessageMetadataDb: (
     chatId: string,
@@ -338,7 +332,6 @@ function updateArtifactMetadata(
     metadata: string,
   ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ): void {
-  if (!activeArtifact?.messageId || !activeArtifact?.id) return;
   const msg = chat?.messages[activeArtifact.messageId];
   if (!msg?.metadata) return;
 
@@ -405,13 +398,8 @@ export function useChatArtifactPanel(
       collectStreamingToolArtifacts(
         activeToolCalls,
         persistedArtifacts.seenIds,
-        persistedArtifacts.artifacts.length,
       ),
-    [
-      activeToolCalls,
-      persistedArtifacts.seenIds,
-      persistedArtifacts.artifacts.length,
-    ],
+    [activeToolCalls, persistedArtifacts.seenIds],
   );
 
   const closedMermaidBlocksKey = useMemo(

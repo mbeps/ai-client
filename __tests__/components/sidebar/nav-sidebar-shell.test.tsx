@@ -8,6 +8,7 @@ const replaceMock = vi.fn();
 const signOutMock = vi.fn().mockResolvedValue({});
 const resetClientStateMock = vi.fn();
 const toastErrorMock = vi.fn();
+const useSession = vi.hoisted(() => vi.fn());
 
 vi.mock("sonner", () => ({
   toast: {
@@ -23,6 +24,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/auth-client", () => ({
   authClient: {
     signOut: () => signOutMock(),
+    useSession,
   },
 }));
 
@@ -32,6 +34,7 @@ vi.mock("@/lib/store/reset-client-state", () => ({
 
 import { NavSidebarShell } from "@/components/sidebar/nav-sidebar-shell";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { ProfileSidebar } from "@/components/sidebar/profile-sidebar";
 
 describe("NavSidebarShell", () => {
   beforeEach(() => {
@@ -84,5 +87,17 @@ describe("NavSidebarShell", () => {
     await user.click(screen.getByRole("button", { name: /Log out/i }));
     expect(toastErrorMock).toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, "U"],
+    [{ user: { name: "Pat", email: "pat@example.test", image: "/avatar.png" } }, "P"],
+  ] as const)("shows profile navigation and an avatar fallback (%j)", (data, initial) => {
+    useSession.mockReturnValue({ data });
+    render(<SidebarProvider><ProfileSidebar /></SidebarProvider>);
+    expect(screen.getByText(initial)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Linked Accounts" })).toHaveAttribute("href", "/profile/accounts");
+    expect(screen.getByRole("link", { name: "Danger Zone" })).toHaveAttribute("href", "/profile/danger");
+    if (data) expect(screen.getByText(data.user.email)).toBeInTheDocument();
   });
 });

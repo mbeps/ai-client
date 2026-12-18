@@ -6,6 +6,7 @@ import {
   groupPromptsByCategory,
   resolveInitialExpandedGroups,
 } from "@/components/chat/prompt-picker/prompt-picker-utils";
+import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
 
@@ -102,6 +103,11 @@ describe("filterPromptsByQuery", () => {
   it("returns empty array when nothing matches", () => {
     expect(filterPromptsByQuery(items, "non-existent-xyz")).toEqual([]);
   });
+
+  it("finds a prompt with no shortcut by its title", () => {
+    const prompt = { ...items[0], shortcut: undefined };
+    expect(filterPromptsByQuery([prompt], "summarise text")).toEqual([prompt]);
+  });
 });
 
 describe("groupPromptsByCategory", () => {
@@ -135,6 +141,32 @@ describe("groupPromptsByCategory", () => {
     const groups = groupPromptsByCategory([], mockMcpPrompts, true, true);
     expect(groups).toHaveLength(0);
   });
+
+  it("keeps the unfiltered internal group even if its items are temporarily absent", () => {
+    expect(groupPromptsByCategory([], [], false, true)).toEqual([
+      { id: "internal", name: "Internal Prompts", isInternal: true, items: [] },
+    ]);
+  });
+
+  it("discovers groups from results and falls back to server name or a generic label", () => {
+    const named = { ...mockMcpPrompts[0], serverId: "" };
+    const unnamed = { ...named, name: "unnamed", serverName: "" };
+    const namedItem = {
+      title: "Named",
+      id: "named",
+      isMcp: true,
+      sourceServer: named.serverName,
+    };
+    const unnamedItem = { title: "Unnamed", id: "unnamed", isMcp: true };
+    // Partial MCP results can reach the grouping fallback without server metadata.
+    const partialItems = [namedItem, unnamedItem] as unknown as MentionPromptItem[];
+    expect(groupPromptsByCategory(partialItems, [], true)).toEqual([
+      { id: named.serverName, name: named.serverName, isInternal: false, items: [namedItem] },
+      { id: "mcp", name: "MCP Server", isInternal: false, items: [unnamedItem] },
+    ]);
+    expect(groupPromptsByCategory([], [named, unnamed, named]).map(({ id, name }) => [id, name]))
+      .toEqual([[named.serverName, named.serverName], ["mcp", "MCP Server"]]);
+  });
 });
 
 describe("resolveInitialExpandedGroups", () => {
@@ -154,6 +186,16 @@ describe("resolveInitialExpandedGroups", () => {
   it("returns empty set when defaultExpanded is false and no prompts selected", () => {
     const expanded = resolveInitialExpandedGroups(false, new Set(), mockMcpPrompts);
     expect(expanded.size).toBe(0);
+  });
+
+  it("expands only selected MCP groups and uses the same fallback keys as grouping", () => {
+    const named = { ...mockMcpPrompts[0], name: "named", serverId: "" };
+    const unnamed = { ...named, name: "unnamed", serverName: "" };
+    expect(resolveInitialExpandedGroups(true, undefined, [named, unnamed]))
+      .toEqual(new Set(["internal", named.serverName, "mcp"]));
+    expect(resolveInitialExpandedGroups(false, new Set(["mcp::unnamed"]), [named, unnamed]))
+      .toEqual(new Set(["internal", "mcp"]));
+    expect(resolveInitialExpandedGroups(false)).toEqual(new Set());
   });
 });
 

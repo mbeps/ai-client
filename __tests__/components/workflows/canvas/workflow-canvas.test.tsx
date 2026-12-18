@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkflowNode } from "@/types/workflows/workflow";
+import type { Agent } from "@/types/agent/agent";
+import type { Connection } from "@xyflow/react";
+import { renderToString } from "react-dom/server";
 
 let capturedReactFlowProps: Record<string, unknown> = {};
 
@@ -9,7 +12,7 @@ const mockReactFlowInstance = {
   fitView: vi.fn(),
 };
 
-vi.mock("@xyflow/react", () => ({
+vi.mock("@xyflow/react", async (importOriginal) => ({
   ReactFlowProvider: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -30,7 +33,7 @@ vi.mock("@xyflow/react", () => ({
     <div>{children}</div>
   ),
   Position: { Left: "left", Right: "right", Top: "top", Bottom: "bottom" },
-  addEdge: vi.fn((_conn, edges) => edges),
+  addEdge: (await importOriginal<typeof import("@xyflow/react")>()).addEdge,
   useReactFlow: () => mockReactFlowInstance,
 }));
 
@@ -40,6 +43,9 @@ vi.mock("@/components/shared/markdown-tab-editor", () => ({
 
 vi.mock("@/components/shared/model-selector", () => ({
   ModelSelector: () => <div />,
+}));
+vi.mock("@/components/workflows/editor/workflow-builder-chat", () => ({
+  WorkflowBuilderChat: () => <p>Workflow builder chat</p>,
 }));
 
 import { WorkflowCanvas } from "@/components/workflows/canvas/workflow-canvas";
@@ -62,6 +68,154 @@ const sampleNodes: WorkflowNode[] = [
 describe("WorkflowCanvas", () => {
   beforeEach(() => {
     useWorkflowEditorStore.setState({ selectedNodeId: null });
+  });
+
+  const step: WorkflowNode = {
+    id: "step", name: "Step", type: "ai_step", position: { x: 80, y: 280 },
+    data: {
+      kind: "ai_step", variableName: "step", agentId: "agent-1",
+      prompt: "", requiresReview: false, toolIds: [], mcpServerIds: [],
+    },
+  };
+  const agent = { id: "agent-1", name: "Editor", subagentIds: [] } as Agent;
+
+  it("round-trips graph edits and ignores incomplete, self-referential, or read-only connections", () => {
+    const onEdgesChange = vi.fn();
+    const onNodesChange = vi.fn();
+    const props = { workflowId: "wf-1", nodes: [...sampleNodes, step], edges: [], onEdgesChange, onNodesChange };
+    const { rerender } = render(<WorkflowCanvas {...props} />);
+    const connect = () => capturedReactFlowProps.onConnect as (connection: Connection) => void;
+    const changeNodes = () => capturedReactFlowProps.onNodesChange as (changes: { applyTo: (nodes: WorkflowNode[]) => WorkflowNode[] }) => void;
+    const changeEdges = () => capturedReactFlowProps.onEdgesChange as (changes: { applyTo: () => [] }) => void;
+    const connection = { source: "n1", target: step.id, sourceHandle: null, targetHandle: null };
+    connect()({ ...connection, source: "" });
+    connect()({ ...connection, target: "" });
+    connect()({ ...connection, target: "n1" });
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    connect()(connection);
+    expect(onEdgesChange).toHaveBeenCalledWith([expect.objectContaining({
+      sourceNodeId: "n1", targetNodeId: step.id, sourceHandle: "main", targetHandle: "main",
+    })]);
+    changeNodes()({
+      applyTo: (nodes) => nodes.map((node) =>
+        node.id === step.id ? { ...node, position: { x: 10, y: 15 } } : node,
+      ),
+    });
+    expect(onNodesChange).toHaveBeenLastCalledWith([sampleNodes[0], { ...step, position: { x: 10, y: 15 } }]);
+    changeNodes()({ applyTo: (nodes) => nodes.filter((node) => node.id !== step.id) });
+    expect(onNodesChange).toHaveBeenLastCalledWith(sampleNodes);
+
+    onEdgesChange.mockClear();
+    onNodesChange.mockClear();
+    rerender(<WorkflowCanvas {...props} readOnly />);
+    act(() => {
+      connect()(connection);
+      changeNodes()({ applyTo: () => [] });
+      changeEdges()({ applyTo: () => [] });
+      (capturedReactFlowProps.onNodeDoubleClick as Function)({}, { id: step.id });
+    });
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    expect(onNodesChange).not.toHaveBeenCalled();
+
+    rerender(<WorkflowCanvas workflowId="wf-1" nodes={props.nodes} edges={[]} />);
+    act(() => {
+      connect()(connection);
+      changeNodes()({ applyTo: () => [] });
+      changeEdges()({ applyTo: () => [] });
+    });
+  });
+
+  it("maps linked agent and node status, opens the inspector, and uses the latest delete handler", () => {
+    const onDeleteNode = vi.fn();
+    const newDeleteHandler = vi.fn();
+    const onAutoLayout = vi.fn();
+    const onRunWorkflow = vi.fn();
+    const onSelectNode = vi.fn();
+    const onPanelModeChange = vi.fn();
+    const onAddNode = vi.fn();
+    const onUpdateNode = vi.fn();
+    const props = {
+      workflowId: "wf-1", nodes: [...sampleNodes, step], edges: [], agents: [agent],
+      onDeleteNode, onAutoLayout, onRunWorkflow, onSelectNode, onAddNode, onUpdateNode,
+      onPanelModeChange, nodeStates: { [step.id]: { status: "running" as const } },
+    };
+    const { rerender } = render(<WorkflowCanvas {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Auto-Layout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run Workflow" }));
+    expect(onAutoLayout).toHaveBeenCalledOnce();
+    expect(onRunWorkflow).toHaveBeenCalledOnce();
+    const [linked] = (capturedReactFlowProps.nodes as Array<{ id: string; data: { onConfigure: (id: string) => void; onDelete: (id: string) => void } }>).filter(({ id }) => id === step.id);
+    expect(linked.data).toMatchObject({ status: "running", linkedAgent: { id: agent.id, name: "Editor" }, missingAgent: false });
+    act(() => linked.data.onConfigure(step.id));
+    expect(onSelectNode).toHaveBeenLastCalledWith(step.id);
+    expect(onPanelModeChange).toHaveBeenLastCalledWith("build");
+    rerender(<WorkflowCanvas {...props} onDeleteNode={newDeleteHandler} />);
+    act(() => linked.data.onDelete(step.id));
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(newDeleteHandler).toHaveBeenCalledExactlyOnceWith(step.id);
+    act(() => (capturedReactFlowProps.onNodeDoubleClick as Function)({}, { id: step.id }));
+    expect(onPanelModeChange).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: /Editor/ }));
+    expect(onAddNode).toHaveBeenCalledWith("ai_step", expect.any(Object), expect.objectContaining({
+      data: expect.objectContaining({ agentId: agent.id }),
+    }));
+  });
+
+  it("opens the studio drawer on mobile", () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: true, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(() => false),
+    }));
+    try {
+      render(<WorkflowCanvas
+        workflowId="wf-1" nodes={sampleNodes} edges={[]}
+        onUpdateNode={vi.fn()} onDeleteNode={vi.fn()}
+      />);
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open studio panel (mobile)" }));
+      const dialog = screen.getByRole("dialog", { name: "Workflow Studio Panel" });
+      expect(dialog).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      act(() => (capturedReactFlowProps.onNodeDoubleClick as Function)({}, { id: "n1" }));
+      expect(screen.getByRole("dialog", { name: "Workflow Studio Panel" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to palette" })).toBeInTheDocument();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it("switches between the build and chat panels and tolerates missing matchMedia", () => {
+    const props = {
+      workflowId: "wf-1", nodes: sampleNodes, edges: [], onUpdateNode: vi.fn(), onDeleteNode: vi.fn(),
+    };
+    const originalMatchMedia = window.matchMedia;
+    try {
+      Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: undefined });
+      render(<WorkflowCanvas {...props} />);
+      const chat = screen.getByRole("tab", { name: "AI Chat" });
+      fireEvent.click(chat);
+      expect(chat).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText("Workflow builder chat")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("tab", { name: "Build" }));
+      expect(screen.getByPlaceholderText(/Search nodes/)).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: originalMatchMedia });
+    }
+  });
+
+  it("renders a closed mobile drawer on the server before the viewport is known", () => {
+    const props = {
+      workflowId: "wf-1", nodes: sampleNodes, edges: [], onUpdateNode: vi.fn(), onDeleteNode: vi.fn(),
+    };
+    vi.stubGlobal("window", undefined);
+    try {
+      const markup = renderToString(<WorkflowCanvas {...props} />);
+      expect(markup).toContain("Workflow studio panel");
+      expect(markup).not.toContain('role="dialog"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("selects node and opens docked inspector on click, returns to palette on back, and hides panel in readOnly", () => {

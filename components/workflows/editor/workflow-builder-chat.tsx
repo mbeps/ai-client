@@ -268,7 +268,6 @@ export function WorkflowBuilderChat({
     subagentIds,
     approvalMode,
   ) => {
-    if (!chatId) return false;
     if (onBeforeSend) {
       const okToSend = await onBeforeSend();
       if (!okToSend) return false;

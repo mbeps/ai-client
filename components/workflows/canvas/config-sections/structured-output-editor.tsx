@@ -60,7 +60,6 @@ export function StructuredOutputSchemaEditor({
   };
 
   const handleAddField = () => {
-    if (fields.length >= 30) return;
     updateFields([
       ...fields,
       {
@@ -91,60 +90,6 @@ export function StructuredOutputSchemaEditor({
 
   const handleRemoveField = (id: string) => {
     updateFields(fields.filter((f) => f.id !== id));
-  };
-
-  const handleAddSubfield = (fieldId: string) => {
-    updateFields(
-      fields.map((field) => {
-        if (field.id !== fieldId) return field;
-        const current = field.itemFields ?? [];
-        if (current.length >= 15) return field;
-        return {
-          ...field,
-          itemFields: [
-            ...current,
-            {
-              id: crypto.randomUUID(),
-              name: "",
-              type: "string",
-              required: true,
-            },
-          ],
-        };
-      }),
-    );
-  };
-
-  const handleUpdateSubfield = (
-    fieldId: string,
-    subfieldId: string,
-    patch: Partial<StructuredOutputSubfield>,
-  ) => {
-    updateFields(
-      fields.map((field) => {
-        if (field.id !== fieldId) return field;
-        return {
-          ...field,
-          itemFields: (field.itemFields ?? []).map((sf) =>
-            sf.id === subfieldId ? { ...sf, ...patch } : sf,
-          ),
-        };
-      }),
-    );
-  };
-
-  const handleRemoveSubfield = (fieldId: string, subfieldId: string) => {
-    updateFields(
-      fields.map((field) => {
-        if (field.id !== fieldId) return field;
-        return {
-          ...field,
-          itemFields: (field.itemFields ?? []).filter(
-            (sf) => sf.id !== subfieldId,
-          ),
-        };
-      }),
-    );
   };
 
   return (
@@ -187,9 +132,6 @@ export function StructuredOutputSchemaEditor({
                 fieldError={fieldError}
                 onUpdateField={handleUpdateField}
                 onRemoveField={handleRemoveField}
-                onAddSubfield={handleAddSubfield}
-                onUpdateSubfield={handleUpdateSubfield}
-                onRemoveSubfield={handleRemoveSubfield}
               />
             );
           })}
@@ -216,13 +158,6 @@ interface StructuredOutputFieldRowProps {
   fieldError: string | null;
   onUpdateField: (id: string, patch: Partial<StructuredOutputField>) => void;
   onRemoveField: (id: string) => void;
-  onAddSubfield: (fieldId: string) => void;
-  onUpdateSubfield: (
-    fieldId: string,
-    subfieldId: string,
-    patch: Partial<StructuredOutputSubfield>,
-  ) => void;
-  onRemoveSubfield: (fieldId: string, subfieldId: string) => void;
 }
 
 function StructuredOutputFieldRow({
@@ -230,10 +165,29 @@ function StructuredOutputFieldRow({
   fieldError,
   onUpdateField,
   onRemoveField,
-  onAddSubfield,
-  onUpdateSubfield,
-  onRemoveSubfield,
 }: StructuredOutputFieldRowProps) {
+  const itemFields = field.itemFields ?? [];
+  const addItemField = () =>
+    onUpdateField(field.id, {
+      itemFields: [
+        ...itemFields,
+        { id: crypto.randomUUID(), name: "", type: "string", required: true },
+      ],
+    });
+  const updateItemField = (
+    itemId: string,
+    patch: Partial<StructuredOutputSubfield>,
+  ) =>
+    onUpdateField(field.id, {
+      itemFields: itemFields.map((item) =>
+        item.id === itemId ? { ...item, ...patch } : item,
+      ),
+    });
+  const removeItemField = (itemId: string) =>
+    onUpdateField(field.id, {
+      itemFields: itemFields.filter((item) => item.id !== itemId),
+    });
+
   return (
     <div className="bg-muted/30 space-y-2 rounded-md border p-2">
       <div className="flex items-center gap-1.5">
@@ -298,12 +252,12 @@ function StructuredOutputFieldRow({
 
       {field.type === "object_array" && (
         <div className="border-border/60 space-y-1.5 border-l-2 pl-2">
-          {(field.itemFields ?? []).map((sf) => (
+          {itemFields.map((sf) => (
             <div key={sf.id} className="flex items-center gap-1">
               <Input
                 value={sf.name}
                 onChange={(e) =>
-                  onUpdateSubfield(field.id, sf.id, {
+                  updateItemField(sf.id, {
                     name: e.target.value,
                   })
                 }
@@ -313,7 +267,7 @@ function StructuredOutputFieldRow({
               <Select
                 value={sf.type}
                 onValueChange={(nextType) =>
-                  onUpdateSubfield(field.id, sf.id, {
+                  updateItemField(sf.id, {
                     type: nextType as StructuredOutputSubfield["type"],
                   })
                 }
@@ -333,7 +287,7 @@ function StructuredOutputFieldRow({
                 aria-label="Required subfield"
                 checked={sf.required}
                 onCheckedChange={(checked) =>
-                  onUpdateSubfield(field.id, sf.id, {
+                  updateItemField(sf.id, {
                     required: checked,
                   })
                 }
@@ -344,13 +298,13 @@ function StructuredOutputFieldRow({
                 size="icon"
                 aria-label="Remove subfield"
                 className="h-6 w-6 shrink-0"
-                onClick={() => onRemoveSubfield(field.id, sf.id)}
+                onClick={() => removeItemField(sf.id)}
               >
                 <Trash2 className="h-3 w-3" />
               </Button>
             </div>
           ))}
-          {(field.itemFields ?? []).length === 0 && (
+          {itemFields.length === 0 && (
             <p className="text-destructive text-[11px]">
               Add at least one item subfield.
             </p>
@@ -360,8 +314,8 @@ function StructuredOutputFieldRow({
             variant="outline"
             size="sm"
             className="h-6 w-full text-[11px]"
-            disabled={(field.itemFields ?? []).length >= 15}
-            onClick={() => onAddSubfield(field.id)}
+            disabled={itemFields.length >= 15}
+            onClick={addItemField}
           >
             <Plus className="mr-1 h-3 w-3" />
             Add item field

@@ -1,11 +1,15 @@
-import { render as rtlRender, screen } from "@testing-library/react";
+import { render as rtlRender, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type React from "react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const render = (ui: React.ReactElement) =>
   rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
+
+let hasSettings = true;
+let hasMemories = true;
 
 const {
   mockLoadMemories,
@@ -42,6 +46,8 @@ const {
   ],
 }));
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
 vi.mock("@/actions/user-settings/toggle-memory-enabled", () => ({
   toggleMemoryEnabled: (enabled: boolean) => mockToggleMemoryEnabled(enabled),
 }));
@@ -53,10 +59,10 @@ vi.mock("@/actions/memories/delete-memories", () => ({
 vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: (selector: any) =>
     selector({
-      memories: mockMemories,
+      memories: hasMemories ? mockMemories : [],
       loadMemories: mockLoadMemories,
       removeMemories: mockRemoveMemories,
-      userSettings: mockUserSettings,
+      userSettings: hasSettings ? mockUserSettings : null,
       loadUserSettings: mockLoadUserSettings,
       updateUserSettingsState: mockUpdateUserSettingsState,
       loadError: null,
@@ -68,6 +74,8 @@ import MemoryPage from "@/app/settings/memory/page";
 describe("MemoryPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hasSettings = true;
+    hasMemories = true;
     mockUserSettings.memoryEnabled = true;
     mockToggleMemoryEnabled.mockResolvedValue({
       ok: true,
@@ -164,5 +172,81 @@ describe("MemoryPage", () => {
       ids: ["mem-2"],
     });
     expect(mockRemoveMemories).toHaveBeenCalledWith(["mem-2"]);
+  });
+
+  it("opens an empty add dialog or an editor populated with the selected memory", async () => {
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+    await user.click(screen.getByRole("button", { name: "Add Memory" }));
+    let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox")).toHaveValue("");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getAllByRole("button", { name: "Edit memory" })[0]);
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox")).toHaveValue("Prefers concise code");
+  });
+
+  it("can clear a single selection or the entire selection without deleting", async () => {
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+    const selection = screen.getAllByRole("checkbox", { name: "Select memory" })[0];
+    await user.click(selection);
+    expect(selection).toBeChecked();
+    await user.click(selection);
+    expect(selection).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: /^Select All/ }));
+    await user.click(screen.getByRole("button", { name: /Deselect All/ }));
+    expect(screen.queryByRole("button", { name: "Delete Selected" })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Delete memory" })[0]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mockDeleteMemories).not.toHaveBeenCalled();
+  });
+
+  it("shows no selection toolbar for an empty list and prevents adding when disabled", async () => {
+    hasMemories = false;
+    mockUserSettings.memoryEnabled = false;
+    mockToggleMemoryEnabled.mockResolvedValueOnce({ ok: true, value: { memoryEnabled: true } });
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+    expect(screen.queryByRole("button", { name: "Select All" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Memory" })).toBeDisabled();
+    await user.click(screen.getByRole("switch", { name: "Toggle memory" }));
+    expect(mockToggleMemoryEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    [true, { ok: false, error: { message: "Not allowed" } }, false, "Not allowed"],
+    [false, { ok: false, error: { message: "" } }, false, "Failed to update memory setting"],
+    [true, new Error("Connection interrupted"), true, "Connection interrupted"],
+    [false, "connection interrupted", true, "Failed to update memory setting"],
+  ])("restores loaded settings on toggle failure (settings loaded=%s)", async (loaded, response, rejected, expected) => {
+    hasSettings = loaded;
+    if (rejected) mockToggleMemoryEnabled.mockRejectedValueOnce(response);
+    else mockToggleMemoryEnabled.mockResolvedValueOnce(response);
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+    await user.click(screen.getByRole("switch", { name: "Toggle memory" }));
+    if (loaded) expect(mockUpdateUserSettingsState.mock.calls).toEqual([
+      [{ memoryEnabled: false }], [{ memoryEnabled: true }],
+    ]);
+    else expect(mockUpdateUserSettingsState).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expected);
+  });
+
+  it.each([
+    [{ ok: false, error: { message: "Deletion refused" } }, false, "Deletion refused"],
+    [{ ok: false, error: { message: "" } }, false, "Failed to delete memories"],
+    [new Error("Connection interrupted"), true, "Connection interrupted"],
+    ["connection interrupted", true, "Failed to delete memories"],
+  ])("keeps the memory when deletion fails (%j)", async (response, rejected, expected) => {
+    if (rejected) mockDeleteMemories.mockRejectedValueOnce(response);
+    else mockDeleteMemories.mockResolvedValueOnce(response);
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+    await user.click(screen.getAllByRole("button", { name: "Delete memory" })[0]);
+    await user.click(screen.getByRole("button", { name: /^Delete$/ }));
+    expect(mockRemoveMemories).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expected);
   });
 });

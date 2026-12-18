@@ -119,9 +119,9 @@ export function PromptPicker({
       }
     } else if (onTogglePrompt && selectedPromptIds) {
       if (isAllSelected) {
-        filteredItems.forEach((item) => {
-          if (selectedPromptIds.has(item.id)) onTogglePrompt(item);
-        });
+        for (const item of filteredItems) {
+          onTogglePrompt(item);
+        }
       } else {
         filteredItems.forEach((item) => {
           if (!selectedPromptIds.has(item.id)) onTogglePrompt(item);

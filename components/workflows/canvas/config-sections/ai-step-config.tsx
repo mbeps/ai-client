@@ -56,10 +56,7 @@ export function AiStepConfig({
   agents = [],
   onChange,
 }: AiStepConfigProps) {
-  const selectedToolSet = useMemo(
-    () => new Set(data.toolIds ?? []),
-    [data.toolIds],
-  );
+  const selectedToolSet = useMemo(() => new Set(data.toolIds), [data.toolIds]);
   const selectedKbSet = useMemo(
     () => new Set(data.knowledgeBaseIds ?? []),
     [data.knowledgeBaseIds],

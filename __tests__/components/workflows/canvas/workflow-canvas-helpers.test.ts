@@ -1,6 +1,6 @@
 import type { Edge } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
-import { mapConnectedEdges } from "@/components/workflows/canvas/workflow-canvas-helpers";
+import { mapConnectedEdges, toReactFlowEdges } from "@/components/workflows/canvas/workflow-canvas-helpers";
 
 describe("mapConnectedEdges", () => {
   it("assigns a fresh UUID to newly connected edges while preserving existing edge IDs", () => {
@@ -32,4 +32,17 @@ describe("mapConnectedEdges", () => {
     expect(result[1].targetNodeId).toBe("n3");
     expect(result[1].sourceHandle).toBe("true");
   });
+});
+
+it("labels branch edges, leaves missing handles unlabeled, and animates active sources", () => {
+  const flow = toReactFlowEdges({
+    edges: [
+      { id: "labelled", sourceNodeId: "branch", sourceHandle: "true", targetNodeId: "finish" },
+      { id: "ordinary", sourceNodeId: "other", targetNodeId: "finish" },
+    ],
+    selectedEdgeIds: new Set(["labelled"]),
+    nodeStates: { branch: { status: "running" } },
+  });
+  expect(flow[0]).toMatchObject({ label: "true", selected: true, animated: true });
+  expect(flow[1]).toMatchObject({ label: undefined, selected: false, animated: false });
 });

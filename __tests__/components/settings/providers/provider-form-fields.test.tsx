@@ -95,4 +95,33 @@ describe("ProviderFormFields", () => {
     await user.click(removeButton);
     expect(onHeaderRowsChange).toHaveBeenCalledWith([{ key: "", value: "" }]);
   });
+
+  it("keeps the other header rows when one of several rows is removed", async () => {
+    const user = userEvent.setup();
+    const onHeaderRowsChange = vi.fn();
+    const remaining = { key: "X-Region", value: "eu" };
+    render(
+      <ProviderFormFields
+        {...defaultProps}
+        headerRows={[{ key: "X-Custom", value: "foo" }, remaining]}
+        onHeaderRowsChange={onHeaderRowsChange}
+      />,
+    );
+    await user.click(screen.getAllByRole("button", { name: /remove/i })[0]);
+    expect(onHeaderRowsChange).toHaveBeenCalledWith([remaining]);
+  });
+
+  it("can mark saved headers for clearing and undo that choice", async () => {
+    const user = userEvent.setup();
+    const onClearHeadersChange = vi.fn();
+    const props = { ...defaultProps, isEdit: true, hasSavedHeaders: true, onClearHeadersChange };
+    const { rerender } = render(<ProviderFormFields {...props} />);
+
+    await user.click(screen.getByRole("button", { name: "Clear saved headers" }));
+    expect(onClearHeadersChange).toHaveBeenNthCalledWith(1, true);
+    rerender(<ProviderFormFields {...props} clearHeaders />);
+    expect(screen.getByText("Saved headers will be cleared on save.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep saved headers" }));
+    expect(onClearHeadersChange).toHaveBeenNthCalledWith(2, false);
+  });
 });

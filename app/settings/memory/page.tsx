@@ -143,7 +143,7 @@ function MemoryHeaderActions(props: MemoryHeaderActionsProps) {
 type DeleteMemoriesAlertDialogProps = {
   targetDeleteIds: string[] | null;
   isDeleting: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onConfirmDelete: () => void;
 };
 
@@ -165,7 +165,7 @@ function DeleteMemoriesAlertDialog(props: DeleteMemoriesAlertDialogProps) {
       isOpen={Boolean(
         props.targetDeleteIds && props.targetDeleteIds.length > 0,
       )}
-      onClose={() => props.onOpenChange(false)}
+      onClose={props.onClose}
       onConfirm={props.onConfirmDelete}
       title={isMultiple ? `Delete ${count} Memories` : "Delete Memory"}
       description={
@@ -219,7 +219,6 @@ function useMemorySelection(
   };
 
   const handleBulkDelete = () => {
-    if (selectedIds.size === 0) return;
     setTargetDeleteIds(Array.from(selectedIds));
   };
 
@@ -403,7 +402,7 @@ export default function MemoryPage() {
       <DeleteMemoriesAlertDialog
         targetDeleteIds={targetDeleteIds}
         isDeleting={isDeleting}
-        onOpenChange={(open) => !open && setTargetDeleteIds(null)}
+        onClose={() => setTargetDeleteIds(null)}
         onConfirmDelete={handleConfirmDelete}
       />
     </>

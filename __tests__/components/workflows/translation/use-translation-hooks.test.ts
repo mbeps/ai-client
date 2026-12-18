@@ -1,10 +1,14 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import type { ChangeEvent } from "react";
+import type { Attachment } from "@/types/attachment/attachment";
 
 const mockGetLatestTranslation = vi.hoisted(() => vi.fn());
 const mockGetTranslationRealtimeToken = vi.hoisted(() => vi.fn());
 const mockExecuteTranslationRequest = vi.hoisted(() => vi.fn());
+const mockUseUserModels = vi.hoisted(() => vi.fn());
+const mockProcessAttachment = vi.hoisted(() => vi.fn());
 const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockRealtimeState = vi.hoisted(() => ({
   messages: { all: [] as Array<{ data?: unknown }> },
@@ -28,10 +32,10 @@ vi.mock("@/hooks/use-api-error", () => ({
   useApiError: () => ({ handleApiError: vi.fn() }),
 }));
 vi.mock("@/hooks/use-user-models", () => ({
-  useUserModels: () => ({
-    models: [{ modelId: "gpt-4o", capVision: false, reasoningEffortFormat: "none" }],
-    isLoading: false,
-  }),
+  useUserModels: mockUseUserModels,
+}));
+vi.mock("@/lib/attachments/process-attachment", () => ({
+  processAttachment: mockProcessAttachment,
 }));
 vi.mock("@/components/workflows/translation/translation-helpers", async (importOriginal) => {
   const actual = await importOriginal<
@@ -56,6 +60,10 @@ describe("Translation Hooks Lifecycle", () => {
     mockRealtimeState.error = null;
     mockRealtimeState.connectionStatus = "closed";
     mockGetLatestTranslation.mockResolvedValue({ ok: true, value: null });
+    mockUseUserModels.mockReturnValue({
+      models: [{ modelId: "gpt-4o", capVision: false, reasoningEffortFormat: "none" }],
+      isLoading: false,
+    });
   });
 
   it("requests a token only for the active translation", async () => {
@@ -305,5 +313,140 @@ describe("Translation Hooks Lifecycle", () => {
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.sourceText).toBe("");
+  });
+
+  it("handles model loading and declines an empty translation", async () => {
+    mockUseUserModels.mockReturnValue({ models: [], isLoading: true });
+    const { result, rerender } = renderHook(useTranslationWorkflow);
+    expect(result.current.hasNoModels).toBe(false);
+    expect(result.current.canTranslate).toBe(false);
+    mockUseUserModels.mockReturnValue({ models: [], isLoading: false });
+    rerender();
+    expect(result.current.hasNoModels).toBe(true);
+    expect(result.current.isVisionModel).toBe(false);
+    await act(() => result.current.handleTranslate());
+    expect(mockExecuteTranslationRequest).not.toHaveBeenCalled();
+  });
+
+  it("hydrates persisted text, swaps an explicit language pair, and ignores a failed hydration", async () => {
+    mockGetLatestTranslation.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        status: "completed", sourceText: "Hello", translatedText: "Bonjour",
+        sourceLanguage: "English", targetLanguage: "French", modelId: "gpt-4o",
+      },
+    });
+    const { result, unmount } = renderHook(useTranslationWorkflow);
+    await waitFor(() => expect(result.current.translatedText).toBe("Bonjour"));
+    act(() => result.current.swapLanguages());
+    expect(result.current.sourceText).toBe("Bonjour");
+    expect(result.current.translatedText).toBe("Hello");
+    expect(result.current.targetLang.value).toBe("en");
+    unmount();
+
+    mockGetLatestTranslation.mockResolvedValueOnce({ ok: false, error: { code: "NOT_FOUND", message: "Not found" } });
+    const second = renderHook(useTranslationWorkflow);
+    await act(async () => {});
+    expect(second.result.current.sourceText).toBe("");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each(["reset", "unmount", "reject"] as const)(
+    "ignores hydration that completes after %s",
+    async (disposition) => {
+      const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+      mockGetLatestTranslation.mockReturnValueOnce(promise);
+      const { result, unmount } = renderHook(useTranslationWorkflow);
+      const completed = { ok: true, value: { status: "completed", translatedText: "Stale" } };
+      if (disposition === "unmount") unmount();
+      if (disposition === "reset") act(() => result.current.handleReset());
+      await act(async () => {
+        if (disposition === "reject") reject(new Error("Unavailable"));
+        else resolve(completed);
+      });
+      expect(result.current.translatedText).toBe("");
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses selected model capabilities for an image and subscribes to the active request", async () => {
+    mockUseUserModels.mockReturnValue({
+      models: [{ modelId: "vision", capVision: true, reasoningEffortFormat: "openai" }],
+      isLoading: false,
+    });
+    const image: Attachment = {
+      id: "photo", type: "image", name: "photo.png", size: 10,
+      mimeType: "image/png", dataUrl: "data:image/png;base64,abc",
+    };
+    mockProcessAttachment.mockResolvedValueOnce(image);
+    const { result } = renderHook(useTranslationWorkflow);
+    const file = new File(["image"], "photo.png");
+    const event = { target: { files: [file] } } as unknown as ChangeEvent<HTMLInputElement>;
+    await act(() => result.current.handleFileSelect(event));
+    expect(result.current.isVisionModel).toBe(true);
+    expect(result.current.supportsReasoningEffort).toBe(true);
+    expect(result.current.canTranslate).toBe(true);
+    mockExecuteTranslationRequest.mockImplementationOnce(async ({ onSuccess }) => {
+      onSuccess("active-translation");
+    });
+    await act(() => result.current.handleTranslate());
+    expect(mockExecuteTranslationRequest).toHaveBeenCalledWith(expect.objectContaining({
+      modelId: "vision", reasoningEffort: "medium", attachment: image,
+    }));
+    expect(mockSubscribe.mock.lastCall?.[0]).toMatchObject({ enabled: true });
+    expect(result.current.canTranslate).toBe(false);
+    await act(() => result.current.handleReset());
+  });
+
+  it("ends loading when the active translation fails", async () => {
+    mockExecuteTranslationRequest.mockImplementationOnce(async ({ onError }) => onError());
+    const { result } = renderHook(useTranslationWorkflow);
+    act(() => result.current.setSourceText("Try again"));
+    await act(() => result.current.handleTranslate());
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.canTranslate).toBe(true);
+  });
+
+  it("drops an image when swapping a fixed pair but does not swap auto-detect", async () => {
+    const image: Attachment = {
+      id: "photo", type: "image", name: "photo.png", size: 10,
+      mimeType: "image/png", dataUrl: "data:image/png;base64,abc",
+    };
+    mockProcessAttachment.mockResolvedValueOnce(image);
+    const { result } = renderHook(useTranslationWorkflow);
+    const file = new File(["image"], "photo.png");
+    const event = { target: { files: [file] } } as unknown as ChangeEvent<HTMLInputElement>;
+    await act(() => result.current.handleFileSelect(event));
+    act(() => result.current.setSourceLangValue("auto"));
+    act(() => result.current.swapLanguages());
+    expect(result.current.attachment).toBe(image);
+    act(() => result.current.setSourceLangValue("en"));
+    act(() => result.current.swapLanguages());
+    expect(result.current.attachment).toBeNull();
+  });
+
+  it.each([
+    ["spreadsheet", "Spreadsheets are not supported for translation."],
+    [new Error("File unreadable"), "File unreadable"],
+    ["unknown failure", "Failed to process file"],
+  ])("recovers from an unsuccessful file selection (%s)", async (response, message) => {
+    if (response === "spreadsheet") {
+      mockProcessAttachment.mockResolvedValueOnce({ type: "spreadsheet" });
+    } else {
+      mockProcessAttachment.mockRejectedValueOnce(response);
+    }
+    const { result } = renderHook(useTranslationWorkflow);
+    const input = document.createElement("input");
+    input.value = "chosen file";
+    result.current.fileInputRef.current = input;
+    await act(() => result.current.handleFileSelect({ target: { files: null } } as ChangeEvent<HTMLInputElement>));
+    expect(mockProcessAttachment).not.toHaveBeenCalled();
+    const file = new File(["contents"], "file.txt");
+    const event = { target: { files: [file] } } as unknown as ChangeEvent<HTMLInputElement>;
+    await act(() => result.current.handleFileSelect(event));
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(result.current.isExtracting).toBe(false);
+    expect(result.current.attachment).toBeNull();
+    expect(input).toHaveValue("");
   });
 });
