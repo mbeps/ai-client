@@ -39,6 +39,21 @@ describe("ErrorPage", () => {
     expect(reset).toHaveBeenCalledOnce();
   });
 
+  it("omits the error ID when a digest field is present but empty", () => {
+    render(
+      <ErrorPage
+        error={Object.assign(new Error("Test failure"), { digest: undefined })}
+        reset={vi.fn()}
+        heading="Something went wrong"
+        fallbackDescription="Fallback message"
+        linkHref="/"
+        linkLabel="Go home"
+      />,
+    );
+    expect(screen.getByText("Test failure")).toBeVisible();
+    expect(screen.queryByText(/error id:/i)).not.toBeInTheDocument();
+  });
+
   it("handles ChunkLoadError by providing reload functionality", () => {
     const chunkError = new Error(
       "Failed to load chunk /_next/static/chunks/1gopbg2mqb8si.js from module 480609",

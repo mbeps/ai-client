@@ -93,11 +93,17 @@ describe("NewKnowledgebasePage", () => {
     );
   });
 
-  it("displays error toast when server action returns ok: false", async () => {
+  it.each([
+    [
+      "No embedding provider configured",
+      "No embedding provider configured",
+    ],
+    ["", "Failed to create knowledgebase"],
+  ])("displays an error toast when creation fails (%s)", async (Message, Expected) => {
     const user = userEvent.setup();
     mockCreateKnowledgebase.mockResolvedValueOnce({
       ok: false,
-      error: { code: "INTERNAL", message: "No embedding provider configured" },
+      error: { code: "INTERNAL", message: Message, ref: "test-error" },
     });
 
     render(<NewKnowledgebasePage />);
@@ -108,9 +114,7 @@ describe("NewKnowledgebasePage", () => {
     );
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith(
-        "No embedding provider configured",
-      );
+      expect(mockToastError).toHaveBeenCalledWith(Expected);
     });
     expect(mockPush).not.toHaveBeenCalled();
   });

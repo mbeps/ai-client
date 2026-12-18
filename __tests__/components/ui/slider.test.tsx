@@ -19,6 +19,18 @@ describe("Slider component", () => {
     expect(ticks.length).toBe(4);
   });
 
+  it.each([true, false])("supports two range handles from %s-controlled values", (Controlled) => {
+    const Selection = Controlled ? { value: [2, 8] } : { defaultValue: [2, 8] };
+    render(<Slider {...Selection} min={0} max={10} aria-label="Range" />);
+    expect(screen.getAllByRole("slider").map((Thumb) => Thumb.getAttribute("aria-valuenow"))).toEqual(["2", "8"]);
+  });
+
+  it("defaults to the minimum and does not show ticks for a fixed value", () => {
+    const { container } = render(<Slider min={4} max={4} showTicks aria-label="Fixed" />);
+    expect(screen.getByRole("slider", { name: "Fixed" })).toHaveAttribute("aria-valuenow", "4");
+    expect(container.querySelectorAll("span.rounded-full")).toHaveLength(0);
+  });
+
   it("handles value change events", () => {
     const onValueChange = vi.fn();
     render(

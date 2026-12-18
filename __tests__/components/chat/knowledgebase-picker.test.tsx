@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   KnowledgebasePicker,
@@ -48,6 +48,128 @@ const mockKnowledgebases: Knowledgebase[] = [
 ];
 
 describe("KnowledgebasePicker", () => {
+  it("excludes unready bases from bulk selection and preserves hidden selections", () => {
+    const onSelect = vi.fn();
+    const knowledgebases: Knowledgebase[] = [
+      ...mockKnowledgebases,
+      {
+        ...mockKnowledgebases[0],
+        id: "indexing",
+        name: "Pending",
+        indexStatus: "indexing",
+        description: undefined,
+      },
+      {
+        ...mockKnowledgebases[0],
+        id: "stale",
+        name: "Outdated",
+        indexStatus: "stale",
+      },
+    ];
+    const { rerender } = render(
+      <KnowledgebasePicker
+        knowledgebases={knowledgebases}
+        selectedIds={new Set(["outside"])}
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.getByText("indexing")).toBeInTheDocument();
+    expect(screen.getByText("stale")).toBeInTheDocument();
+    const pending = screen.getByRole("button", { name: /pending/i });
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(pending);
+    fireEvent.keyDown(pending, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(onSelect).toHaveBeenCalledWith(new Set(["outside", "kb1", "kb2"]));
+
+    rerender(
+      <KnowledgebasePicker
+        knowledgebases={knowledgebases}
+        selectedIds={new Set(["outside", "kb1", "kb2"])}
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Deselect All" }));
+    expect(onSelect).toHaveBeenLastCalledWith(new Set(["outside"]));
+    fireEvent.change(screen.getByPlaceholderText("Search knowledge bases..."), {
+      target: { value: "GraphQL" },
+    });
+    expect(screen.getByText("1/1 selected knowledge base")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search knowledge bases..."), {
+      target: { value: "nonexistent" },
+    });
+    expect(screen.getByText("No knowledge bases found.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select All" })).toBeDisabled();
+  });
+
+  it("selects and deselects an item via its checkbox without toggling twice", () => {
+    const onSelect = vi.fn();
+    render(
+      <KnowledgebasePicker
+        knowledgebases={mockKnowledgebases}
+        selectedIds={new Set(["kb1"])}
+        onSelect={onSelect}
+      />,
+    );
+    const first = screen.getByRole("button", { name: /credentials/i });
+    fireEvent.keyDown(first, { key: "Tab" });
+    expect(onSelect).not.toHaveBeenCalled();
+    const checkbox = within(first).getByRole("checkbox");
+    fireEvent.keyDown(checkbox, { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(checkbox);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(new Set());
+    fireEvent.click(screen.getByRole("button", { name: /api documentation/i }));
+    expect(onSelect).toHaveBeenLastCalledWith(new Set(["kb1", "kb2"]));
+  });
+
+  it("honors single selection with a required choice", () => {
+    const onSelect = vi.fn();
+    render(
+      <KnowledgebasePicker
+        knowledgebases={mockKnowledgebases}
+        mode="single"
+        allowEmpty={false}
+        selectedIds={new Set(["kb1"])}
+        onSelect={onSelect}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "None" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /credentials/i }));
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /api documentation/i }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(new Set(["kb2"]));
+  });
+
+  it("selects only the first ready base in single mode and clears the active base", () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(
+      <KnowledgebasePicker
+        knowledgebases={mockKnowledgebases}
+        mode="single"
+        selectedIds={new Set()}
+        onSelect={onSelect}
+        maxHeight=""
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(onSelect).toHaveBeenLastCalledWith(new Set(["kb1"]));
+    rerender(
+      <KnowledgebasePicker
+        knowledgebases={mockKnowledgebases}
+        mode="single"
+        selectedIds={new Set(["kb1"])}
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(onSelect).toHaveBeenNthCalledWith(2, new Set());
+    fireEvent.click(screen.getByRole("button", { name: /credentials/i }));
+    expect(onSelect).toHaveBeenNthCalledWith(3, new Set());
+  });
   it("renders knowledgebases with name and description", () => {
     render(
       <KnowledgebasePicker
@@ -128,6 +250,35 @@ describe("KnowledgebasePicker", () => {
 });
 
 describe("KnowledgebasePickerDialog", () => {
+  it.each([true, false])(
+    "supports selection-set callbacks and legacy toggles (set=%s)",
+    (useSetCallback) => {
+      const onSelectKbs = vi.fn();
+      const onToggleKb = vi.fn();
+      render(
+        <KnowledgebasePickerDialog
+          knowledgebases={mockKnowledgebases}
+          selectedKbs={new Set(["kb1"])}
+          onToggleKb={onToggleKb}
+          onSelectKbs={useSetCallback ? onSelectKbs : undefined}
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Select Knowledge Bases" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: /api documentation/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /credentials/i }));
+      if (useSetCallback) {
+        expect(onSelectKbs).toHaveBeenNthCalledWith(1, new Set(["kb1", "kb2"]));
+        expect(onSelectKbs).toHaveBeenNthCalledWith(2, new Set());
+        expect(onToggleKb).not.toHaveBeenCalled();
+      } else {
+        expect(onToggleKb.mock.calls).toEqual([["kb2"], ["kb1"]]);
+      }
+    },
+  );
   it("renders empty state when there are no knowledge bases", () => {
     render(
       <KnowledgebasePickerDialog

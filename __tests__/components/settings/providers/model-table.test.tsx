@@ -1,5 +1,13 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
@@ -241,6 +249,180 @@ describe("ModelTable", () => {
     const addModelBtn = screen.getByRole("button", { name: /add model/i });
     expect(addModelBtn).toBeDisabled();
     expect(screen.queryByRole("link", { name: /add model/i })).toBeNull();
+  });
+
+  it("sorts by provider and label and filters visible selections", async () => {
+    const user = userEvent.setup();
+    const models = [
+      {
+        ...dummyModels[0],
+        id: "hidden",
+        label: "Orphan",
+        providerId: "missing",
+      },
+      { ...dummyModels[0], id: "z", label: "Zeta" },
+      { ...dummyModels[0], id: "b", label: "Beta", providerId: "p2" },
+      { ...dummyModels[0], id: "a", label: "Alpha" },
+    ];
+    const providers = [
+      ...dummyProviders,
+      { ...dummyProviders[0], id: "p2", name: "Beta Provider" },
+    ];
+    const onRefresh = vi.fn();
+    const { rerender } = render(
+      <ModelTable
+        models={models}
+        providers={providers}
+        onRefresh={onRefresh}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[1].textContent),
+    ).toEqual([
+      expect.stringContaining("Orphan"),
+      expect.stringContaining("Beta"),
+      expect.stringContaining("Alpha"),
+      expect.stringContaining("Zeta"),
+    ]);
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+    rerender(
+      <ModelTable
+        models={[...models].reverse()}
+        providers={providers}
+        onRefresh={onRefresh}
+      />,
+    );
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("Orphan");
+    await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(screen.getByText("4 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(screen.queryByText("4 selected")).not.toBeInTheDocument();
+    const search = screen.getByRole("textbox");
+    await user.type(search, "no matching model");
+    expect(screen.getByText("No models found.")).toBeInTheDocument();
+  });
+
+  it("refreshes after an inline status update and reports rejected updates", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(updateModels)
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Update refused" },
+      })
+      .mockResolvedValueOnce({ ok: true, value: { updatedCount: 1 } });
+    render(
+      <ModelTable
+        models={dummyModels}
+        providers={dummyProviders}
+        onRefresh={onRefresh}
+      />,
+    );
+    const button = screen.getByLabelText("Disable model");
+    await user.click(button);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Update refused"),
+    );
+    expect(onRefresh).not.toHaveBeenCalled();
+    await user.click(button);
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(updateModels).toHaveBeenLastCalledWith("m1", { isEnabled: false });
+  });
+
+  it("allows cancelling a deletion and retries after a failed deletion", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(deleteModel)
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Delete refused" },
+      })
+      .mockResolvedValueOnce({ ok: true, value: { deletedCount: 1 } });
+    render(
+      <ModelTable
+        models={dummyModels}
+        providers={dummyProviders}
+        onRefresh={onRefresh}
+      />,
+    );
+    const open = () =>
+      user.click(screen.getByRole("button", { name: "Delete model" }));
+    await open();
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(deleteModel).not.toHaveBeenCalled();
+    await open();
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Delete refused"),
+    );
+    expect(onRefresh).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    await open();
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(deleteModel).toHaveBeenLastCalledWith("m1");
+    expect(toast.success).toHaveBeenCalledWith("Model deleted");
+  });
+
+  it("can cancel a bulk deletion or confirm it for the visible selection", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(deleteModel).mockResolvedValueOnce({
+      ok: true,
+      value: { deletedCount: 1 },
+    });
+    render(
+      <ModelTable
+        models={dummyModels}
+        providers={dummyProviders}
+        onRefresh={onRefresh}
+      />,
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+    const bulkDelete = screen.getByRole("button", { name: /^delete$/i });
+    await user.click(bulkDelete);
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(deleteModel).not.toHaveBeenCalled();
+    await user.click(bulkDelete);
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(deleteModel).toHaveBeenCalledWith(["m1"]);
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
   });
 
   it("chunks >1000 selected IDs into 1000-item batches for bulk delete and enable/disable", async () => {

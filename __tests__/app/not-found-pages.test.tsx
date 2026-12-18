@@ -8,6 +8,8 @@ import MainNotFound from "@/app/(main)/not-found";
 import ProjectChatNotFound from "@/app/(main)/projects/[id]/[chatId]/not-found";
 import ProjectNotFound from "@/app/(main)/projects/[id]/not-found";
 import RootNotFound from "@/app/not-found";
+import ModelNotFound from "@/app/settings/models/[id]/not-found";
+import ProviderNotFound from "@/app/settings/providers/[id]/not-found";
 import PromptNotFound from "@/app/settings/prompts/[id]/not-found";
 import SkillNotFound from "@/app/settings/skills/[id]/not-found";
 import ConnectorNotFound from "@/app/settings/connectors/[id]/not-found";
@@ -91,6 +93,15 @@ describe("Not Found Pages", () => {
     expect(screen.getByText("Skill not found")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /back to skills/i });
     expect(link).toHaveAttribute("href", ROUTES.SETTINGS.SKILLS.path);
+  });
+
+  it.each([
+    ["Model", ModelNotFound, "Back to models", ROUTES.SETTINGS.MODELS.path],
+    ["Provider", ProviderNotFound, "Back to providers", ROUTES.SETTINGS.PROVIDERS.path],
+  ] as const)("links the %s not-found page back to its list", (Resource, NotFound, LinkName, Destination) => {
+    render(<NotFound />);
+    expect(screen.getByText(`${Resource} not found`)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: LinkName })).toHaveAttribute("href", Destination);
   });
 
   it("renders WorkflowNotFound with link to workflows", () => {

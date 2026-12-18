@@ -1,10 +1,36 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResponsiveDetails } from "@/components/ui/responsive-details";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
+const Mobile = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/hooks/use-is-mobile", () => ({ useIsMobile: Mobile }));
+
+afterEach(() => Mobile.mockReturnValue(false));
+
 describe("ResponsiveDetails", () => {
+  it.each([undefined, "Settings for this session"] )(
+    "shows a mobile drawer with the provided description (%s)",
+    async (Description) => {
+      Mobile.mockReturnValue(true);
+      render(
+        <ResponsiveDetails
+          trigger={<button type="button">Open details</button>}
+          title="Session details"
+          description={Description}
+        >
+          <p>Session content</p>
+        </ResponsiveDetails>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Open details" }));
+      const Drawer = await screen.findByRole("dialog", { name: "Session details" });
+      expect(Drawer).toHaveAttribute("data-slot", "drawer-content");
+      expect(Drawer).toHaveAccessibleDescription(Description ?? "");
+      expect(screen.getByText("Session content")).toBeVisible();
+    },
+  );
+
   it("renders trigger element without error", () => {
     render(
       <TooltipProvider>
@@ -46,6 +72,7 @@ describe("ResponsiveDetails", () => {
           trigger={<button type="button">Click Me</button>}
           tooltip="Click tooltip"
           title="Modal Title"
+          description="Desktop details"
         >
           <p>Modal body content</p>
         </ResponsiveDetails>
@@ -55,7 +82,7 @@ describe("ResponsiveDetails", () => {
     const button = screen.getByRole("button", { name: "Click Me" });
     await user.click(button);
 
-    expect(await screen.findByText("Modal Title")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Modal Title" })).toHaveAccessibleDescription("Desktop details");
     expect(screen.getByText("Modal body content")).toBeInTheDocument();
   });
 });

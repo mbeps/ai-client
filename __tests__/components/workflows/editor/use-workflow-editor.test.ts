@@ -1,11 +1,16 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
+import { regenerateWebhookSecret } from "@/actions/workflows/regenerate-webhook-secret";
 import { useWorkflowEditor } from "@/components/workflows/editor/use-workflow-editor";
+import { ROUTES } from "@/config/routes";
 import { hydrateWorkflowFormState } from "@/components/workflows/editor/workflow-editor-helpers";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
   type WorkflowNode,
+  type WorkflowEdge,
   type WorkflowWithGraph,
 } from "@/types/workflows/workflow";
 
@@ -20,6 +25,12 @@ vi.mock("@/actions/workflows/update-workflow", () => ({
 }));
 vi.mock("@/actions/workflows/get-workflow", () => ({
   getWorkflow: (...args: unknown[]) => mockGetWorkflow(...args),
+}));
+vi.mock("@/actions/workflows/delete-workflow", () => ({
+  deleteWorkflow: vi.fn(),
+}));
+vi.mock("@/actions/workflows/regenerate-webhook-secret", () => ({
+  regenerateWebhookSecret: vi.fn(),
 }));
 
 const mockPush = vi.fn();
@@ -94,7 +105,7 @@ const mockFormState = {
   setWebhookSecret: vi.fn(),
   nodes: [] as WorkflowNode[],
   setNodes: vi.fn(),
-  edges: [],
+  edges: [] as WorkflowEdge[],
   setEdges: vi.fn(),
   mcpServers: [],
   knowledgebases: [],
@@ -126,6 +137,8 @@ function makeTriggerNode(): WorkflowNode {
 describe("workflow requiresFileUpload single source of truth", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFormState.name = "Spreadsheets";
+    mockFormState.edges = [];
     mockFormState.requiresFileUpload = false;
     mockFormState.nodes = [makeTriggerNode()];
     mockFormState.setRequiresFileUpload = vi.fn((val: boolean) => {
@@ -134,6 +147,226 @@ describe("workflow requiresFileUpload single source of truth", () => {
     mockFormState.setNodes = vi.fn((nodes: WorkflowNode[]) => {
       mockFormState.nodes = nodes;
     });
+  });
+
+  it("updates and lays out nodes while removing edges incident to a deleted node", () => {
+    mockFormState.edges = [
+      {
+        id: "out",
+        sourceNodeId: "trigger-1",
+        targetNodeId: "step",
+        sourceHandle: "main",
+        targetHandle: "main",
+      },
+      {
+        id: "in",
+        sourceNodeId: "step",
+        targetNodeId: "trigger-1",
+        sourceHandle: "main",
+        targetHandle: "main",
+      },
+      {
+        id: "retained",
+        sourceNodeId: "step",
+        targetNodeId: "next",
+        sourceHandle: "main",
+        targetHandle: "main",
+      },
+    ];
+    const { result } = renderHook(() =>
+      useWorkflowEditor({ id: "wf-1", isNew: false, handleApiError: vi.fn() }),
+    );
+    act(() => result.current.handleAddNode("ai_step", { x: 0, y: 0 }));
+    act(() =>
+      result.current.handleAddNode(
+        "manual_trigger",
+        { x: 0, y: 0 },
+        { ...makeTriggerNode(), id: "next" },
+      ),
+    );
+    act(() =>
+      result.current.handleUpdateNode("trigger-1", { name: "Renamed" }),
+    );
+    expect(mockFormState.nodes[0].name).toBe("Renamed");
+    expect(mockFormState.nodes).toHaveLength(3);
+    act(() => result.current.handleAutoLayout());
+    expect(mockFormState.nodes[0].position).not.toEqual({ x: 80, y: 180 });
+    act(() => result.current.handleDeleteNode("trigger-1"));
+    expect(mockFormState.nodes.some((node) => node.id === "trigger-1")).toBe(
+      false,
+    );
+    expect(mockFormState.setEdges).toHaveBeenLastCalledWith([
+      mockFormState.edges[2],
+    ]);
+  });
+
+  it("does not save a blank name or invalid graph", async () => {
+    const { result } = renderHook(() =>
+      useWorkflowEditor({ id: "wf-1", isNew: false, handleApiError: vi.fn() }),
+    );
+    mockFormState.name = " ";
+    await act(() => result.current.handleSave());
+    expect(toast.error).toHaveBeenCalledWith("Please enter a workflow name");
+    mockFormState.name = "Workflow";
+    mockFormState.edges = [
+      {
+        id: "cycle",
+        sourceNodeId: "trigger-1",
+        targetNodeId: "trigger-1",
+        sourceHandle: "main",
+        targetHandle: "main",
+      },
+    ];
+    await act(() => result.current.handleSave());
+    expect(toast.error).toHaveBeenLastCalledWith("Workflow contains a cycle");
+    expect(mockUpdateWorkflow).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "reports failed saves and clears pending state (new=%s)",
+    async (isNew) => {
+      const handleApiError = vi.fn();
+      const error = { code: "INTERNAL", message: "Save unavailable" };
+      const action = isNew ? mockCreateWorkflow : mockUpdateWorkflow;
+      action
+        .mockResolvedValueOnce({ ok: false, error })
+        .mockRejectedValueOnce(new Error("Offline"));
+      const { result } = renderHook(() =>
+        useWorkflowEditor({ id: "wf-1", isNew, handleApiError }),
+      );
+      await act(() => result.current.handleSave());
+      expect(handleApiError).toHaveBeenCalledWith(
+        error,
+        isNew ? "Failed to create workflow" : "Failed to update workflow",
+      );
+      await act(() => result.current.handleSave());
+      expect(handleApiError).toHaveBeenLastCalledWith(
+        new Error("Offline"),
+        "Failed to save workflow",
+      );
+      expect(result.current.isSaving).toBe(false);
+      expect(mockPush).not.toHaveBeenCalled();
+    },
+  );
+
+  it("creates a workflow and redirects to its editor when no chat panel was requested", async () => {
+    mockCreateWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: { id: "new-workflow" },
+    });
+    const { result } = renderHook(() =>
+      useWorkflowEditor({ id: "new", isNew: true, handleApiError: vi.fn() }),
+    );
+    await act(() => result.current.handleSave());
+    expect(mockPush).toHaveBeenCalledWith(
+      ROUTES.WORKFLOWS.AUTOMATIONS.detail("new-workflow"),
+    );
+  });
+
+  it("reflows overlapping nodes after builder edits, but not on a new workflow or failed fetch", async () => {
+    const { result, rerender } = renderHook(
+      ({ isNew }) =>
+        useWorkflowEditor({ id: "wf-1", isNew, handleApiError: vi.fn() }),
+      {
+        initialProps: { isNew: true },
+      },
+    );
+    await act(() => result.current.handleWorkflowMutated());
+    expect(mockGetWorkflow).not.toHaveBeenCalled();
+    rerender({ isNew: false });
+    const nodes = [makeTriggerNode(), { ...makeTriggerNode(), id: "next" }];
+    mockGetWorkflow.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({
+      ok: true,
+      value: { id: "wf-1", name: "Edited", nodes, edges: [] },
+    });
+    await act(() => result.current.handleWorkflowMutated());
+    expect(mockFormState.setNodes).not.toHaveBeenCalled();
+    await act(() => result.current.handleWorkflowMutated());
+    expect(mockFormState.setNodes).toHaveBeenNthCalledWith(1, nodes);
+    expect(mockFormState.nodes[0].position).not.toEqual(
+      mockFormState.nodes[1].position,
+    );
+  });
+
+  it("only opens builder chat after saving an existing valid workflow", async () => {
+    const handleApiError = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ isNew }) => useWorkflowEditor({ id: "wf-1", isNew, handleApiError }),
+      {
+        initialProps: { isNew: true },
+      },
+    );
+    expect(await result.current.handleSaveForBuilderChat()).toBe(false);
+    expect(mockUpdateWorkflow).not.toHaveBeenCalled();
+    rerender({ isNew: false });
+    mockFormState.name = "";
+    expect(await result.current.handleSaveForBuilderChat()).toBe(false);
+    mockFormState.name = "Workflow";
+    const error = { code: "INTERNAL", message: "Save unavailable" };
+    mockUpdateWorkflow
+      .mockResolvedValueOnce({ ok: false, error })
+      .mockResolvedValueOnce({ ok: true, value: { id: "wf-1" } });
+    expect(await result.current.handleSaveForBuilderChat()).toBe(false);
+    expect(handleApiError).toHaveBeenCalledWith(
+      error,
+      "Failed to save workflow before chat",
+    );
+    mockGetWorkflow.mockRejectedValueOnce(new Error("Refresh failed"));
+    expect(await result.current.handleSaveForBuilderChat()).toBe(true);
+    expect(mockFormState.setNodes).not.toHaveBeenCalled();
+  });
+
+  it("regenerates existing webhook secrets and reports a failed regeneration", async () => {
+    const handleApiError = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ isNew }) => useWorkflowEditor({ id: "wf-1", isNew, handleApiError }),
+      {
+        initialProps: { isNew: true },
+      },
+    );
+    await result.current.handleRegenerateWebhookSecret();
+    expect(regenerateWebhookSecret).not.toHaveBeenCalled();
+    rerender({ isNew: false });
+    const error = { code: "INTERNAL", message: "Rotation failed" } as const;
+    vi.mocked(regenerateWebhookSecret)
+      .mockResolvedValueOnce({ ok: false, error })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { webhookSecret: "replacement" },
+      });
+    await result.current.handleRegenerateWebhookSecret();
+    expect(handleApiError).toHaveBeenCalledWith(
+      error,
+      "Failed to regenerate webhook secret",
+    );
+    await result.current.handleRegenerateWebhookSecret();
+    expect(mockFormState.setWebhookSecret).toHaveBeenCalledWith("replacement");
+  });
+
+  it("resets the deletion state after returned failures, rejections, and success", async () => {
+    const handleApiError = vi.fn();
+    const error = { code: "INTERNAL", message: "Delete failed" } as const;
+    vi.mocked(deleteWorkflow)
+      .mockResolvedValueOnce({ ok: false, error })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ok: true, value: undefined });
+    const { result } = renderHook(() =>
+      useWorkflowEditor({ id: "wf-1", isNew: false, handleApiError }),
+    );
+    await act(() => result.current.handleDelete());
+    expect(handleApiError).toHaveBeenCalledWith(
+      error,
+      "Failed to delete workflow",
+    );
+    await act(() => result.current.handleDelete());
+    expect(handleApiError).toHaveBeenLastCalledWith(
+      new Error("Offline"),
+      "Failed to delete workflow",
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+    await act(() => result.current.handleDelete());
+    expect(mockPush).toHaveBeenCalledWith(ROUTES.WORKFLOWS.AUTOMATIONS.path);
+    expect(result.current.isDeleting).toBe(false);
   });
 
   it("hydrates requiresFileUpload strictly from workflow.requiresFileUpload without mutating nodes", () => {

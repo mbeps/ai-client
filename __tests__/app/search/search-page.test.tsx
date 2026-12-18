@@ -103,30 +103,32 @@ describe("SearchPage", () => {
         },
       ],
     });
+    const CustomAgent = {
+      id: "agent-1",
+      userId: "user-1",
+      name: "Custom Coder",
+      description: "Writes TypeScript",
+      prompt: "Be concise",
+      subagentPrompt: null,
+      modelId: null,
+      reasoningEffort: null,
+      knowledgebaseIds: [],
+      tools: null,
+      skillMode: "dynamic",
+      skillIds: [],
+      promptMode: null,
+      promptIds: [],
+      subagentIds: ["builtin:researcher"],
+      guardrails: null,
+      usedByCount: 3,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
     mockListAgents.mockResolvedValueOnce({
       ok: true,
       value: [
-        {
-          id: "agent-1",
-          userId: "user-1",
-          name: "Custom Coder",
-          description: "Writes TypeScript",
-          prompt: "Be concise",
-          subagentPrompt: null,
-          modelId: null,
-          reasoningEffort: null,
-          knowledgebaseIds: [],
-          tools: null,
-          skillMode: "dynamic",
-          skillIds: [],
-          promptMode: null,
-          promptIds: [],
-          subagentIds: ["builtin:researcher"],
-          guardrails: null,
-          usedByCount: 3,
-          createdAt: NOW,
-          updatedAt: NOW,
-        },
+        CustomAgent,
+        { ...CustomAgent, id: "agent-2", usedByCount: undefined },
       ],
     });
 
@@ -147,6 +149,10 @@ describe("SearchPage", () => {
       expect(screen.getByTestId(`agent-card-${builtIn.id}`)).toBeInTheDocument();
     }
     expect(element.props.initialAgents.find((a: Agent) => a.id === "agent-1")?.usedByCount).toBe(3);
+    expect(
+      element.props.initialAgents.find((Entry: Agent) => Entry.id === "agent-2")
+        ?.usedByCount,
+    ).toBe(0);
   });
 
   it("propagates thrown redirects/errors instead of swallowing them", async () => {

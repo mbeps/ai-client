@@ -1,7 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import type { WorkflowNode, WorkflowRunItem, WorkflowWithGraph } from "@/types/workflows/workflow";
+import type {
+  WorkflowNode,
+  WorkflowNodeRunState,
+  WorkflowRunItem,
+  WorkflowWithGraph,
+} from "@/types/workflows/workflow";
 
 const mockGetWorkflowRun = vi.hoisted(() => vi.fn());
 const mockGetWorkflow = vi.hoisted(() => vi.fn());
@@ -10,6 +16,7 @@ const mockApproveWorkflowRunAction = vi.hoisted(() => vi.fn());
 const mockGetAttachmentArtifact = vi.hoisted(() => vi.fn());
 const mockStartWorkflowRunAction = vi.hoisted(() => vi.fn());
 const mockGetWorkflowRunRealtimeToken = vi.hoisted(() => vi.fn());
+const mockSubscribe = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
 const mockToastSuccess = vi.hoisted(() => vi.fn());
 
@@ -42,7 +49,10 @@ const mockRealtimeState = vi.hoisted(() => ({
 const mockHandleApiError = vi.hoisted(() => vi.fn());
 
 vi.mock("inngest/react", () => ({
-  useRealtime: () => mockRealtimeState,
+  useRealtime: (options: unknown) => {
+    mockSubscribe(options);
+    return mockRealtimeState;
+  },
 }));
 vi.mock("@/hooks/use-api-error", () => ({
   useApiError: () => ({ handleApiError: mockHandleApiError }),
@@ -55,12 +65,492 @@ import { useWorkflowRunArtifacts } from "@/components/workflows/run/use-workflow
 import { useWorkflowRunData } from "@/components/workflows/run/use-workflow-run-data";
 import { useWorkflowRunStream } from "@/components/workflows/run/use-workflow-run-stream";
 
+function makeRun(status: WorkflowRunItem["status"]): WorkflowRunItem {
+  return {
+    id: "run-1",
+    workflowId: "wf-1",
+    userId: "u-1",
+    triggerType: "manual",
+    status,
+    currentNodeId: null,
+    dryRun: false,
+    initialData: {},
+    nodeStates: {},
+    contextData: {},
+    inputAttachmentIds: [],
+    outputAttachmentIds: [],
+    errorMessage: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+const workflow = {
+  id: "wf-1",
+  nodes: [],
+  edges: [],
+} as unknown as WorkflowWithGraph;
+
 describe("Workflow Run Hooks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRealtimeState.messages = { all: [] };
     mockRealtimeState.error = null;
     mockRealtimeState.connectionStatus = "closed";
+  });
+
+  it("reduces node progress, approval, and completion messages into visible run state", () => {
+    const setSelectedNodeId = vi.fn();
+    const loadAttachmentUrls = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(() => {
+      const [run, setRun] = useState<WorkflowRunItem | null>(() =>
+        makeRun("running"),
+      );
+      const [nodeStates, setNodeStates] = useState<
+        Record<string, WorkflowNodeRunState>
+      >({});
+      useWorkflowRunStream({
+        runId: "run-1",
+        run,
+        workflow,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        loadAttachmentUrls,
+      });
+      return { run, nodeStates };
+    });
+    const publish = (...events: unknown[]) => {
+      mockRealtimeState.messages = { all: events.map((data) => ({ data })) };
+      rerender();
+    };
+    publish(
+      { type: "workflow-start" },
+      { type: "workflow-node-start", nodeId: "node" },
+      { type: "workflow-node-skipped", nodeId: "skipped" },
+    );
+    expect(result.current.run).toMatchObject({
+      status: "running",
+      currentNodeId: "node",
+    });
+    expect(result.current.nodeStates.skipped.status).toBe("skipped");
+    expect(setSelectedNodeId).toHaveBeenLastCalledWith("node");
+
+    publish(
+      {
+        type: "tool-call",
+        toolCallId: "call",
+        toolName: "calculator",
+        args: {},
+        nodeId: "node",
+      },
+      {
+        type: "tool-result",
+        toolCallId: "call",
+        toolName: "calculator",
+        result: 42,
+      },
+    );
+    expect(result.current.nodeStates.node.toolCalls).toEqual([
+      expect.objectContaining({
+        toolCallId: "call",
+        result: 42,
+        status: "complete",
+      }),
+    ]);
+    publish({
+      type: "workflow-review-required",
+      nodeId: "node",
+      reviewPhase: "before",
+    });
+    expect(result.current.run?.status).toBe("awaiting_review");
+    publish({
+      type: "workflow-tool-approval-required",
+      nodeId: "node",
+      approvals: [],
+    });
+    expect(result.current.run?.status).toBe("awaiting_tool_approval");
+    publish(
+      {
+        type: "workflow-node-complete",
+        nodeId: "skipped",
+        state: { status: "skipped" },
+      },
+      {
+        type: "workflow-node-complete",
+        nodeId: "node",
+        state: { status: "completed" },
+        outputAttachmentIds: ["output"],
+      },
+      { type: "workflow-complete", outputAttachmentIds: ["output", "final"] },
+    );
+    expect(result.current.run).toMatchObject({
+      status: "completed",
+      currentNodeId: null,
+      outputAttachmentIds: ["output", "final"],
+    });
+    expect(result.current.nodeStates.node.status).toBe("completed");
+    expect(loadAttachmentUrls.mock.calls).toEqual([
+      [["output"]],
+      [["output", "final"]],
+    ]);
+    expect(mockToastSuccess).toHaveBeenCalledWith("Workflow run completed");
+  });
+
+  it("ignores malformed messages and orphan tool events, and records a node failure without a code", () => {
+    mockRealtimeState.messages = {
+      all: [
+        null,
+        "bad data",
+        {},
+        {
+          data: {
+            type: "tool-call",
+            toolCallId: "orphan",
+            toolName: "calculator",
+            args: {},
+          },
+        },
+        {
+          data: {
+            type: "tool-result",
+            toolCallId: "orphan",
+            toolName: "calculator",
+            result: 42,
+          },
+        },
+        { data: { type: "error", message: "No active node" } },
+        { data: { type: "workflow-start" } },
+        { data: { type: "workflow-node-start", nodeId: "node" } },
+        {
+          data: {
+            type: "workflow-review-required",
+            nodeId: "node",
+            reviewPhase: "before",
+          },
+        },
+        {
+          data: {
+            type: "workflow-tool-approval-required",
+            nodeId: "node",
+            approvals: [],
+          },
+        },
+        { data: { type: "workflow-complete", outputAttachmentIds: [] } },
+        { data: { type: "error", message: "Step failed" } },
+      ] as Array<{ data?: unknown }>,
+    };
+    const setSelectedNodeId = vi.fn();
+    const loadAttachmentUrls = vi.fn();
+    const { result } = renderHook(() => {
+      const [run, setRun] = useState<WorkflowRunItem | null>(null);
+      const [nodeStates, setNodeStates] = useState<
+        Record<string, WorkflowNodeRunState>
+      >({});
+      const stream = useWorkflowRunStream({
+        runId: "run-1",
+        run,
+        workflow,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        loadAttachmentUrls,
+      });
+      return { ...stream, run, nodeStates };
+    });
+    expect(result.current.streamError).toBe("Step failed");
+    expect(result.current.run).toBeNull();
+    expect(result.current.nodeStates).toEqual({
+      node: expect.objectContaining({
+        status: "failed",
+        errorMessage: "Step failed",
+      }),
+    });
+    expect(mockHandleApiError).toHaveBeenCalledWith(new Error("Step failed"));
+  });
+
+  it("marks the current run failed when a progress event reports an error", () => {
+    mockRealtimeState.messages = {
+      all: [{ data: { type: "error", message: "Run cancelled" } }],
+    };
+    const setSelectedNodeId = vi.fn();
+    const loadAttachmentUrls = vi.fn();
+    const { result } = renderHook(() => {
+      const [run, setRun] = useState<WorkflowRunItem | null>(() =>
+        makeRun("running"),
+      );
+      const [nodeStates, setNodeStates] = useState<
+        Record<string, WorkflowNodeRunState>
+      >({});
+      const stream = useWorkflowRunStream({
+        runId: "run-1",
+        run,
+        workflow,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        loadAttachmentUrls,
+      });
+      return { ...stream, run, nodeStates };
+    });
+    expect(result.current.run).toMatchObject({
+      id: "run-1",
+      status: "failed",
+      errorMessage: "Run cancelled",
+    });
+    expect(result.current.nodeStates).toEqual({});
+  });
+
+  it("falls back to generic errors for empty start refusals and unavailable reconciliation", async () => {
+    const run = makeRun("pending");
+    const callbacks = {
+      setRun: vi.fn(),
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    mockStartWorkflowRunAction.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    const { result, rerender } = renderHook(() =>
+      useWorkflowRunStream({ runId: run.id, run, workflow, ...callbacks }),
+    );
+    await waitFor(() =>
+      expect(result.current.streamError).toBe("Failed to start workflow run"),
+    );
+    mockRealtimeState.error = "closed";
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "No record" },
+    });
+    rerender();
+    await waitFor(() =>
+      expect(result.current.streamError).toBe("Workflow stream error"),
+    );
+    expect(callbacks.setRun).not.toHaveBeenCalled();
+  });
+
+  it("does not surface an old dispatch error or reconcile an old record after switching runs", async () => {
+    const oldRun = makeRun("pending");
+    const newRun = { ...makeRun("running"), id: "run-2" };
+    const callbacks = {
+      setRun: vi.fn(),
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    let rejectStart!: (reason: unknown) => void;
+    let finishLookup!: (value: unknown) => void;
+    mockStartWorkflowRunAction.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectStart = reject;
+        }),
+    );
+    mockGetWorkflowRun.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    mockRealtimeState.error = new Error("Old stream closed");
+    const { rerender, result } = renderHook(
+      ({ run }) =>
+        useWorkflowRunStream({
+          runId: run.id,
+          run,
+          workflow,
+          ...callbacks,
+        }),
+      { initialProps: { run: oldRun } },
+    );
+    mockRealtimeState.error = null;
+    rerender({ run: newRun });
+    await act(async () => {
+      rejectStart(new Error("Old dispatch failed"));
+      finishLookup({ ok: true, value: { ...oldRun, status: "completed" } });
+    });
+    expect(result.current.streamError).toBeNull();
+    expect(callbacks.setRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error("Dispatch unavailable"), "Dispatch unavailable"],
+    ["non-error", "Failed to start workflow run"],
+  ])(
+    "reports a rejected run start and retries without duplicate dispatches (%s)",
+    async (error, message) => {
+      mockStartWorkflowRunAction
+        .mockRejectedValueOnce(error)
+        .mockResolvedValueOnce({ ok: true, value: { started: true } });
+      const run = makeRun("pending");
+      const callbacks = {
+        setRun: vi.fn(),
+        setNodeStates: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+        loadAttachmentUrls: vi.fn(),
+      };
+      const { result } = renderHook(() =>
+        useWorkflowRunStream({ runId: run.id, run, workflow, ...callbacks }),
+      );
+      act(() => result.current.retryStart());
+      expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(result.current.streamError).toBe(message));
+      await act(async () => result.current.retryStart());
+      expect(mockStartWorkflowRunAction).toHaveBeenCalledTimes(2);
+      expect(result.current.streamError).toBeNull();
+    },
+  );
+
+  it("does not subscribe or retry when no run is selected", async () => {
+    const { result } = renderHook(() =>
+      useWorkflowRunStream({
+        runId: "",
+        run: null,
+        workflow: null,
+        setRun: vi.fn(),
+        setNodeStates: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+        loadAttachmentUrls: vi.fn(),
+      }),
+    );
+    act(() => result.current.retryStart());
+    const options = mockSubscribe.mock.lastCall?.[0];
+    expect(options.enabled).toBe(false);
+    await expect(options.token()).rejects.toThrow("No runId");
+    expect(mockStartWorkflowRunAction).not.toHaveBeenCalled();
+    expect(mockGetWorkflowRunRealtimeToken).not.toHaveBeenCalled();
+  });
+
+  it("polls the database while active without overlapping reconciliation", async () => {
+    const run = makeRun("awaiting_tool_approval");
+    const callbacks = {
+      setRun: vi.fn(),
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    vi.useFakeTimers();
+    try {
+      mockRealtimeState.connectionStatus = "open";
+      let finish!: (value: unknown) => void;
+      mockGetWorkflowRun
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce({
+          ok: true,
+          value: { ...run, status: "completed" },
+        });
+      const { unmount } = renderHook(() =>
+        useWorkflowRunStream({ runId: run.id, run, workflow, ...callbacks }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(mockGetWorkflowRun).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        finish({ ok: true, value: run });
+      });
+      expect(callbacks.setRun).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "awaiting_tool_approval" }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(callbacks.setRun).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "completed" }),
+      );
+      expect(callbacks.loadAttachmentUrls).not.toHaveBeenCalled();
+      unmount();
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(mockGetWorkflowRun).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handles token failures and surfaces the stream error when the database cannot recover the run", async () => {
+    mockRealtimeState.error = new Error("Stream disconnected");
+    mockGetWorkflowRun.mockRejectedValueOnce(new Error("Database unavailable"));
+    const run = makeRun("running");
+    const callbacks = {
+      setRun: vi.fn(),
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    const { result } = renderHook(() =>
+      useWorkflowRunStream({ runId: "run-1", run, workflow, ...callbacks }),
+    );
+    await waitFor(() =>
+      expect(result.current.streamError).toBe("Stream disconnected"),
+    );
+    expect(callbacks.setRun).not.toHaveBeenCalled();
+    const options = mockSubscribe.mock.lastCall?.[0];
+    mockGetWorkflowRunRealtimeToken
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { message: "Token unavailable" },
+      })
+      .mockResolvedValueOnce({ ok: true, value: "fixture-token" });
+    await expect(options.token()).rejects.toThrow("Token unavailable");
+    await expect(options.token()).resolves.toBe("fixture-token");
+    expect(mockGetWorkflowRunRealtimeToken).toHaveBeenLastCalledWith("run-1");
+  });
+
+  it("uses the persisted failure reason when the stream drops", async () => {
+    const run = makeRun("running");
+    mockRealtimeState.error = "Stream disconnected";
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: { ...run, status: "failed", errorMessage: "Persisted reason" },
+    });
+    const setRun = vi.fn();
+    const callbacks = {
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    const { result } = renderHook(() =>
+      useWorkflowRunStream({
+        runId: run.id,
+        run,
+        workflow,
+        setRun,
+        ...callbacks,
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.streamError).toBe("Persisted reason"),
+    );
+    expect(setRun).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+  });
+
+  it("does not replace a persisted failure without details with a transport error", async () => {
+    const run = makeRun("awaiting_review");
+    const callbacks = {
+      setRun: vi.fn(),
+      setNodeStates: vi.fn(),
+      setSelectedNodeId: vi.fn(),
+      loadAttachmentUrls: vi.fn(),
+    };
+    mockRealtimeState.error = new Error("Stream disconnected");
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: { ...run, status: "failed" },
+    });
+    const { result } = renderHook(() =>
+      useWorkflowRunStream({ runId: run.id, run, workflow, ...callbacks }),
+    );
+    await waitFor(() =>
+      expect(callbacks.setRun).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "failed" }),
+      ),
+    );
+    expect(result.current.streamError).toBeNull();
   });
 
   it("useWorkflowRunData exposes loadError with retryLoad and guards optimistic status updates", async () => {

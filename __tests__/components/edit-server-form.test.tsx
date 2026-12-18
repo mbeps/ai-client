@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { disconnectMcpOAuth } from "@/actions/mcp-servers/disconnect-mcp-oauth";
+import { initiateMcpOAuth } from "@/actions/mcp-servers/initiate-mcp-oauth";
 import { updateInstalledServerHeaders } from "@/actions/mcp-servers/update-installed-server-headers";
 import { updateMcpServer } from "@/actions/mcp-servers/update-mcp-server";
 import { EditServerForm } from "@/components/mcp/edit-server-form";
@@ -25,6 +28,12 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/actions/mcp-servers/update-mcp-server", () => ({
   updateMcpServer: vi.fn(),
+}));
+vi.mock("@/actions/mcp-servers/initiate-mcp-oauth", () => ({
+  initiateMcpOAuth: vi.fn(),
+}));
+vi.mock("@/actions/mcp-servers/disconnect-mcp-oauth", () => ({
+  disconnectMcpOAuth: vi.fn(),
 }));
 
 vi.mock(
@@ -83,13 +92,19 @@ describe("EditServerForm — header masking (SEC-07)", () => {
     const noAuthServer: McpServer = {
       ...serverWithAuthHeader,
       headers: null,
-      authType: "none",
     };
     render(<EditServerForm server={noAuthServer} />);
     expect(
       screen.queryByRole("button", { name: /advanced settings/i }),
     ).toBeNull();
     expect(screen.queryByLabelText(/api key/i)).toBeNull();
+  });
+
+  it("shows an empty URL field if a legacy server has no URL", () => {
+    render(
+      <EditServerForm server={{ ...serverWithAuthHeader, url: undefined }} />,
+    );
+    expect(screen.getByRole("textbox", { name: /url/i })).toHaveValue("");
   });
 });
 
@@ -209,4 +224,170 @@ describe("EditServerForm — submission", () => {
     render(<EditServerForm server={serverWithAuthHeader} />);
     expect(screen.queryByLabelText(/public server/i)).toBeNull();
   });
+
+  it.each([
+    [false, "Failed to update server"],
+    [true, "Failed to update configuration"],
+  ])(
+    "reports save failure without refreshing (installed=%s)",
+    async (isInstalled, message) => {
+      const action = isInstalled
+        ? updateInstalledServerHeaders
+        : updateMcpServer;
+      vi.mocked(action).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "" },
+      });
+      render(
+        <EditServerForm server={{ ...serverWithAuthHeader, isInstalled }} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+      expect(mockLoadMcpServers).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [false, "Failed to update server"],
+    [true, "Failed to update headers"],
+  ])("reports rejected saves (installed=%s)", async (isInstalled, message) => {
+    const action = isInstalled ? updateInstalledServerHeaders : updateMcpServer;
+    vi.mocked(action).mockRejectedValueOnce(new Error("Disconnected"));
+    render(
+      <EditServerForm server={{ ...serverWithAuthHeader, isInstalled }} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes connector state when OAuth is already authorized", async () => {
+    vi.mocked(initiateMcpOAuth).mockResolvedValueOnce({
+      ok: true,
+      value: { alreadyAuthorized: true },
+    });
+    render(
+      <EditServerForm
+        server={{
+          ...serverWithAuthHeader,
+          authType: "oauth",
+          oauthConnected: false,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /connect account/i }));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledOnce());
+    expect(initiateMcpOAuth).toHaveBeenCalledWith({ serverId: "srv-1" });
+    expect(toast.success).toHaveBeenCalledWith("OAuth already authorized");
+    expect(mockLoadMcpServers).toHaveBeenCalledOnce();
+  });
+
+  it("navigates to the OAuth authorization URL and stays put when none is returned", async () => {
+    // A same-document fragment exercises location.href without leaving jsdom.
+    const initialUrl = window.location.href;
+    vi.mocked(initiateMcpOAuth)
+      .mockResolvedValueOnce({ ok: true, value: { alreadyAuthorized: false } })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          alreadyAuthorized: false,
+          authorizationUrl: "#oauth-authorization",
+        },
+      });
+    render(
+      <EditServerForm
+        server={{
+          ...serverWithAuthHeader,
+          authType: "oauth",
+          oauthConnected: false,
+        }}
+      />,
+    );
+    const button = screen.getByRole("button", { name: /connect account/i });
+    try {
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(window.location.href).toBe(initialUrl);
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(window.location.hash).toBe("#oauth-authorization"),
+      );
+      expect(initiateMcpOAuth).toHaveBeenCalledTimes(2);
+      expect(mockRefresh).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, "", initialUrl);
+    }
+  });
+
+  it("refreshes connector state after disconnecting OAuth", async () => {
+    vi.mocked(disconnectMcpOAuth).mockResolvedValueOnce({
+      ok: true,
+      value: undefined,
+    });
+    render(
+      <EditServerForm
+        server={{
+          ...serverWithAuthHeader,
+          authType: "oauth",
+          oauthConnected: true,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /disconnect/i }));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledOnce());
+    expect(disconnectMcpOAuth).toHaveBeenCalledWith({ serverId: "srv-1" });
+    expect(toast.success).toHaveBeenCalledWith("OAuth disconnected");
+  });
+
+  it.each([
+    [
+      false,
+      "connect account",
+      "Failed to initiate OAuth",
+      "Failed to initiate OAuth authorization",
+    ],
+    [
+      true,
+      "disconnect",
+      "Failed to disconnect OAuth",
+      "Failed to disconnect OAuth",
+    ],
+  ])(
+    "handles returned and rejected OAuth errors (connected=%s)",
+    async (oauthConnected, label, fallback, rejected) => {
+      const action = oauthConnected ? disconnectMcpOAuth : initiateMcpOAuth;
+      vi.mocked(action)
+        .mockResolvedValueOnce({
+          ok: false,
+          error: { code: "INTERNAL", message: "Service unavailable" },
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          error: { code: "INTERNAL", message: "" },
+        })
+        .mockRejectedValueOnce(new Error("Connection lost"));
+      render(
+        <EditServerForm
+          server={{
+            ...serverWithAuthHeader,
+            authType: "oauth",
+            oauthConnected,
+          }}
+        />,
+      );
+      for (const message of ["Service unavailable", fallback, rejected]) {
+        const button = screen.getByRole("button", {
+          name: new RegExp(label, "i"),
+        });
+        fireEvent.click(button);
+        await waitFor(() =>
+          expect(toast.error).toHaveBeenLastCalledWith(message),
+        );
+        await waitFor(() => expect(button).toBeEnabled());
+      }
+      expect(action).toHaveBeenCalledTimes(3);
+      expect(mockRefresh).not.toHaveBeenCalled();
+    },
+  );
 });

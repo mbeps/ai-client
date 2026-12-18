@@ -31,6 +31,11 @@ describe("SkillDetailsTab", () => {
     expect(screen.getByText(/31\/500/)).toBeInTheDocument();
   });
 
+  it("uses the generic name placeholder before a skill ID has been entered", () => {
+    render(<SkillDetailsTab {...defaultProps} displayName="" name="" />);
+    expect(screen.getByLabelText("Skill name")).toHaveAttribute("placeholder", "Skill Name");
+  });
+
   it("calls onDisplayNameChange when title changes", async () => {
     const user = userEvent.setup();
     const onDisplayNameChange = vi.fn();
