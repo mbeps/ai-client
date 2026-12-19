@@ -197,6 +197,7 @@ async function prepareAndPersistUserMessage(
     metadata: userMsgMetadata,
     attachments: params.attachments,
   });
+  params.onOptimisticMessage?.();
 
   const res = await persistUserTurnMessage(
     params.chatId,

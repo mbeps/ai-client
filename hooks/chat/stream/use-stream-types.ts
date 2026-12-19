@@ -163,6 +163,7 @@ export interface StreamResponseExecutionParams {
   reasoningEffort?: ReasoningEffort;
   approvalMode?: ApprovalMode;
   addMessage: (chatId: string, message: AddMessageParams) => void;
+  onOptimisticMessage?: () => void;
   updateMessageAttachments: (
     chatId: string,
     messageId: string,

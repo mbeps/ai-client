@@ -96,6 +96,7 @@ export function useChatMessageActions({
       reasoningEffort?: ReasoningEffort,
       subagentIds?: string[],
       approvalMode?: ApprovalMode,
+      onOptimisticMessage?: () => void,
     ): Promise<boolean> => {
       let targetChatId = chatId;
       if (!targetChatId && ensureChatId) {
@@ -128,7 +129,11 @@ export function useChatMessageActions({
         reasoningEffort,
         subagentIds,
         approvalMode,
-        ...(overrideChatId ? [overrideChatId] : []),
+        ...((onOptimisticMessage
+          ? [overrideChatId, onOptimisticMessage]
+          : overrideChatId
+            ? [overrideChatId]
+            : []) as [string?, (() => void)?]),
       );
       return sent !== false;
     },

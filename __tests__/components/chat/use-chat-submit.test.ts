@@ -45,6 +45,43 @@ function createOptions(overrides: Partial<Parameters<typeof useChatSubmit>[0]> =
 }
 
 describe("useChatSubmit", () => {
+  it("clears text when the optimistic message appears and restores it if persistence fails", async () => {
+    let accept!: () => void;
+    let finish!: (value: boolean) => void;
+    const onSend = vi.fn((...args: unknown[]) => {
+      accept = args[14] as () => void;
+      return new Promise<boolean>((resolve) => { finish = resolve; });
+    });
+    const opts = createOptions({ onSend });
+    const { result } = renderHook(() => useChatSubmit(opts));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.handleSend(); });
+    act(() => { accept(); });
+    expect(opts.setInput).toHaveBeenCalledWith("");
+    expect(opts.clearAttachments).not.toHaveBeenCalled();
+    await act(async () => { finish(false); await pending; });
+    expect(opts.setInput).toHaveBeenLastCalledWith("Hello world");
+  });
+
+  it("does not overwrite a newer draft when an optimistic send fails", async () => {
+    let accept!: () => void;
+    let finish!: (value: boolean) => void;
+    const onSend = vi.fn((...args: unknown[]) => {
+      accept = args[14] as () => void;
+      return new Promise<boolean>((resolve) => { finish = resolve; });
+    });
+    const opts = createOptions({ onSend });
+    const { result, rerender } = renderHook((props) => useChatSubmit(props), {
+      initialProps: opts,
+    });
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.handleSend(); });
+    act(() => { accept(); });
+    rerender({ ...opts, input: "A newer draft" });
+    await act(async () => { finish(false); await pending; });
+    expect(opts.setInput).not.toHaveBeenCalledWith("Hello world");
+  });
+
   it("clears composer state after onSend resolves successfully", async () => {
     let resolveSend!: (value: boolean) => void;
     const onSend = vi.fn(
@@ -202,6 +239,7 @@ describe("useChatSubmit", () => {
       "medium",
       ["sub-1"],
       "ask",
+      expect.any(Function),
     );
   });
 

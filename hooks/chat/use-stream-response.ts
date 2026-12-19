@@ -318,6 +318,7 @@ export function useStreamResponse(
       subagentIds?: string[],
       approvalMode?: ApprovalMode,
       overrideChatId?: string,
+      onOptimisticMessage?: () => void,
     ): Promise<boolean> => {
       const promptIds = Array.isArray(selectedPromptId)
         ? selectedPromptId
@@ -344,6 +345,7 @@ export function useStreamResponse(
         reasoningEffort,
         approvalMode,
         addMessage,
+        onOptimisticMessage,
         updateMessageAttachments,
         handleApiError,
         resetStreamingState,

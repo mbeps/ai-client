@@ -25,6 +25,7 @@ export interface UseChatSubmitOptions {
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
     approvalMode?: ApprovalMode,
+    onOptimisticMessage?: () => void,
   ) => unknown;
   isLoading?: boolean;
   isSendDisabled: boolean;
@@ -102,6 +103,21 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
     const promptIds = promptList.map((p) => p.id);
     const promptPayload = promptIds.length > 0 ? promptIds : undefined;
 
+    let clearedOptimistically = false;
+    const clearSubmittedInput = () => {
+      if (inputRef.current === submittedInput) {
+        inputRef.current = "";
+        setInput("");
+        clearedOptimistically = true;
+      }
+    };
+    const restoreSubmittedInput = () => {
+      if (clearedOptimistically && inputRef.current === "") {
+        inputRef.current = submittedInput;
+        setInput(submittedInput);
+      }
+    };
+
     try {
       const result = await onSend(
         submittedInput,
@@ -118,17 +134,20 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
         reasoningEffort,
         selectedSubagentIds,
         approvalMode,
+        clearSubmittedInput,
       );
-      if (result === false) return;
-
-      if (inputRef.current === submittedInput) {
-        setInput("");
+      if (result === false) {
+        restoreSubmittedInput();
+        return;
       }
+
+      if (!clearedOptimistically) clearSubmittedInput();
       clearAttachments();
       handleClearPrompts();
       setSelectedAssistant(null);
       clearSelectedSkills();
     } catch {
+      restoreSubmittedInput();
       // Preserve composer draft and selections when submission fails.
     } finally {
       isSubmittingRef.current = false;
