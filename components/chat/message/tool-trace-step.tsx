@@ -14,6 +14,19 @@ import {
 import { getInternalToolDisplayName } from "@/config/tools";
 import { cn } from "@/lib/utils";
 
+const DETAIL_FIELDS: Record<string, string[]> = {
+  manage_artifact: ["type"],
+  load_skill: ["skillName"],
+  get_file_url: ["fileName"],
+  app_help: ["topic"],
+  inspect_workspace: ["action", "resource"],
+  manage_project: ["action", "name"],
+  manage_agent: ["action", "name"],
+  manage_prompt: ["action", "title"],
+  manage_workflow: ["action", "name"],
+  manage_skill: ["action", "skillName", "name"],
+};
+
 /**
  * Properties for rendering an individual tool execution trace step.
  */
@@ -97,14 +110,14 @@ export function ToolTraceResultPanel({
       </div>
       <div
         className={cn(
-          "max-h-80 overflow-x-hidden overflow-y-auto rounded-md ring-1 ring-inset",
+          "max-h-80 overflow-auto rounded-lg border",
           isError
-            ? "bg-destructive/5 text-destructive ring-destructive/20"
-            : "bg-zinc-950/90 text-zinc-300 ring-white/5 dark:bg-black/40",
+            ? "border-destructive/20 bg-destructive/5 text-destructive"
+            : "border-border/60 bg-background/70 text-foreground/90",
         )}
       >
-        <div className="p-2.5">
-          <pre className="font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+        <div className="p-3">
+          <pre className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
             {typeof result === "string"
               ? result
               : JSON.stringify(result, null, 2)}
@@ -128,6 +141,23 @@ export function ToolTraceStep({
   result,
   state,
 }: ToolTraceStepProps) {
+  const isInternal =
+    (!serverName || serverName === "Internal" || serverName === "System") &&
+    !!getInternalToolDisplayName(toolName);
+  const fields =
+    isInternal && args && typeof args === "object" && !Array.isArray(args)
+      ? Object.entries(args)
+      : [];
+  const detail =
+    isInternal && args && typeof args === "object" && !Array.isArray(args)
+      ? (DETAIL_FIELDS[toolName] ?? [])
+          .map((key) => (args as Record<string, unknown>)[key])
+          .filter(
+            (value): value is string =>
+              typeof value === "string" && value.trim().length > 0,
+          )
+          .join(" ")
+      : "";
   const isError = state === "error";
   const isRunning = state === "running";
   const status: "running" | "error" | undefined = isRunning
@@ -155,6 +185,11 @@ export function ToolTraceStep({
               serverName={serverName}
               toolName={toolName}
             />
+            {detail && (
+              <span className="text-muted-foreground ml-1.5 text-xs">
+                · {detail}
+              </span>
+            )}
           </TraceTitle>
           <TraceDescription className="text-muted-foreground text-[11px]">
             {isRunning ? "Running..." : isError ? "Failed" : "Success"}
@@ -162,23 +197,39 @@ export function ToolTraceStep({
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
-        <div className="bg-muted/20 mt-2 space-y-3 rounded-md p-3">
+        <div className="border-border/60 bg-muted/20 mt-2 space-y-4 rounded-xl border p-3 sm:p-4">
           <TraceContextUsage args={args} result={result} />
-          <div>
-            <div className="mb-1.5 flex items-center gap-2">
-              <span className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
-                Arguments
-              </span>
-              <div className="bg-muted h-px flex-1" />
-            </div>
-            <div className="max-h-60 overflow-x-hidden overflow-y-auto rounded-md bg-zinc-950/90 ring-1 ring-white/5 ring-inset dark:bg-black/40">
-              <div className="p-2.5">
-                <pre className="font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-zinc-300">
+          {fields.length > 0 && (
+            <dl className="border-border/60 bg-background/70 divide-border/60 max-h-60 divide-y overflow-auto rounded-lg border">
+              {fields.map(([key, value]) => (
+                <div
+                  key={key}
+                  className="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(7rem,auto)_1fr] sm:gap-4"
+                >
+                  <dt className="text-muted-foreground text-xs font-medium">
+                    {key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")}
+                  </dt>
+                  <dd className="text-foreground min-w-0 text-xs break-words whitespace-pre-wrap">
+                    {typeof value === "string"
+                      ? value
+                      : JSON.stringify(value, null, 2)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <details open={fields.length === 0}>
+            <summary className="text-muted-foreground mb-1.5 cursor-pointer text-[10px] font-bold tracking-wider uppercase">
+              Arguments
+            </summary>
+            <div className="border-border/60 bg-background/70 max-h-60 overflow-auto rounded-lg border">
+              <div className="p-3">
+                <pre className="text-foreground/90 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
                   {JSON.stringify(args, null, 2)}
                 </pre>
               </div>
             </div>
-          </div>
+          </details>
           {!isRunning && (
             <ToolTraceResultPanel isError={isError} result={result} />
           )}

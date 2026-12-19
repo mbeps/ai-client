@@ -1,5 +1,9 @@
 import { tool } from "ai";
 import { z } from "zod";
+import {
+  CREATE_UPDATE_ACTIONS,
+  SKILL_MODES,
+} from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
@@ -22,7 +26,7 @@ const workflowFieldsSchema = {
   modelId: z.string().max(255).nullable().optional(),
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
   tools: z.array(z.string()).optional(),
-  skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
+  skillMode: z.enum(SKILL_MODES).optional(),
   skillIds: z.array(z.string()).optional(),
   knowledgeBaseIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
@@ -51,7 +55,7 @@ const TOP_LEVEL_NULLABLE_KEYS = new Set([
 ]);
 
 const manageWorkflowBaseSchema = z.object({
-  action: z.enum(["create", "update"]),
+  action: z.enum(CREATE_UPDATE_ACTIONS),
   id: z
     .uuid()
     .optional()

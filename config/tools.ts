@@ -72,7 +72,7 @@ export const INTERNAL_TOOL_CATALOGUE = [
     category: "Artifacts",
     defaultApproval: "auto",
     description:
-      "Displays an interactive artifact in a side panel: a markdown document, a multi-sheet spreadsheet, an HTML interface, or a Mermaid diagram. Use this when you want to render structured visual content, code side-by-side with the chat, or write large text. You have 4 modes: 'markdown', 'spreadsheet', 'html', and 'mermaid'.",
+      "Displays an interactive artifact in a side panel: a markdown document, a multi-sheet spreadsheet, an HTML interface, or a Mermaid diagram. Use this when you want to render structured visual content, code side-by-side with the chat, or write large text.",
     availability: "Registered when the tool is selected for the chat.",
   },
   {

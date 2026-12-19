@@ -80,6 +80,44 @@ describe("ToolTraceResultPanel", () => {
 });
 
 describe("ToolTraceStep", () => {
+  it("shows readable built-in arguments with the raw payload available", () => {
+    render(<ToolTraceStep toolCallId="tc" toolName="search_knowledge_base" isMcp={false} args={{ search_query: "project notes", limit: 3 }} state="running" />);
+    fireEvent.click(screen.getByText("Search Knowledge Base"));
+    expect(screen.getByText("search query")).toBeDefined();
+    expect(screen.getByText("project notes")).toBeDefined();
+    expect(screen.getByText("Arguments").closest("details")?.open).toBe(false);
+  });
+
+  it("shows the canvas type on the tool call", () => {
+    render(<ToolTraceStep toolCallId="canvas" toolName="manage_artifact" isMcp={false} args={{ type: "spreadsheet" }} state="running" />);
+    expect(screen.getByText("· spreadsheet")).toBeDefined();
+  });
+
+  it.each([
+    ["load_skill", { skillName: "writing-code" }, "writing-code"],
+    ["get_file_url", { fileName: "report.pdf" }, "report.pdf"],
+    ["app_help", { topic: "workflows" }, "workflows"],
+    ["inspect_workspace", { action: "list", resource: "projects" }, "list projects"],
+    ["manage_project", { action: "create", name: "Website" }, "create Website"],
+    ["manage_agent", { action: "update", name: "Helper" }, "update Helper"],
+    ["manage_prompt", { action: "create", title: "Draft" }, "create Draft"],
+    ["manage_workflow", { action: "create", name: "Review" }, "create Review"],
+    ["manage_skill", { action: "update", skillName: "writing-code" }, "update writing-code"],
+  ])("shows a concise detail for %s", (toolName, args, detail) => {
+    render(<ToolTraceStep toolCallId="tc" toolName={toolName} isMcp={false} args={args} state="running" />);
+    expect(screen.getByText(`· ${detail}`)).toBeDefined();
+  });
+
+  it("does not show details for an external tool with the same name", () => {
+    render(<ToolTraceStep toolCallId="tc" toolName="load_skill" serverName="external" isMcp args={{ skillName: "private" }} state="running" />);
+    expect(screen.queryByText("· private")).toBeNull();
+  });
+
+  it("omits the detail for missing or invalid values", () => {
+    render(<ToolTraceStep toolCallId="tc" toolName="load_skill" isMcp={false} args={{ skillName: 42 }} state="running" />);
+    expect(screen.queryByText(/^·/)).toBeNull();
+  });
+
   it("renders running state", () => {
     render(
       <ToolTraceStep
