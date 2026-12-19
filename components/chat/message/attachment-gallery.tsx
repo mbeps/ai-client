@@ -189,7 +189,8 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
                 );
               }
 
-              const AttIcon = att.type === "spreadsheet" ? FileSpreadsheet : FileText;
+              const AttIcon =
+                att.type === "spreadsheet" ? FileSpreadsheet : FileText;
               if (displayUrl) {
                 return (
                   <a
@@ -200,7 +201,9 @@ export function AttachmentGallery({ attachments }: AttachmentGalleryProps) {
                     onClick={(e) => {
                       e.preventDefault();
                       downloadFile(displayUrl, att.name).catch(() =>
-                        toast.error("Failed to download file. Please try again."),
+                        toast.error(
+                          "Failed to download file. Please try again.",
+                        ),
                       );
                     }}
                     className="bg-muted/50 hover:bg-muted flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors"
