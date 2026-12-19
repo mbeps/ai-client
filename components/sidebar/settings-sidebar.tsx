@@ -49,7 +49,7 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
     icon: Plug,
   },
   {
-    name: "Tools",
+    name: "Internal Tools",
     href: ROUTES.SETTINGS.TOOLS.path,
     icon: Wrench,
   },
@@ -60,7 +60,7 @@ const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
   Providers: [ROUTES.SETTINGS.PROVIDERS.path, "/settings/models"],
   Prompts: [ROUTES.SETTINGS.PROMPTS.path],
   Skills: [ROUTES.SETTINGS.SKILLS.path],
-  Tools: [ROUTES.SETTINGS.TOOLS.path],
+  "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],
   Memory: [ROUTES.SETTINGS.MEMORY.path],
 };
 
