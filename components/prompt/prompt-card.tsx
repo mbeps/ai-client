@@ -63,7 +63,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
         className="group block flex-1 space-y-1.5 focus-visible:outline-none"
       >
         <div className="flex items-center gap-1.5">
-          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-none font-semibold transition-colors">
+          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-tight font-semibold transition-colors">
             {prompt.title}
           </h3>
         </div>

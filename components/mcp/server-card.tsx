@@ -98,7 +98,7 @@ export function ServerCard({ server }: ServerCardProps) {
         className="group block flex-1 space-y-1.5 focus-visible:outline-none"
       >
         <div className="flex items-center gap-2">
-          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-none font-semibold transition-colors">
+          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-tight font-semibold transition-colors">
             {server.name}
           </h3>
           {server.isInstalled && (
