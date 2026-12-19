@@ -14,6 +14,19 @@ import {
 import { getInternalToolDisplayName } from "@/config/tools";
 import { cn } from "@/lib/utils";
 
+const DETAIL_FIELDS: Record<string, string[]> = {
+  manage_artifact: ["type"],
+  load_skill: ["skillName"],
+  get_file_url: ["fileName"],
+  app_help: ["topic"],
+  inspect_workspace: ["action", "resource"],
+  manage_project: ["action", "name"],
+  manage_agent: ["action", "name"],
+  manage_prompt: ["action", "title"],
+  manage_workflow: ["action", "name"],
+  manage_skill: ["action", "skillName", "name"],
+};
+
 /**
  * Properties for rendering an individual tool execution trace step.
  */
@@ -135,6 +148,16 @@ export function ToolTraceStep({
     isInternal && args && typeof args === "object" && !Array.isArray(args)
       ? Object.entries(args)
       : [];
+  const detail =
+    isInternal && args && typeof args === "object" && !Array.isArray(args)
+      ? (DETAIL_FIELDS[toolName] ?? [])
+          .map((key) => (args as Record<string, unknown>)[key])
+          .filter(
+            (value): value is string =>
+              typeof value === "string" && value.trim().length > 0,
+          )
+          .join(" ")
+      : "";
   const isError = state === "error";
   const isRunning = state === "running";
   const status: "running" | "error" | undefined = isRunning
@@ -162,6 +185,11 @@ export function ToolTraceStep({
               serverName={serverName}
               toolName={toolName}
             />
+            {detail && (
+              <span className="text-muted-foreground ml-1.5 text-xs">
+                · {detail}
+              </span>
+            )}
           </TraceTitle>
           <TraceDescription className="text-muted-foreground text-[11px]">
             {isRunning ? "Running..." : isError ? "Failed" : "Success"}

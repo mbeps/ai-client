@@ -24,6 +24,26 @@ describe("InternalToolCard", () => {
     expect(screen.queryByRole("button", { name: /reset/i })).toBeNull();
   });
 
+  it("shows all supported canvas types on the artifact tool", () => {
+    render(<InternalToolCard name="manage_artifact" description="Canvas" />);
+    expect(screen.getByText("Canvas types:")).toBeInTheDocument();
+    for (const type of ["markdown", "spreadsheet", "html", "mermaid", "ui"]) {
+      expect(screen.getByText(type)).toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    ["inspect_workspace", ["list", "get"]],
+    ["manage_skill", ["create", "update", "write_file", "delete_file"]],
+    ["manage_project", ["create", "update", "dynamic", "specific", "all"]],
+    ["manage_agent", ["create", "update", "dynamic", "specific", "all"]],
+    ["manage_prompt", ["create", "update"]],
+    ["manage_workflow", ["create", "update", "dynamic", "specific"]],
+  ])("shows supported choices for %s", (name, values) => {
+    render(<InternalToolCard name={name} description="Tool" />);
+    for (const value of values) expect(screen.getAllByText(value).length).toBeGreaterThan(0);
+  });
+
   it("falls back to technical name when displayName is omitted", () => {
     render(
       <InternalToolCard

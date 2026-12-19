@@ -1,3 +1,5 @@
+import { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
+export { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
 import { and, eq, or } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
@@ -63,18 +65,6 @@ function sanitizeWorkflowNodeForInspect<
 }
 
 /** All workspace resource types supported by `inspect_workspace`. */
-export const INSPECTABLE_RESOURCES = [
-  "skills",
-  "projects",
-  "agents",
-  "prompts",
-  "workflows",
-  "memories",
-  "models",
-  "knowledgebases",
-  "connectors",
-] as const;
-
 /** Union of inspectable workspace resource identifiers. */
 export type InspectableResource = (typeof INSPECTABLE_RESOURCES)[number];
 

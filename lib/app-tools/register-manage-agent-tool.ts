@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { CREATE_UPDATE_ACTIONS, SKILL_MODES, PROMPT_MODES } from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import {
   createAgentForUser,
@@ -19,9 +20,9 @@ const agentFieldsSchema = {
   reasoningEffort: reasoningEffortSchema.nullable().optional(),
   knowledgebaseIds: z.array(z.uuid()).max(20).optional(),
   tools: z.array(z.string().max(255)).max(200).optional(),
-  skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
+  skillMode: z.enum(SKILL_MODES).optional(),
   skillIds: z.array(z.string().max(100)).max(100).optional(),
-  promptMode: z.enum(["all", "none", "specific"]).optional(),
+  promptMode: z.enum(PROMPT_MODES).optional(),
   promptIds: z.array(z.string().max(100)).max(100).optional(),
   subagentIds: z.array(z.string().max(100)).max(20).optional(),
   guardrails: agentGuardrailsUpdateSchema.optional(),
@@ -39,7 +40,7 @@ const AGENT_JSON_FIELDS = [
 const AGENT_NULLABLE_KEYS = new Set(["modelId", "reasoningEffort"]);
 
 const manageAgentBaseSchema = z.object({
-  action: z.enum(["create", "update"]),
+  action: z.enum(CREATE_UPDATE_ACTIONS),
   id: z
     .uuid()
     .optional()

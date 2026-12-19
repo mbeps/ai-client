@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { CREATE_UPDATE_ACTIONS, SKILL_MODES, PROMPT_MODES } from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
@@ -13,9 +14,9 @@ const projectFieldsSchema = {
   description: z.string().max(500).optional(),
   globalPrompt: z.string().max(10_000).optional(),
   tools: z.array(z.string()).optional(),
-  skillMode: z.enum(["dynamic", "none", "specific"]).optional(),
+  skillMode: z.enum(SKILL_MODES).optional(),
   skillIds: z.array(z.string()).optional(),
-  promptMode: z.enum(["all", "none", "specific"]).optional(),
+  promptMode: z.enum(PROMPT_MODES).optional(),
   promptIds: z.array(z.string()).optional(),
   subagentIds: z.array(z.string()).optional(),
   knowledgebaseId: z.uuid().nullable().optional(),
@@ -31,7 +32,7 @@ const PROJECT_JSON_FIELDS = [
 const PROJECT_NULLABLE_KEYS = new Set(["knowledgebaseId"]);
 
 const manageProjectBaseSchema = z.object({
-  action: z.enum(["create", "update"]),
+  action: z.enum(CREATE_UPDATE_ACTIONS),
   id: z
     .uuid()
     .optional()
