@@ -10,7 +10,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
-import { CREATE_UPDATE_ACTIONS, INSPECT_ACTIONS, INSPECTABLE_RESOURCES, PROMPT_MODES, SKILL_ACTIONS, SKILL_MODES } from "@/config/internal-tool-options";
+import {
+  CREATE_UPDATE_ACTIONS,
+  INSPECT_ACTIONS,
+  INSPECTABLE_RESOURCES,
+  PROMPT_MODES,
+  SKILL_ACTIONS,
+  SKILL_MODES,
+} from "@/config/internal-tool-options";
 import { cn } from "@/lib/utils";
 import type { ApprovalMode, ToolPermissionMode } from "@/types/tool/approval";
 
@@ -39,14 +46,31 @@ export interface InternalToolCardProps {
   disabled?: boolean;
 }
 
-const TOOL_OPTIONS: Record<string, { label: string; values: readonly string[] }[]> = {
+const TOOL_OPTIONS: Record<
+  string,
+  { label: string; values: readonly string[] }[]
+> = {
   manage_artifact: [{ label: "Canvas types", values: ARTIFACT_TYPES }],
-  inspect_workspace: [{ label: "Actions", values: INSPECT_ACTIONS }, { label: "Resources", values: INSPECTABLE_RESOURCES }],
+  inspect_workspace: [
+    { label: "Actions", values: INSPECT_ACTIONS },
+    { label: "Resources", values: INSPECTABLE_RESOURCES },
+  ],
   manage_skill: [{ label: "Actions", values: SKILL_ACTIONS }],
-  manage_project: [{ label: "Actions", values: CREATE_UPDATE_ACTIONS }, { label: "Skill modes", values: SKILL_MODES }, { label: "Prompt modes", values: PROMPT_MODES }],
-  manage_agent: [{ label: "Actions", values: CREATE_UPDATE_ACTIONS }, { label: "Skill modes", values: SKILL_MODES }, { label: "Prompt modes", values: PROMPT_MODES }],
+  manage_project: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+    { label: "Prompt modes", values: PROMPT_MODES },
+  ],
+  manage_agent: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+    { label: "Prompt modes", values: PROMPT_MODES },
+  ],
   manage_prompt: [{ label: "Actions", values: CREATE_UPDATE_ACTIONS }],
-  manage_workflow: [{ label: "Actions", values: CREATE_UPDATE_ACTIONS }, { label: "Skill modes", values: SKILL_MODES }],
+  manage_workflow: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+  ],
 };
 
 const PERMISSION_OPTIONS = [
@@ -139,7 +163,10 @@ export function InternalToolCard({
             {description}
           </CardDescription>
           {(TOOL_OPTIONS[name] ?? []).map(({ label, values }) => (
-            <div key={label} className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+            <div
+              key={label}
+              className="flex flex-wrap items-center gap-1.5 pt-1 text-xs"
+            >
               <span className="text-muted-foreground">{label}:</span>
               {values.map((type) => (
                 <span

@@ -209,7 +209,7 @@ export function ToolTraceStep({
                   <dt className="text-muted-foreground text-xs font-medium">
                     {key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")}
                   </dt>
-                  <dd className="text-foreground min-w-0 break-words whitespace-pre-wrap text-xs">
+                  <dd className="text-foreground min-w-0 text-xs break-words whitespace-pre-wrap">
                     {typeof value === "string"
                       ? value
                       : JSON.stringify(value, null, 2)}
@@ -224,7 +224,7 @@ export function ToolTraceStep({
             </summary>
             <div className="border-border/60 bg-background/70 max-h-60 overflow-auto rounded-lg border">
               <div className="p-3">
-                <pre className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-foreground/90">
+                <pre className="text-foreground/90 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
                   {JSON.stringify(args, null, 2)}
                 </pre>
               </div>

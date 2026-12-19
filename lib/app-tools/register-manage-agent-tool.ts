@@ -1,6 +1,10 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { CREATE_UPDATE_ACTIONS, SKILL_MODES, PROMPT_MODES } from "@/config/internal-tool-options";
+import {
+  CREATE_UPDATE_ACTIONS,
+  PROMPT_MODES,
+  SKILL_MODES,
+} from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import {
   createAgentForUser,

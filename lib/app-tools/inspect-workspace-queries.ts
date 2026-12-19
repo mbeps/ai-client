@@ -1,5 +1,7 @@
-import { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
+import type { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
+
 export { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
+
 import { and, eq, or } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
