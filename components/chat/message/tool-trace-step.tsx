@@ -128,6 +128,13 @@ export function ToolTraceStep({
   result,
   state,
 }: ToolTraceStepProps) {
+  const isInternal =
+    (!serverName || serverName === "Internal" || serverName === "System") &&
+    !!getInternalToolDisplayName(toolName);
+  const fields =
+    isInternal && args && typeof args === "object" && !Array.isArray(args)
+      ? Object.entries(args)
+      : [];
   const isError = state === "error";
   const isRunning = state === "running";
   const status: "running" | "error" | undefined = isRunning
@@ -164,13 +171,29 @@ export function ToolTraceStep({
       <TraceCollapsibleContent>
         <div className="border-border/60 bg-muted/20 mt-2 space-y-4 rounded-xl border p-3 sm:p-4">
           <TraceContextUsage args={args} result={result} />
-          <div>
-            <div className="mb-1.5 flex items-center gap-2">
-              <span className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
-                Arguments
-              </span>
-              <div className="bg-muted h-px flex-1" />
-            </div>
+          {fields.length > 0 && (
+            <dl className="border-border/60 bg-background/70 divide-border/60 max-h-60 divide-y overflow-auto rounded-lg border">
+              {fields.map(([key, value]) => (
+                <div
+                  key={key}
+                  className="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(7rem,auto)_1fr] sm:gap-4"
+                >
+                  <dt className="text-muted-foreground text-xs font-medium">
+                    {key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")}
+                  </dt>
+                  <dd className="text-foreground min-w-0 break-words whitespace-pre-wrap text-xs">
+                    {typeof value === "string"
+                      ? value
+                      : JSON.stringify(value, null, 2)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <details open={fields.length === 0}>
+            <summary className="text-muted-foreground mb-1.5 cursor-pointer text-[10px] font-bold tracking-wider uppercase">
+              Arguments
+            </summary>
             <div className="border-border/60 bg-background/70 max-h-60 overflow-auto rounded-lg border">
               <div className="p-3">
                 <pre className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap text-foreground/90">
@@ -178,7 +201,7 @@ export function ToolTraceStep({
                 </pre>
               </div>
             </div>
-          </div>
+          </details>
           {!isRunning && (
             <ToolTraceResultPanel isError={isError} result={result} />
           )}

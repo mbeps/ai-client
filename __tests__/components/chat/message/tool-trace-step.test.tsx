@@ -80,6 +80,14 @@ describe("ToolTraceResultPanel", () => {
 });
 
 describe("ToolTraceStep", () => {
+  it("shows readable built-in arguments with the raw payload available", () => {
+    render(<ToolTraceStep toolCallId="tc" toolName="search_knowledge_base" isMcp={false} args={{ search_query: "project notes", limit: 3 }} state="running" />);
+    fireEvent.click(screen.getByText("Search Knowledge Base"));
+    expect(screen.getByText("search query")).toBeDefined();
+    expect(screen.getByText("project notes")).toBeDefined();
+    expect(screen.getByText("Arguments").closest("details")?.open).toBe(false);
+  });
+
   it("renders running state", () => {
     render(
       <ToolTraceStep
