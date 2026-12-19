@@ -14,6 +14,21 @@ describe("useChatMessageActions", () => {
     vi.clearAllMocks();
   });
 
+  it("forwards the optimistic insertion callback to the stream", async () => {
+    const streamResponse = vi.fn().mockResolvedValue(true);
+    const onOptimisticMessage = vi.fn();
+    const { result } = renderHook(() => useChatMessageActions({
+      chatId: "chat-1", isStreaming: false, streamResponse,
+      deleteMessageDb: vi.fn(), setCurrentLeafDb: vi.fn(),
+    }));
+    await act(async () => {
+      await result.current.handleSend("hello", [], "model", [], [], undefined,
+        undefined, [], [], undefined, undefined, undefined, undefined, undefined,
+        onOptimisticMessage);
+    });
+    expect(streamResponse.mock.calls[0][17]).toBe(onOptimisticMessage);
+  });
+
   it("catches rejected deleteMessageDb promises and shows an error toast", async () => {
     const deleteMessageDb = vi
       .fn()

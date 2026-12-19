@@ -44,7 +44,7 @@ export function KnowledgebaseCard({
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center gap-2">
-                <h3 className="truncate leading-none font-semibold">
+                <h3 className="truncate leading-tight font-semibold">
                   {kb.name}
                 </h3>
                 {kb.indexStatus === "stale" && (

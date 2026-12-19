@@ -168,6 +168,26 @@ beforeEach(() => {
 });
 
 describe("useStreamResponse (Inngest Realtime-backed)", () => {
+  it("signals optimistic insertion before persistence completes", async () => {
+    const { result } = renderHook(() => useStreamResponse("chat-1"));
+    let resolvePersist!: (value: unknown) => void;
+    mockPersist.mockReturnValue(new Promise((resolve) => { resolvePersist = resolve; }));
+    const onOptimisticMessage = vi.fn(() => {
+      expect(mockStoreState.addMessage).toHaveBeenCalled();
+    });
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      pending = result.current.streamResponse(
+        "user-msg-1", "hello", null, [], "", [], [], undefined, undefined,
+        [], [], undefined, undefined, undefined, undefined, undefined, undefined,
+        onOptimisticMessage,
+      );
+    });
+    expect(onOptimisticMessage).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalled();
+    await act(async () => { resolvePersist({ ok: true, value: {} }); await pending; });
+  });
+
   it("awaits persistMessage BEFORE triggering the API dispatch", async () => {
     const { result } = renderHook(() => useStreamResponse("chat-1"));
 

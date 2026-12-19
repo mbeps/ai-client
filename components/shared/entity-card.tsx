@@ -86,7 +86,7 @@ export function EntityCard({
           )}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1 truncate leading-none font-semibold">
+              <div className="min-w-0 flex-1 truncate leading-tight font-semibold">
                 {typeof title === "string" ? (
                   <h3 className="truncate">{title}</h3>
                 ) : (

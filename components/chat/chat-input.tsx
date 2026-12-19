@@ -72,6 +72,7 @@ export interface ChatInputProps {
     reasoningEffort?: ReasoningEffort,
     subagentIds?: string[],
     approvalMode?: ApprovalMode,
+    onOptimisticMessage?: () => void,
   ) => unknown;
 
   /** Optional callback for cancellation (e.g., when used as an edit form). */
@@ -365,6 +366,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
               reasoningEffortArg?: ReasoningEffort,
               _subagentIds?: string[],
               approvalMode?: ApprovalMode,
+              onOptimisticMessage?: () => void,
             ) =>
               props.onSend(
                 content,
@@ -381,6 +383,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
                 reasoningEffortArg,
                 [],
                 approvalMode,
+                onOptimisticMessage,
               ),
           }
         : props,

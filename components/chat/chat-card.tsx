@@ -59,7 +59,7 @@ export function ChatCard({ chat }: ChatCardProps) {
               <MessageSquare className="text-primary h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="truncate leading-none font-semibold">
+              <h3 className="truncate leading-tight font-semibold">
                 {chat.title}
               </h3>
               <p className="text-muted-foreground truncate text-xs">
