@@ -27,7 +27,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
@@ -312,34 +311,44 @@ export function ModelEditorForm({
 
   return (
     <SidebarTabs value={tab} onValueChange={setTab} className="mt-6 w-full">
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="details">
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Details</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="type">
-          <Binary className="mr-2 h-4 w-4" />
-          <span>Type</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="context">
-          <Layers className="mr-2 h-4 w-4" />
-          <span>Context</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="capabilities">
-          <Sparkles className="mr-2 h-4 w-4" />
-          <span>Capabilities</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="configuration">
-          <Sliders className="mr-2 h-4 w-4" />
-          <span>Configuration</span>
-        </SidebarTabsTrigger>
-        {isEdit && onDelete && (
-          <SidebarTabsTrigger value="danger">
-            <Shield className="mr-2 h-4 w-4" />
-            <span>Danger Zone</span>
-          </SidebarTabsTrigger>
-        )}
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "details",
+            label: "Details",
+            icon: <Settings className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "type",
+            label: "Type",
+            icon: <Binary className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "context",
+            label: "Context",
+            icon: <Layers className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "capabilities",
+            label: "Capabilities",
+            icon: <Sparkles className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "configuration",
+            label: "Configuration",
+            icon: <Sliders className="mr-2 h-4 w-4" />,
+          },
+          ...(isEdit && onDelete
+            ? [
+                {
+                  value: "danger",
+                  label: "Danger Zone",
+                  icon: <Shield className="mr-2 h-4 w-4" />,
+                },
+              ]
+            : []),
+        ]}
+      />
 
       <div className="flex-1 space-y-6">
         <SidebarTabsContent value="details">

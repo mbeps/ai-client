@@ -41,7 +41,7 @@ type MemorySelectionToolbarProps = {
  */
 function MemorySelectionToolbar(props: MemorySelectionToolbarProps) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="outline"
         size="sm"
@@ -100,10 +100,10 @@ type MemoryHeaderActionsProps = {
  */
 function MemoryHeaderActions(props: MemoryHeaderActionsProps) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 max-sm:w-full">
       <Tooltip>
         <TooltipTrigger asChild>
-          <div className="flex items-center">
+          <div className="flex shrink-0 items-center">
             <Switch
               id="memory-toggle"
               checked={props.isMemoryEnabled}
@@ -121,7 +121,7 @@ function MemoryHeaderActions(props: MemoryHeaderActionsProps) {
       <Button
         onClick={props.onOpenAdd}
         disabled={!props.isMemoryEnabled}
-        className="w-full sm:w-auto"
+        className="max-sm:flex-1"
         title={
           !props.isMemoryEnabled
             ? "Enable memory to add new memories"

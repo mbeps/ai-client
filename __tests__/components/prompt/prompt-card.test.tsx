@@ -161,4 +161,22 @@ describe("PromptCard", () => {
       expect(mockToastError).toHaveBeenCalledWith("Failed to delete prompt");
     });
   });
+
+  it("reports thrown deletion errors without reloading prompts", async () => {
+    const user = userEvent.setup();
+    const loadPrompts = vi.fn();
+    useAppStore.setState({ loadPrompts });
+    render(<PromptCard prompt={basePrompt} />);
+
+    for (const [error, message] of [
+      [new Error("Network unavailable"), "Network unavailable"],
+      ["unknown", "Failed to delete prompt"],
+    ] as const) {
+      mockDeletePrompt.mockRejectedValueOnce(error);
+      await user.click(screen.getByLabelText("Delete prompt"));
+      await user.click(screen.getByRole("button", { name: /^delete$/i }));
+      await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(message));
+    }
+    expect(loadPrompts).not.toHaveBeenCalled();
+  });
 });

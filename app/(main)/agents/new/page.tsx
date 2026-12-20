@@ -8,8 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { createAgent } from "@/actions/agents/create-agent";
 import {
+  AGENT_CONFIG_TABS,
   AgentConfigTabPanels,
-  AgentConfigTabTriggers,
 } from "@/components/agent/agent-config-tabs";
 import {
   type AgentFormState,
@@ -144,9 +144,7 @@ export default function NewAgentPage() {
       </div>
 
       <SidebarTabs value={tab} onValueChange={setTab} className="mt-6">
-        <SidebarTabsList>
-          <AgentConfigTabTriggers />
-        </SidebarTabsList>
+        <SidebarTabsList items={AGENT_CONFIG_TABS} />
 
         <AgentConfigTabPanels
           form={form}

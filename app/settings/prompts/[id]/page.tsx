@@ -23,7 +23,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Form } from "@/components/ui/form";
@@ -177,24 +176,30 @@ export default function PromptDetailPage() {
             onValueChange={setTab}
             className="mt-6 w-full"
           >
-            <SidebarTabsList>
-              <SidebarTabsTrigger value="details">
-                <Settings className="mr-2 h-4 w-4" />
-                Details
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="content">
-                <FileText className="mr-2 h-4 w-4" />
-                Prompt
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="scope">
-                <Globe className="mr-2 h-4 w-4" />
-                Scope
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="danger">
-                <Shield className="mr-2 h-4 w-4" />
-                Danger Zone
-              </SidebarTabsTrigger>
-            </SidebarTabsList>
+            <SidebarTabsList
+              items={[
+                {
+                  value: "details",
+                  label: "Details",
+                  icon: <Settings className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "content",
+                  label: "Prompt",
+                  icon: <FileText className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "scope",
+                  label: "Scope",
+                  icon: <Globe className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "danger",
+                  label: "Danger Zone",
+                  icon: <Shield className="mr-2 h-4 w-4" />,
+                },
+              ]}
+            />
 
             <SidebarTabsContent value="details">
               <PromptDetailsTab form={form} isSubmitting={savingSettings} />

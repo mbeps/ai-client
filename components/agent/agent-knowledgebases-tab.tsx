@@ -60,7 +60,7 @@ export function AgentKnowledgebasesTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Knowledge Bases</h3>
           <p className="text-muted-foreground text-sm">

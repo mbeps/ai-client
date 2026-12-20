@@ -99,7 +99,7 @@ function ToolApprovalRadioGroup({
     <div
       role="radiogroup"
       aria-label={`Approval setting for ${toolName}`}
-      className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
+      className="bg-muted inline-flex max-w-full items-center gap-0.5 rounded-lg p-0.5"
     >
       {MCP_TOOL_PERMISSION_OPTIONS.map((option, index) => {
         const isSelected = currentMode === option.mode;
@@ -123,14 +123,16 @@ function ToolApprovalRadioGroup({
               }
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
+              "inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-all disabled:pointer-events-none disabled:opacity-50",
               isSelected
                 ? option.activeClass
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon className="size-3.5 shrink-0" />
-            {isSelected && <span>{option.label}</span>}
+            {isSelected && (
+              <span className="min-w-0 text-left">{option.label}</span>
+            )}
           </button>
         );
       })}
@@ -196,11 +198,14 @@ function renderToolContent(tool: DiscoveredTool) {
                   key={propName}
                   className="border-border/50 bg-muted/50 flex flex-col gap-1 rounded-md border p-2"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between max-md:flex-wrap max-md:gap-1">
                     <code className="text-primary rounded px-1.5 py-0.5 text-xs font-bold">
                       {propName}
                     </code>
-                    <Badge variant="outline" className="h-4 text-[10px]">
+                    <Badge
+                      variant="outline"
+                      className="min-h-4 text-[10px] max-md:h-auto max-md:max-w-full max-md:whitespace-normal"
+                    >
                       {Array.isArray(prop.type)
                         ? prop.type.join(" | ")
                         : prop.type}

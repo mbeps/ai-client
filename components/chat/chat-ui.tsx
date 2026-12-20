@@ -384,7 +384,11 @@ export function ChatUI({
         <div className="relative flex h-full min-w-0 flex-1 flex-col">
           <AgentBar agentName={agentName} />
 
-          <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
+          <ScrollArea
+            // Radix uses an intrinsic-width table wrapper; keep it within the mobile thread.
+            className="min-h-0 flex-1 max-md:[&>[data-slot=scroll-area-viewport]>div]:block!"
+            ref={scrollRef}
+          >
             <div className="px-4 py-6 md:px-8">
               <div className="mx-auto max-w-4xl space-y-6 pb-12">
                 {thread.length === 0 && !isLoading && emptyState}

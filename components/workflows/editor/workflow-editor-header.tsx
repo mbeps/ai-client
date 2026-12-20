@@ -57,23 +57,31 @@ export function WorkflowEditorHeader({
     : `${nodeCount} node${nodeCount !== 1 ? "s" : ""} in graph`;
 
   return (
-    <div className="border-border bg-background flex items-center gap-4 border-b px-6 py-3">
-      <Link href={ROUTES.WORKFLOWS.AUTOMATIONS.path}>
-        <Button variant="ghost" size="icon">
+    <div className="border-border bg-background flex items-center border-b px-3 py-2 max-md:flex-wrap max-md:gap-2 md:gap-4 md:px-6 md:py-3">
+      <Button asChild variant="ghost" size="icon" className="shrink-0">
+        <Link
+          href={ROUTES.WORKFLOWS.AUTOMATIONS.path}
+          aria-label="Back to automations"
+        >
           <ArrowLeft className="h-4 w-4" />
-        </Button>
-      </Link>
-      <div className="flex items-center gap-3">
-        <div className="bg-primary/10 text-primary flex h-9 w-9 items-center justify-center rounded-lg">
+        </Link>
+      </Button>
+      <div className="flex items-center gap-3 max-md:min-w-0 max-md:flex-1">
+        <div className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
           <Workflow className="h-5 w-5" />
         </div>
-        <div>
-          <h1 className="text-lg leading-tight font-semibold">{title}</h1>
+        <div className="max-md:min-w-0">
+          <h1
+            title={title}
+            className="text-lg leading-tight font-semibold max-md:truncate"
+          >
+            {title}
+          </h1>
           <p className="text-muted-foreground text-xs">{subtitle}</p>
         </div>
       </div>
 
-      <div className="ml-auto flex gap-2">
+      <div className="ml-auto flex gap-2 max-md:w-full max-md:flex-wrap max-md:justify-end">
         {!isNew && (
           <WorkflowRunDialog
             open={runDialogOpen}

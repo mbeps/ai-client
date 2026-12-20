@@ -98,7 +98,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
     <SidebarTabs
       value={activeTab}
       onValueChange={onActiveTabChange}
-      className="h-full w-full flex-1 gap-0"
+      className="h-full w-full flex-1 gap-0 max-lg:min-h-0 md:gap-0 max-lg:[&>[data-slot=tabs-content]]:min-h-0 max-lg:[&>[data-slot=tabs-content]]:self-stretch"
     >
       <WorkflowEditorTabsList
         isNew={isNew}
@@ -108,7 +108,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
 
       <SidebarTabsContent
         value="canvas"
-        className="m-0 flex h-[calc(100vh-8rem)] min-h-[600px] flex-1"
+        className="m-0 flex flex-1 lg:h-[calc(100vh-8rem)] lg:min-h-[600px]"
       >
         <WorkflowCanvas
           workflowId={workflowId}
@@ -152,7 +152,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
         value="knowledge"
         className="flex-1 space-y-4 overflow-y-auto p-6"
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 max-md:flex-col">
           <div className="space-y-1">
             <h3 className="text-lg font-semibold">Knowledge Bases</h3>
             <p className="text-muted-foreground text-sm">

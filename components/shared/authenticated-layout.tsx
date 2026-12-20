@@ -74,9 +74,9 @@ export function AuthenticatedLayout({
       >
         {sidebar}
         <main className="bg-background relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <header className="bg-background flex h-14 items-center gap-4 border-b px-4 lg:h-[60px]">
+          <header className="bg-background flex h-14 items-center gap-2 border-b px-4 md:gap-4 lg:h-[60px] max-md:[&>:not(:nth-child(2))]:shrink-0">
             <SidebarTrigger />
-            <div className="w-full flex-1">
+            <div className="w-full flex-1 max-md:min-w-0">
               {showBreadcrumbs && <DynamicBreadcrumbs />}
             </div>
             {headerExtra}

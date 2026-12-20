@@ -323,7 +323,7 @@ interface ChatInputActionButtonsProps {
  */
 function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 max-md:ml-auto max-md:max-w-full max-md:flex-wrap max-md:justify-end">
       {!props.minimalMode && props.subagentsEnabled && (
         <SubagentsBadgeButton onOpen={props.onOpenSubagents} />
       )}
@@ -514,8 +514,11 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
   }, []);
 
   return (
-    <div ref={toolbarRef} className="flex items-center justify-between pt-1">
-      <div className="flex items-center gap-1.5">
+    <div
+      ref={toolbarRef}
+      className="flex items-center justify-between pt-1 max-md:flex-wrap max-md:gap-1.5"
+    >
+      <div className="flex items-center gap-1.5 max-md:min-w-0 max-md:flex-[1_1_7rem] max-md:[&>[data-slot=button]]:shrink-0">
         {!props.minimalMode && (
           <ChatInputAttachmentsTrigger
             isMobile={props.isMobile}

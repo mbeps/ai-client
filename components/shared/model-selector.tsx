@@ -119,7 +119,7 @@ export function ModelSelector({
   return (
     <div
       className={cn(
-        "relative flex items-center",
+        "relative flex items-center max-md:min-w-0",
         className?.includes("w-full") && "w-full",
       )}
     >
@@ -137,7 +137,7 @@ export function ModelSelector({
           ref={triggerRef}
           aria-label="Select model"
           className={cn(
-            "border-border/60 hover:bg-muted/70 hover:text-foreground focus-visible:ring-ring flex h-7 w-[200px] cursor-default items-center justify-between gap-2 rounded-full border px-2 text-left text-xs transition-colors focus-visible:ring-1 disabled:cursor-not-allowed",
+            "border-border/60 hover:bg-muted/70 hover:text-foreground focus-visible:ring-ring flex h-7 w-[200px] cursor-default items-center justify-between gap-2 rounded-full border px-2 text-left text-xs transition-colors focus-visible:ring-1 disabled:cursor-not-allowed max-md:min-w-0",
             allowClear && (selectedModel || value) && "pr-7",
             className,
           )}

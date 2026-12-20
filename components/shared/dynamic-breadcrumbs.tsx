@@ -360,7 +360,7 @@ export function DynamicBreadcrumbs() {
 
   return (
     <Breadcrumb>
-      <BreadcrumbList>
+      <BreadcrumbList className="max-md:flex-nowrap">
         {pathSegments.map((segment, index) => {
           const path = `/${pathSegments.slice(0, index + 1).join("/")}`;
           const href =
@@ -387,12 +387,18 @@ export function DynamicBreadcrumbs() {
 
           return (
             <React.Fragment key={href}>
-              {index > 0 && <BreadcrumbSeparator />}
-              <BreadcrumbItem>
+              {index > 0 && <BreadcrumbSeparator className="max-md:shrink-0" />}
+              <BreadcrumbItem className="max-md:min-w-0">
                 {isLast ? (
-                  <BreadcrumbPage>{label}</BreadcrumbPage>
+                  <BreadcrumbPage className="max-md:truncate" title={label}>
+                    {label}
+                  </BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink asChild>
+                  <BreadcrumbLink
+                    asChild
+                    className="max-md:truncate"
+                    title={label}
+                  >
                     <Link href={href}>{label}</Link>
                   </BreadcrumbLink>
                 )}

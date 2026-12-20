@@ -26,7 +26,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
@@ -166,30 +165,39 @@ export default function McpServerPage() {
         onValueChange={setActiveTab}
         className="w-full"
       >
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="tools">
-            <Wrench className="mr-2 h-4 w-4" />
-            <span>Tools</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="resources">
-            <FileText className="mr-2 h-4 w-4" />
-            <span>Resources</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="config">
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Configuration</span>
-          </SidebarTabsTrigger>
-          {!server.isInstalled && (
-            <SidebarTabsTrigger value="sharing">
-              <Globe className="mr-2 h-4 w-4" />
-              <span>Sharing</span>
-            </SidebarTabsTrigger>
-          )}
-          <SidebarTabsTrigger value="settings">
-            <Shield className="mr-2 h-4 w-4" />
-            <span>Danger Zone</span>
-          </SidebarTabsTrigger>
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "tools",
+              label: "Tools",
+              icon: <Wrench className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "resources",
+              label: "Resources",
+              icon: <FileText className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "config",
+              label: "Configuration",
+              icon: <Settings className="mr-2 h-4 w-4" />,
+            },
+            ...(!server.isInstalled
+              ? [
+                  {
+                    value: "sharing",
+                    label: "Sharing",
+                    icon: <Globe className="mr-2 h-4 w-4" />,
+                  },
+                ]
+              : []),
+            {
+              value: "settings",
+              label: "Danger Zone",
+              icon: <Shield className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         <SidebarTabsContent value="tools">
           <ToolList server={server} />

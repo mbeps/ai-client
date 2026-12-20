@@ -93,7 +93,7 @@ export function WorkflowRunHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-md:max-w-full max-md:flex-wrap">
         <div className="bg-muted flex items-center rounded-md p-0.5">
           <Button
             type="button"

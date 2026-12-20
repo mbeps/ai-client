@@ -144,7 +144,10 @@ export default function WorkflowRunDetailPage() {
         isSubmitting={isApproving}
       />
 
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+      <ResizablePanelGroup
+        orientation="horizontal"
+        className="min-h-0 flex-1 max-lg:[&>[data-panel]:first-child]:!flex-[1_1_0%] max-lg:[&>[data-panel]:last-child]:!hidden"
+      >
         <ResizablePanel
           defaultSize={50}
           minSize={30}

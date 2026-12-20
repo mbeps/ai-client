@@ -151,7 +151,7 @@ export function InternalToolCard({
 
   return (
     <Card className="py-3">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 px-4">
+      <CardHeader className="flex flex-col items-start justify-between gap-4 px-4 md:flex-row">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-baseline gap-2">
             <CardTitle className="text-sm font-semibold">{label}</CardTitle>
@@ -180,7 +180,7 @@ export function InternalToolCard({
           ))}
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex shrink-0 flex-col items-start gap-1.5 md:items-end">
           <div
             role="radiogroup"
             aria-label={`${label} permission`}

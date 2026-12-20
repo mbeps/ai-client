@@ -98,8 +98,10 @@ export function MessageDetails({ createdAt, metadata }: MessageDetailsProps) {
     >
       <Info className="h-3 w-3 shrink-0" />
       <span>
-        {modelName && <span>{modelName}</span>}
-        {modelName && createdAt && <span> · </span>}
+        {modelName && <span className="hidden md:inline">{modelName}</span>}
+        {modelName && createdAt && (
+          <span className="hidden md:inline"> · </span>
+        )}
         {createdAt && <span>{shortDate}</span>}
       </span>
     </button>

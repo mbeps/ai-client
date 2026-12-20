@@ -94,7 +94,7 @@ export function WorkflowRunNodeCard({
     >
       <CardContent className="space-y-3 p-4">
         <div
-          className="focus-visible:ring-ring flex items-center justify-between gap-2 rounded outline-none focus-visible:ring-2"
+          className="focus-visible:ring-ring flex items-center justify-between gap-2 rounded outline-none focus-visible:ring-2 max-lg:flex-wrap"
           role="button"
           tabIndex={0}
           aria-label={`Select ${node.name}`}
@@ -106,12 +106,15 @@ export function WorkflowRunNodeCard({
             }
           }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2 max-lg:flex-wrap">
             <NodeStatusIndicator status={status}>
               <span className="m-1 block h-2 w-2 rounded-full bg-current" />
             </NodeStatusIndicator>
-            <span className="font-medium">{node.name}</span>
-            <Badge variant="outline" className="font-mono text-[10px]">
+            <span className="font-medium max-lg:break-all">{node.name}</span>
+            <Badge
+              variant="outline"
+              className="font-mono text-[10px] max-lg:max-w-full max-lg:break-all max-lg:whitespace-normal"
+            >
               {`{{${node.data.variableName}}}`}
             </Badge>
           </div>
@@ -189,7 +192,7 @@ export function WorkflowRunNodeCard({
                 activeToolCalls={state?.toolCalls}
               />
             )}
-            {hasStructuredOutput && state?.structuredOutput && (
+            {state?.structuredOutput && (
               <details open className="group">
                 <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium select-none">
                   Structured Output

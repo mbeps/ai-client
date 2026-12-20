@@ -69,7 +69,7 @@ export function SkillEditorTab({
 }: SkillEditorTabProps) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 max-md:flex-col max-md:items-start">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Editor</h3>
           <p className="text-muted-foreground text-sm">

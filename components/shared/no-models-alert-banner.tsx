@@ -28,7 +28,7 @@ export function NoModelsAlertBanner({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/50 dark:bg-red-950/20",
+        "flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 max-md:flex-col max-md:items-start dark:border-red-900/50 dark:bg-red-950/20",
         className,
       )}
     >
