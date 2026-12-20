@@ -4,6 +4,23 @@ import { describe, expect, it, vi } from "vitest";
 import { PickerDialog } from "@/components/chat/picker-dialog";
 
 describe("PickerDialog", () => {
+  it("uses a drawer on mobile and a dialog on desktop", () => {
+    const originalWidth = window.innerWidth;
+    try {
+      for (const [width, slot] of [[390, "drawer-content"], [1024, "dialog-content"]] as const) {
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+        const { unmount } = render(
+          <PickerDialog title="Responsive picker" trigger={<button type="button">Open</button>} />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(screen.getByRole("dialog")).toHaveAttribute("data-slot", slot);
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
+  });
+
   it("renders trigger and opens dialog on click", () => {
     render(
       <PickerDialog
@@ -25,6 +42,7 @@ describe("PickerDialog", () => {
       <PickerDialog
         title="Empty Test Picker"
         isEmpty={true}
+        manageAction={{ label: "Manage Resources", href: "/settings/test" }}
         emptyIcon={Sparkles}
         emptyTitle="Nothing available here"
         emptyAction={{
@@ -41,6 +59,9 @@ describe("PickerDialog", () => {
     expect(screen.getByText("Nothing available here")).toBeDefined();
     expect(screen.getByText("Go to settings")).toBeDefined();
     expect(screen.queryByText("Hidden Body")).toBeNull();
+    expect(screen.getByRole("link", { name: "Manage Resources" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Nothing available here")).toBeNull();
   });
 
   it("renders manage link and custom extraActions in footer", () => {
@@ -71,29 +92,11 @@ describe("PickerDialog", () => {
     expect(handleClear).toHaveBeenCalledTimes(1);
   });
 
-  it("handles Cancel and Done buttons and triggers callbacks", () => {
-    const handleCancel = vi.fn();
-    const handleDone = vi.fn();
-
-    render(
-      <PickerDialog
-        title="Test Actions"
-        onCancel={handleCancel}
-        onDone={handleDone}
-        trigger={<button type="button">Open Actions</button>}
-      >
-        <div>Actions Content</div>
-      </PickerDialog>,
-    );
-
-    fireEvent.click(screen.getByText("Open Actions"));
-    fireEvent.click(screen.getByText("Done"));
-    expect(handleDone).toHaveBeenCalledTimes(1);
-
-    // Reopen and test Cancel
-    fireEvent.click(screen.getByText("Open Actions"));
-    fireEvent.click(screen.getByText("Cancel"));
-    expect(handleCancel).toHaveBeenCalledTimes(1);
+  it("dismisses the picker", () => {
+    const onOpenChange = vi.fn();
+    render(<PickerDialog open onOpenChange={onOpenChange} title="Test Actions"><div>Content</div></PickerDialog>);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("respects controlled open state", () => {

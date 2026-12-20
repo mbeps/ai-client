@@ -1,17 +1,17 @@
 "use client";
 
-import { Check, ExternalLink } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import { SubagentModelSelect } from "@/components/chat/subagent-model-select";
 import { SubagentPicker } from "@/components/shared/subagent-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
@@ -44,7 +44,7 @@ const NOOP_TOGGLE = () => {};
  * Dedicated dialog for configuring worker subagents.
  *
  * Mirrors PickerDialog sizing, scrollable body, and footer action bar
- * (Manage Agents link, Cancel, Done) while exposing subagent toggle,
+ * (Manage Agents link and Dismiss) while exposing subagent toggle,
  * worker model selection, and collapsible SubagentPicker.
  *
  * @author Maruf Bepary
@@ -67,10 +67,10 @@ export function SubagentConfigDialog({
   const agents = rawAgents.length > 0 ? rawAgents : BUILT_IN_AGENTS;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-h-[680px] sm:max-w-lg">
-        <DialogHeader className="flex-row items-center justify-between border-b px-4 py-3.5 pr-12">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-h-[680px] sm:max-w-lg">
+        <ResponsiveDialogHeader className="flex-row items-center justify-between border-b px-4 py-3.5 pr-12">
+          <ResponsiveDialogTitle className="flex items-center gap-2 text-base font-semibold">
             <span>Subagents</span>
             <Badge
               variant="outline"
@@ -78,13 +78,13 @@ export function SubagentConfigDialog({
             >
               BETA
             </Badge>
-          </DialogTitle>
+          </ResponsiveDialogTitle>
           <Switch
             checked={subagentsEnabled}
             onCheckedChange={onToggleSubagents}
             aria-label="Toggle subagents"
           />
-        </DialogHeader>
+        </ResponsiveDialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-3 pb-4">
           <div className="shrink-0 space-y-2">
@@ -130,11 +130,11 @@ export function SubagentConfigDialog({
             onClick={() => onOpenChange(false)}
             className="gap-2 px-6"
           >
-            <Check className="h-4 w-4" />
-            Done
+            <X className="h-4 w-4" />
+            Dismiss
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 }

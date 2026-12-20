@@ -134,7 +134,7 @@ describe("SubagentConfigDialog", () => {
     expect(screen.getByText("Worker")).toBeInTheDocument();
   });
 
-  it("renders a single Done button without Cancel or Reasoning Effort slider (UG-01)", () => {
+  it("renders a single Dismiss button without Cancel or Reasoning Effort slider (UG-01)", () => {
     const handleOpenChange = vi.fn();
     render(
       <SubagentConfigDialog
@@ -150,7 +150,7 @@ describe("SubagentConfigDialog", () => {
     expect(screen.queryByRole("button", { name: /Cancel/i })).toBeNull();
     expect(screen.queryByText("Reasoning Effort")).toBeNull();
 
-    const doneButton = screen.getByRole("button", { name: /Done/i });
+    const doneButton = screen.getByRole("button", { name: /Dismiss/i });
     fireEvent.click(doneButton);
     expect(handleOpenChange).toHaveBeenCalledWith(false);
   });
