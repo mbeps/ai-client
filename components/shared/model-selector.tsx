@@ -1,7 +1,10 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { ModelDetailsHoverCard } from "@/components/shared/model-details-hover-card";
 import {
   Combobox,
@@ -91,6 +94,8 @@ export function ModelSelector({
   footer,
 }: ModelSelectorProps) {
   const { models, isLoading } = useUserModels(type);
+  const isMobile = useIsMobile();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const isEmpty = !isLoading && models.length === 0;
   const [portalContainer, setPortalContainer] = useState<
     HTMLElement | undefined
@@ -123,7 +128,42 @@ export function ModelSelector({
         className?.includes("w-full") && "w-full",
       )}
     >
-      <Combobox
+      {isMobile ? (
+        <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <DrawerTrigger asChild>
+            <button
+              id={id}
+              type="button"
+              aria-label="Select model"
+              disabled={disabled || isLoading || isEmpty}
+              className={cn("border-border/60 hover:bg-muted/70 flex h-7 w-[200px] min-w-0 items-center justify-between gap-2 rounded-full border px-2 text-left text-xs disabled:cursor-not-allowed", allowClear && (selectedModel || value) && "pr-7", className)}
+            >
+              <span className="truncate">{resolveTriggerLabel(selectedModel, { isLoading, isEmpty, hasUnavailableOverride, value, placeholder })}</span>
+              <ChevronDown className="size-4 shrink-0 opacity-50" />
+            </button>
+          </DrawerTrigger>
+          <DrawerContent aria-describedby={undefined} className="pb-[env(safe-area-inset-bottom)]">
+            <DrawerTitle className="sr-only">Select model</DrawerTitle>
+            <Command className="min-h-0 bg-transparent">
+              <CommandInput placeholder="Search models..." aria-label="Search models" />
+              <CommandList className="max-h-[60dvh] overscroll-contain">
+                <CommandEmpty>No models found.</CommandEmpty>
+                {groupedModels.map((group) => (
+                  <CommandGroup key={group.provider} heading={group.provider}>
+                    {group.items.map((model) => (
+                      <CommandItem key={model.id} value={`${model.label} ${model.id}`} onSelect={() => { onValueChange(model.modelId); setDrawerOpen(false); }} className="min-h-11">
+                        <span className="min-w-0 flex-1 truncate">{model.label}</span>
+                        {selectedModel?.id === model.id && <Check aria-label="Selected" />}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))}
+              </CommandList>
+              {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
+            </Command>
+          </DrawerContent>
+        </Drawer>
+      ) : <Combobox
         items={groupedModels}
         value={selectedModel}
         onValueChange={(val) =>
@@ -202,7 +242,7 @@ export function ModelSelector({
           </ComboboxList>
           {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
         </ComboboxContent>
-      </Combobox>
+      </Combobox>}
       {canShowClear && (
         <button
           type="button"
