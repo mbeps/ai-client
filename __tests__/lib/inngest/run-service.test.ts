@@ -844,8 +844,11 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
   describe("Metadata & Helpers", () => {
     it("resolves job metadata across supported event types and fallbacks", async () => {
-      const { resolveJobType, resolveJobMetadata } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+      const { resolveJobType } = await import(
+        "@/lib/inngest/run-service/run-metadata/resolve-job-type"
+      );
+      const { resolveJobMetadata } = await import(
+        "@/lib/inngest/run-service/run-metadata/resolve-job-metadata"
       );
 
       expect(resolveJobType("chat/response.generate")).toBe("chat");
@@ -971,7 +974,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("computes duration in milliseconds correctly", async () => {
       const { computeDurationMs } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+        "@/lib/inngest/run-service/run-metadata/compute-duration-ms"
       );
 
       expect(computeDurationMs(undefined, undefined)).toBeUndefined();
@@ -988,7 +991,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("extracts error messages from status and output", async () => {
       const { extractErrorMessage } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+        "@/lib/inngest/run-service/run-metadata/extract-error-message"
       );
 
       expect(extractErrorMessage("COMPLETED", { error: "none" })).toBeUndefined();
@@ -1004,7 +1007,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("verifies isMismatchedUser behavior", async () => {
       const { isMismatchedUser } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+        "@/lib/inngest/run-service/run-metadata/is-mismatched-user"
       );
 
       expect(isMismatchedUser(undefined, undefined)).toBe(false);
@@ -1017,7 +1020,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("verifies isAlreadyEndedError matches ended phrases", async () => {
       const { isAlreadyEndedError } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+        "@/lib/inngest/run-service/run-metadata/is-already-ended-error"
       );
 
       expect(isAlreadyEndedError("cannot cancel an ended run")).toBe(true);
@@ -1052,12 +1055,18 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     });
 
     it("extracts inline payload data and trigger event ids", async () => {
-      const {
-        extractInlinePayloadData,
-        extractTriggerEventId,
-        normalizeRunFields,
-        firstNonEmpty,
-      } = await import("@/lib/inngest/run-service/run-metadata");
+      const { extractInlinePayloadData } = await import(
+        "@/lib/inngest/run-service/run-metadata/extract-inline-payload-data"
+      );
+      const { extractTriggerEventId } = await import(
+        "@/lib/inngest/run-service/run-metadata/extract-trigger-event-id"
+      );
+      const { normalizeRunFields } = await import(
+        "@/lib/inngest/run-service/run-metadata/normalize-run-fields"
+      );
+      const { firstNonEmpty } = await import(
+        "@/lib/inngest/run-service/run-metadata/first-non-empty"
+      );
 
       expect(firstNonEmpty(undefined, null, undefined)).toBeUndefined();
       expect(firstNonEmpty(undefined, "found", "second")).toBe("found");
@@ -1161,7 +1170,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("produces undefined URL for chat job metadata when entityId is omitted", async () => {
       const { resolveJobMetadata } = await import(
-        "@/lib/inngest/run-service/run-metadata"
+        "@/lib/inngest/run-service/run-metadata/resolve-job-metadata"
       );
       const meta = resolveJobMetadata(
         "chat",
