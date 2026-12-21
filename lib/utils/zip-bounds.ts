@@ -10,7 +10,7 @@ const log = getLogger(["app", "utils", "zip-bounds"]);
 export const MAX_ZIP_ENTRIES = 200;
 
 /** Default cumulative decompressed byte cap across all entries in a ZIP archive. */
-export const DEFAULT_MAX_ZIP_BYTES = SKILL_BUNDLE_MAX_BYTES;
+const DEFAULT_MAX_ZIP_BYTES = SKILL_BUNDLE_MAX_BYTES;
 
 /** Represents a single parsed ZIP archive entry. */
 export interface ZipEntry {
