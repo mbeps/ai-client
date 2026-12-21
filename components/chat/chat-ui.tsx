@@ -245,6 +245,7 @@ export function ChatUI({
     handleOpenForksTab,
     handleOpenFilesTab,
     handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
@@ -635,8 +636,14 @@ export function ChatUI({
           scratchpadPanel={
             activeTab?.kind === "scratchpad" ? (
               <ScratchpadPanel
-                chatId={activeTab.chatId ?? streamChatId}
-                messageId={activeTab.messageId}
+                file={activeTab.file}
+                onRefresh={() =>
+                  handleRefreshScratchpadFile(
+                    activeTab.file.id,
+                    activeTab.messageId,
+                    activeTab.chatId ?? streamChatId,
+                  )
+                }
               />
             ) : null
           }

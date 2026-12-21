@@ -97,7 +97,7 @@ export function PanelTabBar({
             : isFiles
               ? "Files"
               : isScratchpad
-                ? "Scratchpad"
+                ? tab.file.filePath.split("/").pop() || tab.file.filePath
                 : tab.artifact.title || "Artifact";
           const badgeCount = isForks
             ? forkCount > 1

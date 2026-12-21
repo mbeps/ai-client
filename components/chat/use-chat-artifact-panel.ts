@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  getScratchpadFilesAction,
+  type ScratchpadFile,
+} from "@/actions/subagents/get-scratchpad";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -17,8 +21,8 @@ export const FORKS_TAB_ID = "forks" as const;
 export const FILES_TAB_ID = "files" as const;
 export const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
 
-export function getScratchpadTabId(messageId: string): string {
-  return `${SCRATCHPAD_TAB_PREFIX}${messageId}`;
+export function getScratchpadTabId(fileId: string): string {
+  return `${SCRATCHPAD_TAB_PREFIX}${fileId}`;
 }
 
 function isSystemTabId(id: string): boolean {
@@ -40,6 +44,7 @@ export type ChatPanelTab =
   | {
       id: string;
       kind: "scratchpad";
+      file: ScratchpadFile;
       messageId: string;
       chatId?: string;
     };
@@ -383,7 +388,10 @@ export function useChatArtifactPanel(
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
   const [scratchpadMetaById, setScratchpadMetaById] = useState<
-    Record<string, { messageId: string; chatId?: string } | undefined>
+    Record<
+      string,
+      { file: ScratchpadFile; messageId: string; chatId?: string } | undefined
+    >
   >({});
   const [prevArtifactsLength, setPrevArtifactsLength] = useState(0);
   const [prevChatId, setPrevChatId] = useState(chatId);
@@ -525,6 +533,7 @@ export function useChatArtifactPanel(
           tabs.push({
             id,
             kind: "scratchpad",
+            file: meta.file,
             messageId: meta.messageId,
             chatId: meta.chatId,
           });
@@ -599,15 +608,84 @@ export function useChatArtifactPanel(
   }, []);
 
   const handleOpenScratchpadTab = useCallback(
-    (messageId: string, scratchpadChatId?: string) => {
-      const tabId = getScratchpadTabId(messageId);
-      setScratchpadMetaById((prev) => ({
-        ...prev,
-        [tabId]: { messageId, chatId: scratchpadChatId },
-      }));
-      setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
-      setActiveTabId(tabId);
-      setIsArtifactOpen(true);
+    async (messageId: string, scratchpadChatId?: string) => {
+      if (!messageId || messageId === "streaming") return;
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to load scratchpad files");
+          return;
+        }
+        const files = res.value;
+        if (files.length === 0) {
+          toast.info("No scratchpad files recorded for this turn.");
+          return;
+        }
+        const tabIds = files.map((file) => getScratchpadTabId(file.id));
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of files) {
+            next[getScratchpadTabId(file.id)] = {
+              file,
+              messageId,
+              chatId: scratchpadChatId,
+            };
+          }
+          return next;
+        });
+        setOpenTabIds((prev) => {
+          const next = [...prev];
+          for (const id of tabIds) {
+            if (!next.includes(id)) next.push(id);
+          }
+          return next;
+        });
+        setActiveTabId(tabIds[0]);
+        setIsArtifactOpen(true);
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to load scratchpad files",
+        );
+      }
+    },
+    [],
+  );
+
+  const handleRefreshScratchpadFile = useCallback(
+    async (fileId: string, messageId: string, scratchpadChatId?: string) => {
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to refresh scratchpad file");
+          return;
+        }
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of res.value) {
+            const tabId = getScratchpadTabId(file.id);
+            if (next[tabId] || file.id === fileId) {
+              next[tabId] = {
+                file,
+                messageId,
+                chatId: scratchpadChatId,
+              };
+            }
+          }
+          return next;
+        });
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to refresh scratchpad file",
+        );
+      }
     },
     [],
   );
@@ -707,6 +785,7 @@ export function useChatArtifactPanel(
     handleOpenForksTab,
     handleOpenFilesTab,
     handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
