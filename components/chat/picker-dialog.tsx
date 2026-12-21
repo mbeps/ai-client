@@ -13,6 +13,7 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 /**
  * Represents picker dialog props.
@@ -77,6 +78,7 @@ export function PickerDialog({
   children,
 }: PickerDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
+  const isMobile = useIsMobile();
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
 
@@ -92,7 +94,15 @@ export function PickerDialog({
       {trigger && (
         <ResponsiveDialogTrigger asChild>{trigger}</ResponsiveDialogTrigger>
       )}
-      <ResponsiveDialogContent className="flex max-h-[80vh] flex-col overflow-hidden p-0 sm:max-h-[600px] sm:max-w-lg">
+      <ResponsiveDialogContent
+        className="flex max-h-[80vh] flex-col overflow-hidden p-0 md:max-h-[600px] md:max-w-lg"
+        onOpenAutoFocus={(event) => {
+          if (isMobile) {
+            event.preventDefault();
+            (event.target as HTMLElement).focus();
+          }
+        }}
+      >
         <ResponsiveDialogHeader className="border-b px-4 py-3.5 pr-12">
           <ResponsiveDialogTitle className="text-base font-semibold">
             {title}
@@ -124,7 +134,7 @@ export function PickerDialog({
           children
         )}
 
-        <div className="bg-muted/20 flex shrink-0 items-center justify-between border-t px-4 py-3">
+        <div className="bg-muted/20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
           {manageAction ? (
             <Button
               variant="outline"

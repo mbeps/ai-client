@@ -68,7 +68,7 @@ export function SubagentConfigDialog({
 
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-h-[680px] sm:max-w-lg">
+      <ResponsiveDialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 md:max-h-[680px] md:max-w-lg">
         <ResponsiveDialogHeader className="flex-row items-center justify-between border-b px-4 py-3.5 pr-12">
           <ResponsiveDialogTitle className="flex items-center gap-2 text-base font-semibold">
             <span>Subagents</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, X } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -96,6 +96,9 @@ export function ModelSelector({
   const { models, isLoading } = useUserModels(type);
   const isMobile = useIsMobile();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!isMobile) setDrawerOpen(false);
+  }, [isMobile]);
   const isEmpty = !isLoading && models.length === 0;
   const [portalContainer, setPortalContainer] = useState<
     HTMLElement | undefined
@@ -159,8 +162,8 @@ export function ModelSelector({
                   </CommandGroup>
                 ))}
               </CommandList>
-              {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
             </Command>
+            {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
           </DrawerContent>
         </Drawer>
       ) : <Combobox

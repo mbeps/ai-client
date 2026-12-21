@@ -147,11 +147,11 @@ describe("AppSidebar", () => {
       );
       expect(screen.queryByRole("link", { name: "Chats" })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Back to menu" }));
+      await user.click(screen.getByRole("button", { name: "Back" }));
       await user.click(screen.getByRole("button", { name: "Account" }));
       expect(screen.getByTestId("sidebar-user-footer")).toBeVisible();
 
-      await user.click(screen.getByRole("button", { name: "Back to menu" }));
+      await user.click(screen.getByRole("button", { name: "Back" }));
       expect(screen.getByRole("link", { name: "Chats" })).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: "Workflows" }));

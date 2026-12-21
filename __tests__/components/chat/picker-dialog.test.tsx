@@ -4,6 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import { PickerDialog } from "@/components/chat/picker-dialog";
 
 describe("PickerDialog", () => {
+  it("moves focus into the mobile picker when opened", () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    try {
+      render(<PickerDialog title="Picker" trigger={<button>Open</button>}><input aria-label="Search" /></PickerDialog>);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+      expect(screen.getByRole("dialog")).toContainElement(document.activeElement);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
+  });
   it("uses a drawer on mobile and a dialog on desktop", () => {
     const originalWidth = window.innerWidth;
     try {

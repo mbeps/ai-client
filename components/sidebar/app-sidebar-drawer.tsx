@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
 import { SidebarWorkflows } from "@/components/sidebar/sidebar-workflows";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,32 @@ function DrawerTabs({
   children: (openWorkflows: () => void) => ReactNode;
 }) {
   const [tab, setTab] = useState("menu");
+  const backRef = useRef<HTMLButtonElement>(null);
+  const previousTrigger = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (tab === "menu") {
+      previousTrigger.current?.focus();
+    } else {
+      backRef.current?.focus();
+    }
+  }, [tab]);
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div
+      className="flex min-h-0 flex-col"
+      onClickCapture={(event) => {
+        if (tab === "menu")
+          previousTrigger.current =
+            event.target instanceof Element
+              ? event.target.closest("button")
+              : null;
+      }}
+    >
       <DrawerTitle className="sr-only">Navigation</DrawerTitle>
       {tab !== "menu" && (
         <Button
+          ref={backRef}
           variant="ghost"
           className="h-11 justify-start gap-2 px-2"
           aria-label="Back"
