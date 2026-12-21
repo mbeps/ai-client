@@ -24,6 +24,8 @@ function isToolSelectedForConnection(
 ): boolean {
   if (selectedTools === undefined) return true;
   return (
+    selectedTools.includes(`${serverId}:tool:*`) ||
+    selectedTools.includes(`${serverName}:tool:*`) ||
     selectedTools.includes(`${serverId}:tool:${toolName}`) ||
     selectedTools.includes(`${serverName}:tool:${toolName}`)
   );

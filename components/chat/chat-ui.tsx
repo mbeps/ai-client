@@ -176,6 +176,7 @@ export function ChatUI({
     currentAssistant,
     userSettings,
     chat,
+    mcpServers,
   );
 
   const effectiveInitialServerIds = useMemo(() => {

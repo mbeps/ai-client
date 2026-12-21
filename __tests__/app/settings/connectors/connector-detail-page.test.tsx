@@ -206,7 +206,7 @@ describe("McpServerPage (Connector Detail Page)", () => {
 
     render(<McpServerPage />);
 
-    const switchEl = screen.getByRole("switch");
+    const switchEl = screen.getByRole("button", { name: "Disable connector" });
     fireEvent.click(switchEl);
 
     await waitFor(() => {
@@ -320,7 +320,7 @@ describe("McpServerPage (Connector Detail Page)", () => {
       "OAuth connection failed: Denied (Ref: ref-1)",
     );
 
-    const switchEl = screen.getByRole("switch");
+    const switchEl = screen.getByRole("button", { name: "Disable connector" });
     fireEvent.click(switchEl);
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Failed to toggle server state");
@@ -371,7 +371,7 @@ describe("McpServerPage (Connector Detail Page)", () => {
       ok: false,
       error: { code: "INTERNAL", message: "Custom toggle error" },
     } as any);
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "Disable connector" }));
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Custom toggle error");
     });
@@ -395,7 +395,7 @@ describe("McpServerPage (Connector Detail Page)", () => {
     } as any);
 
     rerender(<McpServerPage />);
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "Enable connector" }));
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("GitHub Tools enabled");
     });

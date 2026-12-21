@@ -105,6 +105,7 @@ export const toggleMcpServer = defineAction(
         url: sourceServer.url,
         headers: toggledInstall.headers,
         enabled: toggledInstall.enabled,
+        alwaysOn: toggledInstall.alwaysOn,
         isPublic: false,
         authType: sourceServer.authType,
         oauthClientId: toggledInstall.oauthClientId,

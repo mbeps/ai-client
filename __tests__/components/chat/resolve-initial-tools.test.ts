@@ -16,6 +16,68 @@ describe("resolveInitialChatConfig - tools resolution", () => {
     expect(config.initialServerIds).toEqual([]);
   });
 
+  it("includes enabled always-on connectors with wildcard tool ids for unconfigured chats", () => {
+    const now = new Date();
+    const mcpServers = [
+      {
+        id: "srv-always",
+        userId: "user-1",
+        name: "Always On",
+        url: "https://example.com/mcp",
+        authType: "none" as const,
+        enabled: true,
+        alwaysOn: true,
+        isPublic: false,
+        autoApprovedTools: [],
+        blockedTools: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "srv-disabled",
+        userId: "user-1",
+        name: "Disabled Always On",
+        url: "https://example.com/disabled",
+        authType: "none" as const,
+        enabled: false,
+        alwaysOn: true,
+        isPublic: false,
+        autoApprovedTools: [],
+        blockedTools: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "srv-off",
+        userId: "user-1",
+        name: "Normal",
+        url: "https://example.com/normal",
+        authType: "none" as const,
+        enabled: true,
+        alwaysOn: false,
+        isPublic: false,
+        autoApprovedTools: [],
+        blockedTools: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+
+    const config = resolveInitialChatConfig(
+      [],
+      undefined,
+      undefined,
+      null,
+      undefined,
+      mcpServers,
+    );
+    expect(config.initialServerIds).toEqual(["srv-always"]);
+    expect(config.initialSelectedTools).toEqual([
+      ...DEFAULT_ENABLED_TOOLS,
+      "srv-always:tool:*",
+    ]);
+  });
+
   it("honors empty tools when an assistant has explicitly configured tools as empty array", () => {
     const assistant: Agent = {
       id: "asst-1",

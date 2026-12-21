@@ -71,6 +71,7 @@ export const listPublicMcpServers = defineAction(
       authType: row.authType as McpAuthType,
       oauthScope: row.oauthScope ?? undefined,
       enabled: row.enabled,
+      alwaysOn: false,
       isPublic: true,
       isInstalled: installMap.has(row.id),
       installId: installMap.get(row.id),
