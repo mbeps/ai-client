@@ -21,14 +21,14 @@ const log = getLogger(["app", "chat", "artifact-panel"]);
 
 export const FORKS_TAB_ID = "forks" as const;
 export const FILES_TAB_ID = "files" as const;
-export const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
-export const SUBAGENT_TAB_PREFIX = "subagent:" as const;
+const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
+const SUBAGENT_TAB_PREFIX = "subagent:" as const;
 
-export function getScratchpadTabId(fileId: string): string {
+function getScratchpadTabId(fileId: string): string {
   return `${SCRATCHPAD_TAB_PREFIX}${fileId}`;
 }
 
-export function getSubagentTabId(toolCallId: string): string {
+function getSubagentTabId(toolCallId: string): string {
   return `${SUBAGENT_TAB_PREFIX}${toolCallId}`;
 }
 
@@ -41,7 +41,7 @@ function isSystemTabId(id: string): boolean {
   );
 }
 
-export type SubagentTraceStepData = Extract<TraceStep, { kind: "subagent" }>;
+type SubagentTraceStepData = Extract<TraceStep, { kind: "subagent" }>;
 
 function collectSubagentSteps(
   thread: Message[],
