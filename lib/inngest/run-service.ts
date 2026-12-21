@@ -1,9 +1,7 @@
 import { inngest } from "@/lib/inngest/client";
-import {
-  HTTP_TIMEOUT_MS,
-  resolveInngestApiBaseUrl,
-  resolveInngestHeaders,
-} from "@/lib/inngest/config";
+import { HTTP_TIMEOUT_MS } from "@/lib/inngest/config/http-timeout-ms";
+import { resolveInngestApiBaseUrl } from "@/lib/inngest/config/resolve-inngest-api-base-url";
+import { resolveInngestHeaders } from "@/lib/inngest/config/resolve-inngest-headers";
 import { computeDurationMs } from "@/lib/inngest/run-service/run-metadata/compute-duration-ms";
 import { extractErrorMessage } from "@/lib/inngest/run-service/run-metadata/extract-error-message";
 import { extractInlinePayloadData } from "@/lib/inngest/run-service/run-metadata/extract-inline-payload-data";
