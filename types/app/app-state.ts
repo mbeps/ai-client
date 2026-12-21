@@ -337,6 +337,23 @@ export type AppState = {
   ) => Promise<string>;
 
   /**
+   * Forks a chat from a specific persisted message and adds the new chat to the store.
+   */
+  forkChatDb: (
+    chatId: string,
+    messageId: string,
+    title?: string,
+  ) => Promise<Result<ChatRow, CommonError>>;
+
+  /**
+   * Duplicates an entire chat into an independent copy and adds it to the store.
+   */
+  duplicateChatDb: (
+    chatId: string,
+    title?: string,
+  ) => Promise<Result<ChatRow, CommonError>>;
+
+  /**
    * Deletes a chat from both local store and database.
    * Cascades to delete all messages and attachments in the chat.
    *

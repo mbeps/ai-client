@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   Edit2,
+  GitFork,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -34,6 +35,11 @@ interface MessageActionsProps {
   onEdit?: (id: string, content: string) => void;
   onDelete?: (id: string) => void;
   onRegenerate?: (id: string) => void;
+  onFork?: (id: string) => void;
+  isForking?: boolean;
+  isStreaming?: boolean;
+  forkCount?: number;
+  onOpenForksTab?: () => void;
   // Branching props
   siblings: Message[];
   currentSiblingIndex: number;
@@ -69,6 +75,11 @@ export function MessageActions({
   onEdit,
   onDelete,
   onRegenerate,
+  onFork,
+  isForking = false,
+  isStreaming = false,
+  forkCount = 0,
+  onOpenForksTab,
   siblings,
   currentSiblingIndex,
   onNavigateBranch,
@@ -96,121 +107,157 @@ export function MessageActions({
   };
 
   return (
-    <div className="mt-2 flex items-center gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-      {/* Branching Navigation */}
-      {onNavigateBranch && siblings.length > 1 && (
-        <div className="text-muted-foreground mr-2 flex items-center gap-1 text-xs">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Previous response version"
-            className="h-5 w-5"
-            disabled={currentSiblingIndex <= 0}
-            onClick={() => {
-              const prev = siblings[currentSiblingIndex - 1];
-              if (prev?.id) onNavigateBranch(prev.id);
-            }}
-          >
-            <ChevronLeft className="h-3 w-3" />
-          </Button>
-          <span>
-            {currentSiblingIndex >= 0 ? currentSiblingIndex + 1 : 1} /{" "}
-            {siblings.length}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Next response version"
-            className="h-5 w-5"
-            disabled={
-              currentSiblingIndex < 0 ||
-              currentSiblingIndex >= siblings.length - 1
-            }
-            onClick={() => {
-              const next = siblings[currentSiblingIndex + 1];
-              if (next?.id) onNavigateBranch(next.id);
-            }}
-          >
-            <ChevronRight className="h-3 w-3" />
-          </Button>
-        </div>
-      )}
+    <div className="mt-2 flex items-center gap-2">
+      <div className="flex items-center gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+        {/* Branching Navigation */}
+        {onNavigateBranch && siblings.length > 1 && (
+          <div className="text-muted-foreground mr-2 flex items-center gap-1 text-xs">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous response version"
+              className="h-5 w-5"
+              disabled={currentSiblingIndex <= 0}
+              onClick={() => {
+                const prev = siblings[currentSiblingIndex - 1];
+                if (prev?.id) onNavigateBranch(prev.id);
+              }}
+            >
+              <ChevronLeft className="h-3 w-3" />
+            </Button>
+            <span>
+              {currentSiblingIndex >= 0 ? currentSiblingIndex + 1 : 1} /{" "}
+              {siblings.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next response version"
+              className="h-5 w-5"
+              disabled={
+                currentSiblingIndex < 0 ||
+                currentSiblingIndex >= siblings.length - 1
+              }
+              onClick={() => {
+                const next = siblings[currentSiblingIndex + 1];
+                if (next?.id) onNavigateBranch(next.id);
+              }}
+            >
+              <ChevronRight className="h-3 w-3" />
+            </Button>
+          </div>
+        )}
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground hover:text-foreground h-6 w-6"
-            aria-label="Copy markdown"
-            onClick={handleCopy}
-          >
-            {copied ? (
-              <Check className="h-3 w-3 text-green-500" />
-            ) : (
-              <Copy className="h-3 w-3" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Copy markdown</TooltipContent>
-      </Tooltip>
-
-      {isUser && onEdit && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
               className="text-muted-foreground hover:text-foreground h-6 w-6"
-              aria-label="Edit message"
-              onClick={() => onEdit(message.id, editContent ?? message.content)}
+              aria-label="Copy markdown"
+              onClick={handleCopy}
             >
-              <Edit2 className="h-3 w-3" />
+              {copied ? (
+                <Check className="h-3 w-3 text-green-500" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Edit message</TooltipContent>
+          <TooltipContent>Copy markdown</TooltipContent>
         </Tooltip>
-      )}
 
-      {onDelete && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground hover:bg-destructive hover:text-destructive-foreground h-6 w-6"
-              aria-label="Delete message"
-              onClick={() => onDelete(message.id)}
-            >
-              <Trash2 className="h-3 w-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Delete message</TooltipContent>
-        </Tooltip>
-      )}
+        {isUser && onEdit && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-foreground h-6 w-6"
+                aria-label="Edit message"
+                onClick={() =>
+                  onEdit(message.id, editContent ?? message.content)
+                }
+              >
+                <Edit2 className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Edit message</TooltipContent>
+          </Tooltip>
+        )}
 
-      {!isUser && onRegenerate && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground hover:text-foreground h-6 w-6"
-              aria-label="Regenerate response"
-              onClick={() => onRegenerate(message.id)}
-              disabled={isModelsLoading || hasNoModels}
-            >
-              <RotateCcw className="h-3 w-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {hasNoModels ? "No models configured" : "Regenerate response"}
-          </TooltipContent>
-        </Tooltip>
+        {onDelete && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:bg-destructive hover:text-destructive-foreground h-6 w-6"
+                aria-label="Delete message"
+                onClick={() => onDelete(message.id)}
+              >
+                <Trash2 className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Delete message</TooltipContent>
+          </Tooltip>
+        )}
+
+        {onFork && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-foreground h-6 w-6"
+                aria-label="Fork from here"
+                disabled={isForking || isStreaming}
+                onClick={() => onFork(message.id)}
+              >
+                <GitFork className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Fork from here</TooltipContent>
+          </Tooltip>
+        )}
+
+        {!isUser && onRegenerate && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-foreground h-6 w-6"
+                aria-label="Regenerate response"
+                onClick={() => onRegenerate(message.id)}
+                disabled={isModelsLoading || hasNoModels}
+              >
+                <RotateCcw className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {hasNoModels ? "No models configured" : "Regenerate response"}
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </div>
+
+      {forkCount > 0 && onOpenForksTab && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onOpenForksTab}
+          aria-label={`View ${forkCount} ${forkCount === 1 ? "fork" : "forks"}`}
+          className="text-muted-foreground hover:text-foreground h-6 gap-1 rounded-full px-2 text-[11px] font-medium"
+        >
+          <GitFork className="h-3 w-3" />
+          <span>{forkCount}</span>
+        </Button>
       )}
 
       {!isUser && metadata && (
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex items-center opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
           <MessageDetails createdAt={message.createdAt} metadata={metadata} />
         </div>
       )}

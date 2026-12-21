@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ChatCard } from "@/components/chat/chat-card";
+import { ChatForksDialog } from "@/components/chat/chat-forks-dialog";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +42,7 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
   );
   const [filter, setFilter] = useState("all");
   const [hasHydrated, setHasHydrated] = useState(false);
+  const [forksChat, setForksChat] = useState<Chat | null>(null);
 
   // Sync initial server data into the store on mount
   useEffect(() => {
@@ -67,43 +69,53 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
   };
 
   return (
-    <ResourceListPage
-      icon={<MessageSquare className="text-primary h-8 w-8" />}
-      title="Chats"
-      description="Your conversation history."
-      items={allChats}
-      renderCard={(chat) => <ChatCard chat={chat} />}
-      emptyStateMessage="No chats yet. Start a new conversation from the home page."
-      searchPlaceholder="Search chats..."
-      action={
-        <Button asChild className="w-full md:w-auto">
-          <Link
-            href={ROUTES.HOME.path}
-            onClick={() => useChatToolsStore.getState().resetDraftChat()}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            New Chat
-          </Link>
-        </Button>
-      }
-      filterFn={(chat, query) =>
-        chat.title.toLowerCase().includes(query.toLowerCase())
-      }
-      customFilterFn={customFilterFn}
-      extraFilters={
-        <Select value={filter} onValueChange={setFilter}>
-          <SelectTrigger className="w-full md:w-[180px]">
-            <SelectValue placeholder="Filter" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Chats</SelectItem>
-            <SelectItem value="project">In Projects</SelectItem>
-            <SelectItem value="agent">With Agents</SelectItem>
-            <SelectItem value="workflow">In Workflows</SelectItem>
-            <SelectItem value="none">Standalone</SelectItem>
-          </SelectContent>
-        </Select>
-      }
-    />
+    <>
+      <ResourceListPage
+        icon={<MessageSquare className="text-primary h-8 w-8" />}
+        title="Chats"
+        description="Your conversation history."
+        items={allChats}
+        renderCard={(chat) => (
+          <ChatCard
+            chat={chat}
+            onViewForks={chat.workflowId ? undefined : () => setForksChat(chat)}
+          />
+        )}
+        emptyStateMessage="No chats yet. Start a new conversation from the home page."
+        searchPlaceholder="Search chats..."
+        action={
+          <Button asChild className="w-full md:w-auto">
+            <Link
+              href={ROUTES.HOME.path}
+              onClick={() => useChatToolsStore.getState().resetDraftChat()}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              New Chat
+            </Link>
+          </Button>
+        }
+        filterFn={(chat, query) =>
+          chat.title.toLowerCase().includes(query.toLowerCase())
+        }
+        customFilterFn={customFilterFn}
+        extraFilters={
+          <Select value={filter} onValueChange={setFilter}>
+            <SelectTrigger className="w-full md:w-[180px]">
+              <SelectValue placeholder="Filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Chats</SelectItem>
+              <SelectItem value="project">In Projects</SelectItem>
+              <SelectItem value="agent">With Agents</SelectItem>
+              <SelectItem value="workflow">In Workflows</SelectItem>
+              <SelectItem value="none">Standalone</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
+      {forksChat && (
+        <ChatForksDialog chat={forksChat} onClose={() => setForksChat(null)} />
+      )}
+    </>
   );
 }

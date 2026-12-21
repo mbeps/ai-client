@@ -17,6 +17,22 @@ export function mergeUpsertedChat(
 
   return {
     ...incoming,
+    forkedFromChatId:
+      incoming.forkedFromChatId !== undefined
+        ? incoming.forkedFromChatId
+        : existing?.forkedFromChatId,
+    forkedFromMessageId:
+      incoming.forkedFromMessageId !== undefined
+        ? incoming.forkedFromMessageId
+        : existing?.forkedFromMessageId,
+    forkPointMessageId:
+      incoming.forkPointMessageId !== undefined
+        ? incoming.forkPointMessageId
+        : existing?.forkPointMessageId,
+    forkGroupId:
+      incoming.forkGroupId !== undefined
+        ? incoming.forkGroupId
+        : existing?.forkGroupId,
     messages: hasIncomingMessages
       ? incoming.messages
       : (existing?.messages ?? {}),

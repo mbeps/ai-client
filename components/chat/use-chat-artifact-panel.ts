@@ -13,15 +13,15 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
+export const FORKS_TAB_ID = "forks" as const;
+
 /**
  * Discriminated union representing a tab open in the chat right sidebar.
  * Extend this union when adding non-canvas tabs (e.g. context inspector).
  */
-export type ChatPanelTab = {
-  id: string;
-  kind: "artifact";
-  artifact: ArtifactData;
-};
+export type ChatPanelTab =
+  | { id: string; kind: "artifact"; artifact: ArtifactData }
+  | { id: typeof FORKS_TAB_ID; kind: "forks" };
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -444,13 +444,21 @@ export function useChatArtifactPanel(
 
   // Sync open tabs when artifacts appear, grow, or get pruned
   if (allArtifacts.length !== prevArtifactsLength) {
-    const validOpenIds = openTabIds.filter((id) => artifactById.has(id));
+    const hasForks = openTabIds.includes(FORKS_TAB_ID);
+    const validOpenIds = openTabIds.filter(
+      (id) => id === FORKS_TAB_ID || artifactById.has(id),
+    );
     setPrevArtifactsLength(allArtifacts.length);
 
     if (allArtifacts.length === 0) {
-      setOpenTabIds([]);
-      setActiveTabId(null);
-      setIsArtifactOpen(false);
+      if (hasForks) {
+        setOpenTabIds([FORKS_TAB_ID]);
+        setActiveTabId(FORKS_TAB_ID);
+      } else {
+        setOpenTabIds([]);
+        setActiveTabId(null);
+        setIsArtifactOpen(false);
+      }
     } else if (allArtifacts.length > prevArtifactsLength) {
       const latestId = allArtifacts[allArtifacts.length - 1].id;
       const nextOpenIds = validOpenIds.includes(latestId)
@@ -476,6 +484,10 @@ export function useChatArtifactPanel(
   const openTabs = useMemo<ChatPanelTab[]>(() => {
     const tabs: ChatPanelTab[] = [];
     for (const id of openTabIds) {
+      if (id === FORKS_TAB_ID) {
+        tabs.push({ id: FORKS_TAB_ID, kind: "forks" });
+        continue;
+      }
       const artifact = artifactById.get(id);
       if (artifact) {
         tabs.push({ id, kind: "artifact", artifact });
@@ -483,6 +495,13 @@ export function useChatArtifactPanel(
     }
     return tabs;
   }, [openTabIds, artifactById]);
+
+  const activeTab = useMemo(
+    () => openTabs.find((t) => t.id === activeTabId) ?? null,
+    [openTabs, activeTabId],
+  );
+
+  const hasForksTab = openTabIds.includes(FORKS_TAB_ID);
 
   const artifactIndex = useMemo(() => {
     if (!activeTabId) return -1;
@@ -517,6 +536,14 @@ export function useChatArtifactPanel(
       prev.includes(artifactId) ? prev : [...prev, artifactId],
     );
     setActiveTabId(artifactId);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenForksTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(FORKS_TAB_ID) ? prev : [...prev, FORKS_TAB_ID],
+    );
+    setActiveTabId(FORKS_TAB_ID);
     setIsArtifactOpen(true);
   }, []);
 
@@ -583,8 +610,9 @@ export function useChatArtifactPanel(
   );
 
   const handleReopen = useCallback(() => {
-    const validOpenIds = openTabIds.filter((id) =>
-      allArtifactsRef.current.some((a) => a.id === id),
+    const validOpenIds = openTabIds.filter(
+      (id) =>
+        id === FORKS_TAB_ID || allArtifactsRef.current.some((a) => a.id === id),
     );
     if (validOpenIds.length === 0) {
       const latest =
@@ -605,10 +633,13 @@ export function useChatArtifactPanel(
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    activeTab,
+    hasForksTab,
     openTabs,
     activeTabId,
     handleSelectTab,
     handleOpenArtifactTab,
+    handleOpenForksTab,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,

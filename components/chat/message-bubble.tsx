@@ -93,6 +93,16 @@ interface MessageBubbleProps {
   ) => void;
   /** Callback to regenerate an assistant response. */
   onRegenerate?: (id: string) => void;
+  /** Callback to fork the chat from this message. */
+  onFork?: (id: string) => void;
+  /** Whether a fork operation is currently in progress. */
+  isForking?: boolean;
+  /** Whether the chat is currently streaming a response. */
+  isStreaming?: boolean;
+  /** Number of direct forks branched from this message. */
+  forkCount?: number;
+  /** Callback to open the Forks lineage tree tab. */
+  onOpenForksTab?: () => void;
   // Branching props
   /** All sibling messages sharing the same parent; enables branch navigation. */
   siblings: Message[];
@@ -155,6 +165,11 @@ export const MessageBubble = memo(function MessageBubble(
     reasoning,
     isStreamingReasoning,
     onRegenerate,
+    onFork,
+    isForking,
+    isStreaming,
+    forkCount,
+    onOpenForksTab,
     onToggleArtifact,
     activeArtifactId,
     isCanvasOpen,
@@ -402,6 +417,11 @@ export const MessageBubble = memo(function MessageBubble(
           currentSiblingIndex={currentSiblingIndex}
           onNavigateBranch={onNavigateBranch}
           onRegenerate={onRegenerate}
+          onFork={onFork}
+          isForking={isForking}
+          isStreaming={isStreaming}
+          forkCount={forkCount}
+          onOpenForksTab={onOpenForksTab}
           editContent={viewData.promptMeta?.userContent}
           metadata={viewData.parsedMetadata}
           hasNoModels={hasNoModels}

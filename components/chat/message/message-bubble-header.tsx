@@ -57,6 +57,11 @@ interface MessageActionSectionProps {
   currentSiblingIndex: number;
   onNavigateBranch?: (siblingId: string) => void;
   onRegenerate?: (id: string) => void;
+  onFork?: (id: string) => void;
+  isForking?: boolean;
+  isStreaming?: boolean;
+  forkCount?: number;
+  onOpenForksTab?: () => void;
   editContent?: string;
   metadata: ParsedMessageMetadata;
   hasNoModels?: boolean;
@@ -80,6 +85,11 @@ export function MessageActionSection({
   currentSiblingIndex,
   onNavigateBranch,
   onRegenerate,
+  onFork,
+  isForking,
+  isStreaming,
+  forkCount,
+  onOpenForksTab,
   editContent,
   metadata,
   hasNoModels,
@@ -97,6 +107,11 @@ export function MessageActionSection({
       currentSiblingIndex={currentSiblingIndex}
       onNavigateBranch={onNavigateBranch}
       onRegenerate={onRegenerate}
+      onFork={onFork}
+      isForking={isForking}
+      isStreaming={isStreaming}
+      forkCount={forkCount}
+      onOpenForksTab={onOpenForksTab}
       editContent={editContent}
       metadata={metadata}
       hasNoModels={hasNoModels}

@@ -15,6 +15,13 @@
       "when": 1796739517480,
       "tag": "0001_blue_captain_flint",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797874097781,
+      "tag": "0002_large_jazinda",
+      "breakpoints": true
     }
   ]
 }
