@@ -24,6 +24,7 @@ export function useChatForks(
   }, []);
 
   useEffect(() => {
+    void refreshToken;
     if (!chatId || isWorkflowChat) {
       setForks([]);
       setIsLoading(false);

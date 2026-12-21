@@ -14,6 +14,11 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
 export const FORKS_TAB_ID = "forks" as const;
+export const FILES_TAB_ID = "files" as const;
+
+function isSystemTabId(id: string): boolean {
+  return id === FORKS_TAB_ID || id === FILES_TAB_ID;
+}
 
 /**
  * Discriminated union representing a tab open in the chat right sidebar.
@@ -21,7 +26,8 @@ export const FORKS_TAB_ID = "forks" as const;
  */
 export type ChatPanelTab =
   | { id: string; kind: "artifact"; artifact: ArtifactData }
-  | { id: typeof FORKS_TAB_ID; kind: "forks" };
+  | { id: typeof FORKS_TAB_ID; kind: "forks" }
+  | { id: typeof FILES_TAB_ID; kind: "files" };
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -444,16 +450,18 @@ export function useChatArtifactPanel(
 
   // Sync open tabs when artifacts appear, grow, or get pruned
   if (allArtifacts.length !== prevArtifactsLength) {
-    const hasForks = openTabIds.includes(FORKS_TAB_ID);
+    const systemOpenIds = openTabIds.filter(isSystemTabId);
     const validOpenIds = openTabIds.filter(
-      (id) => id === FORKS_TAB_ID || artifactById.has(id),
+      (id) => isSystemTabId(id) || artifactById.has(id),
     );
     setPrevArtifactsLength(allArtifacts.length);
 
     if (allArtifacts.length === 0) {
-      if (hasForks) {
-        setOpenTabIds([FORKS_TAB_ID]);
-        setActiveTabId(FORKS_TAB_ID);
+      if (systemOpenIds.length > 0) {
+        setOpenTabIds(systemOpenIds);
+        if (!activeTabId || !systemOpenIds.includes(activeTabId)) {
+          setActiveTabId(systemOpenIds[systemOpenIds.length - 1]);
+        }
       } else {
         setOpenTabIds([]);
         setActiveTabId(null);
@@ -486,6 +494,10 @@ export function useChatArtifactPanel(
     for (const id of openTabIds) {
       if (id === FORKS_TAB_ID) {
         tabs.push({ id: FORKS_TAB_ID, kind: "forks" });
+        continue;
+      }
+      if (id === FILES_TAB_ID) {
+        tabs.push({ id: FILES_TAB_ID, kind: "files" });
         continue;
       }
       const artifact = artifactById.get(id);
@@ -544,6 +556,14 @@ export function useChatArtifactPanel(
       prev.includes(FORKS_TAB_ID) ? prev : [...prev, FORKS_TAB_ID],
     );
     setActiveTabId(FORKS_TAB_ID);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenFilesTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(FILES_TAB_ID) ? prev : [...prev, FILES_TAB_ID],
+    );
+    setActiveTabId(FILES_TAB_ID);
     setIsArtifactOpen(true);
   }, []);
 
@@ -612,7 +632,7 @@ export function useChatArtifactPanel(
   const handleReopen = useCallback(() => {
     const validOpenIds = openTabIds.filter(
       (id) =>
-        id === FORKS_TAB_ID || allArtifactsRef.current.some((a) => a.id === id),
+        isSystemTabId(id) || allArtifactsRef.current.some((a) => a.id === id),
     );
     if (validOpenIds.length === 0) {
       const latest =
@@ -640,6 +660,7 @@ export function useChatArtifactPanel(
     handleSelectTab,
     handleOpenArtifactTab,
     handleOpenForksTab,
+    handleOpenFilesTab,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,

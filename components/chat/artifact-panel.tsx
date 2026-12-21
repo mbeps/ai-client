@@ -126,6 +126,18 @@ export interface ArtifactPanelProps {
 
   /** Callback to open or focus the forks tab. */
   onOpenForksTab?: () => void;
+
+  /** Optional Files panel content rendered when the files tab is active. */
+  filesPanel?: React.ReactNode;
+
+  /** Whether the files tab can be opened from the tab bar "+" menu. */
+  canOpenFiles?: boolean;
+
+  /** Total attachment and asset count for tab badges. */
+  fileCount?: number;
+
+  /** Callback to open or focus the files tab. */
+  onOpenFilesTab?: () => void;
 }
 
 /**
@@ -160,10 +172,15 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   canOpenForks = false,
   forkCount = 0,
   onOpenForksTab,
+  filesPanel,
+  canOpenFiles = false,
+  fileCount = 0,
+  onOpenFilesTab,
 }: ArtifactPanelProps) {
   const isTabbedMode = openTabs !== undefined;
   const activeTab = openTabs?.find((t) => t.id === activeTabId) ?? null;
   const isForksTabActive = activeTab?.kind === "forks";
+  const isFilesTabActive = activeTab?.kind === "files";
   const [copied, setCopied] = useState(false);
   const markdownFlushRef = useRef<MarkdownViewFlushFn | null>(null);
   const artifactKey = `${artifact?.messageId ?? ""}-${currentIndex}`;
@@ -180,10 +197,12 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const isStreamingArtifact = artifact?.messageId === "streaming";
   const isEditable = isLatest && !isStreamingArtifact;
 
-  if (!isOpen || (!artifact && !isForksTabActive)) return null;
+  if (!isOpen || (!artifact && !isForksTabActive && !isFilesTabActive))
+    return null;
 
   const hasUiBlocks =
     !isForksTabActive &&
+    !isFilesTabActive &&
     artifact !== null &&
     artifact.type === "markdown" &&
     hasGenerativeUIBlocks(artifact.content);
@@ -294,11 +313,16 @@ export const ArtifactPanel = memo(function ArtifactPanel({
           canOpenForks={canOpenForks}
           forkCount={forkCount}
           onOpenForksTab={onOpenForksTab}
+          canOpenFiles={canOpenFiles}
+          fileCount={fileCount}
+          onOpenFilesTab={onOpenFilesTab}
         />
       )}
 
       {isForksTabActive ? (
         <div className="min-h-0 flex-1 overflow-hidden">{forksPanel}</div>
+      ) : isFilesTabActive ? (
+        <div className="min-h-0 flex-1 overflow-hidden">{filesPanel}</div>
       ) : (
         artifact && (
           <>

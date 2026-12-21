@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { downloadFile } from "@/lib/utils/download-file";
+import { formatFileSize } from "@/lib/utils/format-file-size";
 import type {
   DownloadItem,
   DownloadItemType,
@@ -47,20 +48,6 @@ const TYPE_LABELS: Record<DownloadItemType, string> = {
   video: "Video",
   file: "File",
 };
-
-/**
- * Formats byte size into human-readable string (KB, MB).
- *
- * @param bytes - Target bytes
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function formatFileSize(bytes?: number): string | null {
-  if (!bytes || bytes <= 0) return null;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 /**
  * Renders an interactive button/card embedded in assistant responses that offers
