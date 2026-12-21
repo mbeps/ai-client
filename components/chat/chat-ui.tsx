@@ -128,10 +128,17 @@ export function ChatUI({
     "projects",
     "prompts",
     "skills",
-    "mcpPrompts",
     "userSettings",
     "memories",
   ]);
+
+  const [hydrateMcpPrompts, setHydrateMcpPrompts] = useState(false);
+  useEffect(() => {
+    // ponytail: defer external MCP prompt discovery so it doesn't stall the initial Server Action queue.
+    const timer = setTimeout(() => setHydrateMcpPrompts(true), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  useResourceHydration(hydrateMcpPrompts ? ["mcpPrompts"] : []);
 
   const currentAssistant = findAssistant(agents, chat?.agentId);
   const currentProject = findProject(projects, chat?.projectId);

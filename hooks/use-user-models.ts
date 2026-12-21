@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listModels } from "@/actions/models/list-models";
+import { ROUTES } from "@/config/routes";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
@@ -161,9 +161,23 @@ export function useUserModels(
         const fetchPromise = fetchProviderRegistryWithCache(
           "models",
           async () => {
-            const res = await listModels({});
-            if (!res.ok) throw new Error(res.error.message);
-            return res.value;
+            const response = await fetch(ROUTES.API.MODELS.path, {
+              method: "GET",
+              cache: "no-store",
+            });
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as {
+                error?: string;
+              } | null;
+              throw new Error(body?.error || "Failed to load models");
+            }
+            const rows = (await response.json()) as AiModelWithProvider[];
+            // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
+            return rows.map((row) => ({
+              ...row,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            }));
           },
           {
             force: force ?? false,

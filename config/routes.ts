@@ -148,6 +148,7 @@ export const ROUTES = {
       path: `${API_BASE}/chat/stop` as const,
       name: "Chat Stop API",
     },
+    MODELS: { path: `${API_BASE}/models` as const, name: "Models API" },
     INNGEST: { path: `${API_BASE}/inngest` as const, name: "Inngest API" },
     MCP_OAUTH: {
       CALLBACK: {
