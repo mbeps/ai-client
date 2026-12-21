@@ -5,7 +5,7 @@ import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs";
+import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs/unbindDeletedModelRefs";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";

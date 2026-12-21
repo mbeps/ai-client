@@ -4,10 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
-import {
-  arrayOverlapsSql,
-  removeIdsFromArraySql,
-} from "@/lib/db/unbind-array-refs";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
 import { deleteEntityFactory } from "@/lib/factories/delete-entity-factory";
 
 /**

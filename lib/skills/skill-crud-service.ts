@@ -5,11 +5,9 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
-import {
-  arrayOverlapsSql,
-  removeIdsFromArraySql,
-  unbindWorkflowNodeJsonArray,
-} from "@/lib/db/unbind-array-refs";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
 import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
