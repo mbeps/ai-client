@@ -1,12 +1,13 @@
 "use client";
 
-import { GitFork, Plus, X } from "lucide-react";
+import { GitFork, Paperclip, Plus, X } from "lucide-react";
 import {
   ARTIFACT_TYPE_LABELS,
   renderArtifactIcon,
 } from "@/components/chat/message/canvas-card";
 import {
   type ChatPanelTab,
+  FILES_TAB_ID,
   FORKS_TAB_ID,
 } from "@/components/chat/use-chat-artifact-panel";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,9 @@ export interface PanelTabBarProps {
   canOpenForks?: boolean;
   forkCount?: number;
   onOpenForksTab?: () => void;
+  canOpenFiles?: boolean;
+  fileCount?: number;
+  onOpenFilesTab?: () => void;
 }
 
 /**
@@ -58,14 +62,21 @@ export function PanelTabBar({
   canOpenForks = false,
   forkCount = 0,
   onOpenForksTab,
+  canOpenFiles = false,
+  fileCount = 0,
+  onOpenFilesTab,
 }: PanelTabBarProps) {
   const openIds = new Set(openTabs.map((t) => t.id));
   const closedArtifacts = allArtifacts.filter((a) => !openIds.has(a.id));
   const showForksMenuItem =
     canOpenForks && Boolean(onOpenForksTab) && !openIds.has(FORKS_TAB_ID);
+  const showFilesMenuItem =
+    canOpenFiles && Boolean(onOpenFilesTab) && !openIds.has(FILES_TAB_ID);
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null;
   const closeAriaLabel =
-    activeTab?.kind === "forks" ? "Close panel" : "Close artifact";
+    activeTab?.kind === "forks" || activeTab?.kind === "files"
+      ? "Close panel"
+      : "Close artifact";
 
   return (
     <div className="bg-muted/40 flex shrink-0 items-center border-b">
@@ -77,7 +88,19 @@ export function PanelTabBar({
         {openTabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           const isForks = tab.kind === "forks";
-          const title = isForks ? "Forks" : tab.artifact.title || "Artifact";
+          const isFiles = tab.kind === "files";
+          const title = isForks
+            ? "Forks"
+            : isFiles
+              ? "Files"
+              : tab.artifact.title || "Artifact";
+          const badgeCount = isForks
+            ? forkCount > 1
+              ? forkCount
+              : 0
+            : isFiles
+              ? fileCount
+              : 0;
           return (
             <div
               key={tab.id}
@@ -101,16 +124,18 @@ export function PanelTabBar({
             >
               {isForks ? (
                 <GitFork className="size-3.5 shrink-0" />
+              ) : isFiles ? (
+                <Paperclip className="size-3.5 shrink-0" />
               ) : (
                 renderArtifactIcon(tab.artifact.type, "size-3.5 shrink-0")
               )}
               <span className="truncate">{title}</span>
-              {isForks && forkCount > 1 && (
+              {badgeCount > 0 && (
                 <Badge
                   variant="secondary"
                   className="h-4 shrink-0 px-1 py-0 font-mono text-[10px]"
                 >
-                  {forkCount}
+                  {badgeCount}
                 </Badge>
               )}
               <button
@@ -152,23 +177,42 @@ export function PanelTabBar({
             <TooltipContent>Open canvas tab</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-60">
-            {showForksMenuItem && (
+            {(showForksMenuItem || showFilesMenuItem) && (
               <>
-                <DropdownMenuItem
-                  onSelect={() => onOpenForksTab?.()}
-                  className="flex cursor-pointer items-center gap-2 text-xs"
-                >
-                  <GitFork className="size-4 shrink-0" />
-                  <span className="font-medium">Fork tree</span>
-                  {forkCount > 1 && (
-                    <Badge
-                      variant="secondary"
-                      className="ml-auto px-1.5 py-0 font-mono text-[10px]"
-                    >
-                      {forkCount}
-                    </Badge>
-                  )}
-                </DropdownMenuItem>
+                {showFilesMenuItem && (
+                  <DropdownMenuItem
+                    onSelect={() => onOpenFilesTab?.()}
+                    className="flex cursor-pointer items-center gap-2 text-xs"
+                  >
+                    <Paperclip className="size-4 shrink-0" />
+                    <span className="font-medium">Files &amp; assets</span>
+                    {fileCount > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="ml-auto px-1.5 py-0 font-mono text-[10px]"
+                      >
+                        {fileCount}
+                      </Badge>
+                    )}
+                  </DropdownMenuItem>
+                )}
+                {showForksMenuItem && (
+                  <DropdownMenuItem
+                    onSelect={() => onOpenForksTab?.()}
+                    className="flex cursor-pointer items-center gap-2 text-xs"
+                  >
+                    <GitFork className="size-4 shrink-0" />
+                    <span className="font-medium">Fork tree</span>
+                    {forkCount > 1 && (
+                      <Badge
+                        variant="secondary"
+                        className="ml-auto px-1.5 py-0 font-mono text-[10px]"
+                      >
+                        {forkCount}
+                      </Badge>
+                    )}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
               </>
             )}

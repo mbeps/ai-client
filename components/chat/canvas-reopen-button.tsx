@@ -1,6 +1,6 @@
 "use client";
 
-import { GitFork, PanelRight } from "lucide-react";
+import { GitFork, PanelRight, Paperclip } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,9 @@ interface CanvasReopenButtonProps {
   showForks?: boolean;
   forkCount?: number;
   onOpenForks?: () => void;
+  showFiles?: boolean;
+  fileCount?: number;
+  onOpenFiles?: () => void;
 }
 
 /**
@@ -28,12 +31,40 @@ export function CanvasReopenButton({
   showForks = false,
   forkCount = 0,
   onOpenForks,
+  showFiles = false,
+  fileCount = 0,
+  onOpenFiles,
 }: CanvasReopenButtonProps) {
-  if (!showCanvas && !showForks) return null;
+  if (!showCanvas && !showForks && !showFiles) return null;
 
   return (
     <TooltipProvider>
       <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
+        {showFiles && onOpenFiles && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size={fileCount > 0 ? "sm" : "icon"}
+                className="bg-background/80 hover:bg-accent h-7 cursor-pointer gap-1 rounded-md px-2 shadow-xs backdrop-blur-xs transition-colors"
+                onClick={onOpenFiles}
+                aria-label="Open files"
+              >
+                <Paperclip className="text-muted-foreground size-3.5" />
+                {fileCount > 0 && (
+                  <Badge
+                    variant="secondary"
+                    className="h-4 px-1 py-0 font-mono text-[10px]"
+                  >
+                    {fileCount}
+                  </Badge>
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Files &amp; assets</TooltipContent>
+          </Tooltip>
+        )}
+
         {showForks && onOpenForks && (
           <Tooltip>
             <TooltipTrigger asChild>

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { CanvasReopenButton } from "@/components/chat/canvas-reopen-button";
+import { ChatFilesPanel } from "@/components/chat/chat-files-panel";
 import {
   type ChatComposerSelections,
   ChatInput,
@@ -38,6 +39,7 @@ import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { collectChatFiles } from "@/lib/chat/collect-chat-files";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { getChatHref } from "@/lib/chat/get-chat-href";
@@ -239,6 +241,7 @@ export function ChatUI({
     handleSelectTab,
     handleOpenArtifactTab,
     handleOpenForksTab,
+    handleOpenFilesTab,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
@@ -253,6 +256,10 @@ export function ChatUI({
   );
 
   const isWorkflowChat = Boolean(chat?.workflowId);
+  const chatFiles = useMemo(
+    () => collectChatFiles(chat ? Object.values(chat.messages) : []),
+    [chat],
+  );
   const {
     forks,
     isLoading: isForksLoading,
@@ -450,10 +457,12 @@ export function ChatUI({
       .join("\n\n") || undefined;
   const canMentionAssistant = thread.length === 0 && !chatAssistantId;
   const canOpenForks = Boolean(activeChatId && !isWorkflowChat);
+  const canOpenFiles = Boolean(activeChatId);
   const shouldShowCanvasReopen = !isArtifactOpen && allArtifacts.length > 0;
   const shouldShowForksReopen = !isArtifactOpen && canOpenForks;
+  const shouldShowFilesReopen = !isArtifactOpen && canOpenFiles;
   const shouldShowReopenCluster =
-    shouldShowCanvasReopen || shouldShowForksReopen;
+    shouldShowCanvasReopen || shouldShowForksReopen || shouldShowFilesReopen;
 
   return (
     <GenerativeUIProvider
@@ -478,6 +487,9 @@ export function ChatUI({
                 showForks={shouldShowForksReopen}
                 forkCount={forks.length}
                 onOpenForks={handleOpenForksTab}
+                showFiles={shouldShowFilesReopen}
+                fileCount={chatFiles.totalCount}
+                onOpenFiles={handleOpenFilesTab}
               />
             )}
 
@@ -609,6 +621,12 @@ export function ChatUI({
           canOpenForks={canOpenForks}
           forkCount={forks.length}
           onOpenForksTab={handleOpenForksTab}
+          canOpenFiles={canOpenFiles}
+          fileCount={chatFiles.totalCount}
+          onOpenFilesTab={handleOpenFilesTab}
+          filesPanel={
+            canOpenFiles ? <ChatFilesPanel summary={chatFiles} /> : null
+          }
           forksPanel={
             canOpenForks && activeChatId ? (
               <ForksPanel
