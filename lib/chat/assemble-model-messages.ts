@@ -344,6 +344,41 @@ function buildAssistantTextPart(content: unknown): TextPart | null {
   return null;
 }
 
+const ARTIFACT_BODY_OMITTED_NOTICE =
+  "[Omitted from history — current state of active artifacts is in Active Canvas]";
+const REDACTED_ARTIFACT_INPUT_KEYS = ["content", "sheets", "text"] as const;
+
+/**
+ * Redacts mutable body fields from historical `manage_artifact` tool-call inputs
+ * so the model relies on `## Active Canvas` instead of stale pre-edit drafts.
+ *
+ * @param input - Parsed or raw tool-call input for `manage_artifact`
+ * @returns Copy with `content`, `sheets`, and `text` replaced by an omission notice
+ * @author Maruf Bepary
+ */
+export function redactArtifactToolCallInput(input: unknown): unknown {
+  // ponytail: Active Canvas keeps the latest 2 artifacts; add on-demand reads only if threads regularly reference 3+ edited artifacts.
+  if (typeof input === "string") {
+    return ARTIFACT_BODY_OMITTED_NOTICE;
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return input;
+  }
+
+  const record = input as Record<string, unknown>;
+  let changed = false;
+  const redacted: Record<string, unknown> = { ...record };
+
+  for (const key of REDACTED_ARTIFACT_INPUT_KEYS) {
+    if (key in redacted) {
+      redacted[key] = ARTIFACT_BODY_OMITTED_NOTICE;
+      changed = true;
+    }
+  }
+
+  return changed ? redacted : input;
+}
+
 /**
  * Builds tool call parts for assistant message.
  *
@@ -361,7 +396,10 @@ function buildAssistantToolCallParts(
       type: "tool-call",
       toolCallId: tc.toolCallId,
       toolName: tc.toolName,
-      input: parsedInput,
+      input:
+        tc.toolName === "manage_artifact"
+          ? redactArtifactToolCallInput(parsedInput)
+          : parsedInput,
     });
   }
   return parts;

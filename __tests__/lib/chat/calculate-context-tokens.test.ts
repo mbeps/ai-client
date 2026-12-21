@@ -578,5 +578,60 @@ describe("calculate-context-tokens utility", () => {
       expect(Number.isNaN(result.totalTokens)).toBe(false);
       expect(result.breakdown.toolResults).toBe(0);
     });
+
+    it("excludes stale manage_artifact body fields from tool-call token estimates", () => {
+      const largeBody = "x".repeat(4000);
+      const result = calculateContextUsage({
+        selectedModel: mockModel,
+        thread: [
+          {
+            id: "m-art",
+            role: "assistant",
+            content: "Done",
+            metadata: JSON.stringify({
+              toolCalls: [
+                {
+                  toolCallId: "tc-art-1",
+                  toolName: "manage_artifact",
+                  args: { type: "markdown", title: "Spec", content: largeBody },
+                },
+                {
+                  toolCallId: "tc-art-2",
+                  toolName: "manage_artifact",
+                  args: JSON.stringify({
+                    type: "markdown",
+                    title: "Draft",
+                    content: largeBody,
+                  }),
+                },
+                {
+                  toolCallId: "tc-art-3",
+                  toolName: "manage_artifact",
+                  args: "{not-json",
+                },
+              ],
+              toolResults: [],
+            }),
+          },
+        ] as any,
+      });
+
+      expect(result.breakdown.toolResults).toBeLessThan(200);
+    });
+
+    it("includes interactive UI catalog prompt tokens when interactive_ui tool is enabled", () => {
+      const baseline = calculateContextUsage({
+        selectedModel: mockModel,
+        toolNames: [],
+      });
+      const result = calculateContextUsage({
+        selectedModel: mockModel,
+        toolNames: ["interactive_ui"],
+      });
+
+      expect(result.breakdown.systemInstructions).toBeGreaterThan(
+        baseline.breakdown.systemInstructions,
+      );
+    });
   });
 });
