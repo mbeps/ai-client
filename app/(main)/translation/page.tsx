@@ -29,12 +29,12 @@ export default function TranslationWorkflowPage() {
       className="flex min-h-full flex-col space-y-3 pb-6"
     >
       {/* Header Row */}
-      <div className="flex shrink-0 items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between max-md:flex-wrap max-md:gap-2">
         <div className="flex items-center gap-2">
           <Languages className="text-primary h-4 w-4" />
           <h1 className="text-lg font-semibold">Translation</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:flex-wrap">
           <span className="text-muted-foreground text-[10px] font-medium uppercase">
             Model
           </span>

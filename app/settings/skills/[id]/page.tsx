@@ -9,7 +9,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { SkillDetailsTab } from "@/components/skill/skill-details-tab";
@@ -59,28 +58,35 @@ function SkillDetailPageContent({
   return (
     <PageContainer variant="default" className="space-y-6">
       <SidebarTabs value={tab} onValueChange={setTab} className="w-full">
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="details">
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Details</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="editor">
-            <FileCode className="mr-2 h-4 w-4" />
-            <span>Editor</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="scope">
-            <Globe className="mr-2 h-4 w-4" />
-            <span>Scope</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="export">
-            <Download className="mr-2 h-4 w-4" />
-            <span>Export</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="danger">
-            <Shield className="mr-2 h-4 w-4" />
-            <span>Danger Zone</span>
-          </SidebarTabsTrigger>
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "details",
+              label: "Details",
+              icon: <Settings className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "editor",
+              label: "Editor",
+              icon: <FileCode className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "scope",
+              label: "Scope",
+              icon: <Globe className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "export",
+              label: "Export",
+              icon: <Download className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "danger",
+              label: "Danger Zone",
+              icon: <Shield className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         <SidebarTabsContent value="details" className="w-full flex-1 space-y-6">
           <SkillDetailsTab

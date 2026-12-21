@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { notFound } from "next/navigation";
 import WorkflowRunDetailPage from "@/app/(main)/workflows/[id]/[runId]/page";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -32,8 +33,8 @@ vi.mock("@/components/workflows/canvas/workflow-canvas", () => ({
 }));
 
 vi.mock("@/components/chat/artifact-panel", () => ({
-  ArtifactPanel: ({ artifact }: { artifact: { title: string } }) => (
-    <div data-testid="mock-run-artifact">{artifact.title}</div>
+  ArtifactPanel: ({ artifact, onClose }: { artifact: { title: string }; onClose: () => void }) => (
+    <div data-testid="mock-run-artifact">{artifact.title}<button onClick={onClose}>Close preview</button></div>
   ),
 }));
 
@@ -166,6 +167,39 @@ describe("WorkflowRunDetailPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Timeline View/i }));
     expect(screen.getByText("Review Step")).toBeInTheDocument();
+  });
+
+  it("closes either preview and handles a run with no current node", () => {
+    const data = baseRunData();
+    data.run.currentNodeId = null as unknown as string;
+    const setIsArtifactOpen = vi.fn();
+    mockUseWorkflowRunData.mockReturnValue({ ...data, setIsArtifactOpen });
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+    render(<TooltipProvider><WorkflowRunDetailPage /></TooltipProvider>);
+
+    for (const close of screen.getAllByRole("button", { name: "Close preview", hidden: true })) {
+      fireEvent.click(close);
+    }
+    expect(setIsArtifactOpen).toHaveBeenCalledTimes(2);
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("shows loading before data resolves and calls notFound for missing data", () => {
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+    mockUseWorkflowRunData.mockReturnValue(baseRunData({ isLoading: true }));
+    const { rerender } = render(<WorkflowRunDetailPage />);
+    expect(screen.queryByText("Live DAG Workflow")).not.toBeInTheDocument();
+
+    mockUseWorkflowRunData.mockReturnValue(baseRunData({ run: null, workflow: null }));
+    rerender(<WorkflowRunDetailPage />);
+    expect(notFound).toHaveBeenCalled();
+  });
+
+  it("reports a loading error when the run exists but its workflow is missing", () => {
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+    mockUseWorkflowRunData.mockReturnValue(baseRunData({ workflow: null, loadError: "Workflow missing" }));
+    render(<WorkflowRunDetailPage />);
+    expect(screen.getByText("Workflow missing")).toBeInTheDocument();
   });
 
   it("renders load error retry button and stream retry button when pending start fails", () => {

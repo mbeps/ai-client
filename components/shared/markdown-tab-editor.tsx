@@ -288,7 +288,7 @@ export function MarkdownTabEditor({
       <Tabs defaultValue={normalizedDefaultTab} className="w-full">
         {/* Integrated Toolbar Header with Seamless Grey Background */}
         <div className="border-border/70 bg-muted/60 dark:bg-muted/30 flex items-center justify-between border-b px-3 py-2">
-          <TabsList className="h-auto gap-1 border-0 bg-transparent p-0 shadow-none">
+          <TabsList className="h-auto gap-1 border-0 bg-transparent p-0 shadow-none max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
             <TabsTrigger
               value="rich"
               className="text-muted-foreground hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground h-8 cursor-pointer gap-2 rounded-md border-0 border-transparent px-3.5 py-1.5 text-sm font-medium shadow-none transition-all data-[state=active]:border-0 data-[state=active]:border-transparent data-[state=active]:shadow-xs dark:data-[state=active]:border-transparent"

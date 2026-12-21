@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SidebarTabs } from "@/components/shared/sidebar-tabs";
 import { WorkflowCanvasConfigTab } from "@/components/workflows/editor/workflow-canvas-config-tab";
 import { WorkflowCard } from "@/components/workflows/editor/workflow-card";
 import { WorkflowEditorTabs } from "@/components/workflows/editor/workflow-editor-tabs";
+import { WorkflowEditorTabsList } from "@/components/workflows/editor/workflow-editor-tabs-list";
 import { WorkflowRunDialog } from "@/components/workflows/editor/workflow-run-dialog";
 import { SPREADSHEET_EXTENSIONS } from "@/config/attachments";
 import {
@@ -136,16 +138,26 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
       />,
     );
 
-    expect(screen.getByText("Workflow Canvas")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Workflow Canvas/ })).toBeInTheDocument();
     expect(screen.queryByText("Approvals")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Canvas$/i })).toBeInTheDocument();
     expect(screen.getByText("Danger Zone")).toBeInTheDocument();
     expect(screen.getByTestId("mock-workflow-canvas")).toBeInTheDocument();
 
-    const tabList = screen.getByRole("tablist");
-    const classes = tabList.className.split(/\s+/);
-    expect(classes).toContain("h-auto");
-    expect(classes).not.toContain("h-full");
+    expect(screen.getAllByRole("tab")).toHaveLength(10);
+  });
+
+  it("omits runs and destructive actions from the new workflow drawer", () => {
+    render(
+      <SidebarTabs value="canvas" onValueChange={vi.fn()}>
+        <WorkflowEditorTabsList isNew nodeCount={0} runCount={0} />
+      </SidebarTabs>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Workflow Canvas" }));
+    const drawer = within(screen.getByRole("dialog", { name: "Sections" }));
+    expect(drawer.getByRole("button", { name: "Canvas", exact: true })).toBeVisible();
+    expect(drawer.queryByRole("button", { name: "Runs" })).not.toBeInTheDocument();
+    expect(drawer.queryByRole("button", { name: "Danger Zone" })).not.toBeInTheDocument();
   });
 
   it("clears defaultType to any when its format is unchecked in WorkflowCanvasConfigTab", () => {

@@ -16,7 +16,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
@@ -108,16 +107,20 @@ export default function NewMcpServerPage() {
         onValueChange={setActiveTab}
         className="mt-6 w-full"
       >
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="manual">
-            <Plus className="mr-2 h-4 w-4" />
-            <span>Manual Configuration</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="discover">
-            <Globe className="mr-2 h-4 w-4" />
-            <span>Public Tools</span>
-          </SidebarTabsTrigger>
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "manual",
+              label: "Manual Configuration",
+              icon: <Plus className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "discover",
+              label: "Public Tools",
+              icon: <Globe className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         <SidebarTabsContent value="manual" className="space-y-6">
           <div className="space-y-1">

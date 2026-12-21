@@ -64,6 +64,22 @@ describe("MessageDetails component", () => {
     expect(screen.getByText("stop")).toBeInTheDocument();
   });
 
+  it.each([
+    [450, "450ms"],
+    [65000, "1m 5.0s"],
+  ])("shows a readable duration for %i milliseconds", async (durationMs, expected) => {
+    const user = userEvent.setup();
+    render(
+      <MessageDetails
+        createdAt={mockDate}
+        metadata={{ ...fullMetadata, durationMs }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button"));
+    expect(screen.getByText(expected)).toBeVisible();
+  });
+
   it("omits missing fields when rendering old/partial metadata", async () => {
     const user = userEvent.setup();
     const partialMetadata: ParsedMessageMetadata = {
@@ -162,5 +178,20 @@ describe("MessageDetails component", () => {
 
     await user.click(screen.getByRole("button"));
     expect(screen.getAllByText("Nemotron 3.5 Lightning")).toHaveLength(2);
+  });
+
+  it("resolves a saved model database ID to its display label", () => {
+    vi.mocked(useUserModels).mockReturnValueOnce({
+      models: [{ id: "db-1", modelId: "provider/model", label: "Example Model" }],
+      rawModels: [],
+    } as unknown as ReturnType<typeof useUserModels>);
+
+    render(
+      <MessageDetails
+        createdAt={mockDate}
+        metadata={{ ...fullMetadata, modelId: "db-1" }}
+      />,
+    );
+    expect(screen.getByText("Example Model")).toBeInTheDocument();
   });
 });

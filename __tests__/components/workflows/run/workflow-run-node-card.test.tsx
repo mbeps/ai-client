@@ -30,6 +30,56 @@ const baseNode: WorkflowNode = {
 };
 
 describe("WorkflowRunNodeCard", () => {
+  it("shows tool activity without requiring reasoning text", () => {
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          toolCalls: [{ toolCallId: "call-1", toolName: "search", args: {}, status: "complete" }],
+        }}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("response-timeline")).toBeInTheDocument();
+  });
+
+  it("shows a pending node and ignores unrelated keyboard input", () => {
+    const onClick = vi.fn();
+    render(
+      <WorkflowRunNodeCard node={baseNode} isSelected={false} onClick={onClick} />,
+    );
+    const header = screen.getByRole("button", { name: "Select Extract Invoices" });
+    expect(screen.getByText("pending")).toBeInTheDocument();
+    fireEvent.keyDown(header, { key: "Escape" });
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByText("Extract Invoices"), { key: "Enter" });
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("shows false branches, HTTP errors and output without selecting on text interaction", () => {
+    const onClick = vi.fn();
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "failed",
+          branchTaken: "false",
+          httpResponse: { status: 500, statusText: "Server Error" },
+          summary: "Execution failed",
+          errorMessage: "Try again",
+        }}
+        isSelected={true}
+        onClick={onClick}
+      />,
+    );
+    expect(screen.getByText("Branch: false")).toBeVisible();
+    expect(screen.getByText("HTTP 500 Server Error")).toBeVisible();
+    expect(screen.getByText("Try again")).toBeVisible();
+    fireEvent.keyDown(screen.getByTestId("assistant-message-body"), { key: "a" });
+    expect(onClick).not.toHaveBeenCalled();
+  });
   it("renders structured JSON output card when state.structuredOutput is present", () => {
     const state: WorkflowNodeRunState = {
       status: "completed",

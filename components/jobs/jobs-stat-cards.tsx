@@ -151,7 +151,7 @@ function StatCardButton({
       <div className="flex min-w-0 items-center gap-1.5">
         <span
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-lg",
+            "flex size-7 shrink-0 items-center justify-center rounded-lg max-sm:hidden",
             card.colorClasses.icon,
           )}
         >
@@ -159,7 +159,7 @@ function StatCardButton({
         </span>
         <span
           className={cn(
-            "shrink-0 text-sm font-medium whitespace-nowrap",
+            "min-w-0 truncate text-sm font-medium",
             card.colorClasses.text,
           )}
         >

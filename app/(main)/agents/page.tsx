@@ -57,10 +57,11 @@ export default function AgentsPage() {
       isLoading={isLoading && agents.length === 0}
       extraFilters={
         <Tabs
+          className="max-md:max-w-full max-md:min-w-0"
           value={filterTab}
           onValueChange={(v) => setFilterTab(v as AgentFilterTab)}
         >
-          <TabsList>
+          <TabsList className="max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
             <TabsTrigger value="all">All</TabsTrigger>
             <TabsTrigger value="my">My Agents</TabsTrigger>
             <TabsTrigger value="orchestrators">Orchestrators</TabsTrigger>

@@ -1,8 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "@/components/sidebar/app-sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
 import { clearHydrationState } from "@/lib/store/hydrated-resources";
@@ -39,7 +39,7 @@ vi.mock("@/lib/auth/auth-client", () => ({
 }));
 
 vi.mock("@/components/sidebar/sidebar-user-footer", () => ({
-  SidebarUserFooter: () => <div data-testid="sidebar-user-footer">User Footer</div>,
+  SidebarUserFooter: ({ variant, onOpenAccount }: { variant?: string; onOpenAccount?: () => void }) => variant === "trigger" ? <button onClick={onOpenAccount}>Account</button> : <div data-testid="sidebar-user-footer">User Footer</div>,
 }));
 
 const mockChatOptions = vi.fn();
@@ -49,6 +49,18 @@ vi.mock("@/components/chat/chat-options", () => ({
     return null;
   },
 }));
+
+async function finishDrawerClose(drawer: HTMLElement) {
+  expect(drawer).toHaveAttribute("data-state", "closed");
+  // jsdom does not finish Vaul's exit animation.
+  fireEvent(
+    drawer,
+    Object.assign(new Event("animationend"), {
+      animationName: getComputedStyle(drawer).animationName,
+    }),
+  );
+  await waitFor(() => expect(drawer).not.toBeInTheDocument());
+}
 
 describe("AppSidebar", () => {
   beforeEach(() => {
@@ -101,6 +113,114 @@ describe("AppSidebar", () => {
     });
     expect(workflowsLink).toBeInTheDocument();
     expect(workflowsLink).toHaveAttribute("href", ROUTES.WORKFLOWS.AUTOMATIONS.path);
+  });
+
+  it("uses mobile drawer tabs and a direct Chats link instead of recent chats", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("innerWidth", 390);
+
+    try {
+      render(
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarTrigger />
+          </SidebarProvider>
+        </TooltipProvider>,
+      );
+
+      const trigger = screen.getByRole("button", { name: "Toggle Sidebar" });
+      await user.click(trigger);
+      const drawer = screen.getByRole("dialog", { name: "Navigation" });
+      expect(drawer).toBeVisible();
+      expect(screen.getByRole("link", { name: "Chats" })).toHaveAttribute(
+        "href", ROUTES.CHATS.path,
+      );
+      expect(screen.queryByText("Recent Chats")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Workflows" }));
+      expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Translation" })).toHaveAttribute(
+        "href", ROUTES.WORKFLOWS.TRANSLATION.path,
+      );
+      expect(screen.getByRole("link", { name: ROUTES.WORKFLOWS.AUTOMATIONS.name })).toHaveAttribute(
+        "href", ROUTES.WORKFLOWS.AUTOMATIONS.path,
+      );
+      expect(screen.queryByRole("link", { name: "Chats" })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("button", { name: "Workflows" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "Account" }));
+      expect(screen.getByTestId("sidebar-user-footer")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("button", { name: "Account" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Chats" })).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Workflows" }));
+      await user.keyboard("{Escape}");
+      await finishDrawerClose(drawer);
+      await waitFor(() => expect(trigger).toHaveFocus());
+      await user.click(trigger);
+      expect(screen.getByRole("link", { name: "Chats" })).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Workflows" }));
+      const workflowsDrawer = screen.getByRole("dialog", { name: "Navigation" });
+      fireEvent.click(screen.getByRole("link", { name: "Translation" }));
+      await finishDrawerClose(workflowsDrawer);
+
+      await user.click(trigger);
+      const menuDrawer = screen.getByRole("dialog", { name: "Navigation" });
+      fireEvent.click(screen.getByRole("link", { name: "Chats" }));
+      await finishDrawerClose(menuDrawer);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("closes an open drawer on desktop resize without reopening it on return to mobile", async () => {
+    const changes = new EventTarget();
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: window.innerWidth < 768,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: changes.addEventListener.bind(changes),
+      removeEventListener: changes.removeEventListener.bind(changes),
+      dispatchEvent: changes.dispatchEvent.bind(changes),
+    }));
+    vi.stubGlobal("innerWidth", 390);
+
+    try {
+      render(
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarTrigger />
+          </SidebarProvider>
+        </TooltipProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+      const drawer = screen.getByRole("dialog", { name: "Navigation" });
+
+      act(() => {
+        vi.stubGlobal("innerWidth", 1024);
+        changes.dispatchEvent(new Event("change"));
+      });
+      await finishDrawerClose(drawer);
+      expect(screen.getByRole("link", { name: "Recent Chats" })).toBeVisible();
+
+      act(() => {
+        vi.stubGlobal("innerWidth", 390);
+        changes.dispatchEvent(new Event("change"));
+      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      media.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("marks the active chat with data-active=true when pathname matches its href", async () => {
@@ -223,6 +343,44 @@ describe("AppSidebar", () => {
 
     const seeAllLink = screen.getByRole("link", { name: /see all/i });
     expect(seeAllLink).toHaveAttribute("data-active", "true");
+  });
+
+  it("keeps the desktop recent chats collapsible and hydrates the store", async () => {
+    const { listChats } = await import("@/actions/chats/list-chats");
+    vi.mocked(listChats).mockResolvedValueOnce({ ok: true, value: [] });
+    const user = userEvent.setup();
+
+    render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+
+    await waitFor(() => expect(mockStoreState.loadChats).toHaveBeenCalledWith([], []));
+    await user.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(screen.queryByRole("link", { name: "See all" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Expand" }));
+    expect(screen.getByRole("link", { name: "See all" })).toBeVisible();
+  });
+
+  it("keeps desktop navigation available if recent-chat hydration fails", async () => {
+    const { listChats } = await import("@/actions/chats/list-chats");
+    vi.mocked(listChats).mockRejectedValueOnce(new Error("Network error"));
+
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </TooltipProvider>,
+      );
+    });
+
+    expect(mockStoreState.loadChats).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "See all" })).toBeVisible();
   });
 
   it("excludes workflow chats from the sidebar even when present in store", async () => {

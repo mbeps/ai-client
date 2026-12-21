@@ -38,6 +38,7 @@ import {
   createDefaultWorkflowNode,
 } from "@/components/workflows/editor/workflow-editor-helpers";
 import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
+import { cn } from "@/lib/utils";
 import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -404,7 +405,12 @@ function WorkflowCanvasInner({
   const hasManualTrigger = nodes.some((n) => n.type === "manual_trigger");
 
   return (
-    <div className="flex h-full min-h-[600px] w-full flex-1 overflow-hidden">
+    <div
+      className={cn(
+        "flex h-full min-h-0 w-full flex-1 overflow-hidden lg:min-h-[600px]",
+        readOnly && "min-h-[600px]",
+      )}
+    >
       <div className="relative h-full min-w-0 flex-1">
         <ReactFlow
           nodes={rfNodes}
@@ -435,7 +441,15 @@ function WorkflowCanvasInner({
         >
           <Background />
           <Controls />
-          <MiniMap zoomable pannable />
+          <MiniMap
+            zoomable
+            pannable
+            className={
+              readOnly
+                ? undefined
+                : "max-md:hidden max-lg:[@media(max-height:30rem)]:hidden"
+            }
+          />
 
           <WorkflowCanvasOverlayPanels
             readOnly={readOnly}

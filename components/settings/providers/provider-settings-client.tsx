@@ -12,7 +12,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { useProviders } from "@/hooks/use-providers";
 import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
@@ -85,24 +84,30 @@ export function ProviderSettingsClient({
 
   return (
     <SidebarTabs value={tab} onValueChange={setTab} className="w-full">
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="providers">
-          <Database className="mr-2 h-4 w-4" />
-          <span>Providers</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="models">
-          <Boxes className="mr-2 h-4 w-4" />
-          <span>Models</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="defaults">
-          <Settings2 className="mr-2 h-4 w-4" />
-          <span>Defaults</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="registry">
-          <FileJson className="mr-2 h-4 w-4" />
-          <span>Registry</span>
-        </SidebarTabsTrigger>
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "providers",
+            label: "Providers",
+            icon: <Database className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "models",
+            label: "Models",
+            icon: <Boxes className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "defaults",
+            label: "Defaults",
+            icon: <Settings2 className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "registry",
+            label: "Registry",
+            icon: <FileJson className="mr-2 h-4 w-4" />,
+          },
+        ]}
+      />
 
       <SidebarTabsContent value="providers" className="space-y-4">
         <ProviderList providers={providers} onRefresh={refreshAll} />

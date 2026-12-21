@@ -39,13 +39,20 @@ export default function SkillsPage() {
       sortFn={sortByName}
       action={
         <div className="flex w-full items-center gap-2 md:w-auto">
-          <Button variant="outline" asChild className="w-full gap-2 md:w-auto">
+          <Button
+            variant="outline"
+            asChild
+            className="min-w-0 flex-1 gap-2 md:w-auto md:flex-none"
+          >
             <Link href={`${ROUTES.SETTINGS.SKILLS.new}?tab=upload`}>
               <Upload className="h-4 w-4" />
               Upload Skill
             </Link>
           </Button>
-          <Button asChild className="w-full gap-2 md:w-auto">
+          <Button
+            asChild
+            className="min-w-0 flex-1 gap-2 md:w-auto md:flex-none"
+          >
             <Link href={`${ROUTES.SETTINGS.SKILLS.new}?tab=create`}>
               <Plus className="h-4 w-4" />
               New Skill

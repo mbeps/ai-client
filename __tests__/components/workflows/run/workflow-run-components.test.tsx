@@ -58,6 +58,59 @@ const sampleNodes: WorkflowNode[] = [
 ];
 
 describe("Workflow Run Workbench Components", () => {
+  it("switches graph view and downloads the final output without duplicate requests", async () => {
+    const onViewModeChange = vi.fn();
+    let completeDownload!: () => void;
+    mockDownloadFile.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        completeDownload = resolve;
+      }),
+    );
+
+    render(
+      <WorkflowRunHeader
+        workflowId="wf-1"
+        workflowName="Invoice Flow"
+        status="completed"
+        progress={100}
+        dryRun={false}
+        viewMode="timeline"
+        onViewModeChange={onViewModeChange}
+        outputAttachmentIds={["output"]}
+        attachmentMeta={{ output: { url: "/output", name: "report.xlsx" } }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Graph View" }));
+    expect(onViewModeChange).toHaveBeenCalledWith("graph");
+    fireEvent.click(screen.getByRole("link", { name: "Download Final Result" }));
+    expect(mockDownloadFile).toHaveBeenCalledWith("/output", "report.xlsx");
+    fireEvent.click(screen.getByRole("link", { name: "Download Final Result" }));
+    expect(mockDownloadFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Download Final Result")).toBeInTheDocument();
+    completeDownload();
+    await waitFor(() => expect(screen.getByRole("link", { name: "Download Final Result" })).not.toHaveAttribute("aria-disabled", "true"));
+  });
+
+  it("reports a failed final output download", async () => {
+    mockDownloadFile.mockRejectedValueOnce(new Error("Unavailable"));
+    render(
+      <WorkflowRunHeader
+        workflowId="wf-1"
+        workflowName="Invoice Flow"
+        status="failed"
+        progress={50}
+        dryRun={false}
+        viewMode="timeline"
+        onViewModeChange={vi.fn()}
+        outputAttachmentIds={["output"]}
+        attachmentMeta={{ output: { url: "/output", name: "report.xlsx" } }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Download Final Result" }));
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Failed to download output file"));
+  });
+
   it("renders WorkflowRunApprovalBanner for review pause and submits approve/reject", () => {
     const onSubmitReview = vi.fn();
     render(

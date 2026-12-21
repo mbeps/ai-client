@@ -199,7 +199,7 @@ export function PromptShortcutsSection({
 
       {ownerId && !disabled && (
         <div className="space-y-4 border-t pt-6">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-4">
             <div className="space-y-0.5">
               <h3 className="text-lg font-semibold">{copy.shortcutsTitle}</h3>
               <p className="text-muted-foreground text-sm">

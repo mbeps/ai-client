@@ -15,10 +15,7 @@ import { AgentKnowledgebasesTab } from "@/components/agent/agent-knowledgebases-
 import { AgentPromptTab } from "@/components/agent/agent-prompt-tab";
 import { AgentSettingsTab } from "@/components/agent/agent-settings-tab";
 import type { AgentFormState } from "@/components/agent/use-agent-editor";
-import {
-  SidebarTabsContent,
-  SidebarTabsTrigger,
-} from "@/components/shared/sidebar-tabs";
+import { SidebarTabsContent } from "@/components/shared/sidebar-tabs";
 import { SkillsConfigTab } from "@/components/shared/skills-config-tab";
 import { SubagentsConfigTab } from "@/components/shared/subagents-config-tab";
 import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
@@ -28,43 +25,39 @@ import type { Agent } from "@/types/agent/agent";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
 
-/**
- * Shared sidebar tab triggers for Agent configuration sections.
- */
-export function AgentConfigTabTriggers() {
-  return (
-    <>
-      <SidebarTabsTrigger value="settings">
-        <Settings className="h-4 w-4" />
-        Details & Model
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="prompt">
-        <FileText className="h-4 w-4" />
-        Prompts
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="tools">
-        <Wrench className="h-4 w-4" />
-        Tools & MCP
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="knowledgebases">
-        <Database className="h-4 w-4" />
-        Knowledge Bases
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="skills">
-        <BrainCircuit className="h-4 w-4" />
-        Skills
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="subagents">
-        <Network className="h-4 w-4" />
-        Subagents
-      </SidebarTabsTrigger>
-      <SidebarTabsTrigger value="guardrails">
-        <ShieldCheck className="h-4 w-4" />
-        Guardrails
-      </SidebarTabsTrigger>
-    </>
-  );
-}
+export const AGENT_CONFIG_TABS = [
+  {
+    value: "settings",
+    label: "Details & Model",
+    icon: <Settings className="h-4 w-4" />,
+  },
+  { value: "prompt", label: "Prompts", icon: <FileText className="h-4 w-4" /> },
+  {
+    value: "tools",
+    label: "Tools & MCP",
+    icon: <Wrench className="h-4 w-4" />,
+  },
+  {
+    value: "knowledgebases",
+    label: "Knowledge Bases",
+    icon: <Database className="h-4 w-4" />,
+  },
+  {
+    value: "skills",
+    label: "Skills",
+    icon: <BrainCircuit className="h-4 w-4" />,
+  },
+  {
+    value: "subagents",
+    label: "Subagents",
+    icon: <Network className="h-4 w-4" />,
+  },
+  {
+    value: "guardrails",
+    label: "Guardrails",
+    icon: <ShieldCheck className="h-4 w-4" />,
+  },
+];
 
 export interface AgentConfigSaveHandlers {
   settings: () => Promise<void> | void;

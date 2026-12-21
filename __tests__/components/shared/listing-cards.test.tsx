@@ -72,6 +72,7 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       );
 
       const optionsBtn = screen.getByRole("button", { name: /options/i });
+      expect(optionsBtn.closest("a")).toBeNull();
       await user.click(optionsBtn);
       expect(parentClick).not.toHaveBeenCalled();
     });
@@ -164,6 +165,7 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       );
 
       const optionsBtn = screen.getByRole("button", { name: /options/i });
+      expect(optionsBtn.closest("a")).toBeNull();
       await user.click(optionsBtn);
       expect(parentClick).not.toHaveBeenCalled();
 
@@ -314,6 +316,7 @@ describe("Listing Cards Next.js Link Refactoring", () => {
       );
 
       const optionsBtn = screen.getByRole("button", { name: /options/i });
+      expect(optionsBtn.closest("a")).toBeNull();
       await user.click(optionsBtn);
       expect(parentClick).not.toHaveBeenCalled();
 

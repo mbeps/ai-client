@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type React from "react";
+import { useId } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -47,15 +48,16 @@ export function EntityCard({
   className,
   horizontal = false,
 }: EntityCardProps) {
+  const titleId = useId();
+
   const cardElement = (
     <Card
       className={cn(
-        "group hover:bg-muted/50 flex cursor-pointer p-4 transition-colors",
+        "group hover:bg-muted/50 relative flex cursor-pointer p-4 transition-colors",
         horizontal
           ? "flex-row items-center justify-between"
           : "min-h-[100px] flex-col justify-between",
-        href &&
-          "group-focus-visible:ring-ring h-full group-focus-visible:ring-2 group-focus-visible:ring-offset-2",
+        href && "h-full",
         className,
       )}
       onClick={onClick}
@@ -79,6 +81,13 @@ export function EntityCard({
         )}
       >
         <div className="flex min-w-0 flex-1 items-start gap-3">
+          {href && (
+            <Link
+              href={href}
+              aria-labelledby={titleId}
+              className="focus-visible:ring-ring absolute inset-0 rounded-[inherit] focus-visible:ring-2 focus-visible:outline-none"
+            />
+          )}
           {icon && (
             <div className="bg-primary/10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
               {icon}
@@ -86,7 +95,10 @@ export function EntityCard({
           )}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1 truncate leading-tight font-semibold">
+              <div
+                id={titleId}
+                className="min-w-0 flex-1 truncate leading-tight font-semibold"
+              >
                 {typeof title === "string" ? (
                   <h3 className="truncate">{title}</h3>
                 ) : (
@@ -108,7 +120,7 @@ export function EntityCard({
         {!horizontal && (
           <div
             role="group"
-            className="flex shrink-0 items-center gap-2"
+            className="relative z-10 flex shrink-0 items-center gap-2"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
@@ -121,7 +133,7 @@ export function EntityCard({
       {horizontal && (
         <div
           role="group"
-          className="ml-4 flex shrink-0 items-center gap-2"
+          className="relative z-10 ml-4 flex shrink-0 items-center gap-2"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
@@ -131,17 +143,6 @@ export function EntityCard({
       )}
     </Card>
   );
-
-  if (href) {
-    return (
-      <Link
-        href={href}
-        className="group block h-full focus-visible:outline-none"
-      >
-        {cardElement}
-      </Link>
-    );
-  }
 
   return cardElement;
 }
