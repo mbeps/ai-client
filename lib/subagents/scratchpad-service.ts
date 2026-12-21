@@ -14,12 +14,12 @@ export const MAX_SCRATCHPAD_CONTENT_BYTES = 1_000_000;
 /**
  * Maximum number of scratchpad files allowed per assistant message.
  */
-export const MAX_SCRATCHPAD_FILES_PER_MESSAGE = 50;
+const MAX_SCRATCHPAD_FILES_PER_MESSAGE = 50;
 
 /**
  * Maximum total UTF-8 bytes allowed across all scratchpad files for one message (5 MB).
  */
-export const MAX_SCRATCHPAD_TOTAL_BYTES_PER_MESSAGE = 5_000_000;
+const MAX_SCRATCHPAD_TOTAL_BYTES_PER_MESSAGE = 5_000_000;
 
 /**
  * Represents upsert scratchpad params.

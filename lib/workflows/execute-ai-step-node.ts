@@ -43,7 +43,7 @@ import type {
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
 
-export const WORKFLOW_LLM_TIMEOUT = {
+const WORKFLOW_LLM_TIMEOUT = {
   firstChunkMs: 180_000,
   stepMs: 300_000,
 } as const;
