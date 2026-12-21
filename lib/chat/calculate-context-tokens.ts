@@ -1,5 +1,6 @@
 import { DEFERRED_APP_TOOL_NAMES, INTERNAL_TOOL_IDS } from "@/config/tools";
 import type { UserModelOption } from "@/hooks/use-user-models";
+import { redactArtifactToolCallInput } from "@/lib/chat/assemble-model-messages";
 import { estimateAttachmentTokens } from "@/lib/chat/estimate-attachment-tokens";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
@@ -136,12 +137,25 @@ function estimateSingleToolResultTokens(tr: {
  * @returns Total estimated tokens across all tool calls
  * @author Maruf Bepary
  */
-function estimateToolCallsTokens(toolCalls?: Array<{ args: unknown }>): number {
+function estimateToolCallsTokens(
+  toolCalls?: Array<{ toolName?: string; args: unknown }>,
+): number {
   if (!toolCalls) return 0;
   let tokens = 0;
   for (const tc of toolCalls) {
+    let args = tc.args;
+    if (tc.toolName === "manage_artifact") {
+      if (typeof args === "string") {
+        try {
+          args = JSON.parse(args);
+        } catch {
+          // Keep raw string so redactArtifactToolCallInput returns the omission notice.
+        }
+      }
+      args = redactArtifactToolCallInput(args);
+    }
     tokens += estimateTokens(
-      typeof tc.args === "string" ? tc.args : (JSON.stringify(tc.args) ?? ""),
+      typeof args === "string" ? args : (JSON.stringify(args) ?? ""),
     );
   }
   return tokens;
