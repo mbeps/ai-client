@@ -36,6 +36,7 @@ import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
+import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
@@ -128,10 +129,20 @@ export function ChatUI({
     "projects",
     "prompts",
     "skills",
-    "mcpPrompts",
     "userSettings",
     "memories",
   ]);
+
+  const [hydrateMcpPrompts, setHydrateMcpPrompts] = useState(() =>
+    hydratedResources.has("mcpPrompts"),
+  );
+  useEffect(() => {
+    if (hydrateMcpPrompts) return;
+    // ponytail: defer external MCP prompt discovery so it doesn't stall the initial Server Action queue.
+    const timer = setTimeout(() => setHydrateMcpPrompts(true), 0);
+    return () => clearTimeout(timer);
+  }, [hydrateMcpPrompts]);
+  useResourceHydration(hydrateMcpPrompts ? ["mcpPrompts"] : []);
 
   const currentAssistant = findAssistant(agents, chat?.agentId);
   const currentProject = findProject(projects, chat?.projectId);

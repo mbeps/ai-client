@@ -1,16 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listModels } from "@/actions/models/list-models";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ROUTES } from "@/config/routes";
 import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
 import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
-
-vi.mock("@/actions/models/list-models", () => ({
-  listModels: vi.fn().mockResolvedValue({ ok: true, value: [] }),
-}));
 
 vi.mock("@/lib/providers/fetch-provider-registry-with-cache", () => ({
   fetchProviderRegistryWithCache: vi.fn(),
@@ -28,6 +24,10 @@ vi.mock("@/lib/providers/subscribe-provider-registry-cache", () => ({
 describe("useUserModels hook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("filters and sorts models across user providers with 'chat' type", async () => {
@@ -263,9 +263,18 @@ describe("useUserModels hook", () => {
     expect(result.current.models).toHaveLength(1);
 
     // Test fetcher passed to fetchProviderRegistryWithCache
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify(initialFetched), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
     const fetcher = vi.mocked(fetchProviderRegistryWithCache).mock.calls[0][1];
     await fetcher();
-    expect(listModels).toHaveBeenCalledWith({});
+    expect(fetchSpy).toHaveBeenCalledWith(ROUTES.API.MODELS.path, {
+      method: "GET",
+      cache: "no-store",
+    });
 
     // Trigger subscription callback with updated data
     vi.mocked(getProviderRegistryCachedData).mockReturnValue([
@@ -359,7 +368,7 @@ describe("useUserModels hook", () => {
     expect(result.current.models).toEqual([]);
   });
 
-  it("invokes listModels fetcher callback passed to fetchProviderRegistryWithCache and checks ok and error branches", async () => {
+  it("invokes /api/models fetcher callback, revives Dates, and throws on non-OK responses", async () => {
     vi.mocked(getProviderRegistryCachedData).mockReturnValue(null);
     vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(false);
     vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
@@ -372,22 +381,35 @@ describe("useUserModels hook", () => {
       },
     );
 
-    vi.mocked(listModels).mockResolvedValueOnce({
-      ok: true,
-      value: [{ id: "m-1" } as any],
-    });
+    const createdAtIso = "2026-01-01T00:00:00.000Z";
+    const updatedAtIso = "2026-01-02T00:00:00.000Z";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          { id: "m-1", createdAt: createdAtIso, updatedAt: updatedAtIso },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     const { result } = renderHook(() => useUserModels("chat"));
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false);
     });
+    expect(result.current.rawModels[0]?.createdAt).toBeInstanceOf(Date);
+    expect(result.current.rawModels[0]?.updatedAt).toBeInstanceOf(Date);
 
-    // Test when listModels returns ok: false
-    vi.mocked(listModels).mockResolvedValueOnce({
-      ok: false,
-      error: { code: "INTERNAL", message: "Failed to load models" },
-    } as any);
+    // Non-OK response with JSON error body
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await expect(capturedFetcher!()).rejects.toThrow("Unauthorized");
 
+    // Non-OK response with unparseable body falls back to default message
+    fetchSpy.mockResolvedValueOnce(new Response("boom", { status: 500 }));
     await expect(capturedFetcher!()).rejects.toThrow("Failed to load models");
   });
 

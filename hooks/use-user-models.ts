@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listModels } from "@/actions/models/list-models";
+import { ROUTES } from "@/config/routes";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
@@ -114,7 +114,7 @@ export function filterUserModelOptions(
  * Filters by model type (chat, embedding, both) and enabled status (model + provider).
  * Automatically loads on mount if cache empty or stale; retries once on failure.
  *
- * Side effects: Fetches from cache or listModels() server action, subscribes to cache updates.
+ * Side effects: Fetches from cache or GET /api/models, subscribes to cache updates.
  * Use case: Model selector dropdowns, capability checking (tools, vision, reasoning), embedding model selection.
  * Constraint: Cache is global; invalidate() affects all component instances. Type filter only applies to returned models.
  *
@@ -161,9 +161,23 @@ export function useUserModels(
         const fetchPromise = fetchProviderRegistryWithCache(
           "models",
           async () => {
-            const res = await listModels({});
-            if (!res.ok) throw new Error(res.error.message);
-            return res.value;
+            const response = await fetch(ROUTES.API.MODELS.path, {
+              method: "GET",
+              cache: "no-store",
+            });
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as {
+                error?: string;
+              } | null;
+              throw new Error(body?.error || "Failed to load models");
+            }
+            const rows = (await response.json()) as AiModelWithProvider[];
+            // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
+            return rows.map((row) => ({
+              ...row,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            }));
           },
           {
             force: force ?? false,
