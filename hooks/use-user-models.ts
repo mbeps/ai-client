@@ -114,7 +114,7 @@ export function filterUserModelOptions(
  * Filters by model type (chat, embedding, both) and enabled status (model + provider).
  * Automatically loads on mount if cache empty or stale; retries once on failure.
  *
- * Side effects: Fetches from cache or listModels() server action, subscribes to cache updates.
+ * Side effects: Fetches from cache or GET /api/models, subscribes to cache updates.
  * Use case: Model selector dropdowns, capability checking (tools, vision, reasoning), embedding model selection.
  * Constraint: Cache is global; invalidate() affects all component instances. Type filter only applies to returned models.
  *

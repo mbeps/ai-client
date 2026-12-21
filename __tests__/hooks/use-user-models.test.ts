@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/config/routes";
 import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
@@ -24,6 +24,10 @@ vi.mock("@/lib/providers/subscribe-provider-registry-cache", () => ({
 describe("useUserModels hook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("filters and sorts models across user providers with 'chat' type", async () => {
@@ -271,7 +275,6 @@ describe("useUserModels hook", () => {
       method: "GET",
       cache: "no-store",
     });
-    fetchSpy.mockRestore();
 
     // Trigger subscription callback with updated data
     vi.mocked(getProviderRegistryCachedData).mockReturnValue([
@@ -408,7 +411,6 @@ describe("useUserModels hook", () => {
     // Non-OK response with unparseable body falls back to default message
     fetchSpy.mockResolvedValueOnce(new Response("boom", { status: 500 }));
     await expect(capturedFetcher!()).rejects.toThrow("Failed to load models");
-    fetchSpy.mockRestore();
   });
 
   it("treats cached empty array [] with fresh cache as hydrated (no fetch, isLoading=false)", async () => {
