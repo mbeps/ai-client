@@ -26,16 +26,7 @@ function DrawerTabs({
   }, [tab]);
 
   return (
-    <div
-      className="flex min-h-0 flex-col"
-      onClickCapture={(event) => {
-        if (tab === "menu")
-          previousTrigger.current =
-            event.target instanceof Element
-              ? event.target.closest("button")
-              : null;
-      }}
-    >
+    <div className="flex min-h-0 flex-col">
       <DrawerTitle className="sr-only">Navigation</DrawerTitle>
       {tab !== "menu" && (
         <Button
@@ -52,17 +43,25 @@ function DrawerTabs({
         </Button>
       )}
 
-      {tab === "menu" ? (
-        <>
-          <div className="min-h-0 overflow-y-auto overscroll-contain p-2">
-            {children(() => setTab("workflows"))}
-          </div>
-          <SidebarUserFooter
-            variant="trigger"
-            onOpenAccount={() => setTab("account")}
-          />
-        </>
-      ) : (
+      {/* Keep menu triggers mounted so Back can return focus to the opener. */}
+      <div
+        hidden={tab !== "menu"}
+        className={tab === "menu" ? "flex min-h-0 flex-col" : undefined}
+        onClickCapture={(event) => {
+          if (event.target instanceof Element) {
+            previousTrigger.current = event.target.closest("button");
+          }
+        }}
+      >
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-2">
+          {children(() => setTab("workflows"))}
+        </div>
+        <SidebarUserFooter
+          variant="trigger"
+          onOpenAccount={() => setTab("account")}
+        />
+      </div>
+      {tab !== "menu" && (
         <div className="min-h-0 overflow-y-auto overscroll-contain p-2">
           {tab === "workflows" ? (
             <SidebarWorkflows variant="panel" />

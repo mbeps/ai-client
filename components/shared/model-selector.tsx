@@ -2,9 +2,6 @@
 
 import { Check, ChevronDown, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
-import { useIsMobile } from "@/hooks/use-is-mobile";
 import { ModelDetailsHoverCard } from "@/components/shared/model-details-hover-card";
 import {
   Combobox,
@@ -19,6 +16,21 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from "@/components/ui/combobox";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { type UserModelOption, useUserModels } from "@/hooks/use-user-models";
 import {
   groupModelsByProvider,
@@ -139,24 +151,54 @@ export function ModelSelector({
               type="button"
               aria-label="Select model"
               disabled={disabled || isLoading || isEmpty}
-              className={cn("border-border/60 hover:bg-muted/70 flex h-7 w-[200px] min-w-0 items-center justify-between gap-2 rounded-full border px-2 text-left text-xs disabled:cursor-not-allowed", allowClear && (selectedModel || value) && "pr-7", className)}
+              className={cn(
+                "border-border/60 hover:bg-muted/70 flex h-7 w-[200px] min-w-0 items-center justify-between gap-2 rounded-full border px-2 text-left text-xs disabled:cursor-not-allowed",
+                allowClear && (selectedModel || value) && "pr-7",
+                className,
+              )}
             >
-              <span className="truncate">{resolveTriggerLabel(selectedModel, { isLoading, isEmpty, hasUnavailableOverride, value, placeholder })}</span>
+              <span className="truncate">
+                {resolveTriggerLabel(selectedModel, {
+                  isLoading,
+                  isEmpty,
+                  hasUnavailableOverride,
+                  value,
+                  placeholder,
+                })}
+              </span>
               <ChevronDown className="size-4 shrink-0 opacity-50" />
             </button>
           </DrawerTrigger>
-          <DrawerContent aria-describedby={undefined} className="pb-[env(safe-area-inset-bottom)]">
+          <DrawerContent
+            aria-describedby={undefined}
+            className="pb-[env(safe-area-inset-bottom)]"
+          >
             <DrawerTitle className="sr-only">Select model</DrawerTitle>
             <Command className="min-h-0 bg-transparent">
-              <CommandInput placeholder="Search models..." aria-label="Search models" />
+              <CommandInput
+                placeholder="Search models..."
+                aria-label="Search models"
+              />
               <CommandList className="max-h-[60dvh] overscroll-contain">
                 <CommandEmpty>No models found.</CommandEmpty>
                 {groupedModels.map((group) => (
                   <CommandGroup key={group.provider} heading={group.provider}>
                     {group.items.map((model) => (
-                      <CommandItem key={model.id} value={`${model.label} ${model.id}`} onSelect={() => { onValueChange(model.modelId); setDrawerOpen(false); }} className="min-h-11">
-                        <span className="min-w-0 flex-1 truncate">{model.label}</span>
-                        {selectedModel?.id === model.id && <Check aria-label="Selected" />}
+                      <CommandItem
+                        key={model.id}
+                        value={`${model.label} ${model.id}`}
+                        onSelect={() => {
+                          onValueChange(model.modelId);
+                          setDrawerOpen(false);
+                        }}
+                        className="min-h-11"
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {model.label}
+                        </span>
+                        {selectedModel?.id === model.id && (
+                          <Check aria-label="Selected" />
+                        )}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -166,86 +208,88 @@ export function ModelSelector({
             {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
           </DrawerContent>
         </Drawer>
-      ) : <Combobox
-        items={groupedModels}
-        value={selectedModel}
-        onValueChange={(val) =>
-          onValueChange(val ? (val as UserModelOption).modelId : "")
-        }
-        itemToStringValue={(m) => (m as UserModelOption).label}
-        disabled={disabled || isLoading || isEmpty}
-      >
-        <ComboboxTrigger
-          id={id}
-          ref={triggerRef}
-          aria-label="Select model"
-          className={cn(
-            "border-border/60 hover:bg-muted/70 hover:text-foreground focus-visible:ring-ring flex h-7 w-[200px] cursor-default items-center justify-between gap-2 rounded-full border px-2 text-left text-xs transition-colors focus-visible:ring-1 disabled:cursor-not-allowed max-md:min-w-0",
-            allowClear && (selectedModel || value) && "pr-7",
-            className,
-          )}
+      ) : (
+        <Combobox
+          items={groupedModels}
+          value={selectedModel}
+          onValueChange={(val) =>
+            onValueChange(val ? (val as UserModelOption).modelId : "")
+          }
+          itemToStringValue={(m) => (m as UserModelOption).label}
+          disabled={disabled || isLoading || isEmpty}
         >
-          <span
+          <ComboboxTrigger
+            id={id}
+            ref={triggerRef}
+            aria-label="Select model"
             className={cn(
-              "truncate",
-              (isLoading ||
-                isEmpty ||
-                (!selectedModel && allowClear && !hasUnavailableOverride)) &&
-                "text-muted-foreground",
+              "border-border/60 hover:bg-muted/70 hover:text-foreground focus-visible:ring-ring flex h-7 w-[200px] cursor-default items-center justify-between gap-2 rounded-full border px-2 text-left text-xs transition-colors focus-visible:ring-1 disabled:cursor-not-allowed max-md:min-w-0",
+              allowClear && (selectedModel || value) && "pr-7",
+              className,
             )}
           >
-            <ComboboxValue>
-              {(selected) =>
-                resolveTriggerLabel(selected, {
-                  isLoading,
-                  isEmpty,
-                  hasUnavailableOverride,
-                  value,
-                  placeholder,
-                })
-              }
-            </ComboboxValue>
-          </span>
-        </ComboboxTrigger>
+            <span
+              className={cn(
+                "truncate",
+                (isLoading ||
+                  isEmpty ||
+                  (!selectedModel && allowClear && !hasUnavailableOverride)) &&
+                  "text-muted-foreground",
+              )}
+            >
+              <ComboboxValue>
+                {(selected) =>
+                  resolveTriggerLabel(selected, {
+                    isLoading,
+                    isEmpty,
+                    hasUnavailableOverride,
+                    value,
+                    placeholder,
+                  })
+                }
+              </ComboboxValue>
+            </span>
+          </ComboboxTrigger>
 
-        <ComboboxContent
-          className="flex max-h-[min(24rem,var(--available-height))] w-64 flex-col p-0 [&>[data-slot=combobox-filter]]:shrink-0"
-          side="top"
-          align="start"
-          portalContainer={portalContainer}
-        >
-          <ComboboxFilterInput
-            placeholder="Search models..."
-            aria-label="Search models"
-          />
-          <ComboboxEmpty className="py-3">No models found.</ComboboxEmpty>
-          <ComboboxList className="max-h-none min-h-0 flex-1">
-            {(group: ModelGroup<UserModelOption>) => (
-              <ComboboxGroup key={group.provider} items={group.items}>
-                <ComboboxLabel className="text-muted-foreground/70 text-[10px] font-semibold tracking-wider capitalize">
-                  {group.provider}
-                </ComboboxLabel>
-                <ComboboxCollection>
-                  {(model: UserModelOption) => (
-                    <ComboboxItem
-                      key={model.id}
-                      value={model}
-                      className="p-0! text-xs"
-                    >
-                      <ModelDetailsHoverCard model={model}>
-                        <div className="flex w-full cursor-default items-center gap-2 px-2 py-1.5">
-                          <span className="truncate">{model.label}</span>
-                        </div>
-                      </ModelDetailsHoverCard>
-                    </ComboboxItem>
-                  )}
-                </ComboboxCollection>
-              </ComboboxGroup>
-            )}
-          </ComboboxList>
-          {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
-        </ComboboxContent>
-      </Combobox>}
+          <ComboboxContent
+            className="flex max-h-[min(24rem,var(--available-height))] w-64 flex-col p-0 [&>[data-slot=combobox-filter]]:shrink-0"
+            side="top"
+            align="start"
+            portalContainer={portalContainer}
+          >
+            <ComboboxFilterInput
+              placeholder="Search models..."
+              aria-label="Search models"
+            />
+            <ComboboxEmpty className="py-3">No models found.</ComboboxEmpty>
+            <ComboboxList className="max-h-none min-h-0 flex-1">
+              {(group: ModelGroup<UserModelOption>) => (
+                <ComboboxGroup key={group.provider} items={group.items}>
+                  <ComboboxLabel className="text-muted-foreground/70 text-[10px] font-semibold tracking-wider capitalize">
+                    {group.provider}
+                  </ComboboxLabel>
+                  <ComboboxCollection>
+                    {(model: UserModelOption) => (
+                      <ComboboxItem
+                        key={model.id}
+                        value={model}
+                        className="p-0! text-xs"
+                      >
+                        <ModelDetailsHoverCard model={model}>
+                          <div className="flex w-full cursor-default items-center gap-2 px-2 py-1.5">
+                            <span className="truncate">{model.label}</span>
+                          </div>
+                        </ModelDetailsHoverCard>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxCollection>
+                </ComboboxGroup>
+              )}
+            </ComboboxList>
+            {footer && <div className="shrink-0 border-t p-2.5">{footer}</div>}
+          </ComboboxContent>
+        </Combobox>
+      )}
       {canShowClear && (
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ModelSelector } from "@/components/shared/model-selector";
@@ -9,6 +9,49 @@ vi.mock("@/hooks/use-user-models", () => ({
 }));
 
 describe("ModelSelector", () => {
+  it("does not reopen the model drawer after resizing across the breakpoint", () => {
+    const changes = new EventTarget();
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const matchMedia = vi.spyOn(window, "matchMedia").mockReturnValue({
+      ...mediaQuery,
+      addEventListener: changes.addEventListener.bind(changes),
+      removeEventListener: changes.removeEventListener.bind(changes),
+    });
+    vi.stubGlobal("innerWidth", 390);
+    mockUseUserModels.mockReturnValue({
+      models: [
+        { id: "m1", modelId: "model", label: "Model", providerName: "Provider" },
+      ],
+      isLoading: false,
+    });
+
+    try {
+      render(<ModelSelector value="model" onValueChange={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Select model" }));
+      expect(screen.getByRole("dialog", { name: "Select model" })).toBeVisible();
+
+      act(() => {
+        vi.stubGlobal("innerWidth", 1024);
+        changes.dispatchEvent(new Event("change"));
+      });
+      expect(screen.getByRole("combobox", { name: "Select model" })).toBeVisible();
+
+      act(() => {
+        vi.stubGlobal("innerWidth", 390);
+        changes.dispatchEvent(new Event("change"));
+      });
+      expect(
+        screen.queryByRole("dialog", { name: "Select model" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Select model" }),
+      ).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      matchMedia.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("activates mobile footer buttons without selecting a model", async () => {
     vi.stubGlobal("innerWidth", 390);
     try {

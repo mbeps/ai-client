@@ -139,6 +139,7 @@ describe("AppSidebar", () => {
       expect(screen.queryByText("Recent Chats")).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Workflows" }));
+      expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
       expect(screen.getByRole("link", { name: "Translation" })).toHaveAttribute(
         "href", ROUTES.WORKFLOWS.TRANSLATION.path,
       );
@@ -148,10 +149,13 @@ describe("AppSidebar", () => {
       expect(screen.queryByRole("link", { name: "Chats" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("button", { name: "Workflows" })).toHaveFocus();
       await user.click(screen.getByRole("button", { name: "Account" }));
       expect(screen.getByTestId("sidebar-user-footer")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
 
       await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.getByRole("button", { name: "Account" })).toHaveFocus();
       expect(screen.getByRole("link", { name: "Chats" })).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: "Workflows" }));
