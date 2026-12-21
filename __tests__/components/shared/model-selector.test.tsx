@@ -9,6 +9,17 @@ vi.mock("@/hooks/use-user-models", () => ({
 }));
 
 describe("ModelSelector", () => {
+  it("moves focus into the mobile model drawer", () => {
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      mockUseUserModels.mockReturnValue({ models: [{ id: "m1", modelId: "model", label: "Model", providerName: "Provider" }], isLoading: false });
+      render(<ModelSelector value="model" onValueChange={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Select model" }));
+      expect(screen.getByRole("dialog", { name: "Select model" })).toContainElement(document.activeElement);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("does not reopen the model drawer after resizing across the breakpoint", () => {
     const changes = new EventTarget();
     const mediaQuery = window.matchMedia("(max-width: 767px)");

@@ -56,6 +56,15 @@ const makeLeafAgent = (id: string, name: string): Agent => ({
 });
 
 describe("SubagentConfigDialog", () => {
+  it("moves focus into the mobile subagent drawer", () => {
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      render(<SubagentConfigDialog open onOpenChange={vi.fn()} subagentsEnabled={false} onToggleSubagents={vi.fn()} onSubagentModelChange={vi.fn()} />);
+      expect(screen.getByRole("dialog", { name: /Subagents/ })).toContainElement(document.activeElement);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   beforeEach(() => {
     mockUseAppStore.mockImplementation(
       (selector: (state: { agents: Agent[] }) => unknown) =>

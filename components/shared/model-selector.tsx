@@ -172,6 +172,10 @@ export function ModelSelector({
           <DrawerContent
             aria-describedby={undefined}
             className="pb-[env(safe-area-inset-bottom)]"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.target as HTMLElement).focus();
+            }}
           >
             <DrawerTitle className="sr-only">Select model</DrawerTitle>
             <Command className="min-h-0 bg-transparent">

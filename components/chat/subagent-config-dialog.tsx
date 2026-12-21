@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
 
@@ -62,13 +63,22 @@ export function SubagentConfigDialog({
   onSelectSubagentIds,
   excludeAgentId,
 }: SubagentConfigDialogProps) {
+  const isMobile = useIsMobile();
   const storeAgents = useAppStore((s) => s.agents);
   const rawAgents = agentsProp ?? storeAgents ?? [];
   const agents = rawAgents.length > 0 ? rawAgents : BUILT_IN_AGENTS;
 
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 md:max-h-[680px] md:max-w-lg">
+      <ResponsiveDialogContent
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 md:max-h-[680px] md:max-w-lg"
+        onOpenAutoFocus={(event) => {
+          if (isMobile) {
+            event.preventDefault();
+            (event.target as HTMLElement).focus();
+          }
+        }}
+      >
         <ResponsiveDialogHeader className="flex-row items-center justify-between border-b px-4 py-3.5 pr-12">
           <ResponsiveDialogTitle className="flex items-center gap-2 text-base font-semibold">
             <span>Subagents</span>
