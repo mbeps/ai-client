@@ -52,7 +52,7 @@ export function ChatCard({ chat }: ChatCardProps) {
       <div className="flex items-center justify-between gap-4">
         <Link
           href={targetHref}
-          className="flex min-w-0 flex-1 items-center gap-3 focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          className="focus-visible:after:ring-ring flex min-w-0 flex-1 items-center gap-3 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2"
         >
           <div className="bg-primary/10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
             <MessageSquare className="text-primary h-5 w-5" />

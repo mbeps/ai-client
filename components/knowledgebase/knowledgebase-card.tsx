@@ -36,7 +36,7 @@ export function KnowledgebaseCard({
       <div className="flex items-start justify-between gap-4">
         <Link
           href={ROUTES.KNOWLEDGEBASES.detail(kb.id)}
-          className="flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          className="focus-visible:after:ring-ring flex min-w-0 flex-1 items-start gap-3 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2"
         >
           <div className="bg-primary/10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
             <Database className="text-primary h-5 w-5" />
