@@ -23,6 +23,7 @@ export interface ResponseTimelineProps {
   pendingApprovals?: PendingApproval[];
   messageId?: string;
   chatId?: string;
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
 }
 
 /**
@@ -39,6 +40,7 @@ export function ResponseTimeline({
   pendingApprovals,
   messageId,
   chatId,
+  onOpenScratchpad,
 }: ResponseTimelineProps) {
   const steps = useMemo(
     () =>
@@ -88,6 +90,7 @@ export function ResponseTimeline({
               state={step.state}
               messageId={messageId}
               chatId={chatId}
+              onOpenScratchpad={onOpenScratchpad}
             />
           );
         }

@@ -19,6 +19,7 @@ interface MessageTimelineSectionProps {
   pendingApprovals?: PendingApproval[];
   messageId: string;
   chatId?: string;
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
 }
 
 /**
@@ -37,6 +38,7 @@ export function MessageTimelineSection({
   pendingApprovals,
   messageId,
   chatId,
+  onOpenScratchpad,
 }: MessageTimelineSectionProps) {
   if (isUser) return null;
   return (
@@ -49,6 +51,7 @@ export function MessageTimelineSection({
       pendingApprovals={pendingApprovals}
       messageId={messageId}
       chatId={chatId}
+      onOpenScratchpad={onOpenScratchpad}
     />
   );
 }

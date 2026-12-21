@@ -26,16 +26,6 @@ vi.mock("@/actions/subagents/get-scratchpad", () => ({
     mockGetScratchpadFilesAction(...args),
 }));
 
-// Mock ScratchpadViewerModal
-vi.mock("@/components/chat/message/scratchpad-viewer-modal", () => ({
-  ScratchpadViewerModal: ({ open, onOpenChange }: any) =>
-    open ? (
-      <div data-testid="scratchpad-modal">
-        <button onClick={() => onOpenChange(false)}>Close Modal</button>
-      </div>
-    ) : null,
-}));
-
 describe("resolveTraceLineStatus", () => {
   it("returns running when isRunning is true", () => {
     expect(resolveTraceLineStatus(true, false)).toBe("running");
@@ -119,6 +109,7 @@ describe("SubagentTraceStep", () => {
       ],
     });
 
+    const onOpenScratchpad = vi.fn();
     render(
       <SubagentTraceStep
         toolCallId="call-sub-4"
@@ -127,6 +118,7 @@ describe("SubagentTraceStep", () => {
         state="done"
         messageId="msg-123"
         chatId="chat-456"
+        onOpenScratchpad={onOpenScratchpad}
       />,
     );
 
@@ -142,10 +134,7 @@ describe("SubagentTraceStep", () => {
     expect(scratchpadBtn).toBeDefined();
 
     await userEvent.click(scratchpadBtn);
-    expect(screen.getByTestId("scratchpad-modal")).toBeDefined();
-
-    await userEvent.click(screen.getByText("Close Modal"));
-    expect(screen.queryByTestId("scratchpad-modal")).toBeNull();
+    expect(onOpenScratchpad).toHaveBeenCalledWith("msg-123", "chat-456");
   });
 
   it("hides Scratchpad button inside accordion when scratchpad is empty", async () => {

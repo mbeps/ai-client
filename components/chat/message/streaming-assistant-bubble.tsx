@@ -36,6 +36,8 @@ export interface StreamingAssistantBubbleProps {
   streamingCitations?: Citation[];
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
+  /** Callback to open a turn's scratchpad in the right sidebar. */
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -65,6 +67,7 @@ export function StreamingAssistantBubble({
   activeToolCalls,
   streamingCitations = [],
   onToggleArtifact,
+  onOpenScratchpad,
   activeArtifactId,
   isCanvasOpen,
   assistantMessageId,
@@ -165,6 +168,7 @@ export function StreamingAssistantBubble({
             activeToolCalls={activeToolCalls}
             messageId={messageId}
             chatId={chatId}
+            onOpenScratchpad={onOpenScratchpad}
           />
 
           <AssistantMessageBody

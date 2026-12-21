@@ -20,11 +20,6 @@ vi.mock("@/actions/subagents/get-scratchpad", () => ({
   }),
 }));
 
-vi.mock("@/components/chat/message/scratchpad-viewer-modal", () => ({
-  ScratchpadViewerModal: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="scratchpad-modal">Scratchpad Modal Content</div> : null,
-}));
-
 describe("ResponseTimeline", () => {
   it("renders null when no reasoning or tool steps exist", () => {
     const { container } = render(<ResponseTimeline />);
@@ -90,10 +85,12 @@ describe("ResponseTimeline", () => {
   it("renders delegated subagent activity and opens scratchpad modal", async () => {
     const user = userEvent.setup();
 
+    const onOpenScratchpad = vi.fn();
     render(
       <ResponseTimeline
         messageId="msg-123"
         chatId="chat-456"
+        onOpenScratchpad={onOpenScratchpad}
         toolCalls={[
           {
             toolCallId: "sub-1",
@@ -127,6 +124,6 @@ describe("ResponseTimeline", () => {
     expect(scratchpadButton).toBeInTheDocument();
 
     await user.click(scratchpadButton);
-    expect(await screen.findByTestId("scratchpad-modal")).toBeInTheDocument();
+    expect(onOpenScratchpad).toHaveBeenCalledWith("msg-123", "chat-456");
   });
 });

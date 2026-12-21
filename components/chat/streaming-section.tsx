@@ -24,6 +24,8 @@ export interface StreamingSectionProps {
   streamingCitations: Citation[];
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
+  /** Callback to open a turn's scratchpad in the right sidebar. */
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -83,6 +85,7 @@ export function StreamingSection(props: StreamingSectionProps) {
     activeToolCalls,
     streamingCitations,
     onToggleArtifact,
+    onOpenScratchpad,
     activeArtifactId,
     isCanvasOpen,
     chatId,
@@ -115,6 +118,7 @@ export function StreamingSection(props: StreamingSectionProps) {
           activeToolCalls={activeToolCalls}
           streamingCitations={streamingCitations}
           onToggleArtifact={onToggleArtifact}
+          onOpenScratchpad={onOpenScratchpad}
           activeArtifactId={activeArtifactId}
           isCanvasOpen={isCanvasOpen}
           assistantMessageId={assistantMessageId}

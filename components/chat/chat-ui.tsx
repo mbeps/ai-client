@@ -17,6 +17,7 @@ import { ForkOriginBar } from "@/components/chat/fork-origin-bar";
 import { ForksPanel } from "@/components/chat/forks-panel";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { MessageThread } from "@/components/chat/message-thread";
+import { ScratchpadPanel } from "@/components/chat/scratchpad-panel";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
 import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel";
@@ -236,12 +237,14 @@ export function ChatUI({
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    activeTab,
     openTabs,
     activeTabId,
     handleSelectTab,
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenScratchpadTab,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
@@ -519,6 +522,7 @@ export function ChatUI({
                       }
                       onNavigateBranch={handleNavigateBranch}
                       onToggleArtifact={handleToggleArtifact}
+                      onOpenScratchpad={handleOpenScratchpadTab}
                       activeArtifactId={activeArtifactId}
                       isCanvasOpen={isArtifactOpen}
                       servers={allEnabledServers}
@@ -533,6 +537,7 @@ export function ChatUI({
                     activeToolCalls={activeToolCalls}
                     streamingCitations={streamingCitations}
                     onToggleArtifact={handleToggleArtifact}
+                    onOpenScratchpad={handleOpenScratchpadTab}
                     activeArtifactId={activeArtifactId}
                     isCanvasOpen={isArtifactOpen}
                     chatId={streamChatId}
@@ -626,6 +631,14 @@ export function ChatUI({
           onOpenFilesTab={handleOpenFilesTab}
           filesPanel={
             canOpenFiles ? <ChatFilesPanel summary={chatFiles} /> : null
+          }
+          scratchpadPanel={
+            activeTab?.kind === "scratchpad" ? (
+              <ScratchpadPanel
+                chatId={activeTab.chatId ?? streamChatId}
+                messageId={activeTab.messageId}
+              />
+            ) : null
           }
           forksPanel={
             canOpenForks && activeChatId ? (

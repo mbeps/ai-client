@@ -1,8 +1,7 @@
 "use client";
 
 import { Bot, Loader2 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { ScratchpadViewerModal } from "@/components/chat/message/scratchpad-viewer-modal";
+import { useMemo } from "react";
 import { SubagentTraceDetails } from "@/components/chat/message/subagent-trace-details";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -64,6 +63,7 @@ export interface SubagentTraceStepProps {
   state: "running" | "done" | "error";
   messageId?: string;
   chatId?: string;
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
 }
 
 export function resolveTraceLineStatus(
@@ -90,8 +90,8 @@ export function SubagentTraceStep({
   state,
   messageId,
   chatId,
+  onOpenScratchpad,
 }: SubagentTraceStepProps) {
-  const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const agents = useAppStore((s) => s.agents);
 
   const lookupKey = agentId ?? role;
@@ -194,18 +194,11 @@ export function SubagentTraceStep({
           canUseScratchpad={canUseScratchpad}
           messageId={messageId}
           chatId={chatId}
-          onOpenScratchpad={() => setScratchpadOpen(true)}
+          onOpenScratchpad={() => {
+            if (messageId) onOpenScratchpad?.(messageId, chatId);
+          }}
         />
       </TraceCollapsibleContent>
-
-      {messageId && (
-        <ScratchpadViewerModal
-          open={scratchpadOpen}
-          onOpenChange={setScratchpadOpen}
-          messageId={messageId}
-          chatId={chatId}
-        />
-      )}
     </TraceCollapsible>
   );
 }

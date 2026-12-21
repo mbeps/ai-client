@@ -15,9 +15,18 @@ const log = getLogger(["app", "chat", "artifact-panel"]);
 
 export const FORKS_TAB_ID = "forks" as const;
 export const FILES_TAB_ID = "files" as const;
+export const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
+
+export function getScratchpadTabId(messageId: string): string {
+  return `${SCRATCHPAD_TAB_PREFIX}${messageId}`;
+}
 
 function isSystemTabId(id: string): boolean {
-  return id === FORKS_TAB_ID || id === FILES_TAB_ID;
+  return (
+    id === FORKS_TAB_ID ||
+    id === FILES_TAB_ID ||
+    id.startsWith(SCRATCHPAD_TAB_PREFIX)
+  );
 }
 
 /**
@@ -27,7 +36,13 @@ function isSystemTabId(id: string): boolean {
 export type ChatPanelTab =
   | { id: string; kind: "artifact"; artifact: ArtifactData }
   | { id: typeof FORKS_TAB_ID; kind: "forks" }
-  | { id: typeof FILES_TAB_ID; kind: "files" };
+  | { id: typeof FILES_TAB_ID; kind: "files" }
+  | {
+      id: string;
+      kind: "scratchpad";
+      messageId: string;
+      chatId?: string;
+    };
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -367,6 +382,9 @@ export function useChatArtifactPanel(
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
+  const [scratchpadMetaById, setScratchpadMetaById] = useState<
+    Record<string, { messageId: string; chatId?: string } | undefined>
+  >({});
   const [prevArtifactsLength, setPrevArtifactsLength] = useState(0);
   const [prevChatId, setPrevChatId] = useState(chatId);
 
@@ -376,6 +394,7 @@ export function useChatArtifactPanel(
     setPrevArtifactsLength(0);
     setOpenTabIds([]);
     setActiveTabId(null);
+    setScratchpadMetaById({});
     setIsArtifactOpen(false);
   }
 
@@ -500,13 +519,25 @@ export function useChatArtifactPanel(
         tabs.push({ id: FILES_TAB_ID, kind: "files" });
         continue;
       }
+      if (id.startsWith(SCRATCHPAD_TAB_PREFIX)) {
+        const meta = scratchpadMetaById[id];
+        if (meta) {
+          tabs.push({
+            id,
+            kind: "scratchpad",
+            messageId: meta.messageId,
+            chatId: meta.chatId,
+          });
+        }
+        continue;
+      }
       const artifact = artifactById.get(id);
       if (artifact) {
         tabs.push({ id, kind: "artifact", artifact });
       }
     }
     return tabs;
-  }, [openTabIds, artifactById]);
+  }, [openTabIds, artifactById, scratchpadMetaById]);
 
   const activeTab = useMemo(
     () => openTabs.find((t) => t.id === activeTabId) ?? null,
@@ -566,6 +597,20 @@ export function useChatArtifactPanel(
     setActiveTabId(FILES_TAB_ID);
     setIsArtifactOpen(true);
   }, []);
+
+  const handleOpenScratchpadTab = useCallback(
+    (messageId: string, scratchpadChatId?: string) => {
+      const tabId = getScratchpadTabId(messageId);
+      setScratchpadMetaById((prev) => ({
+        ...prev,
+        [tabId]: { messageId, chatId: scratchpadChatId },
+      }));
+      setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
+      setActiveTabId(tabId);
+      setIsArtifactOpen(true);
+    },
+    [],
+  );
 
   const handleCloseTab = useCallback(
     (tabId: string) => {
@@ -661,6 +706,7 @@ export function useChatArtifactPanel(
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenScratchpadTab,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
