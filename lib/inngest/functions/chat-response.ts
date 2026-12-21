@@ -39,7 +39,7 @@ import { loadChatExecutionResources } from "@/lib/inngest/chat-response/chat-exe
 import { resolveOrchestratorMaxSteps } from "@/lib/inngest/chat-response/chat-execution-config/resolve-orchestrator-max-steps";
 import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-execution-config/validate-model-capabilities";
 import { createStreamEmitter } from "@/lib/inngest/chat-response/chat-stream-consumer";
-import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/chat-synthesis-pass";
+import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
 import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
 import {
   buildMcpToolPolicyMaps,

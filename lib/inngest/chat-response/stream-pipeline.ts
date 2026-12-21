@@ -11,8 +11,8 @@ import {
 } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import {
   needsFallbackSynthesis,
-  runSynthesisFallbackPass,
-} from "@/lib/inngest/chat-response/chat-synthesis-pass";
+} from "@/lib/inngest/chat-response/needs-fallback-synthesis";
+import { runSynthesisFallbackPass } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
 import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
 import { getLogger } from "@/lib/logger";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
