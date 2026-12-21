@@ -118,8 +118,9 @@ describe("ResponseTimeline", () => {
     await user.click(screen.getByRole("button", { name: /Researcher/i }));
     expect(screen.getByText("Survey codebase architecture")).toBeInTheDocument();
 
+    expect(await screen.findByText("Scratchpads")).toBeInTheDocument();
     const scratchpadButton = await screen.findByRole("button", {
-      name: /Scratchpad/i,
+      name: /arch\.md/i,
     });
     expect(scratchpadButton).toBeInTheDocument();
 
