@@ -1,6 +1,13 @@
 import { getLogger } from "@/lib/logger";
 import { extractInlinePayloadData } from "@/lib/inngest/run-service/run-metadata/extract-inline-payload-data";
 import { extractTriggerEventId } from "@/lib/inngest/run-service/run-metadata/extract-trigger-event-id";
+import { JobItem, JobStatus } from "@/types/jobs";
+import { normalizeRunFields } from "./run-metadata/normalize-run-fields";
+import { isMismatchedUser } from "./run-metadata/is-mismatched-user";
+import { resolveJobType } from "./run-metadata/resolve-job-type";
+import { resolveJobMetadata } from "./run-metadata/resolve-job-metadata";
+import { computeDurationMs } from "./run-metadata/compute-duration-ms";
+import { extractErrorMessage } from "./run-metadata/extract-error-message";
 
 const log = getLogger(["app", "inngest", "run-service"]);
 

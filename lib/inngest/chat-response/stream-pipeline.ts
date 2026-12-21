@@ -7,8 +7,8 @@ import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-
 import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-response-types";
 import {
   consumeModelStream,
-  type createStreamEmitter,
 } from "@/lib/inngest/chat-response/chat-stream-consumer";
+import type { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
 import {
   needsFallbackSynthesis,
 } from "@/lib/inngest/chat-response/needs-fallback-synthesis";

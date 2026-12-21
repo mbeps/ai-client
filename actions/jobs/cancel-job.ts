@@ -1,7 +1,5 @@
 "use server";
 
-import { and, eq, notInArray } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
   workflowRun,
@@ -13,11 +11,13 @@ import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
-import { cancelInngestRun } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
+import { cancelInngestRun } from "@/lib/inngest/run-service/cancel-inngest-run";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import { and, eq, notInArray } from "drizzle-orm";
+import { z } from "zod";
 
 /**
  * Options for cancelling an Inngest background job run with dual-layer abort.

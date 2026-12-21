@@ -38,7 +38,7 @@ import { isAbortError } from "@/lib/inngest/chat-response/chat-execution-config/
 import { loadChatExecutionResources } from "@/lib/inngest/chat-response/chat-execution-config/load-chat-execution-resources";
 import { resolveOrchestratorMaxSteps } from "@/lib/inngest/chat-response/chat-execution-config/resolve-orchestrator-max-steps";
 import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-execution-config/validate-model-capabilities";
-import { createStreamEmitter } from "@/lib/inngest/chat-response/chat-stream-consumer";
+import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
 import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
 import {

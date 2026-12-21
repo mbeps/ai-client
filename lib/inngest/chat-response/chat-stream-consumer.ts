@@ -2,18 +2,14 @@ import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { toAppError } from "@/lib/error/to-app-error";
-import type { ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
+import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import type {
   CompletedToolRecord,
   ConsumeModelStreamResult,
 } from "@/lib/inngest/chat-response/chat-response-types";
-import { inngest } from "@/lib/inngest/client";
-import { getLogger } from "@/lib/logger";
 import { resolveTargetAgent } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { PendingApproval } from "@/types/tool/approval";
-
-const log = getLogger(["app", "inngest", "chat", "response"]);
 
 /**
  * Formats tool error payload into a reliable error string.
@@ -30,31 +26,6 @@ function formatToolErrorMessage(rawErr: unknown): string {
     return rawErr;
   }
   return JSON.stringify(rawErr ?? "Tool execution failed");
-}
-
-/**
- * Creates a bound emitter function publishing events to Inngest Realtime.
- *
- * @param abortSignal - Target abort signal
- * @param stream - Target stream
- * @returns The resolved result
- * @author Maruf Bepary
- */
-export function createStreamEmitter(
-  abortSignal: AbortSignal,
-  stream: ReturnType<typeof chatChannel>["stream"],
-) {
-  return async (data: ChatStreamEvent) => {
-    if (abortSignal.aborted) return;
-    try {
-      await inngest.realtime.publish(stream, data);
-    } catch (err) {
-      log.warn("Failed to publish chat stream event to Inngest Realtime", {
-        error: err instanceof Error ? err.message : String(err),
-        type: data.type,
-      });
-    }
-  };
 }
 
 interface ParkedToolOutcome {
@@ -74,13 +45,13 @@ interface StreamConsumerState {
   approvalContext?: StreamApprovalContext;
 }
 
-export interface StreamApprovalContext {
+interface StreamApprovalContext {
   toolServerIdMap?: Record<string, string>;
   round: number;
   maxRounds?: number;
 }
 
-export interface StreamChunk {
+interface StreamChunk {
   type: string;
   text?: string;
   id?: string;
@@ -300,10 +271,7 @@ async function handleToolErrorChunk(
   });
 }
 
-/**
- * Milliseconds to coalesce streaming text and reasoning deltas before publishing.
- */
-export const DELTA_COALESCE_INTERVAL_MS = 40;
+const DELTA_COALESCE_INTERVAL_MS = 40;
 
 async function handleToolOutputDeniedChunk(
   chunk: StreamChunk,
