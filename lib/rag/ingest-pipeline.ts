@@ -17,10 +17,8 @@ import {
 } from "@/lib/rag/extract-text-server";
 import { generateDocumentRelations } from "@/lib/rag/generate-document-relations";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
-import {
-  deletePointsByDocumentId,
-  upsertChunkPoints,
-} from "@/lib/rag/qdrant-client";
+import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
+import { upsertChunkPoints } from "@/lib/rag/qdrant/upsert-chunk-points";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type {
   KbIngestStepEntry,

@@ -68,9 +68,7 @@ vi.mock("@/lib/storage/s3-instance", () => ({
   S3_BUCKET: "test-bucket",
 }));
 
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  deletePointsByKbIds: deletePointsByKbIdsMock,
-}));
+vi.mock("@/lib/rag/qdrant/delete-points-by-kb-ids", () => ({ deletePointsByKbIds: deletePointsByKbIdsMock }));
 
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";

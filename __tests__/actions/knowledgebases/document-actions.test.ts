@@ -71,9 +71,7 @@ vi.mock("@/lib/providers/resolve-embedding-provider", () => ({
 }));
 
 const deletePointsByDocMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  deletePointsByDocumentId: deletePointsByDocMock,
-}));
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({ deletePointsByDocumentId: deletePointsByDocMock }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createKnowledgebase } from "@/actions/knowledgebases/create-knowledgebase";

@@ -13,7 +13,7 @@ import {
 } from "@/lib/rag/extract-document-metadata";
 import { guardKbContextBudget } from "@/lib/rag/guard-kb-context-budget";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
-import { getDocumentChunksByRange } from "@/lib/rag/qdrant-client";
+import { getDocumentChunksByRange } from "@/lib/rag/qdrant/get-document-chunks-by-range";
 import { readS3DocumentChunksByRange } from "@/lib/rag/read-s3-document-chunks";
 import type { KbTocEntry } from "@/types/knowledgebase/kb-document-row";
 import type { ScoredChunk } from "@/types/rag/chunk-result";

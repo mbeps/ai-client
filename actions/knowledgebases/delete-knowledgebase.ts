@@ -19,7 +19,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { deletePointsByKbIds } from "@/lib/rag/qdrant-client";
+import { deletePointsByKbIds } from "@/lib/rag/qdrant/delete-points-by-kb-ids";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObjects } from "@/lib/storage/delete-object";
