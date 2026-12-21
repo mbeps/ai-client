@@ -2,6 +2,7 @@
 
 import {
   Bot,
+  ChevronRight,
   Clock,
   Cpu,
   FileCode,
@@ -11,13 +12,15 @@ import {
   Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
+import {
+  getScratchpadFilesAction,
+  type ScratchpadFile,
+} from "@/actions/subagents/get-scratchpad";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { ReasoningTraceStep } from "@/components/chat/message/reasoning-trace-step";
 import { ToolTraceStep } from "@/components/chat/message/tool-trace-step";
 import { TraceContextUsage } from "@/components/chat/message/trace-context-usage";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -103,7 +106,7 @@ export interface SubagentTraceDetailsProps {
   canUseScratchpad: boolean;
   messageId?: string;
   chatId?: string;
-  onOpenScratchpad: () => void;
+  onOpenScratchpad: (fileId?: string) => void;
 }
 
 /**
@@ -124,7 +127,7 @@ export function SubagentTraceDetails({
   chatId,
   onOpenScratchpad,
 }: SubagentTraceDetailsProps) {
-  const [scratchpadFileCount, setScratchpadFileCount] = useState(0);
+  const [scratchpadFiles, setScratchpadFiles] = useState<ScratchpadFile[]>([]);
 
   useEffect(() => {
     if (
@@ -142,11 +145,11 @@ export function SubagentTraceDetails({
     load
       .then((res) => {
         if (!cancelled && res.ok) {
-          setScratchpadFileCount(res.value.length);
+          setScratchpadFiles(res.value);
         }
       })
       .catch(() => {
-        // Non-fatal: scratchpad button stays hidden on transient lookup error
+        // Non-fatal: scratchpad list stays hidden on transient lookup error
       });
     return () => {
       cancelled = true;
@@ -170,40 +173,50 @@ export function SubagentTraceDetails({
     parsed.isStreamingReasoning ||
     parsed.toolSteps.length > 0;
 
-  const showScratchpadButton =
-    canUseScratchpad &&
-    Boolean(messageId) &&
-    (scratchpadFileCount > 0 || parsed.hasScratchpadWrite);
+  const showScratchpadSection =
+    canUseScratchpad && Boolean(messageId) && scratchpadFiles.length > 0;
 
   return (
-    <div className="bg-muted/20 mt-2 space-y-3 rounded-md p-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <TraceContextUsage args={{ taskBrief, inputData }} result={result} />
-        </div>
-        {showScratchpadButton && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onOpenScratchpad}
-            className="h-7 shrink-0 cursor-pointer gap-1.5 border-purple-500/30 px-2.5 text-[11px] text-purple-700 hover:bg-purple-500/10 dark:text-purple-300"
-          >
-            <FileCode className="h-3.5 w-3.5" />
-            <span>Scratchpad</span>
-            {scratchpadFileCount > 0 && (
-              <Badge
-                variant="secondary"
-                className="px-1.5 py-0 font-mono text-[10px]"
-              >
-                {scratchpadFileCount}
-              </Badge>
-            )}
-          </Button>
-        )}
+    <div className="bg-muted/20 space-y-3 rounded-md p-3 text-xs">
+      <div className="min-w-0">
+        <TraceContextUsage args={{ taskBrief, inputData }} result={result} />
       </div>
 
       <SubagentMetadataBar metadata={parsed.metadata} />
+
+      {showScratchpadSection && (
+        <div>
+          <div className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase">
+            <FileCode className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+            <span>Scratchpads</span>
+            <Badge
+              variant="secondary"
+              className="px-1.5 py-0 font-mono text-[10px]"
+            >
+              {scratchpadFiles.length}
+            </Badge>
+          </div>
+          <div className="border-border/50 bg-background/50 divide-border/40 divide-y overflow-hidden rounded-lg border">
+            {scratchpadFiles.map((file) => {
+              const fileName = file.filePath.split("/").pop() || file.filePath;
+              return (
+                <button
+                  key={file.id}
+                  type="button"
+                  onClick={() => onOpenScratchpad(file.id)}
+                  className="hover:bg-muted/60 focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                >
+                  <FileCode className="h-3.5 w-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                    {fileName}
+                  </span>
+                  <ChevronRight className="text-muted-foreground/60 h-3.5 w-3.5 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div>
         <div className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase">

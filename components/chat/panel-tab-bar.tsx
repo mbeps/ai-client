@@ -1,6 +1,6 @@
 "use client";
 
-import { FileCode, GitFork, Paperclip, Plus, X } from "lucide-react";
+import { Bot, FileCode, GitFork, Paperclip, Plus, X } from "lucide-react";
 import {
   ARTIFACT_TYPE_LABELS,
   renderArtifactIcon,
@@ -76,7 +76,8 @@ export function PanelTabBar({
   const closeAriaLabel =
     activeTab?.kind === "forks" ||
     activeTab?.kind === "files" ||
-    activeTab?.kind === "scratchpad"
+    activeTab?.kind === "scratchpad" ||
+    activeTab?.kind === "subagent"
       ? "Close panel"
       : "Close artifact";
 
@@ -92,13 +93,16 @@ export function PanelTabBar({
           const isForks = tab.kind === "forks";
           const isFiles = tab.kind === "files";
           const isScratchpad = tab.kind === "scratchpad";
+          const isSubagent = tab.kind === "subagent";
           const title = isForks
             ? "Forks"
             : isFiles
               ? "Files"
               : isScratchpad
                 ? tab.file.filePath.split("/").pop() || tab.file.filePath
-                : tab.artifact.title || "Artifact";
+                : isSubagent
+                  ? tab.label
+                  : tab.artifact.title || "Artifact";
           const badgeCount = isForks
             ? forkCount > 1
               ? forkCount
@@ -133,6 +137,8 @@ export function PanelTabBar({
                 <Paperclip className="size-3.5 shrink-0" />
               ) : isScratchpad ? (
                 <FileCode className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
+              ) : isSubagent ? (
+                <Bot className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
               ) : (
                 renderArtifactIcon(tab.artifact.type, "size-3.5 shrink-0")
               )}

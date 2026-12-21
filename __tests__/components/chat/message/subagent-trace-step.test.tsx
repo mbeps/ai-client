@@ -128,8 +128,9 @@ describe("SubagentTraceStep", () => {
     // Expand accordion
     fireEvent.click(screen.getByRole("button", { name: /Planner/i }));
 
+    expect(await screen.findByText("Scratchpads")).toBeDefined();
     const scratchpadBtn = await screen.findByRole("button", {
-      name: /Scratchpad/i,
+      name: /notes\.md/i,
     });
     expect(scratchpadBtn).toBeDefined();
 

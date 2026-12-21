@@ -24,6 +24,11 @@ export interface ResponseTimelineProps {
   messageId?: string;
   chatId?: string;
   onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  activeSubagentToolCallId?: string | null;
 }
 
 /**
@@ -41,6 +46,8 @@ export function ResponseTimeline({
   messageId,
   chatId,
   onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
 }: ResponseTimelineProps) {
   const steps = useMemo(
     () =>
@@ -91,6 +98,8 @@ export function ResponseTimeline({
               messageId={messageId}
               chatId={chatId}
               onOpenScratchpad={onOpenScratchpad}
+              onOpenSubagent={onOpenSubagent}
+              isActiveSubagent={activeSubagentToolCallId === step.toolCallId}
             />
           );
         }

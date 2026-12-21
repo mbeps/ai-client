@@ -38,6 +38,13 @@ export interface StreamingAssistantBubbleProps {
   onToggleArtifact?: (artifact: ArtifactData) => void;
   /** Callback to open a turn's scratchpad in the right sidebar. */
   onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  /** Callback to open a subagent trace in the right sidebar. */
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  /** Active subagent tool call id if a subagent tab is currently open. */
+  activeSubagentToolCallId?: string | null;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -68,6 +75,8 @@ export function StreamingAssistantBubble({
   streamingCitations = [],
   onToggleArtifact,
   onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
   activeArtifactId,
   isCanvasOpen,
   assistantMessageId,
@@ -169,6 +178,8 @@ export function StreamingAssistantBubble({
             messageId={messageId}
             chatId={chatId}
             onOpenScratchpad={onOpenScratchpad}
+            onOpenSubagent={onOpenSubagent}
+            activeSubagentToolCallId={activeSubagentToolCallId}
           />
 
           <AssistantMessageBody
