@@ -8,7 +8,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 
 // Mock Inngest run service
 const mockCancelInngestRun = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/inngest/run-service", () => ({
+vi.mock("@/lib/inngest/run-service/fetch-user-inngest-runs", () => ({
   cancelInngestRun: mockCancelInngestRun,
 }));
 

@@ -82,7 +82,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(capturedUrl).toContain("http://127.0.0.1:8288/v2/runs");
@@ -128,7 +128,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(capturedUrl).toContain("https://api.inngest.com/v2/runs");
@@ -184,7 +184,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(eventFetched).toBe(true);
@@ -235,7 +235,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(eventFetchCount).toBe(1);
@@ -276,7 +276,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -306,7 +306,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -334,7 +334,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -369,7 +369,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         }),
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toHaveLength(1);
@@ -383,7 +383,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: true, status: 200, json: async () => ({ data: [] }) };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       await fetchUserInngestRuns("user-123", {
         status: ["RUNNING", "QUEUED"],
         limit: 5,
@@ -397,7 +397,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     it("handles offline resilience / network failure without throwing", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Connection refused"));
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -412,7 +412,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     it("handles non-Error rejection in fetchUserInngestRuns", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue("network aborted");
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -426,7 +426,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         status: 404,
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -441,7 +441,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         json: async () => ({ data: null }),
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toEqual([]);
@@ -456,7 +456,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: true, status: 200, json: async () => ({ data: [] }) };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       await fetchUserInngestRuns("user-123");
 
       expect(capturedUrl).toContain("http://my-inngest:8288/v2/runs");
@@ -472,7 +472,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: true, status: 200, json: async () => ({ data: [] }) };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       await fetchUserInngestRuns("user-123");
 
       expect(capturedUrl).toContain("http://127.0.0.1:3000/v2/runs");
@@ -486,7 +486,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: true, status: 200, json: async () => ({ data: [] }) };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       await fetchUserInngestRuns('user-"1"\\a', {
         status: ["RUNNING"],
         limit: 5,
@@ -538,7 +538,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected URL: ${urlStr}`);
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toHaveLength(25);
@@ -560,7 +560,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         }),
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
       expect(result.jobs).toHaveLength(1);
@@ -583,7 +583,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-99");
 
       expect(cancelEndpointCalled).toBe(true);
@@ -617,7 +617,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-verify", "user-123");
 
       expect(getRunCalled).toBe(true);
@@ -660,7 +660,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-event-lookup", "user-123");
 
       expect(eventFetched).toBe(true);
@@ -692,7 +692,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-victim", "attacker-123");
 
       expect(res.success).toBe(false);
@@ -706,7 +706,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         status: 404,
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-missing", "user-123");
 
       expect(res.success).toBe(false);
@@ -719,7 +719,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         status: 409,
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-already-ended");
 
       expect(res.success).toBe(true);
@@ -732,7 +732,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         text: async () => "The run is already completed",
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-completed");
 
       expect(res.success).toBe(true);
@@ -745,7 +745,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         text: async () => "Internal server failure",
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-500");
 
       expect(res.success).toBe(false);
@@ -759,7 +759,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         text: async () => "",
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-502");
 
       expect(res.success).toBe(false);
@@ -785,7 +785,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-flat", "user-123");
       expect(res.success).toBe(true);
     });
@@ -815,7 +815,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         throw new Error(`Unexpected url: ${urlStr}`);
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-no-event-data", "user-123");
       expect(res.success).toBe(false);
       expect(res.error).toBe("Run does not belong to user or trigger payload is missing");
@@ -824,7 +824,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     it("handles cancel network error gracefully", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Network timeout"));
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-timeout");
 
       expect(res.success).toBe(false);
@@ -834,7 +834,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
     it("handles cancel non-Error rejection gracefully", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue("string cancel error");
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-str-timeout");
 
       expect(res.success).toBe(false);
@@ -1138,7 +1138,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: false, status: 404, json: async () => ({}) };
       });
 
-      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service");
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const res = await fetchUserInngestRuns();
       expect(res.jobs).toHaveLength(1);
       expect(res.jobs[0].id).toBe("run-cron-1");
@@ -1167,7 +1167,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         return { ok: false, status: 404, json: async () => ({}) };
       });
 
-      const { cancelInngestRun } = await import("@/lib/inngest/run-service");
+      const { cancelInngestRun } = await import("@/lib/inngest/run-service/cancel-inngest-run");
       const res = await cancelInngestRun("run-no-event", "user-1");
       expect(res.success).toBe(false);
       expect(res.error).toContain(
@@ -1193,7 +1193,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("resolves inline payload directly in resolveRunEventData without network call", async () => {
       const { resolveRunEventData } = await import(
-        "@/lib/inngest/run-service"
+        "@/lib/inngest/run-service/resolve-run-event-data"
       );
       const fetchSpy = vi.fn();
       globalThis.fetch = fetchSpy;
@@ -1212,7 +1212,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
     it("fetches event payload from /v1/events in resolveRunEventData when inline data is absent", async () => {
       const { resolveRunEventData } = await import(
-        "@/lib/inngest/run-service"
+        "@/lib/inngest/run-service/resolve-run-event-data"
       );
       globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
         if (url.includes("/v1/events/ev-123")) {

@@ -16,7 +16,7 @@ import {
 import { requireSession } from "@/lib/auth/require-session";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { defineAction } from "@/lib/factories/define-action";
-import { fetchUserInngestRuns } from "@/lib/inngest/run-service";
+import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type {

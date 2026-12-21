@@ -174,14 +174,3 @@ export async function fetchUserInngestRuns(
   }
 }
 
-/**
- * Verifies that a run belongs to the specified user before allowing mutation.
- *
- * @param baseUrl - Normalized Inngest API base URL
- * @param headers - HTTP headers
- * @param runId - Workflow run identifier
- * @param userId - Target user identifier
- * @param signal - AbortSignal
- * @returns Verification result with optional error message
- * @author Maruf Bepary
- */

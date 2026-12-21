@@ -19,7 +19,7 @@ vi.mock("@/lib/chat/chat-abort-registry", () => ({
   chatAbortRegistry: mockChatAbortRegistry,
 }));
 
-vi.mock("@/lib/inngest/run-service", () => ({
+vi.mock("@/lib/inngest/run-service/fetch-user-inngest-runs", () => ({
   fetchUserInngestRuns: mockFetchUserInngestRuns,
 }));
 

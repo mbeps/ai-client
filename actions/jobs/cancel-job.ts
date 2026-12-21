@@ -13,7 +13,7 @@ import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
-import { cancelInngestRun } from "@/lib/inngest/run-service";
+import { cancelInngestRun } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
