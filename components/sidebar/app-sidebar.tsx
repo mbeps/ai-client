@@ -42,6 +42,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
+import { getChatHref } from "@/lib/chat/get-chat-href";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -235,9 +236,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               {!isChatsCollapsed && (
                 <SidebarMenu>
                   {recentChats.map((chat) => {
-                    const href = chat.agentId
-                      ? ROUTES.AGENTS.chat(chat.agentId, chat.id)
-                      : ROUTES.CHATS.detail(chat.id);
+                    const href = getChatHref(chat);
                     const isChatActive = pathname === href;
                     return (
                       <SidebarMenuItem key={chat.id}>

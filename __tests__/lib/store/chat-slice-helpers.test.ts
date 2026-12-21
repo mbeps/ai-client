@@ -700,6 +700,36 @@ describe("chat store pure helpers", () => {
       const merged2 = mergeUpsertedChat(undefined, incomingNoLeaf);
       expect(merged2.currentLeafId).toBeNull();
     });
+
+    it("prefers incoming fork metadata fields when defined", () => {
+      const existing: Chat = {
+        id: "c1",
+        title: "Existing",
+        updatedAt: new Date(),
+        messages: {},
+        currentLeafId: null,
+        forkedFromChatId: "old-chat",
+        forkedFromMessageId: "old-msg",
+        forkPointMessageId: "old-point",
+        forkGroupId: "old-group",
+      };
+      const incoming: Chat = {
+        id: "c1",
+        title: "Incoming",
+        updatedAt: new Date(),
+        messages: {},
+        currentLeafId: null,
+        forkedFromChatId: "new-chat",
+        forkedFromMessageId: "new-msg",
+        forkPointMessageId: "new-point",
+        forkGroupId: "new-group",
+      };
+      const merged = mergeUpsertedChat(existing, incoming);
+      expect(merged.forkedFromChatId).toBe("new-chat");
+      expect(merged.forkedFromMessageId).toBe("new-msg");
+      expect(merged.forkPointMessageId).toBe("new-point");
+      expect(merged.forkGroupId).toBe("new-group");
+    });
   });
 
   describe("buildNewChatFromRow", () => {

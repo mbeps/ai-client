@@ -1,11 +1,15 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { GitFork, Plus, X } from "lucide-react";
 import {
   ARTIFACT_TYPE_LABELS,
   renderArtifactIcon,
 } from "@/components/chat/message/canvas-card";
-import type { ChatPanelTab } from "@/components/chat/use-chat-artifact-panel";
+import {
+  type ChatPanelTab,
+  FORKS_TAB_ID,
+} from "@/components/chat/use-chat-artifact-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,6 +35,9 @@ export interface PanelTabBarProps {
   onCloseTab: (tabId: string) => void;
   onOpenArtifactTab: (artifactId: string) => void;
   onClosePanel: () => void;
+  canOpenForks?: boolean;
+  forkCount?: number;
+  onOpenForksTab?: () => void;
 }
 
 /**
@@ -48,9 +55,17 @@ export function PanelTabBar({
   onCloseTab,
   onOpenArtifactTab,
   onClosePanel,
+  canOpenForks = false,
+  forkCount = 0,
+  onOpenForksTab,
 }: PanelTabBarProps) {
   const openIds = new Set(openTabs.map((t) => t.id));
   const closedArtifacts = allArtifacts.filter((a) => !openIds.has(a.id));
+  const showForksMenuItem =
+    canOpenForks && Boolean(onOpenForksTab) && !openIds.has(FORKS_TAB_ID);
+  const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null;
+  const closeAriaLabel =
+    activeTab?.kind === "forks" ? "Close panel" : "Close artifact";
 
   return (
     <div className="bg-muted/40 flex shrink-0 items-center border-b">
@@ -61,7 +76,8 @@ export function PanelTabBar({
       >
         {openTabs.map((tab) => {
           const isActive = tab.id === activeTabId;
-          const title = tab.artifact.title || "Artifact";
+          const isForks = tab.kind === "forks";
+          const title = isForks ? "Forks" : tab.artifact.title || "Artifact";
           return (
             <div
               key={tab.id}
@@ -83,8 +99,20 @@ export function PanelTabBar({
                   : "text-muted-foreground hover:bg-muted/70 hover:text-foreground border-transparent",
               )}
             >
-              {renderArtifactIcon(tab.artifact.type, "size-3.5 shrink-0")}
+              {isForks ? (
+                <GitFork className="size-3.5 shrink-0" />
+              ) : (
+                renderArtifactIcon(tab.artifact.type, "size-3.5 shrink-0")
+              )}
               <span className="truncate">{title}</span>
+              {isForks && forkCount > 1 && (
+                <Badge
+                  variant="secondary"
+                  className="h-4 shrink-0 px-1 py-0 font-mono text-[10px]"
+                >
+                  {forkCount}
+                </Badge>
+              )}
               <button
                 type="button"
                 aria-label={`Close ${title} tab`}
@@ -124,6 +152,26 @@ export function PanelTabBar({
             <TooltipContent>Open canvas tab</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-60">
+            {showForksMenuItem && (
+              <>
+                <DropdownMenuItem
+                  onSelect={() => onOpenForksTab?.()}
+                  className="flex cursor-pointer items-center gap-2 text-xs"
+                >
+                  <GitFork className="size-4 shrink-0" />
+                  <span className="font-medium">Fork tree</span>
+                  {forkCount > 1 && (
+                    <Badge
+                      variant="secondary"
+                      className="ml-auto px-1.5 py-0 font-mono text-[10px]"
+                    >
+                      {forkCount}
+                    </Badge>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuLabel className="text-xs">
               Thread canvases
             </DropdownMenuLabel>
@@ -161,7 +209,7 @@ export function PanelTabBar({
               size="icon"
               onClick={onClosePanel}
               className="text-muted-foreground hover:text-foreground h-7 w-7"
-              aria-label="Close artifact"
+              aria-label={closeAriaLabel}
             >
               <X className="h-4 w-4" />
             </Button>

@@ -1,6 +1,7 @@
 "use client";
 
-import { PanelRight } from "lucide-react";
+import { GitFork, PanelRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -9,35 +10,72 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-/**
- * Represents canvas reopen button props.
- *
- * @author Maruf Bepary
- */
 interface CanvasReopenButtonProps {
-  onReopen: () => void;
+  onReopen?: () => void;
+  showCanvas?: boolean;
+  showForks?: boolean;
+  forkCount?: number;
+  onOpenForks?: () => void;
 }
 
 /**
- * Floating button to reopen the canvas artifact panel when it is closed.
+ * Floating top-right controls to reopen the canvas artifact panel or open
+ * the chat's Forks tree tab when the right sidebar is closed.
  */
-export function CanvasReopenButton({ onReopen }: CanvasReopenButtonProps) {
+export function CanvasReopenButton({
+  onReopen,
+  showCanvas = true,
+  showForks = false,
+  forkCount = 0,
+  onOpenForks,
+}: CanvasReopenButtonProps) {
+  if (!showCanvas && !showForks) return null;
+
   return (
     <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
-            className="bg-background/80 hover:bg-accent absolute top-3 right-3 z-30 size-7 cursor-pointer rounded-md shadow-xs backdrop-blur-xs transition-colors"
-            onClick={onReopen}
-            aria-label="Open canvas"
-          >
-            <PanelRight className="text-muted-foreground size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="left">Open canvas</TooltipContent>
-      </Tooltip>
+      <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
+        {showForks && onOpenForks && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size={forkCount > 1 ? "sm" : "icon"}
+                className="bg-background/80 hover:bg-accent h-7 cursor-pointer gap-1 rounded-md px-2 shadow-xs backdrop-blur-xs transition-colors"
+                onClick={onOpenForks}
+                aria-label="Open forks"
+              >
+                <GitFork className="text-muted-foreground size-3.5" />
+                {forkCount > 1 && (
+                  <Badge
+                    variant="secondary"
+                    className="h-4 px-1 py-0 font-mono text-[10px]"
+                  >
+                    {forkCount}
+                  </Badge>
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Forks</TooltipContent>
+          </Tooltip>
+        )}
+
+        {showCanvas && onReopen && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="bg-background/80 hover:bg-accent size-7 cursor-pointer rounded-md shadow-xs backdrop-blur-xs transition-colors"
+                onClick={onReopen}
+                aria-label="Open canvas"
+              >
+                <PanelRight className="text-muted-foreground size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Open canvas</TooltipContent>
+          </Tooltip>
+        )}
+      </div>
     </TooltipProvider>
   );
 }

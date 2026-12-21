@@ -1,10 +1,13 @@
 "use client";
-import { Edit2, FolderOutput, Trash2 } from "lucide-react";
+import { Copy, Edit2, FolderOutput, GitFork, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
 import { MoveChatDialog } from "@/components/shared/move-chat-dialog";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
+import { getChatHref } from "@/lib/chat/get-chat-href";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
@@ -19,15 +22,36 @@ export function ChatOptions({
   chat,
   trigger,
   redirectPath = ROUTES.CHATS.path,
+  onViewForks,
 }: {
   chat: Chat;
   trigger?: React.ReactNode;
   redirectPath?: string;
+  onViewForks?: () => void;
 }) {
+  const router = useRouter();
   const [showMove, setShowMove] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
 
   const renameChatDb = useAppStore((state) => state.renameChatDb);
   const deleteChatDb = useAppStore((state) => state.deleteChatDb);
+  const duplicateChatDb = useAppStore((state) => state.duplicateChatDb);
+
+  const handleDuplicate = async () => {
+    if (isDuplicating) return;
+    setIsDuplicating(true);
+    try {
+      const res = await duplicateChatDb(chat.id);
+      if (res.ok) {
+        toast.success("Chat duplicated");
+        router.push(getChatHref(res.value));
+      } else {
+        toast.error(res.error.message || "Failed to duplicate chat");
+      }
+    } finally {
+      setIsDuplicating(false);
+    }
+  };
 
   const {
     isMobile,
@@ -56,6 +80,21 @@ export function ChatOptions({
     ...(chat.workflowId
       ? []
       : [
+          ...(onViewForks && chat.forkGroupId
+            ? [
+                {
+                  label: "View Forks",
+                  icon: <GitFork className="mr-2 h-4 w-4" />,
+                  onClick: onViewForks,
+                },
+              ]
+            : []),
+          {
+            label: "Duplicate Chat",
+            icon: <Copy className="mr-2 h-4 w-4" />,
+            onClick: () => void handleDuplicate(),
+            disabled: isDuplicating,
+          },
           {
             label: "Move Chat",
             icon: <FolderOutput className="mr-2 h-4 w-4" />,

@@ -2,6 +2,8 @@ import type { StateCreator } from "zustand";
 import { createChat } from "@/actions/chats/create-chat";
 import { deleteChat } from "@/actions/chats/delete-chat";
 import { deleteMessage as deleteMessageAction } from "@/actions/chats/delete-message";
+import { duplicateChat as duplicateChatAction } from "@/actions/chats/duplicate-chat";
+import { forkChat as forkChatAction } from "@/actions/chats/fork-chat";
 import { moveChat as moveChatAction } from "@/actions/chats/move-chat";
 import { renameChat as renameChatAction } from "@/actions/chats/rename-chat";
 import { updateChatKnowledgebase } from "@/actions/chats/update-chat-knowledgebase";
@@ -59,6 +61,8 @@ type ChatSlice = Pick<
   | "renameChatDb"
   | "moveChatDb"
   | "createChatDb"
+  | "forkChatDb"
+  | "duplicateChatDb"
   | "deleteChatDb"
   | "setKnowledgebaseDb"
   | "setCurrentLeafDb"
@@ -335,6 +339,36 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     const newChat = buildNewChatFromRow(row);
     set((state) => ({ chats: { ...state.chats, [row.id]: newChat } }));
     return row.id;
+  },
+
+  forkChatDb: async (chatId, messageId, title) => {
+    try {
+      const res = await forkChatAction({ chatId, messageId, title });
+      if (res.ok) {
+        const newChat = buildNewChatFromRow(res.value);
+        set((state) => ({
+          chats: { ...state.chats, [res.value.id]: newChat },
+        }));
+      }
+      return res;
+    } catch (error) {
+      return toInternalError(error, "Failed to fork chat");
+    }
+  },
+
+  duplicateChatDb: async (chatId, title) => {
+    try {
+      const res = await duplicateChatAction({ chatId, title });
+      if (res.ok) {
+        const newChat = buildNewChatFromRow(res.value);
+        set((state) => ({
+          chats: { ...state.chats, [res.value.id]: newChat },
+        }));
+      }
+      return res;
+    } catch (error) {
+      return toInternalError(error, "Failed to duplicate chat");
+    }
   },
 
   deleteChatDb: async (chatId) => {

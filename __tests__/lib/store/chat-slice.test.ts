@@ -28,6 +28,12 @@ vi.mock("@/actions/chats/create-chat", () => ({
 vi.mock("@/actions/chats/delete-chat", () => ({
   deleteChat: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/actions/chats/fork-chat", () => ({
+  forkChat: vi.fn(),
+}));
+vi.mock("@/actions/chats/duplicate-chat", () => ({
+  duplicateChat: vi.fn(),
+}));
 vi.mock("@/actions/chats/rename-chat", () => ({
   renameChat: vi.fn(),
 }));
@@ -2081,5 +2087,111 @@ describe("ChatSlice — Result failure & catch normalization", () => {
       },
     ]);
     expect(useAppStore.getState().chats["c-up-1"].title).toBe("Upserted 1");
+  });
+
+  describe("forkChatDb & duplicateChatDb", () => {
+    it("forkChatDb inserts new chat on success, returns failure on error, and catches rejections", async () => {
+      const { forkChat } = await import("@/actions/chats/fork-chat");
+      const now = new Date();
+      const row = {
+        id: "forked-1",
+        title: "Forked Chat",
+        projectId: null,
+        knowledgebaseId: null,
+        forkedFromChatId: "root-1",
+        forkedFromMessageId: "msg-1",
+        forkPointMessageId: "msg-1",
+        forkGroupId: "grp-1",
+        userId: "u-1",
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      vi.mocked(forkChat).mockResolvedValueOnce({ ok: true, value: row });
+      const resOk = await useAppStore
+        .getState()
+        .forkChatDb("root-1", "msg-1", "Forked Chat");
+      expect(resOk).toEqual({ ok: true, value: row });
+      expect(useAppStore.getState().chats["forked-1"]?.title).toBe(
+        "Forked Chat",
+      );
+
+      vi.mocked(forkChat).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "BAD_REQUEST", message: "Cannot fork", ref: "r1" },
+      });
+      const resFail = await useAppStore
+        .getState()
+        .forkChatDb("root-1", "msg-1");
+      expect(resFail).toEqual({
+        ok: false,
+        error: { code: "BAD_REQUEST", message: "Cannot fork", ref: "r1" },
+      });
+
+      vi.mocked(forkChat).mockRejectedValueOnce(new Error("Fork net fail"));
+      const resThrow = await useAppStore
+        .getState()
+        .forkChatDb("root-1", "msg-1");
+      expect(resThrow).toEqual({
+        ok: false,
+        error: {
+          code: "INTERNAL",
+          message: "Fork net fail",
+          ref: expect.any(String),
+        },
+      });
+    });
+
+    it("duplicateChatDb inserts new chat on success, returns failure on error, and catches rejections", async () => {
+      const { duplicateChat } = await import("@/actions/chats/duplicate-chat");
+      const now = new Date();
+      const row = {
+        id: "dup-1",
+        title: "Duplicated Chat",
+        projectId: null,
+        knowledgebaseId: null,
+        forkedFromChatId: null,
+        forkedFromMessageId: null,
+        forkPointMessageId: null,
+        forkGroupId: null,
+        userId: "u-1",
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      vi.mocked(duplicateChat).mockResolvedValueOnce({ ok: true, value: row });
+      const resOk = await useAppStore
+        .getState()
+        .duplicateChatDb("root-1", "Duplicated Chat");
+      expect(resOk).toEqual({ ok: true, value: row });
+      expect(useAppStore.getState().chats["dup-1"]?.title).toBe(
+        "Duplicated Chat",
+      );
+
+      vi.mocked(duplicateChat).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "BAD_REQUEST", message: "Cannot dup", ref: "r2" },
+      });
+      const resFail = await useAppStore
+        .getState()
+        .duplicateChatDb("root-1");
+      expect(resFail).toEqual({
+        ok: false,
+        error: { code: "BAD_REQUEST", message: "Cannot dup", ref: "r2" },
+      });
+
+      vi.mocked(duplicateChat).mockRejectedValueOnce(new Error("Dup net fail"));
+      const resThrow = await useAppStore
+        .getState()
+        .duplicateChatDb("root-1");
+      expect(resThrow).toEqual({
+        ok: false,
+        error: {
+          code: "INTERNAL",
+          message: "Dup net fail",
+          ref: expect.any(String),
+        },
+      });
+    });
   });
 });

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { ChatOptions } from "@/components/chat/chat-options";
 import { Card } from "@/components/ui/card";
-import { ROUTES } from "@/config/routes";
+import { getChatHref } from "@/lib/chat/get-chat-href";
 import type { Chat } from "@/types/chat/chat";
 
 /**
@@ -16,6 +16,8 @@ import type { Chat } from "@/types/chat/chat";
 interface ChatCardProps {
   /** The chat entity to display. */
   chat: Chat;
+  /** Optional handler to open the fork lineage tree dialog for this chat. */
+  onViewForks?: () => void;
 }
 
 /**
@@ -25,13 +27,9 @@ interface ChatCardProps {
  *
  * @param props.chat - The chat to display.
  */
-export function ChatCard({ chat }: ChatCardProps) {
+export function ChatCard({ chat, onViewForks }: ChatCardProps) {
   const agentId = chat.agentId;
-  const targetHref = chat.projectId
-    ? ROUTES.PROJECTS.chat(chat.projectId, chat.id)
-    : agentId
-      ? ROUTES.AGENTS.chat(agentId, chat.id)
-      : ROUTES.CHATS.detail(chat.id);
+  const targetHref = getChatHref(chat);
 
   const formattedDate = useMemo(() => {
     if (!chat.createdAt) return null;
@@ -86,7 +84,7 @@ export function ChatCard({ chat }: ChatCardProps) {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <ChatOptions chat={chat} />
+          <ChatOptions chat={chat} onViewForks={onViewForks} />
         </div>
       </div>
     </Card>
