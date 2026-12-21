@@ -1,9 +1,9 @@
 import { HTTP_TIMEOUT_MS } from "@/lib/inngest/config/http-timeout-ms";
 import { resolveInngestApiBaseUrl } from "@/lib/inngest/config/resolve-inngest-api-base-url";
 import { resolveInngestHeaders } from "@/lib/inngest/config/resolve-inngest-headers";
+import { resolveRunEventData } from "@/lib/inngest/run-service/resolve-run-event-data";
 import { isAlreadyEndedError } from "@/lib/inngest/run-service/run-metadata/is-already-ended-error";
 import { isMismatchedUser } from "@/lib/inngest/run-service/run-metadata/is-mismatched-user";
-import { resolveRunEventData } from "@/lib/inngest/run-service/resolve-run-event-data";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "run-service"]);

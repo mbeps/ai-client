@@ -2,13 +2,13 @@ import { inngest } from "@/lib/inngest/client";
 import { HTTP_TIMEOUT_MS } from "@/lib/inngest/config/http-timeout-ms";
 import { resolveInngestApiBaseUrl } from "@/lib/inngest/config/resolve-inngest-api-base-url";
 import { resolveInngestHeaders } from "@/lib/inngest/config/resolve-inngest-headers";
+import { resolveRunEventData } from "@/lib/inngest/run-service/resolve-run-event-data";
 import { computeDurationMs } from "@/lib/inngest/run-service/run-metadata/compute-duration-ms";
 import { extractErrorMessage } from "@/lib/inngest/run-service/run-metadata/extract-error-message";
 import { isMismatchedUser } from "@/lib/inngest/run-service/run-metadata/is-mismatched-user";
 import { normalizeRunFields } from "@/lib/inngest/run-service/run-metadata/normalize-run-fields";
 import { resolveJobMetadata } from "@/lib/inngest/run-service/run-metadata/resolve-job-metadata";
 import { resolveJobType } from "@/lib/inngest/run-service/run-metadata/resolve-job-type";
-import { resolveRunEventData } from "@/lib/inngest/run-service/resolve-run-event-data";
 import { getLogger } from "@/lib/logger";
 import type { JobItem, JobStatus, ListJobsResult } from "@/types/jobs";
 
@@ -173,4 +173,3 @@ export async function fetchUserInngestRuns(
     };
   }
 }
-

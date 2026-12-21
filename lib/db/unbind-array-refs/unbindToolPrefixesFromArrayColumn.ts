@@ -1,7 +1,6 @@
-import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
-import { sql } from "drizzle-orm";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
+import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
 import type { UpdateTx } from "@/lib/db/unbind-array-refs/types/update-tx";
 
 /**

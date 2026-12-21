@@ -24,7 +24,10 @@ export function buildCompletedToolsMessages(
         toolName: tc.toolName,
         output: {
           type: "text" as const,
-          value: typeof tc.result === "string" ? tc.result : JSON.stringify(tc.result ?? "Task completed"),
+          value:
+            typeof tc.result === "string"
+              ? tc.result
+              : JSON.stringify(tc.result ?? "Task completed"),
         },
       })),
     },

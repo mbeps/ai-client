@@ -1,6 +1,6 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
-import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
+import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
 
@@ -25,8 +25,12 @@ export async function runSynthesisFallbackPass(
     toolApproval,
   } = params;
 
-  log.info("Triggering fallback synthesis pass after tool execution (chatId: {chatId})", { chatId });
-  const canUseArtifactTool = hasArtifactTool && toolApproval?.manage_artifact !== "user-approval";
+  log.info(
+    "Triggering fallback synthesis pass after tool execution (chatId: {chatId})",
+    { chatId },
+  );
+  const canUseArtifactTool =
+    hasArtifactTool && toolApproval?.manage_artifact !== "user-approval";
   const dedupedToolsMap = new Map<string, (typeof completedTools)[number]>();
   for (const tc of completedTools) dedupedToolsMap.set(tc.toolCallId, tc);
 
@@ -62,7 +66,10 @@ export async function runSynthesisFallbackPass(
       toolSourceMap,
       completedTools,
     );
-    return { text: synthState.accumulatedText, reasoning: synthState.accumulatedReasoning };
+    return {
+      text: synthState.accumulatedText,
+      reasoning: synthState.accumulatedReasoning,
+    };
   } catch (synthErr) {
     log.warn("Synthesis fallback pass encountered error: {error}", {
       error: synthErr instanceof Error ? synthErr.message : String(synthErr),

@@ -4,5 +4,7 @@ export function needsFallbackSynthesis(
   accumulatedText: string,
   completedToolsCount: number,
 ): boolean {
-  return !aborted && accumulatedText.trim().length === 0 && completedToolsCount > 0;
+  return (
+    !aborted && accumulatedText.trim().length === 0 && completedToolsCount > 0
+  );
 }

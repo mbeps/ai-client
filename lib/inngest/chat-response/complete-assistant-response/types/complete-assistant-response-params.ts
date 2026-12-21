@@ -24,4 +24,3 @@ export interface CompleteAssistantResponseParams {
   isUpdate?: boolean;
   toolApproval?: Record<string, unknown>;
 }
-

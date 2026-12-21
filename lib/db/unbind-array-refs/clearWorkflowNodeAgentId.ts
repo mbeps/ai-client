@@ -1,9 +1,7 @@
-import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
-import { sql } from "drizzle-orm";
-import { and, eq, inArray } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import type { UpdateTx } from "@/lib/db/unbind-array-refs/types/update-tx";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
+import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
+import type { UpdateTx } from "@/lib/db/unbind-array-refs/types/update-tx";
 
 /**
  * Clears `data.agentId` from `ai_step` workflow nodes referencing deleted agents.

@@ -5,15 +5,11 @@ import type { prepareChatMessages } from "@/lib/chat/prepare-chat-messages";
 import type { resolveProvider } from "@/lib/chat/resolve-provider";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-response-types";
-import {
-  consumeModelStream,
-} from "@/lib/inngest/chat-response/chat-stream-consumer";
-import type { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
-import {
-  needsFallbackSynthesis,
-} from "@/lib/inngest/chat-response/needs-fallback-synthesis";
-import { runSynthesisFallbackPass } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
+import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/complete-assistant-response";
+import type { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
+import { needsFallbackSynthesis } from "@/lib/inngest/chat-response/needs-fallback-synthesis";
+import { runSynthesisFallbackPass } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
 import { getLogger } from "@/lib/logger";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";

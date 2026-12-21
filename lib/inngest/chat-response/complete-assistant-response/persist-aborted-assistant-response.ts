@@ -1,10 +1,12 @@
-import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
-import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
+import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { cleanupOrphanScratchpadIfMissing } from "@/lib/inngest/chat-response/complete-assistant-response/cleanup-orphan-scratchpad";
 import type { PersistAbortedAssistantResponseParams } from "@/lib/inngest/chat-response/complete-assistant-response/types/persist-aborted-assistant-response-params";
+import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 
-export async function persistAbortedAssistantResponse(params: PersistAbortedAssistantResponseParams): Promise<boolean> {
+export async function persistAbortedAssistantResponse(
+  params: PersistAbortedAssistantResponseParams,
+): Promise<boolean> {
   const {
     chatId,
     assistantMessageId,
