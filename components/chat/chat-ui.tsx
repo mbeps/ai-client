@@ -223,6 +223,11 @@ export function ChatUI({
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    openTabs,
+    activeTabId,
+    handleSelectTab,
+    handleOpenArtifactTab,
+    handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
     handleReopen,
@@ -509,6 +514,11 @@ export function ChatUI({
           currentIndex={artifactIndex}
           onNavigate={setArtifactIndex}
           onUpdate={handleUpdateArtifact}
+          openTabs={openTabs}
+          activeTabId={activeTabId}
+          onSelectTab={handleSelectTab}
+          onCloseTab={handleCloseTab}
+          onOpenArtifactTab={handleOpenArtifactTab}
         />
       </div>
     </GenerativeUIProvider>

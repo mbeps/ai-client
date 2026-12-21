@@ -134,4 +134,57 @@ describe("ArtifactPanel", () => {
       screen.queryByRole("button", { name: "Go to latest" }),
     ).toBeNull();
   });
+
+  it("renders PanelTabBar and hides chevron navigation in tabbed mode", () => {
+    const secondArtifact: ArtifactData = {
+      ...mockArtifact,
+      id: "art-2",
+      type: "spreadsheet",
+      title: "Budget Sheet",
+    };
+    const onSelectTab = vi.fn();
+    const onCloseTab = vi.fn();
+    const onOpenArtifactTab = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <TooltipProvider>
+        <ArtifactPanel
+          artifact={mockArtifact}
+          isOpen={true}
+          onClose={onClose}
+          artifacts={[mockArtifact, secondArtifact]}
+          currentIndex={0}
+          openTabs={[
+            { id: mockArtifact.id, kind: "artifact", artifact: mockArtifact },
+          ]}
+          activeTabId={mockArtifact.id}
+          onSelectTab={onSelectTab}
+          onCloseTab={onCloseTab}
+          onOpenArtifactTab={onOpenArtifactTab}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("tablist", { name: "Open canvas tabs" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Test Plan/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Previous artifact" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next artifact" })).toBeNull();
+
+    screen.getByRole("tab", { name: /Test Plan/i }).click();
+    expect(onSelectTab).toHaveBeenCalledWith("art-1");
+
+    screen.getByRole("button", { name: "Close Test Plan tab" }).click();
+    expect(onCloseTab).toHaveBeenCalledWith("art-1");
+
+    screen.getByRole("button", { name: "Go to latest" }).click();
+    expect(onOpenArtifactTab).toHaveBeenCalledWith("art-2");
+
+    screen.getByRole("button", { name: "Close artifact" }).click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
