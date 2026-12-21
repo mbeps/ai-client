@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  completeAssistantResponse,
-  persistAbortedAssistantResponse,
-} from "@/lib/inngest/chat-response/complete-assistant-response/complete-assistant-response";
+import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/complete-assistant-response";
+import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
 
 const mockPersistResponse = vi.hoisted(() => vi.fn());
 const mockUpdateResponse = vi.hoisted(() => vi.fn());

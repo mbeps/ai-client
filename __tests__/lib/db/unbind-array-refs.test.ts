@@ -9,8 +9,6 @@ import { unbindWorkflowNodeMcpRefs } from "@/lib/db/unbind-array-refs/unbindWork
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
-import {
-} from "@/lib/db/unbind-array-refs/toSqlTextArray";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 
