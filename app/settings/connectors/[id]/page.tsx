@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  CheckCircle2,
   ChevronLeft,
+  CircleSlash,
   FileText,
   Globe,
   Server,
@@ -15,6 +17,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
+import { toggleMcpServerAlwaysOn } from "@/actions/mcp-servers/toggle-mcp-server-always-on";
 import { EditServerForm } from "@/components/mcp/edit-server-form";
 import { ResourceList } from "@/components/mcp/resource-list";
 import { ServerSettings } from "@/components/mcp/server-settings";
@@ -29,8 +32,11 @@ import {
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -126,6 +132,23 @@ export default function McpServerPage() {
     }
   };
 
+  const handleToggleAlwaysOn = async () => {
+    try {
+      const res = await toggleMcpServerAlwaysOn(server.id);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to update always-on setting");
+        return;
+      }
+      await loadMcpServers();
+      toast.success(
+        `${server.name} ${!server.alwaysOn ? "set to always on" : "removed from always on"}`,
+      );
+      router.refresh();
+    } catch (_error) {
+      toast.error("Failed to update always-on setting");
+    }
+  };
+
   return (
     <PageContainer variant="default">
       <Button
@@ -146,16 +169,63 @@ export default function McpServerPage() {
         description="HTTP MCP server"
         action={
           <div className="flex items-center gap-4">
-            <div className="flex items-center space-x-2">
-              <Switch
-                id="server-enabled"
-                checked={server.enabled}
-                onCheckedChange={handleToggle}
-              />
-              <Label htmlFor="server-enabled" className="cursor-pointer">
-                {server.enabled ? "Enabled" : "Disabled"}
-              </Label>
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-2"
+                    onClick={handleToggleAlwaysOn}
+                    disabled={!server.enabled}
+                    aria-label={
+                      server.alwaysOn
+                        ? "Remove connector from always on"
+                        : "Set connector always on"
+                    }
+                    aria-pressed={Boolean(server.alwaysOn)}
+                  >
+                    {server.alwaysOn ? (
+                      <CheckCircle2 className="size-4 text-emerald-500" />
+                    ) : (
+                      <CircleSlash className="size-4 text-amber-500" />
+                    )}
+                    {server.alwaysOn ? "Always on" : "Not always on"}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {!server.enabled
+                  ? "Enable server first to make it always on"
+                  : server.alwaysOn
+                    ? "Remove from default chat connectors"
+                    : "Enable by default in new chats"}
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-2"
+                  onClick={handleToggle}
+                  aria-label={
+                    server.enabled ? "Disable connector" : "Enable connector"
+                  }
+                  aria-pressed={server.enabled}
+                >
+                  {server.enabled ? (
+                    <CheckCircle2 className="size-4 text-emerald-500" />
+                  ) : (
+                    <CircleSlash className="size-4 text-amber-500" />
+                  )}
+                  {server.enabled ? "Enabled" : "Disabled"}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {server.enabled ? "Disable server" : "Enable server"}
+              </TooltipContent>
+            </Tooltip>
           </div>
         }
       />

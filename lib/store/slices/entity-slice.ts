@@ -422,6 +422,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       oauthScope: r.oauthScope ?? undefined,
       oauthConnected: r.oauthConnected ?? false,
       enabled: r.enabled,
+      alwaysOn: Boolean(r.alwaysOn),
       isPublic: r.isPublic,
       autoApprovedTools: r.autoApprovedTools ?? [],
       blockedTools: r.blockedTools ?? [],

@@ -13,6 +13,16 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
+/**
+ * Discriminated union representing a tab open in the chat right sidebar.
+ * Extend this union when adding non-canvas tabs (e.g. context inspector).
+ */
+export type ChatPanelTab = {
+  id: string;
+  kind: "artifact";
+  artifact: ArtifactData;
+};
+
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
 function parseArtifactResultPayload(raw: unknown): {
@@ -250,70 +260,36 @@ function findArtifactIndex(
   );
 }
 
-/**
- * Applies next artifact state.
- *
- * @param next - Target next
- * @param setArtifactIndex - Target set artifact index
- * @param setIsArtifactOpen - Target set is artifact open
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function applyNextArtifactState(
-  next: { nextIndex: number; shouldOpen?: boolean } | null,
-  setArtifactIndex: (idx: number) => void,
-  setIsArtifactOpen: (open: boolean) => void,
-): void {
-  if (!next) return;
-  setArtifactIndex(next.nextIndex);
-  if (typeof next.shouldOpen === "boolean") {
-    setIsArtifactOpen(next.shouldOpen);
+function resolveNextActiveAfterClose(
+  openTabIds: string[],
+  closingId: string,
+  activeTabId: string | null,
+): {
+  nextOpenIds: string[];
+  nextActiveId: string | null;
+  shouldClose: boolean;
+} {
+  const closingIdx = openTabIds.indexOf(closingId);
+  if (closingIdx < 0) {
+    return {
+      nextOpenIds: openTabIds,
+      nextActiveId: activeTabId,
+      shouldClose: false,
+    };
   }
-}
-
-/**
- * Resolves reopen index.
- *
- * @param currentIndex - Target current index
- * @param totalArtifacts - Target total artifacts
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveReopenIndex(
-  currentIndex: number,
-  totalArtifacts: number,
-): number {
-  if (currentIndex < 0 && totalArtifacts > 0) {
-    return totalArtifacts - 1;
+  const nextOpenIds = openTabIds.filter((id) => id !== closingId);
+  if (nextOpenIds.length === 0) {
+    return { nextOpenIds, nextActiveId: null, shouldClose: true };
   }
-  return currentIndex;
-}
-
-/**
- * Resolves next artifact state.
- *
- * @param currentLength - Target current length
- * @param prevLength - Target prev length
- * @param currentIndex - Target current index
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveNextArtifactState(
-  currentLength: number,
-  prevLength: number,
-  currentIndex: number,
-): { nextIndex: number; shouldOpen?: boolean } | null {
-  if (currentLength === prevLength) return null;
-  if (currentLength > prevLength) {
-    return { nextIndex: currentLength - 1, shouldOpen: true };
+  if (activeTabId !== closingId) {
+    return { nextOpenIds, nextActiveId: activeTabId, shouldClose: false };
   }
-  if (currentLength === 0) {
-    return { nextIndex: -1, shouldOpen: false };
-  }
-  if (currentIndex >= currentLength) {
-    return { nextIndex: currentLength - 1 };
-  }
-  return null;
+  const nextIdx = Math.min(closingIdx, nextOpenIds.length - 1);
+  return {
+    nextOpenIds,
+    nextActiveId: nextOpenIds[nextIdx],
+    shouldClose: false,
+  };
 }
 
 /**
@@ -382,16 +358,18 @@ export function useChatArtifactPanel(
     metadata: string,
   ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ) {
-  const [artifactIndex, setArtifactIndex] = useState<number>(-1);
+  const [openTabIds, setOpenTabIds] = useState<string[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
   const [prevArtifactsLength, setPrevArtifactsLength] = useState(0);
   const [prevChatId, setPrevChatId] = useState(chatId);
 
-  // Reset artifact states on chat switch
+  // Reset tab state on chat switch
   if (chatId !== prevChatId) {
     setPrevChatId(chatId);
     setPrevArtifactsLength(0);
-    setArtifactIndex(-1);
+    setOpenTabIds([]);
+    setActiveTabId(null);
     setIsArtifactOpen(false);
   }
 
@@ -459,35 +437,119 @@ export function useChatArtifactPanel(
     allArtifactsRef.current = allArtifacts;
   }, [allArtifacts]);
 
+  const artifactById = useMemo(
+    () => new Map(allArtifacts.map((artifact) => [artifact.id, artifact])),
+    [allArtifacts],
+  );
+
+  // Sync open tabs when artifacts appear, grow, or get pruned
+  if (allArtifacts.length !== prevArtifactsLength) {
+    const validOpenIds = openTabIds.filter((id) => artifactById.has(id));
+    setPrevArtifactsLength(allArtifacts.length);
+
+    if (allArtifacts.length === 0) {
+      setOpenTabIds([]);
+      setActiveTabId(null);
+      setIsArtifactOpen(false);
+    } else if (allArtifacts.length > prevArtifactsLength) {
+      const latestId = allArtifacts[allArtifacts.length - 1].id;
+      const nextOpenIds = validOpenIds.includes(latestId)
+        ? validOpenIds
+        : [...validOpenIds, latestId];
+      setOpenTabIds(nextOpenIds);
+      setActiveTabId(latestId);
+      setIsArtifactOpen(true);
+    } else if (validOpenIds.length !== openTabIds.length) {
+      if (validOpenIds.length === 0) {
+        const fallbackId = allArtifacts[allArtifacts.length - 1].id;
+        setOpenTabIds([fallbackId]);
+        setActiveTabId(fallbackId);
+      } else {
+        setOpenTabIds(validOpenIds);
+        if (!activeTabId || !validOpenIds.includes(activeTabId)) {
+          setActiveTabId(validOpenIds[validOpenIds.length - 1]);
+        }
+      }
+    }
+  }
+
+  const openTabs = useMemo<ChatPanelTab[]>(() => {
+    const tabs: ChatPanelTab[] = [];
+    for (const id of openTabIds) {
+      const artifact = artifactById.get(id);
+      if (artifact) {
+        tabs.push({ id, kind: "artifact", artifact });
+      }
+    }
+    return tabs;
+  }, [openTabIds, artifactById]);
+
+  const artifactIndex = useMemo(() => {
+    if (!activeTabId) return -1;
+    return allArtifacts.findIndex((a) => a.id === activeTabId);
+  }, [allArtifacts, activeTabId]);
+
   const activeArtifact =
     artifactIndex >= 0 && artifactIndex < allArtifacts.length
       ? allArtifacts[artifactIndex]
       : null;
 
-  // Auto-open when artifacts appear / increase and clamp active index
-  if (allArtifacts.length !== prevArtifactsLength) {
-    const nextState = resolveNextArtifactState(
-      allArtifacts.length,
-      prevArtifactsLength,
-      artifactIndex,
+  const setArtifactIndex = useCallback((index: number) => {
+    const target = allArtifactsRef.current[index];
+    if (!target) {
+      setActiveTabId(null);
+      return;
+    }
+    setOpenTabIds((prev) =>
+      prev.includes(target.id) ? prev : [...prev, target.id],
     );
-    setPrevArtifactsLength(allArtifacts.length);
-    applyNextArtifactState(nextState, setArtifactIndex, setIsArtifactOpen);
-  }
+    setActiveTabId(target.id);
+  }, []);
+
+  const handleSelectTab = useCallback((tabId: string) => {
+    setActiveTabId(tabId);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenArtifactTab = useCallback((artifactId: string) => {
+    if (!allArtifactsRef.current.some((a) => a.id === artifactId)) return;
+    setOpenTabIds((prev) =>
+      prev.includes(artifactId) ? prev : [...prev, artifactId],
+    );
+    setActiveTabId(artifactId);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      const { nextOpenIds, nextActiveId, shouldClose } =
+        resolveNextActiveAfterClose(openTabIds, tabId, activeTabId);
+      setOpenTabIds(nextOpenIds);
+      setActiveTabId(nextActiveId);
+      if (shouldClose) {
+        setIsArtifactOpen(false);
+      }
+    },
+    [openTabIds, activeTabId],
+  );
 
   const handleToggleArtifact = useCallback(
     (artifact: ArtifactData) => {
       const targetIdx = findArtifactIndex(allArtifactsRef.current, artifact);
       if (targetIdx < 0) return;
+      const targetId = allArtifactsRef.current[targetIdx].id;
 
-      if (isArtifactOpen && artifactIndex === targetIdx) {
+      if (isArtifactOpen && activeTabId === targetId) {
         setIsArtifactOpen(false);
         return;
       }
-      setArtifactIndex(targetIdx);
+      setOpenTabIds((prev) =>
+        prev.includes(targetId) ? prev : [...prev, targetId],
+      );
+      setActiveTabId(targetId);
       setIsArtifactOpen(true);
     },
-    [isArtifactOpen, artifactIndex],
+    [isArtifactOpen, activeTabId],
   );
 
   const handleUpdateArtifact = useCallback(
@@ -521,9 +583,20 @@ export function useChatArtifactPanel(
   );
 
   const handleReopen = useCallback(() => {
-    setArtifactIndex((prev) => resolveReopenIndex(prev, allArtifacts.length));
+    const validOpenIds = openTabIds.filter((id) =>
+      allArtifactsRef.current.some((a) => a.id === id),
+    );
+    if (validOpenIds.length === 0) {
+      const latest =
+        allArtifactsRef.current[allArtifactsRef.current.length - 1];
+      if (!latest) return;
+      setOpenTabIds([latest.id]);
+      setActiveTabId(latest.id);
+    } else if (!activeTabId || !validOpenIds.includes(activeTabId)) {
+      setActiveTabId(validOpenIds[validOpenIds.length - 1]);
+    }
     setIsArtifactOpen(true);
-  }, [allArtifacts.length]);
+  }, [openTabIds, activeTabId]);
 
   return {
     artifactIndex,
@@ -532,6 +605,11 @@ export function useChatArtifactPanel(
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    openTabs,
+    activeTabId,
+    handleSelectTab,
+    handleOpenArtifactTab,
+    handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
     handleReopen,

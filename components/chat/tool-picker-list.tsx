@@ -230,6 +230,23 @@ export function ToolPickerList({
     }
   }, [enabledServers, fetchServerContent]);
 
+  const handleToggleTool = useCallback(
+    (serverId: string, toolName: string) => {
+      if (serverId !== "internal" && selectedTools.has(`${serverId}:tool:*`)) {
+        const remaining = (serverContent[serverId]?.tools ?? [])
+          .map((t) => t.name)
+          .filter((name) => name !== toolName);
+        onBulkSelect(serverId, [], false);
+        if (remaining.length > 0) {
+          onBulkSelect(serverId, remaining, true);
+        }
+        return;
+      }
+      onToggleTool(serverId, toolName);
+    },
+    [onBulkSelect, onToggleTool, serverContent, selectedTools],
+  );
+
   const toggleExpand = (serverId: string) => {
     setExpandedServers((prev) => {
       const next = new Set(prev);
@@ -286,11 +303,10 @@ export function ToolPickerList({
 
   const selectedCount = useMemo(() => {
     return allDiscoveredTools.filter((t) =>
-      selectedTools.has(
-        t.serverId === "internal"
-          ? `internal:tool:${t.toolName}`
-          : `${t.serverId}:tool:${t.toolName}`,
-      ),
+      t.serverId === "internal"
+        ? selectedTools.has(`internal:tool:${t.toolName}`)
+        : selectedTools.has(`${t.serverId}:tool:${t.toolName}`) ||
+          selectedTools.has(`${t.serverId}:tool:*`),
     ).length;
   }, [allDiscoveredTools, selectedTools]);
 
@@ -378,7 +394,7 @@ export function ToolPickerList({
               selectedTools={selectedTools}
               onToggleExpand={() => toggleExpand(server.id)}
               onRetry={() => fetchServerContent(server)}
-              onToggleTool={onToggleTool}
+              onToggleTool={handleToggleTool}
               onBulkSelect={onBulkSelect}
             />
           ))}

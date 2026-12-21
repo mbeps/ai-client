@@ -158,6 +158,7 @@ export const updateMcpToolApprovals = defineAction(
         url: sourceServer.url,
         headers: updatedInstall.headers,
         enabled: updatedInstall.enabled,
+        alwaysOn: updatedInstall.alwaysOn,
         isPublic: false,
         authType: sourceServer.authType,
         oauthClientId: updatedInstall.oauthClientId,

@@ -270,9 +270,9 @@ describe("Listing Cards Next.js Link Refactoring", () => {
         </div>,
       );
 
-      const switchBtn = screen.getByRole("switch", { name: /toggle server/i });
-      expect(switchBtn.closest("a")).toBeNull();
-      await user.click(switchBtn);
+      const toggleBtn = screen.getByRole("button", { name: /disable connector/i });
+      expect(toggleBtn.closest("a")).toBeNull();
+      await user.click(toggleBtn);
       expect(parentClick).not.toHaveBeenCalled();
 
       const deleteBtn = screen.getByRole("button", { name: /uninstall tool|delete server/i });

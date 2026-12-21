@@ -129,6 +129,7 @@ export const mcpServerSchema = z.object({
   oauthConnected: z.boolean().optional(),
   hasOAuthClientSecret: z.boolean().optional(),
   enabled: z.boolean(),
+  alwaysOn: z.boolean().default(false),
   isPublic: z.boolean(),
   autoApprovedTools: z.array(z.string()).default([]),
   blockedTools: z.array(z.string()).default([]),

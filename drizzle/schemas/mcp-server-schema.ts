@@ -33,6 +33,7 @@ export const mcpServer = pgTable(
     oauthClientSecret: text("oauth_client_secret"),
     oauthScope: text("oauth_scope"),
     enabled: boolean("enabled").notNull().default(true),
+    alwaysOn: boolean("always_on").notNull().default(false),
     isPublic: boolean("is_public").notNull().default(false),
     autoApprovedTools: text("auto_approved_tools")
       .array()
@@ -71,6 +72,7 @@ export const userMcpServerInstall = pgTable(
     oauthClientId: text("oauth_client_id"),
     oauthClientSecret: text("oauth_client_secret"),
     enabled: boolean("enabled").notNull().default(true),
+    alwaysOn: boolean("always_on").notNull().default(false),
     autoApprovedTools: text("auto_approved_tools")
       .array()
       .notNull()

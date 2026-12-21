@@ -68,6 +68,7 @@ export async function resolveEffectiveMcpServerRow(
     oauthClientId: installRow!.oauthClientId,
     oauthClientSecret: installRow!.oauthClientSecret,
     enabled: true,
+    alwaysOn: installRow!.alwaysOn,
     isPublic: false,
     autoApprovedTools: installRow!.autoApprovedTools ?? [],
     blockedTools: installRow!.blockedTools ?? [],

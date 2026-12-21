@@ -14,6 +14,8 @@ import { memo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { MarkdownViewFlushFn } from "@/components/chat/artifacts/markdown-view";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
+import { PanelTabBar } from "@/components/chat/panel-tab-bar";
+import type { ChatPanelTab } from "@/components/chat/use-chat-artifact-panel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -97,6 +99,21 @@ export interface ArtifactPanelProps {
 
   /** Whether the panel should fill the full width of its container. */
   isFullWidth?: boolean;
+
+  /** Open tabs for tabbed chat sidebar mode. Omit for single-artifact mode. */
+  openTabs?: ChatPanelTab[];
+
+  /** Currently active tab ID when openTabs is provided. */
+  activeTabId?: string | null;
+
+  /** Callback to activate an open tab. */
+  onSelectTab?: (tabId: string) => void;
+
+  /** Callback to close a single tab. */
+  onCloseTab?: (tabId: string) => void;
+
+  /** Callback to open (or focus) an artifact tab by artifact ID. */
+  onOpenArtifactTab?: (artifactId: string) => void;
 }
 
 /**
@@ -122,7 +139,13 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   onNavigate,
   onUpdate,
   isFullWidth = false,
+  openTabs,
+  activeTabId = null,
+  onSelectTab,
+  onCloseTab,
+  onOpenArtifactTab,
 }: ArtifactPanelProps) {
+  const isTabbedMode = openTabs !== undefined;
   const [copied, setCopied] = useState(false);
   const markdownFlushRef = useRef<MarkdownViewFlushFn | null>(null);
   const artifactKey = `${artifact?.messageId ?? ""}-${currentIndex}`;
@@ -201,6 +224,33 @@ export const ArtifactPanel = memo(function ArtifactPanel({
     });
   };
 
+  const handleSelectTabWithFlush = (tabId: string) => {
+    flushPendingMarkdown(() => {
+      onSelectTab?.(tabId);
+    });
+  };
+
+  const handleCloseTabWithFlush = (tabId: string) => {
+    flushPendingMarkdown(() => {
+      onCloseTab?.(tabId);
+    });
+  };
+
+  const handleOpenArtifactTabWithFlush = (artifactId: string) => {
+    flushPendingMarkdown(() => {
+      onOpenArtifactTab?.(artifactId);
+    });
+  };
+
+  const handleGoToLatest = () => {
+    const latest = artifacts[artifacts.length - 1];
+    if (isTabbedMode && latest && onOpenArtifactTab) {
+      handleOpenArtifactTabWithFlush(latest.id);
+      return;
+    }
+    void handleNavigate(artifacts.length - 1);
+  };
+
   return (
     <div
       className={`slide-in-from-right animate-in bg-card flex h-full flex-col overflow-hidden border-l shadow-xl transition-all duration-300 md:shadow-none ${
@@ -209,9 +259,21 @@ export const ArtifactPanel = memo(function ArtifactPanel({
           : "absolute top-0 right-0 z-50 w-full md:relative md:w-[60%] lg:w-[55%] xl:w-[50%]"
       }`}
     >
+      {isTabbedMode && (
+        <PanelTabBar
+          openTabs={openTabs}
+          activeTabId={activeTabId}
+          allArtifacts={artifacts}
+          onSelectTab={handleSelectTabWithFlush}
+          onCloseTab={handleCloseTabWithFlush}
+          onOpenArtifactTab={handleOpenArtifactTabWithFlush}
+          onClosePanel={() => void handleClose()}
+        />
+      )}
+
       <div className="bg-muted/30 flex shrink-0 items-center justify-between border-b p-3">
         <div className="flex min-w-0 items-center gap-3">
-          {artifacts.length > 1 && onNavigate && (
+          {!isTabbedMode && artifacts.length > 1 && onNavigate && (
             <div className="bg-background flex items-center overflow-hidden rounded-md border">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -293,22 +355,26 @@ export const ArtifactPanel = memo(function ArtifactPanel({
             <TooltipContent>Download file</TooltipContent>
           </Tooltip>
 
-          <div className="bg-border mx-1 h-4 w-px" />
+          {!isTabbedMode && (
+            <>
+              <div className="bg-border mx-1 h-4 w-px" />
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => void handleClose()}
-                className="text-muted-foreground hover:text-foreground h-8 w-8"
-                aria-label="Close artifact"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Close</TooltipContent>
-          </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => void handleClose()}
+                    className="text-muted-foreground hover:text-foreground h-8 w-8"
+                    aria-label="Close artifact"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Close</TooltipContent>
+              </Tooltip>
+            </>
+          )}
         </div>
       </div>
 
@@ -320,10 +386,10 @@ export const ArtifactPanel = memo(function ArtifactPanel({
               This canvas is read-only. Only the latest canvas can be edited.
             </span>
           </div>
-          {onNavigate && (
+          {(onNavigate || (isTabbedMode && onOpenArtifactTab)) && (
             <button
               type="button"
-              onClick={() => void handleNavigate(artifacts.length - 1)}
+              onClick={handleGoToLatest}
               className="ml-2 shrink-0 cursor-pointer font-semibold underline underline-offset-2 hover:text-amber-900 dark:hover:text-amber-200"
             >
               Go to latest

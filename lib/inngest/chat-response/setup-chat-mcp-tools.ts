@@ -20,6 +20,8 @@ function isToolSelectedForServer(
 ): boolean {
   if (selectedTools === undefined) return true;
   return (
+    selectedTools.includes(`${serverId}:tool:*`) ||
+    selectedTools.includes(`${serverName}:tool:*`) ||
     selectedTools.includes(`${serverId}:tool:${rawName}`) ||
     selectedTools.includes(`${serverName}:tool:${rawName}`)
   );

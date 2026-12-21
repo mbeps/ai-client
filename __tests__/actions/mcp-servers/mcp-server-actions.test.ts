@@ -53,6 +53,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 import { createMcpServer } from "@/actions/mcp-servers/create-mcp-server";
 import { deleteMcpServer } from "@/actions/mcp-servers/delete-mcp-server";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
+import { toggleMcpServerAlwaysOn } from "@/actions/mcp-servers/toggle-mcp-server-always-on";
 import { updateMcpServer } from "@/actions/mcp-servers/update-mcp-server";
 
 const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
@@ -262,6 +263,138 @@ describe("mcp server personal actions", () => {
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.message).toBe("Not Found");
+      }
+    });
+  });
+
+  describe("toggleMcpServerAlwaysOn", () => {
+    it("toggles an owned server and redacts its credentials", async () => {
+      const toggled = {
+        id: SRV_UUID_1,
+        userId,
+        headers: '{"authorization":"secret"}',
+        oauthClientSecret: "secret",
+        alwaysOn: true,
+      };
+      chainable.returning.mockResolvedValueOnce([toggled]);
+
+      const result = await toggleMcpServerAlwaysOn(SRV_UUID_1);
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          ...toggled,
+          headers: "[REDACTED]",
+          oauthClientSecret: "[REDACTED]",
+          isInstalled: false,
+        },
+      });
+      expect(chainable.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns Not Found when no owned server or installation matches", async () => {
+      chainable.returning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+      await expect(toggleMcpServerAlwaysOn(MISSING_UUID)).resolves.toEqual({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+      expect(chainable.update).toHaveBeenCalledTimes(2);
+    });
+
+    it("returns Not Found when an installation has no source server", async () => {
+      chainable.returning
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: INST_UUID_1, serverId: SRC_UUID_1 }]);
+      chainable.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
+
+      await expect(toggleMcpServerAlwaysOn(INST_UUID_1)).resolves.toEqual({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+    });
+
+    it("toggles an installation and preserves optional tool selections", async () => {
+      const toggledInstall = {
+        id: INST_UUID_1,
+        serverId: SRC_UUID_1,
+        headers: null,
+        enabled: true,
+        alwaysOn: true,
+        oauthClientId: null,
+        oauthClientSecret: null,
+        autoApprovedTools: null,
+        blockedTools: undefined,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      const sourceServer = {
+        id: SRC_UUID_1,
+        userId: "publisher",
+        name: "Community Tool",
+        url: "https://example.com/community",
+        authType: "none",
+        oauthScope: null,
+      };
+      chainable.returning
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([toggledInstall]);
+      chainable.then = (onFulfilled: any) =>
+        Promise.resolve([sourceServer]).then(onFulfilled);
+
+      const result = await toggleMcpServerAlwaysOn(INST_UUID_1);
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          id: SRC_UUID_1,
+          userId: "publisher",
+          name: "Community Tool",
+          url: "https://example.com/community",
+          headers: null,
+          enabled: true,
+          alwaysOn: true,
+          isPublic: false,
+          authType: "none",
+          oauthClientId: null,
+          oauthClientSecret: null,
+          oauthScope: null,
+          autoApprovedTools: [],
+          blockedTools: [],
+          createdAt: toggledInstall.createdAt,
+          updatedAt: toggledInstall.updatedAt,
+          isInstalled: true,
+          installId: INST_UUID_1,
+        },
+      });
+    });
+
+    it("returns configured auto-approved and blocked tools for an installation", async () => {
+      const toggledInstall = {
+        id: INST_UUID_1,
+        serverId: SRC_UUID_1,
+        enabled: true,
+        alwaysOn: false,
+        autoApprovedTools: ["read"],
+        blockedTools: ["delete"],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      chainable.returning
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([toggledInstall]);
+      chainable.then = (onFulfilled: any) =>
+        Promise.resolve([{ id: SRC_UUID_1, userId, name: "Community Tool", url: null }]).then(onFulfilled);
+
+      const result = await toggleMcpServerAlwaysOn(SRC_UUID_1);
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value).toMatchObject({
+          autoApprovedTools: ["read"],
+          blockedTools: ["delete"],
+          isInstalled: true,
+        });
       }
     });
   });
