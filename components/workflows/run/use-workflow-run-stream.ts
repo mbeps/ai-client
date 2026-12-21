@@ -6,16 +6,14 @@ import { toast } from "sonner";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
 import { startWorkflowRunAction } from "@/actions/workflow-runs/start-workflow-run";
-import {
-  applyNodeCompleteToNode,
-  applyNodeSkippedEvent,
-  applyNodeStartEvent,
-  applyReviewRequiredToNode,
-  applyToolApprovalRequiredToNode,
-  applyToolCallToNode,
-  applyToolResultToNode,
-  mapRunRowToWorkflowRun,
-} from "@/components/workflows/run/state-helpers";
+import { applyNodeCompleteToNode } from "@/components/workflows/run/apply-node-complete-to-node";
+import { applyNodeSkippedEvent } from "@/components/workflows/run/apply-node-skipped-event";
+import { applyNodeStartEvent } from "@/components/workflows/run/apply-node-start-event";
+import { applyReviewRequiredToNode } from "@/components/workflows/run/apply-review-required-to-node";
+import { applyToolApprovalRequiredToNode } from "@/components/workflows/run/apply-tool-approval-required-to-node";
+import { applyToolCallToNode } from "@/components/workflows/run/apply-tool-call-to-node";
+import { applyToolResultToNode } from "@/components/workflows/run/apply-tool-result-to-node";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { useApiError } from "@/hooks/use-api-error";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
 import {
