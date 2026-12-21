@@ -21,9 +21,7 @@ vi.mock("@/lib/rag/hybrid-search", () => ({
   hybridSearch: mockHybridSearch,
 }));
 
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  getDocumentChunksByRange: mockGetDocumentChunksByRange,
-}));
+vi.mock("@/lib/rag/qdrant/get-document-chunks-by-range", () => ({ getDocumentChunksByRange: mockGetDocumentChunksByRange }));
 
 vi.mock("@/lib/rag/explore-kb-graph", () => ({
   exploreKbGraph: mockExploreKbGraph,

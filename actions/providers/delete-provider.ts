@@ -5,7 +5,7 @@ import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs";
+import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs/unbindDeletedModelRefs";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";

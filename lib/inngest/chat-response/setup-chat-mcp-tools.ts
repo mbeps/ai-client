@@ -286,36 +286,3 @@ export async function setupChatMcpTools(
     hasExternalMcpTools: Object.keys(parentPartition.mcpTools).length > 0,
   };
 }
-
-export function buildMcpToolPolicyMaps(
-  servers:
-    | Array<{
-        id?: string;
-        autoApprovedTools?: string[];
-        blockedTools?: string[];
-      }>
-    | undefined,
-  subagentServers:
-    | Array<{
-        id?: string;
-        autoApprovedTools?: string[];
-        blockedTools?: string[];
-      }>
-    | undefined,
-): {
-  autoApprovedMcpToolsByServer: Record<string, string[]>;
-  blockedMcpToolsByServer: Record<string, string[]>;
-} {
-  const autoApprovedMcpToolsByServer: Record<string, string[]> = {};
-  const blockedMcpToolsByServer: Record<string, string[]> = {};
-  for (const server of [...(servers ?? []), ...(subagentServers ?? [])]) {
-    if (!server.id) continue;
-    if (Array.isArray(server.autoApprovedTools)) {
-      autoApprovedMcpToolsByServer[server.id] = server.autoApprovedTools;
-    }
-    if (Array.isArray(server.blockedTools)) {
-      blockedMcpToolsByServer[server.id] = server.blockedTools;
-    }
-  }
-  return { autoApprovedMcpToolsByServer, blockedMcpToolsByServer };
-}

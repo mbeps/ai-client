@@ -39,11 +39,9 @@ const searchSemanticVectorsMock = vi.hoisted(() => vi.fn());
 const searchKeywordChunksMock = vi.hoisted(() => vi.fn());
 const deletePointsByDocumentIdMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  searchSemanticVectors: searchSemanticVectorsMock,
-  searchKeywordChunks: searchKeywordChunksMock,
-  deletePointsByDocumentId: deletePointsByDocumentIdMock,
-}));
+vi.mock("@/lib/rag/qdrant/search-semantic-vectors", () => ({ searchSemanticVectors: searchSemanticVectorsMock }));
+vi.mock("@/lib/rag/qdrant/search-keyword-chunks", () => ({ searchKeywordChunks: searchKeywordChunksMock }));
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({ deletePointsByDocumentId: deletePointsByDocumentIdMock }));
 
 describe("hybridSearch", () => {
   beforeEach(() => {

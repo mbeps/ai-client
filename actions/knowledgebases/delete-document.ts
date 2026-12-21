@@ -10,7 +10,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
-import { deletePointsByDocumentId } from "@/lib/rag/qdrant-client";
+import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObject } from "@/lib/storage/delete-object";

@@ -12,10 +12,8 @@ import {
 import { project } from "@/drizzle/schemas/project-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import {
-  unbindToolPrefixesFromArrayColumn,
-  unbindWorkflowNodeMcpRefs,
-} from "@/lib/db/unbind-array-refs";
+import { unbindToolPrefixesFromArrayColumn } from "@/lib/db/unbind-array-refs/unbindToolPrefixesFromArrayColumn";
+import { unbindWorkflowNodeMcpRefs } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeMcpRefs";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";

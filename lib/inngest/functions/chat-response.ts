@@ -31,22 +31,18 @@ import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-co
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { chatChannel } from "@/lib/inngest/chat-channel";
-import {
-  buildStreamExecutionConfig,
-  extractFileAttachments,
-  handleChatGenerationError,
-  isAbortError,
-  loadChatExecutionResources,
-  resolveOrchestratorMaxSteps,
-  validateModelCapabilities,
-} from "@/lib/inngest/chat-response/chat-execution-config";
-import { createStreamEmitter } from "@/lib/inngest/chat-response/chat-stream-consumer";
-import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/chat-synthesis-pass";
-import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
-import {
-  buildMcpToolPolicyMaps,
-  setupChatMcpTools,
-} from "@/lib/inngest/chat-response/mcp-tool-setup";
+import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
+import { buildMcpToolPolicyMaps } from "@/lib/inngest/chat-response/build-mcp-tool-policy-maps";
+import { buildStreamExecutionConfig } from "@/lib/inngest/chat-response/chat-execution-config/build-stream-execution-config";
+import { extractFileAttachments } from "@/lib/inngest/chat-response/chat-execution-config/extract-file-attachments";
+import { handleChatGenerationError } from "@/lib/inngest/chat-response/chat-execution-config/handle-chat-generation-error";
+import { isAbortError } from "@/lib/inngest/chat-response/chat-execution-config/is-abort-error";
+import { loadChatExecutionResources } from "@/lib/inngest/chat-response/chat-execution-config/load-chat-execution-resources";
+import { resolveOrchestratorMaxSteps } from "@/lib/inngest/chat-response/chat-execution-config/resolve-orchestrator-max-steps";
+import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-execution-config/validate-model-capabilities";
+import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
+import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
+import { setupChatMcpTools } from "@/lib/inngest/chat-response/setup-chat-mcp-tools";
 import {
   type ExecutionAccumulator,
   executeModelStreamPipeline,

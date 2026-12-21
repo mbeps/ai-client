@@ -1,77 +1,12 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
-import type {
-  CompletedToolRecord,
-  SynthesisFallbackParams,
-} from "@/lib/inngest/chat-response/chat-response-types";
+import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
+import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
 
-/**
- * Builds the assistant tool-call and tool-result model messages for completed tools.
- *
- * @param tools - Completed tool records to convert into model messages
- * @returns Pair of `[assistant, tool]` messages, or `[]` when empty
- */
-export function buildCompletedToolsMessages(
-  tools: readonly CompletedToolRecord[],
-): ModelMessage[] {
-  if (tools.length === 0) return [];
-  return [
-    {
-      role: "assistant" as const,
-      content: tools.map((tc) => ({
-        type: "tool-call" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        input: tc.args ?? {},
-      })),
-    },
-    {
-      role: "tool" as const,
-      content: tools.map((tc) => ({
-        type: "tool-result" as const,
-        toolCallId: tc.toolCallId,
-        toolName: tc.toolName,
-        output: {
-          type: "text" as const,
-          value:
-            typeof tc.result === "string"
-              ? tc.result
-              : JSON.stringify(tc.result ?? "Task completed"),
-        },
-      })),
-    },
-  ];
-}
-
-/**
- * Evaluates whether fallback synthesis pass should run.
- *
- * @param aborted - Target aborted
- * @param accumulatedText - Target accumulated text
- * @param completedToolsCount - Target completed tools count
- * @returns The resolved result
- * @author Maruf Bepary
- */
-export function needsFallbackSynthesis(
-  aborted: boolean,
-  accumulatedText: string,
-  completedToolsCount: number,
-): boolean {
-  return (
-    !aborted && accumulatedText.trim().length === 0 && completedToolsCount > 0
-  );
-}
-
-/**
- * Runs a fallback synthesis pass when tool execution yielded no text.
- *
- * @param params - Target params
- * @returns The resolved result
- * @author Maruf Bepary
- */
+/** Runs a synthesis pass when tool execution produced no assistant text. */
 export async function runSynthesisFallbackPass(
   params: SynthesisFallbackParams,
 ): Promise<{ text: string; reasoning: string }> {
@@ -94,19 +29,14 @@ export async function runSynthesisFallbackPass(
     "Triggering fallback synthesis pass after tool execution (chatId: {chatId})",
     { chatId },
   );
-
   const canUseArtifactTool =
     hasArtifactTool && toolApproval?.manage_artifact !== "user-approval";
-
   const dedupedToolsMap = new Map<string, (typeof completedTools)[number]>();
-  for (const tc of completedTools) {
-    dedupedToolsMap.set(tc.toolCallId, tc);
-  }
-  const uniqueTools = Array.from(dedupedToolsMap.values());
+  for (const tc of completedTools) dedupedToolsMap.set(tc.toolCallId, tc);
 
   const synthesisMessages: ModelMessage[] = [
     ...finalMessages,
-    ...buildCompletedToolsMessages(uniqueTools),
+    ...buildCompletedToolsMessages(Array.from(dedupedToolsMap.values())),
     {
       role: "user",
       content:
@@ -129,7 +59,6 @@ export async function runSynthesisFallbackPass(
       tools: canUseArtifactTool ? artifactTools : undefined,
       stopWhen: isStepCount(3),
     });
-
     const synthState = await consumeModelStream(
       synthResult.fullStream,
       abortController.signal,
@@ -137,7 +66,6 @@ export async function runSynthesisFallbackPass(
       toolSourceMap,
       completedTools,
     );
-
     return {
       text: synthState.accumulatedText,
       reasoning: synthState.accumulatedReasoning,

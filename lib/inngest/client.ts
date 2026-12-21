@@ -1,10 +1,8 @@
 import { Inngest } from "inngest";
 import { env } from "@/config/env";
-import {
-  isDevMode,
-  resolveInngestEventKey,
-  resolveInngestSigningKey,
-} from "./config";
+import { isDevMode } from "@/lib/inngest/config/is-dev-mode";
+import { resolveInngestEventKey } from "@/lib/inngest/config/resolve-inngest-event-key";
+import { resolveInngestSigningKey } from "@/lib/inngest/config/resolve-inngest-signing-key";
 
 const isDev = isDevMode();
 

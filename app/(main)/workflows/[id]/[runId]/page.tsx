@@ -8,7 +8,7 @@ import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skele
 import { Button } from "@/components/ui/button";
 import { ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { WorkflowCanvas } from "@/components/workflows/canvas/workflow-canvas";
-import { calculateWorkflowProgress } from "@/components/workflows/run/state-helpers";
+import { calculateWorkflowProgress } from "@/components/workflows/run/calculate-workflow-progress";
 import { useWorkflowRunArtifacts } from "@/components/workflows/run/use-workflow-run-artifacts";
 import { useWorkflowRunData } from "@/components/workflows/run/use-workflow-run-data";
 import { useWorkflowRunStream } from "@/components/workflows/run/use-workflow-run-stream";

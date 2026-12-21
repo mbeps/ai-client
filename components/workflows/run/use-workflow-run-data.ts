@@ -6,7 +6,7 @@ import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import { approveWorkflowRunAction } from "@/actions/workflow-runs/approve-workflow-run";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
-import { mapRunRowToWorkflowRun } from "@/components/workflows/run/state-helpers";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import type {
   WorkflowNodeRunState,

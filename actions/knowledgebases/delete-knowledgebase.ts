@@ -9,17 +9,15 @@ import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import {
-  arrayOverlapsSql,
-  removeIdsFromArraySql,
-  unbindWorkflowNodeJsonArray,
-} from "@/lib/db/unbind-array-refs";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { deletePointsByKbIds } from "@/lib/rag/qdrant-client";
+import { deletePointsByKbIds } from "@/lib/rag/qdrant/delete-points-by-kb-ids";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObjects } from "@/lib/storage/delete-object";

@@ -33,17 +33,15 @@ vi.mock("@qdrant/js-client-rest", () => {
   };
 });
 
-import {
-  clearCollectionCache,
-  deletePointsByDocumentId,
-  deletePointsByKbIds,
-  ensureQdrantCollection,
-  getCollectionName,
-  getDocumentChunksByRange,
-  searchKeywordChunks,
-  searchSemanticVectors,
-  upsertChunkPoints,
-} from "@/lib/rag/qdrant-client";
+import { clearCollectionCache } from "@/lib/rag/qdrant/clear-collection-cache";
+import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
+import { deletePointsByKbIds } from "@/lib/rag/qdrant/delete-points-by-kb-ids";
+import { ensureQdrantCollection } from "@/lib/rag/qdrant/ensure-qdrant-collection";
+import { getCollectionName } from "@/lib/rag/qdrant/get-collection-name";
+import { getDocumentChunksByRange } from "@/lib/rag/qdrant/get-document-chunks-by-range";
+import { searchKeywordChunks } from "@/lib/rag/qdrant/search-keyword-chunks";
+import { searchSemanticVectors } from "@/lib/rag/qdrant/search-semantic-vectors";
+import { upsertChunkPoints } from "@/lib/rag/qdrant/upsert-chunk-points";
 
 describe("qdrant-client", () => {
   beforeEach(() => {

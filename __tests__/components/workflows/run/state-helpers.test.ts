@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyNodeCompleteToNode,
-  applyNodeSkippedEvent,
-  applyNodeStartEvent,
-  applyReviewRequiredToNode,
-  applyToolApprovalRequiredToNode,
-  applyToolCallToNode,
-  applyToolResultToNode,
-  calculateWorkflowProgress,
-  mapRunRowToWorkflowRun,
-  resolveNodePreviewArtifact,
-} from "@/components/workflows/run/state-helpers";
+import { applyNodeCompleteToNode } from "@/components/workflows/run/apply-node-complete-to-node";
+import { applyNodeSkippedEvent } from "@/components/workflows/run/apply-node-skipped-event";
+import { applyNodeStartEvent } from "@/components/workflows/run/apply-node-start-event";
+import { applyReviewRequiredToNode } from "@/components/workflows/run/apply-review-required-to-node";
+import { applyToolApprovalRequiredToNode } from "@/components/workflows/run/apply-tool-approval-required-to-node";
+import { applyToolCallToNode } from "@/components/workflows/run/apply-tool-call-to-node";
+import { applyToolResultToNode } from "@/components/workflows/run/apply-tool-result-to-node";
+import { calculateWorkflowProgress } from "@/components/workflows/run/calculate-workflow-progress";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
+import { resolveNodePreviewArtifact } from "@/components/workflows/run/resolve-node-preview-artifact";
 import type { WorkflowNode, WorkflowNodeRunState } from "@/types/workflows/workflow";
 
 describe("Workflow Run State Helpers", () => {

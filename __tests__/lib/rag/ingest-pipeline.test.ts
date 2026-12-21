@@ -63,10 +63,8 @@ vi.mock("@/lib/rag/embed-documents", () => ({
 const deletePointsByDocumentIdMock = vi.hoisted(() => vi.fn());
 const upsertChunkPointsMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  deletePointsByDocumentId: deletePointsByDocumentIdMock,
-  upsertChunkPoints: upsertChunkPointsMock,
-}));
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({ deletePointsByDocumentId: deletePointsByDocumentIdMock }));
+vi.mock("@/lib/rag/qdrant/upsert-chunk-points", () => ({ upsertChunkPoints: upsertChunkPointsMock }));
 
 const extractDocumentMetadataMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/extract-document-metadata", () => ({

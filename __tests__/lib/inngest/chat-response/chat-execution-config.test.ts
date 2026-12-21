@@ -37,15 +37,13 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
-import {
-  buildStreamExecutionConfig,
-  extractFileAttachments,
-  handleChatGenerationError,
-  isAbortError,
-  loadChatExecutionResources,
-  resolveOrchestratorMaxSteps,
-  validateModelCapabilities,
-} from "@/lib/inngest/chat-response/chat-execution-config";
+import { buildStreamExecutionConfig } from "@/lib/inngest/chat-response/chat-execution-config/build-stream-execution-config";
+import { extractFileAttachments } from "@/lib/inngest/chat-response/chat-execution-config/extract-file-attachments";
+import { handleChatGenerationError } from "@/lib/inngest/chat-response/chat-execution-config/handle-chat-generation-error";
+import { isAbortError } from "@/lib/inngest/chat-response/chat-execution-config/is-abort-error";
+import { loadChatExecutionResources } from "@/lib/inngest/chat-response/chat-execution-config/load-chat-execution-resources";
+import { resolveOrchestratorMaxSteps } from "@/lib/inngest/chat-response/chat-execution-config/resolve-orchestrator-max-steps";
+import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-execution-config/validate-model-capabilities";
 
 describe("buildStreamExecutionConfig", () => {
   const fakeChatMethod = vi.fn((modelId: string) => `model:${modelId}`);

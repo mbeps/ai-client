@@ -1,0 +1,118 @@
+import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
+import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
+import { executeToolDownloadFallback } from "@/lib/chat/tool-download-fallback";
+import { cleanupOrphanScratchpadIfMissing } from "@/lib/inngest/chat-response/complete-assistant-response/cleanup-orphan-scratchpad";
+import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
+import type { CompleteAssistantResponseParams } from "@/lib/inngest/chat-response/complete-assistant-response/types/complete-assistant-response-params";
+import { getLogger } from "@/lib/logger";
+
+const log = getLogger(["app", "inngest", "chat", "response"]);
+
+/**
+ * Executes download fallback, builds metadata, persists assistant message, and emits finish event.
+ *
+ * @param params - Target params
+ * @returns The resolved result
+ * @author Maruf Bepary
+ */
+export async function completeAssistantResponse(
+  params: CompleteAssistantResponseParams,
+): Promise<void> {
+  const {
+    chatId,
+    assistantMessageId,
+    userMessageId,
+    accumulatedText,
+    accumulatedReasoning,
+    resolvedModelId,
+    completedTools,
+    allTools,
+    toolSourceMap,
+    safeFinishReason,
+    safeUsage,
+    abortSignal,
+    emit,
+    isUpdate,
+    toolApproval,
+  } = params;
+
+  if (allTools) {
+    await executeToolDownloadFallback({
+      completedTools,
+      activeTools: allTools,
+      toolSourceMap,
+      emit,
+      abortSignal,
+      toolApproval,
+    });
+  }
+
+  const finishReason = await safeFinishReason;
+  const usage = await safeUsage;
+
+  const metadata = buildAssistantFinishMetadata({
+    model: resolvedModelId,
+    reasoning: accumulatedReasoning,
+    completedTools,
+    usage,
+    finishReason,
+  });
+
+  // Pre-persistence abort check: halt if aborted during completion processing
+  if (abortSignal.aborted) {
+    log.info(
+      "Chat generation cleanly aborted before persistence (chatId: {chatId})",
+      { chatId },
+    );
+    await persistAbortedAssistantResponse({
+      chatId,
+      assistantMessageId,
+      userMessageId,
+      resolvedModelId,
+      accumulatedText,
+      accumulatedReasoning,
+      completedTools,
+      isUpdate,
+    });
+    return;
+  }
+
+  // Persist completed assistant message to database
+  const persisted = await saveOrUpdateAssistantResponse({
+    chatId,
+    assistantMessageId,
+    parentId: userMessageId,
+    content: accumulatedText,
+    metadata,
+    isUpdate,
+  });
+
+  if (!persisted) {
+    await cleanupOrphanScratchpadIfMissing(
+      chatId,
+      userMessageId,
+      assistantMessageId,
+      true,
+    );
+    return;
+  }
+
+  await emit({
+    type: "finish",
+    finishReason,
+    usage,
+  });
+
+  log.info(
+    "Chat response successfully generated and persisted (chatId: {chatId}, messageId: {assistantMessageId})",
+    { chatId, assistantMessageId },
+  );
+}
+
+/**
+ * Persists an aborted or stopped assistant response with partial content.
+ *
+ * @param params - Persist abort parameters
+ * @returns true if persisted or already exists, false if skipped or deleted
+ * @author Maruf Bepary
+ */
