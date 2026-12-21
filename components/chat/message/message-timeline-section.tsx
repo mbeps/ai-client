@@ -19,6 +19,12 @@ interface MessageTimelineSectionProps {
   pendingApprovals?: PendingApproval[];
   messageId: string;
   chatId?: string;
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  activeSubagentToolCallId?: string | null;
 }
 
 /**
@@ -37,6 +43,9 @@ export function MessageTimelineSection({
   pendingApprovals,
   messageId,
   chatId,
+  onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
 }: MessageTimelineSectionProps) {
   if (isUser) return null;
   return (
@@ -49,6 +58,9 @@ export function MessageTimelineSection({
       pendingApprovals={pendingApprovals}
       messageId={messageId}
       chatId={chatId}
+      onOpenScratchpad={onOpenScratchpad}
+      onOpenSubagent={onOpenSubagent}
+      activeSubagentToolCallId={activeSubagentToolCallId}
     />
   );
 }

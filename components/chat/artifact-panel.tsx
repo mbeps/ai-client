@@ -138,6 +138,12 @@ export interface ArtifactPanelProps {
 
   /** Callback to open or focus the files tab. */
   onOpenFilesTab?: () => void;
+
+  /** Optional Scratchpad panel content rendered when a scratchpad tab is active. */
+  scratchpadPanel?: React.ReactNode;
+
+  /** Optional Subagent trace panel content rendered when a subagent tab is active. */
+  subagentPanel?: React.ReactNode;
 }
 
 /**
@@ -176,11 +182,15 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   canOpenFiles = false,
   fileCount = 0,
   onOpenFilesTab,
+  scratchpadPanel,
+  subagentPanel,
 }: ArtifactPanelProps) {
   const isTabbedMode = openTabs !== undefined;
   const activeTab = openTabs?.find((t) => t.id === activeTabId) ?? null;
   const isForksTabActive = activeTab?.kind === "forks";
   const isFilesTabActive = activeTab?.kind === "files";
+  const isScratchpadTabActive = activeTab?.kind === "scratchpad";
+  const isSubagentTabActive = activeTab?.kind === "subagent";
   const [copied, setCopied] = useState(false);
   const markdownFlushRef = useRef<MarkdownViewFlushFn | null>(null);
   const artifactKey = `${artifact?.messageId ?? ""}-${currentIndex}`;
@@ -197,12 +207,21 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const isStreamingArtifact = artifact?.messageId === "streaming";
   const isEditable = isLatest && !isStreamingArtifact;
 
-  if (!isOpen || (!artifact && !isForksTabActive && !isFilesTabActive))
+  if (
+    !isOpen ||
+    (!artifact &&
+      !isForksTabActive &&
+      !isFilesTabActive &&
+      !isScratchpadTabActive &&
+      !isSubagentTabActive)
+  )
     return null;
 
   const hasUiBlocks =
     !isForksTabActive &&
     !isFilesTabActive &&
+    !isScratchpadTabActive &&
+    !isSubagentTabActive &&
     artifact !== null &&
     artifact.type === "markdown" &&
     hasGenerativeUIBlocks(artifact.content);
@@ -323,6 +342,12 @@ export const ArtifactPanel = memo(function ArtifactPanel({
         <div className="min-h-0 flex-1 overflow-hidden">{forksPanel}</div>
       ) : isFilesTabActive ? (
         <div className="min-h-0 flex-1 overflow-hidden">{filesPanel}</div>
+      ) : isScratchpadTabActive ? (
+        <div className="min-h-0 flex-1 overflow-hidden">{scratchpadPanel}</div>
+      ) : isSubagentTabActive ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          {subagentPanel}
+        </div>
       ) : (
         artifact && (
           <>

@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  getScratchpadFilesAction,
+  type ScratchpadFile,
+} from "@/actions/subagents/get-scratchpad";
+import { buildTraceSteps, type TraceStep } from "@/lib/chat/build-trace-steps";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
@@ -15,9 +21,54 @@ const log = getLogger(["app", "chat", "artifact-panel"]);
 
 export const FORKS_TAB_ID = "forks" as const;
 export const FILES_TAB_ID = "files" as const;
+const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
+const SUBAGENT_TAB_PREFIX = "subagent:" as const;
+
+function getScratchpadTabId(fileId: string): string {
+  return `${SCRATCHPAD_TAB_PREFIX}${fileId}`;
+}
+
+function getSubagentTabId(toolCallId: string): string {
+  return `${SUBAGENT_TAB_PREFIX}${toolCallId}`;
+}
 
 function isSystemTabId(id: string): boolean {
-  return id === FORKS_TAB_ID || id === FILES_TAB_ID;
+  return (
+    id === FORKS_TAB_ID ||
+    id === FILES_TAB_ID ||
+    id.startsWith(SCRATCHPAD_TAB_PREFIX) ||
+    id.startsWith(SUBAGENT_TAB_PREFIX)
+  );
+}
+
+type SubagentTraceStepData = Extract<TraceStep, { kind: "subagent" }>;
+
+function collectSubagentSteps(
+  thread: Message[],
+  activeToolCalls: ToolCallState[],
+): Map<string, SubagentTraceStepData> {
+  const map = new Map<string, SubagentTraceStepData>();
+  for (const msg of thread) {
+    if (msg.role === "user") continue;
+    const parsed = parseMessageMetadata(msg.metadata);
+    const steps = buildTraceSteps({
+      toolCalls: parsed.toolData?.toolCalls,
+      toolResults: parsed.toolData?.toolResults,
+    });
+    for (const step of steps) {
+      if (step.kind === "subagent") {
+        map.set(step.toolCallId, step);
+      }
+    }
+  }
+  if (activeToolCalls.length > 0) {
+    for (const step of buildTraceSteps({ activeToolCalls })) {
+      if (step.kind === "subagent") {
+        map.set(step.toolCallId, step);
+      }
+    }
+  }
+  return map;
 }
 
 /**
@@ -27,7 +78,22 @@ function isSystemTabId(id: string): boolean {
 export type ChatPanelTab =
   | { id: string; kind: "artifact"; artifact: ArtifactData }
   | { id: typeof FORKS_TAB_ID; kind: "forks" }
-  | { id: typeof FILES_TAB_ID; kind: "files" };
+  | { id: typeof FILES_TAB_ID; kind: "files" }
+  | {
+      id: string;
+      kind: "scratchpad";
+      file: ScratchpadFile;
+      messageId: string;
+      chatId?: string;
+    }
+  | {
+      id: string;
+      kind: "subagent";
+      toolCallId: string;
+      messageId?: string;
+      chatId?: string;
+      label: string;
+    };
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -367,6 +433,24 @@ export function useChatArtifactPanel(
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
+  const [scratchpadMetaById, setScratchpadMetaById] = useState<
+    Record<
+      string,
+      { file: ScratchpadFile; messageId: string; chatId?: string } | undefined
+    >
+  >({});
+  const [subagentMetaById, setSubagentMetaById] = useState<
+    Record<
+      string,
+      | {
+          toolCallId: string;
+          messageId?: string;
+          chatId?: string;
+          label: string;
+        }
+      | undefined
+    >
+  >({});
   const [prevArtifactsLength, setPrevArtifactsLength] = useState(0);
   const [prevChatId, setPrevChatId] = useState(chatId);
 
@@ -376,6 +460,8 @@ export function useChatArtifactPanel(
     setPrevArtifactsLength(0);
     setOpenTabIds([]);
     setActiveTabId(null);
+    setScratchpadMetaById({});
+    setSubagentMetaById({});
     setIsArtifactOpen(false);
   }
 
@@ -500,18 +586,60 @@ export function useChatArtifactPanel(
         tabs.push({ id: FILES_TAB_ID, kind: "files" });
         continue;
       }
+      if (id.startsWith(SCRATCHPAD_TAB_PREFIX)) {
+        const meta = scratchpadMetaById[id];
+        if (meta) {
+          tabs.push({
+            id,
+            kind: "scratchpad",
+            file: meta.file,
+            messageId: meta.messageId,
+            chatId: meta.chatId,
+          });
+        }
+        continue;
+      }
+      if (id.startsWith(SUBAGENT_TAB_PREFIX)) {
+        const meta = subagentMetaById[id];
+        if (meta) {
+          tabs.push({
+            id,
+            kind: "subagent",
+            toolCallId: meta.toolCallId,
+            messageId: meta.messageId,
+            chatId: meta.chatId,
+            label: meta.label,
+          });
+        }
+        continue;
+      }
       const artifact = artifactById.get(id);
       if (artifact) {
         tabs.push({ id, kind: "artifact", artifact });
       }
     }
     return tabs;
-  }, [openTabIds, artifactById]);
+  }, [openTabIds, artifactById, scratchpadMetaById, subagentMetaById]);
+
+  const subagentStepByToolCallId = useMemo(
+    () => collectSubagentSteps(thread, activeToolCalls),
+    [thread, activeToolCalls],
+  );
 
   const activeTab = useMemo(
     () => openTabs.find((t) => t.id === activeTabId) ?? null,
     [openTabs, activeTabId],
   );
+
+  const activeSubagentStep =
+    activeTab?.kind === "subagent"
+      ? (subagentStepByToolCallId.get(activeTab.toolCallId) ?? null)
+      : null;
+
+  const activeSubagentToolCallId =
+    isArtifactOpen && activeTab?.kind === "subagent"
+      ? activeTab.toolCallId
+      : null;
 
   const hasForksTab = openTabIds.includes(FORKS_TAB_ID);
 
@@ -566,6 +694,113 @@ export function useChatArtifactPanel(
     setActiveTabId(FILES_TAB_ID);
     setIsArtifactOpen(true);
   }, []);
+
+  const handleOpenScratchpadTab = useCallback(
+    async (messageId: string, scratchpadChatId?: string, fileId?: string) => {
+      if (!messageId || messageId === "streaming") return;
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to load scratchpad files");
+          return;
+        }
+        const files = fileId
+          ? res.value.filter((f) => f.id === fileId)
+          : res.value;
+        if (files.length === 0) {
+          toast.info("No scratchpad files recorded for this turn.");
+          return;
+        }
+        const tabIds = files.map((file) => getScratchpadTabId(file.id));
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of files) {
+            next[getScratchpadTabId(file.id)] = {
+              file,
+              messageId,
+              chatId: scratchpadChatId,
+            };
+          }
+          return next;
+        });
+        setOpenTabIds((prev) => {
+          const next = [...prev];
+          for (const id of tabIds) {
+            if (!next.includes(id)) next.push(id);
+          }
+          return next;
+        });
+        setActiveTabId(tabIds[0]);
+        setIsArtifactOpen(true);
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to load scratchpad files",
+        );
+      }
+    },
+    [],
+  );
+
+  const handleRefreshScratchpadFile = useCallback(
+    async (fileId: string, messageId: string, scratchpadChatId?: string) => {
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to refresh scratchpad file");
+          return;
+        }
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of res.value) {
+            const tabId = getScratchpadTabId(file.id);
+            if (next[tabId] || file.id === fileId) {
+              next[tabId] = {
+                file,
+                messageId,
+                chatId: scratchpadChatId,
+              };
+            }
+          }
+          return next;
+        });
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to refresh scratchpad file",
+        );
+      }
+    },
+    [],
+  );
+
+  const handleOpenSubagentTab = useCallback(
+    (
+      toolCallId: string,
+      meta?: { messageId?: string; chatId?: string; label?: string },
+    ) => {
+      const tabId = getSubagentTabId(toolCallId);
+      setSubagentMetaById((prev) => ({
+        ...prev,
+        [tabId]: {
+          toolCallId,
+          messageId: meta?.messageId,
+          chatId: meta?.chatId,
+          label: meta?.label || "Subagent",
+        },
+      }));
+      setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
+      setActiveTabId(tabId);
+      setIsArtifactOpen(true);
+    },
+    [],
+  );
 
   const handleCloseTab = useCallback(
     (tabId: string) => {
@@ -661,6 +896,11 @@ export function useChatArtifactPanel(
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
+    handleOpenSubagentTab,
+    activeSubagentStep,
+    activeSubagentToolCallId,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,

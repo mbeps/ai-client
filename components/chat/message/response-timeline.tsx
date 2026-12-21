@@ -23,6 +23,12 @@ export interface ResponseTimelineProps {
   pendingApprovals?: PendingApproval[];
   messageId?: string;
   chatId?: string;
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  activeSubagentToolCallId?: string | null;
 }
 
 /**
@@ -39,6 +45,9 @@ export function ResponseTimeline({
   pendingApprovals,
   messageId,
   chatId,
+  onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
 }: ResponseTimelineProps) {
   const steps = useMemo(
     () =>
@@ -88,6 +97,9 @@ export function ResponseTimeline({
               state={step.state}
               messageId={messageId}
               chatId={chatId}
+              onOpenScratchpad={onOpenScratchpad}
+              onOpenSubagent={onOpenSubagent}
+              isActiveSubagent={activeSubagentToolCallId === step.toolCallId}
             />
           );
         }

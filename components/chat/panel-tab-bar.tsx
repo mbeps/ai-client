@@ -1,6 +1,6 @@
 "use client";
 
-import { GitFork, Paperclip, Plus, X } from "lucide-react";
+import { Bot, FileCode, GitFork, Paperclip, Plus, X } from "lucide-react";
 import {
   ARTIFACT_TYPE_LABELS,
   renderArtifactIcon,
@@ -74,7 +74,10 @@ export function PanelTabBar({
     canOpenFiles && Boolean(onOpenFilesTab) && !openIds.has(FILES_TAB_ID);
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null;
   const closeAriaLabel =
-    activeTab?.kind === "forks" || activeTab?.kind === "files"
+    activeTab?.kind === "forks" ||
+    activeTab?.kind === "files" ||
+    activeTab?.kind === "scratchpad" ||
+    activeTab?.kind === "subagent"
       ? "Close panel"
       : "Close artifact";
 
@@ -89,11 +92,17 @@ export function PanelTabBar({
           const isActive = tab.id === activeTabId;
           const isForks = tab.kind === "forks";
           const isFiles = tab.kind === "files";
+          const isScratchpad = tab.kind === "scratchpad";
+          const isSubagent = tab.kind === "subagent";
           const title = isForks
             ? "Forks"
             : isFiles
               ? "Files"
-              : tab.artifact.title || "Artifact";
+              : isScratchpad
+                ? tab.file.filePath.split("/").pop() || tab.file.filePath
+                : isSubagent
+                  ? tab.label
+                  : tab.artifact.title || "Artifact";
           const badgeCount = isForks
             ? forkCount > 1
               ? forkCount
@@ -126,6 +135,10 @@ export function PanelTabBar({
                 <GitFork className="size-3.5 shrink-0" />
               ) : isFiles ? (
                 <Paperclip className="size-3.5 shrink-0" />
+              ) : isScratchpad ? (
+                <FileCode className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
+              ) : isSubagent ? (
+                <Bot className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
               ) : (
                 renderArtifactIcon(tab.artifact.type, "size-3.5 shrink-0")
               )}

@@ -62,6 +62,15 @@ interface MessageThreadProps {
   onNavigateBranch?: (messageId: string) => void;
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
+  /** Callback to open a turn's scratchpad in the right sidebar. */
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  /** Callback to open a subagent trace in the right sidebar. */
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  /** Active subagent tool call id if a subagent tab is currently open. */
+  activeSubagentToolCallId?: string | null;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -92,6 +101,9 @@ export const MessageThread = memo(function MessageThread({
   onOpenForksTab,
   onNavigateBranch,
   onToggleArtifact,
+  onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
   activeArtifactId,
   isCanvasOpen,
   servers,
@@ -175,6 +187,9 @@ export const MessageThread = memo(function MessageThread({
               reasoning={msg.reasoning}
               isStreamingReasoning={false}
               onToggleArtifact={onToggleArtifact}
+              onOpenScratchpad={onOpenScratchpad}
+              onOpenSubagent={onOpenSubagent}
+              activeSubagentToolCallId={activeSubagentToolCallId}
               activeArtifactId={activeArtifactId}
               isCanvasOpen={isCanvasOpen}
               knowledgebases={knowledgebases}

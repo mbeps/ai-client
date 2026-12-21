@@ -16,7 +16,9 @@ import {
 import { ForkOriginBar } from "@/components/chat/fork-origin-bar";
 import { ForksPanel } from "@/components/chat/forks-panel";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
+import { SubagentTraceDetails } from "@/components/chat/message/subagent-trace-details";
 import { MessageThread } from "@/components/chat/message-thread";
+import { ScratchpadPanel } from "@/components/chat/scratchpad-panel";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
 import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel";
@@ -41,8 +43,10 @@ import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { collectChatFiles } from "@/lib/chat/collect-chat-files";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
+import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { getChatHref } from "@/lib/chat/get-chat-href";
+import { parseSubagentResult } from "@/lib/chat/parse-subagent-parts";
 import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
@@ -236,12 +240,18 @@ export function ChatUI({
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    activeTab,
     openTabs,
     activeTabId,
     handleSelectTab,
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
+    handleOpenSubagentTab,
+    activeSubagentStep,
+    activeSubagentToolCallId,
     handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
@@ -519,6 +529,9 @@ export function ChatUI({
                       }
                       onNavigateBranch={handleNavigateBranch}
                       onToggleArtifact={handleToggleArtifact}
+                      onOpenScratchpad={handleOpenScratchpadTab}
+                      onOpenSubagent={handleOpenSubagentTab}
+                      activeSubagentToolCallId={activeSubagentToolCallId}
                       activeArtifactId={activeArtifactId}
                       isCanvasOpen={isArtifactOpen}
                       servers={allEnabledServers}
@@ -533,6 +546,9 @@ export function ChatUI({
                     activeToolCalls={activeToolCalls}
                     streamingCitations={streamingCitations}
                     onToggleArtifact={handleToggleArtifact}
+                    onOpenScratchpad={handleOpenScratchpadTab}
+                    onOpenSubagent={handleOpenSubagentTab}
+                    activeSubagentToolCallId={activeSubagentToolCallId}
                     activeArtifactId={activeArtifactId}
                     isCanvasOpen={isArtifactOpen}
                     chatId={streamChatId}
@@ -626,6 +642,52 @@ export function ChatUI({
           onOpenFilesTab={handleOpenFilesTab}
           filesPanel={
             canOpenFiles ? <ChatFilesPanel summary={chatFiles} /> : null
+          }
+          scratchpadPanel={
+            activeTab?.kind === "scratchpad" ? (
+              <ScratchpadPanel
+                file={activeTab.file}
+                onRefresh={() =>
+                  handleRefreshScratchpadFile(
+                    activeTab.file.id,
+                    activeTab.messageId,
+                    activeTab.chatId ?? streamChatId,
+                  )
+                }
+              />
+            ) : null
+          }
+          subagentPanel={
+            activeTab?.kind === "subagent" ? (
+              activeSubagentStep ? (
+                <SubagentTraceDetails
+                  taskBrief={activeSubagentStep.taskBrief}
+                  inputData={activeSubagentStep.inputData}
+                  result={activeSubagentStep.result}
+                  parsed={parseSubagentResult(activeSubagentStep.result)}
+                  outputText={extractSubagentOutputText(
+                    activeSubagentStep.result,
+                  )}
+                  isRunning={activeSubagentStep.state === "running"}
+                  canUseScratchpad={true}
+                  messageId={activeTab.messageId}
+                  chatId={activeTab.chatId ?? streamChatId}
+                  onOpenScratchpad={(fileId) => {
+                    if (activeTab.messageId) {
+                      void handleOpenScratchpadTab(
+                        activeTab.messageId,
+                        activeTab.chatId ?? streamChatId,
+                        fileId,
+                      );
+                    }
+                  }}
+                />
+              ) : (
+                <div className="text-muted-foreground p-4 text-xs">
+                  Subagent step is not in the current branch.
+                </div>
+              )
+            ) : null
           }
           forksPanel={
             canOpenForks && activeChatId ? (

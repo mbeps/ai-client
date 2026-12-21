@@ -116,6 +116,15 @@ interface MessageBubbleProps {
   isStreamingReasoning?: boolean;
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
+  /** Callback to open a turn's scratchpad in the right sidebar. */
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  /** Callback to open a subagent trace in the right sidebar. */
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  /** Active subagent tool call id if a subagent tab is currently open. */
+  activeSubagentToolCallId?: string | null;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -171,6 +180,9 @@ export const MessageBubble = memo(function MessageBubble(
     forkCount,
     onOpenForksTab,
     onToggleArtifact,
+    onOpenScratchpad,
+    onOpenSubagent,
+    activeSubagentToolCallId,
     activeArtifactId,
     isCanvasOpen,
     streamingCitations,
@@ -323,6 +335,9 @@ export const MessageBubble = memo(function MessageBubble(
             pendingApprovals={viewData.parsedMetadata.pendingApprovals}
             messageId={message.id}
             chatId={chatId}
+            onOpenScratchpad={onOpenScratchpad}
+            onOpenSubagent={onOpenSubagent}
+            activeSubagentToolCallId={activeSubagentToolCallId}
           />
 
           {!isEditing && (
