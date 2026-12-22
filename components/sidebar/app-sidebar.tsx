@@ -52,10 +52,7 @@ import { cn } from "@/lib/utils";
 const PRIMARY_NAVIGATION = [
   { route: ROUTES.PROJECTS, icon: FolderOpen },
   { route: ROUTES.AGENTS, icon: Bot },
-  {
-    route: { path: ROUTES.KNOWLEDGEBASES.path, name: "Knowledgebases" },
-    icon: Database,
-  },
+  { route: ROUTES.KNOWLEDGEBASES, icon: Database },
 ];
 
 /** The main drawer replaces the desktop recents and flyouts, not their destinations. */

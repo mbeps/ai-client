@@ -14,6 +14,8 @@ const mockEnv = vi.hoisted(() => ({
   NODE_ENV: "test",
   MAX_DOCUMENT_CHARS: 500000,
   RAG_MODE: "hybrid" as "hybrid" | "vector" | "file_read",
+  KB_OCR_ENABLED: false,
+  KB_OCR_PAGES_PER_BATCH: 5,
 }));
 
 vi.mock("@/config/env", () => ({
@@ -50,6 +52,26 @@ vi.mock("@/drizzle/db", () => ({ db: chainable }));
 vi.mock("@/lib/rag/extract-text-server", () => ({
   MAX_DOCUMENT_CHARS_LIMIT: 100,
   extractTextFromBuffer: vi.fn(),
+}));
+
+const mockExtractTextWithOcr = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/rag/extract-text-with-ocr", () => ({
+  extractTextWithOcr: mockExtractTextWithOcr,
+}));
+
+const mockDownloadObject = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/storage/download-object", () => ({
+  downloadObject: mockDownloadObject,
+}));
+
+const mockUploadObject = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/storage/upload-object", () => ({
+  uploadObject: mockUploadObject,
+}));
+
+const mockDeleteObject = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: mockDeleteObject,
 }));
 
 vi.mock("@/lib/rag/chunk-text", () => ({
@@ -110,6 +132,9 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockEnv.RAG_MODE = "hybrid";
+    mockEnv.KB_OCR_ENABLED = false;
+    mockDeleteObject.mockResolvedValue(undefined);
+    mockUploadObject.mockResolvedValue(undefined);
     chainable.where.mockResolvedValue([{ id: "doc-1" }]);
     extractDocumentMetadataMock.mockResolvedValue({
       documentType: "general",
@@ -701,5 +726,155 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
 
     expect(res).toEqual({ chunkCount: 0, tokenCount: 0 });
     expect(deletePointsByDocumentIdMock).not.toHaveBeenCalled();
+  });
+
+  it("skips OCR when KB_OCR_ENABLED is false or PDF has sufficient embedded text", async () => {
+    mockEnv.KB_OCR_ENABLED = false;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("   ");
+
+    await expect(
+      ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1"),
+    ).rejects.toThrow(RagExtractionEmptyError);
+    expect(mockExtractTextWithOcr).not.toHaveBeenCalled();
+
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("a".repeat(120));
+    vi.mocked(chunkText).mockReturnValue(["a".repeat(120)]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
+    expect(mockExtractTextWithOcr).not.toHaveBeenCalled();
+  });
+
+  it("runs OCR and caches .extracted.md sidecar for sparse/empty PDFs when enabled", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue(
+      "Scanned by CamScanner",
+    );
+    mockDownloadObject.mockRejectedValueOnce(
+      Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }),
+    );
+    mockExtractTextWithOcr.mockResolvedValueOnce("Recovered OCR markdown");
+    vi.mocked(chunkText).mockReturnValue(["Recovered OCR markdown"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.2]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1");
+
+    expect(mockExtractTextWithOcr).toHaveBeenCalledWith({
+      buffer: Buffer.from("pdf"),
+      documentName: "test.pdf",
+      userId: "user-1",
+    });
+    expect(mockUploadObject).toHaveBeenCalledWith(
+      "kb/kb-1/doc-1/test.pdf.extracted.md",
+      Buffer.from("Recovered OCR markdown", "utf-8"),
+      "text/markdown",
+    );
+  });
+
+  it("reuses existing .extracted.md sidecar without re-running OCR", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("");
+    mockDownloadObject.mockResolvedValueOnce(
+      Buffer.from("Cached OCR markdown", "utf-8"),
+    );
+    vi.mocked(chunkText).mockReturnValue(["Cached OCR markdown"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.3]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1");
+
+    expect(mockExtractTextWithOcr).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
+    expect(chunkText).toHaveBeenCalledWith("Cached OCR markdown");
+  });
+
+  it("rethrows non-404 S3 errors instead of running OCR unnecessarily", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("");
+    mockDownloadObject.mockRejectedValueOnce(new Error("S3 outage"));
+
+    await expect(
+      ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1"),
+    ).rejects.toThrow("S3 outage");
+    expect(mockExtractTextWithOcr).not.toHaveBeenCalled();
+  });
+
+  it("continues ingestion when caching the OCR sidecar fails with Error or non-Error", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("");
+    vi.mocked(chunkText).mockReturnValue(["Recovered OCR markdown"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.2]]);
+
+    mockDownloadObject.mockRejectedValueOnce(
+      Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }),
+    );
+    mockExtractTextWithOcr.mockResolvedValueOnce("Recovered OCR markdown");
+    mockUploadObject.mockRejectedValueOnce(new Error("Upload failed"));
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await expect(
+      ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1"),
+    ).resolves.toEqual({ chunkCount: 1, tokenCount: 6 });
+
+    mockDownloadObject.mockRejectedValueOnce(
+      Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }),
+    );
+    mockExtractTextWithOcr.mockResolvedValueOnce("Recovered OCR markdown");
+    mockUploadObject.mockRejectedValueOnce("String upload error");
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await expect(
+      ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1"),
+    ).resolves.toEqual({ chunkCount: 1, tokenCount: 6 });
+  });
+
+  it("ignores an empty cached sidecar and falls back to OCR", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("");
+    mockDownloadObject.mockResolvedValueOnce(Buffer.from("   ", "utf-8"));
+    mockExtractTextWithOcr.mockResolvedValueOnce("Recovered OCR markdown");
+    vi.mocked(chunkText).mockReturnValue(["Recovered OCR markdown"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.2]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1");
+
+    expect(mockExtractTextWithOcr).toHaveBeenCalledTimes(1);
+    expect(mockUploadObject).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs non-Error sidecar cleanup failures on concurrent delete", async () => {
+    mockEnv.RAG_MODE = "hybrid";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("hello world");
+    vi.mocked(chunkText).mockReturnValue(["chunk-1"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1, 0.2]]);
+    chainable.where.mockResolvedValueOnce([]);
+    mockDeleteObject.mockRejectedValueOnce("String sidecar error");
+
+    const res = await ingestDocumentPipeline(
+      makeDoc(),
+      Buffer.from("x"),
+      "user-1",
+    );
+
+    expect(res).toEqual({ chunkCount: 0, tokenCount: 0 });
+    expect(mockDeleteObject).toHaveBeenCalledWith(
+      "kb/kb-1/doc-1/test.pdf.extracted.md",
+    );
   });
 });

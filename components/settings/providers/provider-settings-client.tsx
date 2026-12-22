@@ -25,6 +25,7 @@ import type { UserSettingsRow } from "@/types/user/user-settings-row";
  */
 type ProviderSettingsClientProps = {
   initialSettings: UserSettingsRow | null;
+  ocrEnabled?: boolean;
 };
 
 /**
@@ -37,6 +38,7 @@ type ProviderSettingsClientProps = {
  */
 export function ProviderSettingsClient({
   initialSettings,
+  ocrEnabled = false,
 }: ProviderSettingsClientProps) {
   const [tab, setTab] = useQueryState(
     "tab",
@@ -126,6 +128,7 @@ export function ProviderSettingsClient({
           settings={settings}
           chatModels={chatModels}
           embeddingModels={embeddingModels}
+          ocrEnabled={ocrEnabled}
           onRefresh={refreshAll}
         />
       </SidebarTabsContent>

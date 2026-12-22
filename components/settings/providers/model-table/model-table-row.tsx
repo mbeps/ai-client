@@ -94,7 +94,10 @@ export const ModelTableRow = memo(function ModelTableRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="max-w-[140px] truncate" title={providerName}>
+      <TableCell
+        className="hidden max-w-[120px] truncate 2xl:table-cell"
+        title={providerName}
+      >
         {providerName}
       </TableCell>
       <TableCell>
@@ -110,12 +113,13 @@ export const ModelTableRow = memo(function ModelTableRow({
         <ModelContextCell model={model} />
       </TableCell>
       <TableCell>
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 size="sm"
                 variant="outline"
+                className="size-8 p-0"
                 disabled={isBusy}
                 onClick={() => onToggleEnabled(model, !model.isEnabled)}
                 aria-label={model.isEnabled ? "Disable model" : "Enable model"}
@@ -134,7 +138,13 @@ export const ModelTableRow = memo(function ModelTableRow({
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button size="sm" variant="outline" disabled={isBusy} asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="size-8 p-0"
+                disabled={isBusy}
+                asChild
+              >
                 <Link
                   href={ROUTES.SETTINGS.MODELS.detail(model.id)}
                   aria-label="Edit Model"
@@ -151,6 +161,7 @@ export const ModelTableRow = memo(function ModelTableRow({
               <Button
                 size="sm"
                 variant="destructive"
+                className="size-8 p-0"
                 disabled={isBusy}
                 onClick={() => onDelete(model)}
                 aria-label="Delete model"

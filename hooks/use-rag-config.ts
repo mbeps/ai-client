@@ -9,6 +9,7 @@ import {
 const DEFAULT_RAG_CONFIG: RagConfig = {
   ragMode: "hybrid",
   requiresEmbedding: true,
+  ocrEnabled: false,
 };
 
 /**

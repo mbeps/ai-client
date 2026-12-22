@@ -429,4 +429,36 @@ describe("generateStructuredObject", () => {
       expect.objectContaining({ timeout, abortSignal: controller.signal }),
     );
   });
+
+  it("forwards messages array to both primary and fallback generateText calls", async () => {
+    const messages = [{ role: "user" as const, content: "Extract JSON" }];
+
+    generateTextMock
+      .mockRejectedValueOnce(
+        new NoObjectGeneratedErrorMock({
+          message: "No object",
+          text: "",
+        }),
+      )
+      .mockResolvedValueOnce({
+        text: '{"title":"FromMessages","count":2}',
+      });
+
+    const result = await generateStructuredObject({
+      model,
+      schema: sampleSchema,
+      system: "System",
+      messages,
+    });
+
+    expect(result).toEqual({ title: "FromMessages", count: 2 });
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ messages }),
+    );
+    expect(generateTextMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ messages }),
+    );
+  });
 });

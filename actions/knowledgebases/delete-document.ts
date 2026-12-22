@@ -10,6 +10,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
+import { getExtractedSidecarKey } from "@/lib/rag/ocr-sidecar-key";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -97,6 +98,22 @@ export const deleteDocument = defineAction(
           error: err instanceof Error ? err.message : String(err),
         },
       );
+    }
+
+    if (doc.mimeType === "application/pdf") {
+      const sidecarKey = getExtractedSidecarKey(doc.s3Key);
+      try {
+        await deleteObject(sidecarKey);
+      } catch (err) {
+        log.warn(
+          "Failed to delete OCR sidecar object for deleted document (documentId: {documentId}, key: {key})",
+          {
+            documentId: validated.documentId,
+            key: sidecarKey,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+      }
     }
 
     try {

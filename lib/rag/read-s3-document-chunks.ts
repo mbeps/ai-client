@@ -1,6 +1,12 @@
+import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { chunkText } from "@/lib/rag/chunk-text";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
+import {
+  getExtractedSidecarKey,
+  isS3NotFoundError,
+  isSparsePdfText,
+} from "@/lib/rag/ocr-sidecar-key";
 import { downloadObject } from "@/lib/storage/download-object";
 import type { ScoredChunk } from "@/types/rag/chunk-result";
 
@@ -62,7 +68,23 @@ export async function readS3DocumentChunksByRange(
         const buffer = await downloadObject(s3Key, {
           maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
         });
-        const text = await extractTextFromBuffer(buffer, mimeType);
+        let text = await extractTextFromBuffer(buffer, mimeType);
+        if (env.KB_OCR_ENABLED && isSparsePdfText(text, mimeType)) {
+          try {
+            const sidecarBuffer = await downloadObject(
+              getExtractedSidecarKey(s3Key),
+              { maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES },
+            );
+            const sidecarText = sidecarBuffer.toString("utf-8");
+            if (sidecarText.trim().length > 0) {
+              text = sidecarText;
+            }
+          } catch (err) {
+            if (!isS3NotFoundError(err)) {
+              throw err;
+            }
+          }
+        }
         const parsedChunks = chunkText(text);
         cache?.set(documentId, parsedChunks);
         return parsedChunks;

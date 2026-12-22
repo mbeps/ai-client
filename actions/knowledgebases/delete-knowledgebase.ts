@@ -17,6 +17,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import { getExtractedSidecarKey } from "@/lib/rag/ocr-sidecar-key";
 import { deletePointsByKbIds } from "@/lib/rag/qdrant/delete-points-by-kb-ids";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -97,7 +98,7 @@ export const deleteKnowledgebase = defineAction(
     const { deletedIds, s3Keys } = await db.transaction(async (tx) => {
       // Fetch keys inside tx before the DB delete — kb_document rows cascade away with the KB.
       const docs = await tx
-        .select({ s3Key: kbDocument.s3Key })
+        .select({ s3Key: kbDocument.s3Key, mimeType: kbDocument.mimeType })
         .from(kbDocument)
         .where(
           and(
@@ -156,7 +157,11 @@ export const deleteKnowledgebase = defineAction(
 
       return {
         deletedIds: idsToUnbind,
-        s3Keys: docs.map((d) => d.s3Key),
+        s3Keys: docs.flatMap((d) =>
+          d.mimeType === "application/pdf"
+            ? [d.s3Key, getExtractedSidecarKey(d.s3Key)]
+            : [d.s3Key],
+        ),
       };
     });
 

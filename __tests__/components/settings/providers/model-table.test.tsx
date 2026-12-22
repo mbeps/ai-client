@@ -143,6 +143,9 @@ describe("ModelTableRow", () => {
     expect(modelCell).toHaveClass("max-w-[260px]");
     expect(modelCell).toHaveClass("md:max-w-[320px]");
 
+    const providerCell = screen.getByText("OpenRouter").closest("td");
+    expect(providerCell).toHaveClass("hidden", "2xl:table-cell");
+
     const typeBadge = screen.getByText("chat");
     expect(typeBadge).toHaveClass("capitalize");
     expect(typeBadge.querySelector("svg")).toBeInTheDocument();
