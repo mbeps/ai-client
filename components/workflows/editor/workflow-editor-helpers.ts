@@ -215,6 +215,20 @@ export function createDefaultWorkflowNode(
           requiresReview: false,
         },
       };
+    case "render_ui":
+      return {
+        id,
+        type,
+        name: "Render UI",
+        position,
+        data: {
+          kind: "render_ui",
+          variableName: buildUniqueVarName("ui", existingNodes),
+          templateName: "",
+          stateBindings: [],
+          waitForInput: false,
+        },
+      };
   }
 }
 

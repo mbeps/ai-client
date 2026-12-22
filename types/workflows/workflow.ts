@@ -15,7 +15,8 @@ export type WorkflowNodeType =
   | "if_condition"
   | "http_request"
   | "loop"
-  | "filter";
+  | "filter"
+  | "render_ui";
 
 /**
  * Supported Canvas artifact output formats for workflows.
@@ -237,6 +238,26 @@ export interface LoopNodeData {
 }
 
 /**
+ * Single typed state binding mapping a template state key to a mustache expression.
+ */
+export interface RenderUiStateBinding {
+  key: string;
+  valueTemplate: string;
+}
+
+/**
+ * Node data for a deterministic `render_ui` template rendering node (zero LLM calls).
+ */
+export interface RenderUiNodeData {
+  kind: "render_ui";
+  variableName: string;
+  templateName: string;
+  title?: string;
+  stateBindings: RenderUiStateBinding[];
+  waitForInput?: boolean;
+}
+
+/**
  * Discriminated union of all workflow node payloads.
  */
 export type WorkflowNodeData =
@@ -246,7 +267,8 @@ export type WorkflowNodeData =
   | IfConditionNodeData
   | HttpRequestNodeData
   | FilterNodeData
-  | LoopNodeData;
+  | LoopNodeData
+  | RenderUiNodeData;
 
 /**
  * Canvas node position in React Flow coordinates.

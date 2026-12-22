@@ -86,6 +86,27 @@ describe("createAgentWorkflowNode", () => {
     expect(n1.data.variableName).toBe("agent1");
     expect(n2.data.variableName).toBe("agent2");
   });
+
+  it("creates a default render_ui node with unique variableName and safe defaults", () => {
+    const first = createDefaultWorkflowNode("render_ui", { x: 10, y: 20 }, []);
+    const second = createDefaultWorkflowNode("render_ui", { x: 30, y: 40 }, [
+      first,
+    ]);
+
+    expect(first).toMatchObject({
+      type: "render_ui",
+      name: "Render UI",
+      position: { x: 10, y: 20 },
+      data: {
+        kind: "render_ui",
+        variableName: "ui1",
+        templateName: "",
+        stateBindings: [],
+        waitForInput: false,
+      },
+    });
+    expect(second.data.variableName).toBe("ui2");
+  });
 });
 
 describe("buildWorkflowPayload", () => {

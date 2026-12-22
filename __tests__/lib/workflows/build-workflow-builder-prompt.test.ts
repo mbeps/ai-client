@@ -66,6 +66,8 @@ describe("buildWorkflowBuilderSystemPrompt", () => {
     expect(prompt).toContain("loop");
     expect(prompt).toContain("filter");
     expect(prompt).toContain("http_request");
+    expect(prompt).toContain("render_ui");
+    expect(prompt).toContain("stateBindings");
     expect(prompt).toContain("User asked to add a filter.");
   });
 

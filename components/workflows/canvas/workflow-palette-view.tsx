@@ -6,6 +6,7 @@ import {
   Filter,
   GitBranch,
   Globe,
+  LayoutTemplate,
   type LucideIcon,
   Play,
   Repeat,
@@ -85,6 +86,13 @@ const TRIGGER_ACTION_ITEMS: PaletteNodeItem[] = [
     label: "HTTP Request",
     description: "Call an external REST API endpoint",
     icon: Globe,
+  },
+  {
+    type: "render_ui",
+    label: "Render UI",
+    description: "Render a saved UI template with zero LLM calls",
+    icon: LayoutTemplate,
+    iconClassName: "text-cyan-600 dark:text-cyan-400",
   },
 ];
 

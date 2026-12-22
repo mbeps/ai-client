@@ -51,6 +51,11 @@ vi.mock("@/lib/workflows/execute-http-node", () => ({
     mockExecuteHttpRequestNode(...args),
 }));
 
+const mockExecuteRenderUiNode = vi.fn();
+vi.mock("@/lib/workflows/execute-render-ui-node", () => ({
+  executeRenderUiNode: (...args: unknown[]) => mockExecuteRenderUiNode(...args),
+}));
+
 const mockResolveProvider = vi.fn();
 vi.mock("@/lib/chat/resolve-provider", () => ({
   resolveProvider: (...args: unknown[]) => mockResolveProvider(...args),
@@ -1290,5 +1295,143 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       emit: vi.fn(),
     });
     expect(aiNoSharedCanvas.status).toBe("completed");
+  });
+
+  it("dispatches render_ui nodes to executeRenderUiNode and threads state/artifact", async () => {
+    const uiArtifact = {
+      id: "run-1-ui-1",
+      type: "ui" as const,
+      title: "Metrics",
+      content: '{"root":"c","elements":{}}',
+    };
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: 'Rendered UI template "metrics"',
+      artifact: uiArtifact,
+      outputAttachmentId: "att-ui-1",
+      currentOutputAttachmentIds: ["att-prev", "att-ui-1"],
+      state: { total: 42 },
+    });
+
+    const out = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-1",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi",
+          templateName: "metrics",
+          stateBindings: [{ key: "total", valueTemplate: "{{step1.total}}" }],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: { step1: { total: 42 } },
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-prev"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+
+    expect(out.status).toBe("completed");
+    if (out.status === "completed") {
+      expect(out.activeHandles).toEqual(["main"]);
+      expect(out.contextEntry).toEqual({
+        artifact: uiArtifact,
+        outputAttachmentId: "att-ui-1",
+        state: { total: 42 },
+      });
+      expect(out.outputAttachmentIds).toEqual(["att-prev", "att-ui-1"]);
+      expect(out.activeArtifact).toEqual(uiArtifact);
+      expect(out.nodeState.artifact).toEqual(uiArtifact);
+      expect(out.nodeState.outputAttachmentId).toBe("att-ui-1");
+    }
+
+    // sharedCanvas: false clears activeArtifact
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: 'Rendered UI template "metrics"',
+      artifact: uiArtifact,
+      outputAttachmentId: undefined,
+      currentOutputAttachmentIds: [],
+      state: {},
+    });
+    const noShared = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-2",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi2",
+          templateName: "metrics",
+          stateBindings: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: {
+        ...baseWorkflowRow,
+        canvasConfig: {
+          enabled: true,
+          allowedTypes: ["ui"],
+          sharedCanvas: false,
+        },
+      },
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(noShared.status).toBe("completed");
+    if (noShared.status === "completed") {
+      expect(noShared.activeArtifact).toBeNull();
+    }
+
+    // Failure path fails the workflow run cleanly
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "failed",
+      errorMessage: 'UI template "metrics" is missing or disabled.',
+    });
+    const failedOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-3",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi3",
+          templateName: "metrics",
+          stateBindings: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(failedOut).toEqual({ status: "failed" });
   });
 });

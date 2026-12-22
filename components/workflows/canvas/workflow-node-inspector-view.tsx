@@ -5,6 +5,7 @@ import {
   Filter,
   GitBranch,
   Globe,
+  LayoutTemplate,
   Play,
   Repeat,
   Sparkles,
@@ -21,7 +22,9 @@ import { FilterConfig } from "@/components/workflows/canvas/config-sections/filt
 import { HttpRequestConfig } from "@/components/workflows/canvas/config-sections/http-request-config";
 import { IfConditionConfig } from "@/components/workflows/canvas/config-sections/if-condition-config";
 import { LoopConfig } from "@/components/workflows/canvas/config-sections/loop-config";
+import { RenderUiConfig } from "@/components/workflows/canvas/config-sections/render-ui-config";
 import { TriggerConfig } from "@/components/workflows/canvas/config-sections/trigger-config";
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -59,6 +62,8 @@ function getUpstreamNodeVariables(
     );
   } else if (upstream.data.kind === "filter") {
     vars.push(`${varName}.items`);
+  } else if (upstream.data.kind === "render_ui") {
+    vars.push(`${varName}.state`);
   }
 
   return vars;
@@ -106,6 +111,8 @@ function getNodeIcon(kind: WorkflowNodeType) {
       return Filter;
     case "http_request":
       return Globe;
+    case "render_ui":
+      return LayoutTemplate;
   }
 }
 
@@ -182,6 +189,26 @@ export function WorkflowNodeInspectorView({
       updateData({ itemsTemplate: token });
     } else if (node.data.kind === "filter") {
       updateData({ itemsTemplate: token });
+    } else if (node.data.kind === "render_ui") {
+      const emptyIdx = node.data.stateBindings.findIndex(
+        (b) => !b.valueTemplate.trim(),
+      );
+      if (emptyIdx !== -1) {
+        updateData({
+          stateBindings: node.data.stateBindings.map((binding, idx) =>
+            idx === emptyIdx ? { ...binding, valueTemplate: token } : binding,
+          ),
+        });
+      } else if (node.data.stateBindings.length < 50) {
+        const key = varName.split(".").pop() || varName;
+        if (FORBIDDEN_UI_STATE_KEYS.has(key)) return;
+        updateData({
+          stateBindings: [
+            ...node.data.stateBindings,
+            { key, valueTemplate: token },
+          ],
+        });
+      }
     }
   };
 
@@ -285,6 +312,10 @@ export function WorkflowNodeInspectorView({
 
           {node.data.kind === "http_request" && (
             <HttpRequestConfig data={node.data} onChange={updateData} />
+          )}
+
+          {node.data.kind === "render_ui" && (
+            <RenderUiConfig data={node.data} onChange={updateData} />
           )}
 
           <div className="border-t pt-4">

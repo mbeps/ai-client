@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
@@ -259,8 +260,32 @@ const loopNodeDataSchema = z.object({
   maxIterations: z.number().int().min(1).max(50).default(20),
 });
 
+const renderUiStateBindingSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "State key is required")
+    .max(100, "State key must be 100 characters or fewer")
+    .refine(
+      (key) => !FORBIDDEN_UI_STATE_KEYS.has(key),
+      "State key is forbidden",
+    ),
+  valueTemplate: z.string().max(4000),
+});
+
+const renderUiNodeDataSchema = z.object({
+  kind: z.literal("render_ui"),
+  variableName: variableNameField,
+  templateName: z.string().trim().max(100),
+  title: z.string().trim().max(200).optional(),
+  stateBindings: z
+    .array(renderUiStateBindingSchema)
+    .max(50, "At most 50 state bindings are allowed"),
+  waitForInput: z.boolean().optional(),
+});
+
 /**
- * Discriminated union schema for all 7 workflow node payloads.
+ * Discriminated union schema for all 8 workflow node payloads.
  */
 const workflowNodeDataSchema = z.discriminatedUnion("kind", [
   manualTriggerNodeDataSchema,
@@ -270,6 +295,7 @@ const workflowNodeDataSchema = z.discriminatedUnion("kind", [
   httpRequestNodeDataSchema,
   filterNodeDataSchema,
   loopNodeDataSchema,
+  renderUiNodeDataSchema,
 ]);
 
 /**
@@ -286,6 +312,7 @@ export const workflowNodeSchema = z
       "http_request",
       "loop",
       "filter",
+      "render_ui",
     ]),
     name: nameField,
     position: z.object({
