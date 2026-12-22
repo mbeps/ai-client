@@ -1,3 +1,4 @@
+import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { executeToolDownloadFallback } from "@/lib/chat/tool-download-fallback";
@@ -19,6 +20,7 @@ export async function completeAssistantResponse(
   params: CompleteAssistantResponseParams,
 ): Promise<void> {
   const {
+    userId,
     chatId,
     assistantMessageId,
     userMessageId,
@@ -50,12 +52,17 @@ export async function completeAssistantResponse(
   const finishReason = await safeFinishReason;
   const usage = await safeUsage;
 
+  const uiSnapshots = userId
+    ? await expandUiTemplateSnapshots(userId, accumulatedText)
+    : undefined;
+
   const metadata = buildAssistantFinishMetadata({
     model: resolvedModelId,
     reasoning: accumulatedReasoning,
     completedTools,
     usage,
     finishReason,
+    uiSnapshots,
   });
 
   // Pre-persistence abort check: halt if aborted during completion processing

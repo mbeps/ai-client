@@ -1,5 +1,6 @@
 import { PROMPTS } from "@/config/prompts";
 import { getInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
+import { formatUiTemplateCatalog } from "@/lib/generative-ui/template-utils";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
 import { formatSubagentManifest } from "@/lib/subagents/format-subagent-manifest";
@@ -7,6 +8,7 @@ import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Skill, SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
 /**
  * Optional layers composed into the system prompt on top of the three
@@ -25,6 +27,7 @@ export interface SystemPromptOptions {
   canvasArtifacts?: ArtifactData[];
   compactionSummary?: string;
   isInteractiveUiEnabled?: boolean;
+  availableUiTemplates?: UiTemplateSummary[];
 }
 
 /**
@@ -205,7 +208,17 @@ export function buildSystemPrompt(
 
   // Interactive UI catalog instructions (works for any model regardless of tool support)
   if (options.isInteractiveUiEnabled) {
-    systemParts.push(getInteractiveUiSystemPrompt());
+    const uiPrompt = getInteractiveUiSystemPrompt();
+    const templateCatalog =
+      options.availableUiTemplates && options.availableUiTemplates.length > 0
+        ? formatUiTemplateCatalog(
+            options.availableUiTemplates,
+            Boolean(supportsTools),
+          )
+        : "";
+    systemParts.push(
+      templateCatalog ? `${uiPrompt}\n\n${templateCatalog}` : uiPrompt,
+    );
   }
 
   if (systemParts.length === 0) {

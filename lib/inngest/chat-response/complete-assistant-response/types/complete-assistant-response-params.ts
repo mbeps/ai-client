@@ -8,6 +8,7 @@ import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-respo
  * @author Maruf Bepary
  */
 export interface CompleteAssistantResponseParams {
+  userId?: string;
   chatId: string;
   assistantMessageId: string;
   userMessageId: string;

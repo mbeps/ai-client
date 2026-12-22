@@ -239,6 +239,7 @@ function CodeBlock({ language, value }: { language?: string; value: string }) {
 interface MarkdownStreamingContextValue {
   isStreaming: boolean;
   trailingUnclosedFence: TrailingUnclosedGenerativeUIFence | null;
+  uiSnapshots?: Record<string, string>;
 }
 
 const MarkdownStreamingContext = createContext<MarkdownStreamingContextValue>({
@@ -247,7 +248,7 @@ const MarkdownStreamingContext = createContext<MarkdownStreamingContextValue>({
 });
 
 const MarkdownPre: Components["pre"] = ({ node, children }) => {
-  const { isStreaming, trailingUnclosedFence } = useContext(
+  const { isStreaming, trailingUnclosedFence, uiSnapshots } = useContext(
     MarkdownStreamingContext,
   );
   const codeEl = (Array.isArray(children) ? children[0] : children) as
@@ -270,6 +271,7 @@ const MarkdownPre: Components["pre"] = ({ node, children }) => {
         rawSpec={rawCode}
         isStreaming={isStreaming}
         isUnclosed={isUnclosed}
+        uiSnapshots={uiSnapshots}
       />
     );
   }
@@ -467,18 +469,20 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   className,
   isStreaming = false,
+  uiSnapshots,
 }: {
   content: string;
   className?: string;
   isStreaming?: boolean;
+  uiSnapshots?: Record<string, string>;
 }) {
   const trailingUnclosedFence = useMemo(
     () => (isStreaming ? getTrailingUnclosedGenerativeUIFence(content) : null),
     [isStreaming, content],
   );
   const streamingContext = useMemo(
-    () => ({ isStreaming, trailingUnclosedFence }),
-    [isStreaming, trailingUnclosedFence],
+    () => ({ isStreaming, trailingUnclosedFence, uiSnapshots }),
+    [isStreaming, trailingUnclosedFence, uiSnapshots],
   );
 
   return (

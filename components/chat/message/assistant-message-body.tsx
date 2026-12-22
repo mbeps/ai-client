@@ -21,6 +21,7 @@ export interface AssistantMessageBodyProps {
   onToggleArtifact?: (artifact: ArtifactData) => void;
   createdAt?: string | Date;
   isStreaming?: boolean;
+  uiSnapshots?: Record<string, string>;
 }
 
 /**
@@ -39,6 +40,7 @@ export function AssistantMessageBody({
   onToggleArtifact,
   createdAt,
   isStreaming = false,
+  uiSnapshots,
 }: AssistantMessageBodyProps) {
   return (
     <>
@@ -55,7 +57,11 @@ export function AssistantMessageBody({
       {messageDownloads.map((dl) => (
         <DownloadCard key={dl.id} item={dl} createdAt={createdAt} />
       ))}
-      <MarkdownRenderer content={content} isStreaming={isStreaming} />
+      <MarkdownRenderer
+        content={content}
+        isStreaming={isStreaming}
+        uiSnapshots={uiSnapshots}
+      />
     </>
   );
 }

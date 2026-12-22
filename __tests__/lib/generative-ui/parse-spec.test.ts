@@ -486,4 +486,29 @@ describe("parseGenerativeUISpec", () => {
       });
     }
   });
+
+  it("rejects unexpanded top-level $use template references", () => {
+    const result = parseGenerativeUISpec(
+      JSON.stringify({ $use: "email-draft", state: { to: "a@b.com" } }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("expanded before rendering");
+    }
+  });
+
+  it("rejects nested $use references inside elements", () => {
+    const result = parseGenerativeUISpec(
+      JSON.stringify({
+        root: "card",
+        elements: {
+          card: { type: "Card", $use: "other", props: {} },
+        },
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("Nested template references");
+    }
+  });
 });

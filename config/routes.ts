@@ -133,6 +133,7 @@ export const ROUTES = {
     INTERACTIVE_UI: {
       path: `${SETTINGS_BASE}/interactive-ui` as const,
       name: "Interactive UI",
+      detail: (id: string) => `${SETTINGS_BASE}/interactive-ui/${id}` as const,
     },
     MEMORY: { path: `${SETTINGS_BASE}/memory` as const, name: "Memory" },
   },

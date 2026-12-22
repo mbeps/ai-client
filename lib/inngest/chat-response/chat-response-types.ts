@@ -11,6 +11,7 @@ import type {
   ToolPermissionMode,
 } from "@/types/tool/approval";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
 export type ResolvedChatProvider = Awaited<
   ReturnType<typeof resolveProvider>
@@ -53,6 +54,7 @@ export interface BuildOrchestratorToolSetParams {
     availableSkills: SkillSummary[];
     userSkills?: SkillRow[];
     linkedSubagents?: Agent[];
+    availableUiTemplates?: UiTemplateSummary[];
   };
   fileAttachments: Array<{ name: string; key: string; type?: string }>;
   isMemoryEnabled: boolean;
@@ -62,6 +64,7 @@ export interface BuildOrchestratorToolSetParams {
   workerResolved: ResolvedChatProvider | null;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
   preUnlockedToolNames?: ReadonlySet<string>;
+  isInteractiveUiEnabled?: boolean;
   wrapSubagentTools?: (workerTools: ToolSet, targetAgent: Agent) => ToolSet;
 }
 

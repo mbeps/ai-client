@@ -27,6 +27,7 @@ export function buildAssistantFinishMetadata({
   pendingApprovals,
   approvalRound,
   parentUserMessageId,
+  uiSnapshots,
 }: {
   model: string;
   reasoning: string;
@@ -38,6 +39,7 @@ export function buildAssistantFinishMetadata({
   pendingApprovals?: PendingApproval[];
   approvalRound?: number;
   parentUserMessageId?: string;
+  uiSnapshots?: Record<string, string>;
 }): string {
   const hasPendingApprovals =
     Array.isArray(pendingApprovals) && pendingApprovals.length > 0;
@@ -76,5 +78,8 @@ export function buildAssistantFinishMetadata({
     ...(pendingApprovals !== undefined ? { pendingApprovals } : {}),
     ...(approvalRound !== undefined ? { approvalRound } : {}),
     ...(parentUserMessageId !== undefined ? { parentUserMessageId } : {}),
+    ...(uiSnapshots && Object.keys(uiSnapshots).length > 0
+      ? { uiSnapshots }
+      : {}),
   });
 }

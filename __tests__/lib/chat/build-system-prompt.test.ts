@@ -236,4 +236,59 @@ describe("buildSystemPrompt (T4A.5 — plain string)", () => {
     expect(result).toContain("## Earlier Conversation Summary");
     expect(result).toContain("Earlier summary details.");
   });
+
+  it("injects available_ui_templates catalog when interactive UI is enabled", () => {
+    const withTools = buildSystemPrompt(null, null, null, false, {
+      isInteractiveUiEnabled: true,
+      supportsTools: true,
+      availableUiTemplates: [
+        {
+          name: "email-draft",
+          description: "Compose an email draft",
+          defaultState: { to: "", subject: "" },
+        },
+      ],
+    });
+    expect(withTools).toContain("<available_ui_templates>");
+    expect(withTools).toContain("email-draft");
+    expect(withTools).toContain("load_ui_template");
+
+    const withoutTools = buildSystemPrompt(null, null, null, false, {
+      isInteractiveUiEnabled: true,
+      supportsTools: false,
+      availableUiTemplates: [
+        {
+          name: "email-draft",
+          description: "Compose an email draft",
+          defaultState: { to: "" },
+        },
+      ],
+    });
+    expect(withoutTools).toContain("<available_ui_templates>");
+    expect(withoutTools).not.toContain("load_ui_template");
+
+    const emptyTemplates = buildSystemPrompt(null, null, null, false, {
+      isInteractiveUiEnabled: true,
+      supportsTools: true,
+      availableUiTemplates: [],
+    });
+    expect(emptyTemplates).toContain("## Interactive UI");
+    expect(emptyTemplates).not.toContain("<available_ui_templates>");
+  });
+
+  it("caps user memories at MAX_MEMORY_PROMPT_CHARS", () => {
+    const result = buildSystemPrompt(null, null, null, false, {
+      userMemories: ["A".repeat(9_000), "B".repeat(100)],
+      canSaveMemory: true,
+    });
+    expect(result).toContain("<user_memories>");
+    expect(result).toContain("save_memory");
+    expect(result).not.toContain("B".repeat(100));
+
+    const multi = buildSystemPrompt(null, null, null, false, {
+      userMemories: ["C".repeat(4_500), "D".repeat(4_500)],
+    });
+    expect(multi).toContain("C".repeat(4_500));
+    expect(multi).not.toContain("D".repeat(4_500));
+  });
 });

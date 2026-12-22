@@ -14,6 +14,7 @@ import * as projectSchema from "@/drizzle/schemas/project-schema";
 import * as promptSchema from "@/drizzle/schemas/prompt-schema";
 import * as skillSchema from "@/drizzle/schemas/skill-schema";
 import * as subagentSchema from "@/drizzle/schemas/subagent-schema";
+import * as uiTemplateSchema from "@/drizzle/schemas/ui-template-schema";
 import * as userMemorySchema from "@/drizzle/schemas/user-memory-schema";
 import * as userSettingsSchema from "@/drizzle/schemas/user-settings-schema";
 import * as workflowSchema from "@/drizzle/schemas/workflow-schema";
@@ -33,6 +34,7 @@ const schema = {
   ...promptSchema,
   ...skillSchema,
   ...subagentSchema,
+  ...uiTemplateSchema,
   ...userMemorySchema,
   ...userSettingsSchema,
   ...workflowSchema,

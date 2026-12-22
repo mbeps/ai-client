@@ -1,5 +1,13 @@
 import { tool } from "ai";
 import { PROMPTS } from "@/config/prompts";
+import {
+  findEnabledUiTemplate,
+  touchUiTemplatesLastUsed,
+} from "@/lib/chat/resolve-ui-template";
+import {
+  expandTemplateSpec,
+  parseTemplateRef,
+} from "@/lib/generative-ui/template-utils";
 import { getLogger } from "@/lib/logger";
 import { manageArtifactSchema } from "@/schemas/chat/chat";
 
@@ -22,13 +30,43 @@ function normaliseSheetsData(sheets: unknown[]): unknown[] {
   });
 }
 
+async function resolveArtifactUiTemplateContent(
+  userId: string,
+  content: string,
+): Promise<{ ok: true; content: string } | { ok: false; message: string }> {
+  const templateRef = parseTemplateRef(content);
+  if (!templateRef) {
+    return { ok: true, content };
+  }
+
+  const found = await findEnabledUiTemplate(userId, templateRef.slug);
+  if (!found) {
+    return {
+      ok: false,
+      message: `UI template "${templateRef.slug}" not found`,
+    };
+  }
+
+  const expanded = expandTemplateSpec(
+    found.spec,
+    found.defaultState ?? {},
+    templateRef.state,
+  );
+  if (!expanded.ok) {
+    return { ok: false, message: expanded.error };
+  }
+
+  void touchUiTemplatesLastUsed(userId, [found.id]);
+  return { ok: true, content: JSON.stringify(expanded.spec) };
+}
+
 /**
  * Registers the internal manage_artifact tool for interactive artifacts.
  *
  * @returns Object with manage_artifact tool definition
  * @author Maruf Bepary
  */
-export function registerArtifactTool() {
+export function registerArtifactTool(userId?: string) {
   return {
     manage_artifact: tool({
       description: PROMPTS.TOOLS.MANAGE_ARTIFACT.DESCRIPTION,
@@ -63,6 +101,17 @@ export function registerArtifactTool() {
               // Fallback to raw string if it's not valid JSON
               content = args.sheets;
             }
+          }
+
+          if (args.type === "ui" && userId) {
+            const resolved = await resolveArtifactUiTemplateContent(
+              userId,
+              content,
+            );
+            if (!resolved.ok) {
+              return { success: false, message: resolved.message };
+            }
+            content = resolved.content;
           }
 
           const normalizedArgs = {

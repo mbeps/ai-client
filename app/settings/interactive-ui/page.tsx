@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { InteractiveUiCatalog } from "@/components/settings/interactive-ui-catalog";
 import { PageContainer } from "@/components/shared/page-container";
 import {
@@ -16,7 +17,9 @@ export default async function InteractiveUiSettingsPage() {
 
   return (
     <PageContainer className="space-y-8">
-      <InteractiveUiCatalog groups={groups} actions={actions} />
+      <Suspense fallback={null}>
+        <InteractiveUiCatalog groups={groups} actions={actions} />
+      </Suspense>
     </PageContainer>
   );
 }

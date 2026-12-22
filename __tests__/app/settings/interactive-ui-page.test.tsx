@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import InteractiveUiSettingsPage from "@/app/settings/interactive-ui/page";
 import { InteractiveUiCatalog } from "@/components/settings/interactive-ui-catalog";
@@ -8,9 +10,13 @@ import {
 } from "@/config/interactive-ui-catalog-meta";
 import { generativeUICatalog } from "@/lib/generative-ui/catalog";
 
+function withNuqs(ui: ReactNode) {
+  return <NuqsTestingAdapter>{ui}</NuqsTestingAdapter>;
+}
+
 describe("InteractiveUiSettingsPage", () => {
   it("renders every catalogued component, usage note, and category counts", async () => {
-    render(await InteractiveUiSettingsPage());
+    render(withNuqs(await InteractiveUiSettingsPage()));
 
     expect(
       screen.getByRole("heading", { name: "Interactive UI" }),
@@ -42,7 +48,7 @@ describe("InteractiveUiSettingsPage", () => {
   });
 
   it("renders the Supported Actions section with sendChatMessage", async () => {
-    render(await InteractiveUiSettingsPage());
+    render(withNuqs(await InteractiveUiSettingsPage()));
 
     const actionsHeading = screen.getByRole("heading", {
       name: "Supported Actions",
@@ -61,7 +67,7 @@ describe("InteractiveUiSettingsPage", () => {
   });
 
   it("toggles previews for all UI entries via Show all / Hide all previews", async () => {
-    render(await InteractiveUiSettingsPage());
+    render(withNuqs(await InteractiveUiSettingsPage()));
 
     const toggleAll = screen.getByRole("button", {
       name: "Show all previews",
@@ -94,7 +100,7 @@ describe("InteractiveUiSettingsPage", () => {
   });
 
   it("expands a single card preview from the collapsed state", async () => {
-    render(await InteractiveUiSettingsPage());
+    render(withNuqs(await InteractiveUiSettingsPage()));
 
     const previewButtons = screen.getAllByRole("button", { name: "Preview" });
     expect(previewButtons[0]).toHaveAttribute("aria-expanded", "false");
@@ -114,24 +120,26 @@ describe("InteractiveUiSettingsPage", () => {
     const [firstAction] = getInteractiveUiActions();
 
     const { rerender } = render(
-      <InteractiveUiCatalog
-        groups={[["Layout", [firstItem]]]}
-        actions={[
-          {
-            ...firstAction,
-            params: [
-              ...firstAction.params,
-              { name: "context", type: "string", required: false },
-            ],
-          },
-        ]}
-      />,
+      withNuqs(
+        <InteractiveUiCatalog
+          groups={[["Layout", [firstItem]]]}
+          actions={[
+            {
+              ...firstAction,
+              params: [
+                ...firstAction.params,
+                { name: "context", type: "string", required: false },
+              ],
+            },
+          ]}
+        />,
+      ),
     );
     expect(screen.getByText("1 component")).toBeInTheDocument();
     expect(screen.getByText("1 action")).toBeInTheDocument();
     expect(screen.getByText(/context\?:/)).toBeInTheDocument();
 
-    rerender(<InteractiveUiCatalog groups={[]} actions={[]} />);
+    rerender(withNuqs(<InteractiveUiCatalog groups={[]} actions={[]} />));
     expect(
       screen.getByRole("button", { name: "Show all previews" }),
     ).toHaveAttribute("aria-pressed", "false");
