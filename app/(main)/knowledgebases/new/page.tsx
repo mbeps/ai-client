@@ -87,7 +87,7 @@ export default function NewKnowledgebasePage() {
       >
         <Link href={ROUTES.KNOWLEDGEBASES.path}>
           <ChevronLeft className="mr-1 h-4 w-4" />
-          Back to Knowledgebases
+          Back to Knowledge Bases
         </Link>
       </Button>
 

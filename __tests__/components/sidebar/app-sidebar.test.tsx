@@ -461,7 +461,7 @@ describe("AppSidebar", () => {
       [ROUTES.SEARCH.path, /search/i],
       [ROUTES.PROJECTS.detail("p-1"), /projects/i],
       [ROUTES.AGENTS.detail("a-1"), /agents/i],
-      [ROUTES.KNOWLEDGEBASES.detail("kb-1"), /knowledgebases/i],
+      [ROUTES.KNOWLEDGEBASES.detail("kb-1"), /knowledge bases/i],
       [ROUTES.JOBS.path, /running jobs/i],
     ];
 

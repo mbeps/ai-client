@@ -131,23 +131,30 @@ describe("deleteKnowledgebase — S3 cleanup (T2.4)", () => {
     );
   });
 
-  it("sends DeleteObjectCommand per document key", async () => {
+  it("sends DeleteObjectCommand per document key and only PDF .extracted.md sidecars", async () => {
     selectResult = [
-      { s3Key: "kb/kb-1/doc-1/file.pdf" },
-      { s3Key: "kb/kb-1/doc-2/notes.txt" },
+      { s3Key: "kb/kb-1/doc-1/file.pdf", mimeType: "application/pdf" },
+      { s3Key: "kb/kb-1/doc-2/notes.txt", mimeType: "text/plain" },
     ];
     sendMock.mockResolvedValue({});
 
     const result = await deleteKnowledgebase([KB_1]);
 
-    expect(sendMock).toHaveBeenCalledTimes(2);
+    expect(sendMock).toHaveBeenCalledTimes(3);
     expect(sendMock).toHaveBeenNthCalledWith(
       1,
       expect.any(DeleteObjectCommand),
     );
+    const keys = sendMock.mock.calls.map(
+      (call) => (call[0] as DeleteObjectCommand).input.Key,
+    );
+    expect(keys).toEqual([
+      "kb/kb-1/doc-1/file.pdf",
+      "kb/kb-1/doc-1/file.pdf.extracted.md",
+      "kb/kb-1/doc-2/notes.txt",
+    ]);
     const cmd1 = sendMock.mock.calls[0][0] as DeleteObjectCommand;
     expect(cmd1.input.Bucket).toBe("test-bucket");
-    expect(cmd1.input.Key).toBe("kb/kb-1/doc-1/file.pdf");
     expect(result).toEqual({ ok: true, value: { deletedCount: 1 } });
   });
 

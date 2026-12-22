@@ -1,4 +1,5 @@
 import { Database } from "lucide-react";
+import { getRagConfig } from "@/actions/knowledgebases/get-rag-config";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { PageHeader } from "@/components/page-header";
 import { ProviderSettingsClient } from "@/components/settings/providers/provider-settings-client";
@@ -15,8 +16,12 @@ import { requireSession } from "@/lib/auth/require-session";
  */
 export default async function ProviderSettingsPage() {
   await requireSession();
-  const settingsRes = await getUserSettings();
+  const [settingsRes, ragConfigRes] = await Promise.all([
+    getUserSettings(),
+    getRagConfig(),
+  ]);
   const settings = settingsRes.ok ? settingsRes.value : null;
+  const ocrEnabled = ragConfigRes.ok ? ragConfigRes.value.ocrEnabled : false;
 
   return (
     <PageContainer className="space-y-6">
@@ -25,7 +30,10 @@ export default async function ProviderSettingsPage() {
         title="Providers"
         description="Manage AI providers, models, defaults, and registry imports/exports."
       />
-      <ProviderSettingsClient initialSettings={settings} />
+      <ProviderSettingsClient
+        initialSettings={settings}
+        ocrEnabled={ocrEnabled}
+      />
     </PageContainer>
   );
 }

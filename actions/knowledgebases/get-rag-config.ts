@@ -15,12 +15,13 @@ import type { Result } from "@/types/result";
 export type RagConfig = {
   ragMode: RagMode;
   requiresEmbedding: boolean;
+  ocrEnabled: boolean;
 };
 
 /**
  * Returns the active server RAG mode and whether embedding models are required.
  *
- * @returns Result containing `{ ragMode, requiresEmbedding }`.
+ * @returns Result containing `{ ragMode, requiresEmbedding, ocrEnabled }`.
  * @author Maruf Bepary
  */
 export const getRagConfig = defineAction(
@@ -30,6 +31,7 @@ export const getRagConfig = defineAction(
     return ok({
       ragMode: env.RAG_MODE,
       requiresEmbedding: env.RAG_MODE !== "file_read",
+      ocrEnabled: env.KB_OCR_ENABLED,
     });
   },
 );

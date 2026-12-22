@@ -121,6 +121,11 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   RAG_MODE: z.enum(RAG_MODES).default("hybrid"),
   QDRANT_URL: optionalUrlEnv(),
   QDRANT_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  KB_OCR_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  KB_OCR_PAGES_PER_BATCH: positiveIntEnv(5, 1),
 });
 
 /**
@@ -224,6 +229,8 @@ export function validateEnv(
         RAG_MODE: process.env.RAG_MODE,
         QDRANT_URL: process.env.QDRANT_URL,
         QDRANT_API_KEY: process.env.QDRANT_API_KEY,
+        KB_OCR_ENABLED: process.env.KB_OCR_ENABLED,
+        KB_OCR_PAGES_PER_BATCH: process.env.KB_OCR_PAGES_PER_BATCH,
       }
     : {
         NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD:

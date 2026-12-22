@@ -243,11 +243,13 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
               <TableHead className="max-w-[260px] md:max-w-[320px]">
                 Model
               </TableHead>
-              <TableHead className="w-[140px]">Provider</TableHead>
-              <TableHead className="w-[90px]">Type</TableHead>
-              <TableHead className="min-w-[160px]">Capabilities</TableHead>
-              <TableHead className="w-[120px]">Context</TableHead>
-              <TableHead className="w-[130px] text-right">Actions</TableHead>
+              <TableHead className="hidden w-[120px] 2xl:table-cell">
+                Provider
+              </TableHead>
+              <TableHead className="w-[88px]">Type</TableHead>
+              <TableHead className="w-[116px]">Capabilities</TableHead>
+              <TableHead className="w-[88px]">Context</TableHead>
+              <TableHead className="w-[104px] text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

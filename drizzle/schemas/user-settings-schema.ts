@@ -32,6 +32,10 @@ export const userSettings = pgTable(
     defaultKbModelId: text("default_kb_model_id").references(() => aiModel.id, {
       onDelete: "set null",
     }),
+    defaultOcrModelId: text("default_ocr_model_id").references(
+      () => aiModel.id,
+      { onDelete: "set null" },
+    ),
     memoryEnabled: boolean("memory_enabled").notNull().default(true),
     defaultAutoApprove: boolean("default_auto_approve")
       .notNull()
@@ -47,5 +51,6 @@ export const userSettings = pgTable(
       table.defaultEmbeddingModelId,
     ),
     index("user_settings_default_kb_model_id_idx").on(table.defaultKbModelId),
+    index("user_settings_default_ocr_model_id_idx").on(table.defaultOcrModelId),
   ],
 );

@@ -35,7 +35,7 @@ export default function KnowledgebasesPage() {
         ) : undefined
       }
       icon={<Database className="text-primary h-8 w-8" />}
-      title="Knowledgebases"
+      title="Knowledge Bases"
       description="Manage your documents and global context."
       items={knowledgebases}
       isLoading={isLoading}

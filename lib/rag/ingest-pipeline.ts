@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { env } from "@/config/env";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -15,10 +16,19 @@ import {
   extractTextFromBuffer,
   MAX_DOCUMENT_CHARS_LIMIT,
 } from "@/lib/rag/extract-text-server";
+import { extractTextWithOcr } from "@/lib/rag/extract-text-with-ocr";
 import { generateDocumentRelations } from "@/lib/rag/generate-document-relations";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
+import {
+  getExtractedSidecarKey,
+  isS3NotFoundError,
+  isSparsePdfText,
+} from "@/lib/rag/ocr-sidecar-key";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { upsertChunkPoints } from "@/lib/rag/qdrant/upsert-chunk-points";
+import { deleteObject } from "@/lib/storage/delete-object";
+import { downloadObject } from "@/lib/storage/download-object";
+import { uploadObject } from "@/lib/storage/upload-object";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type {
   KbIngestStepEntry,
@@ -27,6 +37,83 @@ import type {
 } from "@/types/knowledgebase/kb-ingest-steps";
 
 const log = getLogger(["app", "rag", "pipeline"]);
+
+/**
+ * Determines whether extracted PDF text should fall back to OCR.
+ */
+function needsOcrFallback(text: string, mimeType: string): boolean {
+  return env.KB_OCR_ENABLED && isSparsePdfText(text, mimeType);
+}
+
+/**
+ * Best-effort deletes the OCR sidecar object when a document is removed concurrently.
+ */
+async function deleteSidecarBestEffort(s3Key: string, docId: string) {
+  const sidecarKey = getExtractedSidecarKey(s3Key);
+  await deleteObject(sidecarKey).catch((err) => {
+    log.warn(
+      "Failed to clean up OCR sidecar after concurrent deletion (documentId: {docId}, key: {key}): {error}",
+      {
+        docId,
+        key: sidecarKey,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    );
+  });
+}
+
+/**
+ * Reuses a cached `.extracted.md` sidecar when present; otherwise runs OCR
+ * and best-effort persists the extracted Markdown back to S3.
+ */
+async function resolveOcrText(
+  doc: KbDocumentRow,
+  buffer: Buffer,
+  userId: string,
+): Promise<string> {
+  const sidecarKey = getExtractedSidecarKey(doc.s3Key);
+
+  try {
+    const cached = await downloadObject(sidecarKey, {
+      maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
+    });
+    const cachedText = cached.toString("utf-8");
+    if (cachedText.trim().length > 0) {
+      log.debug("Reusing OCR sidecar for document (id: {docId}, key: {key})", {
+        docId: doc.id,
+        key: sidecarKey,
+      });
+      return cachedText;
+    }
+  } catch (err) {
+    if (!isS3NotFoundError(err)) {
+      throw err;
+    }
+  }
+
+  const ocrText = await extractTextWithOcr({
+    buffer,
+    documentName: doc.name,
+    userId,
+  });
+
+  await uploadObject(
+    sidecarKey,
+    Buffer.from(ocrText, "utf-8"),
+    "text/markdown",
+  ).catch((err) => {
+    log.warn(
+      "Failed to cache OCR sidecar in S3 (documentId: {docId}, key: {key}): {error}",
+      {
+        docId: doc.id,
+        key: sidecarKey,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    );
+  });
+
+  return ocrText;
+}
 
 const DEFAULT_DOCUMENT_METADATA: ExtractedDocumentMetadata = {
   documentType: "general",
@@ -157,7 +244,10 @@ export async function ingestDocumentPipeline(
   });
 
   onStepChange?.("extracting");
-  const text = await extractTextFromBuffer(buffer, doc.mimeType);
+  let text = await extractTextFromBuffer(buffer, doc.mimeType);
+  if (needsOcrFallback(text, doc.mimeType)) {
+    text = await resolveOcrText(doc, buffer, userId);
+  }
   if (!text.trim()) {
     throw new RagExtractionEmptyError(
       `Document "${doc.name}" contains no readable text.`,
@@ -185,6 +275,7 @@ export async function ingestDocumentPipeline(
       providedKbName,
     );
     if (!persisted) {
+      await deleteSidecarBestEffort(doc.s3Key, doc.id);
       return { chunkCount: 0, tokenCount: 0 };
     }
     steps = { ...steps, embedding: { status: "completed" } };
@@ -193,6 +284,7 @@ export async function ingestDocumentPipeline(
       "Document or Knowledge Base deleted concurrently; skipping metadata persistence",
       { documentId: doc.id, kbId: doc.kbId },
     );
+    await deleteSidecarBestEffort(doc.s3Key, doc.id);
     return { chunkCount: 0, tokenCount: 0 };
   }
 
@@ -301,6 +393,7 @@ export async function ingestDocumentPipeline(
         );
       });
     }
+    await deleteSidecarBestEffort(doc.s3Key, doc.id);
     return { chunkCount: 0, tokenCount: 0 };
   }
 
