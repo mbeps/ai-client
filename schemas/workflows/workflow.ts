@@ -449,6 +449,19 @@ export const updateWorkflowSchema = baseWorkflowSchema
  */
 export const renameWorkflowSchema = renameSchema;
 
+const MAX_JSON_PAYLOAD_BYTES = 256 * 1024;
+
+function boundedJsonRecordSchema(label: string) {
+  return z
+    .record(z.string(), z.unknown())
+    .refine(
+      (val) =>
+        Buffer.byteLength(JSON.stringify(val), "utf8") <=
+        MAX_JSON_PAYLOAD_BYTES,
+      `${label} exceeds 256 KB limit`,
+    );
+}
+
 /**
  * Validates manual workflow run creation payloads.
  */
@@ -460,13 +473,7 @@ export const createWorkflowRunSchema = z.object({
     .optional()
     .default([]),
   dryRun: z.boolean().optional().default(false),
-  initialData: z
-    .record(z.string(), z.unknown())
-    .refine(
-      (val) => Buffer.byteLength(JSON.stringify(val), "utf8") <= 256 * 1024,
-      "Initial data exceeds 256 KB limit",
-    )
-    .optional(),
+  initialData: boundedJsonRecordSchema("Initial data").optional(),
 });
 
 /**
@@ -478,6 +485,7 @@ export const approveWorkflowRunSchema = z.object({
   gateId: z.string().min(1).optional(),
   approved: z.boolean(),
   feedback: z.string().max(2000).optional(),
+  userInput: boundedJsonRecordSchema("User input").optional(),
   toolDecisions: z
     .array(
       z.object({

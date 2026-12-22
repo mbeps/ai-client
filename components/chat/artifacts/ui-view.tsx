@@ -6,6 +6,7 @@ import {
   clearUiTemplateLiveCache,
   DynamicUIBlock,
 } from "@/components/chat/generative-ui/dynamic-ui-block";
+import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
 import { Button } from "@/components/ui/button";
 import { parseGenerativeUISpec } from "@/lib/generative-ui/parse-spec";
 import { quickSaveUiTemplate } from "@/lib/generative-ui/quick-save-ui-template";
@@ -15,6 +16,7 @@ import { parseTemplateRef } from "@/lib/generative-ui/template-utils";
  * Props for the UiView artifact component.
  */
 interface UiViewProps {
+  artifactId?: string;
   content: string;
 }
 
@@ -22,10 +24,12 @@ interface UiViewProps {
  * Renders declarative interactive UI artifacts inside the Canvas side panel
  * using in-DOM Shadcn components (no iframe).
  *
+ * @param props.artifactId - Optional artifact identifier used to bind active workflow gate state.
  * @param props.content - JSON/JSONL UI spec string to render.
  * @returns Scrollable interactive UI view or an empty-state placeholder.
  */
-export function UiView({ content }: UiViewProps) {
+export function UiView({ artifactId, content }: UiViewProps) {
+  const { workflowGate } = useGenerativeUIActions();
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   const handleQuickSave = useCallback(async () => {
@@ -75,7 +79,14 @@ export function UiView({ content }: UiViewProps) {
           </Button>
         </div>
       )}
-      <DynamicUIBlock rawSpec={content} hideSaveButton className="my-0" />
+      <DynamicUIBlock
+        rawSpec={content}
+        hideSaveButton
+        bindWorkflowGateStore={Boolean(
+          artifactId && workflowGate?.activeArtifactId === artifactId,
+        )}
+        className="my-0"
+      />
     </div>
   );
 }

@@ -561,4 +561,194 @@ describe("Workflow Run Hooks", () => {
     );
     expect(result.current.streamError).toBe("Rate limited");
   });
+
+  it("useWorkflowRunData passes gateId and userInput and keeps a stable StateStore per gateId", async () => {
+    const uiSpec = JSON.stringify({
+      root: "form",
+      state: { note: "initial" },
+      elements: {
+        form: {
+          type: "Stack",
+          props: { direction: "vertical" },
+          children: ["note", "submit"],
+        },
+        note: { type: "Input", props: { label: "Note" } },
+        submit: {
+          type: "Button",
+          props: { label: "Submit" },
+          on: {
+            press: {
+              action: "submitWorkflowInput",
+              params: { decision: "approve" },
+            },
+          },
+        },
+      },
+    });
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-gate",
+        workflowId: "wf-1",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n-ui",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          "n-ui": {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            gateId: "gate-1",
+            artifact: {
+              id: "art-ui-1",
+              type: "ui",
+              title: "Review Form",
+              content: uiSpec,
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        nodes: [
+          {
+            id: "n-ui",
+            type: "render_ui",
+            name: "Review Form",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "render_ui",
+              variableName: "reviewForm",
+              templateName: "approval",
+              stateBindings: [],
+              waitForInput: true,
+            },
+          },
+        ],
+        edges: [],
+      },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-gate"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.hasInteractiveUiGate).toBe(true);
+    expect(result.current.workflowGate?.active).toBe(true);
+    expect(result.current.workflowGate?.activeArtifactId).toBe("art-ui-1");
+    const firstStore = result.current.workflowGate?.stateStore;
+    expect(firstStore).toBeDefined();
+
+    // Mutating the shared store persists across unrelated nodeStates updates
+    act(() => {
+      firstStore?.set("/note", "edited-value");
+      result.current.setNodeStates((prev) => ({ ...prev }));
+    });
+    expect(result.current.workflowGate?.stateStore).toBe(firstStore);
+    expect(result.current.workflowGate?.stateStore?.getSnapshot()).toEqual({
+      note: "edited-value",
+    });
+
+    // Submitting via workflowGate forwards gateId + edited userInput
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: true,
+      value: { success: true },
+    });
+    await act(async () => {
+      await result.current.workflowGate?.onSubmit("approve", {
+        note: "edited-value",
+      });
+    });
+    expect(mockApproveWorkflowRunAction).toHaveBeenCalledWith({
+      runId: "run-gate",
+      nodeId: "n-ui",
+      gateId: "gate-1",
+      approved: true,
+      feedback: undefined,
+      userInput: { note: "edited-value" },
+      toolDecisions: undefined,
+    });
+  });
+
+  it("useWorkflowRunData treats read-only UI artifacts without submitWorkflowInput as standard review gates", async () => {
+    const readOnlySpec = JSON.stringify({
+      root: "summary",
+      state: { total: 42 },
+      elements: {
+        summary: { type: "Text", props: { content: "Read-only dashboard" } },
+      },
+    });
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-readonly-ui",
+        workflowId: "wf-1",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n-ai",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          "n-ai": {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            gateId: "gate-ro",
+            artifact: {
+              id: "art-ui-ro",
+              type: "ui",
+              title: "Summary Dashboard",
+              content: readOnlySpec,
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        nodes: [
+          {
+            id: "n-ai",
+            type: "ai_step",
+            name: "Dashboard Step",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "ai_step",
+              variableName: "dashboard",
+              prompt: "Build summary",
+              requiresReview: true,
+              reviewTiming: "after",
+            },
+          },
+        ],
+        edges: [],
+      },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-readonly-ui"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.hasInteractiveUiGate).toBe(false);
+    expect(result.current.workflowGate?.active).toBe(true);
+    expect(result.current.workflowGate?.activeArtifactId).toBeNull();
+    expect(result.current.workflowGate?.stateStore).toBeUndefined();
+  });
 });

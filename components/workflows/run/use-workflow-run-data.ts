@@ -1,18 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createStateStore, type Spec } from "@json-render/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import { approveWorkflowRunAction } from "@/actions/workflow-runs/approve-workflow-run";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
+import type { WorkflowGateContextValue } from "@/components/chat/generative-ui/generative-ui-context";
+import { hasSubmitWorkflowInputAction } from "@/components/chat/generative-ui/input-components";
 import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { parseGenerativeUISpec } from "@/lib/generative-ui/parse-spec";
 import type {
   WorkflowNodeRunState,
   WorkflowRunItem,
   WorkflowWithGraph,
 } from "@/types/workflows/workflow";
+
+function specHasSubmitWorkflowInput(spec: Spec): boolean {
+  const elements = spec.elements;
+  if (!elements || typeof elements !== "object") return false;
+  return Object.values(elements).some((el) => {
+    if (!el || typeof el !== "object" || !el.on || typeof el.on !== "object") {
+      return false;
+    }
+    return Object.values(el.on).some((binding) =>
+      hasSubmitWorkflowInputAction(binding),
+    );
+  });
+}
 
 /**
  * Loads workflow run metadata, graph definition, and handles approval submissions.
@@ -118,65 +135,139 @@ export function useWorkflowRunData(runId: string) {
     };
   }, [loadRunData]);
 
-  const submitApproval = async (
-    approved: boolean,
-    options?: { feedback?: string; toolDecisions?: Record<string, boolean> },
-  ) => {
-    if (!run?.currentNodeId) return;
-    const submittedNodeId = run.currentNodeId;
-    setIsApproving(true);
-    try {
-      const formattedDecisions = options?.toolDecisions
-        ? Object.entries(options.toolDecisions).map(
-            ([approvalId, decision]) => ({
-              approvalId,
-              approved: decision,
-            }),
-          )
-        : undefined;
-      const res = await approveWorkflowRunAction({
-        runId: run.id,
-        nodeId: submittedNodeId,
-        approved,
-        feedback: options?.feedback || undefined,
-        toolDecisions: formattedDecisions,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to submit approval");
-        return;
+  const submitApproval = useCallback(
+    async (
+      approved: boolean,
+      options?: {
+        feedback?: string;
+        userInput?: Record<string, unknown>;
+        toolDecisions?: Record<string, boolean>;
+      },
+    ) => {
+      if (!run?.currentNodeId) return;
+      const submittedNodeId = run.currentNodeId;
+      const gateId = nodeStates[submittedNodeId]?.gateId;
+      setIsApproving(true);
+      try {
+        const formattedDecisions = options?.toolDecisions
+          ? Object.entries(options.toolDecisions).map(
+              ([approvalId, decision]) => ({
+                approvalId,
+                approved: decision,
+              }),
+            )
+          : undefined;
+        const res = await approveWorkflowRunAction({
+          runId: run.id,
+          nodeId: submittedNodeId,
+          gateId,
+          approved,
+          feedback: options?.feedback || undefined,
+          userInput: options?.userInput,
+          toolDecisions: formattedDecisions,
+        });
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to submit approval");
+          return;
+        }
+        setRun((prev) => {
+          if (!prev) return prev;
+          const stillAwaitingSameGate =
+            (prev.status === "awaiting_review" ||
+              prev.status === "awaiting_tool_approval") &&
+            prev.currentNodeId === submittedNodeId;
+          if (!stillAwaitingSameGate) return prev;
+          return {
+            ...prev,
+            status: approved ? "running" : "failed",
+          };
+        });
+        toast.success(
+          approved
+            ? "Approval submitted — resuming workflow"
+            : "Run rejected and stopped",
+        );
+      } finally {
+        setIsApproving(false);
       }
-      setRun((prev) => {
-        if (!prev) return prev;
-        const stillAwaitingSameGate =
-          (prev.status === "awaiting_review" ||
-            prev.status === "awaiting_tool_approval") &&
-          prev.currentNodeId === submittedNodeId;
-        if (!stillAwaitingSameGate) return prev;
-        return {
-          ...prev,
-          status: approved ? "running" : "failed",
-        };
-      });
-      toast.success(
-        approved
-          ? "Approval submitted — resuming workflow"
-          : "Run rejected and stopped",
-      );
-    } finally {
-      setIsApproving(false);
+    },
+    [nodeStates, run?.currentNodeId, run?.id],
+  );
+
+  const handleSubmitReview = useCallback(
+    async (approved: boolean, feedback?: string) => {
+      await submitApproval(approved, { feedback });
+    },
+    [submitApproval],
+  );
+
+  const handleSubmitToolDecisions = useCallback(
+    async (approved: boolean, toolDecisions: Record<string, boolean>) => {
+      await submitApproval(approved, { toolDecisions });
+    },
+    [submitApproval],
+  );
+
+  const handleSubmitWorkflowGate = useCallback(
+    async (decision: "approve" | "reject", state: Record<string, unknown>) => {
+      await submitApproval(decision === "approve", { userInput: state });
+    },
+    [submitApproval],
+  );
+
+  const currentNodeState = run?.currentNodeId
+    ? nodeStates[run.currentNodeId]
+    : undefined;
+  const isAfterReviewGate =
+    run?.status === "awaiting_review" &&
+    currentNodeState?.reviewPhase === "after";
+  const activeUiArtifact =
+    currentNodeState?.artifact?.type === "ui"
+      ? currentNodeState.artifact
+      : null;
+  const activeUiArtifactId = activeUiArtifact?.id ?? null;
+  const activeUiArtifactContent = activeUiArtifact?.content ?? null;
+  const gateIdForStore = currentNodeState?.gateId ?? "";
+  const gateStoreKey =
+    isAfterReviewGate && activeUiArtifactId && activeUiArtifactContent
+      ? `${run.currentNodeId}:${gateIdForStore}`
+      : null;
+
+  // Keyed strictly on primitive identifiers so unrelated SSE nodeStates updates
+  // never recreate the store and wipe unsaved form edits across desktop/mobile mounts.
+  const gateStoreState = useMemo(() => {
+    if (!gateStoreKey || !activeUiArtifactContent) {
+      return { hasInteractiveUiGate: false, stateStore: undefined };
     }
-  };
+    const parsed = parseGenerativeUISpec(activeUiArtifactContent);
+    if (!parsed.ok || !specHasSubmitWorkflowInput(parsed.spec)) {
+      return { hasInteractiveUiGate: false, stateStore: undefined };
+    }
+    return {
+      hasInteractiveUiGate: true,
+      stateStore: createStateStore(parsed.spec.state ?? {}),
+    };
+  }, [gateStoreKey, activeUiArtifactContent]);
 
-  const handleSubmitReview = async (approved: boolean, feedback?: string) => {
-    await submitApproval(approved, { feedback });
-  };
-
-  const handleSubmitToolDecisions = async (
-    approved: boolean,
-    toolDecisions: Record<string, boolean>,
-  ) => {
-    await submitApproval(approved, { toolDecisions });
-  };
+  const workflowGate = useMemo<WorkflowGateContextValue>(
+    () => ({
+      active: isAfterReviewGate,
+      isSubmitting: isApproving,
+      activeArtifactId: gateStoreState.hasInteractiveUiGate
+        ? activeUiArtifactId
+        : null,
+      stateStore: gateStoreState.stateStore,
+      onSubmit: handleSubmitWorkflowGate,
+    }),
+    [
+      activeUiArtifactId,
+      gateStoreState.hasInteractiveUiGate,
+      gateStoreState.stateStore,
+      handleSubmitWorkflowGate,
+      isAfterReviewGate,
+      isApproving,
+    ],
+  );
 
   return {
     run,
@@ -196,5 +287,7 @@ export function useWorkflowRunData(runId: string) {
     loadAttachmentUrls,
     handleSubmitReview,
     handleSubmitToolDecisions,
+    workflowGate,
+    hasInteractiveUiGate: gateStoreState.hasInteractiveUiGate,
   };
 }

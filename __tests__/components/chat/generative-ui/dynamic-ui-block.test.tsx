@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createStateStore } from "@json-render/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { UiView } from "@/components/chat/artifacts/ui-view";
 import { DynamicUIBlock } from "@/components/chat/generative-ui/dynamic-ui-block";
 import { DynamicUIErrorBoundary } from "@/components/chat/generative-ui/dynamic-ui-error-boundary";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
@@ -763,5 +765,222 @@ describe("DynamicUIBlock", () => {
     render(<DynamicUIBlock rawSpec={spec} />);
     expect(screen.getByText("Filter")).toBeInTheDocument();
     expect(screen.getByText("0%")).toBeInTheDocument();
+  });
+
+  it("disables submitWorkflowInput buttons when gate is inactive or submitting and reads live store snapshot on submit", async () => {
+    const gateSpec = JSON.stringify({
+      root: "stack",
+      state: { note: "initial" },
+      elements: {
+        stack: {
+          type: "Stack",
+          props: { direction: "vertical" },
+          children: ["noteInput", "approveBtn", "rejectBtn", "chainedBtn"],
+        },
+        noteInput: {
+          type: "Input",
+          props: { label: "Reviewer Note", value: { $bindState: "/note" } },
+        },
+        approveBtn: {
+          type: "Button",
+          props: { label: "Submit Approval" },
+          on: {
+            press: {
+              action: "submitWorkflowInput",
+              params: {},
+            },
+          },
+        },
+        rejectBtn: {
+          type: "Button",
+          props: { label: "Reject Gate" },
+          on: {
+            press: {
+              action: "submitWorkflowInput",
+              params: { decision: "reject" },
+            },
+          },
+        },
+        chainedBtn: {
+          type: "Button",
+          props: { label: "Chained Submit" },
+          on: {
+            press: {
+              action: "setState",
+              params: { statePath: "/note", value: "from-chain" },
+              onSuccess: {
+                action: "submitWorkflowInput",
+                params: { decision: "approve" },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const sharedStore = createStateStore({ note: "shared-initial" });
+
+    const { rerender } = render(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: false,
+          isSubmitting: false,
+          activeArtifactId: "art-1",
+          stateStore: sharedStore,
+          onSubmit,
+        }}
+      >
+        <UiView artifactId="art-1" content={gateSpec} />
+      </GenerativeUIProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Submit Approval" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject Gate" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Chained Submit" }),
+    ).toBeDisabled();
+
+    // Active but submitting: still disabled
+    rerender(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: true,
+          isSubmitting: true,
+          activeArtifactId: "art-1",
+          stateStore: sharedStore,
+          onSubmit,
+        }}
+      >
+        <UiView artifactId="art-1" content={gateSpec} />
+      </GenerativeUIProvider>,
+    );
+    expect(
+      screen.getByRole("button", { name: "Submit Approval" }),
+    ).toBeDisabled();
+
+    // Active and idle: bound to shared store when artifactId matches
+    rerender(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: true,
+          isSubmitting: false,
+          activeArtifactId: "art-1",
+          stateStore: sharedStore,
+          onSubmit,
+        }}
+      >
+        <UiView artifactId="art-1" content={gateSpec} />
+      </GenerativeUIProvider>,
+    );
+
+    const input = screen.getByLabelText("Reviewer Note") as HTMLInputElement;
+    expect(input.value).toBe("shared-initial");
+    fireEvent.change(input, { target: { value: "edited-by-reviewer" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit Approval" }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith("approve", {
+        note: "edited-by-reviewer",
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject Gate" }));
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith("reject", {
+        note: "edited-by-reviewer",
+      });
+    });
+  });
+
+  it("does not bind shared workflowGate stateStore to unrelated artifacts", () => {
+    const spec = JSON.stringify({
+      root: "noteInput",
+      state: { note: "own-local" },
+      elements: {
+        noteInput: {
+          type: "Input",
+          props: { label: "Other Note", value: { $bindState: "/note" } },
+        },
+      },
+    });
+    const sharedStore = createStateStore({ note: "active-gate-note" });
+
+    render(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: true,
+          isSubmitting: false,
+          activeArtifactId: "art-active",
+          stateStore: sharedStore,
+          onSubmit: vi.fn(),
+        }}
+      >
+        <UiView artifactId="art-other" content={spec} />
+      </GenerativeUIProvider>,
+    );
+
+    const input = screen.getByLabelText("Other Note") as HTMLInputElement;
+    expect(input.value).toBe("own-local");
+    fireEvent.change(input, { target: { value: "modified-other" } });
+    expect(sharedStore.getSnapshot()).toEqual({ note: "active-gate-note" });
+  });
+
+  it("transitions from controlled workflowGate store to uncontrolled without StateProvider mode warning", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spec = JSON.stringify({
+      root: "noteInput",
+      state: { note: "default-note" },
+      elements: {
+        noteInput: {
+          type: "Input",
+          props: { label: "Transition Note", value: { $bindState: "/note" } },
+        },
+      },
+    });
+    const sharedStore = createStateStore({ note: "gate-note" });
+
+    try {
+      const { rerender } = render(
+        <GenerativeUIProvider
+          workflowGate={{
+            active: true,
+            isSubmitting: false,
+            activeArtifactId: "art-1",
+            stateStore: sharedStore,
+            onSubmit: vi.fn(),
+          }}
+        >
+          <UiView artifactId="art-1" content={spec} />
+        </GenerativeUIProvider>,
+      );
+      expect(
+        (screen.getByLabelText("Transition Note") as HTMLInputElement).value,
+      ).toBe("gate-note");
+
+      rerender(
+        <GenerativeUIProvider
+          workflowGate={{
+            active: false,
+            isSubmitting: false,
+            activeArtifactId: null,
+            stateStore: undefined,
+            onSubmit: vi.fn(),
+          }}
+        >
+          <UiView artifactId="art-1" content={spec} />
+        </GenerativeUIProvider>,
+      );
+
+      expect(
+        warnSpy.mock.calls.some((args) =>
+          String(args[0]).includes("controlled to uncontrolled"),
+        ),
+      ).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

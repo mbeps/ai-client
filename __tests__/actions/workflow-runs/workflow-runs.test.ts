@@ -325,6 +325,46 @@ describe("Workflow Run Server Actions", () => {
       }),
     );
 
+    mockSelectWhere.mockResolvedValueOnce([
+      {
+        id: RUN_ID,
+        status: "awaiting_review",
+        currentNodeId: "node-1",
+        nodeStates: {
+          "node-1": { status: "awaiting_review", gateId: "gate-input" },
+        },
+      },
+    ]);
+    const pollutedInput = JSON.parse(
+      '{"note":"approved","__proto__":{"polluted":true},"nested":{"constructor":"bad","prototype":"bad","safe":42},"items":[{"prototype":"strip","label":"ok"}]}',
+    );
+    const inputRes = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-input",
+      approved: true,
+      userInput: pollutedInput,
+    });
+    expect(inputRes.ok).toBe(true);
+    const sentCalls = vi.mocked(inngest.send).mock.calls;
+    const lastSent = sentCalls[sentCalls.length - 1]?.[0] as {
+      data?: { userInput?: Record<string, unknown> };
+    };
+    expect(lastSent.data?.userInput).toEqual({
+      note: "approved",
+      nested: { safe: 42 },
+      items: [{ label: "ok" }],
+    });
+    expect(Object.hasOwn(lastSent.data?.userInput ?? {}, "__proto__")).toBe(
+      false,
+    );
+    expect(
+      Object.hasOwn(
+        (lastSent.data?.userInput?.nested as Record<string, unknown>) ?? {},
+        "constructor",
+      ),
+    ).toBe(false);
+
     mockSelectWhere.mockResolvedValueOnce([]);
     const miss = await approveWorkflowRunAction({
       runId: RUN_ID,

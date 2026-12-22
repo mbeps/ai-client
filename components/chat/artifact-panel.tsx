@@ -582,6 +582,7 @@ export const ArtifactPanel = memo(function ArtifactPanel({
                 >
                   <UiView
                     key={`${artifact.id}-${artifactKey}`}
+                    artifactId={artifact.id}
                     content={artifact.content}
                   />
                 </TabsContent>

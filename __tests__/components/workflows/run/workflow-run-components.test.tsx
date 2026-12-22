@@ -311,4 +311,30 @@ describe("Workflow Run Workbench Components", () => {
       expect(mockToastError).toHaveBeenCalledWith("Failed to download file");
     });
   });
+
+  it("renders compact WorkflowRunApprovalBanner with Reject & Stop when hasInteractiveUiGate is true", () => {
+    const onSubmitReview = vi.fn();
+    render(
+      <WorkflowRunApprovalBanner
+        status="awaiting_review"
+        currentNode={sampleNodes[1]}
+        nodeState={{ status: "awaiting_review", reviewPhase: "after" }}
+        hasInteractiveUiGate={true}
+        onSubmitReview={onSubmitReview}
+        onSubmitToolDecisions={vi.fn()}
+        isSubmitting={false}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Complete the form below to continue/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Approve & Continue/i }),
+    ).not.toBeInTheDocument();
+    const rejectBtn = screen.getByRole("button", { name: /Reject & Stop/i });
+    expect(rejectBtn).toBeInTheDocument();
+    fireEvent.click(rejectBtn);
+    expect(onSubmitReview).toHaveBeenCalledWith(false);
+  });
 });

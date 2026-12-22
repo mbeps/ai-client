@@ -331,6 +331,7 @@ export interface WorkflowNodeRunState {
   loopSummary?: { iterations: number; totalItems: number; truncated: boolean };
   httpResponse?: { status: number; statusText: string; data: unknown };
   structuredOutput?: Record<string, unknown>;
+  userInput?: Record<string, unknown>;
   artifact?: ArtifactData | null;
   uiSnapshots?: Record<string, string>;
   toolCalls?: ToolCallState[];

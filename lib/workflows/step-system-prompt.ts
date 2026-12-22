@@ -1,5 +1,5 @@
 import type { ToolSet } from "ai";
-import { getInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
+import { getWorkflowInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
 import { formatUiTemplateCatalog } from "@/lib/generative-ui/template-utils";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
@@ -27,9 +27,6 @@ const BASE_CANVAS_INSTRUCTIONS =
   "  - 'mermaid': Use for diagrams, workflows, and charts.\n" +
   "  - 'ui': Use for interactive Shadcn UI dashboards, tables, charts, and widgets.";
 
-const WORKFLOW_UI_ACTION_RULE =
-  "IMPORTANT (Workflow context): Do NOT use the `sendChatMessage` action in workflow UI outputs — workflows do not support follow-up chat messages.";
-
 const DRY_RUN_INSTRUCTION =
   "DRY RUN MODE: This is a dry run simulation. Do NOT perform any destructive or permanent mutations. Analyze and describe what actions would be taken without modifying persistent state.";
 
@@ -56,6 +53,7 @@ export interface BuildStepSystemPromptParams {
 
 function buildInteractiveUiSection(params: {
   enabled: boolean;
+  interactiveGate: boolean;
   availableUiTemplates?: UiTemplateSummary[];
   hasLoadUiTemplate: boolean;
 }): string | null {
@@ -67,7 +65,12 @@ function buildInteractiveUiSection(params: {
           params.hasLoadUiTemplate,
         )
       : null;
-  return [getInteractiveUiSystemPrompt(), WORKFLOW_UI_ACTION_RULE, catalog]
+  return [
+    getWorkflowInteractiveUiSystemPrompt({
+      interactiveGate: params.interactiveGate,
+    }),
+    catalog,
+  ]
     .filter(Boolean)
     .join("\n\n");
 }
@@ -141,6 +144,8 @@ export function buildStepSystemPrompt(
       { tools: workflowRow.tools },
       canvasPolicy,
     ),
+    interactiveGate:
+      nodeData.requiresReview && (nodeData.reviewTiming ?? "after") === "after",
     availableUiTemplates,
     hasLoadUiTemplate: "load_ui_template" in filteredTools,
   });
