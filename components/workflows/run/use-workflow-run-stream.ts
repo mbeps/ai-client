@@ -36,6 +36,7 @@ export interface UseWorkflowRunStreamParams {
     React.SetStateAction<Record<string, WorkflowNodeRunState>>
   >;
   setSelectedNodeId: (nodeId: string | null) => void;
+  setIsArtifactOpen?: (open: boolean) => void;
   loadAttachmentUrls: (ids: string[]) => Promise<void>;
 }
 
@@ -47,6 +48,7 @@ function reduceWorkflowStreamEvent(
     React.SetStateAction<Record<string, WorkflowNodeRunState>>
   >,
   setSelectedNodeId: (nodeId: string | null) => void,
+  setIsArtifactOpen: ((open: boolean) => void) | undefined,
   loadAttachmentUrls: (ids: string[]) => Promise<void>,
   setStreamError: (msg: string | null) => void,
   handleApiError: (err: unknown) => boolean,
@@ -84,7 +86,12 @@ function reduceWorkflowStreamEvent(
     }
     case "workflow-review-required":
       setNodeStates((prev) =>
-        applyReviewRequiredToNode(prev, event.nodeId, event.reviewPhase),
+        applyReviewRequiredToNode(
+          prev,
+          event.nodeId,
+          event.reviewPhase,
+          event.gateId,
+        ),
       );
       setRun((prev) =>
         prev
@@ -96,6 +103,9 @@ function reduceWorkflowStreamEvent(
           : prev,
       );
       setSelectedNodeId(event.nodeId);
+      if (event.reviewPhase === "after") {
+        setIsArtifactOpen?.(true);
+      }
       break;
     case "workflow-tool-approval-required":
       setNodeStates((prev) =>
@@ -171,6 +181,7 @@ export function useWorkflowRunStream({
   setRun,
   setNodeStates,
   setSelectedNodeId,
+  setIsArtifactOpen,
   loadAttachmentUrls,
 }: UseWorkflowRunStreamParams) {
   const { handleApiError } = useApiError();
@@ -339,6 +350,7 @@ export function useWorkflowRunStream({
           setRun,
           setNodeStates,
           setSelectedNodeId,
+          setIsArtifactOpen,
           loadAttachmentUrls,
           setStreamError,
           handleApiError,
@@ -351,6 +363,7 @@ export function useWorkflowRunStream({
     setRun,
     setNodeStates,
     setSelectedNodeId,
+    setIsArtifactOpen,
     loadAttachmentUrls,
     handleApiError,
   ]);

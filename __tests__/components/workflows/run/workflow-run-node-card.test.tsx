@@ -256,4 +256,45 @@ describe("WorkflowRunNodeCard", () => {
       JSON.stringify(snapshots),
     );
   });
+
+  it("renders collapsible Submitted Input details when state.userInput is non-empty and stops click propagation", () => {
+    const onClick = vi.fn();
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          summary: "Rendered form",
+          userInput: { reviewer: "Alice", approved: true },
+        }}
+        isSelected={false}
+        onClick={onClick}
+      />,
+    );
+
+    const summary = screen.getByText("Submitted Input");
+    expect(summary).toBeInTheDocument();
+    fireEvent.click(summary);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByText(/"reviewer": "Alice"/)).toBeInTheDocument();
+    expect(screen.getByText(/"approved": true/)).toBeInTheDocument();
+  });
+
+  it("renders empty state when structuredOutput is present with no body or userInput", () => {
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          structuredOutput: { ok: true },
+          userInput: {},
+        }}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Structured Output")).toBeInTheDocument();
+    expect(screen.queryByText("Submitted Input")).not.toBeInTheDocument();
+  });
 });

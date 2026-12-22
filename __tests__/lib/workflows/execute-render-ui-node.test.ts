@@ -216,7 +216,7 @@ describe("executeRenderUiNode", () => {
       {
         kind: "artifact",
         artifact: {
-          id: "run-1-node-ui",
+          id: "run-1-node-ui-2",
           type: "ui",
           title: "Q4 Sales Dashboard",
           content: JSON.stringify(specObject),
@@ -230,7 +230,7 @@ describe("executeRenderUiNode", () => {
       status: "completed",
       summary: 'Rendered UI template "sales-card"',
       artifact: {
-        id: "run-1-node-ui",
+        id: "run-1-node-ui-2",
         type: "ui",
         title: "Q4 Sales Dashboard",
         content: JSON.stringify(specObject),
@@ -285,7 +285,7 @@ describe("executeRenderUiNode", () => {
       status: "completed",
       summary: 'Rendered UI template "plain-card"',
       artifact: {
-        id: "run-1-node-2",
+        id: "run-1-node-2-0",
         type: "ui",
         title: "plain-card",
         content: JSON.stringify(specObject),

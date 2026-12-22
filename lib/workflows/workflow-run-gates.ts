@@ -63,7 +63,7 @@ async function pauseAndAwaitApprovalEvent(params: {
   timeoutStepId: string;
   pausedStatus: "awaiting_review" | "awaiting_tool_approval";
   buildPausedState: (gateId: string) => WorkflowNodeRunState;
-  emitRequiredEvent: () => Promise<void>;
+  emitRequiredEvent: (gateId: string) => Promise<void>;
 }): Promise<
   | { status: "cancelled" }
   | { status: "timed_out" }
@@ -96,7 +96,7 @@ async function pauseAndAwaitApprovalEvent(params: {
       nodeStates: { ...nodeStates, [nodeId]: pausedState },
     });
     if (paused.length === 0) return null;
-    await emitRequiredEvent();
+    await emitRequiredEvent(nextGateId);
     return nextGateId;
   })) as string | null;
 
@@ -164,12 +164,13 @@ async function awaitHumanReviewGate(params: {
       reviewPhase,
       gateId: nextGateId,
     }),
-    emitRequiredEvent: () =>
+    emitRequiredEvent: (nextGateId) =>
       emit({
         type: "workflow-review-required",
         runId,
         nodeId,
         reviewPhase,
+        gateId: nextGateId,
       }),
   });
 
@@ -471,10 +472,18 @@ export async function executeNodeWithGates(
         ...outcome.nodeState,
         userInput: gateRes.userInput,
       };
-      outcome.contextEntry = {
-        ...(outcome.contextEntry as Record<string, unknown>),
-        userInput: gateRes.userInput,
-      };
+      outcome.contextEntry =
+        outcome.contextEntry &&
+        typeof outcome.contextEntry === "object" &&
+        !Array.isArray(outcome.contextEntry)
+          ? {
+              ...(outcome.contextEntry as Record<string, unknown>),
+              userInput: gateRes.userInput,
+            }
+          : {
+              value: outcome.contextEntry,
+              userInput: gateRes.userInput,
+            };
       contextData[node.data.variableName] = outcome.contextEntry;
     }
 

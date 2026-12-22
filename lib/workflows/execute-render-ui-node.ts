@@ -106,7 +106,7 @@ export async function executeRenderUiNode(
   await touchUiTemplatesLastUsed(userId, [template.id]);
 
   const artifact: ArtifactData = {
-    id: `${runId}-${nodeId}`,
+    id: `${runId}-${nodeId}-${stepIndex}`,
     type: "ui",
     title: data.title?.trim() || nodeName || template.name,
     content: JSON.stringify(expanded.spec),

@@ -20,7 +20,10 @@ import {
 import { getUiTemplateByName } from "@/actions/ui-templates/ui-template-actions";
 import { DynamicUIErrorBoundary } from "@/components/chat/generative-ui/dynamic-ui-error-boundary";
 import { DynamicUISkeleton } from "@/components/chat/generative-ui/dynamic-ui-skeleton";
-import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
+import {
+  useGenerativeUIActions,
+  WorkflowGateTargetProvider,
+} from "@/components/chat/generative-ui/generative-ui-context";
 import { generativeUIRegistry } from "@/components/chat/generative-ui/registry";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -105,18 +108,22 @@ function SpecFallback({
 function DynamicUIActionBridge({
   spec,
   onSendChatMessage,
+  isWorkflowGateTarget,
 }: {
   spec: Spec;
   onSendChatMessage: (params: Record<string, unknown>) => Promise<void>;
+  isWorkflowGateTarget: boolean;
 }) {
   const { workflowGate } = useGenerativeUIActions();
   const { getSnapshot } = useStateStore();
   // `@json-render/react` captures `ActionProvider.handlers` in `useState` on mount only;
   // refs ensure handlers always read the latest gate state and callbacks.
   const workflowGateRef = useRef(workflowGate);
+  const isWorkflowGateTargetRef = useRef(isWorkflowGateTarget);
   const sendChatMessageRef = useRef(onSendChatMessage);
   useLayoutEffect(() => {
     workflowGateRef.current = workflowGate;
+    isWorkflowGateTargetRef.current = isWorkflowGateTarget;
     sendChatMessageRef.current = onSendChatMessage;
   });
 
@@ -126,7 +133,13 @@ function DynamicUIActionBridge({
         sendChatMessageRef.current(params),
       submitWorkflowInput: async (params: Record<string, unknown>) => {
         const gate = workflowGateRef.current;
-        if (!gate?.active || gate.isSubmitting) return;
+        if (
+          !isWorkflowGateTargetRef.current ||
+          !gate?.active ||
+          gate.isSubmitting
+        ) {
+          return;
+        }
         const decision = params.decision === "reject" ? "reject" : "approve";
         await gate.onSubmit(decision, getSnapshot());
       },
@@ -135,11 +148,13 @@ function DynamicUIActionBridge({
   );
 
   return (
-    <VisibilityProvider>
-      <ActionProvider handlers={handlers}>
-        <Renderer spec={spec} registry={generativeUIRegistry} />
-      </ActionProvider>
-    </VisibilityProvider>
+    <WorkflowGateTargetProvider isTarget={isWorkflowGateTarget}>
+      <VisibilityProvider>
+        <ActionProvider handlers={handlers}>
+          <Renderer spec={spec} registry={generativeUIRegistry} />
+        </ActionProvider>
+      </VisibilityProvider>
+    </WorkflowGateTargetProvider>
   );
 }
 
@@ -305,6 +320,7 @@ export function DynamicUIBlock({
           <DynamicUIActionBridge
             spec={parsed.spec}
             onSendChatMessage={handleSendChatMessage}
+            isWorkflowGateTarget={bindWorkflowGateStore}
           />
         </StateProvider>
       </DynamicUIErrorBoundary>

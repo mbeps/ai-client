@@ -25,6 +25,8 @@ const GenerativeUIContext = createContext<GenerativeUIContextValue>({
   isStreaming: false,
 });
 
+const WorkflowGateTargetContext = createContext<boolean>(false);
+
 export interface GenerativeUIProviderProps {
   sendMessage?: (prompt: string) => Promise<void> | void;
   isStreaming?: boolean;
@@ -60,4 +62,29 @@ export function GenerativeUIProvider({
  */
 export function useGenerativeUIActions(): GenerativeUIContextValue {
   return useContext(GenerativeUIContext);
+}
+
+/**
+ * Scopes whether a single `DynamicUIBlock` instance is bound to the active
+ * workflow review gate artifact, preventing cross-node form submissions.
+ */
+export function WorkflowGateTargetProvider({
+  isTarget,
+  children,
+}: {
+  isTarget: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <WorkflowGateTargetContext.Provider value={isTarget}>
+      {children}
+    </WorkflowGateTargetContext.Provider>
+  );
+}
+
+/**
+ * Returns true only inside the `DynamicUIBlock` bound to the active workflow gate.
+ */
+export function useIsWorkflowGateTarget(): boolean {
+  return useContext(WorkflowGateTargetContext);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, ShieldAlert, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,8 @@ export interface WorkflowRunApprovalBannerProps {
   currentNode?: WorkflowNode | null;
   nodeState?: WorkflowNodeRunState;
   hasInteractiveUiGate?: boolean;
+  isFormVisible?: boolean;
+  onOpenForm?: () => void;
   onSubmitReview: (
     approved: boolean,
     feedback?: string,
@@ -36,6 +38,8 @@ export function WorkflowRunApprovalBanner({
   currentNode,
   nodeState,
   hasInteractiveUiGate = false,
+  isFormVisible = true,
+  onOpenForm,
   onSubmitReview,
   onSubmitToolDecisions,
   isSubmitting,
@@ -73,16 +77,29 @@ export function WorkflowRunApprovalBanner({
             <p className="text-muted-foreground text-sm">
               Complete the form below to continue, or Reject &amp; Stop.
             </p>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              disabled={isSubmitting}
-              onClick={() => onSubmitReview(false)}
-            >
-              <XCircle className="mr-1.5 h-3.5 w-3.5" />
-              Reject &amp; Stop
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!isFormVisible && onOpenForm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onOpenForm}
+                >
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                  Open Form
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => onSubmitReview(false)}
+              >
+                <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                Reject &amp; Stop
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">

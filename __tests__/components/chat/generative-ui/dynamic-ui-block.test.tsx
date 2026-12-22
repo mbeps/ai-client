@@ -2,7 +2,24 @@ import { createStateStore } from "@json-render/react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UiView } from "@/components/chat/artifacts/ui-view";
-import { DynamicUIBlock } from "@/components/chat/generative-ui/dynamic-ui-block";
+const mockGetUiTemplateByName = vi.hoisted(() => vi.fn());
+const mockQuickSaveUiTemplate = vi.hoisted(() => vi.fn());
+
+vi.mock("@/actions/ui-templates/ui-template-actions", () => ({
+  getUiTemplateByName: mockGetUiTemplateByName,
+}));
+vi.mock("@/lib/generative-ui/quick-save-ui-template", () => ({
+  quickSaveUiTemplate: mockQuickSaveUiTemplate,
+}));
+
+import {
+  clearUiTemplateLiveCache,
+  DynamicUIBlock,
+} from "@/components/chat/generative-ui/dynamic-ui-block";
+import {
+  hasSendChatMessageAction,
+  hasSubmitWorkflowInputAction,
+} from "@/components/chat/generative-ui/input-components";
 import { DynamicUIErrorBoundary } from "@/components/chat/generative-ui/dynamic-ui-error-boundary";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { generativeUIRegistry } from "@/components/chat/generative-ui/registry";
@@ -982,5 +999,279 @@ describe("DynamicUIBlock", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it("blocks submitWorkflowInput button and handler on non-target artifacts during an active gate", () => {
+    const spec = JSON.stringify({
+      root: "submitBtn",
+      state: { note: "wrong-node" },
+      elements: {
+        submitBtn: {
+          type: "Button",
+          props: { label: "Hijack Submit" },
+          on: {
+            press: {
+              action: "submitWorkflowInput",
+              params: { decision: "approve" },
+            },
+          },
+        },
+      },
+    });
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const sharedStore = createStateStore({ note: "active-node" });
+
+    render(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: true,
+          isSubmitting: false,
+          activeArtifactId: "art-active",
+          stateStore: sharedStore,
+          onSubmit,
+        }}
+      >
+        <UiView artifactId="art-stale" content={spec} />
+      </GenerativeUIProvider>,
+    );
+
+    const btn = screen.getByRole("button", { name: "Hijack Submit" });
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("covers quickSaveUiTemplate, live template cache fallback/error/rejection, and action binding edge cases", async () => {
+    clearUiTemplateLiveCache();
+    mockQuickSaveUiTemplate.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    const directSpec = JSON.stringify({
+      root: "txt",
+      elements: { txt: { type: "Text", props: { content: "Direct" } } },
+    });
+    render(<DynamicUIBlock rawSpec={directSpec} />);
+    fireEvent.click(screen.getByRole("button", { name: /Save as Template/i }));
+    await waitFor(() => expect(mockQuickSaveUiTemplate).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: /Save as Template/i }));
+    await waitFor(() => expect(mockQuickSaveUiTemplate).toHaveBeenCalledTimes(2));
+
+    // Template ref live resolution: success (and cached reuse)
+    const refSpec = JSON.stringify({ $use: "live-tpl", state: { msg: "Hello Live" } });
+    mockGetUiTemplateByName.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "t1",
+        name: "live-tpl",
+        spec: JSON.stringify({
+          root: "txt",
+          elements: { txt: { type: "Text", props: { content: { $state: "/msg" } } } },
+        }),
+        defaultState: null,
+      },
+    });
+    const { rerender, unmount } = render(<DynamicUIBlock rawSpec={refSpec} />);
+    await waitFor(() => expect(screen.getByText("Hello Live")).toBeInTheDocument());
+
+    // Cached hit when re-rendering same template ref
+    rerender(<DynamicUIBlock rawSpec={refSpec} isStreaming />);
+    expect(screen.getByText("Building interactive UI...")).toBeInTheDocument();
+    rerender(<DynamicUIBlock rawSpec={refSpec} />);
+    await waitFor(() => expect(screen.getByText("Hello Live")).toBeInTheDocument());
+    expect(mockGetUiTemplateByName).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Template ref live resolution: ok: false
+    const missSpec = JSON.stringify({ $use: "miss-tpl", state: { msg: "x" } });
+    mockGetUiTemplateByName.mockResolvedValueOnce({ ok: false, error: { code: "NOT_FOUND", message: "Missing" } });
+    render(<DynamicUIBlock rawSpec={missSpec} />);
+    await waitFor(() => expect(screen.getByText(/unavailable/i)).toBeInTheDocument());
+
+    // Template ref live resolution: rejected promise
+    const errSpec = JSON.stringify({ $use: "err-tpl" });
+    mockGetUiTemplateByName.mockRejectedValueOnce(new Error("boom"));
+    render(<DynamicUIBlock rawSpec={errSpec} />);
+    await waitFor(() => expect(screen.getByText(/Template "err-tpl" is unavailable/i)).toBeInTheDocument());
+
+    // Template ref unmount cancellation
+    let resolveLate!: (v: unknown) => void;
+    mockGetUiTemplateByName.mockReturnValueOnce(new Promise((r) => { resolveLate = r; }));
+    const lateSpec = JSON.stringify({ $use: "late-tpl" });
+    const { unmount: unmountLate } = render(<DynamicUIBlock rawSpec={lateSpec} />);
+    unmountLate();
+    resolveLate({ ok: false });
+    await Promise.resolve();
+
+    // Snapshot fallback hit and miss
+    const snapSpec = JSON.stringify({ $use: "snap-tpl" });
+    const { hashUiSpecFence } = await import("@/lib/generative-ui/template-utils");
+    const hash = hashUiSpecFence(snapSpec);
+    const { rerender: rerenderSnap } = render(
+      <DynamicUIBlock
+        rawSpec={snapSpec}
+        uiSnapshots={{ [hash]: JSON.stringify({ root: "t", elements: { t: { type: "Text", props: { content: "From Snapshot" } } } }) }}
+      />,
+    );
+    expect(screen.getByText("From Snapshot")).toBeInTheDocument();
+
+    // Snapshot miss falls back to live resolution
+    mockGetUiTemplateByName.mockResolvedValueOnce({ ok: false, error: { code: "NOT_FOUND", message: "Missing" } });
+    rerenderSnap(<DynamicUIBlock rawSpec={snapSpec} uiSnapshots={{ otherHash: "{}" }} />);
+    await waitFor(() => expect(screen.getByText(/Template "snap-tpl" is unavailable/i)).toBeInTheDocument());
+
+    // Action binding helpers edge cases (empty, non-object entries, onError chaining)
+    expect(hasSendChatMessageAction(null)).toBe(false);
+    expect(hasSendChatMessageAction(["bad-entry", { action: "noop", onError: { action: "sendChatMessage" } }])).toBe(true);
+    expect(hasSubmitWorkflowInputAction([{ action: "noop" }])).toBe(false);
+
+    // Registry fallback placeholder actions and non-array Tabs/Accordion/Select props
+    expect(typeof generativeUIRegistry.Tabs).toBe("function");
+    render(
+      <DynamicUIBlock
+        rawSpec={JSON.stringify({
+          root: "stack",
+          elements: {
+            stack: { type: "Stack", props: {}, children: ["tabs", "acc", "sel"] },
+            tabs: { type: "Tabs", props: { tabs: "invalid" } },
+            acc: { type: "Accordion", props: { items: "invalid", type: "multiple" } },
+            sel: { type: "Select", props: { label: "Empty", options: "invalid" } },
+          },
+        })}
+      />,
+    );
+  });
+
+  it("ignores submitWorkflowInput when gate is inactive or not targeted", async () => {
+    const onSubmit = vi.fn();
+    const spec = JSON.stringify({
+      root: "btn",
+      elements: {
+        btn: {
+          type: "Button",
+          props: { label: "Submit Gate" },
+          on: { press: { action: "submitWorkflowInput", params: { decision: "approve" } } },
+        },
+      },
+    });
+    render(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: false,
+          isSubmitting: false,
+          activeArtifactId: null,
+          onSubmit,
+        }}
+      >
+        <DynamicUIBlock rawSpec={spec} artifactId="art-1" />
+      </GenerativeUIProvider>,
+    );
+
+    const btn = screen.getByRole("button", { name: "Submit Gate" });
+    expect(btn).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Test double-dispatch guard via chained actions when gate flips to inactive mid-flight
+    let resolveFirst!: () => void;
+    const onSubmitChained = vi.fn(() => new Promise<void>((r) => { resolveFirst = r; }));
+    const chainedSpec = JSON.stringify({
+      root: "btn",
+      elements: {
+        btn: {
+          type: "Button",
+          props: { label: "Chained Submit" },
+          on: {
+            press: {
+              action: "submitWorkflowInput",
+              params: { decision: "approve" },
+              onSuccess: {
+                action: "submitWorkflowInput",
+                params: { decision: "reject" },
+              },
+            },
+          },
+        },
+      },
+    });
+    const { rerender } = render(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: true,
+          isSubmitting: false,
+          activeArtifactId: "art-chain",
+          onSubmit: onSubmitChained,
+        }}
+      >
+        <UiView artifactId="art-chain" content={chainedSpec} />
+      </GenerativeUIProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Chained Submit" }));
+    await waitFor(() => expect(onSubmitChained).toHaveBeenCalledTimes(1));
+    rerender(
+      <GenerativeUIProvider
+        workflowGate={{
+          active: false,
+          isSubmitting: false,
+          activeArtifactId: null,
+          onSubmit: onSubmitChained,
+        }}
+      >
+        <UiView artifactId="art-chain" content={chainedSpec} />
+      </GenerativeUIProvider>,
+    );
+    resolveFirst();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onSubmitChained).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates bound state when selecting non-empty and empty-sentinel Select options", async () => {
+    const spec = JSON.stringify({
+      root: "stack",
+      state: { role: "admin" },
+      elements: {
+        stack: {
+          type: "Stack",
+          props: { direction: "vertical", gap: "sm" },
+          children: ["select", "btn"],
+        },
+        select: {
+          type: "Select",
+          props: {
+            label: "Role Select",
+            options: [
+              { label: "None", value: "" },
+              { label: "Admin", value: "admin" },
+              { label: "Editor", value: "editor" },
+            ],
+            value: { $bindState: "/role" },
+          },
+        },
+        btn: {
+          type: "Button",
+          props: { label: "Echo Role" },
+          on: {
+            press: {
+              action: "sendChatMessage",
+              params: { message: { $template: "role:${/role}" } },
+            },
+          },
+        },
+      },
+    });
+    const onSend = vi.fn();
+    render(
+      <GenerativeUIProvider sendMessage={onSend} isStreaming={false}>
+        <DynamicUIBlock rawSpec={spec} />
+      </GenerativeUIProvider>,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Role Select" });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "Editor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Echo Role" }));
+    expect(onSend).toHaveBeenLastCalledWith("role:editor");
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "None" }));
+    fireEvent.click(screen.getByRole("button", { name: "Echo Role" }));
+    expect(onSend).toHaveBeenLastCalledWith("role:");
   });
 });

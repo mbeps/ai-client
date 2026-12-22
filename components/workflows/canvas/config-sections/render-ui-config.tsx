@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { listUiTemplates } from "@/actions/ui-templates/ui-template-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,10 +42,37 @@ function buildBindingsForTemplate(
   if (declaredKeys.length === 0) {
     return existing;
   }
-  return declaredKeys.slice(0, MAX_STATE_BINDINGS).map((key) => ({
+  const declaredSet = new Set(declaredKeys);
+  const merged: RenderUiStateBinding[] = declaredKeys.map((key) => ({
     key,
     valueTemplate: existingByKey.get(key) ?? "",
   }));
+  for (const binding of existing) {
+    const trimmedKey = binding.key.trim();
+    if (
+      trimmedKey &&
+      !declaredSet.has(trimmedKey) &&
+      !FORBIDDEN_UI_STATE_KEYS.has(trimmedKey)
+    ) {
+      merged.push(binding);
+    }
+  }
+  return merged.slice(0, MAX_STATE_BINDINGS);
+}
+
+function getBindingKeyError(
+  key: string,
+  counts: Map<string, number>,
+): string | null {
+  const trimmed = key.trim();
+  if (!trimmed) return "Key cannot be empty.";
+  if (FORBIDDEN_UI_STATE_KEYS.has(trimmed)) {
+    return `Key "${trimmed}" is forbidden.`;
+  }
+  if (counts.get(trimmed)! > 1) {
+    return `Duplicate key "${trimmed}".`;
+  }
+  return null;
 }
 
 /**
@@ -55,24 +82,50 @@ export function RenderUiConfig({ data, onChange }: RenderUiConfigProps) {
   const [templates, setTemplates] = useState<UiTemplateItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const nextRowIdRef = useRef(0);
+  const rowIdsRef = useRef<string[]>([]);
+
+  while (rowIdsRef.current.length < data.stateBindings.length) {
+    rowIdsRef.current.push(`binding-${nextRowIdRef.current++}`);
+  }
+  if (rowIdsRef.current.length > data.stateBindings.length) {
+    rowIdsRef.current = rowIdsRef.current.slice(0, data.stateBindings.length);
+  }
 
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
     setLoadError(null);
-    void listUiTemplates().then((res) => {
-      if (cancelled) return;
-      if (res.ok) {
-        setTemplates(res.value.filter((tpl) => tpl.enabled));
-      } else {
+    void listUiTemplates()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setTemplates(res.value.filter((tpl) => tpl.enabled));
+        } else {
+          setLoadError("Failed to load UI templates.");
+        }
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
         setLoadError("Failed to load UI templates.");
-      }
-      setIsLoading(false);
-    });
+        setIsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const bindingKeyCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const binding of data.stateBindings) {
+      const trimmed = binding.key.trim();
+      if (trimmed) {
+        counts.set(trimmed, (counts.get(trimmed) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [data.stateBindings]);
 
   const currentTemplateName = data.templateName.trim();
   const isTemplateMissing = useMemo(
@@ -104,12 +157,17 @@ export function RenderUiConfig({ data, onChange }: RenderUiConfigProps) {
   };
 
   const handleAddBinding = () => {
+    rowIdsRef.current = [
+      ...rowIdsRef.current,
+      `binding-${nextRowIdRef.current++}`,
+    ];
     onChange({
       stateBindings: [...data.stateBindings, { key: "", valueTemplate: "" }],
     });
   };
 
   const handleRemoveBinding = (index: number) => {
+    rowIdsRef.current = rowIdsRef.current.filter((_, idx) => idx !== index);
     onChange({
       stateBindings: data.stateBindings.filter((_, idx) => idx !== index),
     });
@@ -162,7 +220,7 @@ export function RenderUiConfig({ data, onChange }: RenderUiConfigProps) {
           id="render-ui-title"
           placeholder="Optional artifact title"
           value={data.title ?? ""}
-          onChange={(e) => onChange({ title: e.target.value })}
+          onChange={(e) => onChange({ title: e.target.value || undefined })}
         />
       </div>
 
@@ -189,40 +247,53 @@ export function RenderUiConfig({ data, onChange }: RenderUiConfigProps) {
           </p>
         ) : (
           <div className="space-y-2">
-            {data.stateBindings.map((binding, index) => (
-              <div key={index} className="flex items-center gap-1.5">
-                <Input
-                  aria-label={`State key ${index + 1}`}
-                  placeholder="key"
-                  value={binding.key}
-                  onChange={(e) =>
-                    handleUpdateBinding(index, { key: e.target.value })
-                  }
-                  className="h-8 w-1/3 font-mono text-xs"
-                />
-                <Input
-                  aria-label={`Value template ${index + 1}`}
-                  placeholder="{{step1.field}}"
-                  value={binding.valueTemplate}
-                  onChange={(e) =>
-                    handleUpdateBinding(index, {
-                      valueTemplate: e.target.value,
-                    })
-                  }
-                  className="h-8 flex-1 font-mono text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground hover:text-destructive h-8 w-8 shrink-0"
-                  aria-label={`Remove binding ${index + 1}`}
-                  onClick={() => handleRemoveBinding(index)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
+            {data.stateBindings.map((binding, index) => {
+              const rowKey = rowIdsRef.current[index]!;
+              const keyError = getBindingKeyError(
+                binding.key,
+                bindingKeyCounts,
+              );
+              return (
+                <div key={rowKey} className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      aria-label={`State key ${index + 1}`}
+                      aria-invalid={Boolean(keyError)}
+                      placeholder="key"
+                      value={binding.key}
+                      onChange={(e) =>
+                        handleUpdateBinding(index, { key: e.target.value })
+                      }
+                      className="h-8 w-1/3 font-mono text-xs"
+                    />
+                    <Input
+                      aria-label={`Value template ${index + 1}`}
+                      placeholder="{{step1.field}}"
+                      value={binding.valueTemplate}
+                      onChange={(e) =>
+                        handleUpdateBinding(index, {
+                          valueTemplate: e.target.value,
+                        })
+                      }
+                      className="h-8 flex-1 font-mono text-xs"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="text-muted-foreground hover:text-destructive h-8 w-8 shrink-0"
+                      aria-label={`Remove binding ${index + 1}`}
+                      onClick={() => handleRemoveBinding(index)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  {keyError && (
+                    <p className="text-destructive text-[11px]">{keyError}</p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

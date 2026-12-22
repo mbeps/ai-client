@@ -1564,6 +1564,77 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     }
     expect(capturedStepIds).toContain("iter0-pause-after-review-ui-gate");
     expect(capturedStepIds).toContain("iter0-restore-after-review-ui-gate");
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "workflow-review-required",
+        nodeId: "ui-gate",
+        reviewPhase: "after",
+        gateId: expect.any(String),
+      }),
+    );
+  });
+
+  it("wraps primitive or array contextEntry safely when attaching userInput", async () => {
+    const helpers = await import("@/lib/workflows/workflow-run-helpers");
+    const spy = vi
+      .spyOn(helpers, "executeSingleWorkflowNode")
+      .mockResolvedValueOnce({
+        status: "completed",
+        activeHandles: ["main"],
+        nodeState: { status: "completed", summary: "ok" },
+        contextEntry: "scalar-value",
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        activeArtifact: null,
+      });
+
+    const nodeStates: Record<string, any> = {};
+    const contextData: Record<string, unknown> = {};
+    mockUpdateReturning.mockResolvedValue([{ id: "run-1" }]);
+
+    const step = {
+      run: vi.fn(async (_id: string, fn: () => Promise<unknown>) => fn()),
+      waitForEvent: vi.fn(async () => ({
+        data: {
+          runId: "run-1",
+          nodeId: "node-1",
+          gateId: nodeStates["node-1"]?.gateId,
+          approved: true,
+          userInput: { note: "approved" },
+        },
+      })),
+    };
+
+    try {
+      const res = await executeNodeWithGates({
+        step,
+        runId: "run-1",
+        userId: "user-1",
+        node: makeAiNode({ requiresReview: true, reviewTiming: "after" }),
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData,
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        activeArtifact: null,
+        nodeStates,
+        dryRun: false,
+        emit: vi.fn().mockResolvedValue(undefined),
+      });
+
+      expect(res.status).toBe("completed");
+      if (res.status === "completed") {
+        expect(res.contextEntry).toEqual({
+          value: "scalar-value",
+          userInput: { note: "approved" },
+        });
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("handles cancelled resume after review approval cleanly", async () => {

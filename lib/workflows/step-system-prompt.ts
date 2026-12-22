@@ -16,6 +16,7 @@ import type { SkillRow } from "@/types/skill/skill-row";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import type {
   AiStepNodeData,
+  WorkflowApprovalConfig,
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
 
@@ -37,6 +38,7 @@ export interface BuildStepSystemPromptParams {
   workflowRow: {
     globalContext: string | null;
     canvasConfig: WorkflowCanvasConfig;
+    approvalConfig?: WorkflowApprovalConfig;
     tools?: string[];
   };
   filteredTools: ToolSet;
@@ -145,7 +147,11 @@ export function buildStepSystemPrompt(
       canvasPolicy,
     ),
     interactiveGate:
-      nodeData.requiresReview && (nodeData.reviewTiming ?? "after") === "after",
+      Boolean(nodeData.requiresReview) &&
+      (nodeData.reviewTiming ??
+        (workflowRow.approvalConfig?.defaultReviewGate === "before"
+          ? "before"
+          : "after")) === "after",
     availableUiTemplates,
     hasLoadUiTemplate: "load_ui_template" in filteredTools,
   });

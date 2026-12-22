@@ -44,15 +44,22 @@ function getUpstreamNodeVariables(
   if (!varName) return [];
   const vars = [varName];
 
-  if (
-    upstream.data.kind === "ai_step" &&
-    upstream.data.outputMode === "structured" &&
-    upstream.data.structuredOutputSchema?.fields
-  ) {
-    for (const field of upstream.data.structuredOutputSchema.fields) {
-      if (field.name.trim()) {
-        vars.push(`${varName}.${field.name.trim()}`);
+  if (upstream.data.kind === "ai_step") {
+    if (
+      upstream.data.outputMode === "structured" &&
+      upstream.data.structuredOutputSchema?.fields
+    ) {
+      for (const field of upstream.data.structuredOutputSchema.fields) {
+        if (field.name.trim()) {
+          vars.push(`${varName}.${field.name.trim()}`);
+        }
       }
+    }
+    if (
+      upstream.data.requiresReview &&
+      upstream.data.reviewTiming !== "before"
+    ) {
+      vars.push(`${varName}.userInput`);
     }
   } else if (upstream.data.kind === "loop") {
     vars.push(
@@ -64,9 +71,24 @@ function getUpstreamNodeVariables(
     vars.push(`${varName}.items`);
   } else if (upstream.data.kind === "render_ui") {
     vars.push(`${varName}.state`);
+    if (upstream.data.waitForInput === true) {
+      vars.push(`${varName}.userInput`);
+    }
   }
 
   return vars;
+}
+
+function resolveUniqueBindingKey(
+  baseKey: string,
+  existingKeys: Set<string>,
+): string {
+  if (!existingKeys.has(baseKey)) return baseKey;
+  let suffix = 2;
+  while (existingKeys.has(`${baseKey}_${suffix}`)) {
+    suffix += 1;
+  }
+  return `${baseKey}_${suffix}`;
 }
 
 function collectUpstreamVariables(
@@ -200,8 +222,12 @@ export function WorkflowNodeInspectorView({
           ),
         });
       } else if (node.data.stateBindings.length < 50) {
-        const key = varName.split(".").pop() || varName;
-        if (FORBIDDEN_UI_STATE_KEYS.has(key)) return;
+        const baseKey = varName.split(".").pop() || varName;
+        if (FORBIDDEN_UI_STATE_KEYS.has(baseKey)) return;
+        const existingKeys = new Set(
+          node.data.stateBindings.map((b) => b.key.trim()),
+        );
+        const key = resolveUniqueBindingKey(baseKey, existingKeys);
         updateData({
           stateBindings: [
             ...node.data.stateBindings,

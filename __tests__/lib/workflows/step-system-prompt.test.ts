@@ -136,6 +136,30 @@ describe("buildStepSystemPrompt", () => {
       fileContext: "",
     });
     expect(beforeGatePrompt).not.toContain("submitWorkflowInput");
+
+    const inheritedBeforeGatePrompt = buildStepSystemPrompt({
+      compiledPrompt: "Collect reviewer sign-off",
+      nodeData: {
+        ...baseNodeData,
+        canvasMode: "ui",
+        requiresReview: true,
+      },
+      workflowRow: {
+        globalContext: null,
+        canvasConfig: { enabled: true, allowedTypes: ["ui"], defaultType: "ui" },
+        approvalConfig: {
+          defaultReviewGate: "before",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      filteredTools: { manage_artifact: {} as any },
+      skillCatalog: [],
+      preloadedSkills: [],
+      kbContext: "",
+      fileContext: "",
+    });
+    expect(inheritedBeforeGatePrompt).not.toContain("submitWorkflowInput");
   });
 
   it("omits interactive UI catalog for structured output steps and warns on incompatible sharedCanvas types", () => {

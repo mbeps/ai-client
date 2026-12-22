@@ -5,6 +5,7 @@ export function applyReviewRequiredToNode(
   prev: Record<string, WorkflowNodeRunState>,
   nodeId: string,
   reviewPhase: "before" | "after",
+  gateId?: string,
 ): Record<string, WorkflowNodeRunState> {
   return {
     ...prev,
@@ -12,6 +13,7 @@ export function applyReviewRequiredToNode(
       ...prev[nodeId],
       status: "awaiting_review",
       reviewPhase,
+      ...(gateId ? { gateId } : {}),
     },
   };
 }

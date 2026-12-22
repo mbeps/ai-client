@@ -236,6 +236,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     workflowRow: {
       globalContext: workflow.globalContext,
       canvasConfig: workflow.canvasConfig,
+      approvalConfig: workflow.approvalConfig,
       tools: effectiveTools ?? workflow.tools,
     },
     filteredTools: enforcedTools,

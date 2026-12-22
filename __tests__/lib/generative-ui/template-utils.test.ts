@@ -8,6 +8,7 @@ import {
   hashUiSpecFence,
   mergeTemplateState,
   parseTemplateRef,
+  sanitizeUiStateRecord,
 } from "@/lib/generative-ui/template-utils";
 
 const VALID_SPEC = JSON.stringify({
@@ -68,6 +69,17 @@ describe("mergeTemplateState", () => {
   it("accepts own safe override keys when defaultState is empty", () => {
     const merged = mergeTemplateState({}, { subject: "Hello" });
     expect(merged).toEqual({ subject: "Hello" });
+  });
+
+  it("recursively strips forbidden keys inside nested arrays and objects", () => {
+    const raw = JSON.parse(
+      '{"items":[{"name":"ok","__proto__":{"evil":true}},{"constructor":"bad","value":2}]}',
+    );
+    const cleaned = sanitizeUiStateRecord(raw);
+    expect(cleaned).toEqual({
+      items: [{ name: "ok" }, { value: 2 }],
+    });
+    expect(({} as { evil?: boolean }).evil).toBeUndefined();
   });
 
   it("returns sanitized defaults when overrideState is omitted", () => {

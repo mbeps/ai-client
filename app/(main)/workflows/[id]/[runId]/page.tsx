@@ -2,12 +2,13 @@
 
 import { AlertCircle } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { PageContainer } from "@/components/shared/page-container";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
 import { ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { WorkflowCanvas } from "@/components/workflows/canvas/workflow-canvas";
 import { calculateWorkflowProgress } from "@/components/workflows/run/calculate-workflow-progress";
 import { useWorkflowRunArtifacts } from "@/components/workflows/run/use-workflow-run-artifacts";
@@ -22,6 +23,22 @@ import {
 } from "@/components/workflows/run/workflow-run-preview-pane";
 import { WorkflowRunTimeline } from "@/components/workflows/run/workflow-run-timeline";
 
+function useIsDesktopViewport(): boolean {
+  const [isDesktop, setIsDesktop] = useState(true);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsDesktop(event.matches);
+    setIsDesktop(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return isDesktop;
+}
+
 /**
  * Live workflow execution workbench supporting Graph/Timeline views, human review gates, and Canvas previews.
  */
@@ -29,6 +46,8 @@ export default function WorkflowRunDetailPage() {
   const params = useParams();
   const runId = params.runId as string;
   const [viewMode, setViewMode] = useState<"graph" | "timeline">("graph");
+  const isDesktop = useIsDesktopViewport();
+  const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(false);
 
   const {
     run,
@@ -59,6 +78,7 @@ export default function WorkflowRunDetailPage() {
     setRun,
     setNodeStates,
     setSelectedNodeId,
+    setIsArtifactOpen,
     loadAttachmentUrls,
   });
 
@@ -98,6 +118,35 @@ export default function WorkflowRunDetailPage() {
     workflow.nodes.length,
   );
   const errorToShow = streamError || run.errorMessage;
+  const isCurrentGateSelected = Boolean(
+    run.currentNodeId && selectedNodeId === run.currentNodeId,
+  );
+  const isFormVisible = isDesktop
+    ? Boolean(isArtifactOpen && isCurrentGateSelected)
+    : Boolean(isMobilePreviewOpen && isArtifactOpen && isCurrentGateSelected);
+
+  const handleOpenForm = () => {
+    if (run.currentNodeId) {
+      setSelectedNodeId(run.currentNodeId);
+    }
+    setIsArtifactOpen(true);
+    if (!isDesktop) {
+      setIsMobilePreviewOpen(true);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setIsArtifactOpen(false);
+    setIsMobilePreviewOpen(false);
+  };
+
+  const handleSelectNode = (nodeId: string | null) => {
+    setSelectedNodeId(nodeId);
+    if (!isDesktop && nodeId && nodeStates[nodeId]?.artifact) {
+      setIsArtifactOpen(true);
+      setIsMobilePreviewOpen(true);
+    }
+  };
 
   return (
     <GenerativeUIProvider workflowGate={workflowGate}>
@@ -144,6 +193,8 @@ export default function WorkflowRunDetailPage() {
           currentNode={currentNode}
           nodeState={currentNodeState}
           hasInteractiveUiGate={hasInteractiveUiGate}
+          isFormVisible={isFormVisible}
+          onOpenForm={handleOpenForm}
           onSubmitReview={handleSubmitReview}
           onSubmitToolDecisions={handleSubmitToolDecisions}
           isSubmitting={isApproving}
@@ -151,7 +202,7 @@ export default function WorkflowRunDetailPage() {
 
         <ResizablePanelGroup
           orientation="horizontal"
-          className="min-h-0 flex-1 max-lg:[&>[data-panel]:first-child]:!flex-[1_1_0%] max-lg:[&>[data-panel]:last-child]:!hidden"
+          className="min-h-0 flex-1"
         >
           <ResizablePanel
             defaultSize={50}
@@ -167,7 +218,7 @@ export default function WorkflowRunDetailPage() {
                     edges={workflow.edges}
                     nodeStates={nodeStates}
                     selectedNodeId={selectedNodeId}
-                    onSelectNode={setSelectedNodeId}
+                    onSelectNode={handleSelectNode}
                     readOnly
                   />
                 </div>
@@ -176,7 +227,7 @@ export default function WorkflowRunDetailPage() {
                   nodes={workflow.nodes}
                   nodeStates={nodeStates}
                   selectedNodeId={selectedNodeId}
-                  onSelectNode={setSelectedNodeId}
+                  onSelectNode={handleSelectNode}
                 />
               )}
 
@@ -185,27 +236,44 @@ export default function WorkflowRunDetailPage() {
                 outputAttachmentIds={run.outputAttachmentIds}
                 attachmentMeta={attachmentMeta}
               />
-
-              <div className="bg-card h-[420px] border-t lg:hidden">
-                <WorkflowRunPreviewContent
-                  isLoadingArtifact={isLoadingArtifact}
-                  currentArtifact={currentArtifact}
-                  isArtifactOpen={isArtifactOpen}
-                  onCloseArtifact={() => setIsArtifactOpen(false)}
-                  selectedNodeId={selectedNodeId}
-                />
-              </div>
             </div>
           </ResizablePanel>
 
-          <WorkflowRunPreviewPane
-            isLoadingArtifact={isLoadingArtifact}
-            currentArtifact={currentArtifact}
-            isArtifactOpen={isArtifactOpen}
-            onCloseArtifact={() => setIsArtifactOpen(false)}
-            selectedNodeId={selectedNodeId}
-          />
+          {isDesktop && (
+            <WorkflowRunPreviewPane
+              isLoadingArtifact={isLoadingArtifact}
+              currentArtifact={currentArtifact}
+              isArtifactOpen={isArtifactOpen}
+              onCloseArtifact={handleClosePreview}
+              selectedNodeId={selectedNodeId}
+            />
+          )}
         </ResizablePanelGroup>
+
+        {!isDesktop && (
+          <Sheet
+            open={isMobilePreviewOpen}
+            onOpenChange={(open) => {
+              setIsMobilePreviewOpen(open);
+              setIsArtifactOpen(open);
+            }}
+          >
+            <SheetContent
+              side="bottom"
+              showCloseButton={!currentArtifact}
+              className="flex h-[85dvh] flex-col gap-0 p-0"
+            >
+              <SheetTitle className="sr-only">Node Canvas Preview</SheetTitle>
+              <WorkflowRunPreviewContent
+                isLoadingArtifact={isLoadingArtifact}
+                currentArtifact={currentArtifact}
+                isArtifactOpen={isArtifactOpen}
+                onCloseArtifact={handleClosePreview}
+                selectedNodeId={selectedNodeId}
+              />
+            </SheetContent>
+          </Sheet>
+        )}
       </PageContainer>
     </GenerativeUIProvider>
   );

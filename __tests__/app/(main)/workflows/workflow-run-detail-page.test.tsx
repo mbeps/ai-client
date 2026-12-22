@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { notFound } from "next/navigation";
 import WorkflowRunDetailPage from "@/app/(main)/workflows/[id]/[runId]/page";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -67,6 +67,32 @@ vi.mock("@/components/workflows/run/use-workflow-run-artifacts", () => ({
 }));
 
 describe("WorkflowRunDetailPage", () => {
+  let mediaListeners: Array<(e: MediaQueryListEvent) => void> = [];
+  let isDesktopMatch = true;
+
+  beforeEach(() => {
+    mediaListeners = [];
+    isDesktopMatch = true;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: isDesktopMatch,
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: (e: MediaQueryListEvent) => void) => {
+          mediaListeners.push(listener);
+        },
+        removeEventListener: (_event: string, listener: (e: MediaQueryListEvent) => void) => {
+          mediaListeners = mediaListeners.filter((l) => l !== listener);
+        },
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+  });
+
   function baseRunData(overrides: Record<string, unknown> = {}) {
     return {
       run: {
@@ -169,7 +195,7 @@ describe("WorkflowRunDetailPage", () => {
     expect(screen.getByText("Review Step")).toBeInTheDocument();
   });
 
-  it("closes either preview and handles a run with no current node", () => {
+  it("closes preview once (no dual-mount) and handles a run with no current node", () => {
     const data = baseRunData();
     data.run.currentNodeId = null as unknown as string;
     const setIsArtifactOpen = vi.fn();
@@ -177,11 +203,84 @@ describe("WorkflowRunDetailPage", () => {
     mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
     render(<TooltipProvider><WorkflowRunDetailPage /></TooltipProvider>);
 
-    for (const close of screen.getAllByRole("button", { name: "Close preview", hidden: true })) {
-      fireEvent.click(close);
-    }
-    expect(setIsArtifactOpen).toHaveBeenCalledTimes(2);
+    const closeButtons = screen.getAllByRole("button", { name: "Close preview" });
+    expect(closeButtons).toHaveLength(1);
+    fireEvent.click(closeButtons[0]);
+    expect(setIsArtifactOpen).toHaveBeenCalledTimes(1);
     expect(setIsArtifactOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("shows Open Form on mobile, opens the sheet once, handles node select with/without artifact, and reacts to viewport changes", () => {
+    isDesktopMatch = false;
+    mockSetSelectedNodeId.mockClear();
+    const setIsArtifactOpen = vi.fn();
+    mockUseWorkflowRunData.mockReturnValue(
+      baseRunData({
+        hasInteractiveUiGate: true,
+        isArtifactOpen: true,
+        setIsArtifactOpen,
+        nodeStates: {
+          n1: {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            artifact: { id: "art-1", type: "markdown", title: "Generated Spec", content: "# Spec" },
+          },
+        },
+      }),
+    );
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+
+    render(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+
+    // No desktop preview mounted on mobile, and Open Form is visible
+    expect(screen.queryAllByTestId("mock-run-artifact")).toHaveLength(0);
+    const openFormBtn = screen.getByRole("button", { name: /Open Form/i });
+    fireEvent.click(openFormBtn);
+
+    // Sheet opens with single preview instance
+    expect(screen.getAllByTestId("mock-run-artifact")).toHaveLength(1);
+
+    // Close preview inside sheet
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(false);
+
+    // Clicking canvas node with artifact opens sheet again
+    fireEvent.click(screen.getByTestId("mock-readonly-canvas"));
+    expect(mockSetSelectedNodeId).toHaveBeenCalledWith("n1");
+    expect(screen.getAllByTestId("mock-run-artifact")).toHaveLength(1);
+
+    // Closing via Escape triggers Sheet onOpenChange(false)
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    // Viewport resize event switches to desktop
+    act(() => {
+      for (const listener of mediaListeners) {
+        listener({ matches: true } as MediaQueryListEvent);
+      }
+    });
+    expect(screen.getAllByTestId("mock-run-artifact")).toHaveLength(1);
+  });
+
+  it("handles missing matchMedia gracefully", () => {
+    const original = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: undefined,
+    });
+    mockUseWorkflowRunData.mockReturnValue(baseRunData());
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+    render(<TooltipProvider><WorkflowRunDetailPage /></TooltipProvider>);
+    expect(screen.getAllByTestId("mock-run-artifact")).toHaveLength(1);
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: original,
+    });
   });
 
   it("shows loading before data resolves and calls notFound for missing data", () => {
@@ -243,5 +342,54 @@ describe("WorkflowRunDetailPage", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mockRetryStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("reopens and selects the current gate node when clicking Open Form", () => {
+    mockSetSelectedNodeId.mockClear();
+    const setIsArtifactOpen = vi.fn();
+    mockUseWorkflowRunData.mockReturnValue(
+      baseRunData({
+        hasInteractiveUiGate: true,
+        isArtifactOpen: false,
+        setIsArtifactOpen,
+      }),
+    );
+    mockUseWorkflowRunStream.mockReturnValue({
+      streamError: null,
+      retryStart: mockRetryStart,
+    });
+
+    render(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Form/i }));
+    expect(mockSetSelectedNodeId).toHaveBeenCalledWith("n1");
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+
+    // Also covers when currentNodeId is absent (guards setSelectedNodeId)
+    mockSetSelectedNodeId.mockClear();
+    setIsArtifactOpen.mockClear();
+    mockUseWorkflowRunData.mockReturnValue(
+      baseRunData({
+        run: {
+          ...baseRunData().run,
+          currentNodeId: null,
+        },
+        hasInteractiveUiGate: true,
+        isArtifactOpen: false,
+        setIsArtifactOpen,
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /Open Form/i })[1]);
+    expect(mockSetSelectedNodeId).not.toHaveBeenCalled();
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
   });
 });

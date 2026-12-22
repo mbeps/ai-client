@@ -38,11 +38,15 @@ const mockRealtimeState = vi.hoisted(() => ({
   messages: { all: [] as Array<{ data?: unknown }> },
   error: null as unknown,
   connectionStatus: "closed" as string,
+  lastOptions: null as null | { token?: () => Promise<unknown>; channel?: unknown },
 }));
 const mockHandleApiError = vi.hoisted(() => vi.fn());
 
 vi.mock("inngest/react", () => ({
-  useRealtime: () => mockRealtimeState,
+  useRealtime: (opts: { token?: () => Promise<unknown>; channel?: unknown }) => {
+    mockRealtimeState.lastOptions = opts;
+    return mockRealtimeState;
+  },
 }));
 vi.mock("@/hooks/use-api-error", () => ({
   useApiError: () => ({ handleApiError: mockHandleApiError }),
@@ -750,5 +754,792 @@ describe("Workflow Run Hooks", () => {
     expect(result.current.workflowGate?.active).toBe(true);
     expect(result.current.workflowGate?.activeArtifactId).toBeNull();
     expect(result.current.workflowGate?.stateStore).toBeUndefined();
+  });
+
+  it("useWorkflowRunData preserves StateStore on initial SSE-to-DB gateId backfill and recreates on new gateId", async () => {
+    const uiSpec = JSON.stringify({
+      root: "form",
+      state: { note: "initial" },
+      elements: {
+        form: { type: "Stack", props: {}, children: ["note", "submit"] },
+        note: { type: "Input", props: { label: "Note" } },
+        submit: {
+          type: "Button",
+          props: { label: "Submit" },
+          on: { press: { action: "submitWorkflowInput", params: {} } },
+        },
+      },
+    });
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-backfill",
+        workflowId: "wf-1",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n-ui",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          "n-ui": {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            artifact: {
+              id: "art-ui-bf",
+              type: "ui",
+              title: "Form",
+              content: uiSpec,
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: { id: "wf-1", nodes: [], edges: [] },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-backfill"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const firstStore = result.current.workflowGate?.stateStore;
+    expect(firstStore).toBeDefined();
+
+    act(() => {
+      firstStore?.set("/note", "unsaved-typing");
+      result.current.setNodeStates((prev) => ({
+        ...prev,
+        "n-ui": { ...prev["n-ui"], gateId: "gate-uuid-1" },
+      }));
+    });
+
+    expect(result.current.workflowGate?.stateStore).toBe(firstStore);
+    expect(result.current.workflowGate?.stateStore?.getSnapshot()).toEqual({
+      note: "unsaved-typing",
+    });
+
+    // A genuine new gateId on the same node recreates the store
+    act(() => {
+      result.current.setNodeStates((prev) => ({
+        ...prev,
+        "n-ui": { ...prev["n-ui"], gateId: "gate-uuid-2" },
+      }));
+    });
+
+    expect(result.current.workflowGate?.stateStore).not.toBe(firstStore);
+    expect(result.current.workflowGate?.stateStore?.getSnapshot()).toEqual({
+      note: "initial",
+    });
+
+    // Error toast path and tool decisions forwarding
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "Approval failed" },
+    });
+    await act(async () => {
+      await result.current.handleSubmitToolDecisions(true, { "ap-1": false });
+    });
+    expect(mockToastError).toHaveBeenCalledWith("Approval failed");
+  });
+
+  it("useWorkflowRunStream opens artifact pane and stores gateId on after review-required event", () => {
+    const setRun = vi.fn();
+    const setNodeStates = vi.fn();
+    const setSelectedNodeId = vi.fn();
+    const setIsArtifactOpen = vi.fn();
+
+    const msgObj = {
+      data: {
+        type: "workflow-review-required",
+        runId: "run-rev",
+        nodeId: "n-ui",
+        reviewPhase: "after",
+        gateId: "gate-sse-1",
+      },
+    };
+    mockRealtimeState.messages = { all: [msgObj] };
+
+    renderHook(() =>
+      useWorkflowRunStream({
+        runId: "run-rev",
+        run: {
+          id: "run-rev",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "running",
+          currentNodeId: "n-ui",
+          dryRun: false,
+          initialData: {},
+          nodeStates: {},
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        workflow: { id: "wf-1", nodes: [], edges: [] } as unknown as WorkflowWithGraph,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        setIsArtifactOpen,
+        loadAttachmentUrls: vi.fn(),
+      }),
+    );
+
+    expect(setSelectedNodeId).toHaveBeenCalledWith("n-ui");
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+    const updater = setNodeStates.mock.calls[0]?.[0];
+    expect(updater({})).toEqual({
+      "n-ui": {
+        status: "awaiting_review",
+        reviewPhase: "after",
+        gateId: "gate-sse-1",
+      },
+    });
+  });
+
+  it("useWorkflowRunData covers loadAttachmentUrls, workflow load errors, catch path, completed artifact auto-select, and empty submit guard", async () => {
+    // 1. Empty run submit guard & NOT_FOUND run returns no loadError
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not found" },
+    });
+    const { result, rerender } = renderHook(({ id }) => useWorkflowRunData(id), {
+      initialProps: { id: "run-nf" },
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.loadError).toBeNull();
+    await act(async () => {
+      await result.current.handleSubmitReview(true);
+    });
+    expect(mockApproveWorkflowRunAction).not.toHaveBeenCalled();
+
+    // 2. Workflow load non-NOT_FOUND error
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-wferr",
+        workflowId: "wf-err",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "running",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "WF error" },
+    });
+    rerender({ id: "run-wferr" });
+    await waitFor(() => expect(result.current.loadError).toBe("WF error"));
+
+    // 3. Thrown exception in loadRunData
+    mockGetWorkflowRun.mockRejectedValueOnce(new Error("Boom catch"));
+    await act(async () => {
+      await result.current.retryLoad();
+    });
+    expect(result.current.loadError).toBe("Boom catch");
+
+    // 4. Completed run selects last artifact node and loads attachment URLs (including failed/rejected)
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-done",
+        workflowId: "wf-done",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "completed",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          n1: { status: "completed", artifact: { id: "a1", type: "markdown", title: "A1", content: "hi" } },
+          n2: { status: "completed" },
+        },
+        contextData: {},
+        inputAttachmentIds: ["att-ok"],
+        outputAttachmentIds: ["att-fail"],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-done",
+        nodes: [
+          { id: "n1", type: "ai_step", name: "N1", position: { x: 0, y: 0 }, data: {} },
+          { id: "n2", type: "ai_step", name: "N2", position: { x: 100, y: 0 }, data: {} },
+        ],
+        edges: [],
+      },
+    });
+    mockGetAttachmentUrl
+      .mockResolvedValueOnce({ ok: true, value: { url: "/u1", name: "file1.txt" } })
+      .mockResolvedValueOnce({ ok: false, error: { code: ERROR_CODE.INTERNAL, message: "err" } });
+
+    rerender({ id: "run-done" });
+    await waitFor(() => expect(result.current.selectedNodeId).toBe("n1"));
+    await waitFor(() =>
+      expect(result.current.attachmentMeta).toEqual({
+        "att-ok": { url: "/u1", name: "file1.txt" },
+      }),
+    );
+  });
+
+  it("useWorkflowRunStream handles all event reducer branches, rejected start, polling reconciliation, and stream error fallback", async () => {
+    const setRun = vi.fn();
+    const setNodeStates = vi.fn();
+    const setSelectedNodeId = vi.fn();
+    const setIsArtifactOpen = vi.fn();
+    const loadAttachmentUrls = vi.fn().mockResolvedValue(undefined);
+
+    const events = [
+      null,
+      { data: { type: "workflow-start" } },
+      { data: { type: "workflow-node-start", nodeId: "n1" } },
+      { data: { type: "workflow-node-skipped", nodeId: "n2" } },
+      { data: { type: "tool-call", toolCallId: "tc1", toolName: "t", args: {} } },
+      { data: { type: "tool-result", toolCallId: "tc1", result: { ok: true } } },
+      { data: { type: "workflow-tool-approval-required", nodeId: "n1", approvals: [] } },
+      { data: { type: "workflow-node-complete", nodeId: "n1", state: { status: "completed" }, outputAttachmentIds: ["att-1"] } },
+      { data: { type: "workflow-complete", outputAttachmentIds: ["att-final"] } },
+      { data: { type: "error", message: "Plain error" } },
+    ];
+    mockRealtimeState.messages = { all: events as Array<{ data?: unknown }> };
+    mockRealtimeState.connectionStatus = "open";
+    mockGetWorkflowRun.mockResolvedValue({
+      ok: true,
+      value: {
+        id: "run-all",
+        workflowId: "wf-1",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "failed",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: "DB failed",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockStartWorkflowRunAction.mockRejectedValueOnce(new Error("Start rejected"));
+
+    const { result } = renderHook(() =>
+      useWorkflowRunStream({
+        runId: "run-all",
+        run: {
+          id: "run-all",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "pending",
+          currentNodeId: null,
+          dryRun: false,
+          initialData: {},
+          nodeStates: {},
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        workflow: { id: "wf-1", nodes: [], edges: [] } as unknown as WorkflowWithGraph,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        setIsArtifactOpen,
+        loadAttachmentUrls,
+      }),
+    );
+
+    // Execute every updater passed to setRun and setNodeStates to verify both prev and null branches
+    for (const call of setRun.mock.calls) {
+      const fn = call[0];
+      if (typeof fn === "function") {
+        fn(null);
+        fn({
+          id: "run-all",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "running",
+          currentNodeId: "n1",
+          dryRun: false,
+          initialData: {},
+          nodeStates: {},
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+    }
+    for (const call of setNodeStates.mock.calls) {
+      const fn = call[0];
+      if (typeof fn === "function") {
+        fn({});
+      }
+    }
+
+    await waitFor(() => expect(loadAttachmentUrls).toHaveBeenCalledWith(["att-1"]));
+    expect(loadAttachmentUrls).toHaveBeenCalledWith(["att-final"]);
+    expect(mockToastSuccess).toHaveBeenCalledWith("Workflow run completed");
+    expect(result.current.streamError).toBeDefined();
+  });
+
+  it("useWorkflowRunData covers fallback messages, reject, unmounts, and empty spec elements", async () => {
+    // 1. Empty error message on getWorkflowRun
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    const { result: r1 } = renderHook(() => useWorkflowRunData("r-err-1"));
+    await waitFor(() => expect(r1.current.isLoading).toBe(false));
+    expect(r1.current.loadError).toBe("Failed to load workflow run");
+
+    // 2. Empty error message on getWorkflow
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "r-err-2",
+        workflowId: "wf-2",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "running",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    const { result: r2 } = renderHook(() => useWorkflowRunData("r-err-2"));
+    await waitFor(() => expect(r2.current.isLoading).toBe(false));
+    expect(r2.current.loadError).toBe("Failed to load workflow");
+
+    // 3. NOT_FOUND on getWorkflow leaves workflow null with no loadError
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "r-nf-wf",
+        workflowId: "wf-missing",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "running",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not found" },
+    });
+    const { result: r3 } = renderHook(() => useWorkflowRunData("r-nf-wf"));
+    await waitFor(() => expect(r3.current.isLoading).toBe(false));
+    expect(r3.current.workflow).toBeNull();
+    expect(r3.current.loadError).toBeNull();
+
+    // 4. Non-Error throw in getWorkflowRun
+    mockGetWorkflowRun.mockRejectedValueOnce("string-boom");
+    const { result: r4 } = renderHook(() => useWorkflowRunData("r-throw"));
+    await waitFor(() => expect(r4.current.isLoading).toBe(false));
+    expect(r4.current.loadError).toBe("Failed to load workflow run");
+
+    // 5. Reject approval with empty error message, then succeed with reject
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "r-rej",
+        workflowId: "wf-rej",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n1",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          n1: {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            artifact: {
+              id: "art-1",
+              type: "ui",
+              title: "Form",
+              content: JSON.stringify({ root: "r", elements: null }),
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: ["a1"],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: { id: "wf-rej", nodes: [{ id: "n1", type: "ai_step", name: "N1", position: { x: 0, y: 0 }, data: {} }], edges: [] },
+    });
+    let resolveAtt!: (v: unknown) => void;
+    mockGetAttachmentUrl.mockReturnValueOnce(new Promise((r) => { resolveAtt = r; }));
+    const { result: r5, unmount: unmount5 } = renderHook(() => useWorkflowRunData("r-rej"));
+    await waitFor(() => expect(r5.current.isLoading).toBe(false));
+    expect(r5.current.hasInteractiveUiGate).toBe(false);
+
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    await act(async () => {
+      await r5.current.handleSubmitReview(false);
+    });
+    expect(mockToastError).toHaveBeenCalledWith("Failed to submit approval");
+
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({ ok: true, value: { ok: true } });
+    await act(async () => {
+      await r5.current.handleSubmitReview(false);
+    });
+    expect(r5.current.run?.status).toBe("failed");
+    expect(mockToastSuccess).toHaveBeenCalledWith("Run rejected and stopped");
+
+    // Trigger setRun(null) path when approving after run cleared
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({ ok: true, value: { ok: true } });
+    await act(async () => {
+      const p = r5.current.handleSubmitReview(true);
+      r5.current.setRun(null);
+      await p;
+    });
+
+    unmount5();
+    resolveAtt({ ok: false });
+    await Promise.resolve();
+
+    // 6. Unmount before getWorkflow resolves + before getWorkflowRun rejects
+    let resolveWf!: (v: unknown) => void;
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "r-unm",
+        workflowId: "wf-unm",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "running",
+        currentNodeId: null,
+        dryRun: false,
+        initialData: {},
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockReturnValueOnce(new Promise((r) => { resolveWf = r; }));
+    const { unmount: unmount6 } = renderHook(() => useWorkflowRunData("r-unm"));
+    await waitFor(() => expect(mockGetWorkflow).toHaveBeenCalledWith("wf-unm"));
+    unmount6();
+    resolveWf({ ok: true, value: { id: "wf-unm", nodes: [], edges: [] } });
+    await new Promise((r) => setTimeout(r, 0));
+
+    let rejectRun!: (e: unknown) => void;
+    mockGetWorkflowRun.mockReturnValueOnce(new Promise((_, rej) => { rejectRun = rej; }));
+    const { unmount: unmount7 } = renderHook(() => useWorkflowRunData("r-unm2"));
+    unmount7();
+    rejectRun(new Error("late"));
+    await Promise.resolve();
+
+    // 7. Interactive UI gate with spec missing `state` defaults to {}
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "r-nostate",
+        workflowId: "wf-ns",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n1",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          n1: {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            artifact: {
+              id: "art-ns",
+              type: "ui",
+              title: "Form",
+              content: JSON.stringify({
+                root: "btn",
+                elements: {
+                  btn: {
+                    type: "Button",
+                    props: { label: "Go" },
+                    on: { press: { action: "submitWorkflowInput" } },
+                  },
+                },
+              }),
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: { id: "wf-ns", nodes: [{ id: "n1", type: "ai_step", name: "N1", position: { x: 0, y: 0 }, data: {} }], edges: [] },
+    });
+    const { result: r8 } = renderHook(() => useWorkflowRunData("r-nostate"));
+    await waitFor(() => expect(r8.current.isLoading).toBe(false));
+    expect(r8.current.hasInteractiveUiGate).toBe(true);
+  });
+
+  it("useWorkflowRunStream covers fetchToken, startRun rejection, retryStart guard, reconciliation, and event edge cases", async () => {
+    const baseRun: WorkflowRunItem = {
+      id: "run-s",
+      workflowId: "wf-1",
+      userId: "u-1",
+      triggerType: "manual",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const wf = { id: "wf-1", nodes: [], edges: [] } as unknown as WorkflowWithGraph;
+    const setRun = vi.fn();
+    const setNodeStates = vi.fn();
+    const setSelectedNodeId = vi.fn();
+    const loadAttachmentUrls = vi.fn().mockResolvedValue(undefined);
+
+    // 1. startRun rejected with non-Error, then retryStart succeeds
+    mockStartWorkflowRunAction.mockRejectedValueOnce("start-fail");
+    const { result, rerender } = renderHook(
+      (props: { runId: string; run: WorkflowRunItem | null; wf: WorkflowWithGraph | null }) =>
+        useWorkflowRunStream({
+          runId: props.runId,
+          run: props.run,
+          workflow: props.wf,
+          setRun,
+          setNodeStates,
+          setSelectedNodeId,
+          loadAttachmentUrls,
+        }),
+      { initialProps: { runId: "run-s", run: baseRun, wf } },
+    );
+    await waitFor(() => expect(result.current.streamError).toBe("Failed to start workflow run"));
+
+    // fetchToken error & ok
+    mockGetWorkflowRunRealtimeToken.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "tok-err" },
+    });
+    await expect(mockRealtimeState.lastOptions?.token?.()).rejects.toThrow("tok-err");
+    mockGetWorkflowRunRealtimeToken.mockResolvedValueOnce({ ok: true, value: { token: "t1" } });
+    await expect(mockRealtimeState.lastOptions?.token?.()).resolves.toEqual({ token: "t1" });
+
+    // retryStart when valid & double-call guard
+    let resolveStart!: (v: unknown) => void;
+    mockStartWorkflowRunAction.mockReturnValueOnce(new Promise((r) => { resolveStart = r; }));
+    act(() => {
+      result.current.retryStart();
+      result.current.retryStart();
+    });
+    resolveStart({ ok: true, value: { ok: true } });
+    await Promise.resolve();
+
+    // retryStart guard when status !== pending
+    rerender({ runId: "run-s", run: { ...baseRun, status: "awaiting_review" }, wf });
+    act(() => result.current.retryStart());
+
+    // awaiting_tool_approval status + events without nodeId/data/attachments
+    mockRealtimeState.messages = {
+      all: [
+        { data: undefined },
+        { data: { type: "tool-call", toolCallId: "t1", toolName: "s", args: {} } },
+        { data: { type: "tool-result", toolCallId: "t1", toolName: "s", result: {} } },
+        { data: { type: "error", message: "no-node" } },
+        { data: { type: "workflow-review-required", nodeId: "n1", reviewPhase: "before" } },
+        { data: { type: "workflow-node-complete", nodeId: "n1", state: { status: "completed" } } },
+      ],
+    };
+    rerender({ runId: "run-s", run: { ...baseRun, status: "awaiting_tool_approval" }, wf });
+
+    // Reconcile on open + error with non-Error object + !res.ok
+    mockGetWorkflowRun.mockResolvedValueOnce({ ok: false, error: { code: ERROR_CODE.INTERNAL, message: "x" } });
+    mockRealtimeState.connectionStatus = "open";
+    mockRealtimeState.error = "raw-stream-error";
+    rerender({ runId: "run-s", run: { ...baseRun, status: "running" }, wf });
+    await waitFor(() => expect(result.current.streamError).toBe("Workflow stream error"));
+
+    // Invoke all setRun updaters to cover both null and non-null branches on workflow-review-required
+    for (const call of setRun.mock.calls) {
+      const fn = call[0];
+      if (typeof fn === "function") {
+        fn(null);
+        fn(baseRun);
+      }
+    }
+
+    // Reconcile returns false when status is still running
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: { ...baseRun, status: "running" },
+    });
+    mockRealtimeState.error = new Error("still-running-err");
+    rerender({ runId: "run-s", run: { ...baseRun, status: "running" }, wf });
+    await waitFor(() => expect(result.current.streamError).toBe("still-running-err"));
+
+    // startRun returns ok:false with empty message fallback
+    mockRealtimeState.error = null;
+    mockStartWorkflowRunAction.mockReset();
+    mockStartWorkflowRunAction.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: { ...baseRun, id: "run-s2", status: "pending" },
+    });
+    rerender({ runId: "run-s2", run: { ...baseRun, id: "run-s2", status: "pending" }, wf });
+    await waitFor(() => expect(result.current.streamError).toBe("Failed to start workflow run"));
+
+    // Empty runId hits token guard and channel undefined
+    rerender({ runId: "", run: null, wf: null });
+    expect(mockRealtimeState.lastOptions?.channel).toBeUndefined();
+    await expect(mockRealtimeState.lastOptions?.token?.()).rejects.toThrow("No runId");
+
+    // Change runId while startRun rejects and while reconcileFromDb is in flight
+    let rejectLateStart!: (e: unknown) => void;
+    mockStartWorkflowRunAction.mockReturnValueOnce(new Promise((_, rej) => { rejectLateStart = rej; }));
+    let resolveLateReconcile!: (v: unknown) => void;
+    mockGetWorkflowRun.mockReturnValueOnce(new Promise((r) => { resolveLateReconcile = r; }));
+    mockRealtimeState.connectionStatus = "open";
+    rerender({ runId: "run-s3", run: { ...baseRun, id: "run-s3", status: "pending" }, wf });
+    rerender({ runId: "run-s4", run: { ...baseRun, id: "run-s4", status: "running" }, wf });
+    rejectLateStart(new Error("late-start-reject"));
+    resolveLateReconcile({ ok: true, value: { ...baseRun, id: "run-s3", status: "running" } });
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Reconcile when runId is empty while error is set (covers L273)
+    mockRealtimeState.error = new Error("empty-runid-err");
+    rerender({ runId: "", run: { ...baseRun, id: "", status: "running" }, wf });
+    await waitFor(() => expect(result.current.streamError).toBe("empty-runid-err"));
+
+    // Reconcile returns completed with outputAttachmentIds (covers L283 true)
+    mockGetWorkflowRun.mockResolvedValue({
+      ok: true,
+      value: { ...baseRun, id: "run-c1", status: "completed", outputAttachmentIds: ["att-1"] },
+    });
+    mockRealtimeState.error = new Error("after-complete");
+    rerender({ runId: "run-c1", run: { ...baseRun, id: "run-c1", status: "running" }, wf });
+    await waitFor(() => expect(loadAttachmentUrls).toHaveBeenCalledWith(["att-1"]));
+
+    // Reconcile returns completed with empty outputAttachmentIds (covers L283 false)
+    mockGetWorkflowRun.mockResolvedValue({
+      ok: true,
+      value: { ...baseRun, id: "run-c2", status: "completed", outputAttachmentIds: [] },
+    });
+    mockRealtimeState.error = new Error("after-complete-empty");
+    rerender({ runId: "run-c2", run: { ...baseRun, id: "run-c2", status: "running" }, wf });
+    await waitFor(() => expect(setRun).toHaveBeenCalled());
+
+    // Reconcile returns failed with errorMessage (covers L289 true)
+    mockGetWorkflowRun.mockResolvedValue({
+      ok: true,
+      value: { ...baseRun, id: "run-f1", status: "failed", errorMessage: "db-failed" },
+    });
+    mockRealtimeState.error = new Error("after-fail");
+    rerender({ runId: "run-f1", run: { ...baseRun, id: "run-f1", status: "running" }, wf });
+    await waitFor(() => expect(result.current.streamError).toBe("db-failed"));
+
+    // Reconcile returns failed with null errorMessage (covers L289 false)
+    mockGetWorkflowRun.mockResolvedValue({
+      ok: true,
+      value: { ...baseRun, id: "run-f2", status: "failed", errorMessage: null },
+    });
+    mockRealtimeState.error = new Error("after-fail-null");
+    rerender({ runId: "run-f2", run: { ...baseRun, id: "run-f2", status: "running" }, wf });
+    await waitFor(() => expect(mockGetWorkflowRun).toHaveBeenCalled());
+
+    // Interval guard when a reconcileFromDb request is still in flight (covers L320)
+    vi.useFakeTimers();
+    try {
+      let resolveInFlight!: (v: unknown) => void;
+      mockGetWorkflowRun.mockReset();
+      mockGetWorkflowRun.mockReturnValue(new Promise((r) => { resolveInFlight = r; }));
+      mockRealtimeState.error = null;
+      mockRealtimeState.connectionStatus = "open";
+      rerender({ runId: "run-p1", run: { ...baseRun, id: "run-p1", status: "running" }, wf });
+      const callsBefore = mockGetWorkflowRun.mock.calls.length;
+      await act(async () => {
+        vi.advanceTimersByTime(15_000);
+      });
+      expect(mockGetWorkflowRun.mock.calls.length).toBe(callsBefore);
+      await act(async () => {
+        resolveInFlight({ ok: true, value: { ...baseRun, id: "run-p1", status: "running" } });
+        await Promise.resolve();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

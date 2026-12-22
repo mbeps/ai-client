@@ -72,12 +72,15 @@ export function WorkflowRunNodeCard({
   );
   const hasTimeline = Boolean(reasoning || state?.toolCalls?.length);
   const hasStructuredOutput = Boolean(state?.structuredOutput);
+  const hasUserInput = Boolean(
+    state?.userInput && Object.keys(state.userInput).length > 0,
+  );
   const hasBody = Boolean(
     !hasStructuredOutput && (content || messageArtifacts.length > 0),
   );
 
   const handleOutputClick = (e: React.SyntheticEvent) => {
-    if ((e.target as HTMLElement).closest("button, a")) {
+    if ((e.target as HTMLElement).closest("button, a, details, summary")) {
       e.stopPropagation();
     }
   };
@@ -179,7 +182,7 @@ export function WorkflowRunNodeCard({
           </p>
         )}
 
-        {(hasTimeline || hasBody || hasStructuredOutput) && (
+        {(hasTimeline || hasBody || hasStructuredOutput || hasUserInput) && (
           <div
             role="group"
             onClick={handleOutputClick}
@@ -199,6 +202,16 @@ export function WorkflowRunNodeCard({
                 </summary>
                 <pre className="bg-background/80 mt-2 max-h-72 overflow-auto rounded-md border p-2.5 font-mono text-xs leading-relaxed">
                   {JSON.stringify(state.structuredOutput, null, 2)}
+                </pre>
+              </details>
+            )}
+            {hasUserInput && (
+              <details className="group mt-2 first:mt-0">
+                <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium select-none">
+                  Submitted Input
+                </summary>
+                <pre className="bg-background/80 mt-2 max-h-72 overflow-auto rounded-md border p-2.5 font-mono text-xs leading-relaxed">
+                  {JSON.stringify(state?.userInput, null, 2)}
                 </pre>
               </details>
             )}

@@ -125,11 +125,15 @@ describe("Workflow Run Workbench Components", () => {
     );
 
     expect(screen.getByText(/Generate Summary/)).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByPlaceholderText("Optional review feedback or guidance..."),
+      { target: { value: "Looks good" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: /Approve & Continue/i }));
-    expect(onSubmitReview).toHaveBeenCalledWith(true, "");
+    expect(onSubmitReview).toHaveBeenCalledWith(true, "Looks good");
 
     fireEvent.click(screen.getByRole("button", { name: /Reject & Stop/i }));
-    expect(onSubmitReview).toHaveBeenCalledWith(false, "");
+    expect(onSubmitReview).toHaveBeenCalledWith(false, "Looks good");
   });
 
   it("renders WorkflowRunApprovalBanner for tool execution approvals", () => {
@@ -163,6 +167,17 @@ describe("Workflow Run Workbench Components", () => {
       screen.getByRole("button", { name: /Approve All & Resume/i }),
     );
     expect(onSubmitToolDecisions).toHaveBeenCalledWith(true, { "tc-1": true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit Decisions/i }));
+    expect(onSubmitToolDecisions).toHaveBeenCalledWith(true, { "tc-1": false });
+
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit Decisions/i }));
+    expect(onSubmitToolDecisions).toHaveBeenCalledWith(true, { "tc-1": true });
+
+    fireEvent.click(screen.getByRole("button", { name: /Reject & Stop/i }));
+    expect(onSubmitToolDecisions).toHaveBeenCalledWith(false, { "tc-1": false });
   });
 
   it("renders WorkflowRunNodeCard, WorkflowRunTimeline, Header, and PreviewPane", () => {
@@ -336,5 +351,72 @@ describe("Workflow Run Workbench Components", () => {
     expect(rejectBtn).toBeInTheDocument();
     fireEvent.click(rejectBtn);
     expect(onSubmitReview).toHaveBeenCalledWith(false);
+    expect(
+      screen.queryByRole("button", { name: /Open Form/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Open Form button when interactive UI gate form is hidden or deselected", () => {
+    const onOpenForm = vi.fn();
+    render(
+      <WorkflowRunApprovalBanner
+        status="awaiting_review"
+        currentNode={sampleNodes[1]}
+        nodeState={{ status: "awaiting_review", reviewPhase: "after" }}
+        hasInteractiveUiGate={true}
+        isFormVisible={false}
+        onOpenForm={onOpenForm}
+        onSubmitReview={vi.fn()}
+        onSubmitToolDecisions={vi.fn()}
+        isSubmitting={false}
+      />,
+    );
+
+    const openBtn = screen.getByRole("button", { name: /Open Form/i });
+    fireEvent.click(openBtn);
+    expect(onOpenForm).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles tool approvals without approvalId or currentNode and applies review_required without gateId", async () => {
+    const { applyReviewRequiredToNode } = await import(
+      "@/components/workflows/run/apply-review-required-to-node"
+    );
+    expect(applyReviewRequiredToNode({}, "n1", "before")).toEqual({
+      n1: { status: "awaiting_review", reviewPhase: "before" },
+    });
+
+    const onSubmitToolDecisions = vi.fn();
+    render(
+      <WorkflowRunApprovalBanner
+        status="awaiting_tool_approval"
+        currentNode={null}
+        nodeState={{
+          status: "awaiting_tool_approval",
+          pendingToolApprovals: [
+            {
+              toolCallId: "tc-fallback",
+              toolName: "read_file",
+              serverId: "srv-1",
+              serverName: "fs",
+              args: {},
+              signature: "read_file:{}",
+            },
+          ],
+        }}
+        onSubmitReview={vi.fn()}
+        onSubmitToolDecisions={onSubmitToolDecisions}
+        isSubmitting={false}
+      />,
+    );
+
+    expect(
+      screen.getByText("Tool Execution Approval Required"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Approve All & Resume/i }),
+    );
+    expect(onSubmitToolDecisions).toHaveBeenCalledWith(true, {
+      "tc-fallback": true,
+    });
   });
 });

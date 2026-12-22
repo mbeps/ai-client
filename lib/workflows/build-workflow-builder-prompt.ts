@@ -78,6 +78,7 @@ export async function buildWorkflowBuilderSystemPrompt(
     `  6. \`filter\`: { kind: "filter", variableName, itemsTemplate, evaluationMode: "deterministic"|"llm", logic: "and"|"or", rules, llmFilterPrompt?, continueWhenEmpty? }`,
     `  7. \`http_request\`: { kind: "http_request", variableName, method, url, headers: [], body?, requiresReview? }`,
     `  8. \`render_ui\`: { kind: "render_ui", variableName, templateName, title?, stateBindings: [{ key, valueTemplate }], waitForInput? } (deterministic zero-LLM node; prefer after structured \`ai_step\`, \`http_request\`, \`filter\`, or \`loop\` to render saved UI templates with exact typed values)`,
+    `- Interactive HITL form gates: on \`render_ui\` with \`waitForInput: true\` or \`ai_step\` with \`requiresReview: true\` (and \`reviewTiming\` not \`"before"\`), wire a button action \`submitWorkflowInput\` so reviewers can submit form state. Downstream steps can read submitted values via \`{{stepVarName.userInput.<key>}}\`.`,
     `- Use \`inspect_workspace\` to discover available agents, MCP servers, or skills if needed, and \`app_help\` for app documentation.`,
     `Current Workflow JSON:\n\`\`\`json\n${snapshot}\n\`\`\``,
   ];

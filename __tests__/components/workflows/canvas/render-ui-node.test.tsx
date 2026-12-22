@@ -175,7 +175,10 @@ describe("RenderUiConfig", () => {
           kind: "render_ui",
           variableName: "ui1",
           templateName: "",
-          stateBindings: [{ key: "total", valueTemplate: "{{step1.total}}" }],
+          stateBindings: [
+            { key: "total", valueTemplate: "{{step1.total}}" },
+            { key: "customExtra", valueTemplate: "{{step1.extra}}" },
+          ],
           waitForInput: false,
         }}
         onChange={onChange}
@@ -200,6 +203,7 @@ describe("RenderUiConfig", () => {
       stateBindings: [
         { key: "total", valueTemplate: "{{step1.total}}" },
         { key: "rows", valueTemplate: "" },
+        { key: "customExtra", valueTemplate: "{{step1.extra}}" },
       ],
     });
   });
@@ -432,6 +436,32 @@ describe("RenderUiConfig", () => {
     expect(mockListUiTemplates).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores async template load rejection after unmount", async () => {
+    let rejectDeferred!: (err: unknown) => void;
+    const deferred = new Promise<never>((_, reject) => {
+      rejectDeferred = reject;
+    });
+    mockListUiTemplates.mockReturnValueOnce(deferred);
+
+    const { unmount } = render(
+      <RenderUiConfig
+        data={{
+          kind: "render_ui",
+          variableName: "ui1",
+          templateName: "",
+          stateBindings: [],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    unmount();
+    rejectDeferred(new Error("aborted"));
+    await deferred.catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockListUiTemplates).toHaveBeenCalledTimes(1);
+  });
+
   it("renders RenderUiConfig inside WorkflowNodeInspectorView and inserts upstream variables into bindings", async () => {
     mockListUiTemplates.mockResolvedValueOnce({
       ok: true,
@@ -630,6 +660,62 @@ describe("RenderUiConfig", () => {
     ).toBeInTheDocument();
   });
 
+  it("handles rejected listUiTemplates promise, normalizes empty title, preserves custom bindings, and validates keys", async () => {
+    mockListUiTemplates.mockReset();
+    mockListUiTemplates.mockRejectedValueOnce(new Error("network down"));
+
+    const { rerender } = render(
+      <RenderUiConfig
+        data={{
+          kind: "render_ui",
+          variableName: "ui1",
+          templateName: "",
+          title: "Custom Title",
+          stateBindings: [
+            { key: "", valueTemplate: "{{a}}" },
+            { key: "dup", valueTemplate: "{{b}}" },
+            { key: "dup", valueTemplate: "{{c}}" },
+            { key: "__proto__", valueTemplate: "{{d}}" },
+          ],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Failed to load UI templates/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText("Key cannot be empty.")).toBeInTheDocument();
+    expect(screen.getAllByText('Duplicate key "dup".')).toHaveLength(2);
+    expect(screen.getByText('Key "__proto__" is forbidden.')).toBeInTheDocument();
+
+    const onChange = vi.fn();
+    mockListUiTemplates.mockResolvedValueOnce({
+      ok: true,
+      value: [makeTemplate({ defaultState: { total: 0 } })],
+    });
+    rerender(
+      <RenderUiConfig
+        data={{
+          kind: "render_ui",
+          variableName: "ui1",
+          templateName: "",
+          title: "Custom Title",
+          stateBindings: [
+            { key: "total", valueTemplate: "{{step1.total}}" },
+            { key: "customExtra", valueTemplate: "{{step1.extra}}" },
+          ],
+        }}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Title Override/i), {
+      target: { value: "" },
+    });
+    expect(onChange).toHaveBeenCalledWith({ title: undefined });
+  });
+
   it("ignores an unknown template slug reported by Select onValueChange", async () => {
     vi.resetModules();
     vi.doMock("@/components/ui/select", () => ({
@@ -686,5 +772,406 @@ describe("RenderUiConfig", () => {
       vi.doUnmock("@/components/ui/select");
       vi.resetModules();
     }
+  });
+
+  it("exposes userInput chips for interactive gates and deduplicates colliding binding keys", async () => {
+    mockListUiTemplates.mockResolvedValue({
+      ok: true,
+      value: [makeTemplate()],
+    });
+    const onUpdateNode = vi.fn();
+    const gateUiNode: WorkflowNode = {
+      id: "ui-gate",
+      type: "render_ui",
+      name: "Form Gate",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "form",
+        templateName: "sales-summary",
+        stateBindings: [],
+        waitForInput: true,
+      },
+    };
+    const aiGateNode: WorkflowNode = {
+      id: "ai-gate",
+      type: "ai_step",
+      name: "AI Gate",
+      position: { x: 0, y: 100 },
+      data: {
+        kind: "ai_step",
+        variableName: "aiStep",
+        prompt: "Review",
+        mcpServerIds: [],
+        toolIds: [],
+        requiresReview: true,
+        reviewTiming: "after",
+      },
+    };
+    const targetNode: WorkflowNode = {
+      id: "ui-target",
+      type: "render_ui",
+      name: "Summary",
+      position: { x: 300, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "summary",
+        templateName: "sales-summary",
+        stateBindings: [{ key: "userInput", valueTemplate: "{{form.userInput}}" }],
+      },
+    };
+
+    render(
+      <WorkflowNodeInspectorView
+        node={targetNode}
+        allNodes={[gateUiNode, aiGateNode, targetNode]}
+        edges={[
+          {
+            id: "e1",
+            sourceNodeId: "ui-gate",
+            targetNodeId: "ui-target",
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+          {
+            id: "e2",
+            sourceNodeId: "ai-gate",
+            targetNodeId: "ui-target",
+            sourceHandle: "main",
+            targetHandle: "main",
+          },
+        ]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "{{form.userInput}}" }),
+    ).toBeInTheDocument();
+    const aiChip = screen.getByRole("button", { name: "{{aiStep.userInput}}" });
+    expect(aiChip).toBeInTheDocument();
+
+    fireEvent.click(aiChip);
+    expect(onUpdateNode).toHaveBeenCalledWith("ui-target", {
+      data: expect.objectContaining({
+        stateBindings: [
+          { key: "userInput", valueTemplate: "{{form.userInput}}" },
+          { key: "userInput_2", valueTemplate: "{{aiStep.userInput}}" },
+        ],
+      }),
+    });
+  });
+
+  it("renders WorkflowNodeInspectorView across all node kinds, upstream variable shapes, insertVariable targets, and header/delete actions", () => {
+    const onUpdateNode = vi.fn();
+    const onDeleteNode = vi.fn();
+    const upstreamNodes: WorkflowNode[] = [
+      {
+        id: "u-empty",
+        type: "manual_trigger",
+        name: "No Var",
+        position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "" },
+      },
+      {
+        id: "u-loop",
+        type: "loop",
+        name: "Loop",
+        position: { x: 0, y: 100 },
+        data: { kind: "loop", variableName: "lp", mode: "for_each", itemsTemplate: "", maxIterations: 5 },
+      },
+      {
+        id: "u-filter",
+        type: "filter",
+        name: "Filter",
+        position: { x: 0, y: 200 },
+        data: { kind: "filter", variableName: "flt", itemsTemplate: "", evaluationMode: "deterministic", logic: "and", rules: [], continueWhenEmpty: true },
+      },
+      {
+        id: "u-ai-struct",
+        type: "ai_step",
+        name: "AI Struct",
+        position: { x: 0, y: 300 },
+        data: {
+          kind: "ai_step",
+          variableName: "ais",
+          prompt: "",
+          mcpServerIds: [],
+          toolIds: [],
+          requiresReview: false,
+          outputMode: "structured",
+          structuredOutputSchema: { fields: [{ name: "total", type: "number" }, { name: "   ", type: "string" }] },
+        },
+      },
+    ];
+    const edges = [
+      { id: "e1", sourceNodeId: "u-empty", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" },
+      { id: "e2", sourceNodeId: "u-loop", targetNodeId: "tgt", sourceHandle: "body", targetHandle: "main" },
+      { id: "e3", sourceNodeId: "u-filter", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" },
+      { id: "e4", sourceNodeId: "u-ai-struct", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" },
+      { id: "e5", sourceNodeId: "missing", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" },
+    ];
+
+    const kinds: WorkflowNode[] = [
+      { id: "tgt", type: "manual_trigger", name: "Manual", position: { x: 200, y: 0 }, data: { kind: "manual_trigger", variableName: "t" } },
+      { id: "tgt", type: "webhook_trigger", name: "Webhook", position: { x: 200, y: 0 }, data: { kind: "webhook_trigger", variableName: "w", secretHeaderName: "x-s" } },
+      { id: "tgt", type: "ai_step", name: "AI", position: { x: 200, y: 0 }, data: { kind: "ai_step", variableName: "a", prompt: "", mcpServerIds: [], toolIds: [], requiresReview: false } },
+      { id: "tgt", type: "if_condition", name: "If", position: { x: 200, y: 0 }, data: { kind: "if_condition", variableName: "c", evaluationMode: "llm", logic: "and", rules: [] } },
+      { id: "tgt", type: "loop", name: "Loop", position: { x: 200, y: 0 }, data: { kind: "loop", variableName: "l", mode: "for_each", itemsTemplate: "", maxIterations: 5 } },
+      { id: "tgt", type: "filter", name: "Filter", position: { x: 200, y: 0 }, data: { kind: "filter", variableName: "f", itemsTemplate: "", evaluationMode: "deterministic", logic: "and", rules: [], continueWhenEmpty: true } },
+      { id: "tgt", type: "http_request", name: "HTTP", position: { x: 200, y: 0 }, data: { kind: "http_request", variableName: "h", method: "POST", url: "https://example.com", headers: [], requiresReview: false } },
+    ];
+
+    const { rerender } = render(
+      <WorkflowNodeInspectorView
+        node={kinds[0]}
+        allNodes={[...upstreamNodes, kinds[0]]}
+        edges={edges}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Node Name"), { target: { value: "Renamed" } });
+    expect(onUpdateNode).toHaveBeenCalledWith("tgt", { name: "Renamed" });
+    fireEvent.change(screen.getByLabelText("Variable Name"), { target: { value: "v2" } });
+    fireEvent.click(screen.getByRole("button", { name: /Delete Node/i }));
+    expect(onDeleteNode).toHaveBeenCalledWith("tgt");
+
+    for (const node of kinds.slice(1)) {
+      rerender(
+        <WorkflowNodeInspectorView
+          node={node}
+          allNodes={[...upstreamNodes, node]}
+          edges={edges}
+          workflowId="wf-1"
+          mcpServers={[]}
+          onBack={vi.fn()}
+          onUpdateNode={onUpdateNode}
+          onDeleteNode={onDeleteNode}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "{{ais.total}}" }));
+    }
+
+    // Also test loop main handle (results/items) and ai_step with non-empty prompt
+    const aiWithPrompt: WorkflowNode = {
+      id: "tgt",
+      type: "ai_step",
+      name: "AI2",
+      position: { x: 200, y: 0 },
+      data: { kind: "ai_step", variableName: "a2", prompt: "Existing", mcpServerIds: [], toolIds: [], requiresReview: false },
+    };
+    rerender(
+      <WorkflowNodeInspectorView
+        node={aiWithPrompt}
+        allNodes={[...upstreamNodes, aiWithPrompt]}
+        edges={[{ id: "e-loop-main", sourceNodeId: "u-loop", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "{{lp.results}}" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "{{lp.results}}" }));
+    expect(onUpdateNode).toHaveBeenCalledWith("tgt", {
+      data: expect.objectContaining({ prompt: "Existing {{lp.results}}" }),
+    });
+
+    // Cover render_ui false branch (manual_trigger with varName), 3-way key collision (userInput_3),
+    // empty binding fill alongside non-empty binding, and 50-binding cap
+    const manualWithVar: WorkflowNode = {
+      id: "u-man",
+      type: "manual_trigger",
+      name: "Manual Trigger",
+      position: { x: 0, y: 0 },
+      data: { kind: "manual_trigger", variableName: "trigger" },
+    };
+    const uiTargetWithEmpty: WorkflowNode = {
+      id: "tgt",
+      type: "render_ui",
+      name: "UI Empty Slot",
+      position: { x: 200, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "uiEmpty",
+        templateName: "t",
+        stateBindings: [
+          { key: "existing", valueTemplate: "{{trigger}}" },
+          { key: "slot", valueTemplate: "   " },
+        ],
+      },
+    };
+    rerender(
+      <WorkflowNodeInspectorView
+        node={uiTargetWithEmpty}
+        allNodes={[manualWithVar, uiTargetWithEmpty]}
+        edges={[{ id: "e-man", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "{{trigger}}" }));
+
+    const uiTargetFull50: WorkflowNode = {
+      id: "tgt",
+      type: "render_ui",
+      name: "UI Full",
+      position: { x: 200, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "uiFull",
+        templateName: "t",
+        stateBindings: Array.from({ length: 50 }, (_, i) => ({ key: `k${i}`, valueTemplate: `{{v${i}}}` })),
+      },
+    };
+    rerender(
+      <WorkflowNodeInspectorView
+        node={uiTargetFull50}
+        allNodes={[manualWithVar, uiTargetFull50]}
+        edges={[{ id: "e-man2", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+    onUpdateNode.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "{{trigger}}" }));
+    expect(onUpdateNode).not.toHaveBeenCalled();
+
+    // 3-way collision -> trigger_3
+    const uiTargetCollide: WorkflowNode = {
+      id: "tgt",
+      type: "render_ui",
+      name: "UI Collide",
+      position: { x: 200, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "uiCol",
+        templateName: "t",
+        stateBindings: [
+          { key: "trigger", valueTemplate: "{{a}}" },
+          { key: "trigger_2", valueTemplate: "{{b}}" },
+        ],
+      },
+    };
+    rerender(
+      <WorkflowNodeInspectorView
+        node={uiTargetCollide}
+        allNodes={[manualWithVar, uiTargetCollide]}
+        edges={[{ id: "e-man3", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "{{trigger}}" }));
+    expect(onUpdateNode).toHaveBeenCalledWith("tgt", {
+      data: expect.objectContaining({
+        stateBindings: [
+          { key: "trigger", valueTemplate: "{{a}}" },
+          { key: "trigger_2", valueTemplate: "{{b}}" },
+          { key: "trigger_3", valueTemplate: "{{trigger}}" },
+        ],
+      }),
+    });
+
+    // Upstream variable ending with dot hits `split(".").pop() || varName` fallback
+    const trailingDotNode: WorkflowNode = {
+      id: "u-dot",
+      type: "manual_trigger",
+      name: "Dot Source",
+      position: { x: 0, y: 0 },
+      data: { kind: "manual_trigger", variableName: "dotVar." },
+    };
+    const uiDotTarget: WorkflowNode = {
+      id: "tgt",
+      type: "render_ui",
+      name: "UI Dot",
+      position: { x: 200, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "uiDot",
+        templateName: "t",
+        stateBindings: [],
+      },
+    };
+    rerender(
+      <WorkflowNodeInspectorView
+        node={uiDotTarget}
+        allNodes={[trailingDotNode, uiDotTarget]}
+        edges={[{ id: "e-dot", sourceNodeId: "u-dot", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
+        workflowId="wf-1"
+        mcpServers={[]}
+        onBack={vi.fn()}
+        onUpdateNode={onUpdateNode}
+        onDeleteNode={onDeleteNode}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "{{dotVar.}}" }));
+    expect(onUpdateNode).toHaveBeenCalledWith("tgt", {
+      data: expect.objectContaining({
+        stateBindings: [{ key: "dotVar.", valueTemplate: "{{dotVar.}}" }],
+      }),
+    });
+  });
+
+  it("shows error message when listUiTemplates rejects while mounted", async () => {
+    mockListUiTemplates.mockRejectedValueOnce(new Error("Network down"));
+    render(
+      <RenderUiConfig
+        data={{
+          kind: "render_ui",
+          variableName: "ui1",
+          templateName: "",
+          stateBindings: [],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Failed to load UI templates.")).toBeInTheDocument();
+    });
+  });
+
+  it("ignores listUiTemplates rejection after unmount", async () => {
+    let rejectTemplates!: (err: unknown) => void;
+    mockListUiTemplates.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectTemplates = reject;
+      }),
+    );
+    const { unmount } = render(
+      <RenderUiConfig
+        data={{
+          kind: "render_ui",
+          variableName: "ui1",
+          templateName: "",
+          stateBindings: [],
+        }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    unmount();
+    rejectTemplates(new Error("Late reject"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });

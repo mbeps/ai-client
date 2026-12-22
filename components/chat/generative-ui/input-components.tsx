@@ -2,7 +2,10 @@
 
 import { useBoundProp } from "@json-render/react";
 import { type ReactNode, useId } from "react";
-import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
+import {
+  useGenerativeUIActions,
+  useIsWorkflowGateTarget,
+} from "@/components/chat/generative-ui/generative-ui-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -96,13 +99,16 @@ export const generativeUIInputComponents = {
     emit: (event: string) => void;
   }) => {
     const { sendMessage, isStreaming, workflowGate } = useGenerativeUIActions();
+    const isWorkflowGateTarget = useIsWorkflowGateTarget();
     const dispatchesChatMessage = Boolean(props.dispatchesChatMessage);
     const dispatchesWorkflowInput = Boolean(props.dispatchesWorkflowInput);
     const isDisabled =
       Boolean(props.disabled) ||
       (dispatchesChatMessage && (isStreaming || !sendMessage)) ||
       (dispatchesWorkflowInput &&
-        (!workflowGate?.active || workflowGate.isSubmitting));
+        (!isWorkflowGateTarget ||
+          !workflowGate?.active ||
+          workflowGate.isSubmitting));
 
     return (
       <Button

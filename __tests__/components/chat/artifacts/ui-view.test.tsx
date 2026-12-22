@@ -1,7 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+const { mockQuickSaveUiTemplate, mockClearUiTemplateLiveCache } = vi.hoisted(
+  () => ({
+    mockQuickSaveUiTemplate: vi.fn(),
+    mockClearUiTemplateLiveCache: vi.fn(),
+  }),
+);
+
+vi.mock("@/lib/generative-ui/quick-save-ui-template", () => ({
+  quickSaveUiTemplate: (...args: unknown[]) => mockQuickSaveUiTemplate(...args),
+}));
+
 vi.mock("@/components/chat/generative-ui/dynamic-ui-block", () => ({
+  clearUiTemplateLiveCache: () => mockClearUiTemplateLiveCache(),
   DynamicUIBlock: ({
     rawSpec,
     className,
@@ -44,5 +56,44 @@ describe("UiView", () => {
     expect(
       screen.getByText("No interactive UI content to display."),
     ).toBeInTheDocument();
+  });
+
+  it("saves template and clears live cache when clicking Save as Template", async () => {
+    const spec = JSON.stringify({
+      root: "card",
+      elements: {
+        card: { type: "Card", props: { title: "KPI" }, children: [] },
+      },
+    });
+    mockQuickSaveUiTemplate.mockResolvedValueOnce(true);
+
+    render(<UiView content={spec} />);
+    const btn = screen.getByRole("button", { name: "Save as Template" });
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      expect(mockQuickSaveUiTemplate).toHaveBeenCalledWith(spec);
+      expect(mockClearUiTemplateLiveCache).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("does not clear cache when Save as Template returns false", async () => {
+    mockQuickSaveUiTemplate.mockClear();
+    mockClearUiTemplateLiveCache.mockClear();
+    const spec = JSON.stringify({
+      root: "card",
+      elements: {
+        card: { type: "Card", props: { title: "KPI" }, children: [] },
+      },
+    });
+    mockQuickSaveUiTemplate.mockResolvedValueOnce(false);
+
+    render(<UiView content={spec} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save as Template" }));
+
+    await waitFor(() => {
+      expect(mockQuickSaveUiTemplate).toHaveBeenCalledWith(spec);
+    });
+    expect(mockClearUiTemplateLiveCache).not.toHaveBeenCalled();
   });
 });

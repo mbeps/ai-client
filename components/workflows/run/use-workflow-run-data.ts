@@ -227,11 +227,40 @@ export function useWorkflowRunData(runId: string) {
       : null;
   const activeUiArtifactId = activeUiArtifact?.id ?? null;
   const activeUiArtifactContent = activeUiArtifact?.content ?? null;
-  const gateIdForStore = currentNodeState?.gateId ?? "";
-  const gateStoreKey =
+  const baseGateKey =
     isAfterReviewGate && activeUiArtifactId && activeUiArtifactContent
-      ? `${run.currentNodeId}:${gateIdForStore}`
+      ? `${run.currentNodeId}:${activeUiArtifactId}`
       : null;
+  const gateIdForStore = currentNodeState?.gateId ?? "";
+  const gateTrackingRef = useRef<{
+    baseKey: string | null;
+    gateId: string;
+    storeKey: string | null;
+  }>({ baseKey: null, gateId: "", storeKey: null });
+
+  if (!baseGateKey) {
+    gateTrackingRef.current = { baseKey: null, gateId: "", storeKey: null };
+  } else if (gateTrackingRef.current.baseKey !== baseGateKey) {
+    gateTrackingRef.current = {
+      baseKey: baseGateKey,
+      gateId: gateIdForStore,
+      storeKey: `${baseGateKey}:${gateIdForStore || "pending"}`,
+    };
+  } else if (gateIdForStore) {
+    if (
+      gateTrackingRef.current.gateId &&
+      gateTrackingRef.current.gateId !== gateIdForStore
+    ) {
+      gateTrackingRef.current = {
+        baseKey: baseGateKey,
+        gateId: gateIdForStore,
+        storeKey: `${baseGateKey}:${gateIdForStore}`,
+      };
+    } else if (!gateTrackingRef.current.gateId) {
+      gateTrackingRef.current.gateId = gateIdForStore;
+    }
+  }
+  const gateStoreKey = gateTrackingRef.current.storeKey;
 
   // Keyed strictly on primitive identifiers so unrelated SSE nodeStates updates
   // never recreate the store and wipe unsaved form edits across desktop/mobile mounts.
