@@ -5,6 +5,7 @@ import { HttpRequestNode } from "@/components/workflows/canvas/nodes/http-reques
 import { IfConditionNode } from "@/components/workflows/canvas/nodes/if-condition-node";
 import { LoopNode } from "@/components/workflows/canvas/nodes/loop-node";
 import { ManualTriggerNode } from "@/components/workflows/canvas/nodes/manual-trigger-node";
+import { RenderUiNode } from "@/components/workflows/canvas/nodes/render-ui-node";
 import { WebhookTriggerNode } from "@/components/workflows/canvas/nodes/webhook-trigger-node";
 
 /**
@@ -19,4 +20,5 @@ export const WORKFLOW_NODE_TYPES: NodeTypes = {
   loop: LoopNode as NodeTypes[string],
   filter: FilterNode as NodeTypes[string],
   http_request: HttpRequestNode as NodeTypes[string],
+  render_ui: RenderUiNode as NodeTypes[string],
 };

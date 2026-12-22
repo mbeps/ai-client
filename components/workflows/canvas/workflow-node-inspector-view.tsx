@@ -5,6 +5,7 @@ import {
   Filter,
   GitBranch,
   Globe,
+  LayoutTemplate,
   Play,
   Repeat,
   Sparkles,
@@ -21,7 +22,9 @@ import { FilterConfig } from "@/components/workflows/canvas/config-sections/filt
 import { HttpRequestConfig } from "@/components/workflows/canvas/config-sections/http-request-config";
 import { IfConditionConfig } from "@/components/workflows/canvas/config-sections/if-condition-config";
 import { LoopConfig } from "@/components/workflows/canvas/config-sections/loop-config";
+import { RenderUiConfig } from "@/components/workflows/canvas/config-sections/render-ui-config";
 import { TriggerConfig } from "@/components/workflows/canvas/config-sections/trigger-config";
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
@@ -41,15 +44,22 @@ function getUpstreamNodeVariables(
   if (!varName) return [];
   const vars = [varName];
 
-  if (
-    upstream.data.kind === "ai_step" &&
-    upstream.data.outputMode === "structured" &&
-    upstream.data.structuredOutputSchema?.fields
-  ) {
-    for (const field of upstream.data.structuredOutputSchema.fields) {
-      if (field.name.trim()) {
-        vars.push(`${varName}.${field.name.trim()}`);
+  if (upstream.data.kind === "ai_step") {
+    if (
+      upstream.data.outputMode === "structured" &&
+      upstream.data.structuredOutputSchema?.fields
+    ) {
+      for (const field of upstream.data.structuredOutputSchema.fields) {
+        if (field.name.trim()) {
+          vars.push(`${varName}.${field.name.trim()}`);
+        }
       }
+    }
+    if (
+      upstream.data.requiresReview &&
+      upstream.data.reviewTiming !== "before"
+    ) {
+      vars.push(`${varName}.userInput`);
     }
   } else if (upstream.data.kind === "loop") {
     vars.push(
@@ -59,9 +69,26 @@ function getUpstreamNodeVariables(
     );
   } else if (upstream.data.kind === "filter") {
     vars.push(`${varName}.items`);
+  } else if (upstream.data.kind === "render_ui") {
+    vars.push(`${varName}.state`);
+    if (upstream.data.waitForInput === true) {
+      vars.push(`${varName}.userInput`);
+    }
   }
 
   return vars;
+}
+
+function resolveUniqueBindingKey(
+  baseKey: string,
+  existingKeys: Set<string>,
+): string {
+  if (!existingKeys.has(baseKey)) return baseKey;
+  let suffix = 2;
+  while (existingKeys.has(`${baseKey}_${suffix}`)) {
+    suffix += 1;
+  }
+  return `${baseKey}_${suffix}`;
 }
 
 function collectUpstreamVariables(
@@ -106,6 +133,8 @@ function getNodeIcon(kind: WorkflowNodeType) {
       return Filter;
     case "http_request":
       return Globe;
+    case "render_ui":
+      return LayoutTemplate;
   }
 }
 
@@ -182,6 +211,30 @@ export function WorkflowNodeInspectorView({
       updateData({ itemsTemplate: token });
     } else if (node.data.kind === "filter") {
       updateData({ itemsTemplate: token });
+    } else if (node.data.kind === "render_ui") {
+      const emptyIdx = node.data.stateBindings.findIndex(
+        (b) => !b.valueTemplate.trim(),
+      );
+      if (emptyIdx !== -1) {
+        updateData({
+          stateBindings: node.data.stateBindings.map((binding, idx) =>
+            idx === emptyIdx ? { ...binding, valueTemplate: token } : binding,
+          ),
+        });
+      } else if (node.data.stateBindings.length < 50) {
+        const baseKey = varName.split(".").pop() || varName;
+        if (FORBIDDEN_UI_STATE_KEYS.has(baseKey)) return;
+        const existingKeys = new Set(
+          node.data.stateBindings.map((b) => b.key.trim()),
+        );
+        const key = resolveUniqueBindingKey(baseKey, existingKeys);
+        updateData({
+          stateBindings: [
+            ...node.data.stateBindings,
+            { key, valueTemplate: token },
+          ],
+        });
+      }
     }
   };
 
@@ -285,6 +338,10 @@ export function WorkflowNodeInspectorView({
 
           {node.data.kind === "http_request" && (
             <HttpRequestConfig data={node.data} onChange={updateData} />
+          )}
+
+          {node.data.kind === "render_ui" && (
+            <RenderUiConfig data={node.data} onChange={updateData} />
           )}
 
           <div className="border-t pt-4">

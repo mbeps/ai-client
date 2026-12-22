@@ -20,6 +20,7 @@ vi.mock("@/lib/logger", () => ({
 
 import {
   findEnabledUiTemplate,
+  loadEnabledUiTemplateSummaries,
   touchUiTemplatesLastUsed,
 } from "@/lib/chat/resolve-ui-template";
 
@@ -53,6 +54,24 @@ describe("resolve-ui-template", () => {
 
     expect(await findEnabledUiTemplate("u1", " Email-Draft ")).toEqual(row);
     expect(await findEnabledUiTemplate("u1", "missing")).toBeNull();
+  });
+
+  it("loadEnabledUiTemplateSummaries returns bounded enabled summaries ordered by recency", async () => {
+    const summaries = [
+      { name: "kpi-card", description: "KPI", defaultState: { value: 42 } },
+    ];
+    const limitMock = vi.fn().mockResolvedValueOnce(summaries);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ orderBy: orderByMock }),
+      }),
+    });
+
+    expect(await loadEnabledUiTemplateSummaries("u1")).toEqual(summaries);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
+    expect(orderByMock).toHaveBeenCalledTimes(1);
+    expect(limitMock).toHaveBeenCalledTimes(1);
   });
 
   it("touchUiTemplatesLastUsed skips empty ids, updates rows, and logs warning on error", async () => {

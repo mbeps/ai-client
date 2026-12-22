@@ -40,6 +40,7 @@ export type WorkflowStreamEvent =
       runId: string;
       nodeId: string;
       reviewPhase: "before" | "after";
+      gateId?: string;
     }
   | {
       type: "workflow-tool-approval-required";

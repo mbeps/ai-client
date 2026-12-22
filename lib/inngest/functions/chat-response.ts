@@ -1,5 +1,5 @@
 import { streamText } from "ai";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { env } from "@/config/env";
 import {
   buildToolApproval,
@@ -7,10 +7,8 @@ import {
   parseInternalToolApprovals,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import { MAX_UI_TEMPLATE_CATALOG_ITEMS } from "@/config/ui-templates";
 import { db } from "@/drizzle/db";
 import { message } from "@/drizzle/schemas/chat-schema";
-import { uiTemplate } from "@/drizzle/schemas/ui-template-schema";
 import { assembleModelMessages } from "@/lib/chat/assemble-model-messages";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
@@ -29,6 +27,7 @@ import {
   estimateModelMessageTokens,
   prepareChatMessages,
 } from "@/lib/chat/prepare-chat-messages";
+import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
@@ -620,21 +619,7 @@ export const generateChatResponse = inngest.createFunction(
           selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
 
       const availableUiTemplates = isInteractiveUiEnabled
-        ? await db
-            .select({
-              name: uiTemplate.name,
-              description: uiTemplate.description,
-              defaultState: uiTemplate.defaultState,
-            })
-            .from(uiTemplate)
-            .where(
-              and(eq(uiTemplate.userId, userId), eq(uiTemplate.enabled, true)),
-            )
-            .orderBy(
-              sql`${uiTemplate.lastUsedAt} DESC NULLS LAST`,
-              desc(uiTemplate.updatedAt),
-            )
-            .limit(MAX_UI_TEMPLATE_CATALOG_ITEMS)
+        ? await loadEnabledUiTemplateSummaries(userId)
         : [];
 
       const {

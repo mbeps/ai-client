@@ -14,6 +14,7 @@ import { DataTableComponent } from "@/components/chat/generative-ui/data-table-c
 import {
   generativeUIInputComponents,
   hasSendChatMessageAction,
+  hasSubmitWorkflowInputAction,
 } from "@/components/chat/generative-ui/input-components";
 import {
   Accordion,
@@ -275,15 +276,19 @@ const { registry } = defineRegistry(generativeUICatalog, {
     RadarChart: ({ props }) => <GenerativeRadarChart {...props} />,
   },
   actions: {
-    // Placeholder handler; runtime ActionProvider in DynamicUIBlock supplies the
-    // active chat's sendChatMessage handler.
+    // Placeholder handlers; runtime ActionProvider in DynamicUIBlock supplies the
+    // active chat or workflow review gate dispatchers.
     sendChatMessage: async () => {},
+    submitWorkflowInput: async () => {},
   },
 });
 
 const BaseButtonRenderer = registry.Button;
 registry.Button = (renderProps) => {
   const dispatchesChatMessage = hasSendChatMessageAction(
+    renderProps.element.on?.press,
+  );
+  const dispatchesWorkflowInput = hasSubmitWorkflowInputAction(
     renderProps.element.on?.press,
   );
   return (
@@ -294,6 +299,7 @@ registry.Button = (renderProps) => {
         props: {
           ...renderProps.element.props,
           dispatchesChatMessage,
+          dispatchesWorkflowInput,
         },
       }}
     />

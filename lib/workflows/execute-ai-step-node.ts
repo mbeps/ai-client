@@ -1,6 +1,7 @@
 import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
 import { env } from "@/config/env";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
+import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import {
@@ -19,6 +20,8 @@ import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
   assertStepModelCapabilities,
   filterStepTools,
+  isStepInteractiveUiEnabled,
+  resolveEffectiveCanvasMode,
   resolveStepCanvasPolicy,
   resolveStepFileContext,
 } from "@/lib/workflows/step-tool-filtering";
@@ -36,6 +39,7 @@ import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import type {
   AiStepNodeData,
   StructuredOutputField,
@@ -84,6 +88,7 @@ export interface ExecuteAiStepNodeParams {
   agentPersonaPrompt?: string;
   effectiveTools?: string[];
   fileContext?: string;
+  availableUiTemplates?: UiTemplateSummary[];
 }
 
 /** Result returned by `executeAiStepNode`. */
@@ -93,6 +98,7 @@ export type ExecuteAiStepNodeResult =
       summary: string;
       structuredOutput?: Record<string, unknown>;
       artifact: ArtifactData | null;
+      uiSnapshots?: Record<string, string>;
       outputAttachmentId?: string;
       currentOutputAttachmentIds: string[];
       currentAttachmentRows: AttachmentRow[];
@@ -159,10 +165,10 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
 
   const isStructured = data.outputMode === "structured";
   const structuredFields = data.structuredOutputSchema?.fields ?? [];
-  const shouldDisableCanvas = isStructured || data.outputMode === "text";
-  const effectiveStepData = shouldDisableCanvas
-    ? { ...data, canvasMode: "disabled" as const }
-    : data;
+  const effectiveStepData = {
+    ...data,
+    canvasMode: resolveEffectiveCanvasMode(data),
+  };
 
   const compiledPrompt = compileWorkflowTemplate(data.prompt, context);
   const {
@@ -230,6 +236,8 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     workflowRow: {
       globalContext: workflow.globalContext,
       canvasConfig: workflow.canvasConfig,
+      approvalConfig: workflow.approvalConfig,
+      tools: effectiveTools ?? workflow.tools,
     },
     filteredTools: enforcedTools,
     skillCatalog,
@@ -240,7 +248,14 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     linkedSubagents,
     activeArtifact,
     agentPersonaPrompt,
+    availableUiTemplates: params.availableUiTemplates,
   });
+
+  const interactiveUiEnabled = isStepInteractiveUiEnabled(
+    data,
+    { tools: effectiveTools ?? workflow.tools },
+    canvasPolicy,
+  );
 
   const hasDeniedDecision = Boolean(
     approvalResume?.decisions.some((d) => !d.approved),
@@ -273,6 +288,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     messages,
     model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
     hasTools: Object.keys(enforcedTools).length > 0,
+    interactiveUiEnabled,
     nodeId,
   };
 }
@@ -478,9 +494,17 @@ export async function executeAiStepNode(
     const artifact =
       rawArtifact &&
       workflow.canvasConfig.sharedCanvas !== false &&
-      activeArtifact?.id
+      activeArtifact?.id &&
+      rawArtifact.type === activeArtifact.type
         ? { ...rawArtifact, id: activeArtifact.id }
         : rawArtifact;
+
+    const uiSnapshots =
+      !prepared.isStructured &&
+      prepared.interactiveUiEnabled &&
+      result.text?.includes("$use")
+        ? await expandUiTemplateSnapshots(userId, result.text)
+        : undefined;
 
     const structuredOutput = prepared.isStructured
       ? await extractStructuredOutputAfterTools({
@@ -500,6 +524,7 @@ export async function executeAiStepNode(
         : result.text || "Step completed.",
       ...(structuredOutput ? { structuredOutput } : {}),
       artifact,
+      ...(uiSnapshots ? { uiSnapshots } : {}),
       outputAttachmentId: persisted.stepOutputAttachmentId,
       currentOutputAttachmentIds: persisted.currentOutputAttachmentIds,
       currentAttachmentRows: persisted.currentAttachmentRows,

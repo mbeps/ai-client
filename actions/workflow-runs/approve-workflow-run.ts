@@ -7,6 +7,7 @@ import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { sanitizeUiStateRecord } from "@/lib/generative-ui/template-utils";
 import { inngest } from "@/lib/inngest/client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -29,8 +30,15 @@ export const approveWorkflowRunAction = defineAction(
         message: parsed.error.issues[0].message,
       });
     }
-    const { runId, nodeId, gateId, approved, feedback, toolDecisions } =
-      parsed.data;
+    const {
+      runId,
+      nodeId,
+      gateId,
+      approved,
+      feedback,
+      userInput,
+      toolDecisions,
+    } = parsed.data;
 
     const [row] = await db
       .select({
@@ -91,6 +99,10 @@ export const approveWorkflowRunAction = defineAction(
       }
     }
 
+    const sanitizedUserInput = userInput
+      ? sanitizeUiStateRecord(userInput)
+      : undefined;
+
     await inngest.send({
       id: `wf-approval:${runId}:${nodeId}:${activeGateId}`,
       name: "workflows/run.approved",
@@ -100,6 +112,7 @@ export const approveWorkflowRunAction = defineAction(
         gateId: activeGateId,
         approved,
         feedback,
+        userInput: sanitizedUserInput,
         toolDecisions,
       },
     });

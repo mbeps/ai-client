@@ -14,6 +14,7 @@ import { evaluateIfConditionNode } from "@/lib/workflows/evaluate-if-condition";
 import { executeAiStepNode } from "@/lib/workflows/execute-ai-step-node";
 import { executeFilterNode } from "@/lib/workflows/execute-filter-node";
 import { executeHttpRequestNode } from "@/lib/workflows/execute-http-node";
+import { executeRenderUiNode } from "@/lib/workflows/execute-render-ui-node";
 import { loadWorkflowContext } from "@/lib/workflows/load-workflow-context";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
 import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
@@ -230,6 +231,7 @@ async function executeAiStepNodeWrapper(
       agentPersonaPrompt: effective.agentPersonaPrompt,
       effectiveTools: effective.toolIds,
       fileContext,
+      availableUiTemplates: wfCtx.availableUiTemplates,
     });
 
     if (aiRes.status === "awaiting_tool_approval") {
@@ -272,6 +274,7 @@ async function executeAiStepNodeWrapper(
           ? { structuredOutput: aiRes.structuredOutput }
           : {}),
         artifact: aiRes.artifact,
+        ...(aiRes.uiSnapshots ? { uiSnapshots: aiRes.uiSnapshots } : {}),
         outputAttachmentId: aiRes.outputAttachmentId,
         toolCalls: aiRes.toolCalls,
         startedAt,
@@ -284,7 +287,7 @@ async function executeAiStepNodeWrapper(
 }
 
 /**
- * Executes a single DAG node (trigger, AI step, If condition, Filter, or HTTP request).
+ * Executes a single DAG node (trigger, AI step, If condition, Filter, HTTP request, or Render UI).
  */
 export async function executeSingleWorkflowNode(
   params: ExecuteSingleNodeParams,
@@ -453,6 +456,46 @@ export async function executeSingleWorkflowNode(
           total: filterRes.totalCount,
           reasoning: filterRes.reasoning,
         },
+        startedAt,
+        completedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  if (node.data.kind === "render_ui") {
+    const renderRes = await executeRenderUiNode({
+      runId,
+      nodeId: node.id,
+      nodeName: node.name,
+      stepIndex: params.stepIndex,
+      userId,
+      data: node.data,
+      context: contextData,
+      currentOutputAttachmentIds: outputAttachmentIds,
+    });
+    if (renderRes.status === "failed") {
+      await failWorkflowRun(runId, node.id, renderRes.errorMessage, emit);
+      return { status: "failed" };
+    }
+    return {
+      status: "completed",
+      activeHandles: ["main"],
+      contextEntry: {
+        artifact: renderRes.artifact,
+        outputAttachmentId: renderRes.outputAttachmentId,
+        state: renderRes.state,
+      },
+      outputAttachmentIds: renderRes.currentOutputAttachmentIds,
+      activeWorkbookFilePath,
+      activeArtifact:
+        workflowRow.canvasConfig?.sharedCanvas !== false
+          ? renderRes.artifact
+          : null,
+      nodeState: {
+        status: "completed",
+        summary: renderRes.summary,
+        artifact: renderRes.artifact,
+        outputAttachmentId: renderRes.outputAttachmentId,
         startedAt,
         completedAt: new Date().toISOString(),
       },

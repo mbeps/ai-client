@@ -285,6 +285,16 @@ export const getAttachmentArtifact = defineAction(
         maxBytes: 10 * 1024 * 1024,
       });
 
+      // Check `.ui.json` before generic JSON handling so saved UI artifacts render interactively.
+      if (row.name.toLowerCase().endsWith(".ui.json")) {
+        return ok({
+          id: row.id,
+          type: "ui",
+          title: row.name,
+          content: buffer.toString("utf-8"),
+        });
+      }
+
       if (isSpreadsheetFile(ext, mime)) {
         return ok({
           id: row.id,

@@ -34,7 +34,7 @@ import { ManualTriggerNode } from "@/components/workflows/canvas/nodes/manual-tr
 import { WebhookTriggerNode } from "@/components/workflows/canvas/nodes/webhook-trigger-node";
 
 describe("Workflow Custom Nodes & Registry", () => {
-  it("exports module-scope WORKFLOW_NODE_TYPES with all 7 node types", () => {
+  it("exports module-scope WORKFLOW_NODE_TYPES with all 8 node types", () => {
     expect(Object.keys(WORKFLOW_NODE_TYPES).sort()).toEqual([
       "ai_step",
       "filter",
@@ -42,6 +42,7 @@ describe("Workflow Custom Nodes & Registry", () => {
       "if_condition",
       "loop",
       "manual_trigger",
+      "render_ui",
       "webhook_trigger",
     ]);
   });

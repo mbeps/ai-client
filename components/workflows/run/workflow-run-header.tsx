@@ -67,8 +67,8 @@ export function WorkflowRunHeader({
   };
 
   return (
-    <div className="border-border bg-background flex flex-wrap items-center gap-4 border-b px-6 py-3">
-      <Button variant="ghost" size="icon" asChild>
+    <div className="border-border bg-background flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-4 py-3 md:px-6">
+      <Button variant="ghost" size="icon" className="shrink-0" asChild>
         <Link
           href={ROUTES.WORKFLOWS.AUTOMATIONS.detail(workflowId)}
           aria-label="Back to workflow"
@@ -77,7 +77,7 @@ export function WorkflowRunHeader({
         </Link>
       </Button>
 
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-3.25rem)] space-y-1 md:basis-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-lg font-semibold">{workflowName}</h1>
           <Badge className={STATUS_BADGE_CLASSES[status]}>
@@ -93,12 +93,13 @@ export function WorkflowRunHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 max-md:max-w-full max-md:flex-wrap">
-        <div className="bg-muted flex items-center rounded-md p-0.5">
+      <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+        <div className="bg-muted flex items-center rounded-md p-0.5 max-sm:w-full">
           <Button
             type="button"
             variant={viewMode === "graph" ? "secondary" : "ghost"}
             size="sm"
+            className="max-sm:flex-1"
             onClick={() => onViewModeChange("graph")}
           >
             <GitBranch className="mr-1.5 h-3.5 w-3.5" />
@@ -108,6 +109,7 @@ export function WorkflowRunHeader({
             type="button"
             variant={viewMode === "timeline" ? "secondary" : "ghost"}
             size="sm"
+            className="max-sm:flex-1"
             onClick={() => onViewModeChange("timeline")}
           >
             <List className="mr-1.5 h-3.5 w-3.5" />

@@ -103,7 +103,72 @@ describe("AiStepOutputSection", () => {
 
     expect(onChange).toHaveBeenCalledWith({ canvasMode: "html" });
 
+    fireEvent.click(triggers[1]);
+    fireEvent.click(screen.getByRole("option", { name: "Interactive UI" }));
+    expect(onChange).toHaveBeenCalledWith({ canvasMode: "ui" });
+
     fireEvent.click(screen.getByRole("switch", { name: "Human Review Gate" }));
     expect(onChange).toHaveBeenCalledWith({ requiresReview: true });
+  });
+
+  it("updates structured output schema and review timing", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <AiStepOutputSection
+        data={makeData({
+          outputMode: "structured",
+          structuredOutputSchema: { fields: [] },
+          requiresReview: true,
+        })}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Add Field/i }));
+    expect(onChange).toHaveBeenCalledWith({
+      structuredOutputSchema: {
+        fields: [
+          expect.objectContaining({
+            name: "",
+            type: "string",
+            required: true,
+          }),
+        ],
+      },
+    });
+
+    rerender(
+      <AiStepOutputSection
+        data={makeData({
+          outputMode: "text",
+          requiresReview: true,
+          reviewTiming: "after",
+        })}
+        onChange={onChange}
+      />,
+    );
+
+    const triggers = screen.getAllByRole("combobox");
+    fireEvent.click(triggers[1]);
+    fireEvent.click(screen.getByRole("option", { name: "Before running step" }));
+    expect(onChange).toHaveBeenCalledWith({ reviewTiming: "before" });
+
+    rerender(
+      <AiStepOutputSection
+        data={makeData({ outputMode: undefined, canvasMode: "html" })}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getAllByRole("combobox")[0]).toHaveTextContent(
+      "Canvas (Artifact)",
+    );
+
+    rerender(
+      <AiStepOutputSection
+        data={makeData({ outputMode: undefined, canvasMode: "inherit" })}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getAllByRole("combobox")[0]).toHaveTextContent("Plain text");
   });
 });

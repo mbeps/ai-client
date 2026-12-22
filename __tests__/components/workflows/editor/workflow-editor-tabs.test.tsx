@@ -67,7 +67,7 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
   it("renders WorkflowCanvasConfigTab and toggles format selection and shared canvas", () => {
     const onCanvasConfigChange = vi.fn();
 
-    render(
+    const { rerender } = render(
       <WorkflowCanvasConfigTab
         canvasConfig={DEFAULT_WORKFLOW_CANVAS_CONFIG}
         onCanvasConfigChange={onCanvasConfigChange}
@@ -77,15 +77,73 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
     fireEvent.click(screen.getByLabelText("Spreadsheet"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        allowedTypes: ["markdown", "html", "mermaid"],
+        allowedTypes: ["markdown", "html", "mermaid", "ui"],
       }),
     );
+
+    expect(screen.getByLabelText("Interactive UI")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Shared Canvas Artifact"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(
       expect.objectContaining({
         sharedCanvas: false,
       }),
+    );
+
+    fireEvent.click(screen.getByLabelText("Enable Canvas Artifacts"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enabled: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Interactive UI" }));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultType: "ui",
+      }),
+    );
+
+    // Re-enabling a type + unchecking the current defaultType resets defaultType to "any"
+    rerender(
+      <WorkflowCanvasConfigTab
+        canvasConfig={{
+          enabled: true,
+          allowedTypes: ["markdown", "ui"],
+          defaultType: "ui",
+          sharedCanvas: true,
+        }}
+        onCanvasConfigChange={onCanvasConfigChange}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Spreadsheet"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowedTypes: ["markdown", "ui", "spreadsheet"],
+      }),
+    );
+    fireEvent.click(screen.getByLabelText("Interactive UI"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowedTypes: ["markdown"],
+        defaultType: "any",
+      }),
+    );
+
+    rerender(
+      <WorkflowCanvasConfigTab
+        canvasConfig={{
+          enabled: true,
+          allowedTypes: ["markdown"],
+          defaultType: "ui",
+          sharedCanvas: true,
+        }}
+        onCanvasConfigChange={onCanvasConfigChange}
+      />,
+    );
+    expect(screen.getByRole("combobox")).toHaveTextContent(
+      "Auto / Any Allowed",
     );
   });
 

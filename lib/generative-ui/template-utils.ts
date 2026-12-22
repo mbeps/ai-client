@@ -30,6 +30,33 @@ export type ExpandTemplateResult =
   | { ok: true; spec: Spec }
   | { ok: false; error: string };
 
+function stripForbiddenKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripForbiddenKeysDeep);
+  }
+  if (typeof value === "object" && value !== null) {
+    const clean: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      if (FORBIDDEN_UI_STATE_KEYS.has(key)) continue;
+      clean[key] = stripForbiddenKeysDeep(
+        (value as Record<string, unknown>)[key],
+      );
+    }
+    return clean;
+  }
+  return value;
+}
+
+/**
+ * Recursively strips forbidden prototype-pollution keys (`__proto__`, `constructor`, `prototype`)
+ * from an untrusted UI state record before persisting or forwarding across workflow boundaries.
+ */
+export function sanitizeUiStateRecord(
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  return stripForbiddenKeysDeep(record) as Record<string, unknown>;
+}
+
 /**
  * Strips forbidden prototype-pollution keys and returns a clean own-property record.
  */

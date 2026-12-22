@@ -3,15 +3,27 @@
 import {
   ActionProvider,
   Renderer,
+  type Spec,
   StateProvider,
+  useStateStore,
   VisibilityProvider,
 } from "@json-render/react";
 import { AlertCircle, BookmarkPlus, Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { getUiTemplateByName } from "@/actions/ui-templates/ui-template-actions";
 import { DynamicUIErrorBoundary } from "@/components/chat/generative-ui/dynamic-ui-error-boundary";
 import { DynamicUISkeleton } from "@/components/chat/generative-ui/dynamic-ui-skeleton";
-import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
+import {
+  useGenerativeUIActions,
+  WorkflowGateTargetProvider,
+} from "@/components/chat/generative-ui/generative-ui-context";
 import { generativeUIRegistry } from "@/components/chat/generative-ui/registry";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -34,6 +46,7 @@ export interface DynamicUIBlockProps {
   isUnclosed?: boolean;
   uiSnapshots?: Record<string, string>;
   hideSaveButton?: boolean;
+  bindWorkflowGateStore?: boolean;
   className?: string;
 }
 
@@ -92,6 +105,59 @@ function SpecFallback({
   );
 }
 
+function DynamicUIActionBridge({
+  spec,
+  onSendChatMessage,
+  isWorkflowGateTarget,
+}: {
+  spec: Spec;
+  onSendChatMessage: (params: Record<string, unknown>) => Promise<void>;
+  isWorkflowGateTarget: boolean;
+}) {
+  const { workflowGate } = useGenerativeUIActions();
+  const { getSnapshot } = useStateStore();
+  // `@json-render/react` captures `ActionProvider.handlers` in `useState` on mount only;
+  // refs ensure handlers always read the latest gate state and callbacks.
+  const workflowGateRef = useRef(workflowGate);
+  const isWorkflowGateTargetRef = useRef(isWorkflowGateTarget);
+  const sendChatMessageRef = useRef(onSendChatMessage);
+  useLayoutEffect(() => {
+    workflowGateRef.current = workflowGate;
+    isWorkflowGateTargetRef.current = isWorkflowGateTarget;
+    sendChatMessageRef.current = onSendChatMessage;
+  });
+
+  const handlers = useMemo(
+    () => ({
+      sendChatMessage: (params: Record<string, unknown>) =>
+        sendChatMessageRef.current(params),
+      submitWorkflowInput: async (params: Record<string, unknown>) => {
+        const gate = workflowGateRef.current;
+        if (
+          !isWorkflowGateTargetRef.current ||
+          !gate?.active ||
+          gate.isSubmitting
+        ) {
+          return;
+        }
+        const decision = params.decision === "reject" ? "reject" : "approve";
+        await gate.onSubmit(decision, getSnapshot());
+      },
+    }),
+    [getSnapshot],
+  );
+
+  return (
+    <WorkflowGateTargetProvider isTarget={isWorkflowGateTarget}>
+      <VisibilityProvider>
+        <ActionProvider handlers={handlers}>
+          <Renderer spec={spec} registry={generativeUIRegistry} />
+        </ActionProvider>
+      </VisibilityProvider>
+    </WorkflowGateTargetProvider>
+  );
+}
+
 /**
  * Renders a declarative `@json-render/react` UI spec in-DOM using local Shadcn
  * primitives, with streaming skeleton, snapshot-first `$use` template resolution,
@@ -103,10 +169,14 @@ export function DynamicUIBlock({
   isUnclosed = false,
   uiSnapshots,
   hideSaveButton = false,
+  bindWorkflowGateStore = false,
   className,
 }: DynamicUIBlockProps) {
-  const { sendMessage, isStreaming: isChatStreaming } =
-    useGenerativeUIActions();
+  const {
+    sendMessage,
+    isStreaming: isChatStreaming,
+    workflowGate,
+  } = useGenerativeUIActions();
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   const handleQuickSave = useCallback(async () => {
@@ -227,6 +297,9 @@ export function DynamicUIBlock({
   }
 
   const canSaveAsTemplate = !isStreaming && !hideSaveButton && !templateRef;
+  const boundStore = bindWorkflowGateStore
+    ? workflowGate?.stateStore
+    : undefined;
 
   return (
     <div className={cn("group not-typeset relative my-3 w-full", className)}>
@@ -239,14 +312,16 @@ export function DynamicUIBlock({
           />
         )}
       >
-        <StateProvider initialState={parsed.spec.state ?? {}}>
-          <VisibilityProvider>
-            <ActionProvider
-              handlers={{ sendChatMessage: handleSendChatMessage }}
-            >
-              <Renderer spec={parsed.spec} registry={generativeUIRegistry} />
-            </ActionProvider>
-          </VisibilityProvider>
+        <StateProvider
+          key={boundStore ? "gate-controlled" : "local"}
+          store={boundStore}
+          initialState={parsed.spec.state ?? {}}
+        >
+          <DynamicUIActionBridge
+            spec={parsed.spec}
+            onSendChatMessage={handleSendChatMessage}
+            isWorkflowGateTarget={bindWorkflowGateStore}
+          />
         </StateProvider>
       </DynamicUIErrorBoundary>
 

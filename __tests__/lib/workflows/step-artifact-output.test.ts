@@ -249,4 +249,31 @@ describe("handleStepArtifactOutput", () => {
     expect(res2.success).toBe(false);
     expect(emit).not.toHaveBeenCalled();
   });
+
+  it("does not let a persisted ui artifact satisfy unpersisted spreadsheet mutations", async () => {
+    const uiArtifact = { type: "ui", content: '{"root":"a"}' };
+    mockPersistWorkflowArtifact.mockResolvedValueOnce({
+      attachmentRow: { id: "att-ui", name: "step-1-output.ui.json" },
+      outputAttachmentIds: ["att-ui"],
+    });
+    mockApplyDownloadFallbackIfMutated.mockResolvedValueOnce(null);
+
+    const res = await handleStepArtifactOutput(
+      makeBaseParams({
+        nodeId: "node-1",
+        stepArtifact: uiArtifact,
+        stepHasSpreadsheetMutations: true,
+        activeWorkbookFilePath: "/tmp/book.xlsx",
+      }),
+    );
+
+    expect(mockApplyDownloadFallbackIfMutated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shouldTry: true,
+        currentWorkbookPath: "/tmp/book.xlsx",
+      }),
+    );
+    expect(res.success).toBe(false);
+    expect(res.activeWorkbookFilePath).toBe("/tmp/book.xlsx");
+  });
 });

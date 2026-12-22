@@ -7,8 +7,19 @@ import type {
 } from "@/types/workflows/workflow";
 
 vi.mock("@/components/chat/message/assistant-message-body", () => ({
-  AssistantMessageBody: ({ content }: { content: string }) => (
-    <div data-testid="assistant-message-body">{content}</div>
+  AssistantMessageBody: ({
+    content,
+    uiSnapshots,
+  }: {
+    content: string;
+    uiSnapshots?: Record<string, string>;
+  }) => (
+    <div
+      data-testid="assistant-message-body"
+      data-ui-snapshots={uiSnapshots ? JSON.stringify(uiSnapshots) : ""}
+    >
+      {content}
+    </div>
   ),
 }));
 
@@ -223,5 +234,67 @@ describe("WorkflowRunNodeCard", () => {
 
     fireEvent.keyDown(headerBtn, { key: " " });
     expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it("forwards uiSnapshots from node state to AssistantMessageBody", () => {
+    const snapshots = { abc: '{"root":"x","elements":{}}' };
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          summary: "Rendered widget",
+          uiSnapshots: snapshots,
+        }}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("assistant-message-body")).toHaveAttribute(
+      "data-ui-snapshots",
+      JSON.stringify(snapshots),
+    );
+  });
+
+  it("renders collapsible Submitted Input details when state.userInput is non-empty and stops click propagation", () => {
+    const onClick = vi.fn();
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          summary: "Rendered form",
+          userInput: { reviewer: "Alice", approved: true },
+        }}
+        isSelected={false}
+        onClick={onClick}
+      />,
+    );
+
+    const summary = screen.getByText("Submitted Input");
+    expect(summary).toBeInTheDocument();
+    fireEvent.click(summary);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByText(/"reviewer": "Alice"/)).toBeInTheDocument();
+    expect(screen.getByText(/"approved": true/)).toBeInTheDocument();
+  });
+
+  it("renders empty state when structuredOutput is present with no body or userInput", () => {
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          structuredOutput: { ok: true },
+          userInput: {},
+        }}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Structured Output")).toBeInTheDocument();
+    expect(screen.queryByText("Submitted Input")).not.toBeInTheDocument();
   });
 });

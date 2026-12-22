@@ -5,6 +5,7 @@ import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
   assertStepModelCapabilities,
   filterStepTools,
+  isStepInteractiveUiEnabled,
   resolveStepCanvasPolicy,
   resolveStepFileContext,
 } from "@/lib/workflows/step-tool-filtering";
@@ -472,5 +473,185 @@ describe("step-tool-filtering", () => {
         [{ id: "a-img", name: "photo", type: "image" } as any],
       ),
     ).toThrow();
+  });
+
+  it("supports 'ui' canvas policy and gates isStepInteractiveUiEnabled properly", () => {
+    const uiPolicy = resolveStepCanvasPolicy("ui", {
+      enabled: false,
+      allowedTypes: [],
+    });
+    expect(uiPolicy).toEqual({
+      enabled: true,
+      enforcedType: "ui",
+      allowedTypes: ["ui"],
+    });
+
+    const fallbackAll = resolveStepCanvasPolicy("inherit", {
+      enabled: true,
+      allowedTypes: [],
+    });
+    expect(fallbackAll.allowedTypes).toContain("ui");
+
+    const baseStep = {
+      kind: "ai_step" as const,
+      variableName: "s1",
+      prompt: "Build dashboard",
+      mcpServerIds: [],
+      toolIds: [],
+      requiresReview: false,
+    };
+
+    // Structured output always disables interactive UI even if canvasPolicy or toolIds enable it
+    expect(
+      isStepInteractiveUiEnabled(
+        { ...baseStep, outputMode: "structured", toolIds: [INTERNAL_TOOL_IDS.INTERACTIVE_UI] },
+        { tools: [INTERNAL_TOOL_IDS.INTERACTIVE_UI] },
+        { enforcedType: "ui" },
+      ),
+    ).toBe(false);
+
+    // Enforced UI canvas type enables interactive UI
+    expect(
+      isStepInteractiveUiEnabled(baseStep, { tools: [] }, { enforcedType: "ui" }),
+    ).toBe(true);
+
+    // Workflow-level or step-level interactive_ui toolId enables it
+    expect(
+      isStepInteractiveUiEnabled(
+        baseStep,
+        { tools: [INTERNAL_TOOL_IDS.INTERACTIVE_UI] },
+        { enforcedType: null },
+      ),
+    ).toBe(true);
+    expect(
+      isStepInteractiveUiEnabled(
+        { ...baseStep, toolIds: [INTERNAL_TOOL_IDS.INTERACTIVE_UI] },
+        { tools: undefined },
+        { enforcedType: null },
+      ),
+    ).toBe(true);
+
+    // Otherwise false (also handles undefined step.toolIds)
+    expect(
+      isStepInteractiveUiEnabled(
+        { ...baseStep, toolIds: undefined as unknown as string[] },
+        { tools: [] },
+        { enforcedType: "markdown" },
+      ),
+    ).toBe(false);
+  });
+
+  it("gates load_ui_template in filterStepTools by interactive UI enablement regardless of explicit toolIds", () => {
+    const baseRunTools = {
+      load_ui_template: { execute: vi.fn() },
+      manage_artifact: { execute: vi.fn() },
+    };
+    const baseSourceMap = {
+      load_ui_template: "Internal",
+      manage_artifact: "Internal",
+    };
+    const baseStep = {
+      kind: "ai_step" as const,
+      variableName: "s1",
+      prompt: "Build dashboard",
+      mcpServerIds: [],
+      toolIds: [],
+      requiresReview: false,
+    };
+    const baseWorkflow = {
+      tools: [] as string[],
+      requiresFileUpload: false,
+      canvasConfig: { enabled: true, allowedTypes: ["markdown", "ui"] as const },
+    };
+
+    // 1. Explicit toolIds with interactive_ui must KEEP load_ui_template
+    const withInteractiveTool = filterStepTools({
+      step: {
+        ...baseStep,
+        outputMode: "text",
+        toolIds: [INTERNAL_TOOL_IDS.INTERACTIVE_UI],
+      },
+      workflowRow: {
+        ...baseWorkflow,
+        canvasConfig: { ...baseWorkflow.canvasConfig, allowedTypes: ["markdown", "ui"] },
+      },
+      allServers: [],
+      runMcpTools: baseRunTools,
+      runToolSourceMap: baseSourceMap,
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+    });
+    expect(withInteractiveTool.filteredTools.load_ui_template).toBeDefined();
+    expect(withInteractiveTool.filteredTools.manage_artifact).toBeUndefined();
+    expect(withInteractiveTool.toolSourceMap.load_ui_template).toBe("Internal");
+
+    // 2. Enforced ui canvasMode with explicit manage_artifact toolId must KEEP load_ui_template
+    const withCanvasUi = filterStepTools({
+      step: {
+        ...baseStep,
+        outputMode: "canvas",
+        canvasMode: "ui",
+        toolIds: [INTERNAL_TOOL_IDS.MANAGE_ARTIFACT],
+      },
+      workflowRow: {
+        ...baseWorkflow,
+        canvasConfig: { ...baseWorkflow.canvasConfig, allowedTypes: ["markdown", "ui"] },
+      },
+      allServers: [],
+      runMcpTools: baseRunTools,
+      runToolSourceMap: baseSourceMap,
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+    });
+    expect(withCanvasUi.filteredTools.load_ui_template).toBeDefined();
+    expect(withCanvasUi.filteredTools.manage_artifact).toBeDefined();
+
+    // 3. Non-UI step with empty allowedToolIds must NOT leak load_ui_template
+    const nonUiEmptyTools = filterStepTools({
+      step: {
+        ...baseStep,
+        outputMode: "canvas",
+        canvasMode: "markdown",
+      },
+      workflowRow: {
+        ...baseWorkflow,
+        canvasConfig: { ...baseWorkflow.canvasConfig, allowedTypes: ["markdown", "ui"] },
+      },
+      allServers: [],
+      runMcpTools: baseRunTools,
+      runToolSourceMap: baseSourceMap,
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+    });
+    expect(nonUiEmptyTools.filteredTools.load_ui_template).toBeUndefined();
+
+    // 4. Structured output step must NOT receive load_ui_template or manage_artifact even with canvasMode: "ui"
+    const structuredStep = filterStepTools({
+      step: {
+        ...baseStep,
+        outputMode: "structured",
+        canvasMode: "ui",
+        toolIds: [],
+      },
+      workflowRow: {
+        ...baseWorkflow,
+        canvasConfig: { ...baseWorkflow.canvasConfig, allowedTypes: ["markdown", "ui"] },
+      },
+      allServers: [],
+      runMcpTools: baseRunTools,
+      runToolSourceMap: baseSourceMap,
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+    });
+    expect(structuredStep.filteredTools.load_ui_template).toBeUndefined();
+    expect(structuredStep.filteredTools.manage_artifact).toBeUndefined();
   });
 });

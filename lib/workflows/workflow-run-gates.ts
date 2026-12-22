@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { env } from "@/config/env";
+import { sanitizeUiStateRecord } from "@/lib/generative-ui/template-utils";
 import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
@@ -33,6 +34,9 @@ export function resolveNodeReviewGate(
   if (node.data.kind === "http_request" && node.data.requiresReview) {
     return "before";
   }
+  if (node.data.kind === "render_ui" && node.data.waitForInput === true) {
+    return "after";
+  }
   return "none";
 }
 
@@ -59,7 +63,7 @@ async function pauseAndAwaitApprovalEvent(params: {
   timeoutStepId: string;
   pausedStatus: "awaiting_review" | "awaiting_tool_approval";
   buildPausedState: (gateId: string) => WorkflowNodeRunState;
-  emitRequiredEvent: () => Promise<void>;
+  emitRequiredEvent: (gateId: string) => Promise<void>;
 }): Promise<
   | { status: "cancelled" }
   | { status: "timed_out" }
@@ -92,7 +96,7 @@ async function pauseAndAwaitApprovalEvent(params: {
       nodeStates: { ...nodeStates, [nodeId]: pausedState },
     });
     if (paused.length === 0) return null;
-    await emitRequiredEvent();
+    await emitRequiredEvent(nextGateId);
     return nextGateId;
   })) as string | null;
 
@@ -131,7 +135,9 @@ async function awaitHumanReviewGate(params: {
   nodeStates: Record<string, WorkflowNodeRunState>;
   emit: (data: WorkflowStreamEvent) => Promise<void>;
   stepIdPrefix?: string;
-}): Promise<boolean> {
+}): Promise<
+  { approved: true; userInput?: Record<string, unknown> } | { approved: false }
+> {
   const {
     step,
     runId,
@@ -158,17 +164,18 @@ async function awaitHumanReviewGate(params: {
       reviewPhase,
       gateId: nextGateId,
     }),
-    emitRequiredEvent: () =>
+    emitRequiredEvent: (nextGateId) =>
       emit({
         type: "workflow-review-required",
         runId,
         nodeId,
         reviewPhase,
+        gateId: nextGateId,
       }),
   });
 
   if (waitRes.status !== "received") {
-    return false;
+    return { approved: false };
   }
 
   const { gateId, evtData } = waitRes;
@@ -187,7 +194,7 @@ async function awaitHumanReviewGate(params: {
         await failWorkflowRun(runId, nodeId, message, emit, { nodeStates });
       },
     );
-    return false;
+    return { approved: false };
   }
 
   const resumed = await step.run(
@@ -200,7 +207,19 @@ async function awaitHumanReviewGate(params: {
     },
   );
 
-  return Boolean(resumed);
+  if (!resumed) {
+    return { approved: false };
+  }
+
+  const rawUserInput = evtData?.userInput;
+  const userInput =
+    rawUserInput &&
+    typeof rawUserInput === "object" &&
+    !Array.isArray(rawUserInput)
+      ? sanitizeUiStateRecord(rawUserInput as Record<string, unknown>)
+      : undefined;
+
+  return { approved: true, userInput };
 }
 
 function mapToolApprovalDecisions(
@@ -385,7 +404,7 @@ export async function executeNodeWithGates(
 
   const reviewGate = resolveNodeReviewGate(node, workflowRow.approvalConfig);
   if (reviewGate === "before") {
-    const ok = await awaitHumanReviewGate({
+    const gateRes = await awaitHumanReviewGate({
       step,
       runId,
       nodeId: node.id,
@@ -394,7 +413,7 @@ export async function executeNodeWithGates(
       emit,
       stepIdPrefix,
     });
-    if (!ok) return { status: "failed" };
+    if (!gateRes.approved) return { status: "failed" };
   }
 
   const executeStepId = stepIdPrefix
@@ -437,7 +456,7 @@ export async function executeNodeWithGates(
   });
 
   if (reviewGate === "after") {
-    const ok = await awaitHumanReviewGate({
+    const gateRes = await awaitHumanReviewGate({
       step,
       runId,
       nodeId: node.id,
@@ -446,13 +465,38 @@ export async function executeNodeWithGates(
       emit,
       stepIdPrefix,
     });
-    if (!ok) return { status: "failed" };
+    if (!gateRes.approved) return { status: "failed" };
+
+    if (gateRes.userInput !== undefined) {
+      outcome.nodeState = {
+        ...outcome.nodeState,
+        userInput: gateRes.userInput,
+      };
+      outcome.contextEntry =
+        outcome.contextEntry &&
+        typeof outcome.contextEntry === "object" &&
+        !Array.isArray(outcome.contextEntry)
+          ? {
+              ...(outcome.contextEntry as Record<string, unknown>),
+              userInput: gateRes.userInput,
+            }
+          : {
+              value: outcome.contextEntry,
+              userInput: gateRes.userInput,
+            };
+      contextData[node.data.variableName] = outcome.contextEntry;
+    }
 
     nodeStates[node.id] = outcome.nodeState;
     await step.run(
       `${stepIdPrefix}restore-after-review-${node.id}`,
       async () => {
-        await updateActiveWorkflowRun(runId, { nodeStates });
+        await updateActiveWorkflowRun(
+          runId,
+          gateRes.userInput !== undefined
+            ? { nodeStates, contextData }
+            : { nodeStates },
+        );
         await emit({
           type: "workflow-node-complete",
           runId,
