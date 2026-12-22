@@ -5,11 +5,12 @@ import {
 } from "@/lib/utils/format-file-size";
 
 describe("formatFileSize", () => {
-  it("returns null for missing, zero, negative, or NaN values", () => {
+  it("returns null for missing, zero, negative, or non-finite values", () => {
     expect(formatFileSize(undefined)).toBeNull();
     expect(formatFileSize(0)).toBeNull();
     expect(formatFileSize(-128)).toBeNull();
     expect(formatFileSize(Number.NaN)).toBeNull();
+    expect(formatFileSize(Number.POSITIVE_INFINITY)).toBeNull();
   });
 
   it("formats bytes, kilobytes, megabytes, and gigabytes", () => {

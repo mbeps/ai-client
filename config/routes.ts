@@ -94,6 +94,10 @@ export const ROUTES = {
   SETTINGS: {
     path: SETTINGS_BASE,
     name: "Settings",
+    DASHBOARD: {
+      path: `${SETTINGS_BASE}/dashboard` as const,
+      name: "Dashboard",
+    },
     APP: { path: `${SETTINGS_BASE}/app` as const, name: "App Settings" },
     PROVIDERS: {
       path: `${SETTINGS_BASE}/providers` as const,

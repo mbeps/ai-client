@@ -5,6 +5,7 @@ import {
   BrainCircuit,
   Command,
   Database,
+  LayoutDashboard,
   Plug,
   Settings,
   Wrench,
@@ -18,6 +19,11 @@ import type { Sidebar } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 
 const SETTINGS_NAVIGATION: NavSidebarItem[] = [
+  {
+    name: "Dashboard",
+    href: ROUTES.SETTINGS.DASHBOARD.path,
+    icon: LayoutDashboard,
+  },
   {
     name: "General",
     href: ROUTES.SETTINGS.APP.path,
@@ -56,6 +62,7 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
 ];
 
 const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
+  Dashboard: [ROUTES.SETTINGS.DASHBOARD.path],
   Connectors: [ROUTES.SETTINGS.CONNECTORS.path],
   Providers: [ROUTES.SETTINGS.PROVIDERS.path, "/settings/models"],
   Prompts: [ROUTES.SETTINGS.PROMPTS.path],
