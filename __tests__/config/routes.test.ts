@@ -80,6 +80,12 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.SETTINGS.TOOLS.path).toBe("/settings/tools");
   });
 
+  it("SETTINGS.INTERACTIVE_UI path", () => {
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.path).toBe(
+      "/settings/interactive-ui",
+    );
+  });
+
   it("PROFILE path", () => {
     expect(ROUTES.PROFILE.path).toBe("/profile");
   });
@@ -245,6 +251,10 @@ describe("ROUTES — name properties", () => {
 
   it("SETTINGS.TOOLS has correct name", () => {
     expect(ROUTES.SETTINGS.TOOLS.name).toBe("Tools");
+  });
+
+  it("SETTINGS.INTERACTIVE_UI has correct name", () => {
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.name).toBe("Interactive UI");
   });
 
   it("KNOWLEDGEBASES has correct name", () => {
