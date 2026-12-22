@@ -1,5 +1,5 @@
 import { streamText } from "ai";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { env } from "@/config/env";
 import {
   buildToolApproval,
@@ -7,8 +7,10 @@ import {
   parseInternalToolApprovals,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import { MAX_UI_TEMPLATE_CATALOG_ITEMS } from "@/config/ui-templates";
 import { db } from "@/drizzle/db";
 import { message } from "@/drizzle/schemas/chat-schema";
+import { uiTemplate } from "@/drizzle/schemas/ui-template-schema";
 import { assembleModelMessages } from "@/lib/chat/assemble-model-messages";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
@@ -611,6 +613,30 @@ export const generateChatResponse = inngest.createFunction(
         getNextRound: () => ++approvalRound,
       });
 
+      const isInteractiveUiEnabled =
+        !isWorkflowBuilderChat &&
+        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
+        (selectedTools === undefined ||
+          selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
+
+      const availableUiTemplates = isInteractiveUiEnabled
+        ? await db
+            .select({
+              name: uiTemplate.name,
+              description: uiTemplate.description,
+              defaultState: uiTemplate.defaultState,
+            })
+            .from(uiTemplate)
+            .where(
+              and(eq(uiTemplate.userId, userId), eq(uiTemplate.enabled, true)),
+            )
+            .orderBy(
+              sql`${uiTemplate.lastUsedAt} DESC NULLS LAST`,
+              desc(uiTemplate.updatedAt),
+            )
+            .limit(MAX_UI_TEMPLATE_CATALOG_ITEMS)
+        : [];
+
       const {
         allTools,
         hasAnyTools,
@@ -628,7 +654,7 @@ export const generateChatResponse = inngest.createFunction(
         toolSourceMap: mcpState.toolSourceMap,
         toolServerIdMap: mcpState.toolServerIdMap,
         selectedTools,
-        ctx,
+        ctx: { ...ctx, availableUiTemplates },
         fileAttachments,
         isMemoryEnabled: userSettings?.memoryEnabled ?? true,
         subagentsEnabled,
@@ -637,6 +663,7 @@ export const generateChatResponse = inngest.createFunction(
         workerResolved,
         internalToolOverrides,
         preUnlockedToolNames,
+        isInteractiveUiEnabled,
         wrapSubagentTools,
       });
 
@@ -657,11 +684,6 @@ export const generateChatResponse = inngest.createFunction(
       const canvasArtifacts = isWorkflowBuilderChat
         ? []
         : extractThreadCanvasArtifacts(thread);
-      const isInteractiveUiEnabled =
-        !isWorkflowBuilderChat &&
-        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
-        (selectedTools === undefined ||
-          selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
 
       const hasDeniedDecision =
         isApprovalResume &&
@@ -693,6 +715,7 @@ export const generateChatResponse = inngest.createFunction(
                 canvasArtifacts,
                 compactionSummary: summary,
                 isInteractiveUiEnabled,
+                availableUiTemplates,
               },
             );
         return hasDeniedDecision
@@ -779,6 +802,7 @@ export const generateChatResponse = inngest.createFunction(
       );
 
       await executeModelStreamPipeline({
+        userId,
         chatId,
         assistantMessageId,
         userMessageId,

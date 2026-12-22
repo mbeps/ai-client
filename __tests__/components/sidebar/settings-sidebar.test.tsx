@@ -124,4 +124,20 @@ describe("SettingsSidebar", () => {
       "false",
     );
   });
+
+  it("highlights Interactive UI on /settings/interactive-ui without highlighting Internal Tools or General", () => {
+    mockPathname = "/settings/interactive-ui";
+    renderSidebar();
+
+    expect(
+      screen.getByRole("link", { name: "Interactive UI" }),
+    ).toHaveAttribute("data-active", "true");
+    expect(
+      screen.getByRole("link", { name: "Internal Tools" }),
+    ).toHaveAttribute("data-active", "false");
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute(
+      "data-active",
+      "false",
+    );
+  });
 });

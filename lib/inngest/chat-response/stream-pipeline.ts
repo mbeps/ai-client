@@ -29,6 +29,7 @@ export interface ExecutionAccumulator {
  * Executes model streaming, handling user aborts, fallback synthesis, and final assistant persistence.
  */
 export async function executeModelStreamPipeline(options: {
+  userId?: string;
   chatId: string;
   assistantMessageId: string;
   userMessageId: string;
@@ -53,6 +54,7 @@ export async function executeModelStreamPipeline(options: {
   toolApproval?: Record<string, "not-applicable" | "user-approval">;
 }): Promise<void> {
   const {
+    userId,
     chatId,
     assistantMessageId,
     userMessageId,
@@ -172,6 +174,7 @@ export async function executeModelStreamPipeline(options: {
   }
 
   await completeAssistantResponse({
+    userId,
     chatId,
     assistantMessageId,
     userMessageId,

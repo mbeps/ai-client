@@ -13,6 +13,7 @@ import { registerFileUrlTool } from "@/lib/chat/register-file-url-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerMemoryTool } from "@/lib/chat/register-memory-tool";
 import { registerSkillTool } from "@/lib/chat/register-skill-tool";
+import { registerUiTemplateTool } from "@/lib/chat/register-ui-template-tool";
 import type {
   BuildOrchestratorToolSetParams,
   OrchestratorToolSetResult,
@@ -366,7 +367,7 @@ export function buildOrchestratorToolSet(
   const isArtifactSelected =
     !isInternalToolBlocked("manage_artifact", internalToolOverrides) &&
     isInternalToolAllowed(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT, selectedTools);
-  const artifactTools = isArtifactSelected ? registerArtifactTool() : {};
+  const artifactTools = isArtifactSelected ? registerArtifactTool(userId) : {};
   const hasArtifactTool = Object.keys(artifactTools).length > 0;
 
   const memoryTools =
@@ -382,6 +383,13 @@ export function buildOrchestratorToolSet(
           projectId: ctx.chatRow?.projectId,
           agentId: ctx.agentRow?.id ?? ctx.chatRow?.agentId,
         })
+      : {};
+
+  const uiTemplateTools =
+    params.isInteractiveUiEnabled &&
+    (ctx.availableUiTemplates?.length ?? 0) > 0 &&
+    !isInternalToolBlocked("load_ui_template", internalToolOverrides)
+      ? registerUiTemplateTool(userId)
       : {};
 
   const appTools = registerAppTools(userId, {
@@ -419,6 +427,7 @@ export function buildOrchestratorToolSet(
     memoryTools,
     kbTools,
     skillTools,
+    uiTemplateTools,
     appTools,
     fileUrlTools,
     scratchpadTools,

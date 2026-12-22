@@ -70,6 +70,9 @@ vi.mock("@/drizzle/db", () => ({
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(() => ({
+          orderBy: vi.fn(() => ({
+            limit: mockDbSelectLimit,
+          })),
           limit: mockDbSelectLimit,
         })),
       })),

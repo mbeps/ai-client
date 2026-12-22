@@ -22,6 +22,13 @@
       "when": 1797874097781,
       "tag": "0002_large_jazinda",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797958070745,
+      "tag": "0003_red_grim_reaper",
+      "breakpoints": true
     }
   ]
 }

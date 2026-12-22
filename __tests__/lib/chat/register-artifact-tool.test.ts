@@ -1,4 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
+
+const { mockFindEnabledUiTemplate, mockTouchUiTemplatesLastUsed } = vi.hoisted(
+  () => ({
+    mockFindEnabledUiTemplate: vi.fn(),
+    mockTouchUiTemplatesLastUsed: vi.fn().mockResolvedValue(undefined),
+  }),
+);
+
+vi.mock("@/lib/chat/resolve-ui-template", () => ({
+  findEnabledUiTemplate: mockFindEnabledUiTemplate,
+  touchUiTemplatesLastUsed: mockTouchUiTemplatesLastUsed,
+}));
+
 import { PROMPTS } from "@/config/prompts";
 import { registerArtifactTool } from "@/lib/chat/register-artifact-tool";
 
@@ -283,6 +296,86 @@ describe("registerArtifactTool", () => {
     expect(nonObjSheetRes.success).toBe(true);
     expect(JSON.parse(nonObjSheetRes.artifact.content)).toEqual({
       sheets: [null],
+    });
+  });
+
+  describe("ui template $use expansion", () => {
+    const validSpec = JSON.stringify({
+      root: "card",
+      elements: { card: { type: "Card", props: { title: "Draft" } } },
+    });
+
+    it("passes through non-$use UI content unchanged", async () => {
+      mockFindEnabledUiTemplate.mockClear();
+      const tools = registerArtifactTool("user-1");
+      const result = await (tools.manage_artifact as any).execute({
+        type: "ui",
+        title: "Inline",
+        content: validSpec,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.artifact.content).toBe(validSpec);
+      expect(mockFindEnabledUiTemplate).not.toHaveBeenCalled();
+    });
+
+    it("returns error when referenced template is missing", async () => {
+      mockFindEnabledUiTemplate.mockResolvedValueOnce(null);
+      const tools = registerArtifactTool("user-1");
+      const result = await (tools.manage_artifact as any).execute({
+        type: "ui",
+        title: "Missing",
+        content: '{"$use":"missing-tpl"}',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        message: 'UI template "missing-tpl" not found',
+      });
+    });
+
+    it("returns error when stored template fails expansion", async () => {
+      mockFindEnabledUiTemplate.mockResolvedValueOnce({
+        id: "tpl-bad",
+        name: "bad-tpl",
+        description: "Recursive",
+        spec: '{"$use":"other-tpl"}',
+        defaultState: {},
+      });
+      const tools = registerArtifactTool("user-1");
+      const result = await (tools.manage_artifact as any).execute({
+        type: "ui",
+        title: "Bad",
+        content: '{"$use":"bad-tpl"}',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("$use");
+    });
+
+    it("expands valid $use reference and touches lastUsedAt", async () => {
+      mockTouchUiTemplatesLastUsed.mockClear();
+      mockFindEnabledUiTemplate.mockResolvedValueOnce({
+        id: "tpl-1",
+        name: "email-draft",
+        description: "Email",
+        spec: validSpec,
+        defaultState: null,
+      });
+      const tools = registerArtifactTool("user-1");
+      const result = await (tools.manage_artifact as any).execute({
+        type: "ui",
+        title: "Email",
+        content: '{"$use":"email-draft","state":{"to":"a@b.com"}}',
+      });
+
+      expect(result.success).toBe(true);
+      expect(JSON.parse(result.artifact.content).state).toEqual({
+        to: "a@b.com",
+      });
+      expect(mockTouchUiTemplatesLastUsed).toHaveBeenCalledWith("user-1", [
+        "tpl-1",
+      ]);
     });
   });
 });

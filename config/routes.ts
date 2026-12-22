@@ -130,6 +130,11 @@ export const ROUTES = {
       detail: (id: string) => `${SETTINGS_BASE}/skills/${id}` as const,
     },
     TOOLS: { path: `${SETTINGS_BASE}/tools` as const, name: "Tools" },
+    INTERACTIVE_UI: {
+      path: `${SETTINGS_BASE}/interactive-ui` as const,
+      name: "Interactive UI",
+      detail: (id: string) => `${SETTINGS_BASE}/interactive-ui/${id}` as const,
+    },
     MEMORY: { path: `${SETTINGS_BASE}/memory` as const, name: "Memory" },
   },
   PROFILE: {

@@ -6,6 +6,7 @@ import {
   Command,
   Database,
   LayoutDashboard,
+  LayoutGrid,
   Plug,
   Settings,
   Wrench,
@@ -59,6 +60,11 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
     href: ROUTES.SETTINGS.TOOLS.path,
     icon: Wrench,
   },
+  {
+    name: "Interactive UI",
+    href: ROUTES.SETTINGS.INTERACTIVE_UI.path,
+    icon: LayoutGrid,
+  },
 ];
 
 const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
@@ -68,6 +74,7 @@ const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
   Prompts: [ROUTES.SETTINGS.PROMPTS.path],
   Skills: [ROUTES.SETTINGS.SKILLS.path],
   "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],
+  "Interactive UI": [ROUTES.SETTINGS.INTERACTIVE_UI.path],
   Memory: [ROUTES.SETTINGS.MEMORY.path],
 };
 

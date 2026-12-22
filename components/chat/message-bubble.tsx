@@ -417,6 +417,7 @@ export const MessageBubble = memo(function MessageBubble(
               activeArtifactId={activeArtifactId}
               onToggleArtifact={onToggleArtifact}
               createdAt={message.createdAt}
+              uiSnapshots={viewData.parsedMetadata.uiSnapshots}
             />
           )}
           <CitationsList citations={viewData.citations} />

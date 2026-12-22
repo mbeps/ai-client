@@ -78,4 +78,5 @@ export type ParsedMessageMetadata = {
   pendingApprovals: PendingApproval[];
   approvalRound: number;
   parentUserMessageId: string | null;
+  uiSnapshots?: Record<string, string>;
 };

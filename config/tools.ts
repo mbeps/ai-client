@@ -226,6 +226,17 @@ export const INTERNAL_TOOL_CATALOGUE = [
     availability:
       "Active via system prompt when enabled in the chat tool picker.",
   },
+  {
+    id: "load_ui_template",
+    name: "load_ui_template",
+    displayName: "Load UI Template",
+    category: "UI",
+    defaultApproval: "auto",
+    description:
+      "Loads the full JSON spec and defaultState of a saved Interactive UI template from the catalogue. Use this when you need to inspect its layout structure, valid Select options, or customize/fork it.",
+    availability:
+      "Registered when Interactive UI is enabled and the user has at least one saved template.",
+  },
 ] as const;
 
 /**

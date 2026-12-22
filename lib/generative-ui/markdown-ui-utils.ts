@@ -1,6 +1,6 @@
 const GENERATIVE_UI_LANGS = new Set(["spec", "ui"]);
 
-interface FenceSpan {
+export interface FenceSpan {
   lang: string;
   startLine: number;
   endLine: number | null;
@@ -25,7 +25,7 @@ function isGenerativeUiLang(lang: string): boolean {
  * backtick/tilde length so nested fences (e.g. ```spec inside ````markdown)
  * are treated as literal content rather than top-level UI blocks.
  */
-function scanTopLevelFences(lines: string[]): FenceSpan[] {
+export function scanTopLevelFences(lines: string[]): FenceSpan[] {
   const spans: FenceSpan[] = [];
   let active: ActiveFence | null = null;
 
