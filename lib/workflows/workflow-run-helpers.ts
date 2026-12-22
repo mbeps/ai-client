@@ -230,6 +230,7 @@ async function executeAiStepNodeWrapper(
       agentPersonaPrompt: effective.agentPersonaPrompt,
       effectiveTools: effective.toolIds,
       fileContext,
+      availableUiTemplates: wfCtx.availableUiTemplates,
     });
 
     if (aiRes.status === "awaiting_tool_approval") {
@@ -272,6 +273,7 @@ async function executeAiStepNodeWrapper(
           ? { structuredOutput: aiRes.structuredOutput }
           : {}),
         artifact: aiRes.artifact,
+        ...(aiRes.uiSnapshots ? { uiSnapshots: aiRes.uiSnapshots } : {}),
         outputAttachmentId: aiRes.outputAttachmentId,
         toolCalls: aiRes.toolCalls,
         startedAt,

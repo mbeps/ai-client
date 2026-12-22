@@ -6,6 +6,7 @@ import type { AiStepNodeData, WorkflowCanvasConfig } from "@/types/workflows/wor
 
 const mockGenerateText = vi.fn();
 const mockHandleStepArtifactOutput = vi.fn();
+const mockExpandUiTemplateSnapshots = vi.fn();
 const mockDbUpdateSetWhere = vi.fn(() =>
   Object.assign(Promise.resolve(undefined), {
     returning: vi.fn().mockResolvedValue([{ id: "run-1" }]),
@@ -29,6 +30,11 @@ vi.mock("@/drizzle/db", () => ({
 vi.mock("@/lib/workflows/step-artifact-output", () => ({
   handleStepArtifactOutput: (...args: unknown[]) =>
     mockHandleStepArtifactOutput(...args),
+}));
+
+vi.mock("@/lib/chat/expand-ui-template-snapshots", () => ({
+  expandUiTemplateSnapshots: (...args: unknown[]) =>
+    mockExpandUiTemplateSnapshots(...args),
 }));
 
 const baseProvider = {
@@ -1041,5 +1047,81 @@ describe("executeAiStepNode", () => {
       fileContext: "Prebuilt file context",
     });
     expect(res.status).toBe("completed");
+  });
+
+  it("expands uiSnapshots for $use fences when interactive UI is enabled and preserves separate artifact IDs across incompatible sharedCanvas types", async () => {
+    mockExpandUiTemplateSnapshots.mockResolvedValueOnce({
+      h1: '{"root":"a","elements":{}}',
+    });
+    mockHandleStepArtifactOutput.mockResolvedValueOnce({
+      success: true,
+      stepArtifact: {
+        id: "new-ui-id",
+        type: "ui",
+        title: "Dashboard",
+        content: '{"root":"a","elements":{}}',
+      },
+      currentOutputAttachmentIds: [],
+      currentAttachmentRows: [],
+      activeWorkbookFilePath: null,
+    });
+    mockGenerateText.mockResolvedValueOnce({
+      text: '```spec\n{"$use":"kpi-card","state":{"v":10}}\n```',
+      steps: [],
+    });
+
+    const res = await executeAiStepNode({
+      runId: "run-1",
+      nodeId: "node-ui",
+      nodeName: "Build UI",
+      stepIndex: 1,
+      userId: "user-1",
+      data: { ...baseNodeData, canvasMode: "ui" },
+      workflow: {
+        globalContext: null,
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: {
+          enabled: true,
+          allowedTypes: ["spreadsheet", "ui"],
+          sharedCanvas: true,
+        },
+        approvalConfig: {
+          defaultReviewGate: "none",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      context: {},
+      resolvedProvider: baseProvider,
+      allServers: [],
+      runMcpTools: { manage_artifact: { execute: vi.fn() } },
+      runToolSourceMap: { manage_artifact: "Internal" },
+      kbContext: "",
+      skillCatalog: [],
+      preloadedSkills: [],
+      linkedSubagents: [],
+      currentAttachmentRows: [],
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: {
+        id: "ss-id",
+        type: "spreadsheet",
+        title: "Sheet",
+        content: "{}",
+      },
+      dryRun: false,
+      emit: vi.fn(),
+    });
+
+    expect(mockExpandUiTemplateSnapshots).toHaveBeenCalledWith(
+      "user-1",
+      expect.stringContaining("$use"),
+    );
+    expect(res.status).toBe("completed");
+    if (res.status === "completed") {
+      expect(res.artifact?.id).toBe("new-ui-id");
+      expect(res.uiSnapshots).toEqual({ h1: '{"root":"a","elements":{}}' });
+    }
   });
 });

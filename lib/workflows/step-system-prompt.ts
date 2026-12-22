@@ -1,12 +1,19 @@
 import type { ToolSet } from "ai";
+import { getInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
+import { formatUiTemplateCatalog } from "@/lib/generative-ui/template-utils";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
 import { formatSubagentManifest } from "@/lib/subagents/format-subagent-manifest";
-import { resolveStepCanvasPolicy } from "@/lib/workflows/step-tool-filtering";
+import {
+  isStepInteractiveUiEnabled,
+  resolveEffectiveCanvasMode,
+  resolveStepCanvasPolicy,
+} from "@/lib/workflows/step-tool-filtering";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import type {
   AiStepNodeData,
   WorkflowCanvasConfig,
@@ -17,7 +24,11 @@ const BASE_CANVAS_INSTRUCTIONS =
   "  - 'markdown': Use for text reports, summaries, code, emails, or structured documents.\n" +
   "  - 'spreadsheet': Use for tabular data. Pass { sheets: [{ name: 'SheetName', data: [[...]] }] }.\n" +
   "  - 'html': Use for interactive designs, UI mockups, or standalone HTML snippets.\n" +
-  "  - 'mermaid': Use for diagrams, workflows, and charts.";
+  "  - 'mermaid': Use for diagrams, workflows, and charts.\n" +
+  "  - 'ui': Use for interactive Shadcn UI dashboards, tables, charts, and widgets.";
+
+const WORKFLOW_UI_ACTION_RULE =
+  "IMPORTANT (Workflow context): Do NOT use the `sendChatMessage` action in workflow UI outputs — workflows do not support follow-up chat messages.";
 
 const DRY_RUN_INSTRUCTION =
   "DRY RUN MODE: This is a dry run simulation. Do NOT perform any destructive or permanent mutations. Analyze and describe what actions would be taken without modifying persistent state.";
@@ -29,6 +40,7 @@ export interface BuildStepSystemPromptParams {
   workflowRow: {
     globalContext: string | null;
     canvasConfig: WorkflowCanvasConfig;
+    tools?: string[];
   };
   filteredTools: ToolSet;
   skillCatalog: SkillSummary[];
@@ -39,6 +51,52 @@ export interface BuildStepSystemPromptParams {
   linkedSubagents?: Agent[];
   activeArtifact?: ArtifactData | null;
   agentPersonaPrompt?: string;
+  availableUiTemplates?: UiTemplateSummary[];
+}
+
+function buildInteractiveUiSection(params: {
+  enabled: boolean;
+  availableUiTemplates?: UiTemplateSummary[];
+  hasLoadUiTemplate: boolean;
+}): string | null {
+  if (!params.enabled) return null;
+  const catalog =
+    params.availableUiTemplates && params.availableUiTemplates.length > 0
+      ? formatUiTemplateCatalog(
+          params.availableUiTemplates,
+          params.hasLoadUiTemplate,
+        )
+      : null;
+  return [getInteractiveUiSystemPrompt(), WORKFLOW_UI_ACTION_RULE, catalog]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function buildSharedCanvasSection(params: {
+  activeArtifact?: ArtifactData | null;
+  enforcedType: string | null;
+  sharedCanvas?: boolean;
+  hasManageArtifact: boolean;
+}): string | null {
+  const { activeArtifact, enforcedType, sharedCanvas, hasManageArtifact } =
+    params;
+  if (!hasManageArtifact || !activeArtifact || sharedCanvas === false) {
+    return null;
+  }
+  const isIncompatibleSharedCanvas =
+    Boolean(enforcedType) &&
+    (activeArtifact.type === "ui") !== (enforcedType === "ui");
+  const guidance = isIncompatibleSharedCanvas
+    ? `The required output format ("${enforcedType}") differs from the existing shared artifact type ("${activeArtifact.type}"). Call \`manage_artifact\` to create a standalone "${enforcedType}" artifact rather than merging incompatible formats.`
+    : `You are collaborating on this shared Canvas artifact. When updating, appending to, or modifying it, call \`manage_artifact\` with the FULL updated content (preserving existing data/rows/sections from above unless instructed to replace them), and keep or update the artifact title to reflect the combined deliverable.`;
+
+  return (
+    `## Active Shared Canvas\n` +
+    `The workflow currently has the following shared Canvas artifact from previous steps:\n\n` +
+    `### "${activeArtifact.title || "Untitled Artifact"}" [${activeArtifact.type}]\n` +
+    `\`\`\`${activeArtifact.type}\n${activeArtifact.content}\n\`\`\`\n\n` +
+    guidance
+  );
 }
 
 /**
@@ -60,10 +118,11 @@ export function buildStepSystemPrompt(
     linkedSubagents,
     activeArtifact,
     agentPersonaPrompt,
+    availableUiTemplates,
   } = params;
 
   const canvasPolicy = resolveStepCanvasPolicy(
-    nodeData.canvasMode,
+    resolveEffectiveCanvasMode(nodeData),
     workflowRow.canvasConfig,
   );
   const hasManageArtifact =
@@ -76,16 +135,22 @@ export function buildStepSystemPrompt(
       : `${BASE_CANVAS_INSTRUCTIONS}\nAllowed canvas formats: ${canvasPolicy.allowedTypes.join(", ")}.`;
   }
 
-  const sharedCanvasSection =
-    hasManageArtifact &&
-    activeArtifact &&
-    workflowRow.canvasConfig.sharedCanvas !== false
-      ? `## Active Shared Canvas\n` +
-        `The workflow currently has the following shared Canvas artifact from previous steps:\n\n` +
-        `### "${activeArtifact.title || "Untitled Artifact"}" [${activeArtifact.type}]\n` +
-        `\`\`\`${activeArtifact.type}\n${activeArtifact.content}\n\`\`\`\n\n` +
-        `You are collaborating on this shared Canvas artifact. When updating, appending to, or modifying it, call \`manage_artifact\` with the FULL updated content (preserving existing data/rows/sections from above unless instructed to replace them), and keep or update the artifact title to reflect the combined deliverable.`
-      : null;
+  const interactiveUiSection = buildInteractiveUiSection({
+    enabled: isStepInteractiveUiEnabled(
+      nodeData,
+      { tools: workflowRow.tools },
+      canvasPolicy,
+    ),
+    availableUiTemplates,
+    hasLoadUiTemplate: "load_ui_template" in filteredTools,
+  });
+
+  const sharedCanvasSection = buildSharedCanvasSection({
+    activeArtifact,
+    enforcedType: canvasPolicy.enforcedType,
+    sharedCanvas: workflowRow.canvasConfig.sharedCanvas,
+    hasManageArtifact,
+  });
 
   const subagentManifest =
     "delegate_task" in filteredTools &&
@@ -107,6 +172,7 @@ export function buildStepSystemPrompt(
     `Instructions for this node:\n${compiledPrompt}`,
     "Use only the provided tools. After completing the task, briefly summarise what you did.",
     canvasInstruction,
+    interactiveUiSection,
     sharedCanvasSection,
     subagentManifest,
     fileContext || null,

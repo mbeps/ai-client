@@ -56,6 +56,9 @@ describe("buildWorkflowBuilderSystemPrompt", () => {
     expect(prompt).toContain("webhook_trigger");
     expect(prompt).toContain("secretHeaderName");
     expect(prompt).toContain("ai_step");
+    expect(prompt).toContain("canvasMode");
+    expect(prompt).toContain('"ui"');
+    expect(prompt).toContain("interactive_ui");
     expect(prompt).toContain("mcpServerIds");
     expect(prompt).toContain("requiresReview");
     expect(prompt).toContain("if_condition");

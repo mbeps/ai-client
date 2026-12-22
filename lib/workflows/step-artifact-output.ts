@@ -136,8 +136,11 @@ export async function handleStepArtifactOutput(
       currentOutputIds = applied.currentOutputIds;
       currentRows = applied.currentRows;
       stepOutputAttachmentId = applied.stepOutputAttachmentId;
-      stepPersistedSpreadsheetOutput = true;
-      currentWorkbookPath = null;
+      // Only treat persisted spreadsheets as satisfying workbook mutations so a UI artifact cannot mask stale sheet data.
+      if (artifact.type === "spreadsheet") {
+        stepPersistedSpreadsheetOutput = true;
+        currentWorkbookPath = null;
+      }
     }
   }
 

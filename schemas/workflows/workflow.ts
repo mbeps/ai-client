@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
 import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
@@ -30,12 +31,7 @@ export const variableNameField = z
 /**
  * Supported Artifact Canvas output format types.
  */
-const artifactCanvasTypeSchema = z.enum([
-  "markdown",
-  "spreadsheet",
-  "html",
-  "mermaid",
-]);
+const artifactCanvasTypeSchema = z.enum(ARTIFACT_TYPES);
 
 /** Workflow-level Artifact Canvas configuration schema. */
 export const workflowCanvasConfigSchema = z.object({

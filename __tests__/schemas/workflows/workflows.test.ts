@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { workflowCanvasConfigSchema } from "@/schemas/workflows/workflow";
 import { translateRequestSchema } from "@/schemas/workflows/workflows";
 
 describe("translateRequestSchema", () => {
@@ -18,5 +19,17 @@ describe("translateRequestSchema", () => {
       text: "",
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("workflowCanvasConfigSchema", () => {
+  it("accepts 'ui' in allowedTypes and defaultType", () => {
+    const result = workflowCanvasConfigSchema.safeParse({
+      enabled: true,
+      allowedTypes: ["markdown", "ui"],
+      defaultType: "ui",
+      sharedCanvas: true,
+    });
+    expect(result.success).toBe(true);
   });
 });

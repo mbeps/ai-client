@@ -1,7 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { MAX_UI_TEMPLATE_CATALOG_ITEMS } from "@/config/ui-templates";
 import { db } from "@/drizzle/db";
 import { uiTemplate } from "@/drizzle/schemas/ui-template-schema";
 import { getLogger } from "@/lib/logger";
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
 const log = getLogger(["app", "chat", "ui-templates"]);
 
@@ -11,6 +13,28 @@ export interface ResolvedUiTemplate {
   description: string;
   spec: string;
   defaultState: Record<string, unknown>;
+}
+
+/**
+ * Loads enabled UI template summaries for `userId`, ordered by most recently used.
+ * Bounded by `MAX_UI_TEMPLATE_CATALOG_ITEMS` to keep system prompts compact.
+ */
+export async function loadEnabledUiTemplateSummaries(
+  userId: string,
+): Promise<UiTemplateSummary[]> {
+  return db
+    .select({
+      name: uiTemplate.name,
+      description: uiTemplate.description,
+      defaultState: uiTemplate.defaultState,
+    })
+    .from(uiTemplate)
+    .where(and(eq(uiTemplate.userId, userId), eq(uiTemplate.enabled, true)))
+    .orderBy(
+      sql`${uiTemplate.lastUsedAt} DESC NULLS LAST`,
+      desc(uiTemplate.updatedAt),
+    )
+    .limit(MAX_UI_TEMPLATE_CATALOG_ITEMS);
 }
 
 /**

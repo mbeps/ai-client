@@ -1,3 +1,4 @@
+import { ARTIFACT_TYPES, type ArtifactType } from "@/config/artifacts";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -19,11 +20,7 @@ export type WorkflowNodeType =
 /**
  * Supported Canvas artifact output formats for workflows.
  */
-export type ArtifactCanvasType =
-  | "markdown"
-  | "spreadsheet"
-  | "html"
-  | "mermaid";
+export type ArtifactCanvasType = ArtifactType;
 
 /**
  * Workflow-level Artifact Canvas configuration.
@@ -49,7 +46,7 @@ export interface WorkflowApprovalConfig {
  */
 export const DEFAULT_WORKFLOW_CANVAS_CONFIG: WorkflowCanvasConfig = {
   enabled: true,
-  allowedTypes: ["markdown", "spreadsheet", "html", "mermaid"],
+  allowedTypes: [...ARTIFACT_TYPES],
   defaultType: "any",
   sharedCanvas: true,
 };
@@ -313,6 +310,7 @@ export interface WorkflowNodeRunState {
   httpResponse?: { status: number; statusText: string; data: unknown };
   structuredOutput?: Record<string, unknown>;
   artifact?: ArtifactData | null;
+  uiSnapshots?: Record<string, string>;
   toolCalls?: ToolCallState[];
   toolResults?: Array<{
     toolCallId: string;

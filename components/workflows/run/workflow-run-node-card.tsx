@@ -210,6 +210,7 @@ export function WorkflowRunNodeCard({
                 isCanvasOpen={isSelected}
                 activeArtifactId={isSelected ? state?.artifact?.id : null}
                 onToggleArtifact={onClick}
+                uiSnapshots={state?.uiSnapshots}
                 createdAt={state?.completedAt}
               />
             )}

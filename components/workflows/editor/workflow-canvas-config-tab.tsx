@@ -23,6 +23,7 @@ const CANVAS_FORMAT_OPTIONS: Array<{
   { value: "spreadsheet", label: "Spreadsheet" },
   { value: "html", label: "HTML" },
   { value: "mermaid", label: "Mermaid" },
+  { value: "ui", label: "Interactive UI" },
 ];
 
 /** Props for {@link WorkflowCanvasConfigTab}. */

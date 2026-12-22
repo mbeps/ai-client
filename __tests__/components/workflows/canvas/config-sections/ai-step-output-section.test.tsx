@@ -103,6 +103,10 @@ describe("AiStepOutputSection", () => {
 
     expect(onChange).toHaveBeenCalledWith({ canvasMode: "html" });
 
+    fireEvent.click(triggers[1]);
+    fireEvent.click(screen.getByRole("option", { name: "Interactive UI" }));
+    expect(onChange).toHaveBeenCalledWith({ canvasMode: "ui" });
+
     fireEvent.click(screen.getByRole("switch", { name: "Human Review Gate" }));
     expect(onChange).toHaveBeenCalledWith({ requiresReview: true });
   });

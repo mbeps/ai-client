@@ -102,8 +102,15 @@ export function applyCanvasToolEnforcement(
     ...tools,
     manage_artifact: {
       ...manageArtifact,
-      execute: async (args: Record<string, unknown>, opts?: unknown) =>
-        manageArtifact.execute!({ ...args, type: enforcedType }, opts),
+      execute: async (args: Record<string, unknown>, opts?: unknown) => {
+        // Prevent coercing spreadsheet payloads into broken UI specs when UI is enforced.
+        const shouldSkipUiCoercion =
+          enforcedType === "ui" && args.sheets !== undefined;
+        return manageArtifact.execute!(
+          shouldSkipUiCoercion ? args : { ...args, type: enforcedType },
+          opts,
+        );
+      },
     } as ToolSet[string],
   };
 }

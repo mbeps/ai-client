@@ -551,6 +551,44 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     });
   });
 
+  it("threads uiSnapshots onto nodeState without polluting contextEntry", async () => {
+    const snapshots = { hash1: '{"root":"card","elements":{}}' };
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "UI rendered",
+      artifact: null,
+      uiSnapshots: snapshots,
+      outputAttachmentId: undefined,
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      toolCalls: [],
+    });
+
+    const outcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit,
+    });
+
+    expect(outcome.status).toBe("completed");
+    if (outcome.status === "completed") {
+      expect(outcome.nodeState.uiSnapshots).toEqual(snapshots);
+      expect(
+        (outcome.contextEntry as Record<string, unknown>).uiSnapshots,
+      ).toBeUndefined();
+    }
+  });
+
   it("restores and persists outcome.nodeState after post-execution review approval", async () => {
     mockExecuteAiStepNode.mockResolvedValueOnce({
       status: "completed",

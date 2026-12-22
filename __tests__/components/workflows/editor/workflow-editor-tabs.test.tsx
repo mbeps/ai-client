@@ -77,9 +77,11 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
     fireEvent.click(screen.getByLabelText("Spreadsheet"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        allowedTypes: ["markdown", "html", "mermaid"],
+        allowedTypes: ["markdown", "html", "mermaid", "ui"],
       }),
     );
+
+    expect(screen.getByLabelText("Interactive UI")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Shared Canvas Artifact"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(

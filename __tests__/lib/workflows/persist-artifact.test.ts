@@ -289,4 +289,25 @@ describe("persistWorkflowArtifact", () => {
     expect(mockInsert).not.toHaveBeenCalled();
     expect(mockUploadObject).not.toHaveBeenCalled();
   });
+
+  it("persists ui artifacts as .ui.json with application/json mimeType", async () => {
+    const specJson = JSON.stringify({ root: "c", elements: { c: { type: "Card", props: {} } } });
+    const res = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 2,
+        artifact: { type: "ui", content: specJson },
+      },
+      "u1",
+      "run-1",
+    );
+
+    expect(res?.attachmentRow.name).toBe("step-3-output.ui.json");
+    expect(res?.attachmentRow.mimeType).toBe("application/json");
+    expect(mockUploadObject).toHaveBeenCalledWith(
+      expect.stringContaining("step-3-output.ui.json"),
+      Buffer.from(specJson, "utf-8"),
+      "application/json",
+    );
+  });
 });

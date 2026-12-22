@@ -7,8 +7,19 @@ import type {
 } from "@/types/workflows/workflow";
 
 vi.mock("@/components/chat/message/assistant-message-body", () => ({
-  AssistantMessageBody: ({ content }: { content: string }) => (
-    <div data-testid="assistant-message-body">{content}</div>
+  AssistantMessageBody: ({
+    content,
+    uiSnapshots,
+  }: {
+    content: string;
+    uiSnapshots?: Record<string, string>;
+  }) => (
+    <div
+      data-testid="assistant-message-body"
+      data-ui-snapshots={uiSnapshots ? JSON.stringify(uiSnapshots) : ""}
+    >
+      {content}
+    </div>
   ),
 }));
 
@@ -223,5 +234,26 @@ describe("WorkflowRunNodeCard", () => {
 
     fireEvent.keyDown(headerBtn, { key: " " });
     expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it("forwards uiSnapshots from node state to AssistantMessageBody", () => {
+    const snapshots = { abc: '{"root":"x","elements":{}}' };
+    render(
+      <WorkflowRunNodeCard
+        node={baseNode}
+        state={{
+          status: "completed",
+          summary: "Rendered widget",
+          uiSnapshots: snapshots,
+        }}
+        isSelected={false}
+        onClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("assistant-message-body")).toHaveAttribute(
+      "data-ui-snapshots",
+      JSON.stringify(snapshots),
+    );
   });
 });

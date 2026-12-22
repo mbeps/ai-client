@@ -58,6 +58,7 @@ const TEXT_ARTIFACT_CONFIG: Record<string, { ext: string; mimeType: string }> =
     markdown: { ext: "md", mimeType: "text/markdown" },
     html: { ext: "html", mimeType: "text/html" },
     mermaid: { ext: "mmd", mimeType: "text/plain" },
+    ui: { ext: "ui.json", mimeType: "application/json" },
   };
 
 function inferMimeTypeFromFilename(filename: string): string {

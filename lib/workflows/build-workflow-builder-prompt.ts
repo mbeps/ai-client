@@ -72,7 +72,7 @@ export async function buildWorkflowBuilderSystemPrompt(
     `- Supported node types (7):`,
     `  1. \`manual_trigger\`: { kind: "manual_trigger", variableName }`,
     `  2. \`webhook_trigger\`: { kind: "webhook_trigger", variableName, secretHeaderName? }`,
-    `  3. \`ai_step\`: { kind: "ai_step", variableName, prompt, agentId?, modelId?, mcpServerIds: [], toolIds: [], requiresReview: boolean, reviewTiming?, outputMode?, structuredOutputSchema? }`,
+    `  3. \`ai_step\`: { kind: "ai_step", variableName, prompt, agentId?, modelId?, mcpServerIds: [], toolIds: [], requiresReview: boolean, reviewTiming?, canvasMode?: "inherit"|"disabled"|"any"|"markdown"|"spreadsheet"|"html"|"mermaid"|"ui", outputMode?: "text"|"structured"|"canvas", structuredOutputSchema? } (set toolIds with "internal:tool:interactive_ui" for inline UI specs; use canvasMode: "ui" for interactive Shadcn UI artifacts)`,
     `  4. \`if_condition\`: { kind: "if_condition", variableName, evaluationMode: "deterministic"|"llm"|"hybrid", logic: "and"|"or", rules, llmConditionPrompt? } (handles: "true", "false")`,
     `  5. \`loop\`: { kind: "loop", variableName, mode: "for_each"|"count", itemsTemplate?, count?, maxIterations } (handles: "body", "done"; body & done subgraphs must be disjoint, no nested loops)`,
     `  6. \`filter\`: { kind: "filter", variableName, itemsTemplate, evaluationMode: "deterministic"|"llm", logic: "and"|"or", rules, llmFilterPrompt?, continueWhenEmpty? }`,
