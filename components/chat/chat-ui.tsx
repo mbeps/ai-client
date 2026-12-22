@@ -247,6 +247,7 @@ export function ChatUI({
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenNewTab,
     handleOpenScratchpadTab,
     handleRefreshScratchpadFile,
     handleOpenSubagentTab,
@@ -468,11 +469,9 @@ export function ChatUI({
   const canMentionAssistant = thread.length === 0 && !chatAssistantId;
   const canOpenForks = Boolean(activeChatId && !isWorkflowChat);
   const canOpenFiles = Boolean(activeChatId);
-  const shouldShowCanvasReopen = !isArtifactOpen && allArtifacts.length > 0;
-  const shouldShowForksReopen = !isArtifactOpen && canOpenForks;
-  const shouldShowFilesReopen = !isArtifactOpen && canOpenFiles;
   const shouldShowReopenCluster =
-    shouldShowCanvasReopen || shouldShowForksReopen || shouldShowFilesReopen;
+    !isArtifactOpen &&
+    (canOpenFiles || canOpenForks || allArtifacts.length > 0);
 
   return (
     <GenerativeUIProvider
@@ -491,16 +490,7 @@ export function ChatUI({
 
           <div className="relative flex min-h-0 flex-1 flex-col">
             {shouldShowReopenCluster && (
-              <CanvasReopenButton
-                showCanvas={shouldShowCanvasReopen}
-                onReopen={handleReopen}
-                showForks={shouldShowForksReopen}
-                forkCount={forks.length}
-                onOpenForks={handleOpenForksTab}
-                showFiles={shouldShowFilesReopen}
-                fileCount={chatFiles.totalCount}
-                onOpenFiles={handleOpenFilesTab}
-              />
+              <CanvasReopenButton onReopen={handleReopen} />
             )}
 
             <ScrollArea
@@ -634,6 +624,7 @@ export function ChatUI({
           onSelectTab={handleSelectTab}
           onCloseTab={handleCloseTab}
           onOpenArtifactTab={handleOpenArtifactTab}
+          onOpenNewTab={handleOpenNewTab}
           canOpenForks={canOpenForks}
           forkCount={forks.length}
           onOpenForksTab={handleOpenForksTab}

@@ -19,8 +19,9 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
-export const FORKS_TAB_ID = "forks" as const;
-export const FILES_TAB_ID = "files" as const;
+const FORKS_TAB_ID = "forks" as const;
+const FILES_TAB_ID = "files" as const;
+const NEW_TAB_ID = "new-tab" as const;
 const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
 const SUBAGENT_TAB_PREFIX = "subagent:" as const;
 
@@ -36,6 +37,7 @@ function isSystemTabId(id: string): boolean {
   return (
     id === FORKS_TAB_ID ||
     id === FILES_TAB_ID ||
+    id === NEW_TAB_ID ||
     id.startsWith(SCRATCHPAD_TAB_PREFIX) ||
     id.startsWith(SUBAGENT_TAB_PREFIX)
   );
@@ -79,6 +81,7 @@ export type ChatPanelTab =
   | { id: string; kind: "artifact"; artifact: ArtifactData }
   | { id: typeof FORKS_TAB_ID; kind: "forks" }
   | { id: typeof FILES_TAB_ID; kind: "files" }
+  | { id: typeof NEW_TAB_ID; kind: "new" }
   | {
       id: string;
       kind: "scratchpad";
@@ -586,6 +589,10 @@ export function useChatArtifactPanel(
         tabs.push({ id: FILES_TAB_ID, kind: "files" });
         continue;
       }
+      if (id === NEW_TAB_ID) {
+        tabs.push({ id: NEW_TAB_ID, kind: "new" });
+        continue;
+      }
       if (id.startsWith(SCRATCHPAD_TAB_PREFIX)) {
         const meta = scratchpadMetaById[id];
         if (meta) {
@@ -692,6 +699,14 @@ export function useChatArtifactPanel(
       prev.includes(FILES_TAB_ID) ? prev : [...prev, FILES_TAB_ID],
     );
     setActiveTabId(FILES_TAB_ID);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenNewTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(NEW_TAB_ID) ? prev : [...prev, NEW_TAB_ID],
+    );
+    setActiveTabId(NEW_TAB_ID);
     setIsArtifactOpen(true);
   }, []);
 
@@ -869,13 +884,10 @@ export function useChatArtifactPanel(
       (id) =>
         isSystemTabId(id) || allArtifactsRef.current.some((a) => a.id === id),
     );
-    if (validOpenIds.length === 0) {
-      const latest =
-        allArtifactsRef.current[allArtifactsRef.current.length - 1];
-      if (!latest) return;
-      setOpenTabIds([latest.id]);
-      setActiveTabId(latest.id);
-    } else if (!activeTabId || !validOpenIds.includes(activeTabId)) {
+    if (
+      validOpenIds.length > 0 &&
+      (!activeTabId || !validOpenIds.includes(activeTabId))
+    ) {
       setActiveTabId(validOpenIds[validOpenIds.length - 1]);
     }
     setIsArtifactOpen(true);
@@ -896,6 +908,7 @@ export function useChatArtifactPanel(
     handleOpenArtifactTab,
     handleOpenForksTab,
     handleOpenFilesTab,
+    handleOpenNewTab,
     handleOpenScratchpadTab,
     handleRefreshScratchpadFile,
     handleOpenSubagentTab,

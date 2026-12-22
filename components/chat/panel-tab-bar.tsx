@@ -1,25 +1,10 @@
 "use client";
 
 import { Bot, FileCode, GitFork, Paperclip, Plus, X } from "lucide-react";
-import {
-  ARTIFACT_TYPE_LABELS,
-  renderArtifactIcon,
-} from "@/components/chat/message/canvas-card";
-import {
-  type ChatPanelTab,
-  FILES_TAB_ID,
-  FORKS_TAB_ID,
-} from "@/components/chat/use-chat-artifact-panel";
+import { renderArtifactIcon } from "@/components/chat/message/canvas-card";
+import type { ChatPanelTab } from "@/components/chat/use-chat-artifact-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
@@ -35,6 +20,7 @@ export interface PanelTabBarProps {
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onOpenArtifactTab: (artifactId: string) => void;
+  onOpenNewTab?: () => void;
   onClosePanel: () => void;
   canOpenForks?: boolean;
   forkCount?: number;
@@ -46,36 +32,23 @@ export interface PanelTabBarProps {
 
 /**
  * Horizontal tab strip for the chat right sidebar with per-tab close buttons
- * and a "+" menu to reopen closed canvas artifacts.
- *
- * ponytail: Uses a plain DropdownMenu for reopening canvases. Ceiling: ~15-20
- * canvases in one chat; upgrade to a searchable Command popover if threads grow larger.
+ * and a "+" button to open a new empty tab with available tab options.
  */
 export function PanelTabBar({
   openTabs,
   activeTabId,
-  allArtifacts,
   onSelectTab,
   onCloseTab,
-  onOpenArtifactTab,
+  onOpenNewTab,
   onClosePanel,
-  canOpenForks = false,
   forkCount = 0,
-  onOpenForksTab,
-  canOpenFiles = false,
   fileCount = 0,
-  onOpenFilesTab,
 }: PanelTabBarProps) {
-  const openIds = new Set(openTabs.map((t) => t.id));
-  const closedArtifacts = allArtifacts.filter((a) => !openIds.has(a.id));
-  const showForksMenuItem =
-    canOpenForks && Boolean(onOpenForksTab) && !openIds.has(FORKS_TAB_ID);
-  const showFilesMenuItem =
-    canOpenFiles && Boolean(onOpenFilesTab) && !openIds.has(FILES_TAB_ID);
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null;
   const closeAriaLabel =
     activeTab?.kind === "forks" ||
     activeTab?.kind === "files" ||
+    activeTab?.kind === "new" ||
     activeTab?.kind === "scratchpad" ||
     activeTab?.kind === "subagent"
       ? "Close panel"
@@ -92,17 +65,20 @@ export function PanelTabBar({
           const isActive = tab.id === activeTabId;
           const isForks = tab.kind === "forks";
           const isFiles = tab.kind === "files";
+          const isNew = tab.kind === "new";
           const isScratchpad = tab.kind === "scratchpad";
           const isSubagent = tab.kind === "subagent";
           const title = isForks
             ? "Forks"
             : isFiles
               ? "Files"
-              : isScratchpad
-                ? tab.file.filePath.split("/").pop() || tab.file.filePath
-                : isSubagent
-                  ? tab.label
-                  : tab.artifact.title || "Artifact";
+              : isNew
+                ? "New tab"
+                : isScratchpad
+                  ? tab.file.filePath.split("/").pop() || tab.file.filePath
+                  : isSubagent
+                    ? tab.label
+                    : tab.artifact.title || "Artifact";
           const badgeCount = isForks
             ? forkCount > 1
               ? forkCount
@@ -135,6 +111,8 @@ export function PanelTabBar({
                 <GitFork className="size-3.5 shrink-0" />
               ) : isFiles ? (
                 <Paperclip className="size-3.5 shrink-0" />
+              ) : isNew ? (
+                <Plus className="size-3.5 shrink-0" />
               ) : isScratchpad ? (
                 <FileCode className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
               ) : isSubagent ? (
@@ -173,91 +151,20 @@ export function PanelTabBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5 px-1.5 py-1">
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground hover:text-foreground h-7 w-7"
-                  aria-label="Open canvas tab"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Open canvas tab</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="w-60">
-            {(showForksMenuItem || showFilesMenuItem) && (
-              <>
-                {showFilesMenuItem && (
-                  <DropdownMenuItem
-                    onSelect={() => onOpenFilesTab?.()}
-                    className="flex cursor-pointer items-center gap-2 text-xs"
-                  >
-                    <Paperclip className="size-4 shrink-0" />
-                    <span className="font-medium">Files &amp; assets</span>
-                    {fileCount > 0 && (
-                      <Badge
-                        variant="secondary"
-                        className="ml-auto px-1.5 py-0 font-mono text-[10px]"
-                      >
-                        {fileCount}
-                      </Badge>
-                    )}
-                  </DropdownMenuItem>
-                )}
-                {showForksMenuItem && (
-                  <DropdownMenuItem
-                    onSelect={() => onOpenForksTab?.()}
-                    className="flex cursor-pointer items-center gap-2 text-xs"
-                  >
-                    <GitFork className="size-4 shrink-0" />
-                    <span className="font-medium">Fork tree</span>
-                    {forkCount > 1 && (
-                      <Badge
-                        variant="secondary"
-                        className="ml-auto px-1.5 py-0 font-mono text-[10px]"
-                      >
-                        {forkCount}
-                      </Badge>
-                    )}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuLabel className="text-xs">
-              Thread canvases
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {closedArtifacts.length === 0 ? (
-              <DropdownMenuItem disabled className="text-xs">
-                All canvases are open
-              </DropdownMenuItem>
-            ) : (
-              closedArtifacts.map((artifact) => (
-                <DropdownMenuItem
-                  key={artifact.id}
-                  onSelect={() => onOpenArtifactTab(artifact.id)}
-                  className="flex cursor-pointer items-center gap-2 text-xs"
-                >
-                  {renderArtifactIcon(artifact.type, "size-4 shrink-0")}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">
-                      {artifact.title || "Artifact"}
-                    </div>
-                    <div className="text-muted-foreground text-[10px]">
-                      {ARTIFACT_TYPE_LABELS[artifact.type] ?? artifact.type}
-                    </div>
-                  </div>
-                </DropdownMenuItem>
-              ))
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onOpenNewTab?.()}
+              className="text-muted-foreground hover:text-foreground h-7 w-7"
+              aria-label="New tab"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>New tab</TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>
