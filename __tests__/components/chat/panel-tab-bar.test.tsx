@@ -95,32 +95,25 @@ describe("PanelTabBar", () => {
     expect(props.onClosePanel).toHaveBeenCalledTimes(1);
   });
 
-  it("lists closed artifacts in the + menu and reopens the selected one", async () => {
+  it("calls onOpenNewTab when the + button is clicked", async () => {
     const user = userEvent.setup();
-    const props = renderTabBar();
+    const onOpenNewTab = vi.fn();
+    renderTabBar({ onOpenNewTab });
 
-    await user.click(screen.getByRole("button", { name: "Open canvas tab" }));
+    await user.click(screen.getByRole("button", { name: "New tab" }));
 
-    expect(screen.getByText("Thread canvases")).toBeInTheDocument();
-    expect(screen.getByText("Spreadsheet")).toBeInTheDocument();
-    expect(screen.getByText("Interactive HTML")).toBeInTheDocument();
-
-    await user.click(screen.getByText("Budget"));
-    expect(props.onOpenArtifactTab).toHaveBeenCalledWith(sheetArtifact.id);
+    expect(onOpenNewTab).toHaveBeenCalledTimes(1);
   });
 
-  it("shows empty message in the + menu when all canvases are open", async () => {
-    const user = userEvent.setup();
+  it("renders a New tab item with Close panel label when active", () => {
     renderTabBar({
-      openTabs: [
-        { id: mdArtifact.id, kind: "artifact", artifact: mdArtifact },
-        { id: sheetArtifact.id, kind: "artifact", artifact: sheetArtifact },
-      ],
-      allArtifacts: [mdArtifact, sheetArtifact],
+      openTabs: [{ id: "new-tab", kind: "new" }],
+      activeTabId: "new-tab",
     });
 
-    await user.click(screen.getByRole("button", { name: "Open canvas tab" }));
-
-    expect(screen.getByText("All canvases are open")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "New tab" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Close panel" }),
+    ).toBeInTheDocument();
   });
 });

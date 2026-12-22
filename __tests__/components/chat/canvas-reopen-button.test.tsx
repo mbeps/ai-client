@@ -7,7 +7,7 @@ describe("CanvasReopenButton", () => {
     const handleReopen = vi.fn();
     render(<CanvasReopenButton onReopen={handleReopen} />);
 
-    const button = screen.getByRole("button", { name: "Open canvas" });
+    const button = screen.getByRole("button", { name: "Open panel" });
     expect(button).toBeDefined();
 
     fireEvent.click(button);
