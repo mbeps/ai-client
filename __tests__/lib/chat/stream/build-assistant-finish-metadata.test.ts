@@ -114,6 +114,28 @@ describe("buildAssistantFinishMetadata", () => {
     });
   });
 
+  it("includes uiSnapshots only when non-empty", () => {
+    const withSnapshots = JSON.parse(
+      buildAssistantFinishMetadata({
+        model: "gpt-4o",
+        reasoning: "",
+        completedTools: [],
+        uiSnapshots: { "ui-1": '{"root":"a"}' },
+      }),
+    );
+    expect(withSnapshots.uiSnapshots).toEqual({ "ui-1": '{"root":"a"}' });
+
+    const withEmpty = JSON.parse(
+      buildAssistantFinishMetadata({
+        model: "gpt-4o",
+        reasoning: "",
+        completedTools: [],
+        uiSnapshots: {},
+      }),
+    );
+    expect(withEmpty.uiSnapshots).toBeUndefined();
+  });
+
   it("omits synthetic interrupted error for paused tools when pendingApprovals is non-empty", () => {
     const json = buildAssistantFinishMetadata({
       model: "gpt-4o",

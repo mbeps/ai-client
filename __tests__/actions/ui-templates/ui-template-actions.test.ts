@@ -30,6 +30,7 @@ vi.mock("@/drizzle/db", () => ({
 import {
   createUiTemplate,
   deleteUiTemplate,
+  getUiTemplateById,
   getUiTemplateByName,
   listRecentUiSpecs,
   listUiTemplates,
@@ -79,6 +80,30 @@ describe("ui-template-actions", () => {
       expect(result.value[0].lastUsedAt).toBe("2026-01-01T00:00:00.000Z");
       expect(result.value[1].lastUsedAt).toBeNull();
       expect(result.value[1].defaultState).toEqual({});
+    }
+  });
+
+  it("getUiTemplateById handles blank, missing, and found templates", async () => {
+    expect(await getUiTemplateById("   ")).toEqual({ ok: true, value: null });
+
+    const limitMock = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([SAMPLE_ROW]);
+    mockSelect.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ limit: limitMock }),
+      }),
+    });
+
+    expect(await getUiTemplateById("missing")).toEqual({
+      ok: true,
+      value: null,
+    });
+    const found = await getUiTemplateById(" tpl-1 ");
+    expect(found.ok).toBe(true);
+    if (found.ok) {
+      expect(found.value?.id).toBe("tpl-1");
     }
   });
 

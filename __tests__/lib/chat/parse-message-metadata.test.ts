@@ -235,6 +235,37 @@ describe("parseMessageMetadata", () => {
     expect(result.durationMs).toBe(87);
   });
 
+  it("parses valid uiSnapshots and filters forbidden or non-string entries", () => {
+    expect(
+      parseMessageMetadata(JSON.stringify({ uiSnapshots: "invalid" }))
+        .uiSnapshots,
+    ).toBeUndefined();
+    expect(
+      parseMessageMetadata(JSON.stringify({ uiSnapshots: ["bad"] }))
+        .uiSnapshots,
+    ).toBeUndefined();
+    expect(
+      parseMessageMetadata(
+        JSON.stringify({
+          uiSnapshots: {
+            __proto__: "ignored",
+            badNum: 123,
+          },
+        }),
+      ).uiSnapshots,
+    ).toBeUndefined();
+    expect(
+      parseMessageMetadata(
+        JSON.stringify({
+          uiSnapshots: {
+            valid: '{"root":"card"}',
+            badNum: 123,
+          },
+        }),
+      ).uiSnapshots,
+    ).toEqual({ valid: '{"root":"card"}' });
+  });
+
   it("parses valid reasoningEffort values and rejects invalid ones", () => {
     expect(
       parseMessageMetadata(JSON.stringify({ reasoningEffort: "high" })).reasoningEffort,

@@ -80,9 +80,12 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.SETTINGS.TOOLS.path).toBe("/settings/tools");
   });
 
-  it("SETTINGS.INTERACTIVE_UI path", () => {
+  it("SETTINGS.INTERACTIVE_UI path and detail helper", () => {
     expect(ROUTES.SETTINGS.INTERACTIVE_UI.path).toBe(
       "/settings/interactive-ui",
+    );
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.detail("tpl-1")).toBe(
+      "/settings/interactive-ui/tpl-1",
     );
   });
 

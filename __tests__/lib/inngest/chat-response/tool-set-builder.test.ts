@@ -27,6 +27,9 @@ const mockFilterToolsForAgent = vi.hoisted(() =>
 const mockResolveProvider = vi.hoisted(() => vi.fn());
 const mockRegisterMemoryTool = vi.hoisted(() => vi.fn(() => ({})));
 const mockRegisterSkillTool = vi.hoisted(() => vi.fn(() => ({})));
+const mockRegisterUiTemplateTool = vi.hoisted(() =>
+  vi.fn(() => ({ load_ui_template: {} })),
+);
 const mockRegisterAppTools = vi.hoisted(() => vi.fn(() => ({})));
 
 vi.mock("@/lib/chat/resolve-provider", () => ({
@@ -39,6 +42,10 @@ vi.mock("@/lib/chat/register-memory-tool", () => ({
 
 vi.mock("@/lib/chat/register-skill-tool", () => ({
   registerSkillTool: mockRegisterSkillTool,
+}));
+
+vi.mock("@/lib/chat/register-ui-template-tool", () => ({
+  registerUiTemplateTool: mockRegisterUiTemplateTool,
 }));
 
 vi.mock("@/lib/app-tools/register-app-tools", () => ({
@@ -603,5 +610,44 @@ describe("buildOrchestratorToolSet", () => {
       knowledgebaseIds: [],
       skillMode: "dynamic",
     });
+  });
+
+  it("registers load_ui_template only when interactive UI is enabled, templates exist, and not blocked", () => {
+    const withTemplates = buildOrchestratorToolSet({
+      ...baseParams,
+      isInteractiveUiEnabled: true,
+      ctx: {
+        ...baseParams.ctx,
+        availableUiTemplates: [
+          { name: "email-draft", description: "Draft email", defaultState: {} },
+        ],
+      },
+    });
+    expect(mockRegisterUiTemplateTool).toHaveBeenCalledWith("user-1");
+    expect(withTemplates.allTools).toHaveProperty("load_ui_template");
+
+    mockRegisterUiTemplateTool.mockClear();
+    buildOrchestratorToolSet({
+      ...baseParams,
+      isInteractiveUiEnabled: true,
+      internalToolOverrides: { load_ui_template: "block" } as any,
+      ctx: {
+        ...baseParams.ctx,
+        availableUiTemplates: [
+          { name: "email-draft", description: "Draft email", defaultState: {} },
+        ],
+      },
+    });
+    expect(mockRegisterUiTemplateTool).not.toHaveBeenCalled();
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      isInteractiveUiEnabled: true,
+      ctx: {
+        ...baseParams.ctx,
+        availableUiTemplates: undefined,
+      },
+    });
+    expect(mockRegisterUiTemplateTool).not.toHaveBeenCalled();
   });
 });
