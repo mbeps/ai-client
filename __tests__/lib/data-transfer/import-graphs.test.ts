@@ -156,4 +156,23 @@ describe("importWorkflows schedule sync", () => {
       [],
     );
   });
+
+  it("does not call syncWorkflowSchedules when creating a workflow with no nodes", async () => {
+    const { ctx } = makeCtx([], "rename");
+
+    await importWorkflows(
+      ctx,
+      [
+        {
+          name: "Empty WF",
+          description: null,
+          nodes: [],
+          edges: [],
+        } as never,
+      ],
+      new Set(["workflows"]),
+    );
+
+    expect(mockSyncWorkflowSchedules).not.toHaveBeenCalled();
+  });
 });
