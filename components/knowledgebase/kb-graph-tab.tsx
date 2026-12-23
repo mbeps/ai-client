@@ -10,6 +10,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getKnowledgebaseGraph } from "@/actions/knowledgebases/get-knowledgebase-graph";
@@ -43,6 +44,8 @@ export interface KbGraphTabProps {
   kbId: string;
 }
 
+const GRAPH_RELATION_FILTERS = ["all", ...KB_RELATION_TYPES] as const;
+
 /**
  * Graph visualization tab for a Knowledge Base inspired by Graphify.
  *
@@ -60,14 +63,28 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
 
   // Interaction states
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [selectedDocId, setSelectedDocId] = useQueryState(
+    "doc",
+    parseAsString.withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const [focusedNode, setFocusedNode] = useState<{
     id: string;
     seq: number;
   } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [relationFilter, setRelationFilter] = useState<string>("all");
+  const [relationFilter, setRelationFilter] = useQueryState(
+    "relation",
+    parseAsStringLiteral(GRAPH_RELATION_FILTERS)
+      .withDefault("all")
+      .withOptions({
+        shallow: true,
+        history: "replace",
+      }),
+  );
   const [disabledTypes, setDisabledTypes] = useState<Set<string>>(new Set());
   const requestIdRef = useRef(0);
   const focusSeqRef = useRef(0);
@@ -303,7 +320,20 @@ export function KbGraphTab({ kbId }: KbGraphTabProps): React.JSX.Element {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <Filter className="text-muted-foreground h-3.5 w-3.5" />
-            <Select value={relationFilter} onValueChange={setRelationFilter}>
+            <Select
+              value={relationFilter}
+              onValueChange={(value) => {
+                if (
+                  GRAPH_RELATION_FILTERS.includes(
+                    value as (typeof GRAPH_RELATION_FILTERS)[number],
+                  )
+                ) {
+                  setRelationFilter(
+                    value as (typeof GRAPH_RELATION_FILTERS)[number],
+                  );
+                }
+              }}
+            >
               <SelectTrigger className="h-8 w-[140px] text-xs">
                 <SelectValue placeholder="All Relations" />
               </SelectTrigger>

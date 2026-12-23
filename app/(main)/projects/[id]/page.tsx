@@ -98,7 +98,13 @@ function useProjectChats(projectId: string) {
   const allChats = useAppStore((state) => state.chats);
   const loadChats = useAppStore((state) => state.loadChats);
   const createNewChat = useCreateChat();
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const hasFetchedRef = useRef(false);
   const hasAnyChats = Object.keys(allChats).length > 0;
 

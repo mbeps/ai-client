@@ -1,11 +1,12 @@
-import { render as rtlRender, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs } from "@/__tests__/test-utils/nuqs-wrapper";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const render = (ui: React.ReactElement) =>
-  rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
+  renderWithNuqs(<TooltipProvider>{ui}</TooltipProvider>);
 
 const {
   mockLoadMemories,

@@ -1,5 +1,6 @@
 "use client";
 
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteModel } from "@/actions/models/delete-model";
@@ -12,6 +13,9 @@ const log = getLogger(["app", "settings", "model-table"]);
 
 const MODEL_BULK_ACTION_CHUNK_SIZE = 1000;
 
+const MODEL_TYPE_FILTERS = ["all", "chat", "embedding", "both"] as const;
+const MODEL_STATUS_FILTERS = ["all", "enabled", "disabled"] as const;
+
 /**
  * Custom hook that provides use model table filters functionality.
  *
@@ -19,21 +23,54 @@ const MODEL_BULK_ACTION_CHUNK_SIZE = 1000;
  * @author Maruf Bepary
  */
 export function useModelTableFilters() {
-  const [search, setSearch] = useState("");
-  const [providerFilter, setProviderFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState<
-    "all" | "chat" | "embedding" | "both"
-  >("all");
+  const [filters, setFilters] = useQueryStates(
+    {
+      mq: parseAsString.withDefault(""),
+      provider: parseAsString.withDefault("all"),
+      status: parseAsStringLiteral(MODEL_STATUS_FILTERS).withDefault("all"),
+      type: parseAsStringLiteral(MODEL_TYPE_FILTERS).withDefault("all"),
+    },
+    {
+      shallow: true,
+      history: "replace",
+    },
+  );
+
+  const setSearch = useCallback(
+    (mq: string) => setFilters({ mq }),
+    [setFilters],
+  );
+  const setProviderFilter = useCallback(
+    (provider: string) => setFilters({ provider }),
+    [setFilters],
+  );
+  const setStatusFilter = useCallback(
+    (status: string) => {
+      if (
+        MODEL_STATUS_FILTERS.includes(
+          status as (typeof MODEL_STATUS_FILTERS)[number],
+        )
+      ) {
+        setFilters({
+          status: status as (typeof MODEL_STATUS_FILTERS)[number],
+        });
+      }
+    },
+    [setFilters],
+  );
+  const setTypeFilter = useCallback(
+    (type: (typeof MODEL_TYPE_FILTERS)[number]) => setFilters({ type }),
+    [setFilters],
+  );
 
   return {
-    search,
+    search: filters.mq,
     setSearch,
-    providerFilter,
+    providerFilter: filters.provider,
     setProviderFilter,
-    statusFilter,
+    statusFilter: filters.status,
     setStatusFilter,
-    typeFilter,
+    typeFilter: filters.type,
     setTypeFilter,
   };
 }

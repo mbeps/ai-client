@@ -2,6 +2,7 @@
 
 import { AlertCircle } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { PageContainer } from "@/components/shared/page-container";
@@ -39,13 +40,21 @@ function useIsDesktopViewport(): boolean {
   return isDesktop;
 }
 
+const WORKFLOW_VIEW_MODES = ["graph", "timeline"] as const;
+
 /**
  * Live workflow execution workbench supporting Graph/Timeline views, human review gates, and Canvas previews.
  */
 export default function WorkflowRunDetailPage() {
   const params = useParams();
   const runId = params.runId as string;
-  const [viewMode, setViewMode] = useState<"graph" | "timeline">("graph");
+  const [viewMode, setViewMode] = useQueryState(
+    "view",
+    parseAsStringLiteral(WORKFLOW_VIEW_MODES).withDefault("graph").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const isDesktop = useIsDesktopViewport();
   const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(false);
 

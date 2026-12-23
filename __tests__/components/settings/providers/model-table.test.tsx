@@ -1,6 +1,7 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
 import { ModelTable } from "@/components/settings/providers/model-table";

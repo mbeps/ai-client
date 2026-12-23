@@ -9,12 +9,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 let currentTab = "editor";
+const mockSetTab = vi.fn();
+const mockSetFile = vi.fn();
 
 vi.mock("nuqs", () => ({
   parseAsString: {
     withDefault: () => ({ withOptions: () => ({}) }),
   },
-  useQueryState: () => [currentTab, vi.fn()],
+  useQueryState: (key: string) =>
+    key === "file" ? ["SKILL.md", mockSetFile] : [currentTab, mockSetTab],
 }));
 
 vi.mock("sonner", () => ({

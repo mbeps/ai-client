@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { parseAsString, useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { syncProviderModels } from "@/actions/models/sync-provider-models";
@@ -43,7 +44,13 @@ type ProviderListProps = {
  */
 export function ProviderList({ providers, onRefresh }: ProviderListProps) {
   const { handleApiError } = useApiError();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useQueryState(
+    "pq",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const [providerToDelete, setProviderToDelete] =
     useState<AiProviderRow | null>(null);
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null);
