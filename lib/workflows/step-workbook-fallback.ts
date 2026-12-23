@@ -1,9 +1,10 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
+import { extractBinaryFilePayload } from "@/lib/attachments/file-payload-extractor";
+import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
 import { assertZipBufferWithinBounds } from "@/lib/utils/zip-bounds";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
-import { extractDownloadFilePayload } from "@/lib/workflows/extract-download-file-payload";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
 
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
@@ -59,34 +60,10 @@ function resolveStepDownloadToolName(
   stepServerNames: Set<string>,
   runMcpTools: ToolSet,
 ): string | null {
-  const preferred = [
-    "download_file",
-    "download",
-    "get_file",
-    "export_file",
-    "read_file",
-    "get_file_content",
-    "fetch_file",
-  ];
-
-  for (const name of preferred) {
-    if (
-      isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools)
-    ) {
-      return name;
-    }
-  }
-
-  for (const name of Object.keys(runMcpTools)) {
-    if (
-      /download|export|get_file/i.test(name) &&
-      isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools)
-    ) {
-      return name;
-    }
-  }
-
-  return null;
+  const executableTools = Object.keys(runMcpTools).filter((name) =>
+    isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools),
+  );
+  return resolveDownloadToolName(executableTools);
 }
 
 /** Parameters for `applyDownloadFallbackIfMutated`. */
@@ -151,13 +128,13 @@ export async function applyDownloadFallbackIfMutated(
       },
       toolOptions,
     );
-    const downloadPayload = extractDownloadFilePayload(downloaded);
+    const downloadPayload = extractBinaryFilePayload(downloaded);
     if (!downloadPayload) return null;
 
     const persisted = await persistWorkflowArtifact(
       {
         kind: "download",
-        fileContent: downloadPayload.fileContent,
+        fileContent: downloadPayload.base64,
         filename: downloadPayload.filename || params.defaultFilename,
         stepIndex: params.stepIndex,
       },
@@ -167,7 +144,7 @@ export async function applyDownloadFallbackIfMutated(
     if (!persisted) return null;
 
     const fallbackArtifact = buildWorkbookFallbackArtifact(
-      downloadPayload.fileContent,
+      downloadPayload.base64,
       params.stepIndex,
       params.stepName,
       persisted.attachmentRow.name,

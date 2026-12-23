@@ -310,4 +310,30 @@ describe("persistWorkflowArtifact", () => {
       "application/json",
     );
   });
+
+  it("logs warning and returns null when updating workflowRun throws", async () => {
+    mockUpdateWhere.mockRejectedValueOnce(new Error("db update failed"));
+    const res = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 0,
+        artifact: { type: "markdown", content: "# Test" },
+      },
+      "u1",
+      "run-1",
+    );
+    expect(res).toBeNull();
+
+    mockUpdateWhere.mockRejectedValueOnce("string update failed");
+    const resStr = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 0,
+        artifact: { type: "markdown", content: "# Test 2" },
+      },
+      "u1",
+      "run-1",
+    );
+    expect(resStr).toBeNull();
+  });
 });

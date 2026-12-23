@@ -24,4 +24,7 @@ export interface ArtifactData {
 
   /** ID of the message that generated this artifact. */
   messageId?: string;
+
+  /** Optional persisted S3 attachment ID for lazy spreadsheet canvas previews. */
+  attachmentId?: string;
 }

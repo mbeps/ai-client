@@ -7,11 +7,14 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Loader2,
   X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { getAttachmentArtifact } from "@/actions/attachments/get-attachment-artifact";
+import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import type { MarkdownViewFlushFn } from "@/components/chat/artifacts/markdown-view";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { PanelEmptyState } from "@/components/chat/panel-empty-state";
@@ -29,6 +32,7 @@ import {
   hasGenerativeUIBlocks,
   prepareMarkdownForCopy,
 } from "@/lib/generative-ui/markdown-ui-utils";
+import { downloadFile } from "@/lib/utils/download-file";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 
 const MarkdownView = dynamic(
@@ -210,7 +214,62 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const isLatest =
     artifacts.length <= 1 || currentIndex === artifacts.length - 1;
   const isStreamingArtifact = artifact?.messageId === "streaming";
-  const isEditable = isLatest && !isStreamingArtifact;
+  const isAttachmentBacked = Boolean(artifact?.attachmentId);
+  const isEditable = isLatest && !isStreamingArtifact && !isAttachmentBacked;
+
+  const [fetchedArtifacts, setFetchedArtifacts] = useState<
+    Record<string, { content: string; error?: string } | undefined>
+  >({});
+  const fetchingIdsRef = useRef<Set<string>>(new Set());
+
+  const attachmentIdToFetch =
+    isOpen && artifact?.attachmentId && !artifact.content
+      ? artifact.attachmentId
+      : null;
+
+  useEffect(() => {
+    if (!attachmentIdToFetch) return;
+    if (fetchedArtifacts[attachmentIdToFetch] !== undefined) return;
+    if (fetchingIdsRef.current.has(attachmentIdToFetch)) return;
+
+    fetchingIdsRef.current.add(attachmentIdToFetch);
+    void getAttachmentArtifact(attachmentIdToFetch)
+      .then((res) => {
+        setFetchedArtifacts((prev) => ({
+          ...prev,
+          [attachmentIdToFetch]: res.ok
+            ? { content: res.value.content }
+            : {
+                content: "",
+                error: res.error.message || "Failed to load preview",
+              },
+        }));
+      })
+      .catch(() => {
+        setFetchedArtifacts((prev) => ({
+          ...prev,
+          [attachmentIdToFetch]: {
+            content: "",
+            error: "Failed to load preview",
+          },
+        }));
+      })
+      .finally(() => {
+        fetchingIdsRef.current.delete(attachmentIdToFetch);
+      });
+  }, [attachmentIdToFetch, fetchedArtifacts]);
+
+  const fetchedEntry = artifact?.attachmentId
+    ? fetchedArtifacts[artifact.attachmentId]
+    : undefined;
+  const resolvedArtifactContent =
+    artifact?.attachmentId && !artifact.content
+      ? (fetchedEntry?.content ?? "")
+      : (artifact?.content ?? "");
+  const isAttachmentLoading = Boolean(
+    attachmentIdToFetch && fetchedEntry === undefined,
+  );
+  const attachmentLoadError = fetchedEntry?.error;
 
   if (!isOpen) return null;
 
@@ -257,6 +316,20 @@ export const ArtifactPanel = memo(function ArtifactPanel({
 
   const handleDownload = () => {
     if (!artifact) return;
+    if (artifact.attachmentId) {
+      void getAttachmentUrl(artifact.attachmentId)
+        .then((res) => {
+          if (!res.ok) {
+            toast.error("Failed to download file. Please try again.");
+            return;
+          }
+          return downloadFile(res.value.url, artifact.title);
+        })
+        .catch(() => {
+          toast.error("Failed to download file. Please try again.");
+        });
+      return;
+    }
     flushPendingMarkdown((flushed) => {
       const effectiveArtifact =
         flushed != null ? { ...artifact, content: flushed } : artifact;
@@ -547,11 +620,23 @@ export const ArtifactPanel = memo(function ArtifactPanel({
                 value="spreadsheet"
                 className="m-0 h-full w-full cursor-default border-none p-0 outline-none"
               >
-                <SpreadsheetView
-                  key={`${artifact.messageId ?? "static"}-${currentIndex}`}
-                  title={artifact.title}
-                  content={artifact.content}
-                />
+                {isAttachmentLoading ? (
+                  <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-xs">
+                    <Loader2 className="size-5 animate-spin" />
+                    <span>Loading spreadsheet preview...</span>
+                  </div>
+                ) : attachmentLoadError ? (
+                  <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-xs">
+                    <AlertTriangle className="text-destructive size-5" />
+                    <span>{attachmentLoadError}</span>
+                  </div>
+                ) : (
+                  <SpreadsheetView
+                    key={`${artifact.messageId ?? "static"}-${artifact.attachmentId ?? currentIndex}`}
+                    title={artifact.title}
+                    content={resolvedArtifactContent}
+                  />
+                )}
               </TabsContent>
 
               <TabsContent

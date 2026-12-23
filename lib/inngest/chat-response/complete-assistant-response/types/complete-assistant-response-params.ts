@@ -24,4 +24,6 @@ export interface CompleteAssistantResponseParams {
   emit: (data: ChatStreamEvent) => Promise<void>;
   isUpdate?: boolean;
   toolApproval?: Record<string, unknown>;
+  stagedAttachmentIds: string[];
+  stagedAttachmentKeys: string[];
 }

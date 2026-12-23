@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "chat", "persist"]);
@@ -16,7 +16,28 @@ type PersistAssistantResponseParams = {
   content: string;
   parentId: string | undefined;
   metadata: string | null;
+  userId?: string;
+  attachmentIds?: string[];
 };
+
+async function linkStagedAttachments(
+  executor: Pick<typeof db, "update">,
+  userId: string | undefined,
+  assistantMessageId: string,
+  attachmentIds: string[] | undefined,
+): Promise<void> {
+  if (!userId || !attachmentIds?.length) return;
+  await executor
+    .update(attachment)
+    .set({ messageId: assistantMessageId })
+    .where(
+      and(
+        inArray(attachment.id, attachmentIds),
+        eq(attachment.userId, userId),
+        isNull(attachment.messageId),
+      ),
+    );
+}
 
 /**
  * Persists the assistant's response to the database: 1. Checks if an assistant reply for this `parentId` (user message) already exists — if so, the client already persisted a partial response on stop and we skip to avoid overwriting it. 2. Inserts a new `message` row with role `assistant`. 3. Updates the parent `chat` row's `currentLeafId` so the tree points to the new leaf. Both insert and update share the same `chatId` and `assistantMessageId` — they are intentionally sequential to avoid a race where the leaf points to a message that hasn't been inserted yet.
@@ -28,7 +49,15 @@ type PersistAssistantResponseParams = {
 export async function persistAssistantResponse(
   params: PersistAssistantResponseParams,
 ): Promise<boolean> {
-  const { chatId, assistantMessageId, content, parentId, metadata } = params;
+  const {
+    chatId,
+    assistantMessageId,
+    content,
+    parentId,
+    metadata,
+    userId,
+    attachmentIds,
+  } = params;
 
   try {
     return await db.transaction(async (tx) => {
@@ -48,7 +77,8 @@ export async function persistAssistantResponse(
         }
 
         // If the client already persisted a partial message (user pressed Stop),
-        // skip insertion to avoid overwriting the saved partial content.
+        // skip insertion to avoid overwriting the saved partial content, but
+        // still link any staged attachments so cleanup does not delete them.
         const [existing] = await tx
           .select({ id: message.id })
           .from(message)
@@ -61,7 +91,10 @@ export async function persistAssistantResponse(
           )
           .limit(1);
 
-        if (existing) return false;
+        if (existing) {
+          await linkStagedAttachments(tx, userId, existing.id, attachmentIds);
+          return false;
+        }
       }
 
       const [inserted] = await tx
@@ -80,6 +113,13 @@ export async function persistAssistantResponse(
       if (!inserted) {
         return false;
       }
+
+      await linkStagedAttachments(
+        tx,
+        userId,
+        assistantMessageId,
+        attachmentIds,
+      );
 
       await tx
         .update(chat)
@@ -119,6 +159,8 @@ type UpdateAssistantResponseParams = {
   chatId: string;
   content: string;
   metadata: string | null;
+  userId?: string;
+  attachmentIds?: string[];
 };
 
 /**
@@ -132,25 +174,32 @@ type UpdateAssistantResponseParams = {
 export async function updateAssistantResponse(
   params: UpdateAssistantResponseParams,
 ): Promise<boolean> {
-  const { messageId, chatId, content, metadata } = params;
+  const { messageId, chatId, content, metadata, userId, attachmentIds } =
+    params;
 
-  const [updated] = await db
-    .update(message)
-    .set({
-      content,
-      metadata,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(message.id, messageId),
-        eq(message.chatId, chatId),
-        eq(message.role, "assistant"),
-      ),
-    )
-    .returning({ id: message.id });
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(message)
+      .set({
+        content,
+        metadata,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(message.id, messageId),
+          eq(message.chatId, chatId),
+          eq(message.role, "assistant"),
+        ),
+      )
+      .returning({ id: message.id });
 
-  return Boolean(updated);
+    if (!updated) return false;
+
+    await linkStagedAttachments(tx, userId, messageId, attachmentIds);
+
+    return true;
+  });
 }
 
 /**
@@ -166,6 +215,8 @@ export async function saveOrUpdateAssistantResponse(params: {
   content: string;
   metadata: string | null;
   isUpdate?: boolean;
+  userId?: string;
+  attachmentIds?: string[];
 }): Promise<boolean> {
   if (params.isUpdate) {
     return updateAssistantResponse({
@@ -173,6 +224,8 @@ export async function saveOrUpdateAssistantResponse(params: {
       chatId: params.chatId,
       content: params.content,
       metadata: params.metadata,
+      userId: params.userId,
+      attachmentIds: params.attachmentIds,
     });
   }
   return persistAssistantResponse({
@@ -181,5 +234,7 @@ export async function saveOrUpdateAssistantResponse(params: {
     content: params.content,
     parentId: params.parentId,
     metadata: params.metadata,
+    userId: params.userId,
+    attachmentIds: params.attachmentIds,
   });
 }

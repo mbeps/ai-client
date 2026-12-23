@@ -1,14 +1,15 @@
-import { randomUUID } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
-import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { db } from "@/drizzle/db";
-import { attachment } from "@/drizzle/schemas/chat-schema";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { buildSpreadsheetWorkbook } from "@/lib/artifacts/build-spreadsheet-workbook";
+import { persistToolFile } from "@/lib/attachments/persist-tool-file";
+import {
+  EXTENSION_MIME_MAP,
+  getExtension,
+} from "@/lib/chat/downloads/download-type-inference";
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
 import { getLogger } from "@/lib/logger";
-import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 
@@ -34,25 +35,6 @@ export type PersistArtifactResult = {
   attachmentRow: AttachmentRow;
 };
 
-const EXTENSION_MIME_MAP: Record<string, string> = {
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12",
-  xls: "application/vnd.ms-excel",
-  csv: "text/csv",
-  pdf: "application/pdf",
-  md: "text/markdown",
-  markdown: "text/markdown",
-  html: "text/html",
-  htm: "text/html",
-  json: "application/json",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  zip: "application/zip",
-  txt: "text/plain",
-  mmd: "text/plain",
-};
-
 const TEXT_ARTIFACT_CONFIG: Record<string, { ext: string; mimeType: string }> =
   {
     markdown: { ext: "md", mimeType: "text/markdown" },
@@ -62,7 +44,7 @@ const TEXT_ARTIFACT_CONFIG: Record<string, { ext: string; mimeType: string }> =
   };
 
 function inferMimeTypeFromFilename(filename: string): string {
-  const ext = filename.split(".").pop()?.toLowerCase();
+  const ext = getExtension(filename);
   return (ext && EXTENSION_MIME_MAP[ext]) || "application/octet-stream";
 }
 
@@ -138,36 +120,18 @@ export async function persistWorkflowArtifact(
     const payload = resolveArtifactPayload(input);
     if (!payload) return null;
 
-    if (payload.fileBuffer.length > MAX_SPREADSHEET_SIZE_BYTES) {
-      log.warn("Workflow artifact exceeds 50 MB size limit", {
-        kind: input.kind,
-        runId,
-        stepIndex: input.stepIndex,
-        size: payload.fileBuffer.length,
-      });
-      return null;
-    }
-
     const { fileBuffer, outputName, mimeType } = payload;
-    const outputAttachmentId = randomUUID();
-    const s3Key = `workflow-outputs/${userId}/${outputAttachmentId}-${outputName}`;
-
-    await db.insert(attachment).values({
-      id: outputAttachmentId,
+    const persisted = await persistToolFile({
       userId,
-      workflowRunId: runId,
-      name: outputName,
+      owner: { kind: "workflow", runId },
+      fileBuffer,
+      filename: outputName,
       mimeType,
-      size: fileBuffer.length,
-      key: s3Key,
+      s3Prefix: "workflow-outputs",
     });
+    if (!persisted.ok) return null;
 
-    try {
-      await uploadObject(s3Key, fileBuffer, mimeType);
-    } catch (err) {
-      await db.delete(attachment).where(eq(attachment.id, outputAttachmentId));
-      throw err;
-    }
+    const outputAttachmentId = persisted.attachmentRow.id;
 
     await db
       .update(workflowRun)
@@ -176,30 +140,17 @@ export async function persistWorkflowArtifact(
       })
       .where(eq(workflowRun.id, runId));
 
-    const attachmentRow: AttachmentRow = {
-      id: outputAttachmentId,
-      messageId: null,
-      workflowRunId: runId,
-      userId,
-      name: outputName,
-      mimeType,
-      size: fileBuffer.length,
-      key: s3Key,
-      extractedText: null,
-      createdAt: new Date(),
-    };
-
     log.info("Persisted {kind} output for workflow run {runId}", {
       kind: input.kind,
       runId,
       stepIndex: input.stepIndex,
       outputAttachmentId,
-      outputName,
+      outputName: persisted.attachmentRow.name,
     });
 
     return {
       outputAttachmentIds: [outputAttachmentId],
-      attachmentRow,
+      attachmentRow: persisted.attachmentRow,
     };
   } catch (err) {
     if (err instanceof InvalidArtifactFormatError) {

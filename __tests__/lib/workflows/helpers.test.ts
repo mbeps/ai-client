@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { extractArtifactFromToolPayload } from "@/lib/workflows/extract-artifact-from-tool-payload";
-import { extractDownloadFilePayload } from "@/lib/workflows/extract-download-file-payload";
 import { extractUploadedFilePath } from "@/lib/workflows/extract-uploaded-file-path";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
 import { normaliseToolPayload } from "@/lib/workflows/normalise-tool-payload";
@@ -69,26 +68,5 @@ describe("workflow payload helpers", () => {
         content: "# Hi",
       }),
     ).toEqual({ type: "markdown", title: "Doc", content: "# Hi" });
-  });
-
-  it("extractDownloadFilePayload extracts fileContent and basename", () => {
-    expect(extractDownloadFilePayload(null)).toBeNull();
-    expect(
-      extractDownloadFilePayload({
-        file_content: "YWJj",
-        file_path: "dir\\sub\\out.xlsx",
-      }),
-    ).toEqual({ fileContent: "YWJj", filename: "out.xlsx" });
-    expect(
-      extractDownloadFilePayload({
-        content: [{ text: JSON.stringify({ base64: "ZGVm", filename: "x.csv" }) }],
-      }),
-    ).toEqual({ fileContent: "ZGVm", filename: "x.csv" });
-    expect(
-      extractDownloadFilePayload({
-        content: [{ text: 123 as any }],
-      }),
-    ).toBeNull();
-    expect(extractDownloadFilePayload({ nope: true })).toBeNull();
   });
 });

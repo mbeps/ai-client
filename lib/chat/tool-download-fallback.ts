@@ -1,6 +1,7 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import { randomUUID } from "crypto";
 import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
+import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { getLogger } from "@/lib/logger";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
@@ -291,7 +292,9 @@ function collectDownloadedBasenames(
     if (tc.result && typeof tc.result === "object") {
       const res = tc.result as Record<string, unknown>;
       const hasContentOrUrl = Boolean(
-        res.file_content ||
+        res.s3Persisted === true ||
+          res.attachmentId ||
+          res.file_content ||
           res.fileContent ||
           res.content_base64 ||
           res.base64 ||
@@ -328,29 +331,7 @@ function findDownloadToolName(
   const serverTools = Object.keys(activeTools).filter(
     (name) => toolSourceMap[name] === serverName,
   );
-
-  // Exact names first
-  const preferred = [
-    "download_file",
-    "download",
-    "get_file",
-    "export_file",
-    "read_file",
-    "get_file_content",
-    "fetch_file",
-  ];
-
-  for (const p of preferred) {
-    if (serverTools.includes(p)) return p;
-  }
-
-  // Regex match
-  const patternMatch = serverTools.find((name) =>
-    /download|export|get_file/i.test(name),
-  );
-  if (patternMatch) return patternMatch;
-
-  return null;
+  return resolveDownloadToolName(serverTools);
 }
 
 /**
