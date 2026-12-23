@@ -55,6 +55,8 @@ type ProjectCreateFormState = {
   selectedSkillIds: Set<string>;
   promptMode: "all" | "none" | "specific";
   selectedPromptIds: Set<string>;
+  memoryEnabled: boolean;
+  autoSaveMemory: boolean;
   selectedKbId: string | null;
 };
 
@@ -96,6 +98,8 @@ export default function NewProjectPage() {
     selectedSkillIds: new Set<string>(),
     promptMode: "all",
     selectedPromptIds: new Set<string>(),
+    memoryEnabled: true,
+    autoSaveMemory: true,
     selectedKbId: null,
   });
 
@@ -119,6 +123,8 @@ export default function NewProjectPage() {
         skillIds: Array.from(form.selectedSkillIds),
         promptMode: form.promptMode,
         promptIds: Array.from(form.selectedPromptIds),
+        memoryEnabled: form.memoryEnabled,
+        autoSaveMemory: form.autoSaveMemory,
         knowledgebaseId: form.selectedKbId,
       });
 
@@ -246,6 +252,14 @@ export default function NewProjectPage() {
             description={form.description}
             onDescriptionChange={(val) =>
               setForm((prev) => ({ ...prev, description: val }))
+            }
+            memoryEnabled={form.memoryEnabled}
+            onMemoryEnabledChange={(val) =>
+              setForm((prev) => ({ ...prev, memoryEnabled: val }))
+            }
+            autoSaveMemory={form.autoSaveMemory}
+            onAutoSaveMemoryChange={(val) =>
+              setForm((prev) => ({ ...prev, autoSaveMemory: val }))
             }
             onSave={handleCreate}
             isSaving={isCreating}

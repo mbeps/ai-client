@@ -19,6 +19,7 @@ export const createMemorySchema = z.object({
     .trim()
     .min(1, "Memory content cannot be empty")
     .max(2000, "Memory must be at most 2000 characters"),
+  projectId: z.uuid("Invalid project ID").nullable().optional(),
 });
 
 /**
@@ -57,6 +58,12 @@ export const saveMemoryToolSchema = z.object({
     .max(2000, "Memory must be at most 2000 characters")
     .describe(
       "The concise fact, user preference, or enduring detail to remember across conversations.",
+    ),
+  scope: z
+    .enum(["project", "global"])
+    .optional()
+    .describe(
+      'Where to save this memory when inside a project chat: "project" (default) for project-specific facts/decisions, or "global" for personal preferences across all chats. Ignored outside a project.',
     ),
 });
 

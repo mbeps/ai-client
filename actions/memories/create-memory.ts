@@ -31,6 +31,10 @@ export const createMemory = defineAction(
       });
     }
 
-    return saveMemoryForUser(session.user.id, parsed.data.content);
+    return saveMemoryForUser(
+      session.user.id,
+      parsed.data.content,
+      parsed.data.projectId ?? null,
+    );
   },
 );

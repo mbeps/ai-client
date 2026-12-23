@@ -15,14 +15,24 @@ describe("EntitySlice Memory State", () => {
     vi.clearAllMocks();
   });
 
-  it("loads memories into store using loadMemories", async () => {
+  it("loads memories into store using loadMemories preserving projectId", async () => {
+    const now = new Date();
     const mockMemories = [
       {
         id: "mem-1",
         userId: "user-1",
+        projectId: null,
         content: "Prefers TypeScript",
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "mem-2",
+        userId: "user-1",
+        projectId: "proj-1",
+        content: "Uses Drizzle ORM",
+        createdAt: now,
+        updatedAt: now,
       },
     ];
 
@@ -38,6 +48,7 @@ describe("EntitySlice Memory State", () => {
     const mem = {
       id: "mem-test",
       userId: "user-1",
+      projectId: null,
       content: "Initial content",
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -71,6 +82,37 @@ describe("EntitySlice Memory State", () => {
     useAppStore.getState().removeMemories(["m-1", "m-2"]);
     expect(useAppStore.getState().memories.find((m) => m.id === "m-1")).toBeUndefined();
     expect(useAppStore.getState().memories.find((m) => m.id === "m-2")).toBeUndefined();
+  });
+
+  it("moves updated memory to the front of state.memories to match updatedAt descending order", () => {
+    const older = {
+      id: "mem-older",
+      userId: "user-1",
+      projectId: null,
+      content: "Older",
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-01"),
+    };
+    const newer = {
+      id: "mem-newer",
+      userId: "user-1",
+      projectId: null,
+      content: "Newer",
+      createdAt: new Date("2026-01-02"),
+      updatedAt: new Date("2026-01-02"),
+    };
+
+    useAppStore.setState({ memories: [newer, older] });
+    useAppStore.getState().updateMemory({
+      ...older,
+      content: "Older updated",
+      updatedAt: new Date("2026-01-03"),
+    });
+
+    expect(useAppStore.getState().memories.map((m) => m.id)).toEqual([
+      "mem-older",
+      "mem-newer",
+    ]);
   });
 
   it("updates userSettings state using updateUserSettingsState", () => {

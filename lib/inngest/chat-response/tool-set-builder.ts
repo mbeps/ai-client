@@ -370,11 +370,15 @@ export function buildOrchestratorToolSet(
   const artifactTools = isArtifactSelected ? registerArtifactTool(userId) : {};
   const hasArtifactTool = Object.keys(artifactTools).length > 0;
 
-  const memoryTools =
+  const canAutoSaveMemory =
     isMemoryEnabled &&
-    !isInternalToolBlocked("save_memory", internalToolOverrides)
-      ? registerMemoryTool(userId, selectedTools)
-      : {};
+    ctx.projectRow?.memoryEnabled !== false &&
+    ctx.projectRow?.autoSaveMemory !== false &&
+    !isInternalToolBlocked("save_memory", internalToolOverrides);
+
+  const memoryTools = canAutoSaveMemory
+    ? registerMemoryTool(userId, selectedTools, ctx.chatRow?.projectId)
+    : {};
 
   const skillTools =
     ctx.availableSkills.length > 0 &&
@@ -433,11 +437,9 @@ export function buildOrchestratorToolSet(
     scratchpadTools,
   );
 
-  const isolatedMemoryTools =
-    isMemoryEnabled &&
-    !isInternalToolBlocked("save_memory", internalToolOverrides)
-      ? registerMemoryTool(userId)
-      : {};
+  const isolatedMemoryTools = canAutoSaveMemory
+    ? registerMemoryTool(userId, undefined, ctx.chatRow?.projectId)
+    : {};
   const isolatedToolPool: ToolSet = Object.assign(
     {},
     params.subagentMcpTools ?? mcpTools,

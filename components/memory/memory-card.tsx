@@ -2,6 +2,7 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { Edit2, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,6 +24,8 @@ interface MemoryCardProps {
   isSelected?: boolean;
   /** Callback invoked when the user toggles selection for this memory. */
   onToggleSelect?: (memory: Memory) => void;
+  /** Optional badge label rendered beside the timestamp (e.g. project name). */
+  badge?: string;
   /** Callback invoked when the user clicks the edit button. */
   onEdit: (memory: Memory) => void;
   /** Callback invoked when the user clicks the delete button. */
@@ -43,6 +46,7 @@ export function MemoryCard({
   memory,
   isSelected = false,
   onToggleSelect,
+  badge,
   onEdit,
   onDelete,
 }: MemoryCardProps) {
@@ -74,12 +78,23 @@ export function MemoryCard({
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t pt-2">
-        <span
-          className="text-muted-foreground text-xs"
-          title={new Date(memory.createdAt).toLocaleString()}
-        >
-          {timeAgo}
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="text-muted-foreground shrink-0 text-xs"
+            title={new Date(memory.createdAt).toLocaleString()}
+          >
+            {timeAgo}
+          </span>
+          {badge && (
+            <Badge
+              variant="secondary"
+              className="max-w-[140px] truncate px-1.5 py-0 text-[10px] leading-tight"
+              title={badge}
+            >
+              {badge}
+            </Badge>
+          )}
+        </div>
 
         <div className="flex items-center gap-1">
           <Tooltip>

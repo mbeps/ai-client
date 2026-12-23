@@ -119,4 +119,21 @@ describe("resolveActiveContextToolNames", () => {
     });
     expect(nonSkillDeferredBlockedAndSkillUnselected).toEqual(["app_help"]);
   });
+
+  it("strips save_memory when canSaveMemory is false", () => {
+    const result = resolveActiveContextToolNames({
+      selectedTools: [
+        INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
+        INTERNAL_TOOL_IDS.MANAGE_MEMORY,
+      ],
+      supportsTools: true,
+      canSaveMemory: false,
+    });
+
+    expect(result).toEqual([
+      INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
+      "app_help",
+      "search_app_tools",
+    ]);
+  });
 });

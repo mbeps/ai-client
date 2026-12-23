@@ -48,6 +48,8 @@ export interface BuildOrchestratorToolSetParams {
     } | null;
     projectRow?: {
       subagentIds?: string[];
+      memoryEnabled?: boolean;
+      autoSaveMemory?: boolean;
     } | null;
     activeKbIds?: string[];
     kbIsReady?: boolean;

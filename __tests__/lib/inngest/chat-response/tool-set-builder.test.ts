@@ -650,4 +650,67 @@ describe("buildOrchestratorToolSet", () => {
     });
     expect(mockRegisterUiTemplateTool).not.toHaveBeenCalled();
   });
+
+  it("passes ctx.chatRow.projectId to both orchestrator and isolated registerMemoryTool calls", () => {
+    mockRegisterMemoryTool.mockReturnValue({
+      save_memory: { description: "mem" },
+    });
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      isMemoryEnabled: true,
+      selectedTools: ["save_memory"],
+      ctx: {
+        ...baseParams.ctx,
+        chatRow: { id: "chat-1", projectId: "proj-42" },
+      },
+    });
+
+    expect(mockRegisterMemoryTool).toHaveBeenNthCalledWith(
+      1,
+      "user-1",
+      ["save_memory"],
+      "proj-42",
+    );
+    expect(mockRegisterMemoryTool).toHaveBeenNthCalledWith(
+      2,
+      "user-1",
+      undefined,
+      "proj-42",
+    );
+  });
+
+  it("omits save_memory when project disables memoryEnabled or autoSaveMemory", () => {
+    mockRegisterMemoryTool.mockReturnValue({
+      save_memory: { description: "mem" },
+    });
+
+    const memoryOff = buildOrchestratorToolSet({
+      ...baseParams,
+      isMemoryEnabled: true,
+      selectedTools: ["save_memory"],
+      ctx: {
+        ...baseParams.ctx,
+        chatRow: { id: "chat-1", projectId: "proj-1" },
+        projectRow: { memoryEnabled: false, autoSaveMemory: true },
+      },
+    });
+    expect(memoryOff.orchestratorActiveTools).not.toHaveProperty("save_memory");
+    expect(mockRegisterMemoryTool).not.toHaveBeenCalled();
+
+    const autoSaveOff = buildOrchestratorToolSet({
+      ...baseParams,
+      isMemoryEnabled: true,
+      selectedTools: ["save_memory"],
+      ctx: {
+        ...baseParams.ctx,
+        chatRow: { id: "chat-1", projectId: "proj-1" },
+        projectRow: { memoryEnabled: true, autoSaveMemory: false },
+      },
+    });
+    expect(autoSaveOff.orchestratorActiveTools).not.toHaveProperty(
+      "save_memory",
+    );
+    expect(mockRegisterMemoryTool).not.toHaveBeenCalled();
+  });
 });

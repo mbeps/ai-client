@@ -294,6 +294,8 @@ describe("project-service", () => {
         promptMode: "none",
         promptIds: ["p1"],
         subagentIds: [SUB_ID],
+        memoryEnabled: false,
+        autoSaveMemory: false,
         knowledgebaseId: KB_ID,
       });
       expect(okRes).toEqual({ ok: true, value: updated });

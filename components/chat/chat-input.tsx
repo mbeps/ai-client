@@ -582,6 +582,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         input={input}
         attachments={interaction.attachments.attachments}
         systemPrompt={props.systemPrompt}
+        projectId={props.projectId}
         selectedSkillTokens={interaction.selectedSkillTokens}
         availableSkillCount={interaction.availableSkillCount}
         onCompact={props.onCompact ? handleCompact : undefined}

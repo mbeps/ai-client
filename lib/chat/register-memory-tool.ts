@@ -5,16 +5,21 @@ import { saveMemoryForUser } from "@/lib/memory/save-memory-for-user";
 import { saveMemoryToolSchema } from "@/schemas/memory/memory";
 
 /**
- * Registers the internal save_memory tool for persisting user preferences and facts.
+ * Registers the internal save_memory tool for persisting user or project facts.
+ * Inside a project chat (`projectId` provided), saves default to `"project"` scope
+ * unless the model explicitly passes `scope: "global"`. Outside a project, `scope`
+ * is ignored and saves always go to global scope.
  *
  * @param userId - ID of the authenticated user
  * @param selectedTools - Optional list of tool IDs selected for this chat
+ * @param projectId - Optional owning project ID of the current chat
  * @returns Object with save_memory tool if eligible, empty object otherwise
  * @author Maruf Bepary
  */
 export function registerMemoryTool(
   userId: string,
   selectedTools?: string[],
+  projectId?: string | null,
 ): ToolSet {
   const isGated =
     selectedTools === undefined ||
@@ -24,6 +29,8 @@ export function registerMemoryTool(
   if (!isGated) {
     return {};
   }
+
+  const normalizedProjectId = projectId ?? null;
 
   return {
     save_memory: tool({
@@ -38,8 +45,13 @@ export function registerMemoryTool(
           };
         }
 
+        const targetProjectId =
+          normalizedProjectId && args.scope !== "global"
+            ? normalizedProjectId
+            : null;
+
         try {
-          const res = await saveMemoryForUser(userId, content);
+          const res = await saveMemoryForUser(userId, content, targetProjectId);
           if (!res.ok) {
             return {
               success: false,
@@ -47,9 +59,10 @@ export function registerMemoryTool(
             };
           }
           const memory = res.value;
+          const label = targetProjectId ? "Project memory" : "Global memory";
           return {
             success: true,
-            message: `Memory saved: "${memory.content}".`,
+            message: `${label} saved: "${memory.content}".`,
             memoryId: memory.id,
           };
         } catch (error) {
