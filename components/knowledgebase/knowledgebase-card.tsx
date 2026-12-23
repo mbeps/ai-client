@@ -6,6 +6,7 @@ import { KnowledgebaseOptions } from "@/components/knowledgebase/knowledgebase-o
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
+import { formatStorageTotal } from "@/lib/utils/format-file-size";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
 /**
@@ -19,7 +20,7 @@ interface KnowledgebaseCardProps {
 }
 
 /**
- * Card displaying knowledgebase name, description, and indexing status.
+ * Card displaying knowledgebase name, description, document count, storage usage, and indexing status.
  * Clicking navigates to the knowledgebase detail page; options menu provides Rename and Delete actions.
  * Shows status badges for indexing state and stale index warnings.
  *
@@ -70,6 +71,10 @@ export function KnowledgebaseCard({
                 {kb.description}
               </p>
             )}
+            <p className="text-muted-foreground text-xs tabular-nums">
+              {kb.documentCount} {kb.documentCount === 1 ? "doc" : "docs"}{" "}
+              &middot; {formatStorageTotal(kb.storageBytes ?? 0)}
+            </p>
           </div>
         </Link>
         <div

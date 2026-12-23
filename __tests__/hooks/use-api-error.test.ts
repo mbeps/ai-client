@@ -101,29 +101,6 @@ describe("useApiError hook", () => {
     }));
   });
 
-  it("handles MODEL_DUPLICATE_IMPORT with count and default fallback", () => {
-    const { result } = renderHook(() => useApiError());
-    const errWithCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT, duplicateCount: 5 };
-    expect(result.current.handleApiError(errWithCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith(
-      "Import aborted: 5 duplicate model(s) found",
-      expect.objectContaining({
-        description:
-          "No changes were saved. Remove duplicates or enable overwrite to import.",
-      }),
-    );
-
-    const errWithoutCount = { code: ERROR_CODE.MODEL_DUPLICATE_IMPORT };
-    expect(result.current.handleApiError(errWithoutCount)).toBe(true);
-    expect(toast.warning).toHaveBeenCalledWith(
-      "Import aborted: some duplicate model(s) found",
-      expect.objectContaining({
-        description:
-          "No changes were saved. Remove duplicates or enable overwrite to import.",
-      }),
-    );
-  });
-
   it("handles RATE_LIMIT standard and openrouter credits variant with action click", () => {
     const { result } = renderHook(() => useApiError());
     const standardErr = { code: ERROR_CODE.RATE_LIMIT, message: "Too many requests" };
@@ -240,16 +217,16 @@ describe("useApiError hook", () => {
   it("handles plain AppError result objects with dynamic code handlers", () => {
     const { result } = renderHook(() => useApiError());
     const err = {
-      code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
-      message: "Duplicate models detected",
-      duplicateCount: 5,
+      code: ERROR_CODE.MODEL_MALFORMED_ID,
+      message: "Malformed model IDs detected",
+      invalidCount: 5,
     };
     expect(result.current.handleApiError(err)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "Import aborted: 5 duplicate model(s) found",
+      "Sync aborted: 5 model(s) have malformed IDs",
       expect.objectContaining({
         description:
-          "No changes were saved. Remove duplicates or enable overwrite to import.",
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
       }),
     );
   });
@@ -257,16 +234,16 @@ describe("useApiError hook", () => {
   it("handles AppException instances with dynamic code handlers and payload fields", () => {
     const { result } = renderHook(() => useApiError());
     const exception = new AppException({
-      code: ERROR_CODE.MODEL_DUPLICATE_IMPORT,
-      message: "Duplicate models detected",
-      duplicateCount: 4,
+      code: ERROR_CODE.MODEL_MALFORMED_ID,
+      message: "Malformed model IDs detected",
+      invalidCount: 4,
     });
     expect(result.current.handleApiError(exception)).toBe(true);
     expect(toast.warning).toHaveBeenCalledWith(
-      "Import aborted: 4 duplicate model(s) found",
+      "Sync aborted: 4 model(s) have malformed IDs",
       expect.objectContaining({
         description:
-          "No changes were saved. Remove duplicates or enable overwrite to import.",
+          "No changes were saved because the provider returned models with missing or invalid IDs.",
       }),
     );
   });

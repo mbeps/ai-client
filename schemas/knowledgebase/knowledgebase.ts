@@ -57,6 +57,7 @@ export const knowledgebaseSchema = z.object({
   description: descriptionField,
   metadataModelId: idField.nullable().optional(),
   documentCount: z.number().int().nonnegative(),
+  storageBytes: z.number().int().nonnegative().optional(),
   indexStatus: z.enum(["ready", "stale", "indexing"]),
   createdAt: z.date(),
   updatedAt: z.date(),

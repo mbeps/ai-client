@@ -3,6 +3,7 @@
 import { Download, FileCode, Globe, Settings, Shield } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
+import { useState } from "react";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { PageContainer } from "@/components/shared/page-container";
 import {
@@ -18,6 +19,7 @@ import { SkillScopeTab } from "@/components/skill/skill-scope-tab";
 import { useSkillEditor } from "@/components/skill/use-skill-editor";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Skill } from "@/types/skill/skill";
 
@@ -54,6 +56,21 @@ function SkillDetailPageContent({
     handleDelete,
     handleExport,
   } = useSkillEditor(skillId, skill);
+
+  const [exportingJson, setExportingJson] = useState(false);
+
+  const handleExportJson = async () => {
+    setExportingJson(true);
+    try {
+      await exportEntityToJson(
+        { sections: ["skills"], filters: { skillIds: [skillId] } },
+        "skill",
+        form.displayName || form.name,
+      );
+    } finally {
+      setExportingJson(false);
+    }
+  };
 
   return (
     <PageContainer variant="default" className="space-y-6">
@@ -155,6 +172,8 @@ function SkillDetailPageContent({
           <SkillExportTab
             onExport={handleExport}
             isExporting={exporting}
+            onExportJson={handleExportJson}
+            isExportingJson={exportingJson}
             skillName={form.displayName || form.name}
           />
         </SidebarTabsContent>

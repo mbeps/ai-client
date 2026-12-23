@@ -1,5 +1,12 @@
 "use client";
-import { Copy, Edit2, FolderOutput, GitFork, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  Edit2,
+  FolderOutput,
+  GitFork,
+  Trash2,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +15,7 @@ import { MoveChatDialog } from "@/components/shared/move-chat-dialog";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { getChatHref } from "@/lib/chat/get-chat-href";
+import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
@@ -99,6 +107,16 @@ export function ChatOptions({
             label: "Move Chat",
             icon: <FolderOutput className="mr-2 h-4 w-4" />,
             onClick: () => setShowMove(true),
+          },
+          {
+            label: "Export Chat",
+            icon: <Download className="mr-2 h-4 w-4" />,
+            onClick: () =>
+              void exportEntityToJson(
+                { sections: ["chats"], filters: { chatIds: [chat.id] } },
+                "chat",
+                chat.title,
+              ),
           },
         ]),
 

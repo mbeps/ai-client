@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   createModelSchema,
   createProviderSchema,
-  exportProviderRegistryInputSchema,
   modelOptionsSchema,
   providerModelTypeSchema,
   reasoningEffortFormatSchema,
   reasoningEffortSchema,
-  registryExportSchema,
+  registryProviderSchema,
   updateModelSchema,
   updateProviderSchema,
 } from "@/schemas/providers/provider-registry";
@@ -124,7 +123,7 @@ describe("schemas/providers/provider-registry", () => {
     ).toBe(false);
   });
 
-  it("enforces caps and control-char rejections on headers, modelOptions, apiKey, and registryExportSchema", () => {
+  it("enforces caps and control-char rejections on headers, modelOptions, and apiKey", () => {
     // modelOptions <= 16_384 chars
     expect(
       modelOptionsSchema.safeParse({ big: "a".repeat(16_400) }).success,
@@ -157,73 +156,13 @@ describe("schemas/providers/provider-registry", () => {
       }).success,
     ).toBe(false);
 
-    // registryExportSchema: duplicate provider names & > 5000 total models
-    const baseModel = {
-      modelId: "gpt-4",
-      label: "GPT-4",
-      modelType: "chat" as const,
-      contextWindow: 8192,
-      embeddingDimensions: null,
-      capabilities: {
-        tools: true,
-        vision: false,
-        reasoning: false,
-        structuredOutput: true,
-      },
-      isManuallyAdded: false,
-    };
-
     expect(
-      registryExportSchema.safeParse({
-        version: "1",
-        exportedAt: new Date().toISOString(),
-        providers: [
-          {
-            name: "Dup",
-            baseUrl: "https://a.example.com/v1",
-            requiresKey: true,
-            apiKey: "x".repeat(4097),
-            models: [],
-          },
-        ],
-      }).success,
-    ).toBe(false);
-
-    expect(
-      registryExportSchema.safeParse({
-        version: "1",
-        exportedAt: new Date().toISOString(),
-        providers: [
-          {
-            name: "SameName",
-            baseUrl: "https://a.example.com/v1",
-            requiresKey: false,
-            models: [],
-          },
-          {
-            name: "SameName",
-            baseUrl: "https://b.example.com/v1",
-            requiresKey: false,
-            models: [],
-          },
-        ],
-      }).success,
-    ).toBe(false);
-
-    const sixProvidersWith900Models = Array.from({ length: 6 }, (_, pIdx) => ({
-      name: `Provider-${pIdx}`,
-      baseUrl: `https://p${pIdx}.example.com/v1`,
-      requiresKey: false,
-      models: Array.from({ length: 900 }, (_, mIdx) => ({
-        ...baseModel,
-        modelId: `m-${pIdx}-${mIdx}`,
-      })),
-    }));
-    expect(
-      registryExportSchema.safeParse({
-        version: "1",
-        exportedAt: new Date().toISOString(),
-        providers: sixProvidersWith900Models,
+      registryProviderSchema.safeParse({
+        name: "Dup",
+        baseUrl: "https://a.example.com/v1",
+        requiresKey: true,
+        apiKey: "x".repeat(4097),
+        models: [],
       }).success,
     ).toBe(false);
   });
@@ -238,44 +177,29 @@ describe("schemas/providers/provider-registry", () => {
     expect(parsed.contextWindow).toBe(128000);
   });
 
-  it("validates exportProviderRegistryInputSchema", () => {
-    expect(exportProviderRegistryInputSchema.safeParse({}).success).toBe(true);
-    expect(
-      exportProviderRegistryInputSchema.safeParse({
-        providerIds: [VALID_UUID],
-      }).success,
-    ).toBe(true);
-  });
-
-  it("validates registryExportSchema", () => {
-    const validExport = {
-      version: "1",
-      exportedAt: new Date().toISOString(),
-      providers: [
+  it("validates registryProviderSchema", () => {
+    const validProvider = {
+      name: "OpenAI",
+      baseUrl: "https://api.openai.com/v1",
+      requiresKey: true,
+      apiKey: null,
+      models: [
         {
-          name: "OpenAI",
-          baseUrl: "https://api.openai.com/v1",
-          requiresKey: true,
-          apiKey: null,
-          models: [
-            {
-              modelId: "gpt-4",
-              label: "GPT-4",
-              modelType: "chat",
-              contextWindow: 8192,
-              embeddingDimensions: null,
-              capabilities: {
-                tools: true,
-                vision: false,
-                reasoning: false,
-                structuredOutput: true,
-              },
-              isManuallyAdded: false,
-            },
-          ],
+          modelId: "gpt-4",
+          label: "GPT-4",
+          modelType: "chat",
+          contextWindow: 8192,
+          embeddingDimensions: null,
+          capabilities: {
+            tools: true,
+            vision: false,
+            reasoning: false,
+            structuredOutput: true,
+          },
+          isManuallyAdded: false,
         },
       ],
     };
-    expect(registryExportSchema.safeParse(validExport).success).toBe(true);
+    expect(registryProviderSchema.safeParse(validProvider).success).toBe(true);
   });
 });

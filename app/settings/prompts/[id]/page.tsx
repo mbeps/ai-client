@@ -1,7 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Command, FileText, Globe, Settings, Shield } from "lucide-react";
+import {
+  Command,
+  Download,
+  FileText,
+  Globe,
+  Settings,
+  Shield,
+} from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +19,7 @@ import { updatePrompt } from "@/actions/prompts/update-prompt";
 import { PageHeader } from "@/components/page-header";
 import { PromptContentTab } from "@/components/prompt/prompt-content-tab";
 import { PromptDetailsTab } from "@/components/prompt/prompt-details-tab";
+import { PromptExportTab } from "@/components/prompt/prompt-export-tab";
 import {
   type PromptFormValues,
   promptFormSchema,
@@ -194,6 +202,11 @@ export default function PromptDetailPage() {
                   icon: <Globe className="mr-2 h-4 w-4" />,
                 },
                 {
+                  value: "export",
+                  label: "Export",
+                  icon: <Download className="mr-2 h-4 w-4" />,
+                },
+                {
                   value: "danger",
                   label: "Danger Zone",
                   icon: <Shield className="mr-2 h-4 w-4" />,
@@ -217,6 +230,13 @@ export default function PromptDetailPage() {
 
             <SidebarTabsContent value="scope">
               <PromptScopeTab form={form} isSubmitting={savingSettings} />
+            </SidebarTabsContent>
+
+            <SidebarTabsContent value="export">
+              <PromptExportTab
+                promptId={prompt.id}
+                promptTitle={prompt.title}
+              />
             </SidebarTabsContent>
 
             <SidebarTabsContent value="danger">
