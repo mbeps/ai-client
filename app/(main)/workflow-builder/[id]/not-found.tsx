@@ -11,7 +11,7 @@ export default function WorkflowNotFound() {
       title="Workflow not found"
       description="This workflow doesn't exist or may have been deleted."
       linkHref={ROUTES.WORKFLOWS.AUTOMATIONS.path}
-      linkLabel="Back to Workflows"
+      linkLabel="Back to Workflow Builder"
       linkIcon={Workflow}
     />
   );

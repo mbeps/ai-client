@@ -24,7 +24,7 @@ export function WorkflowRunsTab({
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold">Run History</h3>
         <p className="text-muted-foreground text-sm">
-          Past manual and webhook executions for this workflow.
+          Past manual, webhook, and scheduled executions for this workflow.
         </p>
       </div>
       {isLoading ? (

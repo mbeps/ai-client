@@ -877,7 +877,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         "fn",
         { workflowId: "wf-1", runId: "tr-1", workflowName: "Worker" },
       );
-      expect(workflowMeta1.url).toBe("/workflows/wf-1/tr-1");
+      expect(workflowMeta1.url).toBe("/workflow-builder/wf-1/tr-1");
       expect(workflowMeta1.subtitle).toBe("Worker");
 
       const workflowMeta2 = resolveJobMetadata(
@@ -886,7 +886,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         "fn",
         { runId: "tr-2" },
       );
-      expect(workflowMeta2.url).toBe("/workflows?runId=tr-2");
+      expect(workflowMeta2.url).toBe("/workflow-builder?runId=tr-2");
 
       const workflowMeta3 = resolveJobMetadata(
         "workflow",
@@ -894,7 +894,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         "fn",
         undefined,
       );
-      expect(workflowMeta3.url).toBe("/workflows");
+      expect(workflowMeta3.url).toBe("/workflow-builder");
 
       const translationMeta1 = resolveJobMetadata(
         "translation",

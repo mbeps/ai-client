@@ -3,6 +3,7 @@
 import {
   ArrowUpRight,
   Bot,
+  Clock,
   Filter,
   GitBranch,
   Globe,
@@ -80,6 +81,13 @@ const TRIGGER_ACTION_ITEMS: PaletteNodeItem[] = [
     label: "Webhook Trigger",
     description: "Start via authenticated HTTP POST",
     icon: Webhook,
+  },
+  {
+    type: "schedule_trigger",
+    label: "Schedule Trigger",
+    description: "Run automatically on a schedule",
+    icon: Clock,
+    iconClassName: "text-amber-600 dark:text-amber-400",
   },
   {
     type: "http_request",

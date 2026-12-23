@@ -174,12 +174,12 @@ describe("DynamicBreadcrumbs", () => {
     expect(await screen.findByText("OpenRouter")).toBeDefined();
   });
 
-  it("renders Workflows in breadcrumb for /workflows", () => {
-    mockPathname.mockReturnValue("/workflows");
+  it("renders Workflow Builder in breadcrumb for /workflow-builder", () => {
+    mockPathname.mockReturnValue("/workflow-builder");
 
     render(<DynamicBreadcrumbs />);
 
-    expect(screen.getByText("Workflows")).toBeDefined();
+    expect(screen.getByText("Workflow Builder")).toBeDefined();
   });
 
   it("does not call getWorkflowRun for project chat route /projects/[id]/[chatId]", async () => {
@@ -317,7 +317,7 @@ describe("DynamicBreadcrumbs", () => {
       ok: true,
       value: { createdAt: "2026-01-15T10:30:00Z" },
     });
-    mockPathname.mockReturnValue(`/workflows/${wfId}/${runId}`);
+    mockPathname.mockReturnValue(`/workflow-builder/${wfId}/${runId}`);
 
     render(<DynamicBreadcrumbs />);
     expect(await screen.findByText("ETL Flow")).toBeDefined();

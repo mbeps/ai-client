@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  Clock,
   Filter,
   GitBranch,
   Globe,
@@ -123,6 +124,8 @@ function getNodeIcon(kind: WorkflowNodeType) {
       return Play;
     case "webhook_trigger":
       return Webhook;
+    case "schedule_trigger":
+      return Clock;
     case "ai_step":
       return Sparkles;
     case "if_condition":
@@ -300,8 +303,10 @@ export function WorkflowNodeInspectorView({
           )}
 
           {(node.data.kind === "manual_trigger" ||
-            node.data.kind === "webhook_trigger") && (
+            node.data.kind === "webhook_trigger" ||
+            node.data.kind === "schedule_trigger") && (
             <TriggerConfig
+              key={node.id}
               workflowId={workflowId}
               webhookSecret={webhookSecret}
               requiresFileUpload={requiresFileUpload}

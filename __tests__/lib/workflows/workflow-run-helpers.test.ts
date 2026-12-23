@@ -1705,4 +1705,63 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
 
     expect(res).toEqual({ status: "failed" });
   });
+
+  it("seeds schedule_trigger context from variableName, initialData.schedule, or initialData", async () => {
+    const scheduleNode: WorkflowNode = {
+      id: "sched-1",
+      type: "schedule_trigger",
+      name: "Daily Schedule",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "schedule_trigger",
+        variableName: "dailySched",
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    };
+    mockSelectFromWhere.mockResolvedValue([{ id: "run-1", status: "running" }]);
+
+    const withSchedule = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: scheduleNode,
+      stepIndex: 0,
+      allNodes: [scheduleNode],
+      workflowRow: baseWorkflowRow,
+      initialData: { schedule: { triggeredAt: "2026-06-01T09:00:00Z" } },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
+    expect(withSchedule.status).toBe("completed");
+    if (withSchedule.status === "completed") {
+      expect(withSchedule.contextEntry).toEqual({
+        triggeredAt: "2026-06-01T09:00:00Z",
+      });
+    }
+
+    const withFallback = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: scheduleNode,
+      stepIndex: 0,
+      allNodes: [scheduleNode],
+      workflowRow: baseWorkflowRow,
+      initialData: { foo: "bar" },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
+    expect(withFallback.status).toBe("completed");
+    if (withFallback.status === "completed") {
+      expect(withFallback.contextEntry).toEqual({ foo: "bar" });
+    }
+  });
 });

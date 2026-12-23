@@ -119,6 +119,20 @@ describe("Workflow Schemas", () => {
           requiresReview: false,
         },
       },
+      {
+        id: "n6",
+        type: "schedule_trigger",
+        name: "Daily Schedule",
+        position: { x: 0, y: 120 },
+        data: {
+          kind: "schedule_trigger",
+          variableName: "dailySchedule",
+          cronExpression: "0 9 * * 1-5",
+          timezone: "America/New_York",
+          enabled: true,
+          samplePayload: '{"source":"cron"}',
+        },
+      },
     ];
 
     for (const n of nodes) {
@@ -340,6 +354,67 @@ describe("Workflow Schemas", () => {
       createWorkflowSchema.safeParse({
         name: "Too Long Model Flow",
         modelId: model256,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates schedule_trigger cron, timezone, and max 10 schedules per workflow", () => {
+    expect(
+      workflowNodeSchema.safeParse({
+        id: "s-bad-cron",
+        type: "schedule_trigger",
+        name: "Bad Cron",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "schedule_trigger",
+          variableName: "schedBad",
+          cronExpression: "99 * * * *",
+          timezone: "UTC",
+          enabled: true,
+        },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      workflowNodeSchema.safeParse({
+        id: "s-bad-tz",
+        type: "schedule_trigger",
+        name: "Bad TZ",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "schedule_trigger",
+          variableName: "schedBadTz",
+          cronExpression: "0 9 * * *",
+          timezone: "Mars/Base",
+          enabled: true,
+        },
+      }).success,
+    ).toBe(false);
+
+    const elevenSchedules = Array.from({ length: 11 }, (_, idx) => ({
+      id: `s-${idx}`,
+      type: "schedule_trigger" as const,
+      name: `Schedule ${idx}`,
+      position: { x: 0, y: idx * 80 },
+      data: {
+        kind: "schedule_trigger" as const,
+        variableName: `schedule_${idx}`,
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    }));
+
+    expect(
+      createWorkflowSchema.safeParse({
+        name: "Too Many Schedules",
+        nodes: elevenSchedules,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateWorkflowSchema.safeParse({
+        nodes: elevenSchedules,
       }).success,
     ).toBe(false);
   });

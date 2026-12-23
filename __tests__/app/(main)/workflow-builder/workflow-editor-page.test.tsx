@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import WorkflowEditorPage from "@/app/(main)/workflows/[id]/page";
+import WorkflowEditorPage from "@/app/(main)/workflow-builder/[id]/page";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,

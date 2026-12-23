@@ -65,6 +65,7 @@ describe("WorkflowPaletteView", () => {
     expect(screen.getByText("Triggers & Actions")).toBeInTheDocument();
     expect(screen.getByText("Manual Trigger")).toBeInTheDocument();
     expect(screen.getByText("Webhook Trigger")).toBeInTheDocument();
+    expect(screen.getByText("Schedule Trigger")).toBeInTheDocument();
     expect(screen.getByText("HTTP Request")).toBeInTheDocument();
     expect(screen.getByText("Render UI")).toBeInTheDocument();
     expect(screen.getByText("Existing agents")).toBeInTheDocument();
@@ -99,6 +100,9 @@ describe("WorkflowPaletteView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Render UI/i }));
     expect(onAddNode).toHaveBeenCalledWith("render_ui");
+
+    fireEvent.click(screen.getByRole("button", { name: /Schedule Trigger/i }));
+    expect(onAddNode).toHaveBeenCalledWith("schedule_trigger");
   });
 
   it("calls onAddAgentNode when clicking an existing agent", () => {

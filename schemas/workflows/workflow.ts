@@ -2,6 +2,10 @@ import { z } from "zod";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
 import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import {
+  isValidCronExpression,
+  isValidTimeZone,
+} from "@/lib/workflows/schedule-cron";
+import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
 } from "@/schemas/agent/agent";
@@ -18,6 +22,11 @@ import {
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
   RESERVED_STRUCTURED_OUTPUT_FIELDS,
 } from "@/types/workflows/workflow";
+
+/**
+ * Maximum number of `schedule_trigger` nodes allowed per workflow.
+ */
+const MAX_SCHEDULES_PER_WORKFLOW = 10;
 
 /**
  * Valid JavaScript-like identifier used to reference node outputs via `{{variableName.path}}`.
@@ -93,6 +102,28 @@ const webhookTriggerNodeDataSchema = z.object({
       "Header name must contain only HTTP token characters",
     )
     .optional(),
+  samplePayload: z.string().max(20000).optional(),
+});
+
+const scheduleTriggerNodeDataSchema = z.object({
+  kind: z.literal("schedule_trigger"),
+  variableName: variableNameField,
+  cronExpression: z
+    .string()
+    .trim()
+    .min(1, "Cron expression is required")
+    .max(100, "Cron expression must be 100 characters or fewer")
+    .refine(
+      isValidCronExpression,
+      "Must be a valid 5-field cron expression (minute hour day month weekday)",
+    ),
+  timezone: z
+    .string()
+    .trim()
+    .min(1, "Timezone is required")
+    .max(100, "Timezone must be 100 characters or fewer")
+    .refine(isValidTimeZone, "Must be a valid IANA timezone"),
+  enabled: z.boolean(),
   samplePayload: z.string().max(20000).optional(),
 });
 
@@ -285,11 +316,12 @@ const renderUiNodeDataSchema = z.object({
 });
 
 /**
- * Discriminated union schema for all 8 workflow node payloads.
+ * Discriminated union schema for all 9 workflow node payloads.
  */
 const workflowNodeDataSchema = z.discriminatedUnion("kind", [
   manualTriggerNodeDataSchema,
   webhookTriggerNodeDataSchema,
+  scheduleTriggerNodeDataSchema,
   aiStepNodeDataSchema,
   ifConditionNodeDataSchema,
   httpRequestNodeDataSchema,
@@ -307,6 +339,7 @@ export const workflowNodeSchema = z
     type: z.enum([
       "manual_trigger",
       "webhook_trigger",
+      "schedule_trigger",
       "ai_step",
       "if_condition",
       "http_request",
@@ -361,6 +394,21 @@ function validateUniqueVariableNames(
   }
 }
 
+function validateScheduleTriggerLimit(
+  nodes: Array<{ type: string }> | undefined,
+  ctx: z.RefinementCtx,
+) {
+  if (!nodes) return;
+  const count = nodes.filter((node) => node.type === "schedule_trigger").length;
+  if (count > MAX_SCHEDULES_PER_WORKFLOW) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["nodes"],
+      message: `A workflow can contain at most ${MAX_SCHEDULES_PER_WORKFLOW} schedule triggers`,
+    });
+  }
+}
+
 const baseWorkflowSchema = z.object({
   name: nameField,
   description: descriptionField.nullable(),
@@ -395,6 +443,7 @@ const baseWorkflowSchema = z.object({
 export const createWorkflowSchema = baseWorkflowSchema.superRefine(
   (data, ctx) => {
     validateUniqueVariableNames(data.nodes, ctx);
+    validateScheduleTriggerLimit(data.nodes, ctx);
   },
 );
 
@@ -442,6 +491,7 @@ export const updateWorkflowSchema = baseWorkflowSchema
       });
     }
     validateUniqueVariableNames(data.nodes, ctx);
+    validateScheduleTriggerLimit(data.nodes, ctx);
   });
 
 /**

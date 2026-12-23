@@ -12,6 +12,7 @@ const {
   mockSelectWhere,
   mockAssertWorkflowAgentsOwned,
   mockAssertWorkflowKbsOwned,
+  mockSyncWorkflowSchedules,
   mockValidateTargetSubagentIds,
   mockWithSubagentLinkLock,
   mockDb,
@@ -25,6 +26,7 @@ const {
   const mockSelectWhere = vi.fn().mockResolvedValue([]);
   const mockAssertWorkflowAgentsOwned = vi.fn();
   const mockAssertWorkflowKbsOwned = vi.fn();
+  const mockSyncWorkflowSchedules = vi.fn().mockResolvedValue(undefined);
   const mockValidateTargetSubagentIds = vi.fn();
   const mockWithSubagentLinkLock = vi.fn();
   const mockDb = {
@@ -48,6 +50,7 @@ const {
     mockSelectWhere,
     mockAssertWorkflowAgentsOwned,
     mockAssertWorkflowKbsOwned,
+    mockSyncWorkflowSchedules,
     mockValidateTargetSubagentIds,
     mockWithSubagentLinkLock,
     mockDb,
@@ -62,6 +65,10 @@ vi.mock("@/lib/workflows/assert-workflow-agents-owned", () => ({
 vi.mock("@/lib/workflows/assert-workflow-kbs-owned", () => ({
   assertWorkflowKbsOwned: (...args: unknown[]) =>
     mockAssertWorkflowKbsOwned(...args),
+}));
+vi.mock("@/lib/workflows/sync-workflow-schedules", () => ({
+  syncWorkflowSchedules: (...args: unknown[]) =>
+    mockSyncWorkflowSchedules(...args),
 }));
 vi.mock("@/lib/agents/validate-subagent-links", () => ({
   validateTargetSubagentIds: (...args: unknown[]) =>

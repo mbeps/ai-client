@@ -11,6 +11,7 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 export type WorkflowNodeType =
   | "manual_trigger"
   | "webhook_trigger"
+  | "schedule_trigger"
   | "ai_step"
   | "if_condition"
   | "http_request"
@@ -76,6 +77,18 @@ export interface WebhookTriggerNodeData {
   kind: "webhook_trigger";
   variableName: string;
   secretHeaderName?: string;
+  samplePayload?: string;
+}
+
+/**
+ * Node data for a recurring cron-based Schedule Trigger entry point.
+ */
+export interface ScheduleTriggerNodeData {
+  kind: "schedule_trigger";
+  variableName: string;
+  cronExpression: string;
+  timezone: string;
+  enabled: boolean;
   samplePayload?: string;
 }
 
@@ -263,6 +276,7 @@ export interface RenderUiNodeData {
 export type WorkflowNodeData =
   | ManualTriggerNodeData
   | WebhookTriggerNodeData
+  | ScheduleTriggerNodeData
   | AiStepNodeData
   | IfConditionNodeData
   | HttpRequestNodeData
@@ -372,6 +386,7 @@ export interface WorkflowItem {
   nodeCount?: number;
   hasManualTrigger?: boolean;
   hasWebhookTrigger?: boolean;
+  hasScheduleTrigger?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -391,7 +406,7 @@ export interface WorkflowRunItem {
   id: string;
   workflowId: string;
   userId: string;
-  triggerType: "manual" | "webhook";
+  triggerType: "manual" | "webhook" | "schedule";
   status: WorkflowRunStatus;
   currentNodeId: string | null;
   dryRun: boolean;

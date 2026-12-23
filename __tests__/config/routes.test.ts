@@ -147,11 +147,11 @@ describe("ROUTES — Workflows", () => {
   });
 
   it("WORKFLOWS.AUTOMATIONS path", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.path).toBe("/workflows");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.path).toBe("/workflow-builder");
   });
 
   it("WORKFLOWS.AUTOMATIONS.new path", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.new).toBe("/workflows/new");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.new).toBe("/workflow-builder/new");
   });
 });
 
@@ -218,13 +218,13 @@ describe("ROUTES — dynamic helpers", () => {
 
   it("WORKFLOWS.AUTOMATIONS.detail returns correct path", () => {
     expect(ROUTES.WORKFLOWS.AUTOMATIONS.detail("wf-123")).toBe(
-      "/workflows/wf-123",
+      "/workflow-builder/wf-123",
     );
   });
 
   it("WORKFLOWS.AUTOMATIONS.runs returns correct path", () => {
     expect(ROUTES.WORKFLOWS.AUTOMATIONS.runs("wf-123", "run-456")).toBe(
-      "/workflows/wf-123/run-456",
+      "/workflow-builder/wf-123/run-456",
     );
   });
 
@@ -265,7 +265,7 @@ describe("ROUTES — name properties", () => {
   });
 
   it("WORKFLOWS.AUTOMATIONS has correct name", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.name).toBe("Workflows");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.name).toBe("Workflow Builder");
   });
 });
 
