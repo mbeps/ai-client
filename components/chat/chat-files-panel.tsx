@@ -26,6 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type {
+  ChatFileGroup,
   ChatFileItem,
   ChatFilesSummary,
 } from "@/lib/chat/collect-chat-files";
@@ -74,19 +75,17 @@ function renderFileTypeIcon(type: DownloadItemType, className = "size-4") {
 
 function buildBreakdownText(summary: ChatFilesSummary): string {
   const parts: string[] = [];
-  if (summary.attachmentCount > 0) {
-    const label = summary.attachmentCount === 1 ? "attachment" : "attachments";
+  if (summary.userCount > 0) {
     parts.push(
-      `${summary.attachmentCount} ${label} (${formatStorageTotal(summary.attachmentBytes)})`,
+      `${summary.userCount} user (${formatStorageTotal(summary.userBytes)})`,
     );
   }
-  if (summary.assetCount > 0) {
-    const label = summary.assetCount === 1 ? "asset" : "assets";
+  if (summary.agentCount > 0) {
     const sizeLabel =
-      summary.assetBytes > 0
-        ? ` (${formatStorageTotal(summary.assetBytes)})`
+      summary.agentBytes > 0
+        ? ` (${formatStorageTotal(summary.agentBytes)})`
         : "";
-    parts.push(`${summary.assetCount} ${label}${sizeLabel}`);
+    parts.push(`${summary.agentCount} agent${sizeLabel}`);
   }
   if (summary.unknownSizeCount > 0) {
     parts.push(`${summary.unknownSizeCount} unknown size`);
@@ -94,10 +93,151 @@ function buildBreakdownText(summary: ChatFilesSummary): string {
   return parts.join(" · ");
 }
 
+function mergeCategoryTotals(
+  summary: ChatFilesSummary,
+): Array<{ type: DownloadItemType; totalBytes: number }> {
+  const totals = new Map<DownloadItemType, number>();
+  for (const group of [...summary.userGroups, ...summary.agentGroups]) {
+    if (group.totalBytes <= 0) continue;
+    totals.set(group.type, (totals.get(group.type) ?? 0) + group.totalBytes);
+  }
+  return Array.from(totals.entries()).map(([type, totalBytes]) => ({
+    type,
+    totalBytes,
+  }));
+}
+
+interface OriginSectionProps {
+  sectionKey: "user" | "agent";
+  title: string;
+  count: number;
+  bytes: number;
+  groups: ChatFileGroup[];
+  downloadingIds: Set<string>;
+  onDownload: (item: ChatFileItem) => Promise<void>;
+}
+
+function OriginFileSection({
+  sectionKey,
+  title,
+  count,
+  bytes,
+  groups,
+  downloadingIds,
+  onDownload,
+}: OriginSectionProps) {
+  if (groups.length === 0) return null;
+  const defaultExpanded = groups.map((g) => `${sectionKey}-${g.type}`);
+
+  return (
+    <section className="space-y-1">
+      <div className="flex items-center justify-between px-2 pt-2 pb-1">
+        <div className="flex items-center gap-1.5">
+          <h4 className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+            {title}
+          </h4>
+          <Badge
+            variant="secondary"
+            className="h-4 shrink-0 px-1.5 py-0 font-mono text-[10px]"
+          >
+            {count}
+          </Badge>
+        </div>
+        <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
+          {formatStorageTotal(bytes)}
+        </span>
+      </div>
+
+      <Accordion
+        type="multiple"
+        defaultValue={defaultExpanded}
+        className="space-y-1"
+      >
+        {groups.map((group) => (
+          <AccordionItem
+            key={`${sectionKey}-${group.type}`}
+            value={`${sectionKey}-${group.type}`}
+            className="border-b-0"
+          >
+            <AccordionTrigger className="hover:bg-muted/50 rounded-md px-2 py-2 text-xs hover:no-underline">
+              <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
+                {renderFileTypeIcon(group.type, "size-4 shrink-0")}
+                <span className="truncate font-medium">{group.label}</span>
+                <Badge
+                  variant="secondary"
+                  className="h-4 shrink-0 px-1.5 py-0 font-mono text-[10px]"
+                >
+                  {group.items.length}
+                </Badge>
+                <span className="text-muted-foreground ml-auto shrink-0 font-mono text-[11px] tabular-nums">
+                  {formatStorageTotal(group.totalBytes)}
+                </span>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="pt-0.5 pb-2">
+              <ul className="space-y-1 pl-1">
+                {group.items.map((item) => {
+                  const sizeLabel = formatFileSize(item.sizeBytes);
+                  const isDownloading = downloadingIds.has(item.id);
+                  const canDownload = Boolean(
+                    item.url || (item.attachmentId && item.hasKey),
+                  );
+                  const sourceLabel =
+                    item.source ||
+                    (item.origin === "agent" ? "Assistant" : "Upload");
+
+                  return (
+                    <li
+                      key={item.id}
+                      className="hover:bg-muted/40 flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className="truncate text-xs leading-tight font-medium"
+                          title={item.name}
+                        >
+                          {item.name}
+                        </p>
+                        <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[10px]">
+                          <span className="truncate">{sourceLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="shrink-0 font-mono tabular-nums">
+                            {sizeLabel ?? "Unknown"}
+                          </span>
+                        </div>
+                      </div>
+                      {canDownload && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-foreground size-7 shrink-0 cursor-pointer"
+                          disabled={isDownloading}
+                          aria-label={`Download ${item.name}`}
+                          onClick={() => void onDownload(item)}
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Download className="size-3.5" />
+                          )}
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </section>
+  );
+}
+
 /**
- * Right-sidebar panel displaying all attachments and downloadable assets for a
- * chat, grouped by file type with total and per-group storage usage.
- * Read-only: intentionally provides no delete/remove controls.
+ * Right-sidebar panel displaying all user-uploaded and agent/MCP-generated files
+ * for a chat, grouped into **User files** and **Agent files** sections with
+ * nested file-type accordions and storage usage totals.
  *
  * @param props.summary - Precomputed grouped file summary for the chat.
  * @author Maruf Bepary
@@ -135,8 +275,8 @@ export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
     }
   }, []);
 
-  const defaultExpanded = summary.groups.map((g) => g.type);
   const breakdown = buildBreakdownText(summary);
+  const categoryTotals = mergeCategoryTotals(summary);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -169,17 +309,15 @@ export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
             className="bg-muted mt-2 flex h-1.5 w-full overflow-hidden rounded-full"
             aria-hidden="true"
           >
-            {summary.groups
-              .filter((g) => g.totalBytes > 0)
-              .map((g) => (
-                <div
-                  key={g.type}
-                  className={SEGMENT_COLORS[g.type]}
-                  style={{
-                    width: `${Math.max((g.totalBytes / summary.totalBytes) * 100, 2)}%`,
-                  }}
-                />
-              ))}
+            {categoryTotals.map((entry) => (
+              <div
+                key={entry.type}
+                className={SEGMENT_COLORS[entry.type]}
+                style={{
+                  width: `${Math.max((entry.totalBytes / summary.totalBytes) * 100, 2)}%`,
+                }}
+              />
+            ))}
           </div>
         )}
 
@@ -197,89 +335,26 @@ export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
             <p>No attachments or assets in this chat yet.</p>
           </div>
         ) : (
-          <Accordion
-            type="multiple"
-            defaultValue={defaultExpanded}
-            className="space-y-1"
-          >
-            {summary.groups.map((group) => (
-              <AccordionItem
-                key={group.type}
-                value={group.type}
-                className="border-b-0"
-              >
-                <AccordionTrigger className="hover:bg-muted/50 rounded-md px-2 py-2 text-xs hover:no-underline">
-                  <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
-                    {renderFileTypeIcon(group.type, "size-4 shrink-0")}
-                    <span className="truncate font-medium">{group.label}</span>
-                    <Badge
-                      variant="secondary"
-                      className="h-4 shrink-0 px-1.5 py-0 font-mono text-[10px]"
-                    >
-                      {group.items.length}
-                    </Badge>
-                    <span className="text-muted-foreground ml-auto shrink-0 font-mono text-[11px] tabular-nums">
-                      {formatStorageTotal(group.totalBytes)}
-                    </span>
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="pt-0.5 pb-2">
-                  <ul className="space-y-1 pl-1">
-                    {group.items.map((item) => {
-                      const sizeLabel = formatFileSize(item.sizeBytes);
-                      const isDownloading = downloadingIds.has(item.id);
-                      const canDownload = Boolean(
-                        item.url || (item.attachmentId && item.hasKey),
-                      );
-
-                      return (
-                        <li
-                          key={item.id}
-                          className="hover:bg-muted/40 flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className="truncate text-xs leading-tight font-medium"
-                              title={item.name}
-                            >
-                              {item.name}
-                            </p>
-                            <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[10px]">
-                              <span className="truncate">
-                                {item.kind === "attachment"
-                                  ? "Attachment"
-                                  : item.source || "Asset"}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="shrink-0 font-mono tabular-nums">
-                                {sizeLabel ?? "Unknown"}
-                              </span>
-                            </div>
-                          </div>
-                          {canDownload && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-muted-foreground hover:text-foreground size-7 shrink-0 cursor-pointer"
-                              disabled={isDownloading}
-                              aria-label={`Download ${item.name}`}
-                              onClick={() => void handleDownload(item)}
-                            >
-                              {isDownloading ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Download className="size-3.5" />
-                              )}
-                            </Button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
+          <div className="space-y-3">
+            <OriginFileSection
+              sectionKey="user"
+              title="User files"
+              count={summary.userCount}
+              bytes={summary.userBytes}
+              groups={summary.userGroups}
+              downloadingIds={downloadingIds}
+              onDownload={handleDownload}
+            />
+            <OriginFileSection
+              sectionKey="agent"
+              title="Agent files"
+              count={summary.agentCount}
+              bytes={summary.agentBytes}
+              groups={summary.agentGroups}
+              downloadingIds={downloadingIds}
+              onDownload={handleDownload}
+            />
+          </div>
         )}
       </div>
     </div>

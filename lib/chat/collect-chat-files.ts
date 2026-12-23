@@ -1,3 +1,4 @@
+import { classifyFileOrigin } from "@/lib/attachments/classify-file-origin";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { DownloadItemType } from "@/types/download/download-item";
 import type { Message } from "@/types/message/message";
@@ -7,6 +8,7 @@ export type ChatFileKind = "attachment" | "asset";
 export interface ChatFileItem {
   id: string;
   kind: ChatFileKind;
+  origin: "user" | "agent";
   name: string;
   category: DownloadItemType;
   mimeType?: string;
@@ -28,13 +30,14 @@ export interface ChatFileGroup {
 }
 
 export interface ChatFilesSummary {
-  groups: ChatFileGroup[];
+  userGroups: ChatFileGroup[];
+  agentGroups: ChatFileGroup[];
   totalCount: number;
-  attachmentCount: number;
-  assetCount: number;
+  userCount: number;
+  agentCount: number;
   totalBytes: number;
-  attachmentBytes: number;
-  assetBytes: number;
+  userBytes: number;
+  agentBytes: number;
   unknownSizeCount: number;
 }
 
@@ -60,10 +63,7 @@ const CATEGORY_LABELS: Record<DownloadItemType, string> = {
   file: "Files",
 };
 
-function canonicalizeAssetUrl(url: string, title: string): string {
-  if (url.startsWith("data:")) {
-    return `${title}:${url.slice(0, 80)}:${url.length}`;
-  }
+function canonicalizeAssetUrl(url: string): string {
   try {
     const parsed = new URL(url);
     return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
@@ -86,84 +86,9 @@ function getKnownBytes(sizeBytes?: number): number {
     : 0;
 }
 
-/**
- * Aggregates user-uploaded attachments and downloadable assistant assets across
- * all messages in a chat, grouping them by type with byte totals.
- *
- * ponytail: Asset byte counts come strictly from tool output metadata; we do
- * not issue HEAD requests to arbitrary external/presigned URLs. Upgrade path:
- * persist resolved byte sizes server-side when tools emit downloadable files.
- *
- * @param messages - All messages in the chat.
- * @returns Grouped file summary with attachment/asset counts and storage totals.
- * @author Maruf Bepary
- */
-export function collectChatFiles(messages: Message[]): ChatFilesSummary {
-  const seenAttachmentIds = new Set<string>();
-  const seenAssetKeys = new Set<string>();
-  const buckets = new Map<DownloadItemType, ChatFileItem[]>();
-
-  let attachmentCount = 0;
-  let assetCount = 0;
-  let attachmentBytes = 0;
-  let assetBytes = 0;
-  let unknownSizeCount = 0;
-
-  const addItem = (item: ChatFileItem) => {
-    const list = buckets.get(item.category) ?? [];
-    list.push(item);
-    buckets.set(item.category, list);
-
-    const bytes = getKnownBytes(item.sizeBytes);
-    if (bytes === 0) unknownSizeCount += 1;
-    if (item.kind === "attachment") {
-      attachmentCount += 1;
-      attachmentBytes += bytes;
-    } else {
-      assetCount += 1;
-      assetBytes += bytes;
-    }
-  };
-
-  for (const msg of messages) {
-    for (const att of msg.attachments ?? []) {
-      if (seenAttachmentIds.has(att.id)) continue;
-      seenAttachmentIds.add(att.id);
-      addItem({
-        id: `att-${att.id}`,
-        kind: "attachment",
-        name: att.name,
-        category: att.type,
-        mimeType: att.mimeType,
-        sizeBytes: att.sizeBytes,
-        url: att.url || att.dataUrl || undefined,
-        attachmentId: att.id,
-        hasKey: Boolean(att.key),
-        source: "Attachment",
-        createdAt: msg.createdAt,
-        messageId: msg.id,
-      });
-    }
-
-    for (const dl of extractMessageDownloads(msg)) {
-      const canonical = canonicalizeAssetUrl(dl.url, dl.title);
-      if (seenAssetKeys.has(canonical)) continue;
-      seenAssetKeys.add(canonical);
-      addItem({
-        id: `asset-${dl.id}`,
-        kind: "asset",
-        name: dl.title,
-        category: dl.type,
-        mimeType: dl.mimeType,
-        sizeBytes: dl.size,
-        url: dl.url,
-        source: dl.source,
-        createdAt: dl.createdAt ?? msg.createdAt,
-        messageId: msg.id,
-      });
-    }
-  }
-
+function buildGroups(
+  buckets: Map<DownloadItemType, ChatFileItem[]>,
+): ChatFileGroup[] {
   const groups: ChatFileGroup[] = [];
   for (const type of CATEGORY_ORDER) {
     const items = buckets.get(type);
@@ -189,15 +114,117 @@ export function collectChatFiles(messages: Message[]): ChatFilesSummary {
       unknownSizeCount: groupUnknown,
     });
   }
+  return groups;
+}
+
+/**
+ * Aggregates user-uploaded attachments and agent/MCP-generated files across all
+ * messages in a chat, split into **User files** and **Agent files** sections with
+ * file-type accordions and byte totals.
+ *
+ * @param messages - All messages in the chat.
+ * @returns Origin-grouped file summary with counts and storage totals.
+ * @author Maruf Bepary
+ */
+export function collectChatFiles(messages: Message[]): ChatFilesSummary {
+  const seenAttachmentIds = new Set<string>();
+  const seenAssetKeys = new Set<string>();
+  const userBuckets = new Map<DownloadItemType, ChatFileItem[]>();
+  const agentBuckets = new Map<DownloadItemType, ChatFileItem[]>();
+
+  let userCount = 0;
+  let agentCount = 0;
+  let userBytes = 0;
+  let agentBytes = 0;
+  let unknownSizeCount = 0;
+
+  const addItem = (item: ChatFileItem) => {
+    const buckets = item.origin === "agent" ? agentBuckets : userBuckets;
+    const list = buckets.get(item.category) ?? [];
+    list.push(item);
+    buckets.set(item.category, list);
+
+    const bytes = getKnownBytes(item.sizeBytes);
+    if (bytes === 0) unknownSizeCount += 1;
+    if (item.origin === "agent") {
+      agentCount += 1;
+      agentBytes += bytes;
+    } else {
+      userCount += 1;
+      userBytes += bytes;
+    }
+  };
+
+  for (const msg of messages) {
+    const downloads = extractMessageDownloads(msg);
+    const sourceByAttachmentId = new Map<string, string>();
+    for (const dl of downloads) {
+      if (dl.attachmentId && dl.source) {
+        sourceByAttachmentId.set(dl.attachmentId, dl.source);
+      }
+    }
+
+    for (const att of msg.attachments ?? []) {
+      if (seenAttachmentIds.has(att.id)) continue;
+      seenAttachmentIds.add(att.id);
+      const origin = classifyFileOrigin({ role: msg.role, key: att.key });
+      const source =
+        origin === "agent"
+          ? (sourceByAttachmentId.get(att.id) ?? "Assistant")
+          : "Upload";
+      addItem({
+        id: `att-${att.id}`,
+        kind: "attachment",
+        origin,
+        name: att.name,
+        category: att.type,
+        mimeType: att.mimeType,
+        sizeBytes: att.sizeBytes,
+        url: att.url || att.dataUrl || undefined,
+        attachmentId: att.id,
+        hasKey: Boolean(att.key),
+        source,
+        createdAt: msg.createdAt,
+        messageId: msg.id,
+      });
+    }
+
+    for (const dl of downloads) {
+      if (dl.attachmentId) {
+        if (seenAttachmentIds.has(dl.attachmentId)) continue;
+        seenAttachmentIds.add(dl.attachmentId);
+      } else {
+        const canonical = canonicalizeAssetUrl(dl.url);
+        if (seenAssetKeys.has(canonical)) continue;
+        seenAssetKeys.add(canonical);
+      }
+      addItem({
+        id: `asset-${dl.id}`,
+        kind: "asset",
+        origin: "agent",
+        name: dl.title,
+        category: dl.type,
+        mimeType: dl.mimeType,
+        sizeBytes: dl.size,
+        url: dl.url || undefined,
+        attachmentId: dl.attachmentId,
+        hasKey: Boolean(dl.attachmentId),
+        source: dl.source ?? "Assistant",
+        createdAt: dl.createdAt ?? msg.createdAt,
+        messageId: msg.id,
+      });
+    }
+  }
 
   return {
-    groups,
-    totalCount: attachmentCount + assetCount,
-    attachmentCount,
-    assetCount,
-    totalBytes: attachmentBytes + assetBytes,
-    attachmentBytes,
-    assetBytes,
+    userGroups: buildGroups(userBuckets),
+    agentGroups: buildGroups(agentBuckets),
+    totalCount: userCount + agentCount,
+    userCount,
+    agentCount,
+    totalBytes: userBytes + agentBytes,
+    userBytes,
+    agentBytes,
     unknownSizeCount,
   };
 }

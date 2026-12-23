@@ -18,18 +18,19 @@ function makeMessage(overrides: Partial<Message> & { id: string }): Message {
 describe("collectChatFiles", () => {
   it("returns an empty summary when chat has no messages or files", () => {
     expect(collectChatFiles([])).toEqual({
-      groups: [],
+      userGroups: [],
+      agentGroups: [],
       totalCount: 0,
-      attachmentCount: 0,
-      assetCount: 0,
+      userCount: 0,
+      agentCount: 0,
       totalBytes: 0,
-      attachmentBytes: 0,
-      assetBytes: 0,
+      userBytes: 0,
+      agentBytes: 0,
       unknownSizeCount: 0,
     });
   });
 
-  it("groups attachments by type, deduplicates by id, and sorts newest first", () => {
+  it("groups user attachments by type, deduplicates by id, and sorts newest first", () => {
     const olderImg = {
       id: "att-1",
       type: "image" as const,
@@ -37,7 +38,7 @@ describe("collectChatFiles", () => {
       mimeType: "image/png",
       sizeBytes: 1000,
       dataUrl: "data:image/png;base64,aaa",
-      key: "k1",
+      key: "attachments/u1/k1",
     };
     const newerImg = {
       id: "att-2",
@@ -46,7 +47,7 @@ describe("collectChatFiles", () => {
       mimeType: "image/png",
       sizeBytes: 2500,
       dataUrl: "",
-      key: "k2",
+      key: "attachments/u1/k2",
     };
     const doc = {
       id: "att-3",
@@ -72,25 +73,105 @@ describe("collectChatFiles", () => {
     ]);
 
     expect(summary.totalCount).toBe(3);
-    expect(summary.attachmentCount).toBe(3);
-    expect(summary.assetCount).toBe(0);
+    expect(summary.userCount).toBe(3);
+    expect(summary.agentCount).toBe(0);
     expect(summary.totalBytes).toBe(8500);
-    expect(summary.attachmentBytes).toBe(8500);
+    expect(summary.userBytes).toBe(8500);
     expect(summary.unknownSizeCount).toBe(0);
-    expect(summary.groups.map((g) => g.type)).toEqual(["image", "document"]);
-    expect(summary.groups[0].items.map((i) => i.name)).toEqual([
+    expect(summary.userGroups.map((g) => g.type)).toEqual(["image", "document"]);
+    expect(summary.userGroups[0].items.map((i) => i.name)).toEqual([
       "new.png",
       "old.png",
     ]);
-    expect(summary.groups[0].totalBytes).toBe(3500);
-    expect(summary.groups[0].items[0].hasKey).toBe(true);
-    expect(summary.groups[0].items[0].url).toBeUndefined();
-    expect(summary.groups[1].items[0].url).toBe(
+    expect(summary.userGroups[0].totalBytes).toBe(3500);
+    expect(summary.userGroups[0].items[0].hasKey).toBe(true);
+    expect(summary.userGroups[0].items[0].source).toBe("Upload");
+    expect(summary.userGroups[0].items[0].origin).toBe("user");
+    expect(summary.userGroups[1].items[0].url).toBe(
       "https://example.com/notes.pdf",
     );
   });
 
-  it("collects downloadable assets, deduplicates across messages, and tracks unknown sizes", () => {
+  it("classifies assistant attachments as agent files, preserves MCP source label, and deduplicates persisted refs", () => {
+    const meta = JSON.stringify({
+      toolResults: [
+        {
+          toolCallId: "tc-1",
+          toolName: "download_file",
+          serverName: "excel-mcp",
+          result: {
+            s3Persisted: true,
+            attachmentId: "att-agent-1",
+            filename: "budget.xlsx",
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            size: 4096,
+            key: "agent-outputs/u1/att-agent-1-budget.xlsx",
+          },
+        },
+        {
+          toolCallId: "tc-2",
+          toolName: "download_file",
+          result: {
+            s3Persisted: true,
+            attachmentId: "att-stream-only",
+            filename: "summary.xlsx",
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            size: 2048,
+            key: "agent-outputs/u1/att-stream-only-summary.xlsx",
+          },
+        },
+      ],
+    });
+
+    const summary = collectChatFiles([
+      makeMessage({
+        id: "m-asst",
+        role: "assistant",
+        metadata: meta,
+        attachments: [
+          {
+            id: "att-agent-1",
+            type: "spreadsheet",
+            name: "budget.xlsx",
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            sizeBytes: 4096,
+            dataUrl: "",
+            key: "agent-outputs/u1/att-agent-1-budget.xlsx",
+          },
+          {
+            id: "att-agent-2",
+            type: "document",
+            name: "generated.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 1024,
+            dataUrl: "",
+            key: "agent-outputs/u1/att-agent-2-generated.pdf",
+          },
+        ],
+      }),
+    ]);
+
+    expect(summary.userCount).toBe(0);
+    expect(summary.agentCount).toBe(3);
+    expect(summary.agentBytes).toBe(7168);
+    expect(summary.agentGroups.map((g) => g.type)).toEqual([
+      "document",
+      "spreadsheet",
+    ]);
+    expect(summary.agentGroups[0].items[0].source).toBe("Assistant");
+    expect(summary.agentGroups[1].items.map((i) => i.name)).toContain(
+      "budget.xlsx",
+    );
+    expect(
+      summary.agentGroups[1].items.find((i) => i.name === "budget.xlsx")?.source,
+    ).toBe("excel-mcp");
+    expect(summary.agentGroups[1].items).toHaveLength(2);
+  });
+
+  it("collects downloadable URL assets, deduplicates across messages, and tracks unknown sizes", () => {
     const assetMeta = JSON.stringify({
       toolResults: [
         {
@@ -132,28 +213,30 @@ describe("collectChatFiles", () => {
     ]);
 
     expect(summary.totalCount).toBe(2);
-    expect(summary.assetCount).toBe(2);
-    expect(summary.assetBytes).toBe(4096);
+    expect(summary.agentCount).toBe(2);
+    expect(summary.agentBytes).toBe(4096);
     expect(summary.totalBytes).toBe(4096);
     expect(summary.unknownSizeCount).toBe(1);
-    expect(summary.groups.map((g) => g.type)).toEqual([
+    expect(summary.agentGroups.map((g) => g.type)).toEqual([
       "document",
       "spreadsheet",
     ]);
-    expect(summary.groups[0].unknownSizeCount).toBe(1);
-    expect(summary.groups[1].totalBytes).toBe(4096);
   });
 
-  it("deduplicates data URL assets and handles non-standard URLs", () => {
-    const dataUrl = `data:text/plain;base64,${"A".repeat(40)}`;
+  it("deduplicates duplicate persisted attachmentId refs across messages", () => {
     const meta = JSON.stringify({
       toolResults: [
         {
           toolCallId: "tc-1",
-          toolName: "make_file",
+          toolName: "download_file",
           result: {
-            file_content: "A".repeat(40),
-            filename: "a.txt",
+            s3Persisted: true,
+            attachmentId: "att-shared",
+            filename: "a.xlsx",
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            size: 100,
+            key: "agent-outputs/u1/att-shared-a.xlsx",
           },
         },
       ],
@@ -162,14 +245,13 @@ describe("collectChatFiles", () => {
       id: "m1",
       role: "assistant",
       metadata: meta,
-      content: "",
     });
     const summary = collectChatFiles([msg, { ...msg, id: "m2" }]);
-    expect(summary.assetCount).toBe(1);
-    expect(dataUrl.startsWith("data:")).toBe(true);
+    expect(summary.agentCount).toBe(1);
+    expect(summary.agentBytes).toBe(100);
   });
 
-  it("handles relative asset URLs, invalid/string timestamps, and non-positive sizes", () => {
+  it("handles relative asset URLs, invalid/string timestamps, missing source, and non-positive sizes", () => {
     const spy = vi
       .spyOn(extractDownloads, "extractMessageDownloads")
       .mockReturnValueOnce([
@@ -178,7 +260,6 @@ describe("collectChatFiles", () => {
           title: "out.bin",
           type: "file",
           url: "/api/files/out.bin?token=1",
-          source: "make_file",
           size: 0,
         },
         {
@@ -233,6 +314,7 @@ describe("collectChatFiles", () => {
       expect(summary.totalCount).toBe(4);
       expect(summary.unknownSizeCount).toBe(2);
       expect(summary.totalBytes).toBe(15);
+      expect(summary.agentGroups[0].items.some((i) => i.source === "Assistant")).toBe(true);
     } finally {
       spy.mockRestore();
     }

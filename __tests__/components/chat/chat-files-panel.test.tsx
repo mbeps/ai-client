@@ -22,25 +22,26 @@ vi.mock("sonner", () => ({
 }));
 
 const EMPTY_SUMMARY: ChatFilesSummary = {
-  groups: [],
+  userGroups: [],
+  agentGroups: [],
   totalCount: 0,
-  attachmentCount: 0,
-  assetCount: 0,
+  userCount: 0,
+  agentCount: 0,
   totalBytes: 0,
-  attachmentBytes: 0,
-  assetBytes: 0,
+  userBytes: 0,
+  agentBytes: 0,
   unknownSizeCount: 0,
 };
 
 const POPULATED_SUMMARY: ChatFilesSummary = {
   totalCount: 3,
-  attachmentCount: 2,
-  assetCount: 1,
+  userCount: 2,
+  agentCount: 1,
   totalBytes: 3072,
-  attachmentBytes: 3072,
-  assetBytes: 0,
+  userBytes: 3072,
+  agentBytes: 0,
   unknownSizeCount: 1,
-  groups: [
+  userGroups: [
     {
       type: "image",
       label: "Images",
@@ -50,12 +51,13 @@ const POPULATED_SUMMARY: ChatFilesSummary = {
         {
           id: "att-1",
           kind: "attachment",
+          origin: "user",
           name: "photo.png",
           category: "image",
           sizeBytes: 1024,
           attachmentId: "a1",
           hasKey: true,
-          source: "Attachment",
+          source: "Upload",
           messageId: "m1",
         },
       ],
@@ -64,21 +66,33 @@ const POPULATED_SUMMARY: ChatFilesSummary = {
       type: "document",
       label: "Documents",
       totalBytes: 2048,
-      unknownSizeCount: 1,
+      unknownSizeCount: 0,
       items: [
         {
           id: "att-2",
           kind: "attachment",
+          origin: "user",
           name: "spec.pdf",
           category: "document",
           sizeBytes: 2048,
           url: "https://example.com/spec.pdf",
-          source: "Attachment",
+          source: "Upload",
           messageId: "m1",
         },
+      ],
+    },
+  ],
+  agentGroups: [
+    {
+      type: "document",
+      label: "Documents",
+      totalBytes: 0,
+      unknownSizeCount: 1,
+      items: [
         {
           id: "asset-1",
           kind: "asset",
+          origin: "agent",
           name: "report.pdf",
           category: "document",
           url: "https://cdn.example.com/report.pdf",
@@ -103,14 +117,15 @@ describe("ChatFilesPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders grouped items, storage breakdown, and no remove buttons", () => {
+  it("renders User files and Agent files sections, storage breakdown, and no remove buttons", () => {
     render(<ChatFilesPanel summary={POPULATED_SUMMARY} />);
-    expect(screen.getByText("3.0 KB")).toBeInTheDocument();
+    expect(screen.getByText("User files")).toBeInTheDocument();
+    expect(screen.getByText("Agent files")).toBeInTheDocument();
     expect(
-      screen.getByText("2 attachments (3.0 KB) · 1 asset · 1 unknown size"),
+      screen.getByText("2 user (3.0 KB) · 1 agent · 1 unknown size"),
     ).toBeInTheDocument();
     expect(screen.getByText("Images")).toBeInTheDocument();
-    expect(screen.getByText("Documents")).toBeInTheDocument();
+    expect(screen.getAllByText("Documents")).toHaveLength(2);
     expect(screen.getByText("photo.png")).toBeInTheDocument();
     expect(screen.getByText("spec.pdf")).toBeInTheDocument();
     expect(screen.getByText("report.pdf")).toBeInTheDocument();

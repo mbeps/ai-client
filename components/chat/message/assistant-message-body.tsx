@@ -55,7 +55,24 @@ export function AssistantMessageBody({
         />
       ))}
       {messageDownloads.map((dl) => (
-        <DownloadCard key={dl.id} item={dl} createdAt={createdAt} />
+        <DownloadCard
+          key={dl.id}
+          item={dl}
+          createdAt={createdAt}
+          onPreviewArtifact={
+            onToggleArtifact && dl.type === "spreadsheet" && dl.attachmentId
+              ? (item) =>
+                  onToggleArtifact({
+                    id: `att-art:${item.attachmentId}`,
+                    type: "spreadsheet",
+                    title: item.title,
+                    content: "",
+                    messageId: item.messageId,
+                    attachmentId: item.attachmentId,
+                  })
+              : undefined
+          }
+        />
       ))}
       <MarkdownRenderer
         content={content}

@@ -8,6 +8,7 @@ import {
 } from "@/actions/subagents/get-scratchpad";
 import { buildTraceSteps, type TraceStep } from "@/lib/chat/build-trace-steps";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
+import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
@@ -235,6 +236,21 @@ function collectMessageArtifacts(thread: Message[]): {
         artifacts.push({ ...art, id });
       }
     }
+    for (const dl of extractMessageDownloads(msg)) {
+      if (dl.type !== "spreadsheet" || !dl.attachmentId) continue;
+      const id = `att-art:${dl.attachmentId}`;
+      if (!seenIds.has(id)) {
+        seenIds.add(id);
+        artifacts.push({
+          id,
+          type: "spreadsheet",
+          title: dl.title,
+          content: "",
+          messageId: msg.id,
+          attachmentId: dl.attachmentId,
+        });
+      }
+    }
   }
   return { artifacts, seenIds };
 }
@@ -281,6 +297,21 @@ function collectStreamingToolArtifacts(
     if (!seenIds.has(id)) {
       seenIds.add(id);
       streamingArtifacts.push({ ...art, id });
+    }
+  }
+  for (const dl of extractMessageDownloads(streamingMsg, activeToolCalls)) {
+    if (dl.type !== "spreadsheet" || !dl.attachmentId) continue;
+    const id = `att-art:${dl.attachmentId}`;
+    if (!seenIds.has(id)) {
+      seenIds.add(id);
+      streamingArtifacts.push({
+        id,
+        type: "spreadsheet",
+        title: dl.title,
+        content: "",
+        messageId: "streaming",
+        attachmentId: dl.attachmentId,
+      });
     }
   }
   return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
