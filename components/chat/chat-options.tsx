@@ -3,6 +3,8 @@ import {
   Copy,
   Download,
   Edit2,
+  FileJson,
+  FileText,
   FolderOutput,
   GitFork,
   Trash2,
@@ -15,6 +17,7 @@ import { MoveChatDialog } from "@/components/shared/move-chat-dialog";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { getChatHref } from "@/lib/chat/get-chat-href";
+import { exportChatToMarkdown } from "@/lib/data-transfer/export-chat-markdown";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
@@ -111,12 +114,25 @@ export function ChatOptions({
           {
             label: "Export Chat",
             icon: <Download className="mr-2 h-4 w-4" />,
-            onClick: () =>
-              void exportEntityToJson(
-                { sections: ["chats"], filters: { chatIds: [chat.id] } },
-                "chat",
-                chat.title,
-              ),
+            subItems: [
+              {
+                label: "JSON",
+                mobileLabel: "Export as JSON",
+                icon: <FileJson className="mr-2 h-4 w-4" />,
+                onClick: () =>
+                  void exportEntityToJson(
+                    { sections: ["chats"], filters: { chatIds: [chat.id] } },
+                    "chat",
+                    chat.title,
+                  ),
+              },
+              {
+                label: "Markdown",
+                mobileLabel: "Export as Markdown",
+                icon: <FileText className="mr-2 h-4 w-4" />,
+                onClick: () => void exportChatToMarkdown(chat.id, chat.title),
+              },
+            ],
           },
         ]),
 
@@ -135,6 +151,7 @@ export function ChatOptions({
         name={chat.title}
         items={items}
         isMobile={isMobile}
+        menuContentClassName="min-w-64"
         showRename={showRename}
         setShowRename={setShowRename}
         showDelete={showDelete}

@@ -28,6 +28,7 @@ export function BaseEntityOptions({
   deleteTitle = "Delete",
   deleteDescription = `Are you sure you want to delete "${name}"? This action cannot be undone.`,
   trigger,
+  menuContentClassName,
 }: {
   name: string;
   items: MenuItem[];
@@ -44,6 +45,7 @@ export function BaseEntityOptions({
   deleteTitle?: string;
   deleteDescription?: string;
   trigger?: React.ReactNode;
+  menuContentClassName?: string;
 }) {
   return (
     <>
@@ -52,6 +54,7 @@ export function BaseEntityOptions({
         items={items}
         isMobile={isMobile}
         trigger={trigger}
+        menuContentClassName={menuContentClassName}
       />
       <RenameDialog
         isOpen={showRename}
