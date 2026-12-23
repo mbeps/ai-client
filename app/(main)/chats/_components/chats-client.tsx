@@ -2,6 +2,7 @@
 
 import { MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ChatCard } from "@/components/chat/chat-card";
@@ -29,6 +30,8 @@ interface ChatsClientProps {
   initialChats: Chat[];
 }
 
+const CHAT_FILTERS = ["all", "project", "agent", "workflow", "none"] as const;
+
 /**
  * Client-side component for the chat list page.
  * Manages search, filtering, and optimistic updates via the Zustand store.
@@ -40,7 +43,13 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
   const { chats: storeChats, upsertChats } = useAppStore(
     useShallow((s) => ({ chats: s.chats, upsertChats: s.upsertChats })),
   );
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useQueryState(
+    "filter",
+    parseAsStringLiteral(CHAT_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const [hasHydrated, setHasHydrated] = useState(false);
   const [forksChat, setForksChat] = useState<Chat | null>(null);
 
@@ -99,7 +108,16 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
         }
         customFilterFn={customFilterFn}
         extraFilters={
-          <Select value={filter} onValueChange={setFilter}>
+          <Select
+            value={filter}
+            onValueChange={(value) => {
+              if (
+                CHAT_FILTERS.includes(value as (typeof CHAT_FILTERS)[number])
+              ) {
+                setFilter(value as (typeof CHAT_FILTERS)[number]);
+              }
+            }}
+          >
             <SelectTrigger className="w-full md:w-[180px]">
               <SelectValue placeholder="Filter" />
             </SelectTrigger>

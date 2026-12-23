@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { parseAsString, useQueryState } from "nuqs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteSkill } from "@/actions/skills/delete-skill";
@@ -67,14 +68,26 @@ function useSkillDirectoryState(
 ) {
   const [files, setFiles] = useState<SkillBundledFile[]>(initialFiles);
   const [emptyFolders, setEmptyFolders] = useState<string[]>([]);
-  const [selectedFilePath, setSelectedFilePath] = useState<string>("SKILL.md");
+  const [selectedFilePath, setSelectedFilePath] = useQueryState(
+    "file",
+    parseAsString.withDefault("SKILL.md").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const [fileToMove, setFileToMove] = useState<string | null>(null);
   const [fileToRename, setFileToRename] = useState<string | null>(null);
 
-  const isSkillMd = selectedFilePath === "SKILL.md";
-  const activeSubfile = files.find(
+  const isRawSkillMd = selectedFilePath === "SKILL.md";
+  const matchedSubfile = files.find(
     (f) => cleanPath(f.path) === cleanPath(selectedFilePath),
   );
+  // Fall back to SKILL.md when the URL points to a missing/stale file path
+  // so edits are never marked dirty and silently dropped.
+  const effectiveSelectedFilePath =
+    isRawSkillMd || matchedSubfile ? selectedFilePath : "SKILL.md";
+  const isSkillMd = effectiveSelectedFilePath === "SKILL.md";
+  const activeSubfile = isSkillMd ? undefined : matchedSubfile;
   const activeContent = isSkillMd ? content : (activeSubfile?.content ?? "");
 
   const handleContentChange = (val: string) => {
@@ -84,7 +97,7 @@ function useSkillDirectoryState(
     } else {
       setFiles((prev) =>
         prev.map((f) =>
-          cleanPath(f.path) === cleanPath(selectedFilePath)
+          cleanPath(f.path) === cleanPath(effectiveSelectedFilePath)
             ? { ...f, content: val }
             : f,
         ),
@@ -168,13 +181,16 @@ function useSkillDirectoryState(
     }
   };
 
-  const resetDirectory = useCallback((nextFiles: SkillBundledFile[]) => {
-    setFiles(nextFiles);
-    setEmptyFolders([]);
-    setSelectedFilePath("SKILL.md");
-    setFileToMove(null);
-    setFileToRename(null);
-  }, []);
+  const resetDirectory = useCallback(
+    (nextFiles: SkillBundledFile[]) => {
+      setFiles(nextFiles);
+      setEmptyFolders([]);
+      setSelectedFilePath("SKILL.md");
+      setFileToMove(null);
+      setFileToRename(null);
+    },
+    [setSelectedFilePath],
+  );
 
   const handleMoveFile = (
     sourcePath: string,
@@ -198,7 +214,7 @@ function useSkillDirectoryState(
     files,
     setFiles,
     emptyFolders,
-    selectedFilePath,
+    selectedFilePath: effectiveSelectedFilePath,
     setSelectedFilePath,
     fileToMove,
     setFileToMove,
@@ -287,6 +303,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
   const isDirtyRef = useRef(false);
   const editVersionRef = useRef(0);
   const lastSyncedSkillIdRef = useRef<string | undefined>(initialSkill?.id);
+  const lastSyncedSkillRef = useRef<Skill | undefined>(initialSkill);
 
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
@@ -324,11 +341,14 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
     if (!initialSkill) return;
     if (lastSyncedSkillIdRef.current !== initialSkill.id) {
       lastSyncedSkillIdRef.current = initialSkill.id;
+      lastSyncedSkillRef.current = initialSkill;
       isDirtyRef.current = false;
       setFormState(buildInitialSkillForm(initialSkill));
       resetDirectory(initialSkill.files || []);
       return;
     }
+    if (lastSyncedSkillRef.current === initialSkill) return;
+    lastSyncedSkillRef.current = initialSkill;
     if (!isDirtyRef.current) {
       setFormState(buildInitialSkillForm(initialSkill));
       setFiles(initialSkill.files || []);

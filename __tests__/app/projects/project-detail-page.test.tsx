@@ -40,7 +40,8 @@ vi.mock("nuqs", () => ({
   parseAsString: {
     withDefault: () => ({ withOptions: () => ({}) }),
   },
-  useQueryState: () => [currentProjectTab, vi.fn()],
+  useQueryState: (key: string) =>
+    key === "q" ? ["", vi.fn()] : [currentProjectTab, vi.fn()],
 }));
 
 vi.mock("@/actions/projects/delete-project", () => ({

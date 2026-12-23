@@ -2,7 +2,7 @@
 
 import { Bot, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { AgentCard } from "@/components/agent/agent-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,15 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
 
-type AgentFilterTab = "all" | "my" | "orchestrators" | "leaf" | "built-in";
+const AGENT_FILTER_TABS = [
+  "all",
+  "my",
+  "orchestrators",
+  "leaf",
+  "built-in",
+] as const;
+
+type AgentFilterTab = (typeof AGENT_FILTER_TABS)[number];
 
 function matchesAgentFilter(agent: Agent, filter: AgentFilterTab): boolean {
   switch (filter) {
@@ -43,7 +51,13 @@ function matchesAgentFilter(agent: Agent, filter: AgentFilterTab): boolean {
 export default function AgentsPage() {
   const agents = useAppStore((state) => state.agents);
   const { isLoading } = useResourceHydration(["agents"]);
-  const [filterTab, setFilterTab] = useState<AgentFilterTab>("all");
+  const [filterTab, setFilterTab] = useQueryState(
+    "filter",
+    parseAsStringLiteral(AGENT_FILTER_TABS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   return (
     <ResourceListPage

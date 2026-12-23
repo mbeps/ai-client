@@ -141,7 +141,13 @@ export default function AgentDetailPage() {
     }),
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   const {
     form,

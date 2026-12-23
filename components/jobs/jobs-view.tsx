@@ -127,7 +127,13 @@ export function JobsView() {
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [offline, setOffline] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
   const [cancelTarget, setCancelTarget] = useState<JobItem | null>(null);
   const [approvingJobIds, setApprovingJobIds] = useState<Set<string>>(

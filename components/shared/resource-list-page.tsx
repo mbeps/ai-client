@@ -1,7 +1,8 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { parseAsString, useQueryState } from "nuqs";
+import { useEffect, useMemo } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
@@ -77,7 +78,13 @@ export function ResourceListPage<T extends SortableResource>({
   sortFn,
   isLoading = false,
 }: ResourceListPageProps<T>) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const loadError = useAppStore((state) => state.loadError);
 
   useEffect(() => {

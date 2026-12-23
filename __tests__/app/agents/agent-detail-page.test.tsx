@@ -39,7 +39,8 @@ vi.mock("nuqs", () => ({
   parseAsString: {
     withDefault: () => ({ withOptions: () => ({}) }),
   },
-  useQueryState: () => [currentAgentTab, mockSetTab],
+  useQueryState: (key: string) =>
+    key === "q" ? ["", vi.fn()] : [currentAgentTab, mockSetTab],
 }));
 
 vi.mock("sonner", () => ({

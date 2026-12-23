@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 
 const mockGetKnowledgebaseGraph = vi.hoisted(() => vi.fn());
 vi.mock("@/actions/knowledgebases/get-knowledgebase-graph", () => ({

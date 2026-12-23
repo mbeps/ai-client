@@ -47,6 +47,7 @@ let currentQueryTab = "details";
 const mockSetTab = vi.fn((newTab: string) => {
   currentQueryTab = newTab;
 });
+const mockSetFile = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: currentParamId }),
@@ -60,7 +61,9 @@ vi.mock("nuqs", () => ({
       withOptions: vi.fn().mockReturnValue({}),
     }),
   },
-  useQueryState: vi.fn((_key, _options) => [currentQueryTab, mockSetTab]),
+  useQueryState: vi.fn((key: string, _options) =>
+    key === "file" ? ["SKILL.md", mockSetFile] : [currentQueryTab, mockSetTab],
+  ),
 }));
 
 vi.mock("sonner", () => ({
