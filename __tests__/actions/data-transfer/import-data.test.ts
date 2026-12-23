@@ -481,6 +481,7 @@ describe("actions/data-transfer/import-data", () => {
       [{ id: "mcp-1", name: "MCP", headers: "mcp-hdr", oauthClientSecret: "mcp-sec" }],
       [{ id: "ui-1", name: "tpl" }],
       [{ id: "wf-1", name: "WF", modelId: "keep-wf-model", skillIds: ["sk-old"], subagentIds: ["a-old"], webhookSecret: "wh-sec" }],
+      [], // workflowSchedules (syncWorkflowSchedules on overwrite)
       [{ id: "c-1", title: "Chat" }],
     );
 

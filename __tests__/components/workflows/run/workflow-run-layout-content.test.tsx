@@ -30,7 +30,7 @@ describe("Responsive run and job summaries", () => {
     expect(screen.getByText("manual")).toBeVisible();
     expect(screen.getByRole("link")).toHaveAttribute(
       "href",
-      "/workflows/workflow-1/run-1",
+      "/workflow-builder/workflow-1/run-1",
     );
   });
 
