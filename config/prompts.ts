@@ -63,6 +63,7 @@ export const PROMPTS = {
         "Saves an important fact, user preference, workflow rule, or enduring detail about the user to long-term memory. " +
         "Call this tool when the user explicitly asks to remember something (e.g. 'remember that I prefer Bun', 'my name is Alex'), " +
         "or when the user shares personal background, key workflow preferences, or project conventions that will be useful across future sessions. " +
+        'Inside a project chat, saves default to scope: "project"; pass scope: "global" for personal preferences that apply across all chats. ' +
         "Do NOT save temporary, transient conversation details.",
     },
     SEARCH_KNOWLEDGE_BASE: {

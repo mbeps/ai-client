@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -10,7 +10,7 @@ import type { Result } from "@/types/result";
 
 /**
  * Updates an existing memory in PostgreSQL after verifying no case-insensitive
- * duplicate exists for the user.
+ * duplicate exists within the memory's existing `(userId, projectId)` scope.
  *
  * @param userId - ID of the owning user
  * @param id - Memory UUID
@@ -27,8 +27,26 @@ export async function updateMemoryForUser(
 
   try {
     return await db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({ id: userMemory.id, projectId: userMemory.projectId })
+        .from(userMemory)
+        .where(and(eq(userMemory.id, id), eq(userMemory.userId, userId)))
+        .limit(1);
+
+      if (!target) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Memory not found",
+        });
+      }
+
+      const scopeKey = target.projectId ?? "global";
+      const scopeCondition = target.projectId
+        ? eq(userMemory.projectId, target.projectId)
+        : isNull(userMemory.projectId);
+
       await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext('user_memory:' || ${userId}))`,
+        sql`SELECT pg_advisory_xact_lock(hashtext('user_memory:' || ${userId} || ':' || ${scopeKey}))`,
       );
 
       const [duplicate] = await tx
@@ -37,6 +55,7 @@ export async function updateMemoryForUser(
         .where(
           and(
             eq(userMemory.userId, userId),
+            scopeCondition,
             ne(userMemory.id, id),
             sql`lower(${userMemory.content}) = lower(${trimmed})`,
           ),
@@ -69,6 +88,7 @@ export async function updateMemoryForUser(
       return ok({
         id: updated.id,
         userId: updated.userId,
+        projectId: updated.projectId ?? null,
         content: updated.content,
         createdAt: new Date(updated.createdAt),
         updatedAt: new Date(updated.updatedAt),

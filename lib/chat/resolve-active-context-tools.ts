@@ -21,6 +21,7 @@ export function resolveActiveContextToolNames(params: {
   selectedTools: Iterable<string>;
   supportsTools: boolean;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  canSaveMemory?: boolean;
 }): string[] {
   const overrides = params.internalToolOverrides;
   const selectedList = Array.from(params.selectedTools);
@@ -50,6 +51,9 @@ export function resolveActiveContextToolNames(params: {
       continue;
     }
     const runtimeName = INTERNAL_ID_TO_RUNTIME_NAME[name];
+    if (runtimeName === "save_memory" && params.canSaveMemory === false) {
+      continue;
+    }
     if (runtimeName && isInternalToolBlocked(runtimeName, overrides)) {
       continue;
     }

@@ -70,6 +70,7 @@ describe("MemoryDialog", () => {
     const existingMemory: Memory = {
       id: "mem-1",
       userId: "user-1",
+      projectId: null,
       content: "Prefers TypeScript",
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -104,6 +105,44 @@ describe("MemoryDialog", () => {
     expect(mockUpdateMemory).toHaveBeenCalledWith({
       id: "mem-1",
       content: "Prefers TypeScript and Rust",
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("forwards projectId and shows project copy when creating a project memory", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    mockCreateMemory.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "mem-proj-new",
+        userId: "user-1",
+        projectId: "proj-1",
+        content: "Uses Fly.io",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+
+    render(
+      <MemoryDialog
+        open={true}
+        onOpenChange={onOpenChange}
+        projectId="proj-1"
+      />,
+    );
+
+    expect(
+      screen.getByText(/across all chats in this project/i),
+    ).toBeInTheDocument();
+
+    const textarea = screen.getByRole("textbox");
+    await user.type(textarea, "Uses Fly.io");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    expect(mockCreateMemory).toHaveBeenCalledWith({
+      content: "Uses Fly.io",
+      projectId: "proj-1",
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

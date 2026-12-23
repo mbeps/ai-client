@@ -30,6 +30,8 @@ interface MemoryDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Memory entity when editing an existing item, or null/undefined when creating. */
   memory?: Memory | null;
+  /** Optional project ID to scope newly created memories to a project. */
+  projectId?: string | null;
   /** Optional callback fired when a memory has been created or updated successfully. */
   onSaved?: (memory: Memory) => void;
 }
@@ -40,6 +42,7 @@ interface MemoryDialogProps {
  * @param props.open - Whether the dialog/drawer is open.
  * @param props.onOpenChange - Handler for toggling open state.
  * @param props.memory - Memory being edited, or null/undefined if creating.
+ * @param props.projectId - Optional project ID when creating a project-scoped memory.
  * @param props.onSaved - Callback invoked after successful save.
  * @author Maruf Bepary
  */
@@ -47,6 +50,7 @@ export function MemoryDialog({
   open,
   onOpenChange,
   memory,
+  projectId,
   onSaved,
 }: MemoryDialogProps) {
   const [content, setContent] = useState("");
@@ -84,7 +88,9 @@ export function MemoryDialog({
           toast.success("Memory updated");
           onSaved?.(updated);
         } else {
-          const res = await createMemory({ content: trimmed });
+          const res = await createMemory(
+            projectId ? { content: trimmed, projectId } : { content: trimmed },
+          );
           if (!res.ok) {
             toast.error(res.error.message || "Failed to save memory");
             return;
@@ -114,7 +120,9 @@ export function MemoryDialog({
             <ResponsiveDialogDescription>
               {isEditing
                 ? "Update this remembered detail about your preferences or workflow."
-                : "Add a fact or preference that the AI should remember across conversations."}
+                : projectId
+                  ? "Add a fact or decision that the AI should remember across all chats in this project."
+                  : "Add a fact or preference that the AI should remember across conversations."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
 

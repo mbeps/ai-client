@@ -1,3 +1,4 @@
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import {
@@ -10,13 +11,28 @@ import {
 } from "@/schemas/memory/memory";
 
 describe("userMemory Schema & Validation", () => {
-  it("defines the expected table columns and constraints", () => {
+  it("defines the expected table columns, FK cascade, and partial unique indexes", () => {
     expect(userMemory).toBeDefined();
     expect(userMemory.id).toBeDefined();
     expect(userMemory.userId).toBeDefined();
+    expect(userMemory.projectId).toBeDefined();
     expect(userMemory.content).toBeDefined();
     expect(userMemory.createdAt).toBeDefined();
     expect(userMemory.updatedAt).toBeDefined();
+
+    const config = getTableConfig(userMemory);
+    const projectFk = config.foreignKeys.find((fk) =>
+      fk.reference().columns.some((col) => col.name === "project_id"),
+    );
+    expect(projectFk).toBeDefined();
+    expect(projectFk?.onDelete).toBe("cascade");
+    expect(projectFk?.reference().foreignTable).toBeDefined();
+
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("user_memory_user_id_updated_at_idx");
+    expect(indexNames).toContain("user_memory_project_id_updated_at_idx");
+    expect(indexNames).toContain("user_memory_user_global_lower_content_idx");
+    expect(indexNames).toContain("user_memory_user_project_lower_content_idx");
   });
 
   it("exports expected memory limits", () => {
@@ -46,6 +62,30 @@ describe("userMemory Schema & Validation", () => {
     it("rejects content exceeding max length", () => {
       const longContent = "a".repeat(2001);
       expect(() => createMemorySchema.parse({ content: longContent })).toThrow();
+    });
+
+    it("accepts optional nullable projectId UUID", () => {
+      const projectId = crypto.randomUUID();
+      expect(
+        createMemorySchema.parse({ content: "Project fact", projectId })
+          .projectId,
+      ).toBe(projectId);
+      expect(
+        createMemorySchema.parse({ content: "Global fact", projectId: null })
+          .projectId,
+      ).toBeNull();
+      expect(
+        createMemorySchema.parse({ content: "Global fact" }).projectId,
+      ).toBeUndefined();
+    });
+
+    it("rejects invalid projectId UUID", () => {
+      expect(() =>
+        createMemorySchema.parse({
+          content: "Fact",
+          projectId: "not-a-uuid",
+        }),
+      ).toThrow();
     });
   });
 
@@ -113,6 +153,30 @@ describe("userMemory Schema & Validation", () => {
 
     it("rejects empty memory content", () => {
       expect(() => saveMemoryToolSchema.parse({ content: "" })).toThrow();
+    });
+
+    it("accepts optional scope enum values project and global", () => {
+      expect(
+        saveMemoryToolSchema.parse({
+          content: "Use Drizzle ORM",
+          scope: "project",
+        }).scope,
+      ).toBe("project");
+      expect(
+        saveMemoryToolSchema.parse({
+          content: "Prefer concise answers",
+          scope: "global",
+        }).scope,
+      ).toBe("global");
+      expect(
+        saveMemoryToolSchema.parse({ content: "Default scope" }).scope,
+      ).toBeUndefined();
+    });
+
+    it("rejects invalid scope values", () => {
+      expect(() =>
+        saveMemoryToolSchema.parse({ content: "Fact", scope: "team" }),
+      ).toThrow();
     });
   });
 });

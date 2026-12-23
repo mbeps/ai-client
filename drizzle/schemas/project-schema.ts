@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, text } from "drizzle-orm/pg-core";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import {
   entityIdColumn,
@@ -34,6 +34,8 @@ export const project = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    memoryEnabled: boolean("memory_enabled").notNull().default(true),
+    autoSaveMemory: boolean("auto_save_memory").notNull().default(true),
     knowledgebaseId: text("knowledgebase_id").references(
       () => knowledgebase.id,
       {

@@ -34,6 +34,7 @@ import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 import type { UserModelOption } from "@/hooks/use-user-models";
 import {
   formatActiveCanvasSection,
+  formatProjectMemoriesSection,
   formatUserMemoriesSection,
 } from "@/lib/chat/build-system-prompt";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
@@ -419,6 +420,7 @@ export interface ChatInputToolbarProps {
   availableSkillCount: number;
   memoryTokens?: number;
   activeCanvasTokens?: number;
+  projectId?: string | null;
   onCompact?: () => void;
   isCompacting?: boolean;
   canCompact?: boolean;
@@ -447,18 +449,71 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
     (s) => s.userSettings?.internalToolApprovals,
   );
   const memories = useAppStore((s) => s.memories);
+  const projects = useAppStore((s) => s.projects);
   const memoryEnabled = useAppStore(
     (s) => s.userSettings?.memoryEnabled ?? true,
   );
+  const activeProject = useMemo(
+    () =>
+      props.projectId
+        ? projects?.find((p) => p.id === props.projectId)
+        : undefined,
+    [props.projectId, projects],
+  );
+  const isProjectMemoryEnabled = activeProject?.memoryEnabled ?? true;
+  const isProjectAutoSaveMemoryEnabled = activeProject?.autoSaveMemory ?? true;
+  const canSaveMemory =
+    memoryEnabled && isProjectMemoryEnabled && isProjectAutoSaveMemoryEnabled;
   const computedMemoryTokens = useMemo(() => {
     if (props.memoryTokens !== undefined) return props.memoryTokens;
-    if (props.minimalMode || !memoryEnabled || !memories?.length) return 0;
-    return estimateTokens(
-      formatUserMemoriesSection(
-        memories.slice(0, MEMORY_RETRIEVAL_LIMIT).map((m) => m.content),
-      ),
-    );
-  }, [props.memoryTokens, props.minimalMode, memoryEnabled, memories]);
+    if (
+      props.minimalMode ||
+      !memoryEnabled ||
+      !isProjectMemoryEnabled ||
+      !memories?.length
+    )
+      return 0;
+
+    const globalContents = memories
+      .filter((m) => !m.projectId)
+      .slice(0, MEMORY_RETRIEVAL_LIMIT)
+      .map((m) => m.content);
+    const projectContents = props.projectId
+      ? memories
+          .filter((m) => m.projectId === props.projectId)
+          .slice(0, MEMORY_RETRIEVAL_LIMIT)
+          .map((m) => m.content)
+      : [];
+
+    const hasProjectContents = projectContents.length > 0;
+    const isInProject = Boolean(props.projectId);
+    const sections: string[] = [];
+    if (globalContents.length > 0) {
+      sections.push(
+        formatUserMemoriesSection(
+          globalContents,
+          canSaveMemory && !hasProjectContents,
+          isInProject,
+        ),
+      );
+    }
+    if (hasProjectContents) {
+      sections.push(
+        formatProjectMemoriesSection(projectContents, canSaveMemory),
+      );
+    }
+    return sections.length > 0
+      ? estimateTokens(sections.join("\n\n---\n\n"))
+      : 0;
+  }, [
+    props.memoryTokens,
+    props.minimalMode,
+    props.projectId,
+    memoryEnabled,
+    isProjectMemoryEnabled,
+    canSaveMemory,
+    memories,
+  ]);
   const computedActiveCanvasTokens = useMemo(() => {
     if (props.activeCanvasTokens !== undefined) {
       return props.activeCanvasTokens;
@@ -478,8 +533,14 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
         selectedTools: props.selectedTools,
         supportsTools: props.supportsTools,
         internalToolOverrides,
+        canSaveMemory,
       }),
-    [props.selectedTools, props.supportsTools, internalToolOverrides],
+    [
+      props.selectedTools,
+      props.supportsTools,
+      internalToolOverrides,
+      canSaveMemory,
+    ],
   );
   const activeToolNames = useMemo(
     () =>

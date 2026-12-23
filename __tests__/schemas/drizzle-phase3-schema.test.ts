@@ -95,10 +95,15 @@ describe("Phase 3 Drizzle Schema Invariants", () => {
     const memoryIndexes = getTableConfig(userMemory).indexes;
     const memoryIndexNames = memoryIndexes.map((i) => i.config.name);
     expect(memoryIndexNames).toContain("user_memory_user_id_updated_at_idx");
-    const uniqueLowerIdx = memoryIndexes.find(
-      (i) => i.config.name === "user_memory_user_id_lower_content_idx",
+    expect(memoryIndexNames).toContain("user_memory_project_id_updated_at_idx");
+    const globalUniqueIdx = memoryIndexes.find(
+      (i) => i.config.name === "user_memory_user_global_lower_content_idx",
     );
-    expect(uniqueLowerIdx?.config.unique).toBe(true);
+    const projectUniqueIdx = memoryIndexes.find(
+      (i) => i.config.name === "user_memory_user_project_lower_content_idx",
+    );
+    expect(globalUniqueIdx?.config.unique).toBe(true);
+    expect(projectUniqueIdx?.config.unique).toBe(true);
   });
 
   describe("Wave 1B Bundled Migration Invariants (C1-15, C1-16, C1-17, C1-19, C1-20)", () => {

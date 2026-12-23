@@ -144,6 +144,7 @@ describe("memory-service", () => {
         value: {
           id: "mem-1",
           userId: "user-1",
+          projectId: null,
           content: "Prefers TypeScript",
           createdAt: now,
           updatedAt: now,
@@ -156,10 +157,130 @@ describe("memory-service", () => {
         mockExecute.mock.calls[0][0] as SQL,
       );
       expect(saveLockQuery.sql).toBe(
-        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1))",
+        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1 || ':' || $2))",
       );
-      expect(saveLockQuery.params).toEqual(["user-1"]);
+      expect(saveLockQuery.params).toEqual(["user-1", "global"]);
       expect(onConflictDoNothing).toHaveBeenCalledOnce();
+    });
+
+    it("saves a project-scoped memory after verifying project ownership", async () => {
+      const now = new Date();
+      const projectId = "proj-1";
+      const mockInserted = {
+        id: "mem-proj-1",
+        userId: "user-1",
+        projectId,
+        content: "Uses Drizzle ORM",
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      mockSelect
+        // Ownership check
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: projectId }]),
+            }),
+          }),
+        })
+        // Dedup check
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        // Count check
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 0 }]),
+          }),
+        });
+
+      mockInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          onConflictDoNothing: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([mockInserted]),
+          }),
+        }),
+      });
+
+      const result = await saveMemoryForUser(
+        "user-1",
+        "Uses Drizzle ORM",
+        projectId,
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          id: "mem-proj-1",
+          userId: "user-1",
+          projectId,
+          content: "Uses Drizzle ORM",
+          createdAt: now,
+          updatedAt: now,
+          deduplicated: false,
+        },
+      });
+      const saveLockQuery = new PgDialect().sqlToQuery(
+        mockExecute.mock.calls[0][0] as SQL,
+      );
+      expect(saveLockQuery.params).toEqual(["user-1", projectId]);
+    });
+
+    it("returns NOT_FOUND when projectId does not exist or belongs to another user", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+
+      const result = await saveMemoryForUser(
+        "user-1",
+        "Secret fact",
+        "proj-foreign",
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "NOT_FOUND",
+          message: "Project not found",
+        }),
+      });
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it("returns FORBIDDEN when project has memoryEnabled set to false", async () => {
+      mockSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi
+              .fn()
+              .mockResolvedValue([{ id: "proj-disabled", memoryEnabled: false }]),
+          }),
+        }),
+      });
+
+      const result = await saveMemoryForUser(
+        "user-1",
+        "Blocked fact",
+        "proj-disabled",
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "Memory is disabled for this project",
+        }),
+      });
+      expect(mockInsert).not.toHaveBeenCalled();
     });
 
     it("rejects new memory with INVALID_INPUT when 500-row cap is reached (DB-17)", async () => {
@@ -258,6 +379,7 @@ describe("memory-service", () => {
         value: {
           id: "mem-existing",
           userId: "user-1",
+          projectId: null,
           content: "Prefers TypeScript",
           createdAt,
           updatedAt: newUpdatedAt,
@@ -303,6 +425,7 @@ describe("memory-service", () => {
         value: {
           id: "mem-existing-2",
           userId: "user-1",
+          projectId: null,
           content: "Uses PostgreSQL",
           createdAt,
           updatedAt: oldUpdatedAt,
@@ -358,6 +481,7 @@ describe("memory-service", () => {
         value: {
           id: "mem-conflict",
           userId: "user-1",
+          projectId: null,
           content: "Prefers Rust",
           createdAt,
           updatedAt,
@@ -405,22 +529,33 @@ describe("memory-service", () => {
   });
 
   describe("updateMemoryForUser", () => {
-    it("updates postgres inside a transaction with advisory lock and returns updated memory", async () => {
+    it("updates postgres inside a transaction with advisory lock scoped to existing projectId", async () => {
       const mockUpdated = {
         id: "mem-1",
         userId: "user-1",
+        projectId: "proj-1",
         content: "Updated preference",
         createdAt: new Date(),
         updatedAt: new Date(),
       };
 
-      mockSelect.mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
+      mockSelect
+        // Target lookup
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-1", projectId: "proj-1" }]),
+            }),
           }),
-        }),
-      });
+        })
+        // Duplicate check
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -442,20 +577,69 @@ describe("memory-service", () => {
         mockExecute.mock.calls[0][0] as SQL,
       );
       expect(updateLockQuery.sql).toBe(
-        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1))",
+        "SELECT pg_advisory_xact_lock(hashtext('user_memory:' || $1 || ':' || $2))",
       );
-      expect(updateLockQuery.params).toEqual(["user-1"]);
+      expect(updateLockQuery.params).toEqual(["user-1", "proj-1"]);
       expect(mockUpdate).toHaveBeenCalled();
     });
 
-    it("returns CONFLICT when updating to a case-insensitive duplicate memory (RM-13)", async () => {
-      mockSelect.mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
+    it("updates global memory with global lock key when projectId is null", async () => {
+      const mockUpdated = {
+        id: "mem-g",
+        userId: "user-1",
+        projectId: null,
+        content: "Updated global",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-g", projectId: null }]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
+      mockUpdate.mockReturnValue({
+        set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ id: "mem-other" }]),
+            returning: vi.fn().mockResolvedValue([mockUpdated]),
           }),
         }),
       });
+
+      const result = await updateMemoryForUser("user-1", "mem-g", "Updated global");
+      expect(result).toEqual({ ok: true, value: mockUpdated });
+      const updateLockQuery = new PgDialect().sqlToQuery(
+        mockExecute.mock.calls[0][0] as SQL,
+      );
+      expect(updateLockQuery.params).toEqual(["user-1", "global"]);
+    });
+
+    it("returns CONFLICT when updating to a case-insensitive duplicate memory (RM-13)", async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-1", projectId: null }]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-other" }]),
+            }),
+          }),
+        });
 
       const res = await updateMemoryForUser(
         "user-1",
@@ -470,13 +654,21 @@ describe("memory-service", () => {
     });
 
     it("returns CONFLICT when unique index 23505 triggers during updateMemoryForUser (RM-13)", async () => {
-      mockSelect.mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-1", projectId: null }]),
+            }),
           }),
-        }),
-      });
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -493,13 +685,21 @@ describe("memory-service", () => {
     });
 
     it("rethrows unexpected errors during updateMemoryForUser", async () => {
-      mockSelect.mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-1", projectId: null }]),
+            }),
           }),
-        }),
-      });
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -515,7 +715,7 @@ describe("memory-service", () => {
       ).rejects.toThrow("Connection reset");
     });
 
-    it("returns NOT_FOUND error when memory to update is not found", async () => {
+    it("returns NOT_FOUND error when target memory does not exist", async () => {
       mockSelect.mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -523,6 +723,34 @@ describe("memory-service", () => {
           }),
         }),
       });
+
+      const res = await updateMemoryForUser("user-1", "mem-missing", "Content");
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "NOT_FOUND",
+          message: "Memory not found",
+        }),
+      });
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("returns NOT_FOUND error when update returning yields empty array", async () => {
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "mem-missing", projectId: null }]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
       mockUpdate.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -591,7 +819,7 @@ describe("memory-service", () => {
   });
 
   describe("retrieveRelevantMemories", () => {
-    it("returns empty array immediately without querying when memoryEnabled is false", async () => {
+    it("returns empty global and project arrays immediately when memoryEnabled is false", async () => {
       mockGetUserSettingsByUserId.mockResolvedValue({
         id: "settings-1",
         userId: "user-1",
@@ -599,21 +827,21 @@ describe("memory-service", () => {
       });
 
       const memories = await retrieveRelevantMemories("user-1");
-      expect(memories).toEqual([]);
+      expect(memories).toEqual({ global: [], project: [] });
       expect(mockSelect).not.toHaveBeenCalled();
     });
 
-    it("fails closed with empty array if getUserSettingsByUserId rejects", async () => {
+    it("fails closed with empty arrays if getUserSettingsByUserId rejects", async () => {
       mockGetUserSettingsByUserId.mockRejectedValueOnce(
         new Error("Settings failed"),
       );
 
       const memories = await retrieveRelevantMemories("user-1");
-      expect(memories).toEqual([]);
+      expect(memories).toEqual({ global: [], project: [] });
       expect(mockSelect).not.toHaveBeenCalled();
     });
 
-    it("returns empty array when user has 0 memories in database", async () => {
+    it("returns empty arrays when user has 0 memories in database", async () => {
       mockSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -625,10 +853,10 @@ describe("memory-service", () => {
       });
 
       const memories = await retrieveRelevantMemories("user-1");
-      expect(memories).toEqual([]);
+      expect(memories).toEqual({ global: [], project: [] });
     });
 
-    it("returns memories ordered by updatedAt with limit from PostgreSQL", async () => {
+    it("returns global memories ordered by updatedAt with limit from PostgreSQL", async () => {
       const rows = [{ content: "Memory 1" }, { content: "Memory 2" }];
 
       mockSelect.mockReturnValue({
@@ -643,8 +871,53 @@ describe("memory-service", () => {
 
       const memories = await retrieveRelevantMemories("user-1", { limit: 10 });
 
-      expect(memories).toEqual(["Memory 1", "Memory 2"]);
-      expect(mockSelect).toHaveBeenCalled();
+      expect(memories).toEqual({
+        global: ["Memory 1", "Memory 2"],
+        project: [],
+      });
+      expect(mockSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it("fetches global and project memories in parallel when projectId is provided", async () => {
+      const globalLimit = vi
+        .fn()
+        .mockResolvedValue([{ content: "Global Pref" }]);
+      const projectLimit = vi
+        .fn()
+        .mockResolvedValue([{ content: "Project Fact" }]);
+
+      mockSelect
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: globalLimit,
+              }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: projectLimit,
+              }),
+            }),
+          }),
+        });
+
+      const memories = await retrieveRelevantMemories("user-1", {
+        projectId: "proj-1",
+        limit: 15,
+      });
+
+      expect(memories).toEqual({
+        global: ["Global Pref"],
+        project: ["Project Fact"],
+      });
+      expect(mockSelect).toHaveBeenCalledTimes(2);
+      expect(globalLimit).toHaveBeenCalledWith(15);
+      expect(projectLimit).toHaveBeenCalledWith(15);
     });
 
     it("uses default limit of 20 when options parameter is omitted", async () => {
@@ -664,7 +937,10 @@ describe("memory-service", () => {
 
       const memories = await retrieveRelevantMemories("user-1");
 
-      expect(memories).toEqual(["Default limit memory"]);
+      expect(memories).toEqual({
+        global: ["Default limit memory"],
+        project: [],
+      });
       expect(mockLimitFn).toHaveBeenCalledWith(20);
     });
 
@@ -682,13 +958,16 @@ describe("memory-service", () => {
       const enabledMemories = await retrieveRelevantMemories("user-1", {
         memoryEnabled: true,
       });
-      expect(enabledMemories).toEqual(["Fast memory"]);
+      expect(enabledMemories).toEqual({
+        global: ["Fast memory"],
+        project: [],
+      });
       expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
 
       const disabledMemories = await retrieveRelevantMemories("user-1", {
         memoryEnabled: false,
       });
-      expect(disabledMemories).toEqual([]);
+      expect(disabledMemories).toEqual({ global: [], project: [] });
       expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
     });
 
@@ -707,20 +986,20 @@ describe("memory-service", () => {
         retrieveRelevantMemories("user-1", {
           memoryEnabled: Promise.resolve(true),
         }),
-      ).resolves.toEqual(["Async memory"]);
+      ).resolves.toEqual({ global: ["Async memory"], project: [] });
       expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
 
       await expect(
         retrieveRelevantMemories("user-1", {
           memoryEnabled: Promise.resolve(false),
         }),
-      ).resolves.toEqual([]);
+      ).resolves.toEqual({ global: [], project: [] });
 
       await expect(
         retrieveRelevantMemories("user-1", {
           memoryEnabled: Promise.reject(new Error("boom")),
         }),
-      ).resolves.toEqual([]);
+      ).resolves.toEqual({ global: [], project: [] });
       expect(mockGetUserSettingsByUserId).not.toHaveBeenCalled();
     });
   });

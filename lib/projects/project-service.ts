@@ -49,6 +49,10 @@ function buildProjectUpdateValues(
     values.promptIds = [...new Set(data.promptIds)];
   if (data.subagentIds !== undefined)
     values.subagentIds = [...new Set(data.subagentIds)];
+  if (data.memoryEnabled !== undefined)
+    values.memoryEnabled = data.memoryEnabled;
+  if (data.autoSaveMemory !== undefined)
+    values.autoSaveMemory = data.autoSaveMemory;
   if (data.knowledgebaseId !== undefined)
     values.knowledgebaseId =
       normalizeKnowledgebaseId(data.knowledgebaseId) ?? null;
@@ -132,6 +136,8 @@ export async function createProjectForUser(
         promptMode: validated.promptMode,
         promptIds,
         subagentIds,
+        memoryEnabled: validated.memoryEnabled ?? true,
+        autoSaveMemory: validated.autoSaveMemory ?? true,
         knowledgebaseId: normalizedKbId ?? null,
         userId,
       })

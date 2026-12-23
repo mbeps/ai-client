@@ -222,6 +222,8 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     promptMode: (row.promptMode as "all" | "none" | "specific") ?? "all",
     promptIds: row.promptIds ?? [],
     subagentIds: row.subagentIds ?? [],
+    memoryEnabled: row.memoryEnabled ?? true,
+    autoSaveMemory: row.autoSaveMemory ?? true,
     knowledgebaseId: row.knowledgebaseId ?? null,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -448,6 +450,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   loadMemories: createEntityLoader(set, "memories", listMemories, (row) => ({
     id: row.id,
     userId: row.userId,
+    projectId: row.projectId ?? null,
     content: row.content,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -460,7 +463,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
   updateMemory: (memory) =>
     set((state) => ({
-      memories: state.memories.map((m) => (m.id === memory.id ? memory : m)),
+      memories: [memory, ...state.memories.filter((m) => m.id !== memory.id)],
     })),
 
   removeMemories: (ids) =>

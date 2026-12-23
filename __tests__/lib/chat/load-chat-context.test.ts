@@ -31,7 +31,9 @@ const chainable = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 vi.mock("@/lib/memory/retrieve-relevant-memories", () => ({
-  retrieveRelevantMemories: vi.fn().mockResolvedValue([]),
+  retrieveRelevantMemories: vi
+    .fn()
+    .mockResolvedValue({ global: [], project: [] }),
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -693,15 +695,16 @@ describe("loadChatContext KB ownership", () => {
 
     const memErrCtx = await loadChatContext("chat-mem-err", "user-1");
     expect(memErrCtx.userMemories).toEqual([]);
+    expect(memErrCtx.projectMemories).toEqual([]);
 
     const memoryEnabled = Promise.resolve(false);
     chainable.__queueWhere([
       {
         id: "chat-mem-opt",
-        projectId: null,
+        projectId: "proj-1",
         agentId: null,
         knowledgebaseId: null,
-        projectTableId: null,
+        projectTableId: "proj-1",
         projectGlobalPrompt: null,
         projectKnowledgebaseId: null,
         projectSubagentIds: [],
@@ -722,7 +725,38 @@ describe("loadChatContext KB ownership", () => {
       memoryEnabled,
     );
     expect(retrieveRelevantMemories).toHaveBeenCalledWith("user-1", {
+      projectId: "proj-1",
       memoryEnabled,
+    });
+
+    // When project disables memory, retrieveRelevantMemories receives memoryEnabled: false
+    chainable.__queueWhere([
+      {
+        id: "chat-mem-disabled-proj",
+        projectId: "proj-off",
+        agentId: null,
+        knowledgebaseId: null,
+        projectTableId: "proj-off",
+        projectGlobalPrompt: null,
+        projectKnowledgebaseId: null,
+        projectSubagentIds: [],
+        projectMemoryEnabled: false,
+        projectAutoSaveMemory: true,
+      },
+    ]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+    chainable.__queueWhere([]);
+
+    const disabledProjCtx = await loadChatContext(
+      "chat-mem-disabled-proj",
+      "user-1",
+    );
+    expect(disabledProjCtx.projectRow?.memoryEnabled).toBe(false);
+    expect(disabledProjCtx.projectRow?.autoSaveMemory).toBe(true);
+    expect(retrieveRelevantMemories).toHaveBeenLastCalledWith("user-1", {
+      projectId: "proj-off",
+      memoryEnabled: false,
     });
   });
 

@@ -1,7 +1,9 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import {
   formatActiveCanvasSection,
+  formatProjectMemoriesSection,
   formatUserMemoriesSection,
 } from "@/lib/chat/build-system-prompt";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
@@ -12,7 +14,16 @@ const capturedPillProps = vi.hoisted(() => ({
 }));
 
 const storeState = vi.hoisted(() => ({
-  memories: [] as Array<{ id: string; content: string }>,
+  memories: [] as Array<{
+    id: string;
+    content: string;
+    projectId?: string | null;
+  }>,
+  projects: [] as Array<{
+    id: string;
+    memoryEnabled?: boolean;
+    autoSaveMemory?: boolean;
+  }>,
   userSettings: {
     memoryEnabled: true,
     internalToolApprovals: null as string | null,
@@ -97,6 +108,7 @@ describe("ChatInputToolbar context token parity wiring", () => {
   beforeEach(() => {
     capturedPillProps.latest = null;
     storeState.memories = [];
+    storeState.projects = [];
     storeState.userSettings = {
       memoryEnabled: true,
       internalToolApprovals: null,
@@ -137,10 +149,11 @@ describe("ChatInputToolbar context token parity wiring", () => {
     render(<ChatInputToolbar {...makeBaseProps({ thread })} />);
 
     const expectedMemoryTokens = estimateTokens(
-      formatUserMemoriesSection([
-        "Prefers <TypeScript> over JS",
-        "Uses dark mode",
-      ]),
+      formatUserMemoriesSection(
+        ["Prefers <TypeScript> over JS", "Uses dark mode"],
+        true,
+        false,
+      ),
     );
     const expectedCanvasTokens = estimateTokens(
       formatActiveCanvasSection([artifact]),
@@ -186,13 +199,83 @@ describe("ChatInputToolbar context token parity wiring", () => {
     const expectedFirst20 = estimateTokens(
       formatUserMemoriesSection(
         storeState.memories.slice(0, 20).map((m) => m.content),
+        true,
+        false,
       ),
     );
     const all50 = estimateTokens(
-      formatUserMemoriesSection(storeState.memories.map((m) => m.content)),
+      formatUserMemoriesSection(
+        storeState.memories.map((m) => m.content),
+        true,
+        false,
+      ),
     );
 
     expect(capturedPillProps.latest?.memoryTokens).toBe(expectedFirst20);
     expect(expectedFirst20).toBeLessThan(all50);
+  });
+
+  it("includes project memories for the active projectId and excludes other projects", () => {
+    storeState.memories = [
+      { id: "g1", content: "Global pref", projectId: null },
+      { id: "p1", content: "Alpha fact", projectId: "proj-alpha" },
+      { id: "p2", content: "Beta secret", projectId: "proj-beta" },
+    ];
+
+    render(<ChatInputToolbar {...makeBaseProps({ projectId: "proj-alpha" })} />);
+
+    const expected = estimateTokens(
+      `${formatUserMemoriesSection(["Global pref"], false, true)}\n\n---\n\n${formatProjectMemoriesSection(["Alpha fact"], true)}`,
+    );
+    expect(capturedPillProps.latest?.memoryTokens).toBe(expected);
+
+    render(<ChatInputToolbar {...makeBaseProps({ projectId: null })} />);
+    expect(capturedPillProps.latest?.memoryTokens).toBe(
+      estimateTokens(formatUserMemoriesSection(["Global pref"], true, false)),
+    );
+  });
+
+  it("reports 0 memoryTokens when active project has memoryEnabled set to false", () => {
+    storeState.memories = [
+      { id: "g1", content: "Global pref", projectId: null },
+      { id: "p1", content: "Alpha fact", projectId: "proj-off" },
+    ];
+    storeState.projects = [{ id: "proj-off", memoryEnabled: false }];
+
+    render(<ChatInputToolbar {...makeBaseProps({ projectId: "proj-off" })} />);
+
+    expect(capturedPillProps.latest?.memoryTokens).toBe(0);
+  });
+
+  it("excludes save_memory from activeToolNames when project disables memory or autoSaveMemory", () => {
+    storeState.memories = [
+      { id: "g1", content: "Global pref", projectId: null },
+      { id: "p1", content: "Alpha fact", projectId: "proj-no-autosave" },
+    ];
+    storeState.projects = [
+      {
+        id: "proj-no-autosave",
+        memoryEnabled: true,
+        autoSaveMemory: false,
+      },
+    ];
+
+    render(
+      <ChatInputToolbar
+        {...makeBaseProps({
+          projectId: "proj-no-autosave",
+          selectedTools: new Set([INTERNAL_TOOL_IDS.MANAGE_MEMORY]),
+        })}
+      />,
+    );
+
+    expect(capturedPillProps.latest?.toolNames).not.toContain(
+      INTERNAL_TOOL_IDS.MANAGE_MEMORY,
+    );
+    expect(capturedPillProps.latest?.memoryTokens).toBe(
+      estimateTokens(
+        `${formatUserMemoriesSection(["Global pref"], false, true)}\n\n---\n\n${formatProjectMemoriesSection(["Alpha fact"], false)}`,
+      ),
+    );
   });
 });

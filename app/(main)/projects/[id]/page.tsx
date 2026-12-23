@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Brain,
   BrainCircuit,
   FileText,
   FolderKanban,
@@ -25,6 +26,7 @@ import { toast } from "sonner";
 import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { ProjectKnowledgebaseTab } from "@/components/project/project-knowledgebase-tab";
+import { ProjectMemoryTab } from "@/components/project/project-memory-tab";
 import { ProjectPromptTab } from "@/components/project/project-prompt-tab";
 import { ProjectSettingsTab } from "@/components/project/project-settings-tab";
 import { useProjectEditor } from "@/components/project/use-project-editor";
@@ -197,6 +199,11 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
             icon: <Library className="mr-2 h-4 w-4" />,
           },
           {
+            value: "memory",
+            label: "Memory",
+            icon: <Brain className="mr-2 h-4 w-4" />,
+          },
+          {
             value: "prompt",
             label: "Prompt",
             icon: <FileText className="mr-2 h-4 w-4" />,
@@ -250,6 +257,10 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
         />
       </SidebarTabsContent>
 
+      <SidebarTabsContent value="memory">
+        <ProjectMemoryTab projectId={projectId} />
+      </SidebarTabsContent>
+
       <SidebarTabsContent value="prompt">
         <ProjectPromptTab
           projectId={projectId}
@@ -278,6 +289,14 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
           description={editor.form.description}
           onDescriptionChange={(val) =>
             editor.setForm((prev) => ({ ...prev, description: val }))
+          }
+          memoryEnabled={editor.form.memoryEnabled}
+          onMemoryEnabledChange={(val) =>
+            editor.setForm((prev) => ({ ...prev, memoryEnabled: val }))
+          }
+          autoSaveMemory={editor.form.autoSaveMemory}
+          onAutoSaveMemoryChange={(val) =>
+            editor.setForm((prev) => ({ ...prev, autoSaveMemory: val }))
           }
           onSave={editor.handleSaveSettings}
           isSaving={editor.savingSettings}
@@ -371,6 +390,7 @@ function useProjectPageResources(projectId: string) {
     "mcpServers",
     "skills",
     "prompts",
+    "memories",
   ]);
 
   const project = projects.find((p) => p.id === projectId);

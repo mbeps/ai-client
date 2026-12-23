@@ -32,6 +32,8 @@ export const createProjectSchema = z.object({
   promptMode: promptModeSchema.optional(),
   promptIds: promptIdsSchema.optional(),
   subagentIds: z.array(subagentTargetIdField).max(20).optional(),
+  memoryEnabled: z.boolean().optional(),
+  autoSaveMemory: z.boolean().optional(),
   knowledgebaseId: z
     .union([idField, z.literal("")])
     .nullable()
@@ -94,6 +96,8 @@ export const projectSchema = z.object({
   promptMode: promptModeSchema,
   promptIds: promptIdsSchema,
   subagentIds: z.array(subagentTargetIdField).optional(),
+  memoryEnabled: z.boolean().optional(),
+  autoSaveMemory: z.boolean().optional(),
   knowledgebaseId: idField.nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
