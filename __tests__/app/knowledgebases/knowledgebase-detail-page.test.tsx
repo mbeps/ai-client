@@ -253,7 +253,7 @@ describe("KnowledgebasePage - In-Flight Document Polling & Lifecycle (Task 5)", 
     expect(screen.getByText("uploaded.pdf")).toBeInTheDocument();
     expect(screen.getByText("Uploading document")).toBeInTheDocument();
     // Placeholders are not persisted rows, so stats still report an empty KB.
-    expect(screen.getByText("Empty")).toBeInTheDocument();
+    expect(screen.getAllByText("Empty")).toHaveLength(2);
 
     // Upload action resolves with the persisted row.
     await act(async () => {
