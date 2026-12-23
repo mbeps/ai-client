@@ -91,6 +91,7 @@ export async function downloadFile(
       trimmedUrl.includes("127.0.0.1") ||
       trimmedUrl.includes("[::1]") ||
       trimmedUrl.includes("/attachments/") ||
+      trimmedUrl.includes("/agent-outputs/") ||
       trimmedUrl.includes("/workflow-outputs/") ||
       trimmedUrl.includes("/workflow-inputs/") ||
       trimmedUrl.includes("/ai-client-uploads/");

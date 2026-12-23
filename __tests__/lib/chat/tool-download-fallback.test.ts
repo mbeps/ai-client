@@ -13,9 +13,6 @@ import type { Message } from "@/types/message/message";
 
 describe("executeToolDownloadFallback", () => {
   it("downloads created spreadsheet workbook when model omitted download_file", async () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
-
     const downloadFileMock = vi.fn().mockResolvedValue({
       _meta: {
         "io.modelcontextprotocol/serverInfo": {
@@ -27,9 +24,13 @@ describe("executeToolDownloadFallback", () => {
         {
           type: "text",
           text: JSON.stringify({
-            file_content: dummyBase64,
+            s3Persisted: true,
+            attachmentId: "att-fallback-1",
             filename: "luxury_sedan_comparison.xlsx",
-            size_bytes: 5063,
+            size: 5063,
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key: "agent-outputs/u1/att-fallback-1-luxury_sedan_comparison.xlsx",
           }),
         },
       ],
@@ -144,10 +145,9 @@ describe("executeToolDownloadFallback", () => {
       type: "spreadsheet",
       extension: "xlsx",
       source: "excel-mcp-server",
+      attachmentId: "att-fallback-1",
+      url: "",
     });
-    expect(downloads[0].url).toContain(
-      "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,",
-    );
   });
 
   it("is generic to any tool creating files (e.g. PDF generator)", async () => {

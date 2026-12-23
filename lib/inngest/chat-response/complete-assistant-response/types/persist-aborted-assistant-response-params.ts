@@ -9,4 +9,7 @@ export interface PersistAbortedAssistantResponseParams {
   accumulatedReasoning: string;
   completedTools: CompletedToolRecord[];
   isUpdate?: boolean;
+  userId?: string;
+  stagedAttachmentIds: string[];
+  stagedAttachmentKeys: string[];
 }

@@ -1,5 +1,6 @@
 import type { streamText, ToolSet } from "ai";
 import { env } from "@/config/env";
+import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachments";
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import type { prepareChatMessages } from "@/lib/chat/prepare-chat-messages";
 import type { resolveProvider } from "@/lib/chat/resolve-provider";
@@ -23,6 +24,8 @@ export interface ExecutionAccumulator {
   accumulatedText: string;
   accumulatedReasoning: string;
   completedTools: CompletedToolRecord[];
+  stagedAttachmentIds: string[];
+  stagedAttachmentKeys: string[];
 }
 
 /**
@@ -124,9 +127,19 @@ export async function executeModelStreamPipeline(options: {
       content: accumulator.accumulatedText,
       metadata,
       isUpdate: assistantRowState.persisted,
+      userId,
+      attachmentIds: accumulator.stagedAttachmentIds,
     });
 
     if (!persisted) {
+      await reconcileStagedAttachments({
+        userId,
+        chatId,
+        userMessageId,
+        assistantMessageId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
+      });
       return;
     }
 
@@ -190,5 +203,7 @@ export async function executeModelStreamPipeline(options: {
     emit,
     isUpdate: assistantRowState.persisted,
     toolApproval,
+    stagedAttachmentIds: accumulator.stagedAttachmentIds,
+    stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
   });
 }

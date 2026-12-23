@@ -119,15 +119,17 @@ export async function loadThreadFromDb(
       ),
     );
 
+  const roleByMessageId = new Map(branch.map((m) => [m.id, m.role]));
   const byMessage = new Map<string, ThreadAttachment[]>();
   await Promise.all(
     attRows.map(async (a) => {
       if (a.messageId === null) return;
       const type = classifyAttachmentType(a.name, a.mimeType);
-      // Only images need eager URLs for vision model messages; convert localhost
-      // S3 endpoints to base64 so external cloud LLMs can view local images.
+      const isUserMessage = roleByMessageId.get(a.messageId) === "user";
+      // Only user-uploaded images need eager URLs for vision model messages;
+      // agent-generated outputs stay as S3 keys so cloud LLMs never see them as prompt inputs.
       const url =
-        resolveImages && type === "image"
+        resolveImages && isUserMessage && type === "image"
           ? await resolveImageUrl(a.key, a.mimeType)
           : "";
       const list = byMessage.get(a.messageId) ?? [];

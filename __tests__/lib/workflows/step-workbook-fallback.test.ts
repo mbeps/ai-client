@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as xlsx from "xlsx";
 
-const { mockLog, mockExtractDownloadFilePayload, mockPersistWorkflowArtifact } =
+const { mockLog, mockExtractBinaryFilePayload, mockPersistWorkflowArtifact } =
   vi.hoisted(() => ({
     mockLog: {
       warn: vi.fn(),
@@ -9,7 +9,7 @@ const { mockLog, mockExtractDownloadFilePayload, mockPersistWorkflowArtifact } =
       error: vi.fn(),
       debug: vi.fn(),
     },
-    mockExtractDownloadFilePayload: vi.fn(),
+    mockExtractBinaryFilePayload: vi.fn(),
     mockPersistWorkflowArtifact: vi.fn(),
   }));
 
@@ -18,8 +18,8 @@ vi.mock("@/lib/logger", () => ({
   logger: mockLog,
 }));
 
-vi.mock("@/lib/workflows/extract-download-file-payload", () => ({
-  extractDownloadFilePayload: mockExtractDownloadFilePayload,
+vi.mock("@/lib/attachments/file-payload-extractor", () => ({
+  extractBinaryFilePayload: mockExtractBinaryFilePayload,
 }));
 
 vi.mock("@/lib/workflows/persist-artifact", () => ({
@@ -109,8 +109,8 @@ describe("applyDownloadFallbackIfMutated", () => {
 
   it("resolves regex-matched download tool when preferred names are absent", async () => {
     const execute = vi.fn().mockResolvedValue({ raw: true });
-    mockExtractDownloadFilePayload.mockReturnValue({
-      fileContent: makeValidXlsxBase64(),
+    mockExtractBinaryFilePayload.mockReturnValue({
+      base64: makeValidXlsxBase64(),
       filename: "custom.xlsx",
     });
     mockPersistWorkflowArtifact.mockResolvedValue({
@@ -150,14 +150,14 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(result?.currentOutputIds).toEqual(["att-0", "att-1"]);
   });
 
-  it("returns null when extractDownloadFilePayload or persistWorkflowArtifact returns null", async () => {
-    mockExtractDownloadFilePayload.mockReturnValueOnce(null);
+  it("returns null when extractBinaryFilePayload or persistWorkflowArtifact returns null", async () => {
+    mockExtractBinaryFilePayload.mockReturnValueOnce(null);
     expect(
       await applyDownloadFallbackIfMutated(makeBaseParams()),
     ).toBeNull();
 
-    mockExtractDownloadFilePayload.mockReturnValueOnce({
-      fileContent: makeValidXlsxBase64(),
+    mockExtractBinaryFilePayload.mockReturnValueOnce({
+      base64: makeValidXlsxBase64(),
       filename: "",
     });
     mockPersistWorkflowArtifact.mockResolvedValueOnce(null);
@@ -173,8 +173,8 @@ describe("applyDownloadFallbackIfMutated", () => {
 
   it("keeps existing params.artifact when already present", async () => {
     const existingArtifact = { id: "existing", type: "spreadsheet", content: "{}" };
-    mockExtractDownloadFilePayload.mockReturnValue({
-      fileContent: makeValidXlsxBase64(),
+    mockExtractBinaryFilePayload.mockReturnValue({
+      base64: makeValidXlsxBase64(),
       filename: "out.xlsx",
     });
     mockPersistWorkflowArtifact.mockResolvedValue({
@@ -189,8 +189,8 @@ describe("applyDownloadFallbackIfMutated", () => {
   });
 
   it("logs warning and returns null artifact when workbook parsing fails", async () => {
-    mockExtractDownloadFilePayload.mockReturnValue({
-      fileContent: Buffer.from("PK\x03\x04corrupt").toString("base64"),
+    mockExtractBinaryFilePayload.mockReturnValue({
+      base64: Buffer.from("PK\x03\x04corrupt").toString("base64"),
       filename: "bad.xlsx",
     });
     mockPersistWorkflowArtifact.mockResolvedValue({
@@ -232,8 +232,8 @@ describe("applyDownloadFallbackIfMutated", () => {
   it("rejects prefixed ZIP / oversized ZIP payloads via assertZipBufferWithinBounds before xlsx.read", async () => {
     const validXlsx = Buffer.from(makeValidXlsxBase64(), "base64");
     const prefixedZip = Buffer.concat([Buffer.from("GARBAGE"), validXlsx]);
-    mockExtractDownloadFilePayload.mockReturnValue({
-      fileContent: prefixedZip.toString("base64"),
+    mockExtractBinaryFilePayload.mockReturnValue({
+      base64: prefixedZip.toString("base64"),
       filename: "prefixed.xlsx",
     });
     mockPersistWorkflowArtifact.mockResolvedValue({

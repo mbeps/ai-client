@@ -22,12 +22,10 @@ type RegisterDownloadFn = (
   source?: string,
   size?: number,
   mimeType?: string,
+  attachmentId?: string,
 ) => void;
 
-function canonicalizeUrl(url: string, rawTitle?: string): string {
-  if (url.startsWith("data:")) {
-    return `${rawTitle || ""}:${url.slice(0, 80)}:${url.length}`;
-  }
+function canonicalizeUrl(url: string): string {
   try {
     const parsed = new URL(url);
     return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
@@ -79,7 +77,14 @@ function processToolOutput(
     toolArgs,
   });
   for (const item of extracted) {
-    registerItem(item.url, item.title, sourceName, item.size, item.mimeType);
+    registerItem(
+      item.url,
+      item.title,
+      sourceName,
+      item.size,
+      item.mimeType,
+      item.attachmentId,
+    );
   }
 }
 
@@ -169,8 +174,8 @@ export type MessageDownloadTarget = Pick<Message, "id"> & {
 
 /**
  * Schema-agnostic extractor for downloadable materials in an assistant message.
- * Inspects tool results (persisted or streaming) and storage links in markdown,
- * normalizing eligible findings into structured `DownloadItem` records.
+ * Inspects S3-persisted file references and hosted storage links, normalizing
+ * eligible findings into structured `DownloadItem` records.
  *
  * @param message - The chat message to inspect.
  * @param activeToolCalls - In-flight tool calls for streaming responses.
@@ -186,6 +191,7 @@ export function extractMessageDownloads(
   }
 
   const items: DownloadItem[] = [];
+  const seenAttachmentIds = new Set<string>();
   const seenCanonicalUrls = new Set<string>();
 
   const registerItem: RegisterDownloadFn = (
@@ -194,20 +200,25 @@ export function extractMessageDownloads(
     source,
     size,
     mimeType,
+    attachmentId,
   ) => {
-    const canonical = canonicalizeUrl(url, rawTitle);
-    if (seenCanonicalUrls.has(canonical)) return;
-    seenCanonicalUrls.add(canonical);
+    if (attachmentId) {
+      if (seenAttachmentIds.has(attachmentId)) return;
+      seenAttachmentIds.add(attachmentId);
+    } else {
+      const canonical = canonicalizeUrl(url);
+      if (seenCanonicalUrls.has(canonical)) return;
+      seenCanonicalUrls.add(canonical);
+    }
 
-    const filenameFromUrl = extractFilenameFromUrl(url);
     const trimmedTitle = rawTitle?.trim();
     let title: string;
     if (trimmedTitle && !/^(?:download|link|here|file)$/i.test(trimmedTitle)) {
       title = trimmedTitle;
-    } else if (url.startsWith("data:")) {
+    } else if (attachmentId) {
       title = trimmedTitle || "download";
     } else {
-      title = filenameFromUrl;
+      title = extractFilenameFromUrl(url);
     }
 
     const extension = getExtension(title) || getExtension(url);
@@ -224,6 +235,8 @@ export function extractMessageDownloads(
       mimeType,
       createdAt: message.createdAt,
       messageId: message.id,
+      ...(attachmentId ? { attachmentId } : {}),
+      origin: "agent",
     });
   };
 

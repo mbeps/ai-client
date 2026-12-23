@@ -167,10 +167,12 @@ describe("persistAssistantResponse", () => {
       content: "Hello",
       parentId: "msg-0",
       metadata: null,
+      userId: "user-1",
+      attachmentIds: ["att-1"],
     });
 
     expect(result).toBe(true);
-    expect(chainable.update).toHaveBeenCalled();
+    expect(chainable.update).toHaveBeenCalledTimes(2);
   });
 
   it("returns false and does not insert when parent message does not exist in DB", async () => {
@@ -189,7 +191,7 @@ describe("persistAssistantResponse", () => {
     expect(chainable.update).not.toHaveBeenCalled();
   });
 
-  it("returns false when skipping insertion because partial reply already exists", async () => {
+  it("returns false and links staged attachments to existing partial reply on stop race", async () => {
     chainable.limit
       .mockResolvedValueOnce([{ id: "msg-0" }])
       .mockResolvedValueOnce([{ id: "msg-partial" }]);
@@ -200,9 +202,14 @@ describe("persistAssistantResponse", () => {
       content: "Full answer",
       parentId: "msg-0",
       metadata: null,
+      userId: "user-1",
+      attachmentIds: ["att-1"],
     });
 
     expect(result).toBe(false);
+    expect(chainable.insert).not.toHaveBeenCalled();
+    expect(chainable.update).toHaveBeenCalledOnce();
+    expect(chainable.set).toHaveBeenCalledWith({ messageId: "msg-partial" });
   });
 
   it("returns false when insert is skipped due to conflict (!inserted)", async () => {
@@ -361,9 +368,11 @@ describe("saveOrUpdateAssistantResponse", () => {
       content: "Updated",
       metadata: null,
       isUpdate: true,
+      userId: "user-1",
+      attachmentIds: ["att-1"],
     });
     expect(res).toBe(true);
-    expect(chainable.update).toHaveBeenCalledOnce();
+    expect(chainable.update).toHaveBeenCalledTimes(2);
   });
 
   it("persists new row when isUpdate is false or omitted", async () => {

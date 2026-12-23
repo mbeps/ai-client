@@ -11,6 +11,7 @@ export { isToolErrorResult };
 const STORAGE_URL_SUBSTRINGS = [
   "/attachments/",
   "/outputs/",
+  "/agent-outputs/",
   "/workflow-outputs/",
   "/workflow-inputs/",
   "/ai-client-uploads/",
@@ -123,7 +124,8 @@ function getBasename(normalizedPath: string): string {
   return segments[segments.length - 1];
 }
 
-function extractPathFromRecord(payload: unknown): string | undefined {
+/** Extracts a trimmed `file_path`, `filePath`, or `path` string from an object record. */
+export function extractPathFromRecord(payload: unknown): string | undefined {
   if (!payload || typeof payload !== "object") return undefined;
   const record = payload as Record<string, unknown>;
   for (const key of STAGED_PATH_KEYS) {

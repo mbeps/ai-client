@@ -1,3 +1,4 @@
+import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachments";
 import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
@@ -36,6 +37,8 @@ export async function completeAssistantResponse(
     emit,
     isUpdate,
     toolApproval,
+    stagedAttachmentIds,
+    stagedAttachmentKeys,
   } = params;
 
   if (allTools) {
@@ -80,6 +83,9 @@ export async function completeAssistantResponse(
       accumulatedReasoning,
       completedTools,
       isUpdate,
+      userId,
+      stagedAttachmentIds,
+      stagedAttachmentKeys,
     });
     return;
   }
@@ -92,9 +98,19 @@ export async function completeAssistantResponse(
     content: accumulatedText,
     metadata,
     isUpdate,
+    userId,
+    attachmentIds: stagedAttachmentIds,
   });
 
   if (!persisted) {
+    await reconcileStagedAttachments({
+      userId,
+      chatId,
+      userMessageId,
+      assistantMessageId,
+      stagedAttachmentIds,
+      stagedAttachmentKeys,
+    });
     await cleanupOrphanScratchpadIfMissing(
       chatId,
       userMessageId,

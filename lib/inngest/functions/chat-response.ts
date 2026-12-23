@@ -15,6 +15,7 @@ import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
 import { estimateToolDefinitionsTokens } from "@/lib/chat/calculate-context-tokens";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
+import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachments";
 import { compactChatThread } from "@/lib/chat/compact-chat-thread";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
@@ -30,6 +31,7 @@ import {
 import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
+import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { chatChannel } from "@/lib/inngest/chat-channel";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
@@ -75,10 +77,22 @@ async function handleChatExecutionError(
   persistAbortedResponse: () => Promise<boolean>,
   emit: ReturnType<typeof createStreamEmitter>,
   assistantRowPersisted: boolean,
+  userId?: string,
+  stagedAttachmentIds: string[] = [],
+  stagedAttachmentKeys: string[] = [],
+  userMessageId?: string,
 ): Promise<void> {
   if (isAbortError(error, signal)) {
     await persistAbortedResponse();
   } else if (!assistantRowPersisted) {
+    await reconcileStagedAttachments({
+      userId,
+      chatId,
+      userMessageId,
+      assistantMessageId,
+      stagedAttachmentIds,
+      stagedAttachmentKeys,
+    });
     await deleteScratchpadFiles(assistantMessageId);
   }
   await handleChatGenerationError(error, signal, chatId, emit);
@@ -479,6 +493,8 @@ export const generateChatResponse = inngest.createFunction(
       accumulatedText: "",
       accumulatedReasoning: "",
       completedTools: [],
+      stagedAttachmentIds: [],
+      stagedAttachmentKeys: [],
     };
 
     const assistantRowState = { persisted: isApprovalResume };
@@ -493,6 +509,9 @@ export const generateChatResponse = inngest.createFunction(
         accumulatedReasoning: accumulator.accumulatedReasoning,
         completedTools: accumulator.completedTools,
         isUpdate: assistantRowState.persisted,
+        userId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
       });
 
     try {
@@ -622,6 +641,20 @@ export const generateChatResponse = inngest.createFunction(
         ? await loadEnabledUiTemplateSummaries(userId)
         : [];
 
+      const filePersistenceCtx = {
+        userId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
+      };
+      const persistedMcpTools = wrapToolMapWithFilePersistence(
+        mcpState.mcpTools,
+        filePersistenceCtx,
+      );
+      const persistedSubagentMcpTools = wrapToolMapWithFilePersistence(
+        mcpState.subagentMcpTools,
+        filePersistenceCtx,
+      );
+
       const {
         allTools,
         hasAnyTools,
@@ -634,8 +667,8 @@ export const generateChatResponse = inngest.createFunction(
         chatId,
         assistantMessageId,
         isToolCallingModel,
-        mcpTools: mcpState.mcpTools,
-        subagentMcpTools: mcpState.subagentMcpTools,
+        mcpTools: persistedMcpTools,
+        subagentMcpTools: persistedSubagentMcpTools,
         toolSourceMap: mcpState.toolSourceMap,
         toolServerIdMap: mcpState.toolServerIdMap,
         selectedTools,
@@ -820,6 +853,10 @@ export const generateChatResponse = inngest.createFunction(
         persistAbortedResponse,
         emit,
         assistantRowState.persisted,
+        userId,
+        accumulator.stagedAttachmentIds,
+        accumulator.stagedAttachmentKeys,
+        userMessageId,
       );
     } finally {
       chatApprovalRegistry.cancel(assistantMessageId);
