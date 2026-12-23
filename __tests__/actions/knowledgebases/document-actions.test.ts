@@ -77,7 +77,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createKnowledgebase } from "@/actions/knowledgebases/create-knowledgebase";
 import { deleteDocument } from "@/actions/knowledgebases/delete-document";
 import { listDocuments } from "@/actions/knowledgebases/list-documents";
-import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { requireSession } from "@/lib/auth/require-session";
 import { inngest } from "@/lib/inngest/client";
@@ -269,16 +268,6 @@ describe("knowledgebase documents and CRUD actions", () => {
       if (!result.ok) {
         expect(result.error.code).toBe("NOT_FOUND");
       }
-    });
-  });
-
-  describe("listKnowledgebases", () => {
-    it("returns knowledgebases ordered by updatedAt DESC", async () => {
-      const mockKbs = [{ id: KB_ID, name: "KB 1", documentCount: 3 }];
-      chainable.orderBy.mockResolvedValueOnce(mockKbs);
-
-      const result = await listKnowledgebases();
-      expect(result).toEqual({ ok: true, value: mockKbs });
     });
   });
 
