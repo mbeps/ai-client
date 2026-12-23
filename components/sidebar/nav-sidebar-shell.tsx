@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type * as React from "react";
 import { toast } from "sonner";
+import { MobileSidebarDrawer } from "@/components/sidebar/mobile-sidebar-drawer";
 import {
   Sidebar,
   SidebarContent,
@@ -58,70 +59,90 @@ export function NavSidebarShell({
     if (isMobile) setOpenMobile(false);
   };
 
-  return (
-    <Sidebar {...props}>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Back to Home">
-              <Link
-                href={ROUTES.HOME.path}
-                className="font-semibold"
-                onClick={closeMobileSidebar}
-              >
-                <ChevronLeft className="size-4" />
-                <span>Back to Home</span>
+  const header = (
+    <SidebarHeader>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild tooltip="Back to Home">
+            <Link
+              href={ROUTES.HOME.path}
+              className="font-semibold"
+              onClick={closeMobileSidebar}
+            >
+              <ChevronLeft className="size-4" />
+              <span>Back to Home</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarSeparator className="mx-0 my-2" />
+        <SidebarMenuItem>{headerContent}</SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarHeader>
+  );
+
+  const navContent = (
+    <SidebarGroup>
+      <SidebarMenu>
+        {navigation.map((item) => (
+          <SidebarMenuItem key={item.name}>
+            <SidebarMenuButton
+              asChild
+              isActive={isItemActive(item, pathname)}
+              tooltip={item.name}
+            >
+              <Link href={item.href} onClick={closeMobileSidebar}>
+                <item.icon className="size-4" />
+                <span>{item.name}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarSeparator className="mx-0 my-2" />
-          <SidebarMenuItem>{headerContent}</SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
+  );
 
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            {navigation.map((item) => (
-              <SidebarMenuItem key={item.name}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={isItemActive(item, pathname)}
-                  tooltip={item.name}
-                >
-                  <Link href={item.href} onClick={closeMobileSidebar}>
-                    <item.icon className="size-4" />
-                    <span>{item.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-      </SidebarContent>
+  const footer = (
+    <SidebarFooter>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            onClick={async () => {
+              try {
+                await authClient.signOut();
+                resetClientState();
+                router.replace(ROUTES.AUTH.LOGIN.path);
+              } catch {
+                toast.error("Failed to sign out");
+              }
+            }}
+            className="text-destructive hover:text-destructive focus:text-destructive"
+          >
+            <LogOut className="size-4" />
+            <span>Log out</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarFooter>
+  );
 
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={async () => {
-                try {
-                  await authClient.signOut();
-                  resetClientState();
-                  router.replace(ROUTES.AUTH.LOGIN.path);
-                } catch {
-                  toast.error("Failed to sign out");
-                }
-              }}
-              className="text-destructive hover:text-destructive focus:text-destructive"
-            >
-              <LogOut className="size-4" />
-              <span>Log out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+  return (
+    <>
+      <MobileSidebarDrawer>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          {header}
+          {navContent}
+        </div>
+        {footer}
+      </MobileSidebarDrawer>
+
+      {!isMobile && (
+        <Sidebar {...props}>
+          {header}
+          <SidebarContent>{navContent}</SidebarContent>
+          {footer}
+          <SidebarRail />
+        </Sidebar>
+      )}
+    </>
   );
 }

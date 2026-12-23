@@ -2,11 +2,10 @@
 
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { MobileSidebarDrawer } from "@/components/sidebar/mobile-sidebar-drawer";
 import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
 import { SidebarWorkflows } from "@/components/sidebar/sidebar-workflows";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
-import { useSidebar } from "@/components/ui/sidebar";
 
 function DrawerTabs({
   children,
@@ -26,8 +25,7 @@ function DrawerTabs({
   }, [tab]);
 
   return (
-    <div className="flex min-h-0 flex-col">
-      <DrawerTitle className="sr-only">Navigation</DrawerTitle>
+    <>
       {tab !== "menu" && (
         <Button
           ref={backRef}
@@ -70,7 +68,7 @@ function DrawerTabs({
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -79,31 +77,9 @@ export function AppSidebarDrawer({
 }: {
   children: (openWorkflows: () => void) => ReactNode;
 }) {
-  const { isMobile, openMobile, setOpenMobile } = useSidebar();
-
-  useEffect(() => {
-    if (!isMobile && openMobile) setOpenMobile(false);
-  }, [isMobile, openMobile, setOpenMobile]);
-
   return (
-    <Drawer
-      open={isMobile && openMobile}
-      onOpenChange={setOpenMobile}
-      autoFocus
-    >
-      <DrawerContent
-        aria-describedby={undefined}
-        className="pb-[env(safe-area-inset-bottom)] data-[vaul-drawer-direction=bottom]:max-h-[90dvh] [&_[data-sidebar=menu-button]]:min-h-11"
-        onCloseAutoFocus={(event) => {
-          // The app header toggles the drawer through SidebarProvider, not DrawerTrigger.
-          event.preventDefault();
-          document
-            .querySelector<HTMLElement>('[data-sidebar="trigger"]')
-            ?.focus();
-        }}
-      >
-        <DrawerTabs>{children}</DrawerTabs>
-      </DrawerContent>
-    </Drawer>
+    <MobileSidebarDrawer>
+      <DrawerTabs>{children}</DrawerTabs>
+    </MobileSidebarDrawer>
   );
 }
