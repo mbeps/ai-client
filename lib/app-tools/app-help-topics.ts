@@ -41,7 +41,7 @@ export const APP_HELP_TOPICS: readonly AppHelpTopicEntry[] = [
     guide:
       `Welcome to the AI Client workspace (${ROUTES.HOME.path}).\n` +
       `Use the sidebar to switch between Chats (${ROUTES.CHATS.path}), Projects (${ROUTES.PROJECTS.path}), ` +
-      `Agents (${ROUTES.AGENTS.path}), Workflows (${ROUTES.WORKFLOWS.AUTOMATIONS.path}), ` +
+      `Agents (${ROUTES.AGENTS.path}), Workflow Builder (${ROUTES.WORKFLOWS.AUTOMATIONS.path}), ` +
       `Knowledge Bases (${ROUTES.KNOWLEDGEBASES.path}), and Settings (${ROUTES.SETTINGS.APP.path}).\n` +
       `Available help topics: connectors, providers, projects, agents, workflows, skills, prompts, knowledgebases, memory, tools, settings.`,
   },
@@ -119,7 +119,7 @@ export const APP_HELP_TOPICS: readonly AppHelpTopicEntry[] = [
   },
   {
     topic: "workflows",
-    title: "Visual DAG Workflows",
+    title: "Workflow Builder",
     route: ROUTES.WORKFLOWS.AUTOMATIONS.path,
     summary: "Building multi-step AI DAG automations, triggers, and webhooks.",
     keywords: [

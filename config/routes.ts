@@ -37,8 +37,8 @@ const API_BASE = "/api" as const;
 /** Base path segment for translation workflows. */
 const TRANSLATION_BASE = "/translation" as const;
 
-/** Base path segment for visual DAG workflows. */
-const WORKFLOWS_BASE = "/workflows" as const;
+/** Base path segment for Workflow Builder (visual DAG workflows). */
+const WORKFLOWS_BASE = "/workflow-builder" as const;
 
 /** Base path segment for jobs. */
 const JOBS_BASE = "/jobs" as const;
@@ -189,7 +189,7 @@ export const ROUTES = {
     },
     AUTOMATIONS: {
       path: WORKFLOWS_BASE,
-      name: "Workflows",
+      name: "Workflow Builder",
       new: `${WORKFLOWS_BASE}/new` as const,
       detail: (id: string) => `${WORKFLOWS_BASE}/${id}` as const,
       runs: (workflowId: string, runId: string) =>

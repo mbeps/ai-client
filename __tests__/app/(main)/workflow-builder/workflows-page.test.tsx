@@ -33,7 +33,7 @@ vi.mock("@/components/workflows/editor/workflow-card", () => ({
   ),
 }));
 
-import WorkflowsPage from "@/app/(main)/workflows/page";
+import WorkflowsPage from "@/app/(main)/workflow-builder/page";
 
 describe("WorkflowsPage", () => {
   beforeEach(() => {
@@ -48,8 +48,8 @@ describe("WorkflowsPage", () => {
 
     await expect(
       WorkflowsPage({ searchParams: Promise.resolve({ runId: "run-99" }) }),
-    ).rejects.toThrow("NEXT_REDIRECT:/workflows/wf-42/run-99");
-    expect(mockRedirect).toHaveBeenCalledWith("/workflows/wf-42/run-99");
+    ).rejects.toThrow("NEXT_REDIRECT:/workflow-builder/wf-42/run-99");
+    expect(mockRedirect).toHaveBeenCalledWith("/workflow-builder/wf-42/run-99");
   });
 
   it("renders distinct error state instead of empty state when listWorkflows fails", async () => {

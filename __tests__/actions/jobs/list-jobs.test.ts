@@ -487,7 +487,7 @@ describe("listJobs Server Action", () => {
         startedAt: null,
         endedAt: null,
         entityId: "deleted-run-id",
-        url: "/workflows?runId=deleted-run-id",
+        url: "/workflow-builder?runId=deleted-run-id",
       };
 
       mockFetchUserInngestRuns.mockResolvedValueOnce({

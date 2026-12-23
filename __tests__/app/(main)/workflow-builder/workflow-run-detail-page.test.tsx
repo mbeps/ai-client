@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import { notFound } from "next/navigation";
-import WorkflowRunDetailPage from "@/app/(main)/workflows/[id]/[runId]/page";
+import WorkflowRunDetailPage from "@/app/(main)/workflow-builder/[id]/[runId]/page";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,

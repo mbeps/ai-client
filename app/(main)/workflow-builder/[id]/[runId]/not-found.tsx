@@ -11,7 +11,7 @@ export default function WorkflowRunNotFound() {
       title="Workflow run not found"
       description="This workflow execution run doesn't exist or you don't have permission to access it."
       linkHref={ROUTES.WORKFLOWS.AUTOMATIONS.path}
-      linkLabel="Back to Workflows"
+      linkLabel="Back to Workflow Builder"
       linkIcon={Workflow}
     />
   );

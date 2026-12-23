@@ -52,7 +52,7 @@ const ROUTE_LABELS: Record<string, string> = {
   memory: "Memory",
   app: "App",
   prompts: "Prompts",
-  workflows: "Workflows",
+  "workflow-builder": "Workflow Builder",
   translation: "Translation",
   new: "New",
 };
@@ -101,7 +101,7 @@ function selectResolverKey(
 ): keyof typeof DYNAMIC_SEGMENT_RESOLVERS | null {
   if (pathname.startsWith(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
     if (prevSegment && UUID_REGEX.test(prevSegment)) return "workflowRun";
-    if (prevSegment === "workflows") return "workflows";
+    if (prevSegment === "workflow-builder") return "workflows";
     return null;
   }
   if (prevSegment && prevSegment in DYNAMIC_SEGMENT_RESOLVERS) {

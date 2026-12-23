@@ -11,8 +11,8 @@ import RootNotFound from "@/app/not-found";
 import PromptNotFound from "@/app/settings/prompts/[id]/not-found";
 import SkillNotFound from "@/app/settings/skills/[id]/not-found";
 import ConnectorNotFound from "@/app/settings/connectors/[id]/not-found";
-import WorkflowRunNotFound from "@/app/(main)/workflows/[id]/[runId]/not-found";
-import WorkflowNotFound from "@/app/(main)/workflows/[id]/not-found";
+import WorkflowRunNotFound from "@/app/(main)/workflow-builder/[id]/[runId]/not-found";
+import WorkflowNotFound from "@/app/(main)/workflow-builder/[id]/not-found";
 import { ROUTES } from "@/config/routes";
 
 describe("Not Found Pages", () => {
@@ -96,14 +96,14 @@ describe("Not Found Pages", () => {
   it("renders WorkflowNotFound with link to workflows", () => {
     render(<WorkflowNotFound />);
     expect(screen.getByText("Workflow not found")).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /back to workflows/i });
+    const link = screen.getByRole("link", { name: /back to workflow builder/i });
     expect(link).toHaveAttribute("href", ROUTES.WORKFLOWS.AUTOMATIONS.path);
   });
 
   it("renders WorkflowRunNotFound with link to workflows", () => {
     render(<WorkflowRunNotFound />);
     expect(screen.getByText("Workflow run not found")).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /back to workflows/i });
+    const link = screen.getByRole("link", { name: /back to workflow builder/i });
     expect(link).toHaveAttribute("href", ROUTES.WORKFLOWS.AUTOMATIONS.path);
   });
 });
