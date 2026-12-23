@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   Brain,
   BrainCircuit,
   Command,
@@ -65,6 +66,11 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
     href: ROUTES.SETTINGS.INTERACTIVE_UI.path,
     icon: LayoutGrid,
   },
+  {
+    name: "Import / Export",
+    href: ROUTES.SETTINGS.DATA.path,
+    icon: ArrowLeftRight,
+  },
 ];
 
 const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
@@ -76,6 +82,7 @@ const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
   "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],
   "Interactive UI": [ROUTES.SETTINGS.INTERACTIVE_UI.path],
   Memory: [ROUTES.SETTINGS.MEMORY.path],
+  "Import / Export": [ROUTES.SETTINGS.DATA.path],
 };
 
 /**

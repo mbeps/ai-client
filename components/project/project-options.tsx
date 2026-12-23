@@ -1,10 +1,11 @@
 "use client";
-import { Edit2, Trash2 } from "lucide-react";
+import { Download, Edit2, Trash2 } from "lucide-react";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { renameProject } from "@/actions/projects/rename-project";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
+import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Project } from "@/types/project/project";
 
@@ -45,6 +46,16 @@ export function ProjectOptions({ project }: { project: Project }) {
       label: "Rename Project",
       icon: <Edit2 className="mr-2 h-4 w-4" />,
       onClick: () => setShowRename(true),
+    },
+    {
+      label: "Export Project",
+      icon: <Download className="mr-2 h-4 w-4" />,
+      onClick: () =>
+        void exportEntityToJson(
+          { sections: ["projects"], filters: { projectIds: [project.id] } },
+          "project",
+          project.name,
+        ),
     },
     {
       label: "Delete Project",

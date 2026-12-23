@@ -255,7 +255,7 @@ const registryModelSchema = z.object({
  *
  * @author Maruf Bepary
  */
-const registryProviderSchema = z.object({
+export const registryProviderSchema = z.object({
   name: z.string().min(1).max(100),
   baseUrl: providerBaseUrlSchema,
   requiresKey: z.boolean(),
@@ -266,63 +266,6 @@ const registryProviderSchema = z.object({
 });
 
 /**
- * Validates the complete provider registry export format.
- * Includes version for future compatibility and export timestamp.
- * Providers array capped at 100 for practical limits and total models at 5,000.
- * Use for exporting and importing the entire provider and model registry.
- *
- * @author Maruf Bepary
- */
-export const registryExportSchema = z
-  .object({
-    version: z.literal("1"),
-    exportedAt: z.iso.datetime(),
-    providers: z.array(registryProviderSchema).max(100),
-  })
-  .superRefine((data, ctx) => {
-    const seenNames = new Set<string>();
-    let totalModels = 0;
-
-    data.providers.forEach((provider, index) => {
-      if (seenNames.has(provider.name)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["providers", index, "name"],
-          message: `Duplicate provider name "${provider.name}" in import payload`,
-        });
-      }
-      seenNames.add(provider.name);
-      totalModels += provider.models.length;
-    });
-
-    if (totalModels > 5000) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["providers"],
-        message: "Total imported models must not exceed 5,000",
-      });
-    }
-  });
-
-/**
- * Validates input parameters for exporting provider registries.
- * Optionally limits export to a subset of provider IDs.
- *
- * @author Maruf Bepary
- */
-export const exportProviderRegistryInputSchema = z.object({
-  providerIds: z.array(idField).max(100).optional(),
-});
-
-/**
- * Validates input payload for importing full provider registries.
- * Alias for the versioned registry export schema.
- *
- * @author Maruf Bepary
- */
-export const importProviderRegistryInputSchema = registryExportSchema;
-
-/**
  * Union type representing the supported capabilities of a provider model: chat, embedding, or both.
  *
  * @author Maruf Bepary
@@ -330,9 +273,7 @@ export const importProviderRegistryInputSchema = registryExportSchema;
 export type ProviderModelType = z.infer<typeof providerModelTypeSchema>;
 
 /**
- * Validates input for importing a provider registry.
- * Must conform to the registryExportSchema format.
- * Allows bulk import of providers and models.
+ * TypeScript type for create provider input.
  *
  * @author Maruf Bepary
  */
@@ -358,28 +299,3 @@ export type CreateModelInput = z.infer<typeof createModelSchema>;
  * @author Maruf Bepary
  */
 export type UpdateModelInput = z.infer<typeof updateModelSchema>;
-
-/**
- * TypeScript type for complete registry export.
- *
- * @author Maruf Bepary
- */
-export type RegistryExport = z.infer<typeof registryExportSchema>;
-
-/**
- * TypeScript type for export provider registry input.
- *
- * @author Maruf Bepary
- */
-export type ExportProviderRegistryInput = z.infer<
-  typeof exportProviderRegistryInputSchema
->;
-
-/**
- * TypeScript type for import provider registry input.
- *
- * @author Maruf Bepary
- */
-export type ImportProviderRegistryInput = z.infer<
-  typeof importProviderRegistryInputSchema
->;

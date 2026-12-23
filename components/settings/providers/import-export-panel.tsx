@@ -3,16 +3,20 @@
 import { Download, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { exportProviderRegistry } from "@/actions/providers/export-registry";
-import { importProviderRegistry } from "@/actions/providers/import-registry";
+import { exportData } from "@/actions/data-transfer/export-data";
+import { importData } from "@/actions/data-transfer/import-data";
 import { Button } from "@/components/ui/button";
 import { useApiError } from "@/hooks/use-api-error";
+import {
+  downloadJson,
+  sanitizeExportFilename,
+} from "@/lib/data-transfer/download-json";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import { importProviderRegistryInputSchema } from "@/schemas/providers/provider-registry";
+import {
+  dataExportPayloadSchema,
+  MAX_IMPORT_FILE_BYTES,
+} from "@/schemas/data-transfer/data-transfer";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
-
-/** Upper bound for an import file, checked before reading it into memory. */
-const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
  * Represents import export panel props.
@@ -23,26 +27,6 @@ type ImportExportPanelProps = {
   providers: AiProviderRow[];
   onRefresh: () => Promise<void>;
 };
-
-/**
- * Performs download json.
- *
- * @param filename - Target filename
- * @param content - Text content
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function downloadJson(filename: string, content: object): void {
-  const blob = new Blob([JSON.stringify(content, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 /**
  * Provides buttons to export and import the complete provider registry and model configurations.
@@ -63,7 +47,7 @@ export function ImportExportPanel({
   const exportAll = async (): Promise<void> => {
     setIsBusy(true);
     try {
-      const res = await exportProviderRegistry();
+      const res = await exportData({ sections: ["providers"] });
       if (!res.ok) {
         toast.error(res.error.message || "Failed to export registry");
         return;
@@ -85,17 +69,15 @@ export function ImportExportPanel({
   ): Promise<void> => {
     setIsBusy(true);
     try {
-      const res = await exportProviderRegistry({
-        providerIds: [providerId],
+      const res = await exportData({
+        sections: ["providers"],
+        filters: { providerIds: [providerId] },
       });
       if (!res.ok) {
         toast.error(res.error.message || "Failed to export provider");
         return;
       }
-      downloadJson(
-        `provider-${providerName.toLowerCase().replaceAll(" ", "-")}.json`,
-        res.value,
-      );
+      downloadJson(sanitizeExportFilename("provider", providerName), res.value);
       toast.success(`Exported ${providerName}`);
     } catch (error) {
       toast.error(
@@ -110,7 +92,7 @@ export function ImportExportPanel({
     setIsBusy(true);
     try {
       if (file.size > MAX_IMPORT_FILE_BYTES) {
-        toast.error("Import file is too large (max 5 MB)");
+        toast.error("Import file is too large (max 25 MB)");
         return;
       }
       let json: unknown;
@@ -120,26 +102,30 @@ export function ImportExportPanel({
         toast.error("Import file is not valid JSON");
         return;
       }
-      const parsed = importProviderRegistryInputSchema.safeParse(json);
+      const parsed = dataExportPayloadSchema.safeParse(json);
       if (!parsed.success) {
         toast.error(parsed.error.issues[0]?.message ?? "Invalid registry file");
         return;
       }
-      const res = await importProviderRegistry(parsed.data);
+      const res = await importData({
+        payload: parsed.data,
+        sections: ["providers"],
+        conflictStrategy: "overwrite",
+      });
       if (!res.ok) {
         if (!handleApiError(res.error)) {
           toast.error(res.error.message || "Failed to import registry");
         }
         return;
       }
-      const result = res.value;
+      const { created, updated, skipped } = res.value.counts.providers;
       invalidateProviderRegistryCache(undefined, { silent: true });
       await onRefresh();
 
       const message =
-        result.providersUpdated > 0
-          ? `Imported: ${result.providersCreated} created, ${result.providersUpdated} updated, ${result.modelsCreated} models`
-          : `Imported: ${result.providersCreated} providers, ${result.modelsCreated} models`;
+        updated > 0
+          ? `Imported: ${created} created, ${updated} updated, ${skipped} skipped`
+          : `Imported: ${created} providers`;
       toast.success(message);
     } catch (error) {
       toast.error(

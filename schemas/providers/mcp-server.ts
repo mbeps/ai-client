@@ -36,7 +36,7 @@ const SENSITIVE_QUERY_PARAM_NAMES = new Set([
 /**
  * Checks whether a URL carries embedded userinfo or sensitive query parameters.
  */
-function hasUrlCredentials(rawUrl: string): boolean {
+export function hasUrlCredentials(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.username || parsed.password) {

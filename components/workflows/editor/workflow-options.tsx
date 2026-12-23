@@ -1,11 +1,12 @@
 "use client";
 
-import { Edit2, Trash2 } from "lucide-react";
+import { Download, Edit2, Trash2 } from "lucide-react";
 import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
 import { renameWorkflow } from "@/actions/workflows/rename-workflow";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
+import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import type { WorkflowItem } from "@/types/workflows/workflow";
 
 /**
@@ -35,6 +36,16 @@ export function WorkflowOptions({ workflow }: { workflow: WorkflowItem }) {
       label: "Rename Workflow",
       icon: <Edit2 className="mr-2 h-4 w-4" />,
       onClick: () => setShowRename(true),
+    },
+    {
+      label: "Export Workflow",
+      icon: <Download className="mr-2 h-4 w-4" />,
+      onClick: () =>
+        void exportEntityToJson(
+          { sections: ["workflows"], filters: { workflowIds: [workflow.id] } },
+          "workflow",
+          workflow.name,
+        ),
     },
     {
       label: "Delete Workflow",
