@@ -141,6 +141,20 @@ export function createDefaultWorkflowNode(
           secretHeaderName: "x-webhook-secret",
         },
       };
+    case "schedule_trigger":
+      return {
+        id,
+        type,
+        name: "Schedule Trigger",
+        position,
+        data: {
+          kind: "schedule_trigger",
+          variableName: buildUniqueVarName("schedule", existingNodes),
+          cronExpression: "0 9 * * *",
+          timezone: "UTC",
+          enabled: true,
+        },
+      };
     case "ai_step":
       return {
         id,

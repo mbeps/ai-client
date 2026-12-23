@@ -165,13 +165,21 @@ describe("buildWorkflowPayload", () => {
   it("creates all remaining default node types and auto-layouts nodes with valid and dangling edges", () => {
     const trigger = createDefaultWorkflowNode("manual_trigger", { x: 0, y: 0 }, []);
     const webhook = createDefaultWorkflowNode("webhook_trigger", { x: 0, y: 0 }, [trigger]);
-    const ai = createDefaultWorkflowNode("ai_step", { x: 0, y: 0 }, [trigger, webhook]);
-    const cond = createDefaultWorkflowNode("if_condition", { x: 0, y: 0 }, [trigger, webhook, ai]);
-    const loop = createDefaultWorkflowNode("loop", { x: 0, y: 0 }, [trigger, webhook, ai, cond]);
-    const filter = createDefaultWorkflowNode("filter", { x: 0, y: 0 }, [trigger, webhook, ai, cond, loop]);
-    const http = createDefaultWorkflowNode("http_request", { x: 0, y: 0 }, [trigger, webhook, ai, cond, loop, filter]);
+    const schedule = createDefaultWorkflowNode("schedule_trigger", { x: 0, y: 0 }, [trigger, webhook]);
+    const ai = createDefaultWorkflowNode("ai_step", { x: 0, y: 0 }, [trigger, webhook, schedule]);
+    const cond = createDefaultWorkflowNode("if_condition", { x: 0, y: 0 }, [trigger, webhook, schedule, ai]);
+    const loop = createDefaultWorkflowNode("loop", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond]);
+    const filter = createDefaultWorkflowNode("filter", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond, loop]);
+    const http = createDefaultWorkflowNode("http_request", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond, loop, filter]);
 
     expect(webhook.data.kind).toBe("webhook_trigger");
+    expect(schedule.data).toMatchObject({
+      kind: "schedule_trigger",
+      variableName: "schedule1",
+      cronExpression: "0 9 * * *",
+      timezone: "UTC",
+      enabled: true,
+    });
     expect(ai.data.kind).toBe("ai_step");
     expect(cond.data.kind).toBe("if_condition");
     expect(loop.data.kind).toBe("loop");

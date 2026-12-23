@@ -6,6 +6,7 @@ import {
   jsonb,
   pgTable,
   text,
+  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
@@ -181,7 +182,9 @@ export const workflowRun = pgTable(
       .notNull()
       .references(() => workflow.id, { onDelete: "cascade" }),
     userId: userForeignKeyColumn(),
-    triggerType: text("trigger_type", { enum: ["manual", "webhook"] })
+    triggerType: text("trigger_type", {
+      enum: ["manual", "webhook", "schedule"],
+    })
       .notNull()
       .default("manual"),
     status: text("status", {
@@ -230,11 +233,42 @@ export const workflowRun = pgTable(
     ),
     check(
       "workflow_run_trigger_type_check",
-      sql`${table.triggerType} in ('manual', 'webhook')`,
+      sql`${table.triggerType} in ('manual', 'webhook', 'schedule')`,
     ),
     check(
       "workflow_run_status_check",
       sql`${table.status} in ('pending', 'running', 'awaiting_review', 'awaiting_tool_approval', 'completed', 'failed')`,
+    ),
+  ],
+);
+
+/**
+ * Persisted schedule registrations synced from `schedule_trigger` workflow nodes.
+ * Deliberately omits a FK to `workflow_node.id` so node replacements on save preserve `lastRunAt`.
+ */
+export const workflowSchedule = pgTable(
+  "workflow_schedule",
+  {
+    id: entityIdColumn(),
+    workflowId: text("workflow_id")
+      .notNull()
+      .references(() => workflow.id, { onDelete: "cascade" }),
+    nodeId: text("node_id").notNull(),
+    cronExpression: text("cron_expression").notNull(),
+    timezone: text("timezone").notNull().default("UTC"),
+    enabled: boolean("enabled").notNull().default(true),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    ...timestampColumns(),
+  },
+  (table) => [
+    uniqueIndex("workflow_schedule_workflow_id_node_id_idx").on(
+      table.workflowId,
+      table.nodeId,
+    ),
+    index("workflow_schedule_enabled_next_run_at_idx").on(
+      table.enabled,
+      table.nextRunAt,
     ),
   ],
 );
@@ -253,3 +287,6 @@ export type NewWorkflowEdgeRow = typeof workflowEdge.$inferInsert;
 
 export type WorkflowRunRow = typeof workflowRun.$inferSelect;
 export type NewWorkflowRunRow = typeof workflowRun.$inferInsert;
+
+export type WorkflowScheduleRow = typeof workflowSchedule.$inferSelect;
+export type NewWorkflowScheduleRow = typeof workflowSchedule.$inferInsert;

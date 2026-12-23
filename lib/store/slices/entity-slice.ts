@@ -247,6 +247,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     nodeCount: row.nodeCount ?? 0,
     hasManualTrigger: Boolean(row.hasManualTrigger),
     hasWebhookTrigger: Boolean(row.hasWebhookTrigger),
+    hasScheduleTrigger: Boolean(row.hasScheduleTrigger),
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),

@@ -266,13 +266,25 @@ export const executeWorkflowRun = inngest.createFunction(
     let activeWorkbookFilePath: string | null = null;
     let activeArtifact: ArtifactData | null = null;
 
+    const scheduleMeta = runRow.initialData?.schedule as
+      | { nodeId?: unknown }
+      | undefined;
+    const activeScheduleNodeId =
+      typeof scheduleMeta?.nodeId === "string"
+        ? scheduleMeta.nodeId
+        : undefined;
+
     for (let idx = 0; idx < sortedNodes.length; idx++) {
       const node = sortedNodes[idx];
       if (allLoopBodyNodeIds.has(node.id)) {
         continue;
       }
 
-      const eligibility = isInactiveTriggerNode(node, runRow.triggerType)
+      const eligibility = isInactiveTriggerNode(
+        node,
+        runRow.triggerType,
+        activeScheduleNodeId,
+      )
         ? "skip"
         : resolveNodeExecutionEligibility(
             node.id,

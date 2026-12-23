@@ -22,6 +22,7 @@ import {
   remapIds,
   resolveConflictName,
 } from "@/lib/data-transfer/import-helpers";
+import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import type {
   DataExportPayload,
   DataTransferSection,
@@ -29,6 +30,7 @@ import type {
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
+  type WorkflowNode,
   type WorkflowNodeData,
   type WorkflowNodeType,
 } from "@/types/workflows/workflow";
@@ -140,6 +142,7 @@ export async function importWorkflows(
     }
 
     const nodeIdMap = new Map<string, string>();
+    const syncedNodes: WorkflowNode[] = [];
     if (incoming.nodes && incoming.nodes.length > 0) {
       const nodeRows = incoming.nodes.map((n) => {
         const newId = crypto.randomUUID();
@@ -154,6 +157,10 @@ export async function importWorkflows(
         };
       });
       await ctx.tx.insert(workflowNode).values(nodeRows);
+      syncedNodes.push(...nodeRows);
+    }
+    if (isOverwrite || syncedNodes.length > 0) {
+      await syncWorkflowSchedules(ctx.tx, targetWorkflowId, syncedNodes);
     }
 
     if (incoming.edges && incoming.edges.length > 0) {

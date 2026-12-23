@@ -13,7 +13,10 @@ export function mapRunRowToWorkflowRun(row: WorkflowRunRow): WorkflowRunItem {
     id: row.id,
     workflowId: row.workflowId,
     userId: row.userId,
-    triggerType: row.triggerType === "webhook" ? "webhook" : "manual",
+    triggerType:
+      row.triggerType === "webhook" || row.triggerType === "schedule"
+        ? row.triggerType
+        : "manual",
     status: row.status as WorkflowRunStatus,
     currentNodeId: row.currentNodeId ?? null,
     dryRun: Boolean(row.dryRun),

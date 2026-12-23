@@ -327,13 +327,16 @@ export async function executeSingleWorkflowNode(
 
   if (
     node.data.kind === "manual_trigger" ||
-    node.data.kind === "webhook_trigger"
+    node.data.kind === "webhook_trigger" ||
+    node.data.kind === "schedule_trigger"
   ) {
-    const seed =
-      initialData[node.data.variableName] ??
-      (node.data.kind === "webhook_trigger"
+    const fallbackSeed =
+      node.data.kind === "webhook_trigger"
         ? (initialData.webhook ?? initialData)
-        : initialData);
+        : node.data.kind === "schedule_trigger"
+          ? (initialData.schedule ?? initialData)
+          : initialData;
+    const seed = initialData[node.data.variableName] ?? fallbackSeed;
     return {
       status: "completed",
       activeHandles: ["main"],

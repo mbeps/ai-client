@@ -301,14 +301,68 @@ describe("isInactiveTriggerNode", () => {
       position: { x: 0, y: 0 },
       data: { kind: "webhook_trigger", variableName: "webhook" },
     };
+    const scheduleNode: WorkflowNode = {
+      id: "t-schedule",
+      type: "schedule_trigger",
+      name: "Schedule",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "schedule_trigger",
+        variableName: "schedule",
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    };
     const aiNode = makeNode("ai-1", "ai_step");
 
     expect(isInactiveTriggerNode(webhookNode, "manual")).toBe(true);
+    expect(isInactiveTriggerNode(scheduleNode, "manual")).toBe(true);
     expect(isInactiveTriggerNode(manualNode, "manual")).toBe(false);
     expect(isInactiveTriggerNode(manualNode, "webhook")).toBe(true);
+    expect(isInactiveTriggerNode(scheduleNode, "webhook")).toBe(true);
     expect(isInactiveTriggerNode(webhookNode, "webhook")).toBe(false);
+    expect(isInactiveTriggerNode(manualNode, "schedule")).toBe(true);
+    expect(isInactiveTriggerNode(webhookNode, "schedule")).toBe(true);
+    expect(isInactiveTriggerNode(scheduleNode, "schedule")).toBe(false);
+    expect(isInactiveTriggerNode(webhookNode, undefined)).toBe(false);
     expect(isInactiveTriggerNode(aiNode, "manual")).toBe(false);
     expect(isInactiveTriggerNode(aiNode, "webhook")).toBe(false);
+    expect(isInactiveTriggerNode(aiNode, "schedule")).toBe(false);
+  });
+
+  it("skips non-matching schedule_trigger nodes when activeScheduleNodeId is provided", () => {
+    const schedA: WorkflowNode = {
+      id: "t-schedule-a",
+      type: "schedule_trigger",
+      name: "Schedule A",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "schedule_trigger",
+        variableName: "scheduleA",
+        cronExpression: "* * * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    };
+    const schedB: WorkflowNode = {
+      id: "t-schedule-b",
+      type: "schedule_trigger",
+      name: "Schedule B",
+      position: { x: 0, y: 100 },
+      data: {
+        kind: "schedule_trigger",
+        variableName: "scheduleB",
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: false,
+      },
+    };
+
+    expect(isInactiveTriggerNode(schedA, "schedule", "t-schedule-a")).toBe(false);
+    expect(isInactiveTriggerNode(schedB, "schedule", "t-schedule-a")).toBe(true);
+    expect(isInactiveTriggerNode(schedA, "schedule", undefined)).toBe(false);
+    expect(isInactiveTriggerNode(schedB, "schedule", undefined)).toBe(false);
   });
 
   it("hasInvalidEdgeEndpoints detects missing source or target nodes", () => {

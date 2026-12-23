@@ -18,6 +18,7 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { assertWorkflowAgentsOwned } from "@/lib/workflows/assert-workflow-agents-owned";
 import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owned";
+import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import {
   buildDefaultWorkflowGraph,
   insertWorkflowGraph,
@@ -130,7 +131,9 @@ export async function createWorkflowForUser(
   const allSubagentIds = collectAllWorkflowSubagentIds(subagentIds, nodes);
   const webhookSecret = randomBytes(32).toString("hex");
 
-  const runInsert = async (tx: Pick<typeof db, "insert">) => {
+  const runInsert = async (
+    tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  ) => {
     const [inserted] = await tx
       .insert(workflow)
       .values({
@@ -153,6 +156,7 @@ export async function createWorkflowForUser(
       .returning();
 
     await insertWorkflowGraph(tx, inserted.id, persistedNodes, persistedEdges);
+    await syncWorkflowSchedules(tx, inserted.id, persistedNodes);
     return inserted;
   };
 
@@ -272,6 +276,7 @@ export async function updateWorkflowForUser(
         .where(eq(workflowNode.workflowId, updated.id));
 
       await insertWorkflowGraph(tx, updated.id, nextNodes, nextEdges);
+      await syncWorkflowSchedules(tx, updated.id, nextNodes);
     }
 
     return updated;
