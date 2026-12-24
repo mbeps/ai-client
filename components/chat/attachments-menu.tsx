@@ -14,7 +14,7 @@ import { SkillsPickerDialog } from "@/components/chat/skills-picker";
 import { ToolPickerDialog } from "@/components/chat/tool-picker/tool-picker-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { McpServer } from "@/types/mcp/mcp-server";

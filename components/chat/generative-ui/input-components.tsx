@@ -2,7 +2,10 @@
 
 import { useBoundProp } from "@json-render/react";
 import { type ReactNode, useId } from "react";
-import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
+import {
+  useGenerativeUIActions,
+  useIsWorkflowGateTarget,
+} from "@/components/chat/generative-ui/generative-ui-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -45,23 +48,35 @@ function isActionBindingLike(value: unknown): value is ActionBindingLike {
   return typeof value === "object" && value !== null && "action" in value;
 }
 
+function hasActionBinding(binding: unknown, actionName: string): boolean {
+  if (!binding) return false;
+  const list = Array.isArray(binding) ? binding : [binding];
+  return list.some((entry) => {
+    if (!isActionBindingLike(entry)) return false;
+    if (entry.action === actionName) return true;
+    return (
+      (isActionBindingLike(entry.onSuccess) &&
+        hasActionBinding(entry.onSuccess, actionName)) ||
+      (isActionBindingLike(entry.onError) &&
+        hasActionBinding(entry.onError, actionName))
+    );
+  });
+}
+
 /**
  * Returns true if an event binding (or any chained `onSuccess`/`onError` action)
  * dispatches the chat follow-up action `sendChatMessage`.
  */
 export function hasSendChatMessageAction(binding: unknown): boolean {
-  if (!binding) return false;
-  const list = Array.isArray(binding) ? binding : [binding];
-  return list.some((entry) => {
-    if (!isActionBindingLike(entry)) return false;
-    if (entry.action === "sendChatMessage") return true;
-    return (
-      (isActionBindingLike(entry.onSuccess) &&
-        hasSendChatMessageAction(entry.onSuccess)) ||
-      (isActionBindingLike(entry.onError) &&
-        hasSendChatMessageAction(entry.onError))
-    );
-  });
+  return hasActionBinding(binding, "sendChatMessage");
+}
+
+/**
+ * Returns true if an event binding (or any chained `onSuccess`/`onError` action)
+ * dispatches the workflow review gate action `submitWorkflowInput`.
+ */
+export function hasSubmitWorkflowInputAction(binding: unknown): boolean {
+  return hasActionBinding(binding, "submitWorkflowInput");
 }
 
 /**
@@ -79,14 +94,21 @@ export const generativeUIInputComponents = {
       size?: "default" | "sm" | "lg";
       disabled?: boolean;
       dispatchesChatMessage?: boolean;
+      dispatchesWorkflowInput?: boolean;
     };
     emit: (event: string) => void;
   }) => {
-    const { sendMessage, isStreaming } = useGenerativeUIActions();
+    const { sendMessage, isStreaming, workflowGate } = useGenerativeUIActions();
+    const isWorkflowGateTarget = useIsWorkflowGateTarget();
     const dispatchesChatMessage = Boolean(props.dispatchesChatMessage);
+    const dispatchesWorkflowInput = Boolean(props.dispatchesWorkflowInput);
     const isDisabled =
       Boolean(props.disabled) ||
-      (dispatchesChatMessage && (isStreaming || !sendMessage));
+      (dispatchesChatMessage && (isStreaming || !sendMessage)) ||
+      (dispatchesWorkflowInput &&
+        (!isWorkflowGateTarget ||
+          !workflowGate?.active ||
+          workflowGate.isSubmitting));
 
     return (
       <Button

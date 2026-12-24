@@ -1,3 +1,4 @@
+import type { DeleteChatFileResult } from "@/types/actions/chats/delete-chat-file";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { AttachmentRow } from "@/types/attachment/attachment-row";
@@ -150,6 +151,19 @@ export type AppState = {
    * @returns Promise resolving when deletion completes on server
    */
   deleteMessageDb: (chatId: string, messageId: string) => Promise<void>;
+
+  /**
+   * Deletes an attachment or external asset reference from a chat message.
+   * Updates store optimistically and rolls back only the target chat on failure.
+   */
+  deleteChatFileDb: (
+    chatId: string,
+    target: {
+      messageId: string;
+      attachmentId?: string;
+      url?: string;
+    },
+  ) => Promise<Result<DeleteChatFileResult, CommonError> | undefined>;
 
   /**
    * Sets the current leaf message (active branch endpoint) in the message tree.
@@ -335,6 +349,23 @@ export type AppState = {
     projectId?: string,
     agentId?: string,
   ) => Promise<string>;
+
+  /**
+   * Forks a chat from a specific persisted message and adds the new chat to the store.
+   */
+  forkChatDb: (
+    chatId: string,
+    messageId: string,
+    title?: string,
+  ) => Promise<Result<ChatRow, CommonError>>;
+
+  /**
+   * Duplicates an entire chat into an independent copy and adds it to the store.
+   */
+  duplicateChatDb: (
+    chatId: string,
+    title?: string,
+  ) => Promise<Result<ChatRow, CommonError>>;
 
   /**
    * Deletes a chat from both local store and database.

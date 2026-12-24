@@ -9,6 +9,10 @@ const mockDelete = vi.fn(() => ({ where: mockDeleteWhere }));
 const mockUpdateWhere = vi.fn();
 const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
 const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
+const mockTransaction = vi.hoisted(() => vi.fn());
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(true),
+);
 const mockUploadObject = vi.fn();
 
 vi.mock("@/drizzle/db", () => ({
@@ -16,7 +20,12 @@ vi.mock("@/drizzle/db", () => ({
     insert: () => mockInsert(),
     delete: () => mockDelete(),
     update: () => mockUpdate(),
+    transaction: mockTransaction,
   },
+}));
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
 }));
 
 vi.mock("@/lib/storage/upload-object", () => ({
@@ -26,6 +35,12 @@ vi.mock("@/lib/storage/upload-object", () => ({
 describe("persistWorkflowArtifact", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTransaction.mockImplementation(
+      async (
+        callback: (tx: { insert: typeof mockInsert }) => Promise<unknown>,
+      ) => callback({ insert: mockInsert }),
+    );
+    mockLockAndCheckUserStorage.mockResolvedValue(true);
     mockInsertValues.mockResolvedValue(undefined);
     mockDeleteWhere.mockResolvedValue(undefined);
     mockUpdateWhere.mockResolvedValue(undefined);
@@ -288,5 +303,52 @@ describe("persistWorkflowArtifact", () => {
     expect(res).toBeNull();
     expect(mockInsert).not.toHaveBeenCalled();
     expect(mockUploadObject).not.toHaveBeenCalled();
+  });
+
+  it("persists ui artifacts as .ui.json with application/json mimeType", async () => {
+    const specJson = JSON.stringify({ root: "c", elements: { c: { type: "Card", props: {} } } });
+    const res = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 2,
+        artifact: { type: "ui", content: specJson },
+      },
+      "u1",
+      "run-1",
+    );
+
+    expect(res?.attachmentRow.name).toBe("step-3-output.ui.json");
+    expect(res?.attachmentRow.mimeType).toBe("application/json");
+    expect(mockUploadObject).toHaveBeenCalledWith(
+      expect.stringContaining("step-3-output.ui.json"),
+      Buffer.from(specJson, "utf-8"),
+      "application/json",
+    );
+  });
+
+  it("logs warning and returns null when updating workflowRun throws", async () => {
+    mockUpdateWhere.mockRejectedValueOnce(new Error("db update failed"));
+    const res = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 0,
+        artifact: { type: "markdown", content: "# Test" },
+      },
+      "u1",
+      "run-1",
+    );
+    expect(res).toBeNull();
+
+    mockUpdateWhere.mockRejectedValueOnce("string update failed");
+    const resStr = await persistWorkflowArtifact(
+      {
+        kind: "artifact",
+        stepIndex: 0,
+        artifact: { type: "markdown", content: "# Test 2" },
+      },
+      "u1",
+      "run-1",
+    );
+    expect(resStr).toBeNull();
   });
 });

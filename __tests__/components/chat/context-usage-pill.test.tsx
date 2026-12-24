@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ContextUsagePill } from "@/components/chat/context-usage-pill";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 
 const mockModel: UserModelOption = {
   id: "openai/gpt-4o",

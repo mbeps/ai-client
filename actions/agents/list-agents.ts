@@ -8,16 +8,9 @@ import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
-import type { AgentRow } from "@/types/agent/agent-row";
+import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-/**
- * Agent database row enriched with the count of parent entities linking it as a subagent.
- */
-export type AgentRowWithUsage = AgentRow & {
-  usedByCount: number;
-};
 
 /**
  * Lists all custom Agents owned by the authenticated user, ordered by most recently updated first,

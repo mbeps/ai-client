@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockEnv = vi.hoisted(() => ({
+  KB_OCR_ENABLED: false,
+}));
+
+vi.mock("@/config/env", () => ({ env: mockEnv }));
+
 const mockDownloadObject = vi.hoisted(() => vi.fn());
 const mockExtractTextFromBuffer = vi.hoisted(() => vi.fn());
 const mockChunkText = vi.hoisted(() => vi.fn());
@@ -22,6 +28,7 @@ import { readS3DocumentChunksByRange } from "@/lib/rag/read-s3-document-chunks";
 describe("readS3DocumentChunksByRange", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockEnv.KB_OCR_ENABLED = false;
   });
 
   const baseParams = {
@@ -204,5 +211,100 @@ describe("readS3DocumentChunksByRange", () => {
       }),
     ).rejects.toThrow("S3 error");
     expect(inFlight.size).toBe(0);
+  });
+
+  it("falls back to .extracted.md sidecar only when KB_OCR_ENABLED is true and PDF text is empty", async () => {
+    const pdfParams = {
+      ...baseParams,
+      mimeType: "application/pdf",
+      s3Key: "uploads/scan.pdf",
+    };
+
+    mockEnv.KB_OCR_ENABLED = false;
+    mockDownloadObject.mockResolvedValueOnce(Buffer.from("pdf"));
+    mockExtractTextFromBuffer.mockResolvedValueOnce("");
+    mockChunkText.mockReturnValueOnce([]);
+    await readS3DocumentChunksByRange(pdfParams);
+    expect(mockDownloadObject).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    mockEnv.KB_OCR_ENABLED = true;
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockResolvedValueOnce(Buffer.from("OCR text", "utf-8"));
+    mockExtractTextFromBuffer.mockResolvedValueOnce("");
+    mockChunkText.mockReturnValueOnce(["OCR text"]);
+
+    const result = await readS3DocumentChunksByRange(pdfParams);
+    expect(mockDownloadObject).toHaveBeenNthCalledWith(
+      2,
+      "uploads/scan.pdf.extracted.md",
+      { maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES },
+    );
+    expect(result.map((c) => c.content)).toEqual(["OCR text"]);
+  });
+
+  it("rethrows non-404 errors when reading sidecar and ignores NoSuchKey", async () => {
+    const pdfParams = {
+      ...baseParams,
+      mimeType: "application/pdf",
+      s3Key: "uploads/scan.pdf",
+    };
+    mockEnv.KB_OCR_ENABLED = true;
+
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Missing"), { name: "NoSuchKey" }),
+      );
+    mockExtractTextFromBuffer.mockResolvedValueOnce("");
+    mockChunkText.mockReturnValueOnce([]);
+
+    await expect(readS3DocumentChunksByRange(pdfParams)).resolves.toEqual([]);
+
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockRejectedValueOnce(new Error("S3 down"));
+    mockExtractTextFromBuffer.mockResolvedValueOnce("");
+
+    await expect(readS3DocumentChunksByRange(pdfParams)).rejects.toThrow(
+      "S3 down",
+    );
+
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockRejectedValueOnce("non-object error");
+    mockExtractTextFromBuffer.mockResolvedValueOnce("");
+
+    await expect(readS3DocumentChunksByRange(pdfParams)).rejects.toBe(
+      "non-object error",
+    );
+  });
+
+  it("falls back to sidecar for sparse watermark PDFs and preserves watermark if sidecar is empty", async () => {
+    const pdfParams = {
+      ...baseParams,
+      mimeType: "application/pdf",
+      s3Key: "uploads/watermark.pdf",
+    };
+    mockEnv.KB_OCR_ENABLED = true;
+
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockResolvedValueOnce(Buffer.from("Full OCR content", "utf-8"));
+    mockExtractTextFromBuffer.mockResolvedValueOnce("Scanned by CamScanner");
+    mockChunkText.mockImplementationOnce((t: string) => [t]);
+
+    const recovered = await readS3DocumentChunksByRange(pdfParams);
+    expect(recovered.map((c) => c.content)).toEqual(["Full OCR content"]);
+
+    mockDownloadObject
+      .mockResolvedValueOnce(Buffer.from("pdf"))
+      .mockResolvedValueOnce(Buffer.from("   ", "utf-8"));
+    mockExtractTextFromBuffer.mockResolvedValueOnce("Scanned by CamScanner");
+    mockChunkText.mockImplementationOnce((t: string) => [t]);
+
+    const kept = await readS3DocumentChunksByRange(pdfParams);
+    expect(kept.map((c) => c.content)).toEqual(["Scanned by CamScanner"]);
   });
 });

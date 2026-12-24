@@ -18,45 +18,43 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type {
+  MenuItem,
+  ResponsiveMenuProps,
+} from "@/types/components/shared/responsive-menu";
 
-/**
- * Represents menu item.
- *
- * @author Maruf Bepary
- */
-export interface MenuItem {
-  /** Display label shown to the user. */
-  label: string;
-  /** Optional icon element (lucide-react icon recommended) rendered before the label. */
-  icon?: React.ReactNode;
-  /** Callback executed when the menu item is clicked. */
-  onClick?: () => void;
-  /** Optional target URL for link navigation. */
-  href?: string;
-  /** Visual indicator that this item performs a destructive action (e.g. delete). */
-  isDestructive?: boolean;
-  /** When true, hides the item from the menu. Useful for conditional actions. */
-  hidden?: boolean;
-  /** When true, renders a visual separator line above this item. */
-  separator?: boolean;
-}
+function renderDesktopMenuItem(item: MenuItem, key: React.Key) {
+  const destructiveClass = item.isDestructive
+    ? "focus:bg-destructive focus:text-destructive-foreground"
+    : undefined;
 
-/**
- * Represents responsive menu props.
- *
- * @author Maruf Bepary
- */
-export interface ResponsiveMenuProps {
-  /** Optional custom trigger button; defaults to three-dot icon button if omitted. */
-  trigger?: React.ReactNode;
-  /** Heading displayed at the top of the mobile drawer. */
-  title: string;
-  /** Array of menu actions with labels, icons, and callbacks. */
-  items: MenuItem[];
-  /** Whether the component is rendering on a mobile device; controls Drawer vs DropdownMenu. */
-  isMobile: boolean;
+  return (
+    <Fragment key={key}>
+      {item.separator && <DropdownMenuSeparator />}
+      {item.href ? (
+        <DropdownMenuItem
+          asChild
+          className={destructiveClass}
+          onClick={item.onClick}
+        >
+          <Link href={item.href} className="flex w-full items-center">
+            {item.icon}
+            {item.label}
+          </Link>
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem className={destructiveClass} onClick={item.onClick}>
+          {item.icon}
+          {item.label}
+        </DropdownMenuItem>
+      )}
+    </Fragment>
+  );
 }
 
 /**
@@ -66,12 +64,13 @@ export interface ResponsiveMenuProps {
  *
  * @param props.trigger - Custom button element for opening the menu; uses default three-dot icon if not provided
  * @param props.title - Drawer header text (mobile only)
- * @param props.items - Menu items with destructive state and separators
+ * @param props.items - Menu items with destructive state, separators, and optional sub-items
  * @param props.isMobile - Toggles between Drawer (true) and DropdownMenu (false) layouts
  * @see {@link useResponsiveMenu} for recommended setup with mobile detection
  */
 export function ResponsiveMenu({
   trigger,
+  menuContentClassName,
   title,
   items,
   isMobile,
@@ -79,6 +78,9 @@ export function ResponsiveMenu({
   const [open, setOpen] = useState(false);
 
   const visibleItems = items.filter((item) => !item.hidden);
+  const mobileItems = visibleItems.flatMap((item) =>
+    item.subItems ? item.subItems.filter((sub) => !sub.hidden) : [item],
+  );
 
   const defaultTrigger = (
     <Button
@@ -101,8 +103,9 @@ export function ResponsiveMenu({
               <DrawerTitle>{title}</DrawerTitle>
             </DrawerHeader>
             <div className="space-y-2 p-4">
-              {visibleItems.map((item, i) =>
-                item.href ? (
+              {mobileItems.map((item, i) => {
+                const displayLabel = item.mobileLabel ?? item.label;
+                return item.href ? (
                   <Button
                     key={i}
                     asChild
@@ -117,7 +120,7 @@ export function ResponsiveMenu({
                       }}
                     >
                       {item.icon}
-                      {item.label}
+                      {displayLabel}
                     </Link>
                   </Button>
                 ) : (
@@ -131,10 +134,10 @@ export function ResponsiveMenu({
                     }}
                   >
                     {item.icon}
-                    {item.label}
+                    {displayLabel}
                   </Button>
-                ),
-              )}
+                );
+              })}
             </div>
             <DrawerFooter className="pt-2">
               <DrawerClose asChild>
@@ -151,40 +154,33 @@ export function ResponsiveMenu({
           <DropdownMenuTrigger asChild>
             {trigger ?? defaultTrigger}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {visibleItems.map((item, i) => (
-              <Fragment key={i}>
-                {item.separator && <DropdownMenuSeparator />}
-                {item.href ? (
-                  <DropdownMenuItem
-                    asChild
-                    className={
-                      item.isDestructive
-                        ? "focus:bg-destructive focus:text-destructive-foreground"
-                        : undefined
-                    }
-                    onClick={item.onClick}
-                  >
-                    <Link href={item.href} className="flex w-full items-center">
+          <DropdownMenuContent align="end" className={menuContentClassName}>
+            {visibleItems.map((item, i) => {
+              if (!item.subItems) {
+                return renderDesktopMenuItem(item, i);
+              }
+              const visibleSubItems = item.subItems.filter(
+                (sub) => !sub.hidden,
+              );
+              if (visibleSubItems.length === 0) return null;
+
+              return (
+                <Fragment key={i}>
+                  {item.separator && <DropdownMenuSeparator />}
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="gap-2">
                       {item.icon}
                       {item.label}
-                    </Link>
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    className={
-                      item.isDestructive
-                        ? "focus:bg-destructive focus:text-destructive-foreground"
-                        : undefined
-                    }
-                    onClick={item.onClick}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </DropdownMenuItem>
-                )}
-              </Fragment>
-            ))}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {visibleSubItems.map((sub, j) =>
+                        renderDesktopMenuItem(sub, j),
+                      )}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                </Fragment>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

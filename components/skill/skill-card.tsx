@@ -90,7 +90,7 @@ export function SkillCard({ skill }: SkillCardProps) {
         className="group block flex-1 space-y-1.5 focus-visible:outline-none"
       >
         <div className="flex items-center gap-1.5">
-          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-none font-semibold transition-colors">
+          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-tight font-semibold transition-colors">
             {skill.displayName || skill.name}
           </h3>
         </div>
@@ -105,12 +105,17 @@ export function SkillCard({ skill }: SkillCardProps) {
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Badge
             variant="secondary"
-            className="bg-muted py-0 font-mono text-[10px]"
+            className="bg-muted max-w-full py-0 font-mono text-[10px]"
+            title={`/${skill.name}`}
           >
-            /{skill.name}
+            <span className="truncate">/{skill.name}</span>
           </Badge>
-          <Badge variant="outline" className="py-0 text-[10px]">
-            {scopeLabel}
+          <Badge
+            variant="outline"
+            className="max-w-full py-0 text-[10px]"
+            title={scopeLabel}
+          >
+            <span className="truncate">{scopeLabel}</span>
           </Badge>
           {skill.files && skill.files.length > 0 && (
             <Badge

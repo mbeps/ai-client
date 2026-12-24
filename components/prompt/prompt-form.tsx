@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save, X } from "lucide-react";
-import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { PromptMetadataFields } from "@/components/prompt/prompt-metadata-fields";
@@ -20,6 +19,10 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
+import type {
+  PromptFormProps,
+  PromptFormValues,
+} from "@/types/components/prompt/prompt-form";
 
 /**
  * Validation schema for prompt form schema.
@@ -46,39 +49,6 @@ export const promptFormSchema = z.object({
   projectIds: z.array(z.string().max(100)).max(100),
   agentIds: z.array(z.string().max(100)).max(100),
 });
-
-/**
- * Represents prompt form values.
- *
- * @author Maruf Bepary
- */
-export type PromptFormValues = z.infer<typeof promptFormSchema>;
-
-/**
- * Represents prompt form props.
- *
- * @author Maruf Bepary
- */
-export interface PromptFormProps {
-  /** Initial or existing values for form fields */
-  defaultValues?: Partial<PromptFormValues>;
-  /** Callback fired when the validated form is submitted */
-  onSubmit: (values: PromptFormValues) => Promise<void> | void;
-  /** Callback fired when user clicks Cancel */
-  onCancel?: () => void;
-  /** Text for the submission button. Defaults to "Save Changes" */
-  submitLabel?: string;
-  /** Icon element for the submission button */
-  submitIcon?: ReactNode;
-  /** Placeholder text for markdown editor */
-  placeholderContent?: string;
-  /** External submission status flag */
-  isSubmitting?: boolean;
-  /** Pre-populate scope with a specific project */
-  defaultProjectId?: string;
-  /** Pre-populate scope with a specific assistant */
-  defaultAssistantId?: string;
-}
 
 /**
  * Reusable prompt authoring and editing form.

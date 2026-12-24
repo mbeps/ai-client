@@ -4,7 +4,7 @@ import {
   PromptPicker,
   PromptPickerDialog,
 } from "@/components/chat/prompt-picker";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
 

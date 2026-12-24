@@ -9,44 +9,11 @@ import { SITE_CONFIG } from "@/config/site";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { Citation } from "@/types/chat/citation";
+import type { StreamingAssistantBubbleProps } from "@/types/components/chat/message/streaming-assistant-bubble";
 import type { DownloadItem } from "@/types/download/download-item";
-import type { ToolCallState } from "@/types/tool/tool-call";
 
 const EMPTY_ARTIFACTS: ArtifactData[] = [];
 const EMPTY_DOWNLOADS: DownloadItem[] = [];
-
-/**
- * Props for the StreamingAssistantBubble component.
- *
- * @author Maruf Bepary
- */
-export interface StreamingAssistantBubbleProps {
-  /** Optional chat ID for scratchpad authorization. */
-  chatId?: string;
-  /** The accumulated streaming content. */
-  content: string;
-  /** Accumulated reasoning tokens. */
-  reasoning?: string;
-  /** Whether reasoning is currently streaming. */
-  isStreamingReasoning?: boolean;
-  /** Real-time in-flight tool calls. */
-  activeToolCalls?: ToolCallState[];
-  /** Citations gathered during search tool calls. */
-  streamingCitations?: Citation[];
-  /** Callback to toggle a canvas artifact. */
-  onToggleArtifact?: (artifact: ArtifactData) => void;
-  /** Active artifact id if canvas is currently open. */
-  activeArtifactId?: string | null;
-  /** Whether canvas panel is currently open. */
-  isCanvasOpen?: boolean;
-  /** Optional assistant message ID generated during streaming. */
-  assistantMessageId?: string | null;
-  /** Optional agent name for the header. */
-  agentName?: string;
-  /** Optional selected model name for the header. */
-  selectedModelName?: string;
-}
 
 /**
  * Dedicated presentation component for an active in-flight assistant response.
@@ -65,6 +32,9 @@ export function StreamingAssistantBubble({
   activeToolCalls,
   streamingCitations = [],
   onToggleArtifact,
+  onOpenScratchpad,
+  onOpenSubagent,
+  activeSubagentToolCallId,
   activeArtifactId,
   isCanvasOpen,
   assistantMessageId,
@@ -165,6 +135,9 @@ export function StreamingAssistantBubble({
             activeToolCalls={activeToolCalls}
             messageId={messageId}
             chatId={chatId}
+            onOpenScratchpad={onOpenScratchpad}
+            onOpenSubagent={onOpenSubagent}
+            activeSubagentToolCallId={activeSubagentToolCallId}
           />
 
           <AssistantMessageBody

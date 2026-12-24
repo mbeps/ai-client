@@ -16,12 +16,3 @@ import { passwordField } from "@/schemas/shared-fields";
 export const resetPasswordSchema = z.object({
   password: passwordField,
 });
-
-/**
- * TypeScript type inferred from resetPasswordSchema.
- * Used for type-safe form state and API payloads in password reset flows.
- * Contains only the password field.
- *
- * @author Maruf Bepary
- */
-export type ResetPasswordForm = z.infer<typeof resetPasswordSchema>;

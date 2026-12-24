@@ -372,4 +372,41 @@ describe("loadThreadFromDb", () => {
     const thread = await loadThreadFromDb("chat-1", "msg-1", "user-1");
     expect(thread[0].attachments![0].type).toBe("spreadsheet");
   });
+
+  it("does not eagerly resolve or base64-inline assistant-generated image attachments", async () => {
+    chainable.__queueWhere([{ id: "chat-1" }]);
+    chainable.__queueWhere([
+      { id: "msg-user", role: "user", content: "Generate chart", parentId: null },
+      {
+        id: "msg-asst",
+        role: "assistant",
+        content: "Done",
+        parentId: "msg-user",
+      },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "att-agent-img",
+        messageId: "msg-asst",
+        name: "chart.png",
+        mimeType: "image/png",
+        key: "agent-outputs/user-1/att-agent-img-chart.png",
+      },
+    ]);
+
+    const thread = await loadThreadFromDb("chat-1", "msg-asst", "user-1");
+
+    expect(mockGetPresignedUrl).not.toHaveBeenCalled();
+    expect(mockDownloadObject).not.toHaveBeenCalled();
+    expect(thread[1].attachments).toEqual([
+      {
+        id: "att-agent-img",
+        name: "chart.png",
+        url: "",
+        type: "image",
+        key: "agent-outputs/user-1/att-agent-img-chart.png",
+        extractedText: undefined,
+      },
+    ]);
+  });
 });

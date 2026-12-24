@@ -1,7 +1,7 @@
 "use client";
 
 import { Brain, CheckSquare, Plus, Square, Trash2 } from "lucide-react";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteMemories } from "@/actions/memories/delete-memories";
 import { toggleMemoryEnabled } from "@/actions/user-settings/toggle-memory-enabled";
@@ -26,6 +26,9 @@ import type { Memory } from "@/types/memory/memory";
  * @author Maruf Bepary
  */
 type MemorySelectionToolbarProps = {
+  scopeFilter: "global" | "all";
+  onScopeFilterChange: (scope: "global" | "all") => void;
+  hasProjectMemories: boolean;
   isAllSelected: boolean;
   selectedCount: number;
   onToggleSelectAll: () => void;
@@ -41,7 +44,34 @@ type MemorySelectionToolbarProps = {
  */
 function MemorySelectionToolbar(props: MemorySelectionToolbarProps) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {props.hasProjectMemories && (
+        <div
+          className="bg-muted inline-flex items-center rounded-md p-0.5"
+          role="group"
+          aria-label="Filter memories by scope"
+        >
+          <Button
+            variant={props.scopeFilter === "global" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => props.onScopeFilterChange("global")}
+            aria-pressed={props.scopeFilter === "global"}
+            className="h-8 px-2.5 text-xs"
+          >
+            Global
+          </Button>
+          <Button
+            variant={props.scopeFilter === "all" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => props.onScopeFilterChange("all")}
+            aria-pressed={props.scopeFilter === "all"}
+            className="h-8 px-2.5 text-xs"
+          >
+            All
+          </Button>
+        </div>
+      )}
+
       <Button
         variant="outline"
         size="sm"
@@ -100,10 +130,10 @@ type MemoryHeaderActionsProps = {
  */
 function MemoryHeaderActions(props: MemoryHeaderActionsProps) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 max-sm:w-full">
       <Tooltip>
         <TooltipTrigger asChild>
-          <div className="flex items-center">
+          <div className="flex shrink-0 items-center">
             <Switch
               id="memory-toggle"
               checked={props.isMemoryEnabled}
@@ -121,7 +151,7 @@ function MemoryHeaderActions(props: MemoryHeaderActionsProps) {
       <Button
         onClick={props.onOpenAdd}
         disabled={!props.isMemoryEnabled}
-        className="w-full sm:w-auto"
+        className="max-sm:flex-1"
         title={
           !props.isMemoryEnabled
             ? "Enable memory to add new memories"
@@ -206,9 +236,18 @@ function useMemorySelection(
     });
   };
 
+  const visibleIds = new Set(memories.map((m) => m.id));
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
   const handleToggleSelectAll = () => {
-    if (selectedIds.size === memories.length) {
-      setSelectedIds(new Set());
+    const selectedVisibleCount = [...selectedIds].filter((id) =>
+      visibleIds.has(id),
+    ).length;
+    if (selectedVisibleCount === memories.length) {
+      clearSelection();
     } else {
       setSelectedIds(new Set(memories.map((m) => m.id)));
     }
@@ -219,7 +258,11 @@ function useMemorySelection(
   };
 
   const handleBulkDelete = () => {
-    setTargetDeleteIds(Array.from(selectedIds));
+    const visibleSelected = Array.from(selectedIds).filter((id) =>
+      visibleIds.has(id),
+    );
+    if (visibleSelected.length === 0) return;
+    setTargetDeleteIds(visibleSelected);
   };
 
   const handleConfirmDelete = () => {
@@ -255,8 +298,11 @@ function useMemorySelection(
     });
   };
 
+  const selectedVisibleCount = [...selectedIds].filter((id) =>
+    visibleIds.has(id),
+  ).length;
   const isAllSelected =
-    memories.length > 0 && selectedIds.size === memories.length;
+    memories.length > 0 && selectedVisibleCount === memories.length;
 
   return {
     selectedIds,
@@ -264,6 +310,7 @@ function useMemorySelection(
     targetDeleteIds,
     setTargetDeleteIds,
     isDeleting,
+    clearSelection,
     handleToggleSelect,
     handleToggleSelectAll,
     handleSingleDelete,
@@ -279,7 +326,9 @@ function useMemorySelection(
  */
 export default function MemoryPage() {
   const memories = useAppStore((state) => state.memories);
+  const projects = useAppStore((state) => state.projects);
   const loadMemories = useAppStore((state) => state.loadMemories);
+  const loadProjects = useAppStore((state) => state.loadProjects);
   const removeMemoriesFromStore = useAppStore((state) => state.removeMemories);
   const userSettings = useAppStore((state) => state.userSettings);
   const loadUserSettings = useAppStore((state) => state.loadUserSettings);
@@ -287,9 +336,24 @@ export default function MemoryPage() {
     (state) => state.updateUserSettingsState,
   );
 
+  const [scopeFilter, setScopeFilter] = useState<"global" | "all">("global");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
   const [isToggling, startToggleTransition] = useTransition();
+
+  const projectNameById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p.name])),
+    [projects],
+  );
+  const hasProjectMemories = useMemo(
+    () => memories.some((m) => Boolean(m.projectId)),
+    [memories],
+  );
+  const visibleMemories = useMemo(
+    () =>
+      scopeFilter === "all" ? memories : memories.filter((m) => !m.projectId),
+    [memories, scopeFilter],
+  );
 
   const {
     selectedIds,
@@ -297,19 +361,26 @@ export default function MemoryPage() {
     targetDeleteIds,
     setTargetDeleteIds,
     isDeleting,
+    clearSelection,
     handleToggleSelect,
     handleToggleSelectAll,
     handleSingleDelete,
     handleBulkDelete,
     handleConfirmDelete,
-  } = useMemorySelection(memories, removeMemoriesFromStore);
+  } = useMemorySelection(visibleMemories, removeMemoriesFromStore);
+
+  const handleScopeFilterChange = (nextScope: "global" | "all") => {
+    setScopeFilter(nextScope);
+    clearSelection();
+  };
 
   const isMemoryEnabled = userSettings?.memoryEnabled ?? true;
 
   const handleMount = useCallback(() => {
     loadMemories();
+    loadProjects();
     loadUserSettings();
-  }, [loadMemories, loadUserSettings]);
+  }, [loadMemories, loadProjects, loadUserSettings]);
 
   const handleOpenAdd = () => {
     setEditingMemory(null);
@@ -357,12 +428,17 @@ export default function MemoryPage() {
         icon={<Brain className="text-primary h-8 w-8" />}
         title="Memory"
         description="Facts, preferences, and details remembered across your chats."
-        items={memories}
+        items={visibleMemories}
         columns={2}
         renderCard={(memory) => (
           <MemoryCard
             key={memory.id}
             memory={memory}
+            badge={
+              memory.projectId
+                ? (projectNameById.get(memory.projectId) ?? "Project")
+                : undefined
+            }
             isSelected={selectedIds.has(memory.id)}
             onToggleSelect={handleToggleSelect}
             onEdit={handleOpenEdit}
@@ -370,8 +446,11 @@ export default function MemoryPage() {
           />
         )}
         extraFilters={
-          memories.length > 0 ? (
+          visibleMemories.length > 0 || hasProjectMemories ? (
             <MemorySelectionToolbar
+              scopeFilter={scopeFilter}
+              onScopeFilterChange={handleScopeFilterChange}
+              hasProjectMemories={hasProjectMemories}
               isAllSelected={isAllSelected}
               selectedCount={selectedIds.size}
               onToggleSelectAll={handleToggleSelectAll}

@@ -99,17 +99,20 @@ export function resolveNodeExecutionEligibility(
 }
 
 /**
- * Returns true if `node` is a trigger node whose type does not match the active run's `triggerType`.
+ * Returns true if `node` is a trigger node that should be skipped for the active run.
+ * When `triggerType === "schedule"` and `activeScheduleNodeId` is set, only the firing
+ * schedule node runs so sibling/paused schedule triggers are skipped.
  */
 export function isInactiveTriggerNode(
   node: WorkflowNode,
   triggerType: string | undefined,
+  activeScheduleNodeId?: string,
 ): boolean {
-  if (triggerType === "manual" && node.type === "webhook_trigger") {
-    return true;
-  }
-  if (triggerType === "webhook" && node.type === "manual_trigger") {
-    return true;
+  if (!triggerType) return false;
+  if (!node.type.endsWith("_trigger")) return false;
+  if (node.type !== `${triggerType}_trigger`) return true;
+  if (triggerType === "schedule" && activeScheduleNodeId) {
+    return node.id !== activeScheduleNodeId;
   }
   return false;
 }

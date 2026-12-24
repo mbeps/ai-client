@@ -10,10 +10,7 @@ import { ModelTableBulkActions } from "@/components/settings/providers/model-tab
 import { ModelTableFilterToolbar } from "@/components/settings/providers/model-table/model-table-filter-toolbar";
 import { ModelTableModals } from "@/components/settings/providers/model-table/model-table-modals";
 import { ModelTableRow } from "@/components/settings/providers/model-table/model-table-row";
-import {
-  type ModelFilters,
-  matchesModelFilters,
-} from "@/components/settings/providers/model-table/model-table-utils";
+import { matchesModelFilters } from "@/components/settings/providers/model-table/model-table-utils";
 import {
   useModelTableActions,
   useModelTableFilters,
@@ -31,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ROUTES } from "@/config/routes";
+import type { ModelFilters } from "@/types/components/settings/providers/model-table/model-table-utils";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
@@ -243,11 +241,13 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
               <TableHead className="max-w-[260px] md:max-w-[320px]">
                 Model
               </TableHead>
-              <TableHead className="w-[140px]">Provider</TableHead>
-              <TableHead className="w-[90px]">Type</TableHead>
-              <TableHead className="min-w-[160px]">Capabilities</TableHead>
-              <TableHead className="w-[120px]">Context</TableHead>
-              <TableHead className="w-[130px] text-right">Actions</TableHead>
+              <TableHead className="hidden w-[120px] 2xl:table-cell">
+                Provider
+              </TableHead>
+              <TableHead className="w-[88px]">Type</TableHead>
+              <TableHead className="w-[116px]">Capabilities</TableHead>
+              <TableHead className="w-[88px]">Context</TableHead>
+              <TableHead className="w-[104px] text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

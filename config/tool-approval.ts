@@ -1,4 +1,5 @@
 import { INTERNAL_TOOL_CATALOGUE } from "@/config/tools";
+import type { BuildToolApprovalOptions } from "@/types/config/tool-approval";
 import type {
   ApprovalMode,
   ToolApprovalMap,
@@ -31,22 +32,6 @@ export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...INTERNAL_TOOL_CATALOGUE.map((tool) => tool.name),
   ...SCRATCHPAD_TOOLS,
 ]);
-
-/**
- * Options for resolving per-tool execution approval policy.
- */
-export interface BuildToolApprovalOptions {
-  /** Per-user overrides for internal tools loaded from `user_settings`. */
-  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
-  /** Per-MCP-server allowlists keyed by `serverId`. */
-  autoApprovedMcpToolsByServer?: Record<string, readonly string[] | undefined>;
-  /** Per-MCP-server blocklists keyed by `serverId`. */
-  blockedMcpToolsByServer?: Record<string, readonly string[] | undefined>;
-  /** Map from runtime tool name to MCP `serverId`. */
-  toolServerIdMap?: Record<string, string | undefined>;
-  /** Map from sanitised/suffixed runtime tool name to raw MCP tool name. */
-  toolRawNameMap?: Record<string, string | undefined>;
-}
 
 /**
  * Safely parses `user_settings.internal_tool_approvals` JSON into a validated

@@ -7,13 +7,13 @@ import {
   resolveContent,
 } from "@/hooks/chat/stream/use-stream-prompt-content";
 import { resetStreamRefs } from "@/hooks/chat/stream/use-stream-state-hooks";
+import { processAttachments } from "@/lib/chat/attachments/process-attachments";
+import { getLogger } from "@/lib/logger";
 import type {
   StreamRefsObject,
   StreamRequestOptions,
   StreamResponseExecutionParams,
-} from "@/hooks/chat/stream/use-stream-types";
-import { processAttachments } from "@/lib/chat/attachments/process-attachments";
-import { getLogger } from "@/lib/logger";
+} from "@/types/hooks/chat/stream/use-stream-types";
 
 const log = getLogger(["app", "chat", "stream"]);
 
@@ -197,6 +197,7 @@ async function prepareAndPersistUserMessage(
     metadata: userMsgMetadata,
     attachments: params.attachments,
   });
+  params.onOptimisticMessage?.();
 
   const res = await persistUserTurnMessage(
     params.chatId,

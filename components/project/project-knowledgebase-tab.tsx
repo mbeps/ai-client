@@ -5,21 +5,7 @@ import Link from "next/link";
 import { KnowledgebasePicker } from "@/components/chat/knowledgebase-picker";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-
-/**
- * Represents project knowledgebase tab props.
- *
- * @author Maruf Bepary
- */
-export interface ProjectKnowledgebaseTabProps {
-  knowledgebases: Knowledgebase[];
-  selectedKbId: string | null;
-  onSelectKbId: (id: string | null) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-}
+import type { ProjectKnowledgebaseTabProps } from "@/types/components/project/project-knowledgebase-tab";
 
 /**
  * Knowledge Base association tab for a Project.
@@ -36,7 +22,7 @@ export function ProjectKnowledgebaseTab({
 }: ProjectKnowledgebaseTabProps) {
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Knowledge Base</h3>
           <p className="text-muted-foreground text-sm">

@@ -1,16 +1,5 @@
+import type { ModelFilters } from "@/types/components/settings/providers/model-table/model-table-utils";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
-
-/**
- * Represents model filters.
- *
- * @author Maruf Bepary
- */
-export type ModelFilters = {
-  search: string;
-  providerFilter: string;
-  statusFilter: string;
-  typeFilter: "all" | "chat" | "embedding" | "both";
-};
 
 /**
  * Performs matches model type.

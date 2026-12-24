@@ -1,55 +1,14 @@
 import { toast } from "sonner";
 import { triggerTranslation } from "@/actions/workflows/trigger-translation";
 import { LANGUAGES } from "@/config/languages";
-import type { WorkflowTranslation } from "@/drizzle/schemas/workflow-schema";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
-
-/**
- * Represents realtime translation event.
- *
- * @author Maruf Bepary
- */
-export interface RealtimeTranslationEvent {
-  type: string;
-  text?: string;
-  translatedText?: string;
-  message?: string;
-}
-
-/**
- * Represents latest translation.
- *
- * @author Maruf Bepary
- */
-export type LatestTranslation = WorkflowTranslation;
-
-/**
- * Represents translation hydration setters.
- *
- * @author Maruf Bepary
- */
-export interface TranslationHydrationSetters {
-  setActiveTranslationId: (id: string | null) => void;
-  setSourceText: React.Dispatch<React.SetStateAction<string>>;
-  setTranslatedText: React.Dispatch<React.SetStateAction<string>>;
-  setIsLoading: (loading: boolean) => void;
-  setSourceLangValue: (val: string) => void;
-  setTargetLangValue: (val: string) => void;
-  setModelId: (val: string) => void;
-}
-
-/**
- * Represents translation language swap setters.
- *
- * @author Maruf Bepary
- */
-export interface TranslationLanguageSwapSetters {
-  setSourceLangValue: (val: string) => void;
-  setTargetLangValue: (val: string) => void;
-  setSourceText: (text: string) => void;
-  setTranslatedText: (text: string) => void;
-}
+import type {
+  LatestTranslation,
+  RealtimeTranslationEvent,
+  TranslationHydrationSetters,
+  TranslationLanguageSwapSetters,
+} from "@/types/components/workflows/translation/translation-helpers";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Handles incoming realtime SSE events for an active translation stream.

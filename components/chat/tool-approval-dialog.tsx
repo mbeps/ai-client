@@ -16,18 +16,7 @@ import { Button } from "@/components/ui/button";
 import { getInternalToolDisplayName } from "@/config/tools";
 import { useApprovalRound } from "@/hooks/chat/use-approval-round";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { ApprovalDecision, PendingApproval } from "@/types/tool/approval";
-
-/**
- * Props for the global sequential {@link ToolApprovalDialog}.
- */
-export interface ToolApprovalDialogProps {
-  pendingApprovals: PendingApproval[];
-  onSubmit: (
-    decisions: ApprovalDecision[],
-  ) => void | boolean | Promise<void> | Promise<boolean>;
-  disabled?: boolean;
-}
+import type { ToolApprovalDialogProps } from "@/types/components/chat/tool-approval-dialog";
 
 /**
  * Formats tool call arguments as indented JSON for inspection before approval.

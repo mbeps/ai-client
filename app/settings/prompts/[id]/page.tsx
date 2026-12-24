@@ -1,7 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Command, FileText, Globe, Settings, Shield } from "lucide-react";
+import {
+  Command,
+  Download,
+  FileText,
+  Globe,
+  Settings,
+  Shield,
+} from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
@@ -12,10 +19,8 @@ import { updatePrompt } from "@/actions/prompts/update-prompt";
 import { PageHeader } from "@/components/page-header";
 import { PromptContentTab } from "@/components/prompt/prompt-content-tab";
 import { PromptDetailsTab } from "@/components/prompt/prompt-details-tab";
-import {
-  type PromptFormValues,
-  promptFormSchema,
-} from "@/components/prompt/prompt-form";
+import { PromptExportTab } from "@/components/prompt/prompt-export-tab";
+import { promptFormSchema } from "@/components/prompt/prompt-form";
 import { PromptScopeTab } from "@/components/prompt/prompt-scope-tab";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { PageContainer } from "@/components/shared/page-container";
@@ -23,7 +28,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Form } from "@/components/ui/form";
@@ -32,6 +36,7 @@ import { ROUTES } from "@/config/routes";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 
 /**
  * Prompt editor page — client component for viewing and editing a single prompt.
@@ -177,24 +182,35 @@ export default function PromptDetailPage() {
             onValueChange={setTab}
             className="mt-6 w-full"
           >
-            <SidebarTabsList>
-              <SidebarTabsTrigger value="details">
-                <Settings className="mr-2 h-4 w-4" />
-                Details
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="content">
-                <FileText className="mr-2 h-4 w-4" />
-                Prompt
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="scope">
-                <Globe className="mr-2 h-4 w-4" />
-                Scope
-              </SidebarTabsTrigger>
-              <SidebarTabsTrigger value="danger">
-                <Shield className="mr-2 h-4 w-4" />
-                Danger Zone
-              </SidebarTabsTrigger>
-            </SidebarTabsList>
+            <SidebarTabsList
+              items={[
+                {
+                  value: "details",
+                  label: "Details",
+                  icon: <Settings className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "content",
+                  label: "Prompt",
+                  icon: <FileText className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "scope",
+                  label: "Scope",
+                  icon: <Globe className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "export",
+                  label: "Export",
+                  icon: <Download className="mr-2 h-4 w-4" />,
+                },
+                {
+                  value: "danger",
+                  label: "Danger Zone",
+                  icon: <Shield className="mr-2 h-4 w-4" />,
+                },
+              ]}
+            />
 
             <SidebarTabsContent value="details">
               <PromptDetailsTab form={form} isSubmitting={savingSettings} />
@@ -212,6 +228,13 @@ export default function PromptDetailPage() {
 
             <SidebarTabsContent value="scope">
               <PromptScopeTab form={form} isSubmitting={savingSettings} />
+            </SidebarTabsContent>
+
+            <SidebarTabsContent value="export">
+              <PromptExportTab
+                promptId={prompt.id}
+                promptTitle={prompt.title}
+              />
             </SidebarTabsContent>
 
             <SidebarTabsContent value="danger">

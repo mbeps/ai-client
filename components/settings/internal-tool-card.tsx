@@ -9,33 +9,45 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
+import {
+  CREATE_UPDATE_ACTIONS,
+  INSPECT_ACTIONS,
+  INSPECTABLE_RESOURCES,
+  PROMPT_MODES,
+  SKILL_ACTIONS,
+  SKILL_MODES,
+} from "@/config/internal-tool-options";
 import { cn } from "@/lib/utils";
-import type { ApprovalMode, ToolPermissionMode } from "@/types/tool/approval";
+import type { InternalToolCardProps } from "@/types/components/settings/internal-tool-card";
+import type { ToolPermissionMode } from "@/types/tool/approval";
 
-/**
- * Props for the InternalToolCard component.
- */
-export interface InternalToolCardProps {
-  /** Tool name as registered with the model. */
-  name: string;
-  /** Human-readable display name shown prominently. */
-  displayName?: string;
-  /** One-line summary of what the tool does. */
-  description: string;
-  /** Effective permission mode for this tool ("auto", "ask", or "block"). */
-  approvalMode?: ToolPermissionMode;
-  /** Catalogue default approval mode for this tool. */
-  defaultApproval?: ApprovalMode;
-  /** Prompt-only directives have no executable tool call, so "ask" is omitted. */
-  isPromptOnly?: boolean;
-  /** Callback invoked when the user changes or resets the permission mode. */
-  onToggleApproval?: (
-    toolName: string,
-    nextApproval: ToolPermissionMode,
-  ) => void | Promise<void>;
-  /** Whether a permission update is currently in flight. */
-  disabled?: boolean;
-}
+const TOOL_OPTIONS: Record<
+  string,
+  { label: string; values: readonly string[] }[]
+> = {
+  manage_artifact: [{ label: "Canvas types", values: ARTIFACT_TYPES }],
+  inspect_workspace: [
+    { label: "Actions", values: INSPECT_ACTIONS },
+    { label: "Resources", values: INSPECTABLE_RESOURCES },
+  ],
+  manage_skill: [{ label: "Actions", values: SKILL_ACTIONS }],
+  manage_project: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+    { label: "Prompt modes", values: PROMPT_MODES },
+  ],
+  manage_agent: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+    { label: "Prompt modes", values: PROMPT_MODES },
+  ],
+  manage_prompt: [{ label: "Actions", values: CREATE_UPDATE_ACTIONS }],
+  manage_workflow: [
+    { label: "Actions", values: CREATE_UPDATE_ACTIONS },
+    { label: "Skill modes", values: SKILL_MODES },
+  ],
+};
 
 const PERMISSION_OPTIONS = [
   {
@@ -115,7 +127,7 @@ export function InternalToolCard({
 
   return (
     <Card className="py-3">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 px-4">
+      <CardHeader className="flex flex-col items-start justify-between gap-4 px-4 md:flex-row">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-baseline gap-2">
             <CardTitle className="text-sm font-semibold">{label}</CardTitle>
@@ -126,9 +138,25 @@ export function InternalToolCard({
           <CardDescription className="text-xs leading-relaxed">
             {description}
           </CardDescription>
+          {(TOOL_OPTIONS[name] ?? []).map(({ label, values }) => (
+            <div
+              key={label}
+              className="flex flex-wrap items-center gap-1.5 pt-1 text-xs"
+            >
+              <span className="text-muted-foreground">{label}:</span>
+              {values.map((type) => (
+                <span
+                  key={type}
+                  className="bg-muted text-foreground/80 rounded-md px-1.5 py-0.5 font-mono"
+                >
+                  {type}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex shrink-0 flex-col items-start gap-1.5 md:items-end">
           <div
             role="radiogroup"
             aria-label={`${label} permission`}

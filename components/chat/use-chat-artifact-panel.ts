@@ -2,16 +2,77 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
+import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
+import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { getLogger } from "@/lib/logger";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
+import type { ChatPanelTab } from "@/types/components/chat/use-chat-artifact-panel";
 import type { CommonError } from "@/types/error/common-error";
+import type { TraceStep } from "@/types/lib/chat/build-trace-steps";
 import type { Message } from "@/types/message/message";
 import type { Result } from "@/types/result";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
+
+export const FORKS_TAB_ID = "forks" as const;
+export const FILES_TAB_ID = "files" as const;
+export const NEW_TAB_ID = "new-tab" as const;
+const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
+const SUBAGENT_TAB_PREFIX = "subagent:" as const;
+
+function getScratchpadTabId(fileId: string): string {
+  return `${SCRATCHPAD_TAB_PREFIX}${fileId}`;
+}
+
+function getSubagentTabId(toolCallId: string): string {
+  return `${SUBAGENT_TAB_PREFIX}${toolCallId}`;
+}
+
+function isSystemTabId(id: string): boolean {
+  return (
+    id === FORKS_TAB_ID ||
+    id === FILES_TAB_ID ||
+    id === NEW_TAB_ID ||
+    id.startsWith(SCRATCHPAD_TAB_PREFIX) ||
+    id.startsWith(SUBAGENT_TAB_PREFIX)
+  );
+}
+
+type SubagentTraceStepData = Extract<TraceStep, { kind: "subagent" }>;
+
+function collectSubagentSteps(
+  thread: Message[],
+  activeToolCalls: ToolCallState[],
+): Map<string, SubagentTraceStepData> {
+  const map = new Map<string, SubagentTraceStepData>();
+  for (const msg of thread) {
+    if (msg.role === "user") continue;
+    const parsed = parseMessageMetadata(msg.metadata);
+    const steps = buildTraceSteps({
+      toolCalls: parsed.toolData?.toolCalls,
+      toolResults: parsed.toolData?.toolResults,
+    });
+    for (const step of steps) {
+      if (step.kind === "subagent") {
+        map.set(step.toolCallId, step);
+      }
+    }
+  }
+  if (activeToolCalls.length > 0) {
+    for (const step of buildTraceSteps({ activeToolCalls })) {
+      if (step.kind === "subagent") {
+        map.set(step.toolCallId, step);
+      }
+    }
+  }
+  return map;
+}
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
@@ -148,6 +209,21 @@ function collectMessageArtifacts(thread: Message[]): {
         artifacts.push(art);
       }
     }
+    for (const dl of extractMessageDownloads(msg)) {
+      if (dl.type !== "spreadsheet" || !dl.attachmentId) continue;
+      const id = `att-art:${dl.attachmentId}`;
+      if (!seenIds.has(id)) {
+        seenIds.add(id);
+        artifacts.push({
+          id,
+          type: "spreadsheet",
+          title: dl.title,
+          content: "",
+          messageId: msg.id,
+          attachmentId: dl.attachmentId,
+        });
+      }
+    }
   }
   return { artifacts, seenIds };
 }
@@ -191,6 +267,21 @@ function collectStreamingToolArtifacts(
     if (!seenIds.has(art.id)) {
       seenIds.add(art.id);
       streamingArtifacts.push(art);
+    }
+  }
+  for (const dl of extractMessageDownloads(streamingMsg, activeToolCalls)) {
+    if (dl.type !== "spreadsheet" || !dl.attachmentId) continue;
+    const id = `att-art:${dl.attachmentId}`;
+    if (!seenIds.has(id)) {
+      seenIds.add(id);
+      streamingArtifacts.push({
+        id,
+        type: "spreadsheet",
+        title: dl.title,
+        content: "",
+        messageId: "streaming",
+        attachmentId: dl.attachmentId,
+      });
     }
   }
   return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
@@ -245,69 +336,36 @@ function findArtifactIndex(
   );
 }
 
-/**
- * Applies next artifact state.
- *
- * @param next - Target next
- * @param setArtifactIndex - Target set artifact index
- * @param setIsArtifactOpen - Target set is artifact open
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function applyNextArtifactState(
-  next: { nextIndex: number; shouldOpen?: boolean } | null,
-  setArtifactIndex: (idx: number) => void,
-  setIsArtifactOpen: (open: boolean) => void,
-): void {
-  if (!next) return;
-  setArtifactIndex(next.nextIndex);
-  if (typeof next.shouldOpen === "boolean") {
-    setIsArtifactOpen(next.shouldOpen);
+function resolveNextActiveAfterClose(
+  openTabIds: string[],
+  closingId: string,
+  activeTabId: string | null,
+): {
+  nextOpenIds: string[];
+  nextActiveId: string | null;
+  shouldClose: boolean;
+} {
+  const closingIdx = openTabIds.indexOf(closingId);
+  if (closingIdx < 0) {
+    return {
+      nextOpenIds: openTabIds,
+      nextActiveId: activeTabId,
+      shouldClose: false,
+    };
   }
-}
-
-/**
- * Resolves reopen index.
- *
- * @param currentIndex - Target current index
- * @param totalArtifacts - Target total artifacts
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveReopenIndex(
-  currentIndex: number,
-  totalArtifacts: number,
-): number {
-  if (currentIndex < 0 && totalArtifacts > 0) {
-    return totalArtifacts - 1;
+  const nextOpenIds = openTabIds.filter((id) => id !== closingId);
+  if (nextOpenIds.length === 0) {
+    return { nextOpenIds, nextActiveId: null, shouldClose: true };
   }
-  return currentIndex;
-}
-
-/**
- * Resolves next artifact state.
- *
- * @param currentLength - Target current length
- * @param prevLength - Target prev length
- * @param currentIndex - Target current index
- * @returns The resolved result
- * @author Maruf Bepary
- */
-function resolveNextArtifactState(
-  currentLength: number,
-  prevLength: number,
-  currentIndex: number,
-): { nextIndex: number; shouldOpen?: boolean } | null {
-  if (currentLength > prevLength) {
-    return { nextIndex: currentLength - 1, shouldOpen: true };
+  if (activeTabId !== closingId) {
+    return { nextOpenIds, nextActiveId: activeTabId, shouldClose: false };
   }
-  if (currentLength === 0) {
-    return { nextIndex: -1, shouldOpen: false };
-  }
-  if (currentIndex >= currentLength) {
-    return { nextIndex: currentLength - 1 };
-  }
-  return null;
+  const nextIdx = Math.min(closingIdx, nextOpenIds.length - 1);
+  return {
+    nextOpenIds,
+    nextActiveId: nextOpenIds[nextIdx],
+    shouldClose: false,
+  };
 }
 
 /**
@@ -375,16 +433,38 @@ export function useChatArtifactPanel(
     metadata: string,
   ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
 ) {
-  const [artifactIndex, setArtifactIndex] = useState<number>(-1);
+  const [openTabIds, setOpenTabIds] = useState<string[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isArtifactOpen, setIsArtifactOpen] = useState(false);
+  const [scratchpadMetaById, setScratchpadMetaById] = useState<
+    Record<
+      string,
+      { file: ScratchpadFile; messageId: string; chatId?: string } | undefined
+    >
+  >({});
+  const [subagentMetaById, setSubagentMetaById] = useState<
+    Record<
+      string,
+      | {
+          toolCallId: string;
+          messageId?: string;
+          chatId?: string;
+          label: string;
+        }
+      | undefined
+    >
+  >({});
   const [prevArtifactsLength, setPrevArtifactsLength] = useState(0);
   const [prevChatId, setPrevChatId] = useState(chatId);
 
-  // Reset artifact states on chat switch
+  // Reset tab state on chat switch
   if (chatId !== prevChatId) {
     setPrevChatId(chatId);
     setPrevArtifactsLength(0);
-    setArtifactIndex(-1);
+    setOpenTabIds([]);
+    setActiveTabId(null);
+    setScratchpadMetaById({});
+    setSubagentMetaById({});
     setIsArtifactOpen(false);
   }
 
@@ -447,35 +527,321 @@ export function useChatArtifactPanel(
     allArtifactsRef.current = allArtifacts;
   }, [allArtifacts]);
 
+  const artifactById = useMemo(
+    () => new Map(allArtifacts.map((artifact) => [artifact.id, artifact])),
+    [allArtifacts],
+  );
+
+  // Sync open tabs when artifacts appear, grow, or get pruned
+  if (allArtifacts.length !== prevArtifactsLength) {
+    const systemOpenIds = openTabIds.filter(isSystemTabId);
+    const validOpenIds = openTabIds.filter(
+      (id) => isSystemTabId(id) || artifactById.has(id),
+    );
+    setPrevArtifactsLength(allArtifacts.length);
+
+    if (allArtifacts.length === 0) {
+      if (systemOpenIds.length > 0) {
+        setOpenTabIds(systemOpenIds);
+        if (!activeTabId || !systemOpenIds.includes(activeTabId)) {
+          setActiveTabId(systemOpenIds[systemOpenIds.length - 1]);
+        }
+      } else {
+        setOpenTabIds([]);
+        setActiveTabId(null);
+        setIsArtifactOpen(false);
+      }
+    } else if (allArtifacts.length > prevArtifactsLength) {
+      const latestId = allArtifacts[allArtifacts.length - 1].id;
+      const nextOpenIds = validOpenIds.includes(latestId)
+        ? validOpenIds
+        : [...validOpenIds, latestId];
+      setOpenTabIds(nextOpenIds);
+      setActiveTabId(latestId);
+      setIsArtifactOpen(true);
+    } else if (validOpenIds.length !== openTabIds.length) {
+      if (validOpenIds.length === 0) {
+        const fallbackId = allArtifacts[allArtifacts.length - 1].id;
+        setOpenTabIds([fallbackId]);
+        setActiveTabId(fallbackId);
+      } else {
+        setOpenTabIds(validOpenIds);
+        if (!activeTabId || !validOpenIds.includes(activeTabId)) {
+          setActiveTabId(validOpenIds[validOpenIds.length - 1]);
+        }
+      }
+    }
+  }
+
+  const openTabs = useMemo<ChatPanelTab[]>(() => {
+    const tabs: ChatPanelTab[] = [];
+    for (const id of openTabIds) {
+      if (id === FORKS_TAB_ID) {
+        tabs.push({ id: FORKS_TAB_ID, kind: "forks" });
+        continue;
+      }
+      if (id === FILES_TAB_ID) {
+        tabs.push({ id: FILES_TAB_ID, kind: "files" });
+        continue;
+      }
+      if (id === NEW_TAB_ID) {
+        tabs.push({ id: NEW_TAB_ID, kind: "new" });
+        continue;
+      }
+      if (id.startsWith(SCRATCHPAD_TAB_PREFIX)) {
+        const meta = scratchpadMetaById[id];
+        if (meta) {
+          tabs.push({
+            id,
+            kind: "scratchpad",
+            file: meta.file,
+            messageId: meta.messageId,
+            chatId: meta.chatId,
+          });
+        }
+        continue;
+      }
+      if (id.startsWith(SUBAGENT_TAB_PREFIX)) {
+        const meta = subagentMetaById[id];
+        if (meta) {
+          tabs.push({
+            id,
+            kind: "subagent",
+            toolCallId: meta.toolCallId,
+            messageId: meta.messageId,
+            chatId: meta.chatId,
+            label: meta.label,
+          });
+        }
+        continue;
+      }
+      const artifact = artifactById.get(id);
+      if (artifact) {
+        tabs.push({ id, kind: "artifact", artifact });
+      }
+    }
+    return tabs;
+  }, [openTabIds, artifactById, scratchpadMetaById, subagentMetaById]);
+
+  const subagentStepByToolCallId = useMemo(
+    () => collectSubagentSteps(thread, activeToolCalls),
+    [thread, activeToolCalls],
+  );
+
+  const activeTab = useMemo(
+    () => openTabs.find((t) => t.id === activeTabId) ?? null,
+    [openTabs, activeTabId],
+  );
+
+  const activeSubagentStep =
+    activeTab?.kind === "subagent"
+      ? (subagentStepByToolCallId.get(activeTab.toolCallId) ?? null)
+      : null;
+
+  const activeSubagentToolCallId =
+    isArtifactOpen && activeTab?.kind === "subagent"
+      ? activeTab.toolCallId
+      : null;
+
+  const hasForksTab = openTabIds.includes(FORKS_TAB_ID);
+
+  const artifactIndex = useMemo(() => {
+    if (!activeTabId) return -1;
+    return allArtifacts.findIndex((a) => a.id === activeTabId);
+  }, [allArtifacts, activeTabId]);
+
   const activeArtifact =
     artifactIndex >= 0 && artifactIndex < allArtifacts.length
       ? allArtifacts[artifactIndex]
       : null;
 
-  // Auto-open when artifacts appear / increase and clamp active index
-  if (allArtifacts.length !== prevArtifactsLength) {
-    const nextState = resolveNextArtifactState(
-      allArtifacts.length,
-      prevArtifactsLength,
-      artifactIndex,
+  const setArtifactIndex = useCallback((index: number) => {
+    const target = allArtifactsRef.current[index];
+    if (!target) {
+      setActiveTabId(null);
+      return;
+    }
+    setOpenTabIds((prev) =>
+      prev.includes(target.id) ? prev : [...prev, target.id],
     );
-    setPrevArtifactsLength(allArtifacts.length);
-    applyNextArtifactState(nextState, setArtifactIndex, setIsArtifactOpen);
-  }
+    setActiveTabId(target.id);
+  }, []);
+
+  const handleSelectTab = useCallback((tabId: string) => {
+    setActiveTabId(tabId);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenArtifactTab = useCallback((artifactId: string) => {
+    if (!allArtifactsRef.current.some((a) => a.id === artifactId)) return;
+    setOpenTabIds((prev) =>
+      prev.includes(artifactId) ? prev : [...prev, artifactId],
+    );
+    setActiveTabId(artifactId);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenForksTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(FORKS_TAB_ID) ? prev : [...prev, FORKS_TAB_ID],
+    );
+    setActiveTabId(FORKS_TAB_ID);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenFilesTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(FILES_TAB_ID) ? prev : [...prev, FILES_TAB_ID],
+    );
+    setActiveTabId(FILES_TAB_ID);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenNewTab = useCallback(() => {
+    setOpenTabIds((prev) =>
+      prev.includes(NEW_TAB_ID) ? prev : [...prev, NEW_TAB_ID],
+    );
+    setActiveTabId(NEW_TAB_ID);
+    setIsArtifactOpen(true);
+  }, []);
+
+  const handleOpenScratchpadTab = useCallback(
+    async (messageId: string, scratchpadChatId?: string, fileId?: string) => {
+      if (!messageId || messageId === "streaming") return;
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to load scratchpad files");
+          return;
+        }
+        const files = fileId
+          ? res.value.filter((f) => f.id === fileId)
+          : res.value;
+        if (files.length === 0) {
+          toast.info("No scratchpad files recorded for this turn.");
+          return;
+        }
+        const tabIds = files.map((file) => getScratchpadTabId(file.id));
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of files) {
+            next[getScratchpadTabId(file.id)] = {
+              file,
+              messageId,
+              chatId: scratchpadChatId,
+            };
+          }
+          return next;
+        });
+        setOpenTabIds((prev) => {
+          const next = [...prev];
+          for (const id of tabIds) {
+            if (!next.includes(id)) next.push(id);
+          }
+          return next;
+        });
+        setActiveTabId(tabIds[0]);
+        setIsArtifactOpen(true);
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to load scratchpad files",
+        );
+      }
+    },
+    [],
+  );
+
+  const handleRefreshScratchpadFile = useCallback(
+    async (fileId: string, messageId: string, scratchpadChatId?: string) => {
+      try {
+        const res = scratchpadChatId
+          ? await getScratchpadFilesAction(scratchpadChatId, messageId)
+          : await getScratchpadFilesAction(messageId);
+        if (!res.ok) {
+          toast.error(res.error.message || "Failed to refresh scratchpad file");
+          return;
+        }
+        setScratchpadMetaById((prev) => {
+          const next = { ...prev };
+          for (const file of res.value) {
+            const tabId = getScratchpadTabId(file.id);
+            if (next[tabId] || file.id === fileId) {
+              next[tabId] = {
+                file,
+                messageId,
+                chatId: scratchpadChatId,
+              };
+            }
+          }
+          return next;
+        });
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to refresh scratchpad file",
+        );
+      }
+    },
+    [],
+  );
+
+  const handleOpenSubagentTab = useCallback(
+    (
+      toolCallId: string,
+      meta?: { messageId?: string; chatId?: string; label?: string },
+    ) => {
+      const tabId = getSubagentTabId(toolCallId);
+      setSubagentMetaById((prev) => ({
+        ...prev,
+        [tabId]: {
+          toolCallId,
+          messageId: meta?.messageId,
+          chatId: meta?.chatId,
+          label: meta?.label || "Subagent",
+        },
+      }));
+      setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
+      setActiveTabId(tabId);
+      setIsArtifactOpen(true);
+    },
+    [],
+  );
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      const { nextOpenIds, nextActiveId, shouldClose } =
+        resolveNextActiveAfterClose(openTabIds, tabId, activeTabId);
+      setOpenTabIds(nextOpenIds);
+      setActiveTabId(nextActiveId);
+      if (shouldClose) {
+        setIsArtifactOpen(false);
+      }
+    },
+    [openTabIds, activeTabId],
+  );
 
   const handleToggleArtifact = useCallback(
     (artifact: ArtifactData) => {
       const targetIdx = findArtifactIndex(allArtifactsRef.current, artifact);
       if (targetIdx < 0) return;
+      const targetId = allArtifactsRef.current[targetIdx].id;
 
-      if (isArtifactOpen && artifactIndex === targetIdx) {
+      if (isArtifactOpen && activeTabId === targetId) {
         setIsArtifactOpen(false);
         return;
       }
-      setArtifactIndex(targetIdx);
+      setOpenTabIds((prev) =>
+        prev.includes(targetId) ? prev : [...prev, targetId],
+      );
+      setActiveTabId(targetId);
       setIsArtifactOpen(true);
     },
-    [isArtifactOpen, artifactIndex],
+    [isArtifactOpen, activeTabId],
   );
 
   const handleUpdateArtifact = useCallback(
@@ -509,9 +875,18 @@ export function useChatArtifactPanel(
   );
 
   const handleReopen = useCallback(() => {
-    setArtifactIndex((prev) => resolveReopenIndex(prev, allArtifacts.length));
+    const validOpenIds = openTabIds.filter(
+      (id) =>
+        isSystemTabId(id) || allArtifactsRef.current.some((a) => a.id === id),
+    );
+    if (
+      validOpenIds.length > 0 &&
+      (!activeTabId || !validOpenIds.includes(activeTabId))
+    ) {
+      setActiveTabId(validOpenIds[validOpenIds.length - 1]);
+    }
     setIsArtifactOpen(true);
-  }, [allArtifacts.length]);
+  }, [openTabIds, activeTabId]);
 
   return {
     artifactIndex,
@@ -520,6 +895,21 @@ export function useChatArtifactPanel(
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    activeTab,
+    hasForksTab,
+    openTabs,
+    activeTabId,
+    handleSelectTab,
+    handleOpenArtifactTab,
+    handleOpenForksTab,
+    handleOpenFilesTab,
+    handleOpenNewTab,
+    handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
+    handleOpenSubagentTab,
+    activeSubagentStep,
+    activeSubagentToolCallId,
+    handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
     handleReopen,

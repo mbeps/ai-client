@@ -18,12 +18,3 @@ export const signUpSchema = z.object({
   email: emailField,
   password: passwordField,
 });
-
-/**
- * TypeScript type inferred from signUpSchema.
- * Used for type-safe form state, validation results, and API payloads in registration flows.
- * Includes name, email, and password fields.
- *
- * @author Maruf Bepary
- */
-export type SignUpForm = z.infer<typeof signUpSchema>;

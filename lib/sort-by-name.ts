@@ -1,20 +1,4 @@
-/**
- * Represents a resource with a name property that can be sorted alphabetically.
- *
- * @author Maruf Bepary
- */
-export interface NamedResource {
-  name: string;
-}
-
-/**
- * Represents a resource with a title property that can be sorted alphabetically.
- *
- * @author Maruf Bepary
- */
-export interface TitledResource {
-  title: string;
-}
+import type { NamedResource, TitledResource } from "@/types/lib/sort-by-name";
 
 /**
  * Sorts an array of resources alphabetically by their name in ascending order (A-Z).

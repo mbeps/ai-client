@@ -31,6 +31,21 @@ vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
   sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
 }));
 
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(true),
+);
+const mockIsCurrentUserStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
+}));
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE:
+    "Storage limit reached. Free up space in Settings > Storage.",
+}));
+
 const mockGetSubscriptionToken = vi.hoisted(() => vi.fn());
 vi.mock("inngest/react", () => ({
   getClientSubscriptionToken: mockGetSubscriptionToken,
@@ -325,6 +340,46 @@ describe("Workflow Run Server Actions", () => {
       }),
     );
 
+    mockSelectWhere.mockResolvedValueOnce([
+      {
+        id: RUN_ID,
+        status: "awaiting_review",
+        currentNodeId: "node-1",
+        nodeStates: {
+          "node-1": { status: "awaiting_review", gateId: "gate-input" },
+        },
+      },
+    ]);
+    const pollutedInput = JSON.parse(
+      '{"note":"approved","__proto__":{"polluted":true},"nested":{"constructor":"bad","prototype":"bad","safe":42},"items":[{"prototype":"strip","label":"ok"}]}',
+    );
+    const inputRes = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-input",
+      approved: true,
+      userInput: pollutedInput,
+    });
+    expect(inputRes.ok).toBe(true);
+    const sentCalls = vi.mocked(inngest.send).mock.calls;
+    const lastSent = sentCalls[sentCalls.length - 1]?.[0] as {
+      data?: { userInput?: Record<string, unknown> };
+    };
+    expect(lastSent.data?.userInput).toEqual({
+      note: "approved",
+      nested: { safe: 42 },
+      items: [{ label: "ok" }],
+    });
+    expect(Object.hasOwn(lastSent.data?.userInput ?? {}, "__proto__")).toBe(
+      false,
+    );
+    expect(
+      Object.hasOwn(
+        (lastSent.data?.userInput?.nested as Record<string, unknown>) ?? {},
+        "constructor",
+      ),
+    ).toBe(false);
+
     mockSelectWhere.mockResolvedValueOnce([]);
     const miss = await approveWorkflowRunAction({
       runId: RUN_ID,
@@ -557,6 +612,24 @@ describe("Workflow Run Server Actions", () => {
     const res = await uploadWorkflowRunInput(fd);
     expect(res.ok).toBe(false);
     expect(events).toEqual(["slow-upload-settled", "db-delete", "s3-sweep"]);
+  });
+
+  it("uploadWorkflowRunInput returns STORAGE_LIMIT_EXCEEDED without DB insert or S3 upload when locked quota check fails", async () => {
+    mockLockAndCheckUserStorage.mockResolvedValueOnce(false);
+
+    const fd = new FormData();
+    fd.append("files", new File(["a"], "a.xlsx"));
+
+    const res = await uploadWorkflowRunInput(fd);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+      }),
+    });
+    expect(mockLockAndCheckUserStorage).toHaveBeenCalledTimes(1);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
   });
 
   it("rejects non-UUID IDs in workflow-run actions, returns retryAfterSeconds on rate limit, and rejects >50 MB cumulative batch", async () => {

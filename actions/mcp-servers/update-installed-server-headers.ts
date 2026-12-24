@@ -13,19 +13,11 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { installedOAuthConfigSchema } from "@/schemas/providers/installed-oauth-config";
 import { mcpHeadersJsonSchema } from "@/schemas/shared-fields";
+import type { InstalledServerOAuthConfig } from "@/types/actions/mcp-servers/update-installed-server-headers";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-const installedOAuthConfigSchema = z.object({
-  oauthClientId: z.string().max(512).nullable().optional(),
-  oauthClientSecret: z.string().max(2048).nullable().optional(),
-  clearOAuthClientSecret: z.boolean().optional(),
-});
-
-export type InstalledServerOAuthConfig = z.infer<
-  typeof installedOAuthConfigSchema
->;
 
 /**
  * Updates the custom headers and/or subscriber OAuth credentials for an installed

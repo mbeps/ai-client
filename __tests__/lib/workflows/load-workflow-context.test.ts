@@ -11,6 +11,9 @@ const mockFilterOwnedKbIds = vi.fn();
 const mockExploreKbGraph = vi.fn();
 const mockLoadUserEnabledMcpServers = vi.fn();
 const mockFilterSkillRowsForScope = vi.fn((rows: any[]) => rows);
+const mockRegisterArtifactTool = vi.fn(() => ({ manage_artifact: { execute: vi.fn() } }));
+const mockLoadEnabledUiTemplateSummaries = vi.fn().mockResolvedValue([]);
+const mockRegisterUiTemplateTool = vi.fn(() => ({ load_ui_template: { execute: vi.fn() } }));
 
 const mockEnv = vi.hoisted(() => ({
   RAG_MODE: "vector",
@@ -34,6 +37,21 @@ vi.mock("@/lib/chat/resolve-default-chat-provider", () => ({
 
 vi.mock("@/lib/chat/register-mcp-tools", () => ({
   registerMcpTools: (...args: unknown[]) => mockRegisterMcpTools(...args),
+}));
+
+vi.mock("@/lib/chat/register-artifact-tool", () => ({
+  registerArtifactTool: (...args: unknown[]) =>
+    (mockRegisterArtifactTool as (...a: unknown[]) => unknown)(...args),
+}));
+
+vi.mock("@/lib/chat/resolve-ui-template", () => ({
+  loadEnabledUiTemplateSummaries: (...args: unknown[]) =>
+    mockLoadEnabledUiTemplateSummaries(...args),
+}));
+
+vi.mock("@/lib/chat/register-ui-template-tool", () => ({
+  registerUiTemplateTool: (...args: unknown[]) =>
+    (mockRegisterUiTemplateTool as (...a: unknown[]) => unknown)(...args),
 }));
 
 vi.mock("@/lib/rag/hybrid-search", () => ({
@@ -453,5 +471,84 @@ describe("loadWorkflowContext", () => {
       { id: "srv-2", name: "Srv2" },
     ]);
     expect(narrowed.linkedSubagents[0]?.knowledgebaseIds).toEqual(["kb-1"]);
+  });
+
+  it("passes userId to registerArtifactTool and loads UI templates + load_ui_template when a step enables interactive UI", async () => {
+    const summaries = [
+      { name: "kpi-card", description: "KPI", defaultState: { v: 1 } },
+    ];
+    mockLoadEnabledUiTemplateSummaries.mockResolvedValueOnce(summaries);
+
+    const res = await loadWorkflowContext({
+      userId: "u1",
+      workflowRow: {
+        id: "wf-ui",
+        name: "UI Flow",
+        tools: [],
+        canvasConfig: { enabled: true, allowedTypes: ["ui"], defaultType: "any" },
+      },
+      nodes: [
+        {
+          id: "n-trig",
+          type: "manual_trigger",
+          name: "Start",
+          position: { x: 0, y: 0 },
+          data: { kind: "manual_trigger", variableName: "trigger" },
+        },
+        {
+          id: "n-ui",
+          type: "ai_step",
+          name: "Build Dashboard",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "ai_step",
+            variableName: "dash",
+            prompt: "Render UI",
+            mcpServerIds: [],
+            toolIds: [],
+            canvasMode: "ui",
+            requiresReview: false,
+          },
+        },
+      ],
+    });
+
+    expect(mockRegisterArtifactTool).toHaveBeenCalledWith("u1");
+    expect(mockLoadEnabledUiTemplateSummaries).toHaveBeenCalledWith("u1");
+    expect(mockRegisterUiTemplateTool).toHaveBeenCalledWith("u1");
+    expect(res.availableUiTemplates).toEqual(summaries);
+    expect(res.toolSourceMap.load_ui_template).toBe("Internal");
+  });
+
+  it("skips loading UI templates for text-mode steps without interactive_ui toolId", async () => {
+    const res = await loadWorkflowContext({
+      userId: "u1",
+      workflowRow: {
+        id: "wf-text",
+        name: "Text Flow",
+        tools: [],
+        canvasConfig: { enabled: true, allowedTypes: ["ui"], defaultType: "ui" },
+      },
+      nodes: [
+        {
+          id: "n-text",
+          type: "ai_step",
+          name: "Text Step",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "ai_step",
+            variableName: "txt",
+            prompt: "Reply",
+            mcpServerIds: [],
+            toolIds: [],
+            outputMode: "text",
+            requiresReview: false,
+          },
+        },
+      ],
+    });
+
+    expect(mockLoadEnabledUiTemplateSummaries).not.toHaveBeenCalled();
+    expect(res.availableUiTemplates).toEqual([]);
   });
 });

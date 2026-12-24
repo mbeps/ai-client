@@ -18,9 +18,9 @@ import {
   filterSkillRowsForScope,
   resolveContextSkills,
 } from "@/lib/skills/resolve-context-skills";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 
@@ -46,6 +46,8 @@ type ChatContext = {
     globalPrompt: string | null;
     knowledgebaseId: string | null;
     subagentIds: string[];
+    memoryEnabled: boolean;
+    autoSaveMemory: boolean;
   } | null;
   activeKbIds: string[];
   kbIsReady: boolean;
@@ -58,6 +60,7 @@ type ChatContext = {
   selectedSkills: SkillRow[];
   userSkills?: SkillRow[];
   userMemories: string[];
+  projectMemories: string[];
   linkedSubagents: Agent[];
 };
 
@@ -131,6 +134,8 @@ export async function loadChatContext(
       projectSkillMode: project.skillMode,
       projectSkillIds: project.skillIds,
       projectSubagentIds: project.subagentIds,
+      projectMemoryEnabled: project.memoryEnabled,
+      projectAutoSaveMemory: project.autoSaveMemory,
     })
     .from(chat)
     .leftJoin(
@@ -157,6 +162,8 @@ export async function loadChatContext(
           globalPrompt: row.projectGlobalPrompt,
           knowledgebaseId: row.projectKnowledgebaseId,
           subagentIds: row.projectSubagentIds ?? [],
+          memoryEnabled: row.projectMemoryEnabled ?? true,
+          autoSaveMemory: row.projectAutoSaveMemory ?? true,
         }
       : null;
 
@@ -174,6 +181,7 @@ export async function loadChatContext(
       availableSkills: [],
       selectedSkills: [],
       userMemories: [],
+      projectMemories: [],
       linkedSubagents: [],
     };
   }
@@ -187,7 +195,7 @@ export async function loadChatContext(
 
   const effectiveAgentId = chatRow.agentId || selectedAgentId || null;
 
-  const [agentRow, servers, kbRows, userSkills, userMemories] =
+  const [agentRow, servers, kbRows, userSkills, retrievedMemories] =
     await Promise.all([
       loadAgentSummary(effectiveAgentId, userId),
       loadUserEnabledMcpServers(userId),
@@ -227,9 +235,11 @@ export async function loadChatContext(
         .where(
           and(eq(skill.userId, userId), eq(skill.enabled, true)),
         ) as Promise<SkillRow[]>,
-      retrieveRelevantMemories(userId, { memoryEnabled }).catch(
-        () => [] as string[],
-      ),
+      retrieveRelevantMemories(userId, {
+        projectId: chatRow.projectId,
+        memoryEnabled:
+          projectRow?.memoryEnabled === false ? false : memoryEnabled,
+      }).catch(() => ({ global: [] as string[], project: [] as string[] })),
     ]);
 
   const extraAgentKbIds =
@@ -315,7 +325,8 @@ export async function loadChatContext(
     availableSkills,
     selectedSkills,
     userSkills,
-    userMemories,
+    userMemories: retrievedMemories.global,
+    projectMemories: retrievedMemories.project,
     linkedSubagents,
   };
 }

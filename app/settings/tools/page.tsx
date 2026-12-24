@@ -19,7 +19,7 @@ export default async function ToolsSettingsPage() {
     <PageContainer className="space-y-8">
       <PageHeader
         icon={<Wrench className="text-primary size-8" />}
-        title="Tools"
+        title="Internal Tools"
         description="Configure execution permissions for tools built into the assistant. Connectors add more tools of their own."
       />
 

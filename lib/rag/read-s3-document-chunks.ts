@@ -1,34 +1,15 @@
+import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { chunkText } from "@/lib/rag/chunk-text";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
+import {
+  getExtractedSidecarKey,
+  isS3NotFoundError,
+  isSparsePdfText,
+} from "@/lib/rag/ocr-sidecar-key";
 import { downloadObject } from "@/lib/storage/download-object";
+import type { ReadS3DocumentChunksParams } from "@/types/lib/rag/read-s3-document-chunks";
 import type { ScoredChunk } from "@/types/rag/chunk-result";
-
-/**
- * Parameters for reading a range of deterministic document chunks from S3.
- *
- * @author Maruf Bepary
- */
-export interface ReadS3DocumentChunksParams {
-  /** Unique document UUID. */
-  documentId: string;
-  /** Original filename of the document. */
-  documentName: string;
-  /** MIME type used for text extraction. */
-  mimeType: string;
-  /** Object storage key in S3/MinIO. */
-  s3Key: string;
-  /** Knowledge base UUID where the document resides. */
-  kbId: string;
-  /** Optional 0-based inclusive start chunk index. */
-  startIndex?: number;
-  /** Optional 0-based inclusive end chunk index. */
-  endIndex?: number;
-  /** Optional per-turn cache mapping documentId to extracted chunks. */
-  cache?: Map<string, string[]>;
-  /** Optional in-flight promise map to coalesce concurrent S3 reads for the same documentId. */
-  inFlight?: Map<string, Promise<string[]>>;
-}
 
 /**
  * Fetches a document from S3/MinIO, extracts and chunks its text deterministically,
@@ -62,7 +43,23 @@ export async function readS3DocumentChunksByRange(
         const buffer = await downloadObject(s3Key, {
           maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
         });
-        const text = await extractTextFromBuffer(buffer, mimeType);
+        let text = await extractTextFromBuffer(buffer, mimeType);
+        if (env.KB_OCR_ENABLED && isSparsePdfText(text, mimeType)) {
+          try {
+            const sidecarBuffer = await downloadObject(
+              getExtractedSidecarKey(s3Key),
+              { maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES },
+            );
+            const sidecarText = sidecarBuffer.toString("utf-8");
+            if (sidecarText.trim().length > 0) {
+              text = sidecarText;
+            }
+          } catch (err) {
+            if (!isS3NotFoundError(err)) {
+              throw err;
+            }
+          }
+        }
         const parsedChunks = chunkText(text);
         cache?.set(documentId, parsedChunks);
         return parsedChunks;

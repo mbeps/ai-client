@@ -2,6 +2,7 @@
 
 import { LogIn, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { SocialAuthButtons } from "@/app/auth/login/_components/buttons/social-auth-buttons";
 import { EmailVerification } from "@/app/auth/login/_components/forms/email-verification";
@@ -28,12 +29,13 @@ const TAB_VALUES = {
   FORGOT_PASSWORD: "forgot-password", // invisible
 } as const;
 
-/**
- * Represents tab.
- *
- * @author Maruf Bepary
- */
-type Tab = (typeof TAB_VALUES)[keyof typeof TAB_VALUES];
+const URL_TABS = [
+  TAB_VALUES.SIGN_IN,
+  TAB_VALUES.SIGN_UP,
+  TAB_VALUES.FORGOT_PASSWORD,
+] as const;
+
+type UrlTab = (typeof URL_TABS)[number];
 
 /**
  * Main authentication entry point supporting multiple sign-in and sign-up methods.
@@ -47,7 +49,17 @@ type Tab = (typeof TAB_VALUES)[keyof typeof TAB_VALUES];
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [selectedTab, setSelectedTab] = useState<Tab>(TAB_VALUES.SIGN_IN);
+  const [urlTab, setUrlTab] = useQueryState(
+    "tab",
+    parseAsStringLiteral(URL_TABS).withDefault(TAB_VALUES.SIGN_IN).withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
+  const [showEmailVerification, setShowEmailVerification] = useState(false);
+  const selectedTab = showEmailVerification
+    ? TAB_VALUES.EMAIL_VERIFICATION
+    : urlTab;
 
   // Redirect authenticated users away from the auth flow.
   useEffect(() => {
@@ -62,13 +74,23 @@ export default function LoginPage() {
    */
   function openEmailVerificationTab(email: string) {
     setEmail(email);
-    setSelectedTab(TAB_VALUES.EMAIL_VERIFICATION);
+    setShowEmailVerification(true);
+  }
+
+  function handleTabChange(next: string) {
+    if (next === TAB_VALUES.EMAIL_VERIFICATION) {
+      setShowEmailVerification(true);
+      return;
+    }
+    if (!URL_TABS.includes(next as UrlTab)) return;
+    setShowEmailVerification(false);
+    setUrlTab(next as UrlTab);
   }
 
   return (
     <Tabs
       value={selectedTab}
-      onValueChange={(t) => setSelectedTab(t as Tab)}
+      onValueChange={handleTabChange}
       className="mx-auto my-6 max-w-4xl px-4"
     >
       {(selectedTab === TAB_VALUES.SIGN_IN ||
@@ -100,7 +122,7 @@ export default function LoginPage() {
             <SignInTab
               openEmailVerificationTab={openEmailVerificationTab}
               openForgotPassword={() =>
-                setSelectedTab(TAB_VALUES.FORGOT_PASSWORD)
+                handleTabChange(TAB_VALUES.FORGOT_PASSWORD)
               }
             />
           </CardContent>
@@ -148,7 +170,7 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <ForgotPassword
-              openSignInTab={() => setSelectedTab(TAB_VALUES.SIGN_IN)}
+              openSignInTab={() => handleTabChange(TAB_VALUES.SIGN_IN)}
             />
           </CardContent>
         </Card>

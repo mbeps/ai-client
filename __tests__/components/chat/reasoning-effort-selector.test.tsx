@@ -4,7 +4,7 @@ import {
   ModelReasoningEffortCard,
   ReasoningEffortSelector,
 } from "@/components/chat/input/reasoning-effort-selector";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 vi.mock("@/hooks/use-user-models", () => ({
   useUserModels: vi.fn(() => ({

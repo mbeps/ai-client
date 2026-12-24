@@ -1,14 +1,16 @@
 "use client";
 
+import { CheckCircle2, CircleSlash } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { deleteMcpServer } from "@/actions/mcp-servers/delete-mcp-server";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
+import { toggleMcpServerAlwaysOn } from "@/actions/mcp-servers/toggle-mcp-server-always-on";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -44,6 +46,7 @@ interface ServerCardProps {
 export function ServerCard({ server }: ServerCardProps) {
   const loadMcpServers = useAppStore((state) => state.loadMcpServers);
   const [isToggling, setIsToggling] = useState(false);
+  const [isTogglingAlwaysOn, setIsTogglingAlwaysOn] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const detailUrl = ROUTES.SETTINGS.CONNECTORS.detail(server.id);
@@ -62,6 +65,27 @@ export function ServerCard({ server }: ServerCardProps) {
       toast.error("Failed to toggle server");
     } finally {
       setIsToggling(false);
+    }
+  };
+
+  const handleToggleAlwaysOn = async (checked: boolean) => {
+    setIsTogglingAlwaysOn(true);
+    try {
+      const res = await toggleMcpServerAlwaysOn(server.id);
+      if (!res.ok) {
+        toast.error(res.error.message || "Failed to update always-on setting");
+        return;
+      }
+      await loadMcpServers();
+      toast.success(
+        checked
+          ? "Connector set to always on"
+          : "Connector removed from always on",
+      );
+    } catch {
+      toast.error("Failed to update always-on setting");
+    } finally {
+      setIsTogglingAlwaysOn(false);
     }
   };
 
@@ -98,7 +122,7 @@ export function ServerCard({ server }: ServerCardProps) {
         className="group block flex-1 space-y-1.5 focus-visible:outline-none"
       >
         <div className="flex items-center gap-2">
-          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-none font-semibold transition-colors">
+          <h3 className="text-foreground group-hover:text-primary truncate text-sm leading-tight font-semibold transition-colors">
             {server.name}
           </h3>
           {server.isInstalled && (
@@ -140,20 +164,68 @@ export function ServerCard({ server }: ServerCardProps) {
 
         <div
           role="group"
-          className="flex shrink-0 items-center gap-1.5"
+          className="flex shrink-0 items-center gap-2"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
           <Tooltip>
             <TooltipTrigger asChild>
-              <div className="flex items-center">
-                <Switch
-                  checked={server.enabled}
-                  onCheckedChange={handleToggle}
-                  disabled={isToggling}
-                  aria-label="Toggle server"
-                />
-              </div>
+              <span className="inline-flex">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 px-2.5"
+                  onClick={() => handleToggleAlwaysOn(!server.alwaysOn)}
+                  disabled={!server.enabled || isTogglingAlwaysOn}
+                  aria-label={
+                    server.alwaysOn
+                      ? "Remove connector from always on"
+                      : "Set connector always on"
+                  }
+                  aria-pressed={Boolean(server.alwaysOn)}
+                >
+                  {server.alwaysOn ? (
+                    <CheckCircle2 className="size-4 text-emerald-500" />
+                  ) : (
+                    <CircleSlash className="size-4 text-amber-500" />
+                  )}
+                  <span className="text-xs">
+                    {server.alwaysOn ? "Always on" : "Not always on"}
+                  </span>
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {!server.enabled
+                ? "Enable server first to make it always on"
+                : server.alwaysOn
+                  ? "Remove from default chat connectors"
+                  : "Enable by default in new chats"}
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1.5 px-2.5"
+                onClick={() => handleToggle(!server.enabled)}
+                disabled={isToggling}
+                aria-label={
+                  server.enabled ? "Disable connector" : "Enable connector"
+                }
+                aria-pressed={server.enabled}
+              >
+                {server.enabled ? (
+                  <CheckCircle2 className="size-4 text-emerald-500" />
+                ) : (
+                  <CircleSlash className="size-4 text-amber-500" />
+                )}
+                <span className="text-xs">
+                  {server.enabled ? "Enabled" : "Disabled"}
+                </span>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>
               {server.enabled ? "Disable server" : "Enable server"}

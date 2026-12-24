@@ -1,55 +1,5 @@
 import { useCallback, useRef } from "react";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { Attachment } from "@/types/attachment/attachment";
-import type { ApprovalMode } from "@/types/tool/approval";
-
-/**
- * Represents use chat submit options.
- *
- * @author Maruf Bepary
- */
-export interface UseChatSubmitOptions {
-  onSend: (
-    content: string,
-    attachments: Attachment[],
-    model: string,
-    selectedServerIds: string[],
-    selectedTools: string[],
-    selectedPromptId?: string | string[],
-    selectedAssistantId?: string,
-    selectedKnowledgebases?: string[],
-    selectedSkillIds?: string[],
-    subagentsEnabled?: boolean,
-    subagentModelId?: string,
-    reasoningEffort?: ReasoningEffort,
-    subagentIds?: string[],
-    approvalMode?: ApprovalMode,
-  ) => unknown;
-  isLoading?: boolean;
-  isSendDisabled: boolean;
-  supportsTools: boolean;
-  selectedTools: Set<string>;
-  selectedServerIds: Set<string>;
-  promptList: MentionPromptItem[];
-  input: string;
-  setInput: (val: string) => void;
-  attachments: Attachment[];
-  clearAttachments: () => void;
-  handleClearPrompts: () => void;
-  setSelectedAssistant: (assistant: null) => void;
-  clearSelectedSkills: () => void;
-  modelId: string;
-  selectedAssistant?: { id: string } | null;
-  selectedKbs: Set<string>;
-  selectedSkills: Set<string>;
-  subagentsEnabled: boolean;
-  subagentModelId?: string;
-  selectedSubagentIds: string[];
-  reasoningEffort?: ReasoningEffort;
-  approvalMode?: ApprovalMode;
-  handleCommandKeyDown: (e: React.KeyboardEvent) => boolean;
-}
+import type { UseChatSubmitOptions } from "@/types/components/chat/input/use-chat-submit";
 
 /**
  * Handles enter key presses and submission dispatching for the chat input form.
@@ -102,6 +52,21 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
     const promptIds = promptList.map((p) => p.id);
     const promptPayload = promptIds.length > 0 ? promptIds : undefined;
 
+    let clearedOptimistically = false;
+    const clearSubmittedInput = () => {
+      if (inputRef.current === submittedInput) {
+        inputRef.current = "";
+        setInput("");
+        clearedOptimistically = true;
+      }
+    };
+    const restoreSubmittedInput = () => {
+      if (clearedOptimistically && inputRef.current === "") {
+        inputRef.current = submittedInput;
+        setInput(submittedInput);
+      }
+    };
+
     try {
       const result = await onSend(
         submittedInput,
@@ -118,17 +83,20 @@ export function useChatSubmit(options: UseChatSubmitOptions) {
         reasoningEffort,
         selectedSubagentIds,
         approvalMode,
+        clearSubmittedInput,
       );
-      if (result === false) return;
-
-      if (inputRef.current === submittedInput) {
-        setInput("");
+      if (result === false) {
+        restoreSubmittedInput();
+        return;
       }
+
+      if (!clearedOptimistically) clearSubmittedInput();
       clearAttachments();
       handleClearPrompts();
       setSelectedAssistant(null);
       clearSelectedSkills();
     } catch {
+      restoreSubmittedInput();
       // Preserve composer draft and selections when submission fails.
     } finally {
       isSubmittingRef.current = false;

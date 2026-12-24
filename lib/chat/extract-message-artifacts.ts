@@ -1,13 +1,8 @@
 import { extractArtifactFromToolResult } from "@/lib/chat/extract-artifact-from-tool-result";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { MessageArtifactTarget } from "@/types/lib/chat/extract-message-artifacts";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
-
-export type MessageArtifactTarget = Pick<Message, "id"> & {
-  content?: string;
-  metadata?: Message["metadata"];
-  role?: Message["role"];
-};
 
 /**
  * Appends an artifact if its ID has not been encountered yet.

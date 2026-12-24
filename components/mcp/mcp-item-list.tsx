@@ -1,6 +1,5 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
@@ -14,39 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { McpServer } from "@/types/mcp/mcp-server";
-
-/**
- * Result type from MCP server discovery.
- * Contains all tools and resources discovered from an MCP server.
- *
- * @typedef DiscoveryResult
- */
-type DiscoverActionResult = Awaited<ReturnType<typeof discoverMcpServerTools>>;
-export type DiscoveryResult = Extract<
-  DiscoverActionResult,
-  { ok: true }
->["value"];
-
-/**
- * Props for McpItemList generic component.
- * Provides flexible rendering of MCP server items (tools or resources).
- *
- * @interface McpItemListProps
- * @template T - The item type being displayed (DiscoveredTool or DiscoveredResource)
- */
-export interface McpItemListProps<T> {
-  server: McpServer;
-  icon: LucideIcon;
-  fetchItems: (result: DiscoveryResult) => T[];
-  getItemKey: (item: T) => string;
-  getItemLabel: (item: T) => string;
-  itemKind: string;
-  emptyMessage: string;
-  renderContent: (item: T) => React.ReactNode;
-  headerActions?: (items: T[]) => React.ReactNode;
-  renderItemActions?: (item: T, items: T[]) => React.ReactNode;
-}
+import type { McpItemListProps } from "@/types/components/mcp/mcp-item-list";
 
 /**
  * Generic component for rendering discovered MCP server items in an expandable accordion.
@@ -156,7 +123,7 @@ export function McpItemList<T>({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between px-1 max-md:flex-wrap max-md:gap-2">
         <div className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
           <Icon className="h-4 w-4" />
           <span>
@@ -164,7 +131,7 @@ export function McpItemList<T>({
             {items.length !== 1 && "s"} available
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:flex-wrap">
           {headerActions?.(items)}
           <Button variant="ghost" size="sm" onClick={discover} className="h-8">
             <RefreshCw className="mr-2 h-3.5 w-3.5" />
@@ -179,17 +146,17 @@ export function McpItemList<T>({
             <AccordionItem
               key={getItemKey(item)}
               value={getItemKey(item)}
-              className="border-border/50 hover:bg-muted/30 border-b px-4 transition-colors last:border-0"
+              className="border-border/50 hover:bg-muted/30 @container border-b px-4 transition-colors last:border-0"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col items-stretch justify-between gap-2 @min-[400px]:flex-row @min-[400px]:items-center">
                 <div className="min-w-0 flex-1">
-                  <AccordionTrigger className="py-4 hover:no-underline">
-                    <div className="flex items-center gap-3 text-left">
-                      <div className="bg-primary/10 text-primary rounded-md p-2">
+                  <AccordionTrigger className="pt-4 pb-1 hover:no-underline @min-[400px]:py-4">
+                    <div className="flex min-w-0 items-center gap-3 text-left">
+                      <div className="bg-primary/10 text-primary shrink-0 rounded-md p-2">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div>
-                        <p className="font-mono text-sm font-semibold">
+                        <p className="font-mono text-sm font-semibold wrap-anywhere">
                           {getItemLabel(item)}
                         </p>
                       </div>
@@ -197,13 +164,15 @@ export function McpItemList<T>({
                   </AccordionTrigger>
                 </div>
                 {renderItemActions && (
-                  <div className="shrink-0">
+                  <div className="min-w-0 pb-3 @min-[400px]:shrink-0 @min-[400px]:pb-0">
                     {renderItemActions(item, items)}
                   </div>
                 )}
               </div>
               <AccordionContent className="pt-1 pb-4">
-                <div className="space-y-4 pl-11">{renderContent(item)}</div>
+                <div className="space-y-4 wrap-anywhere md:pl-11">
+                  {renderContent(item)}
+                </div>
               </AccordionContent>
             </AccordionItem>
           ))}

@@ -2,15 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
-
-/** A row from the attachment table passed during workflow execution. */
-export type AttachmentRow = typeof attachment.$inferSelect;
-
-/** Result of `buildFileContext`. */
-export type FileContextResult = {
-  fileContext: string;
-  attachmentRows: AttachmentRow[];
-};
+import type { FileContextResult } from "@/types/lib/workflows/build-file-context";
 
 /**
  * Queries attachment records for the given IDs and builds a file-context string with presigned URLs.

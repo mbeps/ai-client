@@ -21,11 +21,9 @@ vi.mock("@/lib/logger", () => ({
   getLogger: () => mockLogger,
 }));
 
-import {
-  consumeModelStream,
-  createStreamEmitter,
-  DELTA_COALESCE_INTERVAL_MS,
-} from "@/lib/inngest/chat-response/chat-stream-consumer";
+import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
+import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
+import { DELTA_COALESCE_INTERVAL_MS } from "@/lib/inngest/chat-response/delta-coalesce-interval";
 
 describe("chat-stream-consumer", () => {
   beforeEach(() => {

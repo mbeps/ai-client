@@ -4,17 +4,7 @@ import { Search } from "lucide-react";
 import { ChatCard } from "@/components/chat/chat-card";
 import { EmptyState } from "@/components/empty-state";
 import { Input } from "@/components/ui/input";
-import type { Chat } from "@/types/chat/chat";
-
-/**
- * Props for the EntityChatsTab component.
- */
-export interface EntityChatsTabProps {
-  searchQuery: string;
-  onSearchQueryChange: (query: string) => void;
-  filteredChats: Chat[];
-  emptyMessage: string;
-}
+import type { EntityChatsTabProps } from "@/types/components/shared/entity-chats-tab";
 
 /**
  * Shared chats tab for an Agent or Project: search filter, grid of chat cards, and empty state.
@@ -37,7 +27,7 @@ export function EntityChatsTab({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {filteredChats.map((chat) => (
           <ChatCard key={chat.id} chat={chat} />
         ))}

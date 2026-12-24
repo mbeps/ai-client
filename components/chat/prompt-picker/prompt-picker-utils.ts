@@ -1,28 +1,10 @@
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type {
+  PromptGroup,
+  PromptScopeContext,
+} from "@/types/components/chat/prompt-picker/prompt-picker-utils";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
-
-/**
- * Represents a categorized group of prompt items.
- *
- * @author Maruf Bepary
- */
-export interface PromptGroup {
-  id: string;
-  name: string;
-  isInternal: boolean;
-  items: MentionPromptItem[];
-}
-
-/**
- * Context determining which prompts can be accessed in a given chat scope.
- */
-export interface PromptScopeContext {
-  projectId?: string | null;
-  agentId?: string | null;
-  promptMode?: "all" | "none" | "specific";
-  allowedPromptIds?: string[];
-}
 
 /**
  * Filters a list of database prompts based on the active scope (Project, Agent, or Global/Standalone).

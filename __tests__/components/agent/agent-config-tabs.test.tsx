@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  AGENT_CONFIG_TABS,
   AgentConfigTabPanels,
-  AgentConfigTabTriggers,
-  type AgentConfigTabPanelsProps,
 } from "@/components/agent/agent-config-tabs";
 import { AgentPromptTab } from "@/components/agent/agent-prompt-tab";
 import { AgentSettingsTab } from "@/components/agent/agent-settings-tab";
-import type { AgentFormState } from "@/components/agent/use-agent-editor";
+import type { AgentFormState } from "@/types/components/agent/use-agent-editor";
+import type { AgentConfigTabPanelsProps } from "@/types/components/agent/agent-config-tabs";
 import type { ToolPickerListProps } from "@/components/chat/tool-picker-list";
 import type { PromptShortcutsSectionProps } from "@/components/shared/prompt-shortcuts-section";
 import { SidebarTabs, SidebarTabsList } from "@/components/shared/sidebar-tabs";
@@ -137,11 +137,10 @@ const initialForm: AgentFormState = {
 
 function Editor({ onSave }: { onSave: AgentConfigTabPanelsProps["onSave"] }) {
   const [form, setForm] = useState(initialForm);
+  const [tab, setTab] = useState("settings");
   return (
-    <SidebarTabs defaultValue="settings">
-      <SidebarTabsList>
-        <AgentConfigTabTriggers />
-      </SidebarTabsList>
+    <SidebarTabs value={tab} onValueChange={setTab}>
+      <SidebarTabsList items={AGENT_CONFIG_TABS} />
       <AgentConfigTabPanels
         form={form}
         setForm={setForm}

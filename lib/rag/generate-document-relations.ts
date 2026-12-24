@@ -1,6 +1,6 @@
 import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { KB_RELATION_TYPES, type KbRelationType } from "@/config/knowledgebase";
+import { KB_RELATION_TYPES } from "@/config/knowledgebase";
 import { RAG_CONFIG } from "@/config/rag";
 import { db } from "@/drizzle/db";
 import { kbDocumentRelation } from "@/drizzle/schemas/kb-document-relation-schema";
@@ -8,6 +8,8 @@ import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import { getLogger } from "@/lib/logger";
 import { resolveKbModelProvider } from "@/lib/rag/resolve-kb-model-provider";
+import type { KbRelationType } from "@/types/config/knowledgebase";
+import type { GenerateDocumentRelationsParams } from "@/types/lib/rag/generate-document-relations";
 
 const log = getLogger(["app", "rag", "relations"]);
 const MAX_CANDIDATES = 15;
@@ -37,19 +39,6 @@ type RelationItem = z.infer<typeof relationItemSchema>;
 
 const SYSTEM_PROMPT =
   'Analyze relationships between the target document and candidate documents in the knowledge base. Return valid JSON `{ "relations": [...] }` (use `[]` if none qualify). Each item must include `sourceDocId`, `targetDocId`, `relationType` (one of: references, supersedes, supplements, contradicts, depicts), and `reason`, with no self-loops and exactly one endpoint matching the target document id.';
-
-export interface GenerateDocumentRelationsParams {
-  doc: {
-    id: string;
-    kbId: string;
-    name?: string;
-    documentType?: string;
-    summary?: string;
-    keyEntities?: string[] | null;
-  };
-  userId: string;
-  onError?: (reason: string) => void;
-}
 
 interface ExistingDoc {
   id: string;

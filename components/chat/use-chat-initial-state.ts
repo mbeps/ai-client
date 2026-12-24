@@ -4,11 +4,13 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { reconstructThread } from "@/lib/chat/reconstruct-thread";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 import type { Chat } from "@/types/chat/chat";
+import type { InitialChatConfig } from "@/types/components/chat/use-chat-initial-state";
+import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Message } from "@/types/message/message";
 import type { Project } from "@/types/project/project";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
@@ -92,6 +94,7 @@ function resolveInitialSubagents(
 function resolveInitialTools(
   currentProject?: Project,
   currentAssistant?: Agent,
+  mcpServers?: McpServer[],
 ): {
   initialServerIds: string[];
   initialSelectedTools: string[];
@@ -106,9 +109,15 @@ function resolveInitialTools(
     };
   }
 
+  const alwaysOnServers = (mcpServers ?? []).filter(
+    (s) => s.enabled && s.alwaysOn,
+  );
   return {
-    initialServerIds: [],
-    initialSelectedTools: [...DEFAULT_ENABLED_TOOLS],
+    initialServerIds: alwaysOnServers.map((s) => s.id),
+    initialSelectedTools: [
+      ...DEFAULT_ENABLED_TOOLS,
+      ...alwaysOnServers.map((s) => `${s.id}:tool:*`),
+    ],
   };
 }
 
@@ -142,22 +151,6 @@ export function resolveInitialReasoningEffort(
 }
 
 /**
- * Represents initial chat config.
- */
-export interface InitialChatConfig {
-  initialModelId: string | undefined;
-  initialSubagentsEnabled: boolean;
-  initialSubagentModelId: string | undefined;
-  initialSubagentIds: string[];
-  initialReasoningEffort: ReasoningEffort;
-  initialServerIds: string[];
-  initialSelectedTools: string[];
-  initialKbIds: string[];
-  initialSkillIds: string[];
-  initialApprovalMode: ApprovalMode;
-}
-
-/**
  * Resolves initial chat config in a single reverse pass over the thread.
  */
 export function resolveInitialChatConfig(
@@ -166,6 +159,7 @@ export function resolveInitialChatConfig(
   currentAssistant: Agent | undefined,
   userSettings: UserSettingsRow | null,
   chat: Chat | undefined,
+  mcpServers?: McpServer[],
 ): InitialChatConfig {
   const threadMeta = extractThreadInitialMetadata(thread);
   const {
@@ -180,6 +174,7 @@ export function resolveInitialChatConfig(
   const { initialServerIds, initialSelectedTools } = resolveInitialTools(
     currentProject,
     currentAssistant,
+    mcpServers,
   );
 
   return {
@@ -210,6 +205,7 @@ export function useChatInitialSelections(
   currentAssistant: Agent | undefined,
   userSettings: UserSettingsRow | null,
   chat: Chat | undefined,
+  mcpServers?: McpServer[],
 ) {
   return useMemo(
     () =>
@@ -219,8 +215,9 @@ export function useChatInitialSelections(
         currentAssistant,
         userSettings,
         chat,
+        mcpServers,
       ),
-    [thread, currentProject, currentAssistant, userSettings, chat],
+    [thread, currentProject, currentAssistant, userSettings, chat, mcpServers],
   );
 }
 

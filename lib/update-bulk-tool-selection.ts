@@ -15,6 +15,9 @@ export function updateBulkToolSelection(
   select: boolean,
 ): Set<string> {
   const next = new Set(prevTools);
+  if (!select) {
+    next.delete(`${serverId}:tool:*`);
+  }
   for (const name of toolNames) {
     const id = `${serverId}:tool:${name}`;
     if (select) {

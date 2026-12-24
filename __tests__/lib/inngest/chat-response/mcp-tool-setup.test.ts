@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  buildMcpToolPolicyMaps,
   setupChatMcpTools,
-} from "@/lib/inngest/chat-response/mcp-tool-setup";
+} from "@/lib/inngest/chat-response/setup-chat-mcp-tools";
+import { buildMcpToolPolicyMaps } from "@/lib/inngest/chat-response/build-mcp-tool-policy-maps";
 
 const mockRegisterMcpTools = vi.hoisted(() => vi.fn());
 

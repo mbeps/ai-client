@@ -13,20 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { cn } from "@/lib/utils";
-
-/**
- * Represents skill bundle uploader props.
- *
- * @author Maruf Bepary
- */
-export interface SkillBundleUploaderProps {
-  /** Callback fired when the selected skill file is submitted for import */
-  onUpload: (file: File) => Promise<void> | void;
-  /** Callback fired when cancellation is clicked */
-  onCancel?: () => void;
-  /** Whether the upload action is in progress */
-  isUploading?: boolean;
-}
+import type { SkillBundleUploaderProps } from "@/types/components/skill/skill-bundle-uploader";
 
 /**
  * Drag-and-drop uploader component for importing Agent Skill bundles (.zip, .md, .txt).

@@ -50,9 +50,18 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
-const deleteObjectMock = vi.hoisted(() => vi.fn());
+const { deleteObjectMock, deleteObjectsMock } = vi.hoisted(() => {
+  const deleteObjectMock = vi.fn();
+  return {
+    deleteObjectMock,
+    deleteObjectsMock: vi.fn(async (keys: readonly string[]) => {
+      await Promise.allSettled(keys.map((key) => deleteObjectMock(key)));
+    }),
+  };
+});
 vi.mock("@/lib/storage/delete-object", () => ({
   deleteObject: deleteObjectMock,
+  deleteObjects: deleteObjectsMock,
 }));
 
 const syncKbStatusMock = vi.hoisted(() => vi.fn());
@@ -71,15 +80,12 @@ vi.mock("@/lib/providers/resolve-embedding-provider", () => ({
 }));
 
 const deletePointsByDocMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
-vi.mock("@/lib/rag/qdrant-client", () => ({
-  deletePointsByDocumentId: deletePointsByDocMock,
-}));
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({ deletePointsByDocumentId: deletePointsByDocMock }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createKnowledgebase } from "@/actions/knowledgebases/create-knowledgebase";
 import { deleteDocument } from "@/actions/knowledgebases/delete-document";
 import { listDocuments } from "@/actions/knowledgebases/list-documents";
-import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { requireSession } from "@/lib/auth/require-session";
 import { inngest } from "@/lib/inngest/client";
@@ -271,16 +277,6 @@ describe("knowledgebase documents and CRUD actions", () => {
       if (!result.ok) {
         expect(result.error.code).toBe("NOT_FOUND");
       }
-    });
-  });
-
-  describe("listKnowledgebases", () => {
-    it("returns knowledgebases ordered by updatedAt DESC", async () => {
-      const mockKbs = [{ id: KB_ID, name: "KB 1", documentCount: 3 }];
-      chainable.orderBy.mockResolvedValueOnce(mockKbs);
-
-      const result = await listKnowledgebases();
-      expect(result).toEqual({ ok: true, value: mockKbs });
     });
   });
 

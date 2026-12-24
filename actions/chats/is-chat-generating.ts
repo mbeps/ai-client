@@ -4,7 +4,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { defineAction } from "@/lib/factories/define-action";
-import { fetchUserInngestRuns } from "@/lib/inngest/run-service";
+import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { getLogger } from "@/lib/logger";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";

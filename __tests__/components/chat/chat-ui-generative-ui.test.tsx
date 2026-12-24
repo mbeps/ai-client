@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatComposerSelections } from "@/components/chat/chat-input";
+import type { ChatComposerSelections } from "@/types/components/chat/chat-input";
 import { ChatUI } from "@/components/chat/chat-ui";
 import { useGenerativeUIActions } from "@/components/chat/generative-ui/generative-ui-context";
 import type { Chat } from "@/types/chat/chat";

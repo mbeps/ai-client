@@ -8,19 +8,7 @@ import { toggleMcpServerPublic } from "@/actions/mcp-servers/toggle-mcp-server-p
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useAppStore } from "@/lib/store/use-app-store";
-
-/**
- * Props for ServerSharingTab component.
- *
- * @interface ServerSharingTabProps
- */
-export interface ServerSharingTabProps {
-  /**
-   * Unique identifier of the MCP server.
-   * Used to locate the server in state and toggle public sharing.
-   */
-  serverId: string;
-}
+import type { ServerSharingTabProps } from "@/types/components/mcp/server-sharing-tab";
 
 /**
  * Tab panel for configuring MCP server community sharing.

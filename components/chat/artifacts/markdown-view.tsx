@@ -18,8 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
-
-export type MarkdownViewFlushFn = () => Promise<string | null> | null;
+import type { MarkdownViewFlushFn } from "@/types/components/chat/artifacts/markdown-view";
 
 /**
  * Props for MarkdownView artifact component.

@@ -2,8 +2,9 @@ import { useRealtime } from "inngest/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { getChatRealtimeToken } from "@/actions/chats/chat-realtime-token";
 import { isAccessOrNotFoundError } from "@/hooks/chat/stream/use-stream-db-sync";
-import { type ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
+import { chatChannel } from "@/lib/inngest/chat-channel";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 
 /**
  * Processes a batch of incoming realtime messages, deduplicating against the processed set.

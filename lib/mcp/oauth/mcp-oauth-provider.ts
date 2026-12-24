@@ -16,15 +16,8 @@ import {
   saveMcpOAuthCredential,
 } from "@/lib/mcp/oauth/mcp-oauth-credentials";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import type { McpOAuthProviderOptions } from "@/types/lib/mcp/oauth/mcp-oauth-provider";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
-
-export type McpOAuthProviderOptions = {
-  server: McpServerConfig;
-  userId?: string;
-  db?: typeof defaultDb;
-  onRedirect?: (authorizationUrl: URL) => void;
-  initialStoredState?: string;
-};
 
 /**
  * Implements @ai-sdk/mcp's OAuthClientProvider interface.

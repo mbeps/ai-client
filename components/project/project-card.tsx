@@ -28,7 +28,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
       href={ROUTES.PROJECTS.detail(project.id)}
       icon={<FolderOpen className="text-primary h-5 w-5" />}
       title={
-        <h3 className="truncate leading-none font-semibold">{project.name}</h3>
+        <h3 className="truncate leading-tight font-semibold">{project.name}</h3>
       }
       description={project.description}
       menu={<ProjectOptions project={project} />}

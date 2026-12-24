@@ -19,7 +19,6 @@ import {
   ModelConfigurationTab,
   ModelContextTab,
   ModelDetailsTab,
-  type ModelFormState,
   ModelTypeTab,
 } from "@/components/settings/models/model-tab-contents";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
@@ -27,14 +26,15 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
+import type { ModelEditorFormProps } from "@/types/components/settings/models/model-editor-form";
+import type { ModelFormState } from "@/types/components/settings/models/model-tab-contents";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
 const MIN_CONTEXT_WINDOW = 1;
 const MAX_CONTEXT_WINDOW = 10_000_000;
@@ -210,14 +210,6 @@ function buildModelPayload(form: ModelFormState): ModelPayloadResult {
   };
 }
 
-export type ModelEditorFormProps = {
-  model?: AiModelRow | null;
-  providers: AiProviderRow[];
-  onSuccess?: () => void;
-  onDelete?: () => Promise<void> | void;
-  isDeleting?: boolean;
-};
-
 /**
  * Model Editor Form component hosting the sidebar tabs:
  * Details, Type, Context, Capabilities, Configuration, and optional Danger Zone.
@@ -312,34 +304,44 @@ export function ModelEditorForm({
 
   return (
     <SidebarTabs value={tab} onValueChange={setTab} className="mt-6 w-full">
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="details">
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Details</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="type">
-          <Binary className="mr-2 h-4 w-4" />
-          <span>Type</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="context">
-          <Layers className="mr-2 h-4 w-4" />
-          <span>Context</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="capabilities">
-          <Sparkles className="mr-2 h-4 w-4" />
-          <span>Capabilities</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="configuration">
-          <Sliders className="mr-2 h-4 w-4" />
-          <span>Configuration</span>
-        </SidebarTabsTrigger>
-        {isEdit && onDelete && (
-          <SidebarTabsTrigger value="danger">
-            <Shield className="mr-2 h-4 w-4" />
-            <span>Danger Zone</span>
-          </SidebarTabsTrigger>
-        )}
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "details",
+            label: "Details",
+            icon: <Settings className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "type",
+            label: "Type",
+            icon: <Binary className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "context",
+            label: "Context",
+            icon: <Layers className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "capabilities",
+            label: "Capabilities",
+            icon: <Sparkles className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "configuration",
+            label: "Configuration",
+            icon: <Sliders className="mr-2 h-4 w-4" />,
+          },
+          ...(isEdit && onDelete
+            ? [
+                {
+                  value: "danger",
+                  label: "Danger Zone",
+                  icon: <Shield className="mr-2 h-4 w-4" />,
+                },
+              ]
+            : []),
+        ]}
+      />
 
       <div className="flex-1 space-y-6">
         <SidebarTabsContent value="details">

@@ -1,64 +1,23 @@
-import {
-  type UploadWorkflowRunInputError,
-  uploadWorkflowRunInput,
-} from "@/actions/workflow-runs/upload-workflow-run-input";
+import { uploadWorkflowRunInput } from "@/actions/workflow-runs/upload-workflow-run-input";
 import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { UploadWorkflowRunInputError } from "@/types/actions/workflow-runs/upload-workflow-run-input";
 import type { Agent } from "@/types/agent/agent";
+import type {
+  WorkflowFormSetters,
+  WorkflowPayloadInput,
+} from "@/types/components/workflows/editor/workflow-editor-helpers";
 import type { Result } from "@/types/result";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
-  type WorkflowApprovalConfig,
-  type WorkflowCanvasConfig,
   type WorkflowEdge,
   type WorkflowNode,
   type WorkflowNodeType,
   type WorkflowWithGraph,
 } from "@/types/workflows/workflow";
-
-/** Form setters used when hydrating a loaded workflow record. */
-export interface WorkflowFormSetters {
-  setName: (name: string) => void;
-  setDescription: (desc: string) => void;
-  setGlobalContext: (ctx: string) => void;
-  setModelId: (id: string) => void;
-  setReasoningEffort?: (effort: ReasoningEffort | null) => void;
-  setTools: (tools: Set<string>) => void;
-  setSkillMode: (mode: SkillMode) => void;
-  setSkillIds: (ids: Set<string>) => void;
-  setKnowledgeBaseIds: (ids: Set<string>) => void;
-  setSubagentIds: (ids: string[]) => void;
-  setRequiresFileUpload: (requires: boolean) => void;
-  setCanvasConfig: (config: WorkflowCanvasConfig) => void;
-  setApprovalConfig: (config: WorkflowApprovalConfig) => void;
-  setWebhookSecret: (secret: string | null) => void;
-  setNodes: (nodes: WorkflowNode[]) => void;
-  setEdges: (edges: WorkflowEdge[]) => void;
-}
-
-/** State snapshot serialized for create/update workflow actions. */
-export interface WorkflowPayloadInput {
-  name: string;
-  description: string;
-  globalContext: string;
-  modelId: string;
-  reasoningEffort: ReasoningEffort | null;
-  tools: Set<string>;
-  skillMode: SkillMode;
-  skillIds: Set<string>;
-  knowledgeBaseIds: Set<string>;
-  subagentIds: string[];
-  requiresFileUpload: boolean;
-  canvasConfig: WorkflowCanvasConfig;
-  approvalConfig: WorkflowApprovalConfig;
-  nodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-}
 
 function buildUniqueVarName(prefix: string, nodes: WorkflowNode[]): string {
   const existing = new Set(nodes.map((n) => n.data.variableName));
@@ -141,6 +100,20 @@ export function createDefaultWorkflowNode(
           secretHeaderName: "x-webhook-secret",
         },
       };
+    case "schedule_trigger":
+      return {
+        id,
+        type,
+        name: "Schedule Trigger",
+        position,
+        data: {
+          kind: "schedule_trigger",
+          variableName: buildUniqueVarName("schedule", existingNodes),
+          cronExpression: "0 9 * * *",
+          timezone: "UTC",
+          enabled: true,
+        },
+      };
     case "ai_step":
       return {
         id,
@@ -215,6 +188,20 @@ export function createDefaultWorkflowNode(
           requiresReview: false,
         },
       };
+    case "render_ui":
+      return {
+        id,
+        type,
+        name: "Render UI",
+        position,
+        data: {
+          kind: "render_ui",
+          variableName: buildUniqueVarName("ui", existingNodes),
+          templateName: "",
+          stateBindings: [],
+          waitForInput: false,
+        },
+      };
   }
 }
 
@@ -239,20 +226,18 @@ export function autoLayoutWorkflowNodes(
     if (!inDegree.has(edge.sourceNodeId) || !inDegree.has(edge.targetNodeId)) {
       continue;
     }
-    inDegree.set(edge.targetNodeId, (inDegree.get(edge.targetNodeId) ?? 0) + 1);
+    inDegree.set(edge.targetNodeId, inDegree.get(edge.targetNodeId)! + 1);
     outgoing.get(edge.sourceNodeId)?.push(edge.targetNodeId);
   }
 
-  const queue = nodes
-    .filter((n) => (inDegree.get(n.id) ?? 0) === 0)
-    .map((n) => n.id);
+  const queue = nodes.filter((n) => inDegree.get(n.id)! === 0).map((n) => n.id);
 
   while (queue.length > 0) {
     const curr = queue.shift()!;
-    const currDepth = depthMap.get(curr) ?? 0;
-    for (const next of outgoing.get(curr) ?? []) {
-      depthMap.set(next, Math.max(depthMap.get(next) ?? 0, currDepth + 1));
-      const remaining = (inDegree.get(next) ?? 1) - 1;
+    const currDepth = depthMap.get(curr)!;
+    for (const next of outgoing.get(curr)!) {
+      depthMap.set(next, Math.max(depthMap.get(next)!, currDepth + 1));
+      const remaining = inDegree.get(next)! - 1;
       inDegree.set(next, remaining);
       if (remaining === 0) queue.push(next);
     }
@@ -260,7 +245,7 @@ export function autoLayoutWorkflowNodes(
 
   const layerCounters = new Map<number, number>();
   return nodes.map((node) => {
-    const layer = depthMap.get(node.id) ?? 0;
+    const layer = depthMap.get(node.id)!;
     const row = layerCounters.get(layer) ?? 0;
     layerCounters.set(layer, row + 1);
     return {

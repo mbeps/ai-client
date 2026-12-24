@@ -1,4 +1,3 @@
-import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -10,26 +9,10 @@ import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
+import type { UpdateEntityConfig } from "@/types/lib/factories/update-entity-factory";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "factory"]);
-
-/**
- * Represents update entity config.
- *
- * @author Maruf Bepary
- */
-export interface UpdateEntityConfig<TSchema, _TResult> {
-  /** Drizzle table object (must have .id and .userId columns). */
-  table: PgTable & { id: PgColumn; userId: PgColumn };
-  /** Zod schema for validating the input payload (id is handled internally). */
-  schema: z.ZodType<TSchema>;
-  /**
-   * Optional transform function to map validated data to DB values.
-   * If omitted, a generic partial mapping is used which excludes undefined.
-   */
-  mapValues?: (validated: TSchema) => Record<string, unknown>;
-}
 
 /**
  * A factory function to create a standardized update action for any entity.

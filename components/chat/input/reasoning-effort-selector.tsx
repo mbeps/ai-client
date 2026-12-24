@@ -15,26 +15,13 @@ import {
 } from "@/components/ui/tooltip";
 import { useUserModels } from "@/hooks/use-user-models";
 import { cn } from "@/lib/utils";
-import {
-  REASONING_EFFORTS,
-  type ReasoningEffort,
-} from "@/schemas/providers/provider-registry";
-
-/**
- * Props for the ReasoningEffortSelector component.
- *
- * @author Maruf Bepary
- */
-export interface ReasoningEffortSelectorProps {
-  /** Currently selected reasoning effort level. */
-  value: ReasoningEffort;
-  /** Callback fired when user selects a different reasoning effort. */
-  onChange: (value: ReasoningEffort) => void;
-  /** Whether selection interaction is disabled. */
-  disabled?: boolean;
-  /** Optional custom class name applied to trigger button. */
-  className?: string;
-}
+import { REASONING_EFFORTS } from "@/schemas/providers/provider-registry";
+import type {
+  ModelReasoningEffortCardProps,
+  ReasoningEffortSelectorProps,
+  ReasoningEffortSliderProps,
+} from "@/types/components/chat/input/reasoning-effort-selector";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 const EFFORT_OPTIONS: readonly ReasoningEffort[] = [
   "off",
@@ -49,22 +36,6 @@ const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   medium: "Medium",
   high: "High",
 };
-
-/**
- * Props for the ReasoningEffortSlider component.
- *
- * @author Maruf Bepary
- */
-export interface ReasoningEffortSliderProps {
-  /** Currently selected reasoning effort level. */
-  value: ReasoningEffort;
-  /** Callback fired when user selects a different reasoning effort. */
-  onChange: (value: ReasoningEffort) => void;
-  /** Whether selection interaction is disabled. */
-  disabled?: boolean;
-  /** Optional custom class name applied to the container. */
-  className?: string;
-}
 
 /**
  * Inline slider with discrete notches for selecting AI reasoning effort.
@@ -204,22 +175,6 @@ export function ReasoningEffortSelector({
       </PopoverContent>
     </Popover>
   );
-}
-
-/**
- * Props for the ModelReasoningEffortCard component.
- */
-export interface ModelReasoningEffortCardProps {
-  /** Selected model ID or slug; card is hidden when unset or model lacks reasoning effort support. */
-  modelId?: string | null;
-  /** Currently selected reasoning effort level (defaults to `"medium"`). */
-  value?: ReasoningEffort | null;
-  /** Callback fired when user selects a different reasoning effort. */
-  onChange: (value: ReasoningEffort) => void;
-  /** Whether slider interaction is disabled. */
-  disabled?: boolean;
-  /** Optional custom class name applied to the card wrapper. */
-  className?: string;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   createSpecStreamCompiler,
   type Spec,
 } from "@json-render/core";
+import type { ParseSpecResult } from "@/types/lib/generative-ui/parse-spec";
 
 /**
  * Maximum number of UI elements permitted in a single spec to prevent
@@ -15,10 +16,6 @@ export const MAX_UI_ELEMENTS = 150;
  * preventing exponential blowup from multi-layer shared references.
  */
 export const MAX_EXPANDED_UI_NODES = 1000;
-
-export type ParseSpecResult =
-  | { ok: true; spec: Spec }
-  | { ok: false; error: string };
 
 const MAX_COND_DEPTH = 32;
 
@@ -182,6 +179,18 @@ function tryParseStandaloneSpec(trimmed: string): Spec | null {
   }
 }
 
+function isUnexpandedTemplateRef(trimmed: string): boolean {
+  if (!trimmed.startsWith("{")) {
+    return false;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return isPlainRecord(parsed) && typeof parsed.$use === "string";
+  } catch {
+    return false;
+  }
+}
+
 function compileJsonlSpec(trimmed: string): Spec {
   const compiler = createSpecStreamCompiler<Spec>();
   // Append trailing newline so the final JSONL patch line is always flushed.
@@ -305,6 +314,13 @@ export function parseGenerativeUISpec(raw: string): ParseSpecResult {
     return { ok: false, error: "Empty UI spec" };
   }
 
+  if (isUnexpandedTemplateRef(trimmed)) {
+    return {
+      ok: false,
+      error: "UI template reference must be expanded before rendering",
+    };
+  }
+
   let candidate: Spec;
   const standalone = tryParseStandaloneSpec(trimmed);
   if (standalone !== null) {
@@ -347,6 +363,13 @@ export function parseGenerativeUISpec(raw: string): ParseSpecResult {
       return {
         ok: false,
         error: "Invalid UI spec: child references must be arrays of strings",
+      };
+    }
+    if ("$use" in el) {
+      return {
+        ok: false,
+        error:
+          "Nested template references ($use) are not permitted inside elements",
       };
     }
     normalizedElements[id] = normalizeElementRecord(el);

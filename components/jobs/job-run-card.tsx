@@ -24,13 +24,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { JobRunCardProps } from "@/types/components/jobs/job-run-card";
 import type {
   JobApprovalInfo,
   JobItem,
   JobStatus,
   JobType,
 } from "@/types/jobs";
-import type { ApprovalDecision } from "@/types/tool/approval";
 
 /**
  * Formats duration in milliseconds into a concise readable string.
@@ -325,27 +325,6 @@ function JobCardActions({
       )}
     </div>
   );
-}
-
-/**
- * Represents job run card props.
- *
- * @author Maruf Bepary
- */
-export interface JobRunCardProps {
-  job: JobItem;
-  onCancel: (job: JobItem) => void;
-  isApproving?: boolean;
-  onApproveWorkflowReview?: (
-    approval: Extract<JobApprovalInfo, { kind: "workflow-review" }>,
-    approved: boolean,
-    feedback?: string,
-  ) => Promise<void> | void;
-  onSubmitToolDecisions?: (
-    approval: Extract<JobApprovalInfo, { kind: "workflow-tool" | "chat-tool" }>,
-    approved: boolean,
-    decisions: ApprovalDecision[],
-  ) => Promise<void> | void;
 }
 
 function getApprovalPanelKey(approval: JobApprovalInfo): string {

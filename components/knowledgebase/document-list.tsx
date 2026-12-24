@@ -22,6 +22,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { KB_INGEST_STEPS } from "@/config/knowledgebase";
+import { formatStorageTotal } from "@/lib/utils/format-file-size";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type {
   KbIngestStepStatus,
@@ -111,10 +112,7 @@ function DocumentDetailsContent({ doc }: { doc: KbDocumentRow }) {
           label="Type"
           value={doc.documentType.replace(/_/g, " ")}
         />
-        <DocumentStat
-          label="Size"
-          value={`${(doc.size / 1024).toFixed(1)} KB`}
-        />
+        <DocumentStat label="Size" value={formatStorageTotal(doc.size)} />
         <DocumentStat label="Chunks" value={doc.chunkCount} />
         <DocumentStat label="Tokens" value={doc.tokenCount.toLocaleString()} />
         {relationCount > 0 && (
@@ -208,7 +206,7 @@ export function DocumentList({ documents, onDeleted }: DocumentListProps) {
                 ) : (
                   <>
                     {doc.chunkCount} chunks &middot;{" "}
-                    {(doc.size / 1024).toFixed(1)} KB
+                    {formatStorageTotal(doc.size)}
                   </>
                 )}
               </p>

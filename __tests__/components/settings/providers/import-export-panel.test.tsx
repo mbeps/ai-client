@@ -1,23 +1,24 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { exportProviderRegistry } from "@/actions/providers/export-registry";
-import { importProviderRegistry } from "@/actions/providers/import-registry";
+import { exportData } from "@/actions/data-transfer/export-data";
+import { importData } from "@/actions/data-transfer/import-data";
 import { ImportExportPanel } from "@/components/settings/providers/import-export-panel";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import { DATA_TRANSFER_FORMAT } from "@/schemas/data-transfer/data-transfer";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
-import { toast } from "sonner";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-vi.mock("@/actions/providers/export-registry", () => ({
-  exportProviderRegistry: vi.fn(),
+vi.mock("@/actions/data-transfer/export-data", () => ({
+  exportData: vi.fn(),
 }));
 
-vi.mock("@/actions/providers/import-registry", () => ({
-  importProviderRegistry: vi.fn(),
+vi.mock("@/actions/data-transfer/import-data", () => ({
+  importData: vi.fn(),
 }));
 
 vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
@@ -68,6 +69,22 @@ describe("ImportExportPanel UI component", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   });
 
+  function makeUnifiedPayload() {
+    return JSON.stringify({
+      format: DATA_TRANSFER_FORMAT,
+      version: "1",
+      exportedAt: new Date().toISOString(),
+      providers: [
+        {
+          name: "Ollama A",
+          baseUrl: "http://localhost:11434/v1",
+          requiresKey: false,
+          models: [],
+        },
+      ],
+    });
+  }
+
   it("renders export and import buttons and per-provider export options", () => {
     render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
@@ -86,128 +103,109 @@ describe("ImportExportPanel UI component", () => {
     expect(screen.queryByText("Per-provider export")).not.toBeInTheDocument();
   });
 
-  it("exports all providers and triggers download on clicking 'Export All'", async () => {
+  it("exports all providers via unified exportData", async () => {
     const user = userEvent.setup();
-    const mockPayload = { version: "1", providers: [] };
-    vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
+    vi.mocked(exportData).mockResolvedValueOnce({
       ok: true,
-      value: mockPayload,
+      value: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: new Date().toISOString(),
+        providers: [],
+      },
     } as never);
 
     render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
     );
 
-    const exportBtn = screen.getByRole("button", { name: /Export All/i });
-    await user.click(exportBtn);
+    await user.click(screen.getByRole("button", { name: /Export All/i }));
 
-    expect(exportProviderRegistry).toHaveBeenCalledTimes(1);
-    expect(exportProviderRegistry).toHaveBeenCalledWith();
+    expect(exportData).toHaveBeenCalledWith({ sections: ["providers"] });
     expect(toast.success).toHaveBeenCalledWith("Registry exported");
   });
 
-  it("exports a single provider on clicking its export button", async () => {
+  it("exports a single provider via unified exportData", async () => {
     const user = userEvent.setup();
-    const mockPayload = { version: "1", providers: [] };
-    vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
+    vi.mocked(exportData).mockResolvedValueOnce({
       ok: true,
-      value: mockPayload,
+      value: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: new Date().toISOString(),
+        providers: [],
+      },
     } as never);
 
     render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
     );
 
-    const singleBtn = screen.getByRole("button", { name: /Ollama Local/i });
-    await user.click(singleBtn);
+    await user.click(screen.getByRole("button", { name: /Ollama Local/i }));
 
-    expect(exportProviderRegistry).toHaveBeenCalledWith({
-      providerIds: ["prov-2"],
+    expect(exportData).toHaveBeenCalledWith({
+      sections: ["providers"],
+      filters: { providerIds: ["prov-2"] },
     });
     expect(toast.success).toHaveBeenCalledWith("Exported Ollama Local");
   });
 
-  it("handles file import with created providers and models", async () => {
-    const fileContent = JSON.stringify({
-      version: "1",
-      exportedAt: new Date().toISOString(),
-      providers: [
-        {
-          name: "Ollama A",
-          baseUrl: "http://localhost:11434/v1",
-          requiresKey: false,
-          models: [],
-        },
-      ],
-    });
-    const file = new File([fileContent], "registry.json", {
+  it("imports unified payload and shows created count", async () => {
+    const file = new File([makeUnifiedPayload()], "registry.json", {
       type: "application/json",
     });
 
-    vi.mocked(importProviderRegistry).mockResolvedValueOnce({
+    vi.mocked(importData).mockResolvedValueOnce({
       ok: true,
       value: {
-        providersCreated: 1,
-        providersUpdated: 0,
-        modelsCreated: 2,
-        modelsSkipped: 0,
+        dryRun: false,
+        counts: {
+          providers: { created: 1, updated: 0, skipped: 0 },
+        },
+        warnings: [],
       },
     } as never);
 
     const { container } = render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
     );
-
     const fileInput = container.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
-    expect(fileInput).toBeInTheDocument();
 
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(importProviderRegistry).toHaveBeenCalledTimes(1);
+      expect(importData).toHaveBeenCalledTimes(1);
     });
 
     expect(invalidateProviderRegistryCache).toHaveBeenCalledWith(undefined, {
       silent: true,
     });
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith("Imported: 1 providers, 2 models");
+    expect(toast.success).toHaveBeenCalledWith("Imported: 1 providers");
     expect(fileInput.value).toBe("");
   });
 
-  it("handles file import with updated providers in toast feedback", async () => {
-    const fileContent = JSON.stringify({
-      version: "1",
-      exportedAt: new Date().toISOString(),
-      providers: [
-        {
-          name: "Ollama A",
-          baseUrl: "http://localhost:11434/v1",
-          requiresKey: false,
-          models: [],
-        },
-      ],
-    });
-    const file = new File([fileContent], "registry.json", {
+  it("shows updated counts in toast feedback", async () => {
+    const file = new File([makeUnifiedPayload()], "registry.json", {
       type: "application/json",
     });
 
-    vi.mocked(importProviderRegistry).mockResolvedValueOnce({
+    vi.mocked(importData).mockResolvedValueOnce({
       ok: true,
       value: {
-        providersCreated: 1,
-        providersUpdated: 1,
-        modelsCreated: 3,
-        modelsSkipped: 0,
+        dryRun: false,
+        counts: {
+          providers: { created: 1, updated: 2, skipped: 0 },
+        },
+        warnings: [],
       },
     } as never);
 
     const { container } = render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
     );
-
     const fileInput = container.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
@@ -215,132 +213,107 @@ describe("ImportExportPanel UI component", () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(importProviderRegistry).toHaveBeenCalledTimes(1);
+      expect(importData).toHaveBeenCalledTimes(1);
     });
 
     expect(toast.success).toHaveBeenCalledWith(
-      "Imported: 1 created, 1 updated, 3 models",
+      "Imported: 1 created, 2 updated, 0 skipped",
     );
   });
 
-  it("displays error toast and resets file input if import fails", async () => {
-    const file = new File(["invalid-json"], "broken.json", {
-      type: "application/json",
-    });
+  it("rejects files larger than 25 MB without reading them", async () => {
+    const file = new File(["{}"], "big.json", { type: "application/json" });
+    Object.defineProperty(file, "size", { value: 25 * 1024 * 1024 + 1 });
+    const textSpy = vi.spyOn(file, "text");
 
     const { container } = render(
       <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
     );
+    fireEvent.change(
+      container.querySelector('input[type="file"]') as HTMLInputElement,
+      { target: { files: [file] } },
+    );
 
-    const fileInput = container.querySelector(
-      'input[type="file"]',
-    ) as HTMLInputElement;
-
-    fireEvent.change(fileInput, { target: { files: [file] } });
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalled();
-    });
-
-    expect(fileInput.value).toBe("");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Import file is too large (max 25 MB)",
+      ),
+    );
+    expect(textSpy).not.toHaveBeenCalled();
+    expect(importData).not.toHaveBeenCalled();
   });
 
-  describe("import validation", () => {
-    function pick(file: File) {
-      const utils = render(
-        <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
-      );
-      const input = utils.container.querySelector(
-        'input[type="file"]',
-      ) as HTMLInputElement;
-      fireEvent.change(input, { target: { files: [file] } });
-      return input;
-    }
+  it("rejects malformed JSON and invalid schemas", async () => {
+    const { container } = render(
+      <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
 
-    it("rejects files larger than 5 MB without reading or importing them", async () => {
-      const file = new File(["{}"], "big.json", { type: "application/json" });
-      Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
-      const textSpy = vi.spyOn(file, "text");
-
-      pick(file);
-
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "Import file is too large (max 5 MB)",
-        ),
-      );
-      expect(textSpy).not.toHaveBeenCalled();
-      expect(importProviderRegistry).not.toHaveBeenCalled();
+    fireEvent.change(input, {
+      target: {
+        files: [new File(["{nope"], "bad.json", { type: "application/json" })],
+      },
     });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Import file is not valid JSON"),
+    );
 
-    it("rejects malformed JSON", async () => {
-      pick(new File(["{nope"], "bad.json", { type: "application/json" }));
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Import file is not valid JSON"),
-      );
-      expect(importProviderRegistry).not.toHaveBeenCalled();
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(['{"providers":"x"}'], "bad.json", {
+            type: "application/json",
+          }),
+        ],
+      },
     });
+    await waitFor(() => expect(importData).not.toHaveBeenCalled());
+  });
 
-    it("rejects JSON that does not match the registry schema", async () => {
-      pick(new File(['{"providers":"x"}'], "bad.json", { type: "application/json" }));
-      await waitFor(() => expect(toast.error).toHaveBeenCalled());
-      expect(importProviderRegistry).not.toHaveBeenCalled();
-    });
+  it("surfaces server-side import and export failures", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />,
+    );
 
-    it("surfaces server-side import errors", async () => {
-      vi.mocked(importProviderRegistry).mockResolvedValueOnce({
-        ok: false,
-        error: { code: "FORBIDDEN", message: "blocked" },
-      } as never);
-      pick(
-        new File(
-          [
-            JSON.stringify({
-              version: "1",
-              exportedAt: new Date().toISOString(),
-              providers: [
-                { name: "A", baseUrl: "http://localhost:11434/v1", requiresKey: false, models: [] },
-              ],
+    vi.mocked(importData).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "blocked" },
+    } as never);
+    fireEvent.change(
+      container.querySelector('input[type="file"]') as HTMLInputElement,
+      {
+        target: {
+          files: [
+            new File([makeUnifiedPayload()], "ok.json", {
+              type: "application/json",
             }),
           ],
-          "ok.json",
-          { type: "application/json" },
-        ),
-      );
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("blocked"));
-    });
-  });
+        },
+      },
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("blocked"));
 
-  describe("export failures", () => {
-    it("toasts when export-all returns an error result or throws", async () => {
-      const user = userEvent.setup();
-      render(<ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />);
-      vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
-        ok: false,
-        error: { message: "nope" },
-      } as never);
-      await user.click(screen.getByRole("button", { name: /Export All/i }));
-      expect(toast.error).toHaveBeenCalledWith("nope");
+    vi.mocked(exportData).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "nope" },
+    } as never);
+    await user.click(screen.getByRole("button", { name: /Export All/i }));
+    expect(toast.error).toHaveBeenCalledWith("nope");
 
-      vi.mocked(exportProviderRegistry).mockRejectedValueOnce(new Error("boom"));
-      await user.click(screen.getByRole("button", { name: /Export All/i }));
-      expect(toast.error).toHaveBeenCalledWith("boom");
-    });
+    vi.mocked(exportData).mockRejectedValueOnce(new Error("boom"));
+    await user.click(screen.getByRole("button", { name: /Export All/i }));
+    expect(toast.error).toHaveBeenCalledWith("boom");
 
-    it("toasts when a single-provider export fails or throws", async () => {
-      const user = userEvent.setup();
-      render(<ImportExportPanel providers={mockProviders} onRefresh={onRefresh} />);
-      vi.mocked(exportProviderRegistry).mockResolvedValueOnce({
-        ok: false,
-        error: { message: "" },
-      } as never);
-      await user.click(screen.getByRole("button", { name: /OpenAI/i }));
-      expect(toast.error).toHaveBeenCalledWith("Failed to export provider");
+    vi.mocked(exportData).mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    } as never);
+    await user.click(screen.getByRole("button", { name: /OpenAI/i }));
+    expect(toast.error).toHaveBeenCalledWith("Failed to export provider");
 
-      vi.mocked(exportProviderRegistry).mockRejectedValueOnce("x");
-      await user.click(screen.getByRole("button", { name: /OpenAI/i }));
-      expect(toast.error).toHaveBeenLastCalledWith("Failed to export provider");
-    });
+    vi.mocked(exportData).mockRejectedValueOnce("x");
+    await user.click(screen.getByRole("button", { name: /OpenAI/i }));
+    expect(toast.error).toHaveBeenLastCalledWith("Failed to export provider");
   });
 });
-

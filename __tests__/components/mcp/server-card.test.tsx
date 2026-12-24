@@ -54,7 +54,7 @@ describe("Server card mutations", () => {
         Promise.withResolvers<Awaited<ReturnType<typeof toggleMcpServer>>>();
       vi.mocked(toggleMcpServer).mockReturnValueOnce(mutation.promise);
       renderCard({ enabled, authType: "oauth", oauthConnected: enabled });
-      const toggle = screen.getByRole("switch", { name: "Toggle server" });
+      const toggle = screen.getByRole("button", { name: enabled ? "Disable connector" : "Enable connector" });
       expect(
         screen.getByText(enabled ? "OAuth Connected" : "OAuth"),
       ).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("Server card mutations", () => {
           outcome as ReturnType<typeof failure>,
         );
       renderCard();
-      const toggle = screen.getByRole("switch", { name: "Toggle server" });
+      const toggle = screen.getByRole("button", { name: "Disable connector" });
       await user.click(toggle);
       expect(toast.error).toHaveBeenCalledWith(message);
       expect(toggle).toBeEnabled();

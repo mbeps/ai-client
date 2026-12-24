@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import type { WorkflowCanvasConfigTabProps } from "@/types/components/workflows/editor/workflow-canvas-config-tab";
 import type {
   ArtifactCanvasType,
   WorkflowCanvasConfig,
@@ -23,13 +24,8 @@ const CANVAS_FORMAT_OPTIONS: Array<{
   { value: "spreadsheet", label: "Spreadsheet" },
   { value: "html", label: "HTML" },
   { value: "mermaid", label: "Mermaid" },
+  { value: "ui", label: "Interactive UI" },
 ];
-
-/** Props for {@link WorkflowCanvasConfigTab}. */
-export interface WorkflowCanvasConfigTabProps {
-  canvasConfig: WorkflowCanvasConfig;
-  onCanvasConfigChange: (config: WorkflowCanvasConfig) => void;
-}
 
 /**
  * Configures Canvas artifact output permissions for workflow AI steps.

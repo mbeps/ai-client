@@ -3,32 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { updateAgent } from "@/actions/agents/update-agent";
-import {
-  type AgentGuardrails,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/config/agent-guardrails";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
-
-export type AgentFormState = {
-  name: string;
-  description: string;
-  modelId: string | null;
-  reasoningEffort: ReasoningEffort | null;
-  prompt: string;
-  subagentPrompt: string;
-  selectedKbIds: string[];
-  selectedTools: Set<string>;
-  skillMode: SkillMode;
-  selectedSkillIds: Set<string>;
-  promptMode: "all" | "none" | "specific";
-  selectedPromptIds: Set<string>;
-  selectedSubagentIds: string[];
-  guardrails: AgentGuardrails;
-};
+import type { AgentFormState } from "@/types/components/agent/use-agent-editor";
 
 /**
  * Builds initial form state from an Agent entity (or empty defaults).

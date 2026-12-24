@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useCallback, useMemo, useState } from "react";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { AssistantMessageBody } from "@/components/chat/message/assistant-message-body";
 import { AttachmentGallery } from "@/components/chat/message/attachment-gallery";
 import { CitationsList } from "@/components/chat/message/citations-list";
@@ -20,7 +19,7 @@ import { isCompactionMessage } from "@/lib/chat/is-compaction-message";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Attachment } from "@/types/attachment/attachment";
@@ -30,6 +29,7 @@ import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
 import type { Project } from "@/types/project/project";
 import type { Prompt } from "@/types/prompt/prompt";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { Skill } from "@/types/skill/skill";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
@@ -93,6 +93,16 @@ interface MessageBubbleProps {
   ) => void;
   /** Callback to regenerate an assistant response. */
   onRegenerate?: (id: string) => void;
+  /** Callback to fork the chat from this message. */
+  onFork?: (id: string) => void;
+  /** Whether a fork operation is currently in progress. */
+  isForking?: boolean;
+  /** Whether the chat is currently streaming a response. */
+  isStreaming?: boolean;
+  /** Number of direct forks branched from this message. */
+  forkCount?: number;
+  /** Callback to open the Forks lineage tree tab. */
+  onOpenForksTab?: () => void;
   // Branching props
   /** All sibling messages sharing the same parent; enables branch navigation. */
   siblings: Message[];
@@ -106,6 +116,15 @@ interface MessageBubbleProps {
   isStreamingReasoning?: boolean;
   /** Callback to toggle a canvas artifact. */
   onToggleArtifact?: (artifact: ArtifactData) => void;
+  /** Callback to open a turn's scratchpad in the right sidebar. */
+  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
+  /** Callback to open a subagent trace in the right sidebar. */
+  onOpenSubagent?: (
+    toolCallId: string,
+    meta?: { messageId?: string; chatId?: string; label?: string },
+  ) => void;
+  /** Active subagent tool call id if a subagent tab is currently open. */
+  activeSubagentToolCallId?: string | null;
   /** Active artifact id if canvas is currently open. */
   activeArtifactId?: string | null;
   /** Whether canvas panel is currently open. */
@@ -155,7 +174,15 @@ export const MessageBubble = memo(function MessageBubble(
     reasoning,
     isStreamingReasoning,
     onRegenerate,
+    onFork,
+    isForking,
+    isStreaming,
+    forkCount,
+    onOpenForksTab,
     onToggleArtifact,
+    onOpenScratchpad,
+    onOpenSubagent,
+    activeSubagentToolCallId,
     activeArtifactId,
     isCanvasOpen,
     streamingCitations,
@@ -308,6 +335,9 @@ export const MessageBubble = memo(function MessageBubble(
             pendingApprovals={viewData.parsedMetadata.pendingApprovals}
             messageId={message.id}
             chatId={chatId}
+            onOpenScratchpad={onOpenScratchpad}
+            onOpenSubagent={onOpenSubagent}
+            activeSubagentToolCallId={activeSubagentToolCallId}
           />
 
           {!isEditing && (
@@ -325,6 +355,14 @@ export const MessageBubble = memo(function MessageBubble(
               skills={skills}
               selectedKbIds={viewData.selectedKbIds}
               knowledgebases={knowledgebases}
+              attachments={message.attachments}
+              assistant={
+                viewData.parsedMetadata.assistantId
+                  ? assistantsList?.find(
+                      (a) => a.id === viewData.parsedMetadata.assistantId,
+                    )
+                  : undefined
+              }
               isEditing={isEditing}
               displayContent={viewData.displayContent}
               editProps={
@@ -387,6 +425,7 @@ export const MessageBubble = memo(function MessageBubble(
               activeArtifactId={activeArtifactId}
               onToggleArtifact={onToggleArtifact}
               createdAt={message.createdAt}
+              uiSnapshots={viewData.parsedMetadata.uiSnapshots}
             />
           )}
           <CitationsList citations={viewData.citations} />
@@ -402,6 +441,11 @@ export const MessageBubble = memo(function MessageBubble(
           currentSiblingIndex={currentSiblingIndex}
           onNavigateBranch={onNavigateBranch}
           onRegenerate={onRegenerate}
+          onFork={onFork}
+          isForking={isForking}
+          isStreaming={isStreaming}
+          forkCount={forkCount}
+          onOpenForksTab={onOpenForksTab}
           editContent={viewData.promptMeta?.userContent}
           metadata={viewData.parsedMetadata}
           hasNoModels={hasNoModels}

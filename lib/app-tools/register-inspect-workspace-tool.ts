@@ -1,5 +1,6 @@
 import { type JSONValue, tool } from "ai";
 import { z } from "zod";
+import { INSPECT_ACTIONS } from "@/config/internal-tool-options";
 import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import {
   getWorkspaceResource,
@@ -13,7 +14,7 @@ const MAX_INSPECT_MODEL_OUTPUT_CHARS = 8_000;
 const resourceSchema = z.enum(INSPECTABLE_RESOURCES);
 
 const inspectWorkspaceBaseSchema = z.object({
-  action: z.enum(["list", "get"]),
+  action: z.enum(INSPECT_ACTIONS),
   resource: resourceSchema.describe(
     "Workspace resource type to list or inspect.",
   ),

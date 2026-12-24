@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { SKILL_ACTIONS } from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 import { deleteSkillFileForUser } from "@/lib/skills/delete-skill-file";
@@ -33,7 +34,7 @@ const skillNameSchema = z
   );
 
 const manageSkillBaseSchema = z.object({
-  action: z.enum(["create", "update", "write_file", "delete_file"]),
+  action: z.enum(SKILL_ACTIONS),
   name: z
     .string()
     .max(64)

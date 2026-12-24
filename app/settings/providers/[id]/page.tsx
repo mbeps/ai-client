@@ -16,7 +16,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
@@ -198,16 +197,20 @@ export default function ProviderDetailPage() {
       />
 
       <SidebarTabs value={tab} onValueChange={setTab} className="mt-6 w-full">
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="general">
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Configuration</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="danger">
-            <Shield className="mr-2 h-4 w-4" />
-            <span>Danger Zone</span>
-          </SidebarTabsTrigger>
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "general",
+              label: "Configuration",
+              icon: <Settings className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "danger",
+              label: "Danger Zone",
+              icon: <Shield className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         <SidebarTabsContent value="general" className="space-y-6">
           <div className="space-y-1">

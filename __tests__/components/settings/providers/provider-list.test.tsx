@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import { syncProviderModels } from "@/actions/models/sync-provider-models";
 import { deleteProvider } from "@/actions/providers/delete-provider";
 import { testProviderConnection } from "@/actions/providers/test-provider-connection";

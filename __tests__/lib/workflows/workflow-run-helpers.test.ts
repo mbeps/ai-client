@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
+import {
+  executeNodeWithGates,
+  resolveNodeReviewGate,
+} from "@/lib/workflows/workflow-run-gates";
 import { executeSingleWorkflowNode } from "@/lib/workflows/workflow-run-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { WorkflowNode } from "@/types/workflows/workflow";
@@ -49,6 +52,11 @@ const mockExecuteHttpRequestNode = vi.fn();
 vi.mock("@/lib/workflows/execute-http-node", () => ({
   executeHttpRequestNode: (...args: unknown[]) =>
     mockExecuteHttpRequestNode(...args),
+}));
+
+const mockExecuteRenderUiNode = vi.fn();
+vi.mock("@/lib/workflows/execute-render-ui-node", () => ({
+  executeRenderUiNode: (...args: unknown[]) => mockExecuteRenderUiNode(...args),
 }));
 
 const mockResolveProvider = vi.fn();
@@ -549,6 +557,44 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
         structuredOutput: { total: 99, text: "ignored-reserved" },
       },
     });
+  });
+
+  it("threads uiSnapshots onto nodeState without polluting contextEntry", async () => {
+    const snapshots = { hash1: '{"root":"card","elements":{}}' };
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "UI rendered",
+      artifact: null,
+      uiSnapshots: snapshots,
+      outputAttachmentId: undefined,
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      toolCalls: [],
+    });
+
+    const outcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: makeAiNode(),
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit,
+    });
+
+    expect(outcome.status).toBe("completed");
+    if (outcome.status === "completed") {
+      expect(outcome.nodeState.uiSnapshots).toEqual(snapshots);
+      expect(
+        (outcome.contextEntry as Record<string, unknown>).uiSnapshots,
+      ).toBeUndefined();
+    }
   });
 
   it("restores and persists outcome.nodeState after post-execution review approval", async () => {
@@ -1252,5 +1298,470 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       emit: vi.fn(),
     });
     expect(aiNoSharedCanvas.status).toBe("completed");
+  });
+
+  it("dispatches render_ui nodes to executeRenderUiNode and threads state/artifact", async () => {
+    const uiArtifact = {
+      id: "run-1-ui-1",
+      type: "ui" as const,
+      title: "Metrics",
+      content: '{"root":"c","elements":{}}',
+    };
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: 'Rendered UI template "metrics"',
+      artifact: uiArtifact,
+      outputAttachmentId: "att-ui-1",
+      currentOutputAttachmentIds: ["att-prev", "att-ui-1"],
+      state: { total: 42 },
+    });
+
+    const out = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-1",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi",
+          templateName: "metrics",
+          stateBindings: [{ key: "total", valueTemplate: "{{step1.total}}" }],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: { step1: { total: 42 } },
+      inputAttachmentIds: [],
+      outputAttachmentIds: ["att-prev"],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+
+    expect(out.status).toBe("completed");
+    if (out.status === "completed") {
+      expect(out.activeHandles).toEqual(["main"]);
+      expect(out.contextEntry).toEqual({
+        artifact: uiArtifact,
+        outputAttachmentId: "att-ui-1",
+        state: { total: 42 },
+      });
+      expect(out.outputAttachmentIds).toEqual(["att-prev", "att-ui-1"]);
+      expect(out.activeArtifact).toEqual(uiArtifact);
+      expect(out.nodeState.artifact).toEqual(uiArtifact);
+      expect(out.nodeState.outputAttachmentId).toBe("att-ui-1");
+    }
+
+    // sharedCanvas: false clears activeArtifact
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: 'Rendered UI template "metrics"',
+      artifact: uiArtifact,
+      outputAttachmentId: undefined,
+      currentOutputAttachmentIds: [],
+      state: {},
+    });
+    const noShared = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-2",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi2",
+          templateName: "metrics",
+          stateBindings: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: {
+        ...baseWorkflowRow,
+        canvasConfig: {
+          enabled: true,
+          allowedTypes: ["ui"],
+          sharedCanvas: false,
+        },
+      },
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(noShared.status).toBe("completed");
+    if (noShared.status === "completed") {
+      expect(noShared.activeArtifact).toBeNull();
+    }
+
+    // Failure path fails the workflow run cleanly
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "failed",
+      errorMessage: 'UI template "metrics" is missing or disabled.',
+    });
+    const failedOut = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: {
+        id: "ui-3",
+        type: "render_ui",
+        name: "Render Metrics",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "render_ui",
+          variableName: "metricsUi3",
+          templateName: "metrics",
+          stateBindings: [],
+        },
+      } as WorkflowNode,
+      stepIndex: 1,
+      allNodes: [],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(failedOut).toEqual({ status: "failed" });
+  });
+
+  it("pauses render_ui after execution when waitForInput is true and namespaces sanitized userInput", async () => {
+    const renderUiGateNode: WorkflowNode = {
+      id: "ui-gate",
+      type: "render_ui",
+      name: "Review Form",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "reviewForm",
+        templateName: "approval-form",
+        stateBindings: [],
+        waitForInput: true,
+      },
+    };
+    const renderUiNoGateNode: WorkflowNode = {
+      ...renderUiGateNode,
+      id: "ui-no-gate",
+      data: {
+        kind: "render_ui",
+        variableName: "viewOnly",
+        templateName: "approval-form",
+        stateBindings: [],
+        waitForInput: false,
+      },
+    };
+
+    expect(
+      resolveNodeReviewGate(renderUiGateNode, {
+        defaultReviewGate: "none",
+        toolApprovalMode: "auto",
+        autoApprovedTools: [],
+      }),
+    ).toBe("after");
+    expect(
+      resolveNodeReviewGate(renderUiNoGateNode, {
+        defaultReviewGate: "after",
+        toolApprovalMode: "auto",
+        autoApprovedTools: [],
+      }),
+    ).toBe("none");
+
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "Rendered approval form",
+      artifact: {
+        id: "run-1-ui-gate",
+        type: "ui",
+        title: "Review Form",
+        content: '{"root":"x","elements":{"x":{"type":"Text","props":{"content":"hi"}}}}',
+      },
+      outputAttachmentId: "att-ui-gate",
+      currentOutputAttachmentIds: ["att-ui-gate"],
+      state: { decisionNote: "draft" },
+    });
+
+    const capturedStepIds: string[] = [];
+    const pollutedUserInput = JSON.parse(
+      '{"decisionNote":"approved-by-human","text":"must-not-shadow-top-level","__proto__":{"bad":true}}',
+    );
+    const nodeStates: Record<string, any> = {};
+    const step = {
+      run: vi.fn(async (id: string, fn: () => Promise<unknown>) => {
+        capturedStepIds.push(id);
+        return fn();
+      }),
+      waitForEvent: vi.fn(async () => ({
+        data: {
+          runId: "run-1",
+          nodeId: "ui-gate",
+          gateId: nodeStates["ui-gate"]?.gateId,
+          approved: true,
+          userInput: pollutedUserInput,
+        },
+      })),
+    };
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const contextData: Record<string, unknown> = {};
+
+    const res = await executeNodeWithGates({
+      step,
+      runId: "run-1",
+      userId: "user-1",
+      node: renderUiGateNode,
+      stepIndex: 0,
+      allNodes: [renderUiGateNode],
+      workflowRow: {
+        ...baseWorkflowRow,
+        approvalConfig: {
+          defaultReviewGate: "none",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      initialData: {},
+      contextData,
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+      nodeStates,
+      dryRun: false,
+      emit,
+      stepIdPrefix: "iter0-",
+    });
+
+    expect(res.status).toBe("completed");
+    if (res.status === "completed") {
+      expect(res.nodeState.userInput).toEqual({
+        decisionNote: "approved-by-human",
+        text: "must-not-shadow-top-level",
+      });
+      expect(
+        (res.contextEntry as Record<string, unknown>).userInput,
+      ).toEqual({
+        decisionNote: "approved-by-human",
+        text: "must-not-shadow-top-level",
+      });
+      expect(
+        (contextData.reviewForm as Record<string, unknown>).userInput,
+      ).toEqual({
+        decisionNote: "approved-by-human",
+        text: "must-not-shadow-top-level",
+      });
+    }
+    expect(capturedStepIds).toContain("iter0-pause-after-review-ui-gate");
+    expect(capturedStepIds).toContain("iter0-restore-after-review-ui-gate");
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "workflow-review-required",
+        nodeId: "ui-gate",
+        reviewPhase: "after",
+        gateId: expect.any(String),
+      }),
+    );
+  });
+
+  it("wraps primitive or array contextEntry safely when attaching userInput", async () => {
+    const helpers = await import("@/lib/workflows/workflow-run-helpers");
+    const spy = vi
+      .spyOn(helpers, "executeSingleWorkflowNode")
+      .mockResolvedValueOnce({
+        status: "completed",
+        activeHandles: ["main"],
+        nodeState: { status: "completed", summary: "ok" },
+        contextEntry: "scalar-value",
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        activeArtifact: null,
+      });
+
+    const nodeStates: Record<string, any> = {};
+    const contextData: Record<string, unknown> = {};
+    mockUpdateReturning.mockResolvedValue([{ id: "run-1" }]);
+
+    const step = {
+      run: vi.fn(async (_id: string, fn: () => Promise<unknown>) => fn()),
+      waitForEvent: vi.fn(async () => ({
+        data: {
+          runId: "run-1",
+          nodeId: "node-1",
+          gateId: nodeStates["node-1"]?.gateId,
+          approved: true,
+          userInput: { note: "approved" },
+        },
+      })),
+    };
+
+    try {
+      const res = await executeNodeWithGates({
+        step,
+        runId: "run-1",
+        userId: "user-1",
+        node: makeAiNode({ requiresReview: true, reviewTiming: "after" }),
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: baseWorkflowRow,
+        initialData: {},
+        contextData,
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        activeArtifact: null,
+        nodeStates,
+        dryRun: false,
+        emit: vi.fn().mockResolvedValue(undefined),
+      });
+
+      expect(res.status).toBe("completed");
+      if (res.status === "completed") {
+        expect(res.contextEntry).toEqual({
+          value: "scalar-value",
+          userInput: { note: "approved" },
+        });
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("handles cancelled resume after review approval cleanly", async () => {
+    const renderUiGateNode: WorkflowNode = {
+      id: "ui-cancel",
+      type: "render_ui",
+      name: "Cancel Review",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "render_ui",
+        variableName: "cancelForm",
+        templateName: "approval-form",
+        stateBindings: [],
+        waitForInput: true,
+      },
+    };
+    mockExecuteRenderUiNode.mockResolvedValueOnce({
+      status: "completed",
+      summary: "Rendered",
+      artifact: {
+        id: "run-1-ui-cancel",
+        type: "ui",
+        title: "Cancel Review",
+        content: '{"root":"x","elements":{"x":{"type":"Text","props":{"content":"hi"}}}}',
+      },
+      outputAttachmentId: undefined,
+      currentOutputAttachmentIds: [],
+      state: {},
+    });
+
+    const nodeStates: Record<string, any> = {};
+    mockUpdateReturning
+      .mockResolvedValueOnce([{ id: "run-1" }]) // checkpoint
+      .mockResolvedValueOnce([{ id: "run-1" }]) // pause
+      .mockResolvedValueOnce([]); // resume returns empty (run cancelled)
+
+    const step = {
+      run: vi.fn(async (_id: string, fn: () => Promise<unknown>) => fn()),
+      waitForEvent: vi.fn(async () => ({
+        data: {
+          runId: "run-1",
+          nodeId: "ui-cancel",
+          gateId: nodeStates["ui-cancel"]?.gateId,
+          approved: true,
+          userInput: { note: "too late" },
+        },
+      })),
+    };
+
+    const res = await executeNodeWithGates({
+      step,
+      runId: "run-1",
+      userId: "user-1",
+      node: renderUiGateNode,
+      stepIndex: 0,
+      allNodes: [renderUiGateNode],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      activeArtifact: null,
+      nodeStates,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
+
+    expect(res).toEqual({ status: "failed" });
+  });
+
+  it("seeds schedule_trigger context from variableName, initialData.schedule, or initialData", async () => {
+    const scheduleNode: WorkflowNode = {
+      id: "sched-1",
+      type: "schedule_trigger",
+      name: "Daily Schedule",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "schedule_trigger",
+        variableName: "dailySched",
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    };
+    mockSelectFromWhere.mockResolvedValue([{ id: "run-1", status: "running" }]);
+
+    const withSchedule = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: scheduleNode,
+      stepIndex: 0,
+      allNodes: [scheduleNode],
+      workflowRow: baseWorkflowRow,
+      initialData: { schedule: { triggeredAt: "2026-06-01T09:00:00Z" } },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
+    expect(withSchedule.status).toBe("completed");
+    if (withSchedule.status === "completed") {
+      expect(withSchedule.contextEntry).toEqual({
+        triggeredAt: "2026-06-01T09:00:00Z",
+      });
+    }
+
+    const withFallback = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: scheduleNode,
+      stepIndex: 0,
+      allNodes: [scheduleNode],
+      workflowRow: baseWorkflowRow,
+      initialData: { foo: "bar" },
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
+    expect(withFallback.status).toBe("completed");
+    if (withFallback.status === "completed") {
+      expect(withFallback.contextEntry).toEqual({ foo: "bar" });
+    }
   });
 });

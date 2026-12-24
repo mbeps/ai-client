@@ -26,7 +26,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { SkillsConfigTab } from "@/components/shared/skills-config-tab";
 import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
@@ -40,7 +39,7 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Represents form state for new project creation.
@@ -56,6 +55,8 @@ type ProjectCreateFormState = {
   selectedSkillIds: Set<string>;
   promptMode: "all" | "none" | "specific";
   selectedPromptIds: Set<string>;
+  memoryEnabled: boolean;
+  autoSaveMemory: boolean;
   selectedKbId: string | null;
 };
 
@@ -97,6 +98,8 @@ export default function NewProjectPage() {
     selectedSkillIds: new Set<string>(),
     promptMode: "all",
     selectedPromptIds: new Set<string>(),
+    memoryEnabled: true,
+    autoSaveMemory: true,
     selectedKbId: null,
   });
 
@@ -120,6 +123,8 @@ export default function NewProjectPage() {
         skillIds: Array.from(form.selectedSkillIds),
         promptMode: form.promptMode,
         promptIds: Array.from(form.selectedPromptIds),
+        memoryEnabled: form.memoryEnabled,
+        autoSaveMemory: form.autoSaveMemory,
         knowledgebaseId: form.selectedKbId,
       });
 
@@ -210,28 +215,35 @@ export default function NewProjectPage() {
       />
 
       <SidebarTabs value={tab} onValueChange={setTab} className="mt-6 w-full">
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="settings">
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Settings</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="knowledge">
-            <Library className="mr-2 h-4 w-4" />
-            <span>Knowledge</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="prompt">
-            <FileText className="mr-2 h-4 w-4" />
-            <span>Prompt</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="tools">
-            <Wrench className="mr-2 h-4 w-4" />
-            <span>Tools</span>
-          </SidebarTabsTrigger>
-          <SidebarTabsTrigger value="skills">
-            <BrainCircuit className="mr-2 h-4 w-4" />
-            <span>Skills</span>
-          </SidebarTabsTrigger>
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "settings",
+              label: "Settings",
+              icon: <Settings className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "knowledge",
+              label: "Knowledge",
+              icon: <Library className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "prompt",
+              label: "Prompt",
+              icon: <FileText className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "tools",
+              label: "Tools",
+              icon: <Wrench className="mr-2 h-4 w-4" />,
+            },
+            {
+              value: "skills",
+              label: "Skills",
+              icon: <BrainCircuit className="mr-2 h-4 w-4" />,
+            },
+          ]}
+        />
 
         <SidebarTabsContent value="settings">
           <ProjectSettingsTab
@@ -240,6 +252,14 @@ export default function NewProjectPage() {
             description={form.description}
             onDescriptionChange={(val) =>
               setForm((prev) => ({ ...prev, description: val }))
+            }
+            memoryEnabled={form.memoryEnabled}
+            onMemoryEnabledChange={(val) =>
+              setForm((prev) => ({ ...prev, memoryEnabled: val }))
+            }
+            autoSaveMemory={form.autoSaveMemory}
+            onAutoSaveMemoryChange={(val) =>
+              setForm((prev) => ({ ...prev, autoSaveMemory: val }))
             }
             onSave={handleCreate}
             isSaving={isCreating}

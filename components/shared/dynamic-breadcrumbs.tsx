@@ -21,13 +21,11 @@ import {
 } from "@/components/ui/breadcrumb";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
-import {
-  type HydratableResource,
-  useResourceHydration,
-} from "@/hooks/use-resource-hydration";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 
 const log = getLogger(["app", "breadcrumbs"]);
 
@@ -52,7 +50,7 @@ const ROUTE_LABELS: Record<string, string> = {
   memory: "Memory",
   app: "App",
   prompts: "Prompts",
-  workflows: "Workflows",
+  "workflow-builder": "Workflow Builder",
   translation: "Translation",
   new: "New",
 };
@@ -101,7 +99,7 @@ function selectResolverKey(
 ): keyof typeof DYNAMIC_SEGMENT_RESOLVERS | null {
   if (pathname.startsWith(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
     if (prevSegment && UUID_REGEX.test(prevSegment)) return "workflowRun";
-    if (prevSegment === "workflows") return "workflows";
+    if (prevSegment === "workflow-builder") return "workflows";
     return null;
   }
   if (prevSegment && prevSegment in DYNAMIC_SEGMENT_RESOLVERS) {
@@ -360,7 +358,7 @@ export function DynamicBreadcrumbs() {
 
   return (
     <Breadcrumb>
-      <BreadcrumbList>
+      <BreadcrumbList className="max-md:flex-nowrap">
         {pathSegments.map((segment, index) => {
           const path = `/${pathSegments.slice(0, index + 1).join("/")}`;
           const href =
@@ -387,12 +385,18 @@ export function DynamicBreadcrumbs() {
 
           return (
             <React.Fragment key={href}>
-              {index > 0 && <BreadcrumbSeparator />}
-              <BreadcrumbItem>
+              {index > 0 && <BreadcrumbSeparator className="max-md:shrink-0" />}
+              <BreadcrumbItem className="max-md:min-w-0">
                 {isLast ? (
-                  <BreadcrumbPage>{label}</BreadcrumbPage>
+                  <BreadcrumbPage className="max-md:truncate" title={label}>
+                    {label}
+                  </BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink asChild>
+                  <BreadcrumbLink
+                    asChild
+                    className="max-md:truncate"
+                    title={label}
+                  >
                     <Link href={href}>{label}</Link>
                   </BreadcrumbLink>
                 )}

@@ -7,7 +7,7 @@ import JobsLoading from "@/app/(main)/jobs/loading";
 import MainLoading from "@/app/(main)/loading";
 import ProjectChatLoading from "@/app/(main)/projects/[id]/[chatId]/loading";
 import SearchLoading from "@/app/(main)/search/loading";
-import WorkflowsLoading from "@/app/(main)/workflows/loading";
+import WorkflowsLoading from "@/app/(main)/workflow-builder/loading";
 import RootLoading from "@/app/loading";
 import { LoadingSuspense } from "@/app/profile/_components/shared/loading-suspense";
 import ProfileLoading from "@/app/profile/loading";
@@ -22,7 +22,7 @@ describe("Route loading states", () => {
     ["chats", ChatsLoading, "card-grid-skeleton"],
     ["jobs", JobsLoading, "table-list-skeleton"],
     ["project chat", ProjectChatLoading, "chat-page-skeleton"],
-    ["workflows", WorkflowsLoading, "card-grid-skeleton"],
+    ["workflow builder", WorkflowsLoading, "card-grid-skeleton"],
     ["profile", ProfileLoading, "settings-page-skeleton"],
     ["settings", SettingsLoading, "settings-page-skeleton"],
   ] as const)("renders the expected skeleton for %s", (_, Loading, TestId) => {

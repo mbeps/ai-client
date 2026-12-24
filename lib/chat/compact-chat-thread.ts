@@ -5,11 +5,11 @@ import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import type { buildResolvedProvider } from "@/lib/chat/build-resolved-provider";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
 type ResolvedProvider = ReturnType<typeof buildResolvedProvider>;
 

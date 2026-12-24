@@ -7,8 +7,8 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
-import type { UserModelOption } from "@/hooks/use-user-models";
 import { formatTokens } from "@/lib/chat/format-tokens";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 
 /**
  * Props for the ModelDetailsHoverCard component.

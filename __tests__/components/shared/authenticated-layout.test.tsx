@@ -4,11 +4,13 @@ import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
+let mockPathname = "/";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
     replace: mockReplace,
   }),
+  usePathname: () => mockPathname,
 }));
 
 const mockUseSession = vi.fn();
@@ -46,6 +48,7 @@ vi.mock("@/components/shared/dynamic-breadcrumbs", () => ({
 describe("AuthenticatedLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPathname = "/";
   });
 
   it("renders an app shell skeleton while checking session", () => {
@@ -120,5 +123,56 @@ describe("AuthenticatedLayout", () => {
     expect(
       container.querySelector("[data-slot='sidebar-provider']"),
     ).toHaveAttribute("data-default-open", "false");
+  });
+
+  it("redirects to /settings/storage and shows banner when isStorageFull on disallowed route", () => {
+    mockPathname = "/chats/123";
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u-1", name: "User" } },
+      isPending: false,
+    });
+
+    render(
+      <AuthenticatedLayout sidebar={<div>Sidebar</div>} isStorageFull>
+        <div>Chat Content</div>
+      </AuthenticatedLayout>,
+    );
+
+    expect(mockReplace).toHaveBeenCalledWith("/settings/storage");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Storage limit reached/i,
+    );
+    expect(screen.getByRole("link", { name: /Manage storage/i })).toHaveAttribute(
+      "href",
+      "/settings/storage",
+    );
+  });
+
+  it("does not redirect when isStorageFull on /settings/storage or /profile/*", () => {
+    mockPathname = "/settings/storage";
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u-1", name: "User" } },
+      isPending: false,
+    });
+
+    const { rerender } = render(
+      <AuthenticatedLayout sidebar={<div>Sidebar</div>} isStorageFull>
+        <div>Storage Content</div>
+      </AuthenticatedLayout>,
+    );
+
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Manage storage/i }),
+    ).not.toBeInTheDocument();
+
+    mockPathname = "/profile/security";
+    rerender(
+      <AuthenticatedLayout sidebar={<div>Sidebar</div>} isStorageFull>
+        <div>Profile Content</div>
+      </AuthenticatedLayout>,
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

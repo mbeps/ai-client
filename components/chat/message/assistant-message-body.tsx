@@ -4,24 +4,7 @@ import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { CanvasCard } from "@/components/chat/message/canvas-card";
 import { DownloadCard } from "@/components/chat/message/download-card";
 import { downloadArtifact } from "@/lib/artifacts/download-artifact";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { DownloadItem } from "@/types/download/download-item";
-
-/**
- * Represents assistant message body props.
- *
- * @author Maruf Bepary
- */
-export interface AssistantMessageBodyProps {
-  messageArtifacts: ArtifactData[];
-  messageDownloads: DownloadItem[];
-  content: string;
-  isCanvasOpen?: boolean;
-  activeArtifactId?: string | null;
-  onToggleArtifact?: (artifact: ArtifactData) => void;
-  createdAt?: string | Date;
-  isStreaming?: boolean;
-}
+import type { AssistantMessageBodyProps } from "@/types/components/chat/message/assistant-message-body";
 
 /**
  * Renders the assistant message body component.
@@ -39,6 +22,7 @@ export function AssistantMessageBody({
   onToggleArtifact,
   createdAt,
   isStreaming = false,
+  uiSnapshots,
 }: AssistantMessageBodyProps) {
   return (
     <>
@@ -53,9 +37,30 @@ export function AssistantMessageBody({
         />
       ))}
       {messageDownloads.map((dl) => (
-        <DownloadCard key={dl.id} item={dl} createdAt={createdAt} />
+        <DownloadCard
+          key={dl.id}
+          item={dl}
+          createdAt={createdAt}
+          onPreviewArtifact={
+            onToggleArtifact && dl.type === "spreadsheet" && dl.attachmentId
+              ? (item) =>
+                  onToggleArtifact({
+                    id: `att-art:${item.attachmentId}`,
+                    type: "spreadsheet",
+                    title: item.title,
+                    content: "",
+                    messageId: item.messageId,
+                    attachmentId: item.attachmentId,
+                  })
+              : undefined
+          }
+        />
       ))}
-      <MarkdownRenderer content={content} isStreaming={isStreaming} />
+      <MarkdownRenderer
+        content={content}
+        isStreaming={isStreaming}
+        uiSnapshots={uiSnapshots}
+      />
     </>
   );
 }

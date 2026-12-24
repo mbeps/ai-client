@@ -25,28 +25,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { SkillTreeNode } from "@/lib/skills/skill-tree-node";
 import { cn } from "@/lib/utils";
-
-/**
- * Represents skill directory tree item props.
- *
- * @author Maruf Bepary
- */
-export interface SkillDirectoryTreeItemProps {
-  node: SkillTreeNode;
-  selectedPath: string;
-  onSelect: (path: string) => void;
-  onNewFile: (folderPath?: string) => void;
-  onNewFolder: (parentFolder?: string) => void;
-  onRenameFile: (oldPath: string) => void;
-  onDeleteFile: (path: string) => void;
-  onRenameFolder: (folderPath: string) => void;
-  onDeleteFolder: (folderPath: string) => void;
-  onRequestMoveFile?: (filePath: string) => void;
-  onMoveFile?: (sourcePath: string, targetFolderPath: string) => void;
-  level?: number;
-}
+import type { SkillDirectoryTreeItemProps } from "@/types/components/skill/skill-directory-tree-item";
 
 /**
  * Retrieves file icon.

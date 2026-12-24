@@ -5,7 +5,10 @@ import {
   isToolErrorResult,
   isUnmodifiedStagedDownload,
 } from "@/lib/chat/downloads/download-eligibility";
-import { extractFromPayload } from "@/lib/chat/downloads/download-payload-extractor";
+import {
+  canonicalizeUrl,
+  extractFromPayload,
+} from "@/lib/chat/downloads/download-payload-extractor";
 import {
   getExtension,
   inferDownloadType,
@@ -13,7 +16,7 @@ import {
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
-import type { Message } from "@/types/message/message";
+import type { MessageDownloadTarget } from "@/types/lib/chat/extract-message-downloads";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 type RegisterDownloadFn = (
@@ -22,19 +25,8 @@ type RegisterDownloadFn = (
   source?: string,
   size?: number,
   mimeType?: string,
+  attachmentId?: string,
 ) => void;
-
-function canonicalizeUrl(url: string, rawTitle?: string): string {
-  if (url.startsWith("data:")) {
-    return `${rawTitle || ""}:${url.slice(0, 80)}:${url.length}`;
-  }
-  try {
-    const parsed = new URL(url);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  } catch {
-    return url.split("?")[0];
-  }
-}
 
 function resolveMcpServerName(
   tr: { serverName?: unknown },
@@ -79,7 +71,14 @@ function processToolOutput(
     toolArgs,
   });
   for (const item of extracted) {
-    registerItem(item.url, item.title, sourceName, item.size, item.mimeType);
+    registerItem(
+      item.url,
+      item.title,
+      sourceName,
+      item.size,
+      item.mimeType,
+      item.attachmentId,
+    );
   }
 }
 
@@ -160,17 +159,10 @@ function extractDownloadsFromMarkdown(
   }
 }
 
-export type MessageDownloadTarget = Pick<Message, "id"> & {
-  content?: string;
-  metadata?: Message["metadata"];
-  role?: Message["role"];
-  createdAt?: Date | string;
-};
-
 /**
  * Schema-agnostic extractor for downloadable materials in an assistant message.
- * Inspects tool results (persisted or streaming) and storage links in markdown,
- * normalizing eligible findings into structured `DownloadItem` records.
+ * Inspects S3-persisted file references and hosted storage links, normalizing
+ * eligible findings into structured `DownloadItem` records.
  *
  * @param message - The chat message to inspect.
  * @param activeToolCalls - In-flight tool calls for streaming responses.
@@ -186,6 +178,7 @@ export function extractMessageDownloads(
   }
 
   const items: DownloadItem[] = [];
+  const seenAttachmentIds = new Set<string>();
   const seenCanonicalUrls = new Set<string>();
 
   const registerItem: RegisterDownloadFn = (
@@ -194,20 +187,25 @@ export function extractMessageDownloads(
     source,
     size,
     mimeType,
+    attachmentId,
   ) => {
-    const canonical = canonicalizeUrl(url, rawTitle);
-    if (seenCanonicalUrls.has(canonical)) return;
-    seenCanonicalUrls.add(canonical);
+    if (attachmentId) {
+      if (seenAttachmentIds.has(attachmentId)) return;
+      seenAttachmentIds.add(attachmentId);
+    } else {
+      const canonical = canonicalizeUrl(url);
+      if (seenCanonicalUrls.has(canonical)) return;
+      seenCanonicalUrls.add(canonical);
+    }
 
-    const filenameFromUrl = extractFilenameFromUrl(url);
     const trimmedTitle = rawTitle?.trim();
     let title: string;
     if (trimmedTitle && !/^(?:download|link|here|file)$/i.test(trimmedTitle)) {
       title = trimmedTitle;
-    } else if (url.startsWith("data:")) {
+    } else if (attachmentId) {
       title = trimmedTitle || "download";
     } else {
-      title = filenameFromUrl;
+      title = extractFilenameFromUrl(url);
     }
 
     const extension = getExtension(title) || getExtension(url);
@@ -224,6 +222,8 @@ export function extractMessageDownloads(
       mimeType,
       createdAt: message.createdAt,
       messageId: message.id,
+      ...(attachmentId ? { attachmentId } : {}),
+      origin: "agent",
     });
   };
 

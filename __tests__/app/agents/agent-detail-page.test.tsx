@@ -39,7 +39,8 @@ vi.mock("nuqs", () => ({
   parseAsString: {
     withDefault: () => ({ withOptions: () => ({}) }),
   },
-  useQueryState: () => [currentAgentTab, mockSetTab],
+  useQueryState: (key: string) =>
+    key === "q" ? ["", vi.fn()] : [currentAgentTab, mockSetTab],
 }));
 
 vi.mock("sonner", () => ({
@@ -67,7 +68,7 @@ vi.mock("@/hooks/chat/use-create-chat", () => ({
 
 vi.mock("@/components/agent/agent-config-tabs", () => ({
   AgentConfigTabPanels: () => <div />,
-  AgentConfigTabTriggers: () => <div />,
+  AGENT_CONFIG_TABS: [],
 }));
 
 import AgentDetailPage from "@/app/(main)/agents/[id]/page";

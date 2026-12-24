@@ -20,6 +20,14 @@ vi.mock("@/lib/chat/generate-structured-object", () => ({
 vi.mock("@/lib/workflows/step-tool-filtering", () => ({
   filterStepTools: (...args: unknown[]) => mockFilterStepTools(...args),
   assertStepModelCapabilities: vi.fn(),
+  isStepInteractiveUiEnabled: () => false,
+  resolveEffectiveCanvasMode: (step: {
+    outputMode?: string;
+    canvasMode?: string;
+  }) =>
+    step.outputMode === "text" || step.outputMode === "structured"
+      ? "disabled"
+      : step.canvasMode,
   resolveStepCanvasPolicy: (...args: unknown[]) =>
     mockResolveStepCanvasPolicy(...args),
   resolveStepFileContext: vi.fn().mockResolvedValue(""),

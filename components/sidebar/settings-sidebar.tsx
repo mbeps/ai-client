@@ -1,23 +1,30 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   Brain,
   BrainCircuit,
   Command,
   Database,
+  HardDrive,
+  LayoutDashboard,
+  LayoutGrid,
   Plug,
   Settings,
   Wrench,
 } from "lucide-react";
 import type * as React from "react";
-import {
-  type NavSidebarItem,
-  NavSidebarShell,
-} from "@/components/sidebar/nav-sidebar-shell";
+import { NavSidebarShell } from "@/components/sidebar/nav-sidebar-shell";
 import type { Sidebar } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
+import type { NavSidebarItem } from "@/types/components/sidebar/nav-sidebar-shell";
 
 const SETTINGS_NAVIGATION: NavSidebarItem[] = [
+  {
+    name: "Dashboard",
+    href: ROUTES.SETTINGS.DASHBOARD.path,
+    icon: LayoutDashboard,
+  },
   {
     name: "General",
     href: ROUTES.SETTINGS.APP.path,
@@ -49,19 +56,38 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
     icon: Plug,
   },
   {
-    name: "Tools",
+    name: "Internal Tools",
     href: ROUTES.SETTINGS.TOOLS.path,
     icon: Wrench,
+  },
+  {
+    name: "Interactive UI",
+    href: ROUTES.SETTINGS.INTERACTIVE_UI.path,
+    icon: LayoutGrid,
+  },
+  {
+    name: "Storage",
+    href: ROUTES.SETTINGS.STORAGE.path,
+    icon: HardDrive,
+  },
+  {
+    name: "Import / Export",
+    href: ROUTES.SETTINGS.DATA.path,
+    icon: ArrowLeftRight,
   },
 ];
 
 const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
+  Dashboard: [ROUTES.SETTINGS.DASHBOARD.path],
   Connectors: [ROUTES.SETTINGS.CONNECTORS.path],
   Providers: [ROUTES.SETTINGS.PROVIDERS.path, "/settings/models"],
   Prompts: [ROUTES.SETTINGS.PROMPTS.path],
   Skills: [ROUTES.SETTINGS.SKILLS.path],
-  Tools: [ROUTES.SETTINGS.TOOLS.path],
+  "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],
+  "Interactive UI": [ROUTES.SETTINGS.INTERACTIVE_UI.path],
   Memory: [ROUTES.SETTINGS.MEMORY.path],
+  Storage: [ROUTES.SETTINGS.STORAGE.path],
+  "Import / Export": [ROUTES.SETTINGS.DATA.path],
 };
 
 /**

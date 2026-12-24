@@ -24,6 +24,11 @@ export function buildHydratedChat(
     agentId: row.agentId ?? undefined,
     workflowId: row.workflowId ?? undefined,
     knowledgebaseId: row.knowledgebaseId ?? null,
+    forkedFromChatId: row.forkedFromChatId ?? existing?.forkedFromChatId,
+    forkedFromMessageId:
+      row.forkedFromMessageId ?? existing?.forkedFromMessageId,
+    forkPointMessageId: row.forkPointMessageId ?? existing?.forkPointMessageId,
+    forkGroupId: row.forkGroupId ?? existing?.forkGroupId,
     createdAt: resolveCreatedAt(row.createdAt, existing?.createdAt),
     updatedAt: new Date(row.updatedAt),
     messages: hasIncomingMsgs ? {} : (existing?.messages ?? {}),

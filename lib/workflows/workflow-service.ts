@@ -3,13 +3,11 @@ import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
-  type WorkflowRow,
   workflow,
   workflowEdge,
   workflowNode,
 } from "@/drizzle/schemas/workflow-schema";
 import {
-  type SubagentLinkTx,
   validateTargetSubagentIds,
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
@@ -18,6 +16,7 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { assertWorkflowAgentsOwned } from "@/lib/workflows/assert-workflow-agents-owned";
 import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owned";
+import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import {
   buildDefaultWorkflowGraph,
   insertWorkflowGraph,
@@ -28,7 +27,9 @@ import {
   createWorkflowSchema,
   updateWorkflowSchema,
 } from "@/schemas/workflows/workflow";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { Result } from "@/types/result";
 
 import type { WorkflowNode } from "@/types/workflows/workflow";
@@ -130,7 +131,9 @@ export async function createWorkflowForUser(
   const allSubagentIds = collectAllWorkflowSubagentIds(subagentIds, nodes);
   const webhookSecret = randomBytes(32).toString("hex");
 
-  const runInsert = async (tx: Pick<typeof db, "insert">) => {
+  const runInsert = async (
+    tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  ) => {
     const [inserted] = await tx
       .insert(workflow)
       .values({
@@ -153,6 +156,7 @@ export async function createWorkflowForUser(
       .returning();
 
     await insertWorkflowGraph(tx, inserted.id, persistedNodes, persistedEdges);
+    await syncWorkflowSchedules(tx, inserted.id, persistedNodes);
     return inserted;
   };
 
@@ -272,6 +276,7 @@ export async function updateWorkflowForUser(
         .where(eq(workflowNode.workflowId, updated.id));
 
       await insertWorkflowGraph(tx, updated.id, nextNodes, nextEdges);
+      await syncWorkflowSchedules(tx, updated.id, nextNodes);
     }
 
     return updated;

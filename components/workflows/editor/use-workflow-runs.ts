@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listWorkflowRuns } from "@/actions/workflow-runs/list-workflow-runs";
-import { mapRunRowToWorkflowRun } from "@/components/workflows/run/state-helpers";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import type { WorkflowRunItem } from "@/types/workflows/workflow";
 
 /**

@@ -1,7 +1,8 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { useMemo } from "react";
 import { AgentCard } from "@/components/agent/agent-card";
 import { ChatCard } from "@/components/chat/chat-card";
 import { ProjectCard } from "@/components/project/project-card";
@@ -38,6 +39,8 @@ type SearchItem =
   | { type: "chat"; data: Chat; id: string; updatedAt: Date }
   | { type: "project"; data: Project; id: string; updatedAt: Date }
   | { type: "agent"; data: Agent; id: string; updatedAt: Date };
+const SEARCH_FILTER_TYPES = ["all", "chat", "project", "agent"] as const;
+
 /**
  * Search client: Unified search interface for chats, projects, and agents.
  *
@@ -52,9 +55,13 @@ export function SearchClient({
   initialProjects,
   initialAgents,
 }: SearchClientProps) {
-  const [filterType, setFilterType] = useState<
-    "all" | "chat" | "project" | "agent"
-  >("all");
+  const [filterType, setFilterType] = useQueryState(
+    "type",
+    parseAsStringLiteral(SEARCH_FILTER_TYPES).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   const items = useMemo<SearchItem[]>(() => {
     const chats: SearchItem[] = initialChats.map((chat) => ({

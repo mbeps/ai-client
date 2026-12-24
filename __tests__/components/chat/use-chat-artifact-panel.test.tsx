@@ -1,10 +1,16 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
 import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
 import type { ToolCallState } from "@/types/tool/tool-call";
+
+vi.mock("@/actions/subagents/get-scratchpad", () => ({
+  getScratchpadFilesAction: vi.fn(),
+}));
 
 const mockToastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({
@@ -166,6 +172,51 @@ describe("useChatArtifactPanel", () => {
     });
     expect(result.current.isArtifactOpen).toBe(true);
     expect(result.current.artifactIndex).toBe(0);
+  });
+
+  it("loads scratchpad files into tabs and refreshes the selected file in place", async () => {
+    const file: ScratchpadFile = {
+      id: "findings",
+      filePath: "findings.md",
+      content: "First draft",
+      writtenByRole: "researcher",
+      version: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const otherFile = { ...file, id: "notes", filePath: "notes.md" };
+    const updatedFile = { ...otherFile, content: "Updated notes", version: 2 };
+    const getFiles = vi.mocked(getScratchpadFilesAction);
+    getFiles
+      .mockResolvedValueOnce({ ok: true, value: [file, otherFile] })
+      .mockResolvedValueOnce({ ok: true, value: [file, updatedFile] });
+
+    const save = vi.fn();
+    const { result } = renderHook(() =>
+      useChatArtifactPanel("chat-1", undefined, [], [], null, save),
+    );
+
+    await act(() => result.current.handleOpenScratchpadTab("streaming", "chat-1"));
+    expect(getFiles).not.toHaveBeenCalled();
+
+    await act(() => result.current.handleOpenScratchpadTab("message-1", "chat-1"));
+    expect(getFiles).toHaveBeenCalledExactlyOnceWith("chat-1", "message-1");
+    expect(result.current.openTabs).toMatchObject([
+      { kind: "scratchpad", file },
+      { kind: "scratchpad", file: otherFile },
+    ]);
+    const notesTabId = result.current.openTabs[1].id;
+    act(() => result.current.handleSelectTab(notesTabId));
+
+    await act(() =>
+      result.current.handleRefreshScratchpadFile("notes", "message-1", "chat-1"),
+    );
+    expect(getFiles).toHaveBeenNthCalledWith(2, "chat-1", "message-1");
+    expect(result.current.activeTab).toMatchObject({
+      id: notesTabId,
+      kind: "scratchpad",
+      file: updatedFile,
+    });
   });
 
   it("updates artifact content in message metadata via updateMessageMetadataDb", () => {

@@ -12,12 +12,7 @@ import {
 } from "@/components/ui/tooltip";
 import { WorkflowOptions } from "@/components/workflows/editor/workflow-options";
 import { ROUTES } from "@/config/routes";
-import type { WorkflowItem } from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowCard}. */
-export interface WorkflowCardProps {
-  workflow: WorkflowItem;
-}
+import type { WorkflowCardProps } from "@/types/components/workflows/editor/workflow-card";
 
 /**
  * Displays a visual DAG workflow item in the workflows list page.

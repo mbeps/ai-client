@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  applyCanvasToolEnforcement,
   extractWorkflowPendingApprovals,
   resolveWorkflowToolApprovalMap,
 } from "@/lib/workflows/workflow-tool-approval";
@@ -181,5 +182,23 @@ describe("extractWorkflowPendingApprovals", () => {
       { role: "user", content: "Run gated" },
       { role: "assistant", content: "text-only" },
     ]);
+  });
+});
+
+describe("applyCanvasToolEnforcement", () => {
+  it("skips coercing type to 'ui' when args.sheets is present, and coerces non-sheet calls", async () => {
+    const exec = vi.fn(async (args: Record<string, unknown>) => args);
+    const wrapped = applyCanvasToolEnforcement(
+      { manage_artifact: { execute: exec } as any },
+      "ui",
+    );
+
+    const sheetArgs = { type: "spreadsheet", sheets: [{ name: "S1", data: [[1]] }] };
+    await (wrapped.manage_artifact as any).execute(sheetArgs, {});
+    expect(exec).toHaveBeenCalledWith(sheetArgs, {});
+
+    const uiArgs = { content: '{"root":"a"}' };
+    await (wrapped.manage_artifact as any).execute(uiArgs, {});
+    expect(exec).toHaveBeenCalledWith({ ...uiArgs, type: "ui" }, {});
   });
 });

@@ -4,9 +4,9 @@ import type { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { extractCitations } from "@/lib/chat/extract-citations";
 import { resolveRegeneratePayload } from "@/lib/chat/extract-regenerate-payload";
 import { getDeepestLeaf } from "@/lib/chat/get-deepest-leaf";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { Chat } from "@/types/chat/chat";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -96,6 +96,7 @@ export function useChatMessageActions({
       reasoningEffort?: ReasoningEffort,
       subagentIds?: string[],
       approvalMode?: ApprovalMode,
+      onOptimisticMessage?: () => void,
     ): Promise<boolean> => {
       let targetChatId = chatId;
       if (!targetChatId && ensureChatId) {
@@ -128,7 +129,11 @@ export function useChatMessageActions({
         reasoningEffort,
         subagentIds,
         approvalMode,
-        ...(overrideChatId ? [overrideChatId] : []),
+        ...((onOptimisticMessage
+          ? [overrideChatId, onOptimisticMessage]
+          : overrideChatId
+            ? [overrideChatId]
+            : []) as [string?, (() => void)?]),
       );
       return sent !== false;
     },

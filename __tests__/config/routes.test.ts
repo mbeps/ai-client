@@ -80,6 +80,15 @@ describe("ROUTES — static paths", () => {
     expect(ROUTES.SETTINGS.TOOLS.path).toBe("/settings/tools");
   });
 
+  it("SETTINGS.INTERACTIVE_UI path and detail helper", () => {
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.path).toBe(
+      "/settings/interactive-ui",
+    );
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.detail("tpl-1")).toBe(
+      "/settings/interactive-ui/tpl-1",
+    );
+  });
+
   it("PROFILE path", () => {
     expect(ROUTES.PROFILE.path).toBe("/profile");
   });
@@ -138,11 +147,11 @@ describe("ROUTES — Workflows", () => {
   });
 
   it("WORKFLOWS.AUTOMATIONS path", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.path).toBe("/workflows");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.path).toBe("/workflow-builder");
   });
 
   it("WORKFLOWS.AUTOMATIONS.new path", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.new).toBe("/workflows/new");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.new).toBe("/workflow-builder/new");
   });
 });
 
@@ -209,13 +218,13 @@ describe("ROUTES — dynamic helpers", () => {
 
   it("WORKFLOWS.AUTOMATIONS.detail returns correct path", () => {
     expect(ROUTES.WORKFLOWS.AUTOMATIONS.detail("wf-123")).toBe(
-      "/workflows/wf-123",
+      "/workflow-builder/wf-123",
     );
   });
 
   it("WORKFLOWS.AUTOMATIONS.runs returns correct path", () => {
     expect(ROUTES.WORKFLOWS.AUTOMATIONS.runs("wf-123", "run-456")).toBe(
-      "/workflows/wf-123/run-456",
+      "/workflow-builder/wf-123/run-456",
     );
   });
 
@@ -247,12 +256,16 @@ describe("ROUTES — name properties", () => {
     expect(ROUTES.SETTINGS.TOOLS.name).toBe("Tools");
   });
 
+  it("SETTINGS.INTERACTIVE_UI has correct name", () => {
+    expect(ROUTES.SETTINGS.INTERACTIVE_UI.name).toBe("Interactive UI");
+  });
+
   it("KNOWLEDGEBASES has correct name", () => {
     expect(ROUTES.KNOWLEDGEBASES.name).toBe("Knowledge Bases");
   });
 
   it("WORKFLOWS.AUTOMATIONS has correct name", () => {
-    expect(ROUTES.WORKFLOWS.AUTOMATIONS.name).toBe("Workflows");
+    expect(ROUTES.WORKFLOWS.AUTOMATIONS.name).toBe("Workflow Builder");
   });
 });
 

@@ -9,7 +9,7 @@ vi.mock("@/config/env", () => ({
 }));
 
 const unbindDeletedModelRefsMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/db/unbind-array-refs", () => ({
+vi.mock("@/lib/db/unbind-array-refs/unbindDeletedModelRefs", () => ({
   unbindDeletedModelRefs: unbindDeletedModelRefsMock,
 }));
 

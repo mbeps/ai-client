@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 describe("Settings index redirects", () => {
   it.each([
     ["profile", ProfilePage, ROUTES.PROFILE.GENERAL.path],
-    ["settings", SettingsPage, ROUTES.SETTINGS.APP.path],
+    ["settings", SettingsPage, ROUTES.SETTINGS.DASHBOARD.path],
   ] as const)(
     "redirects the %s index to its default tab",
     (_, Page, Destination) => {

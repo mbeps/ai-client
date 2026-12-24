@@ -2,9 +2,9 @@
 
 import { BrainCircuit, Command, Database, Zap } from "lucide-react";
 import Link from "next/link";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/config/routes";
+import type { UserMessageContextChipsProps } from "@/types/components/chat/message/user-message-context-chips";
 
 /**
  * Represents prompt chip props.
@@ -49,20 +49,6 @@ function PromptChip({ pid, promptEntry }: PromptChipProps) {
 }
 
 /**
- * Represents user message context chips props.
- *
- * @author Maruf Bepary
- */
-export interface UserMessageContextChipsProps {
-  promptIds: string[];
-  prompts: Array<{ id: string; title?: string; shortcut?: string }>;
-  selectedSkillIds: string[];
-  skills: Array<{ id: string; name: string; displayName?: string }>;
-  selectedKbIds: string[];
-  knowledgebases: KnowledgebaseWithCount[];
-}
-
-/**
  * Renders the user message context chips component.
  *
  * @param props - Component properties.
@@ -102,10 +88,13 @@ export function UserMessageContextChips({
           <Badge
             key={skillId}
             variant="secondary"
-            className="gap-1 text-xs font-normal"
+            asChild
+            className="hover:bg-secondary/80 gap-1 text-xs font-normal transition-colors"
           >
-            <BrainCircuit className="text-primary h-3 w-3" />/
-            {skill?.displayName ?? skill?.name ?? skillId}
+            <Link href={ROUTES.SETTINGS.SKILLS.detail(skill?.id ?? skillId)}>
+              <BrainCircuit className="text-primary h-3 w-3" />/
+              {skill?.displayName ?? skill?.name ?? skillId}
+            </Link>
           </Badge>
         );
       })}

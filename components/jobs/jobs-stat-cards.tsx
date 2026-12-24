@@ -2,6 +2,7 @@
 
 import { Activity, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { JobsStatCardsProps } from "@/types/components/jobs/jobs-stat-cards";
 import type { JobFilterTab } from "@/types/jobs";
 
 /**
@@ -82,31 +83,6 @@ const STAT_CONFIGS: readonly StatCardConfig[] = [
 ];
 
 /**
- * Represents jobs stat counts.
- *
- * @author Maruf Bepary
- */
-export interface JobsStatCounts {
-  running: number;
-  queued: number;
-  completed: number;
-  failed: number;
-  all?: number;
-}
-
-/**
- * Represents jobs stat cards props.
- *
- * @author Maruf Bepary
- */
-export interface JobsStatCardsProps {
-  counts: JobsStatCounts;
-  activeTab: JobFilterTab;
-  onTabChange: (tab: JobFilterTab) => void;
-  awaitingApprovalCount?: number;
-}
-
-/**
  * Represents stat card button props.
  *
  * @author Maruf Bepary
@@ -151,7 +127,7 @@ function StatCardButton({
       <div className="flex min-w-0 items-center gap-1.5">
         <span
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-lg",
+            "flex size-7 shrink-0 items-center justify-center rounded-lg max-sm:hidden",
             card.colorClasses.icon,
           )}
         >
@@ -159,7 +135,7 @@ function StatCardButton({
         </span>
         <span
           className={cn(
-            "shrink-0 text-sm font-medium whitespace-nowrap",
+            "min-w-0 truncate text-sm font-medium",
             card.colorClasses.text,
           )}
         >

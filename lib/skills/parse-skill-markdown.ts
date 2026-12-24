@@ -1,19 +1,6 @@
 import { sanitizeSkillSlug } from "@/lib/skills/sanitize-skill-slug";
 import { SKILL_DESCRIPTION_MAX_LENGTH } from "@/schemas/skill/skill";
-import type { SkillBundledFile } from "@/types/skill/skill";
-
-/**
- * Represents parsed skill.
- *
- * @author Maruf Bepary
- */
-export interface ParsedSkill {
-  name: string;
-  displayName: string;
-  description: string;
-  content: string;
-  files: SkillBundledFile[];
-}
+import type { ParsedSkill } from "@/types/lib/skills/parse-skill-markdown";
 
 /**
  * Represents frontmatter meta.

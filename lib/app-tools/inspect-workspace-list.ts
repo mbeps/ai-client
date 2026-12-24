@@ -14,8 +14,8 @@ import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
-import type { InspectableResource } from "@/lib/app-tools/inspect-workspace-queries";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
+import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspace-queries";
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 100;

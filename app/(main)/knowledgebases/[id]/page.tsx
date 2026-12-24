@@ -20,12 +20,11 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
-import type { RagMode } from "@/config/env";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { RagMode } from "@/types/config/env";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 
@@ -86,26 +85,34 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
       onValueChange={setActiveTab}
       className="w-full"
     >
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="documents">
-          <Library className="mr-2 h-4 w-4" />
-          <span>Documents</span>
-        </SidebarTabsTrigger>
-        {ragMode !== "vector" && (
-          <SidebarTabsTrigger value="graph">
-            <Network className="mr-2 h-4 w-4" />
-            <span>Graph</span>
-          </SidebarTabsTrigger>
-        )}
-        <SidebarTabsTrigger value="settings">
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Settings</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="danger">
-          <Shield className="mr-2 h-4 w-4" />
-          <span>Danger Zone</span>
-        </SidebarTabsTrigger>
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "documents",
+            label: "Documents",
+            icon: <Library className="mr-2 h-4 w-4" />,
+          },
+          ...(ragMode !== "vector"
+            ? [
+                {
+                  value: "graph",
+                  label: "Graph",
+                  icon: <Network className="mr-2 h-4 w-4" />,
+                },
+              ]
+            : []),
+          {
+            value: "settings",
+            label: "Settings",
+            icon: <Settings className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "danger",
+            label: "Danger Zone",
+            icon: <Shield className="mr-2 h-4 w-4" />,
+          },
+        ]}
+      />
 
       <SidebarTabsContent value="documents" className="space-y-4">
         <KbStatsCards kb={kb} documents={documents} onReindex={onReindex} />

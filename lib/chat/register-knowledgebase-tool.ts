@@ -1,23 +1,10 @@
-import { type LanguageModel, type ToolSet, tool } from "ai";
+import { type ToolSet, tool } from "ai";
 import { env } from "@/config/env";
 import { PROMPTS } from "@/config/prompts";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
 import { runKbSubagent } from "@/lib/rag/run-kb-subagent";
 import { searchKnowledgeBaseSchema } from "@/schemas/chat/chat";
-
-/**
- * Configuration options for the isolated Knowledge Base subagent.
- * Enables the orchestrator to pass the resolved chat or worker model and context
- * limits down to the isolated research loop.
- *
- * @author Maruf Bepary
- */
-export interface KnowledgebaseSubagentConfig {
-  /** Language model instance used to power the internal subagent tool loop. */
-  model?: LanguageModel;
-  /** Maximum token context window of the model for context budget enforcement. */
-  contextWindow?: number;
-}
+import type { KnowledgebaseSubagentConfig } from "@/types/lib/chat/register-knowledgebase-tool";
 
 const MAX_KB_TOOL_OUTPUT_CHARS = 8_000;
 const TRUNCATION_NOTICE = "\n\n[Output truncated at 8,000 characters]";

@@ -15,6 +15,7 @@ import { buildSystemPrompt } from "@/lib/chat/build-system-prompt";
 import { estimateToolDefinitionsTokens } from "@/lib/chat/calculate-context-tokens";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
+import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachments";
 import { compactChatThread } from "@/lib/chat/compact-chat-thread";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
@@ -27,30 +28,25 @@ import {
   estimateModelMessageTokens,
   prepareChatMessages,
 } from "@/lib/chat/prepare-chat-messages";
+import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
+import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { chatChannel } from "@/lib/inngest/chat-channel";
-import {
-  buildStreamExecutionConfig,
-  extractFileAttachments,
-  handleChatGenerationError,
-  isAbortError,
-  loadChatExecutionResources,
-  resolveOrchestratorMaxSteps,
-  validateModelCapabilities,
-} from "@/lib/inngest/chat-response/chat-execution-config";
-import { createStreamEmitter } from "@/lib/inngest/chat-response/chat-stream-consumer";
-import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/chat-synthesis-pass";
-import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
-import {
-  buildMcpToolPolicyMaps,
-  setupChatMcpTools,
-} from "@/lib/inngest/chat-response/mcp-tool-setup";
-import {
-  type ExecutionAccumulator,
-  executeModelStreamPipeline,
-} from "@/lib/inngest/chat-response/stream-pipeline";
+import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
+import { buildMcpToolPolicyMaps } from "@/lib/inngest/chat-response/build-mcp-tool-policy-maps";
+import { buildStreamExecutionConfig } from "@/lib/inngest/chat-response/chat-execution-config/build-stream-execution-config";
+import { extractFileAttachments } from "@/lib/inngest/chat-response/chat-execution-config/extract-file-attachments";
+import { handleChatGenerationError } from "@/lib/inngest/chat-response/chat-execution-config/handle-chat-generation-error";
+import { isAbortError } from "@/lib/inngest/chat-response/chat-execution-config/is-abort-error";
+import { loadChatExecutionResources } from "@/lib/inngest/chat-response/chat-execution-config/load-chat-execution-resources";
+import { resolveOrchestratorMaxSteps } from "@/lib/inngest/chat-response/chat-execution-config/resolve-orchestrator-max-steps";
+import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-execution-config/validate-model-capabilities";
+import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
+import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
+import { setupChatMcpTools } from "@/lib/inngest/chat-response/setup-chat-mcp-tools";
+import { executeModelStreamPipeline } from "@/lib/inngest/chat-response/stream-pipeline";
 import { buildOrchestratorToolSet } from "@/lib/inngest/chat-response/tool-set-builder";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
@@ -59,7 +55,8 @@ import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import { wrapSubagentToolsWithApproval } from "@/lib/subagents/wrap-subagent-tools-with-approval";
 import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import { buildWorkflowBuilderSystemPrompt } from "@/lib/workflows/build-workflow-builder-prompt";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ExecutionAccumulator } from "@/types/lib/inngest/chat-response/stream-pipeline";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
@@ -78,10 +75,22 @@ async function handleChatExecutionError(
   persistAbortedResponse: () => Promise<boolean>,
   emit: ReturnType<typeof createStreamEmitter>,
   assistantRowPersisted: boolean,
+  userId?: string,
+  stagedAttachmentIds: string[] = [],
+  stagedAttachmentKeys: string[] = [],
+  userMessageId?: string,
 ): Promise<void> {
   if (isAbortError(error, signal)) {
     await persistAbortedResponse();
   } else if (!assistantRowPersisted) {
+    await reconcileStagedAttachments({
+      userId,
+      chatId,
+      userMessageId,
+      assistantMessageId,
+      stagedAttachmentIds,
+      stagedAttachmentKeys,
+    });
     await deleteScratchpadFiles(assistantMessageId);
   }
   await handleChatGenerationError(error, signal, chatId, emit);
@@ -482,6 +491,8 @@ export const generateChatResponse = inngest.createFunction(
       accumulatedText: "",
       accumulatedReasoning: "",
       completedTools: [],
+      stagedAttachmentIds: [],
+      stagedAttachmentKeys: [],
     };
 
     const assistantRowState = { persisted: isApprovalResume };
@@ -496,6 +507,9 @@ export const generateChatResponse = inngest.createFunction(
         accumulatedReasoning: accumulator.accumulatedReasoning,
         completedTools: accumulator.completedTools,
         isUpdate: assistantRowState.persisted,
+        userId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
       });
 
     try {
@@ -615,6 +629,30 @@ export const generateChatResponse = inngest.createFunction(
         getNextRound: () => ++approvalRound,
       });
 
+      const isInteractiveUiEnabled =
+        !isWorkflowBuilderChat &&
+        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
+        (selectedTools === undefined ||
+          selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
+
+      const availableUiTemplates = isInteractiveUiEnabled
+        ? await loadEnabledUiTemplateSummaries(userId)
+        : [];
+
+      const filePersistenceCtx = {
+        userId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
+      };
+      const persistedMcpTools = wrapToolMapWithFilePersistence(
+        mcpState.mcpTools,
+        filePersistenceCtx,
+      );
+      const persistedSubagentMcpTools = wrapToolMapWithFilePersistence(
+        mcpState.subagentMcpTools,
+        filePersistenceCtx,
+      );
+
       const {
         allTools,
         hasAnyTools,
@@ -627,12 +665,12 @@ export const generateChatResponse = inngest.createFunction(
         chatId,
         assistantMessageId,
         isToolCallingModel,
-        mcpTools: mcpState.mcpTools,
-        subagentMcpTools: mcpState.subagentMcpTools,
+        mcpTools: persistedMcpTools,
+        subagentMcpTools: persistedSubagentMcpTools,
         toolSourceMap: mcpState.toolSourceMap,
         toolServerIdMap: mcpState.toolServerIdMap,
         selectedTools,
-        ctx,
+        ctx: { ...ctx, availableUiTemplates },
         fileAttachments,
         isMemoryEnabled: userSettings?.memoryEnabled ?? true,
         subagentsEnabled,
@@ -641,6 +679,7 @@ export const generateChatResponse = inngest.createFunction(
         workerResolved,
         internalToolOverrides,
         preUnlockedToolNames,
+        isInteractiveUiEnabled,
         wrapSubagentTools,
       });
 
@@ -661,11 +700,6 @@ export const generateChatResponse = inngest.createFunction(
       const canvasArtifacts = isWorkflowBuilderChat
         ? []
         : extractThreadCanvasArtifacts(thread);
-      const isInteractiveUiEnabled =
-        !isWorkflowBuilderChat &&
-        !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
-        (selectedTools === undefined ||
-          selectedTools.includes(INTERNAL_TOOL_IDS.INTERACTIVE_UI));
 
       const hasDeniedDecision =
         isApprovalResume &&
@@ -691,12 +725,15 @@ export const generateChatResponse = inngest.createFunction(
                 supportsTools: isToolCallingModel,
                 userContext: { name: userName, email: userEmail },
                 userMemories: ctx.userMemories,
+                projectMemories: ctx.projectMemories,
+                isInProject: Boolean(ctx.chatRow?.projectId),
                 canSaveMemory: Boolean(allTools && "save_memory" in allTools),
                 isSubagentDelegationEnabled,
                 availableSubagents: ctx.linkedSubagents,
                 canvasArtifacts,
                 compactionSummary: summary,
                 isInteractiveUiEnabled,
+                availableUiTemplates,
               },
             );
         return hasDeniedDecision
@@ -783,6 +820,7 @@ export const generateChatResponse = inngest.createFunction(
       );
 
       await executeModelStreamPipeline({
+        userId,
         chatId,
         assistantMessageId,
         userMessageId,
@@ -815,6 +853,10 @@ export const generateChatResponse = inngest.createFunction(
         persistAbortedResponse,
         emit,
         assistantRowState.persisted,
+        userId,
+        accumulator.stagedAttachmentIds,
+        accumulator.stagedAttachmentKeys,
+        userMessageId,
       );
     } finally {
       chatApprovalRegistry.cancel(assistantMessageId);

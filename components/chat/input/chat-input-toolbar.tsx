@@ -30,10 +30,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { parseInternalToolApprovals } from "@/config/tool-approval";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
-import type { UserModelOption } from "@/hooks/use-user-models";
 import {
   formatActiveCanvasSection,
+  formatProjectMemoriesSection,
   formatUserMemoriesSection,
 } from "@/lib/chat/build-system-prompt";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
@@ -41,15 +40,10 @@ import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifact
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
+import type { ChatInputToolbarProps } from "@/types/components/chat/input/chat-input-toolbar";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { Message } from "@/types/message/message";
-import type { Prompt } from "@/types/prompt/prompt";
-import type { Skill } from "@/types/skill/skill";
 import type { ApprovalMode } from "@/types/tool/approval";
 
 /**
@@ -323,7 +317,7 @@ interface ChatInputActionButtonsProps {
  */
 function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 max-md:ml-auto max-md:max-w-full max-md:flex-wrap max-md:justify-end">
       {!props.minimalMode && props.subagentsEnabled && (
         <SubagentsBadgeButton onOpen={props.onOpenSubagents} />
       )}
@@ -365,77 +359,6 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
 }
 
 /**
- * Represents chat input toolbar props.
- *
- * @author Maruf Bepary
- */
-export interface ChatInputToolbarProps {
-  isMobile: boolean;
-  hasNoModels: boolean;
-  servers?: (McpServer | PublicMcpServer)[];
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  selectedServerIds: Set<string>;
-  selectedTools: Set<string>;
-  toggleTool: (serverId: string, toolName: string) => void;
-  handleBulkSelect: (
-    serverId: string,
-    toolNames: string[],
-    select: boolean,
-  ) => void;
-  knowledgebases: Knowledgebase[];
-  selectedKbs: Set<string>;
-  handleToggleKb: (id: string) => void;
-  skills: Skill[];
-  selectedSkills: Set<string>;
-  handleToggleSkill: (id: string) => void;
-  prompts: Prompt[];
-  mcpPrompts: DiscoveredPrompt[];
-  selectedPromptIds: Set<string>;
-  handleTogglePrompt: (prompt: MentionPromptItem) => void;
-  handleClearPrompts: () => void;
-  supportsVision: boolean;
-  supportsTools: boolean;
-  excludedInternalToolIds?: readonly string[];
-  subagentsEnabled: boolean;
-  handleOpenSubagents: () => void;
-  modelId: string;
-  setModelId: (id: string) => void;
-  thread: Message[];
-  selectedModelObj:
-    | UserModelOption
-    | {
-        contextWindow?: number | null;
-        supportsReasoningEffort?: boolean;
-        reasoningEffortFormat?: string | null;
-        capTools?: boolean | null;
-        capReasoning?: boolean | null;
-      }
-    | null
-    | undefined;
-  input: string;
-  attachments: Attachment[];
-  systemPrompt?: string;
-  selectedSkillTokens: number;
-  availableSkillCount: number;
-  memoryTokens?: number;
-  activeCanvasTokens?: number;
-  onCompact?: () => void;
-  isCompacting?: boolean;
-  canCompact?: boolean;
-  onCancel?: () => void;
-  isLoading?: boolean;
-  onStop?: () => void;
-  onSend: () => void;
-  submitLabel?: string;
-  isSendDisabled: boolean;
-  reasoningEffort?: ReasoningEffort;
-  onReasoningEffortChange?: (effort: ReasoningEffort) => void;
-  approvalMode?: ApprovalMode;
-  onToggleApprovalMode?: () => void;
-  minimalMode?: boolean;
-}
-
-/**
  * Renders the chat input toolbar component.
  *
  * @param props - Component properties.
@@ -447,18 +370,71 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
     (s) => s.userSettings?.internalToolApprovals,
   );
   const memories = useAppStore((s) => s.memories);
+  const projects = useAppStore((s) => s.projects);
   const memoryEnabled = useAppStore(
     (s) => s.userSettings?.memoryEnabled ?? true,
   );
+  const activeProject = useMemo(
+    () =>
+      props.projectId
+        ? projects?.find((p) => p.id === props.projectId)
+        : undefined,
+    [props.projectId, projects],
+  );
+  const isProjectMemoryEnabled = activeProject?.memoryEnabled ?? true;
+  const isProjectAutoSaveMemoryEnabled = activeProject?.autoSaveMemory ?? true;
+  const canSaveMemory =
+    memoryEnabled && isProjectMemoryEnabled && isProjectAutoSaveMemoryEnabled;
   const computedMemoryTokens = useMemo(() => {
     if (props.memoryTokens !== undefined) return props.memoryTokens;
-    if (props.minimalMode || !memoryEnabled || !memories?.length) return 0;
-    return estimateTokens(
-      formatUserMemoriesSection(
-        memories.slice(0, MEMORY_RETRIEVAL_LIMIT).map((m) => m.content),
-      ),
-    );
-  }, [props.memoryTokens, props.minimalMode, memoryEnabled, memories]);
+    if (
+      props.minimalMode ||
+      !memoryEnabled ||
+      !isProjectMemoryEnabled ||
+      !memories?.length
+    )
+      return 0;
+
+    const globalContents = memories
+      .filter((m) => !m.projectId)
+      .slice(0, MEMORY_RETRIEVAL_LIMIT)
+      .map((m) => m.content);
+    const projectContents = props.projectId
+      ? memories
+          .filter((m) => m.projectId === props.projectId)
+          .slice(0, MEMORY_RETRIEVAL_LIMIT)
+          .map((m) => m.content)
+      : [];
+
+    const hasProjectContents = projectContents.length > 0;
+    const isInProject = Boolean(props.projectId);
+    const sections: string[] = [];
+    if (globalContents.length > 0) {
+      sections.push(
+        formatUserMemoriesSection(
+          globalContents,
+          canSaveMemory && !hasProjectContents,
+          isInProject,
+        ),
+      );
+    }
+    if (hasProjectContents) {
+      sections.push(
+        formatProjectMemoriesSection(projectContents, canSaveMemory),
+      );
+    }
+    return sections.length > 0
+      ? estimateTokens(sections.join("\n\n---\n\n"))
+      : 0;
+  }, [
+    props.memoryTokens,
+    props.minimalMode,
+    props.projectId,
+    memoryEnabled,
+    isProjectMemoryEnabled,
+    canSaveMemory,
+    memories,
+  ]);
   const computedActiveCanvasTokens = useMemo(() => {
     if (props.activeCanvasTokens !== undefined) {
       return props.activeCanvasTokens;
@@ -478,8 +454,14 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
         selectedTools: props.selectedTools,
         supportsTools: props.supportsTools,
         internalToolOverrides,
+        canSaveMemory,
       }),
-    [props.selectedTools, props.supportsTools, internalToolOverrides],
+    [
+      props.selectedTools,
+      props.supportsTools,
+      internalToolOverrides,
+      canSaveMemory,
+    ],
   );
   const activeToolNames = useMemo(
     () =>
@@ -514,8 +496,11 @@ export function ChatInputToolbar(props: ChatInputToolbarProps) {
   }, []);
 
   return (
-    <div ref={toolbarRef} className="flex items-center justify-between pt-1">
-      <div className="flex items-center gap-1.5">
+    <div
+      ref={toolbarRef}
+      className="flex items-center justify-between pt-1 max-md:flex-wrap max-md:gap-1.5"
+    >
+      <div className="flex items-center gap-1.5 max-md:min-w-0 max-md:flex-[1_1_7rem] max-md:[&>[data-slot=button]]:shrink-0">
         {!props.minimalMode && (
           <ChatInputAttachmentsTrigger
             isMobile={props.isMobile}

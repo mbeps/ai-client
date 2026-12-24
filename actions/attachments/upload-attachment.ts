@@ -15,12 +15,7 @@ import {
 } from "@/config/attachments";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
-import {
-  type Attachment,
-  attachment,
-  chat,
-  message,
-} from "@/drizzle/schemas/chat-schema";
+import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { resolveMimeType } from "@/lib/attachments/resolve-mime-type";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -29,9 +24,14 @@ import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import {
+  lockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { CommonError } from "@/types/error/common-error";
+import type { UploadAttachmentError } from "@/types/actions/attachments/upload-attachment";
+import type { Attachment } from "@/types/db/chat-schema";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "attachments"]);
@@ -41,17 +41,6 @@ const ALLOWED_TYPES = new Set([
   ...ALLOWED_DOCUMENT_TYPES,
   ...ALLOWED_SPREADSHEET_TYPES,
 ]);
-
-export type UploadAttachmentError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
 
 /**
  * Uploads a file to S3 and creates an attachment record linked to a message.
@@ -149,9 +138,16 @@ export const uploadAttachment = defineAction(
     const key = `attachments/${session.user.id}/${id}-${safeName}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first inside a locked transaction: serialize concurrent uploads to the
-    // same parent message, enforce quotas, and insert before uploading to S3.
+    // DB-first inside a locked transaction: acquire per-user storage lock first
+    // (consistent lock order prevents deadlocks), then lock the parent message.
     const txResult = await db.transaction(async (tx) => {
+      if (!(await lockAndCheckUserStorage(tx, session.user.id, file.size))) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
       const [messageOwner] = await tx
         .select({ chatUserId: chat.userId })
         .from(message)

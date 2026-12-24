@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   index,
   integer,
@@ -41,6 +42,13 @@ export const chat = pgTable(
       onDelete: "cascade",
     }),
     currentLeafId: text("current_leaf_id"),
+    forkedFromChatId: text("forked_from_chat_id").references(
+      (): AnyPgColumn => chat.id,
+      { onDelete: "set null" },
+    ),
+    forkedFromMessageId: text("forked_from_message_id"),
+    forkPointMessageId: text("fork_point_message_id"),
+    forkGroupId: text("fork_group_id"),
     ...timestampColumns(),
   },
   (table) => [
@@ -48,6 +56,8 @@ export const chat = pgTable(
     index("chat_knowledgebase_id_idx").on(table.knowledgebaseId),
     index("chat_agent_id_idx").on(table.agentId),
     index("chat_workflow_id_idx").on(table.workflowId),
+    index("chat_forked_from_chat_id_idx").on(table.forkedFromChatId),
+    index("chat_fork_group_id_idx").on(table.forkGroupId),
     index("chat_user_id_workflow_id_updated_at_idx").on(
       table.userId,
       table.workflowId,
@@ -119,17 +129,3 @@ export const attachment = pgTable(
     check("attachment_size_check", sql`${table.size} >= 0`),
   ],
 );
-
-/**
- * Inferred select model for an attachment record stored in PostgreSQL.
- *
- * @author Maruf Bepary
- */
-export type Attachment = typeof attachment.$inferSelect;
-
-/**
- * Inferred insert model for creating a new attachment record in PostgreSQL.
- *
- * @author Maruf Bepary
- */
-export type NewAttachment = typeof attachment.$inferInsert;

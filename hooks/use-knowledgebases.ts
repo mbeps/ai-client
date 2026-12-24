@@ -1,11 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type KnowledgebaseWithCount,
-  listKnowledgebases,
-} from "@/actions/knowledgebases/list-knowledgebases";
+import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { getLogger } from "@/lib/logger";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
 const log = getLogger(["app", "knowledgebases"]);

@@ -18,6 +18,15 @@ const mockDeleteWhere = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockCheckRateLimit = vi.hoisted(() =>
   vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
 );
+const mockIsUserStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isUserStorageFull: mockIsUserStorageFull,
+  STORAGE_LIMIT_MESSAGE:
+    "Storage limit reached. Free up space in Settings > Storage.",
+}));
 
 vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: mockCheckRateLimit,
@@ -282,6 +291,33 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
     const body = await res.json();
     expect(body).toEqual({ ok: true, deduplicated: true });
+  });
+
+  it("returns 507 with STORAGE_LIMIT_EXCEEDED when user storage is full", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([
+        {
+          id: "n1",
+          type: "webhook_trigger",
+          data: { kind: "webhook_trigger", variableName: "webhook" },
+        },
+      ]);
+    mockIsUserStorageFull.mockResolvedValueOnce(true);
+
+    const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST",
+      headers: { "x-webhook-secret": "super-secret" },
+      body: "{}",
+    });
+    const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
+    expect(res.status).toBe(507);
+    expect(await res.json()).toEqual({
+      error: "Storage limit reached. Free up space in Settings > Storage.",
+      code: "STORAGE_LIMIT_EXCEEDED",
+    });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(inngest.send).not.toHaveBeenCalled();
   });
 
   it("returns opaque 500 JSON with Ref on unexpected errors", async () => {

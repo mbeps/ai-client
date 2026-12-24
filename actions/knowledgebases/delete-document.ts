@@ -7,13 +7,10 @@ import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
-import { deletePointsByDocumentId } from "@/lib/rag/qdrant-client";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { deleteObject } from "@/lib/storage/delete-object";
+import { cleanupDeletedKbDocuments } from "@/lib/storage/delete-kb-documents";
 import { deleteDocumentSchema } from "@/schemas/knowledgebase/knowledgebase";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -23,10 +20,11 @@ const log = getLogger(["app", "actions", "knowledgebases"]);
 /**
  * Deletes a document from a knowledge base.
  * Validates document and knowledge base ownership before deletion.
- * Deletes the database row first, then removes the S3 object. If the S3
- * deletion fails, the document row is already gone — the S3 object becomes
- * orphaned but the knowledge base record stays consistent.
- * Does not change `indexStatus`; re-indexing is handled elsewhere.
+ * Deletes the database row first, then runs `cleanupDeletedKbDocuments` to sync
+ * `indexStatus` for `pending`/`processing` documents, emit a cancel event, and
+ * remove S3 objects, OCR sidecars, and Qdrant vectors. If downstream cleanup
+ * fails, the document row is already gone so the knowledge base record stays
+ * consistent.
  * Runs on server only — invoked from client via Server Action.
  *
  * @param data - Object containing kbId and documentId of the document to delete
@@ -67,49 +65,7 @@ export const deleteDocument = defineAction(
         ),
       );
 
-    if (doc.status === "pending" || doc.status === "processing") {
-      await syncKnowledgebaseIndexStatus(doc.kbId);
-    }
-
-    await inngest
-      .send({
-        name: "knowledgebase/document.cancel",
-        data: { documentId: validated.documentId },
-      })
-      .catch((err) => {
-        log.warn(
-          "Failed to emit document cancel event (documentId: {documentId})",
-          {
-            documentId: validated.documentId,
-            error: err instanceof Error ? err.message : String(err),
-          },
-        );
-      });
-
-    try {
-      await deleteObject(doc.s3Key);
-    } catch (err) {
-      log.warn(
-        "Failed to delete S3 object for deleted document (documentId: {documentId}, key: {key})",
-        {
-          documentId: validated.documentId,
-          key: doc.s3Key,
-          error: err instanceof Error ? err.message : String(err),
-        },
-      );
-    }
-
-    try {
-      await deletePointsByDocumentId(validated.documentId);
-    } catch (err) {
-      log.warn(
-        "Failed to delete Qdrant points for deleted document (documentId: {documentId})",
-        {
-          documentId: validated.documentId,
-          error: err instanceof Error ? err.message : String(err),
-        },
-      );
-    }
+    await cleanupDeletedKbDocuments([doc]);
 
     log.info(
       "Deleted knowledge base document (documentId: {documentId}, kbId: {kbId})",
@@ -121,4 +77,5 @@ export const deleteDocument = defineAction(
 
     return ok(undefined);
   },
+  { allowWhenStorageFull: true },
 );

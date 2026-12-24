@@ -1,6 +1,13 @@
 "use client";
 
-import { Bot, BrainCircuit, Database, SquareTerminal, Zap } from "lucide-react";
+import {
+  Bot,
+  BrainCircuit,
+  Database,
+  Paperclip,
+  SquareTerminal,
+  Zap,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Command,
@@ -12,17 +19,18 @@ import {
 import {
   isActionItem,
   isAssistantItem,
+  isAttachmentItem,
   isKnowledgebaseItem,
   isPromptItem,
   isSkillItem,
 } from "@/hooks/chat/mention-item-guards";
+import { cn } from "@/lib/utils";
+import type { Agent } from "@/types/agent/agent";
 import type {
   MentionItem,
   MentionTrigger,
   MentionTypeFilter,
-} from "@/hooks/chat/use-mention-commands";
-import { cn } from "@/lib/utils";
-import type { Agent } from "@/types/agent/agent";
+} from "@/types/hooks/chat/use-mention-commands";
 
 /**
  * Represents mention commands props.
@@ -87,6 +95,7 @@ export function MentionCommands({
   const promptItems = items.filter(isPromptItem);
   const assistantItems = items.filter(isAssistantItem);
   const knowledgebaseItems = items.filter(isKnowledgebaseItem);
+  const attachmentItems = items.filter(isAttachmentItem);
 
   const getEmptyMessage = () => {
     switch (typeFilter) {
@@ -100,6 +109,8 @@ export function MentionCommands({
         return "assistants";
       case "knowledgebase":
         return "knowledgebases";
+      case "attachment":
+        return "attachments";
       default:
         return "items";
     }
@@ -259,6 +270,38 @@ export function MentionCommands({
               ))}
             </CommandGroup>
           )}
+          {attachmentItems.length > 0 && (
+            <CommandGroup
+              heading={
+                <div className="flex items-center gap-1.5">
+                  <Paperclip className="h-3.5 w-3.5" />
+                  <span>Attachments</span>
+                </div>
+              }
+            >
+              {attachmentItems.map((item) => (
+                <MentionCommandRow
+                  key={item.id}
+                  item={item}
+                  isSelected={items.indexOf(item) === selectedIndex}
+                  onSelect={onSelect}
+                >
+                  <div className="flex w-full items-center justify-between overflow-hidden">
+                    <span className="truncate font-medium">{item.name}</span>
+                    {item.source && (
+                      <Badge
+                        variant="outline"
+                        className="ml-2 h-4 shrink-0 px-1 py-0 text-[10px] font-normal capitalize"
+                      >
+                        {item.source}
+                      </Badge>
+                    )}
+                  </div>
+                </MentionCommandRow>
+              ))}
+            </CommandGroup>
+          )}
+
           {actionItems.length > 0 && (
             <CommandGroup
               heading={

@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultModelPicker } from "@/components/settings/providers/default-model-picker";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
 const mockSetDefaultChatModel = vi.fn();
 const mockSetDefaultEmbeddingModel = vi.fn();
 const mockSetDefaultKbModel = vi.fn();
+const mockSetDefaultOcrModel = vi.fn();
 const mockInvalidateCache = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -22,6 +23,10 @@ vi.mock("@/actions/models/set-default-embedding-model", () => ({
 
 vi.mock("@/actions/models/set-default-kb-model", () => ({
   setDefaultKbModel: (...args: unknown[]) => mockSetDefaultKbModel(...args),
+}));
+
+vi.mock("@/actions/models/set-default-ocr-model", () => ({
+  setDefaultOcrModel: (...args: unknown[]) => mockSetDefaultOcrModel(...args),
 }));
 
 vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
@@ -99,6 +104,7 @@ const baseSettings: UserSettingsRow = {
   defaultChatModelId: "chat-1",
   defaultEmbeddingModelId: "emb-1",
   defaultKbModelId: null,
+  defaultOcrModelId: null,
   memoryEnabled: true,
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
 };
@@ -125,6 +131,7 @@ describe("DefaultModelPicker", () => {
       value: undefined,
     });
     mockSetDefaultKbModel.mockResolvedValue({ ok: true, value: undefined });
+    mockSetDefaultOcrModel.mockResolvedValue({ ok: true, value: undefined });
   });
 
   it("renders default cards with selected models and empty placeholders", () => {
@@ -302,6 +309,62 @@ describe("DefaultModelPicker", () => {
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(
         "Failed to set knowledge base model",
+      );
+    });
+  });
+
+  it("hides Default OCR Model when ocrEnabled is false and updates/clears it when enabled", async () => {
+    const { rerender } = render(
+      <DefaultModelPicker
+        settings={baseSettings}
+        chatModels={chatModels}
+        embeddingModels={embeddingModels}
+        ocrEnabled={false}
+        onRefresh={onRefresh}
+      />,
+    );
+
+    expect(screen.queryByText("Default OCR Model")).not.toBeInTheDocument();
+
+    rerender(
+      <DefaultModelPicker
+        settings={baseSettings}
+        chatModels={chatModels}
+        embeddingModels={embeddingModels}
+        ocrEnabled
+        onRefresh={onRefresh}
+      />,
+    );
+
+    expect(screen.getByText("Default OCR Model")).toBeInTheDocument();
+    await openComboboxByLabel("Default OCR Model");
+    fireEvent.click(await screen.findByText("GPT-4o Mini"));
+
+    await waitFor(() => {
+      expect(mockSetDefaultOcrModel).toHaveBeenCalledWith("chat-2");
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        "Default OCR model updated",
+      );
+    });
+
+    vi.clearAllMocks();
+    rerender(
+      <DefaultModelPicker
+        settings={{ ...baseSettings, defaultOcrModelId: "chat-2" }}
+        chatModels={chatModels}
+        embeddingModels={embeddingModels}
+        ocrEnabled
+        onRefresh={onRefresh}
+      />,
+    );
+
+    await openComboboxByLabel("Default OCR Model");
+    fireEvent.click(await screen.findByText("Not configured (OCR disabled)"));
+
+    await waitFor(() => {
+      expect(mockSetDefaultOcrModel).toHaveBeenCalledWith(null);
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        "Default OCR model updated",
       );
     });
   });

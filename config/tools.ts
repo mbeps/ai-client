@@ -1,3 +1,7 @@
+import type {
+  InternalToolCategory,
+  PickerInternalTool,
+} from "@/types/config/tools";
 /**
  * Internal tool identifiers registered directly in the application.
  *
@@ -72,7 +76,7 @@ export const INTERNAL_TOOL_CATALOGUE = [
     category: "Artifacts",
     defaultApproval: "auto",
     description:
-      "Displays an interactive artifact in a side panel: a markdown document, a multi-sheet spreadsheet, an HTML interface, or a Mermaid diagram. Use this when you want to render structured visual content, code side-by-side with the chat, or write large text. You have 4 modes: 'markdown', 'spreadsheet', 'html', and 'mermaid'.",
+      "Displays an interactive artifact in a side panel: a markdown document, a multi-sheet spreadsheet, an HTML interface, or a Mermaid diagram. Use this when you want to render structured visual content, code side-by-side with the chat, or write large text.",
     availability: "Registered when the tool is selected for the chat.",
   },
   {
@@ -226,20 +230,18 @@ export const INTERNAL_TOOL_CATALOGUE = [
     availability:
       "Active via system prompt when enabled in the chat tool picker.",
   },
+  {
+    id: "load_ui_template",
+    name: "load_ui_template",
+    displayName: "Load UI Template",
+    category: "UI",
+    defaultApproval: "auto",
+    description:
+      "Loads the full JSON spec and defaultState of a saved Interactive UI template from the catalogue. Use this when you need to inspect its layout structure, valid Select options, or customize/fork it.",
+    availability:
+      "Registered when Interactive UI is enabled and the user has at least one saved template.",
+  },
 ] as const;
-
-/**
- * Metadata for internal tools exposed as individual toggles in the chat Tool Picker.
- *
- * @author Maruf Bepary
- */
-export interface PickerInternalTool {
-  id: string;
-  toolName: string;
-  title: string;
-  description: string;
-  keywords: readonly string[];
-}
 
 /**
  * Single source of truth for internal tool toggles rendered in ToolPickerList
@@ -303,10 +305,6 @@ export function getInternalToolDisplayName(
   const match = INTERNAL_TOOL_CATALOGUE.find((tool) => tool.name === toolName);
   return match?.displayName ?? TOOL_NAME_ALIASES[toolName];
 }
-
-/** Category of an internal tool, derived from the catalogue. */
-export type InternalToolCategory =
-  (typeof INTERNAL_TOOL_CATALOGUE)[number]["category"];
 
 /** One catalogue entry, with its literal type preserved. */
 type CatalogueEntry = (typeof INTERNAL_TOOL_CATALOGUE)[number];

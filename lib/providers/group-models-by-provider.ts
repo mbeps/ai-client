@@ -1,12 +1,4 @@
-/**
- * Group of models belonging to a single provider.
- *
- * @author Maruf Bepary
- */
-export interface ModelGroup<T extends { providerName: string }> {
-  provider: string;
-  items: T[];
-}
+import type { ModelGroup } from "@/types/lib/providers/group-models-by-provider";
 
 /**
  * Groups model options by `providerName`, preserving insertion order of both

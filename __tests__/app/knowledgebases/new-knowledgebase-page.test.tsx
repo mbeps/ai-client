@@ -51,7 +51,7 @@ describe("NewKnowledgebasePage", () => {
 
     expect(screen.getByText("New Knowledgebase")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /back to knowledgebases/i }),
+      screen.getByRole("link", { name: /back to knowledge bases/i }),
     ).toHaveAttribute("href", ROUTES.KNOWLEDGEBASES.path);
     expect(screen.getByRole("link", { name: /cancel/i })).toHaveAttribute(
       "href",

@@ -5,26 +5,7 @@ import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { PromptShortcutsSection } from "@/components/shared/prompt-shortcuts-section";
 import { Button } from "@/components/ui/button";
 import { PROMPTS } from "@/config/prompts";
-
-/**
- * Props for the AgentPromptTab component.
- */
-export interface AgentPromptTabProps {
-  agentId?: string;
-  prompt: string;
-  onPromptChange: (value: string) => void;
-  subagentPrompt: string;
-  onSubagentPromptChange: (value: string) => void;
-  promptMode?: "all" | "none" | "specific";
-  onPromptModeChange?: (mode: "all" | "none" | "specific") => void;
-  selectedPromptIds?: Set<string>;
-  onTogglePromptId?: (id: string) => void;
-  onSelectPromptIds?: (ids: Set<string>) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  disabled?: boolean;
-}
+import type { AgentPromptTabProps } from "@/types/components/agent/agent-prompt-tab";
 
 /**
  * System persona, optional subagent worker instructions, and prompt shortcut controls for an Agent.

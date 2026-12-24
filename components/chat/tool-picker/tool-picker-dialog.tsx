@@ -6,27 +6,7 @@ import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
-
-/**
- * Represents tool picker dialog props.
- *
- * @author Maruf Bepary
- */
-export interface ToolPickerDialogProps {
-  servers?: (McpServer | PublicMcpServer)[];
-  selectedTools: Set<string>;
-  onToggleTool: (serverId: string, toolName: string) => void;
-  onBulkSelect: (
-    serverId: string,
-    toolNames: string[],
-    select: boolean,
-  ) => void;
-  supportsTools?: boolean;
-  trigger?: React.ReactNode;
-  excludedInternalToolIds?: readonly string[];
-}
+import type { ToolPickerDialogProps } from "@/types/components/chat/tool-picker/tool-picker-dialog";
 
 /**
  * Dialog wrapper for ToolPickerList.

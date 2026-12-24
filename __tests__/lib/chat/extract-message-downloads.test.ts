@@ -203,9 +203,7 @@ describe("extractMessageDownloads", () => {
     expect(items[0].title).toBe("dedup.csv");
   });
 
-  it("extracts download from MCP tool result with stringified JSON content and base64 file", () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
+  it("extracts download from MCP tool result with stringified JSON content and s3Persisted ref", () => {
     const msg: Message = {
       ...baseMessage,
       metadata: JSON.stringify({
@@ -231,9 +229,12 @@ describe("extractMessageDownloads", () => {
                 {
                   type: "text",
                   text: JSON.stringify({
-                    file_content: dummyBase64,
+                    s3Persisted: true,
+                    attachmentId: "att-excel-1",
                     filename: "maruf_credentials.xlsx",
                     size_bytes: 5063,
+                    mimeType:
+                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                   }),
                 },
               ],
@@ -250,12 +251,11 @@ describe("extractMessageDownloads", () => {
     expect(items[0].extension).toBe("xlsx");
     expect(items[0].size).toBe(5063);
     expect(items[0].source).toBe("excel-mcp-server");
-    expect(items[0].url).toContain(
-      "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,",
-    );
+    expect(items[0].attachmentId).toBe("att-excel-1");
+    expect(items[0].url).toBe("");
   });
 
-  it("resolves filename from tool args file_path when not explicitly present in base64 output", () => {
+  it("ignores legacy inline base64 payloads without s3Persisted", () => {
     const dummyBase64 =
       "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
     const msg: Message = {
@@ -280,11 +280,7 @@ describe("extractMessageDownloads", () => {
       }),
     };
 
-    const items = extractMessageDownloads(msg);
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("sales_report.xlsx");
-    expect(items[0].type).toBe("spreadsheet");
-    expect(items[0].extension).toBe("xlsx");
+    expect(extractMessageDownloads(msg)).toHaveLength(0);
   });
 
   it("extracts downloads from various structured payload formats: array, files, downloads, urls, structuredContent", () => {
@@ -375,9 +371,11 @@ describe("extractMessageDownloads", () => {
             toolCallId: "tc-data-key",
             toolName: "converter",
             result: {
-              data: dummyBase64,
+              s3Persisted: true,
+              attachmentId: "att-img-1",
               fileName: "converted.png",
               contentType: "image/png",
+              size: 1200,
             },
           },
         ],
@@ -388,9 +386,10 @@ describe("extractMessageDownloads", () => {
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("converted.png");
     expect(items[0].type).toBe("image");
+    expect(items[0].attachmentId).toBe("att-img-1");
   });
 
-  it("handles MCP image and resource content blocks", () => {
+  it("handles MCP resource and text content blocks while skipping raw base64 image blocks", () => {
     const dummyBase64 =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     const msg: Message = {
@@ -402,6 +401,7 @@ describe("extractMessageDownloads", () => {
             toolName: "image_server",
             result: {
               content: [
+                null,
                 {
                   type: "image",
                   data: dummyBase64,
@@ -425,8 +425,7 @@ describe("extractMessageDownloads", () => {
     };
 
     const items = extractMessageDownloads(msg);
-    expect(items).toHaveLength(3);
-    expect(items.some((i) => i.type === "image")).toBe(true);
+    expect(items).toHaveLength(2);
     expect(items.some((i) => i.title === "res.csv")).toBe(true);
     expect(items.some((i) => i.title === "file.txt")).toBe(true);
   });
@@ -453,18 +452,27 @@ describe("extractMessageDownloads", () => {
     expect(items[0].title).toBe("actual_report.pdf");
   });
 
-  it("handles data URL without title falling back to 'download'", () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
+  it("handles s3Persisted ref without title falling back to 'download' and deduplicates by attachmentId", () => {
     const msg: Message = {
       ...baseMessage,
       metadata: {
         toolResults: [
           {
-            toolCallId: "tc-notitle-data",
+            toolCallId: "tc-notitle-ref",
             toolName: "binary_tool",
             result: {
-              file_data: dummyBase64,
+              s3Persisted: true,
+              attachmentId: "att-no-title",
+              size: 128,
+            },
+          },
+          {
+            toolCallId: "tc-dup-ref",
+            toolName: "binary_tool",
+            result: {
+              s3Persisted: true,
+              attachmentId: "att-no-title",
+              size: 128,
             },
           },
         ],
@@ -474,6 +482,7 @@ describe("extractMessageDownloads", () => {
     const items = extractMessageDownloads(msg);
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("download");
+    expect(items[0].attachmentId).toBe("att-no-title");
   });
 
   it("canonicalizes malformed URL using query split fallback when new URL throws", () => {
@@ -498,98 +507,28 @@ describe("extractMessageDownloads", () => {
     expect(items[0].title).toBe("download.csv");
   });
 
-  it("handles various base64 file indication keys and rejects unindicated data", () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
-
-    // Unindicated generic data key should NOT produce a download item
-    const unindicatedMsg: Message = {
+  it("rejects incomplete s3Persisted refs without attachmentId", () => {
+    const msg: Message = {
       ...baseMessage,
       metadata: {
         toolResults: [
           {
-            toolCallId: "tc-no-ind",
+            toolCallId: "tc-missing-id",
             toolName: "data_tool",
-            result: { data: dummyBase64 },
+            result: { s3Persisted: true, filename: "missing.bin" },
+          },
+          {
+            toolCallId: "tc-blank-id",
+            toolName: "data_tool",
+            result: { s3Persisted: true, attachmentId: "   ", filename: "blank.bin" },
           },
         ],
       },
     };
-    expect(extractMessageDownloads(unindicatedMsg)).toHaveLength(0);
-
-    // Indicated by filename
-    const filenameMsg: Message = {
-      ...baseMessage,
-      metadata: {
-        toolResults: [
-          {
-            toolCallId: "tc-fn",
-            toolName: "data_tool",
-            result: { data: dummyBase64, filename: "output1.bin" },
-          },
-        ],
-      },
-    };
-    expect(extractMessageDownloads(filenameMsg)).toHaveLength(1);
-
-    // Indicated by fileName
-    const fileNameMsg: Message = {
-      ...baseMessage,
-      metadata: {
-        toolResults: [
-          {
-            toolCallId: "tc-fn2",
-            toolName: "data_tool",
-            result: { data: dummyBase64, fileName: "output2.bin" },
-          },
-        ],
-      },
-    };
-    expect(extractMessageDownloads(fileNameMsg)).toHaveLength(1);
-
-    // Indicated by file_path on result
-    const filePathMsg: Message = {
-      ...baseMessage,
-      metadata: {
-        toolResults: [
-          {
-            toolCallId: "tc-fp",
-            toolName: "data_tool",
-            result: { data: dummyBase64, file_path: "/tmp/output3.bin" },
-          },
-        ],
-      },
-    };
-    expect(extractMessageDownloads(filePathMsg)).toHaveLength(1);
-
-    // Indicated by file_path on toolArgs
-    const toolArgsMsg: Message = {
-      ...baseMessage,
-      metadata: {
-        toolCalls: [
-          {
-            toolCallId: "tc-args",
-            toolName: "data_tool",
-            args: { file_path: "/tmp/output4.bin" },
-          },
-        ],
-        toolResults: [
-          {
-            toolCallId: "tc-args",
-            toolName: "data_tool",
-            result: { data: dummyBase64 },
-          },
-        ],
-      },
-    };
-    expect(extractMessageDownloads(toolArgsMsg)).toHaveLength(1);
+    expect(extractMessageDownloads(msg)).toHaveLength(0);
   });
 
-  it("handles record mimeType candidate and MCP image default png mimeType", () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
-
-    // record with mimeType
+  it("handles record mimeType candidate on s3Persisted refs", () => {
     const mimeMsg: Message = {
       ...baseMessage,
       metadata: {
@@ -598,43 +537,31 @@ describe("extractMessageDownloads", () => {
             toolCallId: "tc-mime",
             toolName: "pdf_tool",
             result: {
-              data: dummyBase64,
+              s3Persisted: true,
+              attachmentId: "att-pdf-1",
               mimeType: "application/pdf",
               filename: "sample.pdf",
+              size: 1024,
+            },
+          },
+          {
+            toolCallId: "tc-mime-2",
+            toolName: "pdf_tool",
+            result: {
+              s3Persisted: true,
+              attachmentId: "att-pdf-2",
+              mime_type: "application/pdf",
+              filename: "sample2.pdf",
+              size: 2048,
             },
           },
         ],
       },
     };
     const items = extractMessageDownloads(mimeMsg);
-    expect(items).toHaveLength(1);
+    expect(items).toHaveLength(2);
     expect(items[0].mimeType).toBe("application/pdf");
-
-    // MCP image without mimeType -> defaults to image/png
-    const mcpMsg: Message = {
-      ...baseMessage,
-      metadata: {
-        toolResults: [
-          {
-            toolCallId: "tc-mcp-img",
-            toolName: "mcp_tool",
-            result: {
-              content: [
-                null,
-                "not-object",
-                {
-                  type: "image",
-                  data: dummyBase64,
-                },
-              ],
-            },
-          },
-        ],
-      },
-    };
-    const mcpItems = extractMessageDownloads(mcpMsg);
-    expect(mcpItems).toHaveLength(1);
-    expect(mcpItems[0].mimeType).toBe("image/png");
+    expect(items[1].mimeType).toBe("application/pdf");
   });
 
   it("handles plain text URLs keeping only storage domains", () => {
@@ -754,7 +681,7 @@ describe("extractMessageDownloads", () => {
     expect(items).toHaveLength(0);
   });
 
-  it("accepts base64url encoded binary data", () => {
+  it("ignores raw base64url payloads without s3Persisted", () => {
     const base64UrlData =
       "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k-_12";
     const msg: Message = {
@@ -769,9 +696,7 @@ describe("extractMessageDownloads", () => {
         ],
       },
     };
-    const items = extractMessageDownloads(msg);
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("safe.bin");
+    expect(extractMessageDownloads(msg)).toHaveLength(0);
   });
 
   it("ignores base64 data shorter than 20 characters", () => {
@@ -871,8 +796,6 @@ describe("extractMessageDownloads", () => {
   });
 
   it("extracts download when staged file is modified before download_file", () => {
-    const dummyBase64 =
-      "UEsDBBQAAAAIAHt0R11Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6k";
     const msg: Message = {
       ...baseMessage,
       metadata: {
@@ -908,8 +831,12 @@ describe("extractMessageDownloads", () => {
             toolCallId: "tc-dl",
             toolName: "download_file",
             result: {
-              file_content: dummyBase64,
+              s3Persisted: true,
+              attachmentId: "att-mod-1",
               filename: "excel_mcp_fu5wbe_m.xlsx",
+              size: 1024,
+              mimeType:
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             },
           },
         ],
@@ -920,6 +847,7 @@ describe("extractMessageDownloads", () => {
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("excel_mcp_fu5wbe_m.xlsx");
     expect(items[0].type).toBe("spreadsheet");
+    expect(items[0].attachmentId).toBe("att-mod-1");
   });
 
   it("excludes RivalSearchMCP / web search tool results from download extraction", () => {

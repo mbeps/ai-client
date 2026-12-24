@@ -37,13 +37,34 @@ interface CanvasCardProps {
 /**
  * Maps artifact types to human-readable labels.
  */
-const TYPE_LABELS: Record<ArtifactData["type"], string> = {
+export const ARTIFACT_TYPE_LABELS: Record<ArtifactData["type"], string> = {
   markdown: "Document",
   spreadsheet: "Spreadsheet",
   html: "Interactive HTML",
   mermaid: "Diagram",
   ui: "Interactive UI",
 };
+
+/**
+ * Renders the Lucide icon for a given artifact type with its accent color.
+ */
+export function renderArtifactIcon(
+  type: ArtifactData["type"],
+  className = "size-5",
+) {
+  switch (type) {
+    case "spreadsheet":
+      return <FileSpreadsheet className={cn(className, "text-emerald-500")} />;
+    case "html":
+      return <Code2 className={cn(className, "text-amber-500")} />;
+    case "mermaid":
+      return <Workflow className={cn(className, "text-sky-500")} />;
+    case "ui":
+      return <LayoutDashboard className={cn(className, "text-violet-500")} />;
+    default:
+      return <FileText className={cn(className, "text-primary")} />;
+  }
+}
 
 /**
  * Renders an interactive button/card embedded in assistant responses that used,
@@ -61,7 +82,7 @@ export function CanvasCard({
   createdAt,
   className,
 }: CanvasCardProps) {
-  const typeLabel = TYPE_LABELS[artifact.type] ?? "Document";
+  const typeLabel = ARTIFACT_TYPE_LABELS[artifact.type] ?? "Document";
 
   const formattedDate = useMemo(() => {
     if (!createdAt) return null;
@@ -102,20 +123,7 @@ export function CanvasCard({
     [onToggle],
   );
 
-  const renderIcon = () => {
-    switch (artifact.type) {
-      case "spreadsheet":
-        return <FileSpreadsheet className="size-5 text-emerald-500" />;
-      case "html":
-        return <Code2 className="size-5 text-amber-500" />;
-      case "mermaid":
-        return <Workflow className="size-5 text-sky-500" />;
-      case "ui":
-        return <LayoutDashboard className="size-5 text-violet-500" />;
-      default:
-        return <FileText className="text-primary size-5" />;
-    }
-  };
+  const renderIcon = () => renderArtifactIcon(artifact.type, "size-5");
 
   return (
     <div

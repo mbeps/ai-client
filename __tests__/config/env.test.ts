@@ -140,6 +140,39 @@ describe("env configuration and validation", () => {
       expect(parsed.S3_FORCE_PATH_STYLE).toBe(false);
     });
 
+    describe("MAX_STORAGE_MB validation", () => {
+      it("leaves MAX_STORAGE_MB undefined when unset or empty string", () => {
+        expect(validateEnv(baseRequiredServerEnv, true).MAX_STORAGE_MB).toBeUndefined();
+        expect(
+          validateEnv({ ...baseRequiredServerEnv, MAX_STORAGE_MB: "" }, true)
+            .MAX_STORAGE_MB,
+        ).toBeUndefined();
+      });
+
+      it("parses valid positive integer strings for MAX_STORAGE_MB", () => {
+        expect(
+          validateEnv({ ...baseRequiredServerEnv, MAX_STORAGE_MB: "512" }, true)
+            .MAX_STORAGE_MB,
+        ).toBe(512);
+        expect(
+          validateEnv({ ...baseRequiredServerEnv, MAX_STORAGE_MB: 1 }, true)
+            .MAX_STORAGE_MB,
+        ).toBe(1);
+      });
+
+      it.each(["0", "-5", "1.5", "abc"])(
+        "rejects invalid MAX_STORAGE_MB=%s",
+        (value) => {
+          expect(() =>
+            validateEnv(
+              { ...baseRequiredServerEnv, MAX_STORAGE_MB: value },
+              true,
+            ),
+          ).toThrow("Invalid environment variables");
+        },
+      );
+    });
+
     it("parses INNGEST_SERVE_ORIGIN when provided", () => {
       const parsed = validateEnv(
         {

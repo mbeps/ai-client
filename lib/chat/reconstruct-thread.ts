@@ -1,6 +1,3 @@
-import type { Message } from "@/types/message/message";
-import type { MessageMap } from "@/types/message/message-map";
-
 /**
  * Reconstructs the linear conversation thread from a leaf node back to the root.
  * Walks the parentId chain upward, prepending each ancestor message, to produce
@@ -8,20 +5,22 @@ import type { MessageMap } from "@/types/message/message-map";
  *
  * @param messages - Flat record of all messages in the chat, keyed by ID.
  * @param leafId - ID of the leaf (deepest selected) message in the active branch.
- * @returns Ordered array of Message objects from root to the specified leaf.
+ * @returns Ordered array of messages from root to the specified leaf.
  */
-export function reconstructThread(
-  messages: MessageMap,
+export function reconstructThread<T extends { parentId?: string | null }>(
+  messages: Record<string, T | undefined>,
   leafId: string,
-): Message[] {
-  const thread: Message[] = [];
+): T[] {
+  const thread: T[] = [];
   const visited = new Set<string>();
-  let curr: string | null = leafId;
-  while (curr && messages[curr]) {
+  let curr: string | null | undefined = leafId;
+  while (curr) {
     if (visited.has(curr)) break;
+    const node: T | undefined = messages[curr];
+    if (!node) break;
     visited.add(curr);
-    thread.unshift(messages[curr]);
-    curr = messages[curr].parentId;
+    thread.unshift(node);
+    curr = node.parentId;
   }
   return thread;
 }

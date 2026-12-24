@@ -266,25 +266,34 @@ describe("SidebarUserFooter", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("closes mobile sidebar when clicking Profile or Settings on mobile", async () => {
+  it("shows account links and the stored theme preference directly in the mobile panel", async () => {
     mockIsMobile = true;
     const user = userEvent.setup();
 
     render(
       <SidebarProvider>
-        <SidebarUserFooter />
+        <SidebarUserFooter variant="panel" />
       </SidebarProvider>,
     );
 
-    await user.click(screen.getByRole("button"));
-    const profileLink = await screen.findByRole("menuitem", { name: /profile/i });
+    const profileLink = screen.getByRole("link", { name: "Profile" });
+    const settingsLink = screen.getByRole("link", { name: "Settings" });
+    expect(profileLink).toHaveAttribute("href", ROUTES.PROFILE.path);
+    expect(settingsLink).toHaveAttribute("href", ROUTES.SETTINGS.path);
+    expect(screen.getByRole("link", { name: "GitHub Repository" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(mockSetTheme).toHaveBeenCalledWith("dark");
+    expect(mockSetOpenMobile).not.toHaveBeenCalled();
+
     fireEvent.click(profileLink);
     expect(mockSetOpenMobile).toHaveBeenCalledWith(false);
 
     mockSetOpenMobile.mockClear();
-    await user.click(screen.getByRole("button"));
-    const settingsLink = await screen.findByRole("menuitem", { name: /settings/i });
     fireEvent.click(settingsLink);
     expect(mockSetOpenMobile).toHaveBeenCalledWith(false);
+
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+    expect(mockReplace).toHaveBeenCalledWith(ROUTES.AUTH.LOGIN.path);
   });
 });

@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ArtifactPanelProps } from "@/components/chat/artifact-panel";
+import type { ArtifactPanelProps } from "@/types/components/chat/artifact-panel";
 import { ChatUI } from "@/components/chat/chat-ui";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
@@ -623,7 +623,7 @@ describe("ChatUI - Canvas Page Auto-Navigation", () => {
 
     // Initially opens automatically on new artifact, so button is hidden while open
     expect(
-      screen.queryByRole("button", { name: /open canvas/i }),
+      screen.queryByRole("button", { name: /open panel/i }),
     ).not.toBeInTheDocument();
 
     // Close panel
@@ -632,7 +632,7 @@ describe("ChatUI - Canvas Page Auto-Navigation", () => {
     });
 
     // Now edge button should be visible
-    const edgeBtn = screen.getByRole("button", { name: /open canvas/i });
+    const edgeBtn = screen.getByRole("button", { name: /open panel/i });
     expect(edgeBtn).toBeInTheDocument();
 
     // Click edge button to reopen
@@ -642,7 +642,7 @@ describe("ChatUI - Canvas Page Auto-Navigation", () => {
 
     expect(lastArtifactPanelProps?.isOpen).toBe(true);
     expect(
-      screen.queryByRole("button", { name: /open canvas/i }),
+      screen.queryByRole("button", { name: /open panel/i }),
     ).not.toBeInTheDocument();
   });
 });

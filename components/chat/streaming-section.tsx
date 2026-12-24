@@ -2,41 +2,9 @@
 
 import { StreamingAssistantBubble } from "@/components/chat/message/streaming-assistant-bubble";
 import { StreamingPlaceholder } from "@/components/chat/message/streaming-placeholder";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Citation } from "@/types/chat/citation";
+import type { StreamingSectionProps } from "@/types/components/chat/streaming-section";
 import type { ToolCallState } from "@/types/tool/tool-call";
-
-/**
- * Props for the StreamingSection component.
- */
-export interface StreamingSectionProps {
-  /** True while the AI is generating a response. */
-  isLoading: boolean;
-  /** The accumulated text content being streamed, or null if not yet started. */
-  streamingContent: string | null;
-  /** The accumulated reasoning/thinking tokens being streamed. */
-  streamingReasoning: string | null;
-  /** True while reasoning tokens are actively streaming. */
-  isStreamingReasoning: boolean;
-  /** Tool invocations currently in flight. */
-  activeToolCalls: ToolCallState[];
-  /** Citations extracted from completed search tool calls. */
-  streamingCitations: Citation[];
-  /** Callback to toggle a canvas artifact. */
-  onToggleArtifact?: (artifact: ArtifactData) => void;
-  /** Active artifact id if canvas is currently open. */
-  activeArtifactId?: string | null;
-  /** Whether canvas panel is currently open. */
-  isCanvasOpen?: boolean;
-  /** Optional chat ID for scratchpad authorization. */
-  chatId?: string;
-  /** Optional assistant message ID generated during streaming. */
-  assistantMessageId?: string | null;
-  /** Optional agent name for the header. */
-  agentName?: string;
-  /** Optional selected model name for the header. */
-  selectedModelName?: string;
-}
 
 /**
  * Evaluates whether any stream output or in-flight tool call should be rendered.
@@ -83,6 +51,9 @@ export function StreamingSection(props: StreamingSectionProps) {
     activeToolCalls,
     streamingCitations,
     onToggleArtifact,
+    onOpenScratchpad,
+    onOpenSubagent,
+    activeSubagentToolCallId,
     activeArtifactId,
     isCanvasOpen,
     chatId,
@@ -115,6 +86,9 @@ export function StreamingSection(props: StreamingSectionProps) {
           activeToolCalls={activeToolCalls}
           streamingCitations={streamingCitations}
           onToggleArtifact={onToggleArtifact}
+          onOpenScratchpad={onOpenScratchpad}
+          onOpenSubagent={onOpenSubagent}
+          activeSubagentToolCallId={activeSubagentToolCallId}
           activeArtifactId={activeArtifactId}
           isCanvasOpen={isCanvasOpen}
           assistantMessageId={assistantMessageId}

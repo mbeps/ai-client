@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -6,7 +6,26 @@ import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 
+const { mockIsCurrentUserStorageFull } = vi.hoisted(() => ({
+  mockIsCurrentUserStorageFull: vi
+    .fn<() => Promise<boolean>>()
+    .mockResolvedValue(false),
+}));
+
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
+}));
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  STORAGE_LIMIT_MESSAGE:
+    "Storage limit reached. Free up space in Settings > Storage.",
+}));
+
 describe("defineAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsCurrentUserStorageFull.mockResolvedValue(false);
+  });
   it("uses a fallback for a Zod error with no issues", async () => {
     const action = defineAction(async () => { throw new z.ZodError([]); });
     expect(await action()).toMatchObject({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "Invalid input" } });
@@ -147,5 +166,29 @@ describe("defineAction", () => {
     if (!causeResult.ok) {
       expect(causeResult.error.code).toBe(ERROR_CODE.CONFLICT);
     }
+  });
+
+  it("blocks actions with STORAGE_LIMIT_EXCEEDED by default when user storage is full", async () => {
+    mockIsCurrentUserStorageFull.mockResolvedValueOnce(true);
+    const handler = vi.fn(async () => ok(true));
+    const action = defineAction(handler);
+
+    const result = await action();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.STORAGE_LIMIT_EXCEEDED);
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("bypasses storage check when allowWhenStorageFull is true", async () => {
+    mockIsCurrentUserStorageFull.mockResolvedValue(true);
+    const handler = vi.fn(async () => ok("allowed"));
+    const action = defineAction(handler, { allowWhenStorageFull: true });
+
+    const result = await action();
+    expect(result).toEqual({ ok: true, value: "allowed" });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(mockIsCurrentUserStorageFull).not.toHaveBeenCalled();
   });
 });

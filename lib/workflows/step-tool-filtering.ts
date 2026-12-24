@@ -1,4 +1,5 @@
 import type { ToolSet } from "ai";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
@@ -11,17 +12,29 @@ import {
   createSubagentModelResolver,
   filterToolsForAgent,
 } from "@/lib/subagents/subagent-dispatch-helpers";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
 import type { Agent } from "@/types/agent/agent";
+import type { Attachment } from "@/types/db/chat-schema";
+import type { FilterStepToolsParams } from "@/types/lib/workflows/step-tool-filtering";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
-import type { SkillSummary } from "@/types/skill/skill";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
+
+/**
+ * Resolves the effective canvas mode for an AI step, forcing `"disabled"`
+ * when `outputMode` is `"text"` or `"structured"`.
+ */
+export function resolveEffectiveCanvasMode(
+  step: Pick<AiStepNodeData, "outputMode" | "canvasMode">,
+): AiStepNodeData["canvasMode"] {
+  return step.outputMode === "text" || step.outputMode === "structured"
+    ? "disabled"
+    : step.canvasMode;
+}
 
 /**
  * Resolves effective canvas artifact policy for an AI step node.
@@ -38,15 +51,14 @@ export function resolveStepCanvasPolicy(
     return { enabled: false, enforcedType: null, allowedTypes: [] };
   }
   if (
-    nodeCanvasMode === "markdown" ||
-    nodeCanvasMode === "spreadsheet" ||
-    nodeCanvasMode === "html" ||
-    nodeCanvasMode === "mermaid"
+    nodeCanvasMode &&
+    (ARTIFACT_TYPES as readonly string[]).includes(nodeCanvasMode)
   ) {
+    const typedMode = nodeCanvasMode as ArtifactCanvasType;
     return {
       enabled: true,
-      enforcedType: nodeCanvasMode,
-      allowedTypes: [nodeCanvasMode],
+      enforcedType: typedMode,
+      allowedTypes: [typedMode],
     };
   }
   if (!canvasConfig.enabled && nodeCanvasMode !== "any") {
@@ -55,12 +67,7 @@ export function resolveStepCanvasPolicy(
   const allowed =
     canvasConfig.allowedTypes.length > 0
       ? canvasConfig.allowedTypes
-      : ([
-          "markdown",
-          "spreadsheet",
-          "html",
-          "mermaid",
-        ] as ArtifactCanvasType[]);
+      : ([...ARTIFACT_TYPES] as ArtifactCanvasType[]);
   const enforcedType =
     nodeCanvasMode !== "any" &&
     canvasConfig.defaultType &&
@@ -77,12 +84,34 @@ export function resolveStepCanvasPolicy(
 }
 
 /**
+ * Determines whether interactive UI prompt/template support is enabled for an AI step.
+ * Always disabled for `structured` output steps to keep JSON extraction clean.
+ */
+export function isStepInteractiveUiEnabled(
+  step: AiStepNodeData,
+  workflowRow: { tools?: string[] | null },
+  canvasPolicy: { enforcedType: ArtifactCanvasType | null },
+): boolean {
+  if (step.outputMode === "structured") {
+    return false;
+  }
+  if (canvasPolicy.enforcedType === "ui") {
+    return true;
+  }
+  const allowedToolIds = new Set([
+    ...(workflowRow.tools || []),
+    ...(step.toolIds || []),
+  ]);
+  return allowedToolIds.has(INTERNAL_TOOL_IDS.INTERACTIVE_UI);
+}
+
+/**
  * Validates that the resolved model supports active tools and image attachments.
  */
 export function assertStepModelCapabilities(
   resolvedProvider: ResolvedProvider,
   filteredTools: ToolSet,
-  currentAttachmentRows: AttachmentRow[],
+  currentAttachmentRows: Attachment[],
 ): void {
   const capTools = resolvedProvider.modelRow?.capTools ?? true;
   if (!capTools && Object.keys(filteredTools).length > 0) {
@@ -155,28 +184,6 @@ function isToolAllowed(
     }
     return prefix === serverId || prefix === source;
   });
-}
-
-/** Parameters for `filterStepTools`. */
-export interface FilterStepToolsParams {
-  step: AiStepNodeData;
-  workflowRow: {
-    tools: string[] | null;
-    requiresFileUpload: boolean;
-    canvasConfig: WorkflowCanvasConfig;
-  };
-  allServers: Array<{ id: string; name: string }>;
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  runToolServerIdMap?: Record<string, string>;
-  runToolRawNameMap?: Record<string, string>;
-  userId: string;
-  skillCatalog: SkillSummary[];
-  activeWorkbookFilePath: string | null;
-  currentAttachmentRows: AttachmentRow[];
-  dryRun?: boolean;
-  linkedSubagents?: Agent[];
-  resolvedProvider?: ResolvedProvider;
 }
 
 function registerStepSubagentTool(params: {
@@ -327,8 +334,13 @@ export function filterStepTools(params: FilterStepToolsParams): {
     allServers.map((s) => [s.name, s.id]),
   );
   const canvasPolicy = resolveStepCanvasPolicy(
-    step.canvasMode,
+    resolveEffectiveCanvasMode(step),
     workflowRow.canvasConfig,
+  );
+  const interactiveUiEnabled = isStepInteractiveUiEnabled(
+    step,
+    workflowRow,
+    canvasPolicy,
   );
   const allowedToolIds = new Set([
     ...(workflowRow.tools || []),
@@ -341,6 +353,9 @@ export function filterStepTools(params: FilterStepToolsParams): {
     }
     if (toolName === "manage_artifact" && !canvasPolicy.enabled) {
       return false;
+    }
+    if (toolName === "load_ui_template") {
+      return interactiveUiEnabled;
     }
     return isToolAllowed(
       toolName,
@@ -407,7 +422,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
  */
 export async function resolveStepFileContext(
   activeWorkbookFilePath: string | null,
-  currentAttachmentRows: AttachmentRow[],
+  currentAttachmentRows: Attachment[],
   userId: string,
 ): Promise<string> {
   if (activeWorkbookFilePath) {

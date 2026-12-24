@@ -14,18 +14,15 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObject } from "@/lib/storage/delete-object";
+import {
+  lockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { translateRequestSchema } from "@/schemas/workflows/workflows";
-import type { CommonError } from "@/types/error/common-error";
+import type { TriggerTranslationError } from "@/types/actions/workflows/trigger-translation";
 import type { Result } from "@/types/result";
-
-export type TriggerTranslationError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    };
 
 /**
  * Decodes a base64 data URL into a Buffer and MIME type for S3 storage.
@@ -105,17 +102,42 @@ export const triggerTranslation = defineAction(
       attachmentMimeType = sniffed;
     }
 
-    const [row] = await db
-      .insert(workflowTranslation)
-      .values({
-        userId: session.user.id,
-        status: "pending",
-        sourceLanguage,
-        targetLanguage,
-        sourceText,
-        modelId: modelId || null,
-      })
-      .returning();
+    // ponytail: translation image S3 bytes are transient/uncounted in userUsedBytesSql;
+    // the advisory lock closes the TOCTOU race against MAX_STORAGE_MB at admission time.
+    const txResult = await db.transaction(async (tx) => {
+      if (
+        decodedBuffer &&
+        !(await lockAndCheckUserStorage(
+          tx,
+          session.user.id,
+          decodedBuffer.length,
+        ))
+      ) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
+      const [inserted] = await tx
+        .insert(workflowTranslation)
+        .values({
+          userId: session.user.id,
+          status: "pending",
+          sourceLanguage,
+          targetLanguage,
+          sourceText,
+          modelId: modelId || null,
+        })
+        .returning();
+
+      return ok(inserted);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+    const row = txResult.value;
 
     let attachmentS3Key: string | undefined;
     let uploadedToS3 = false;

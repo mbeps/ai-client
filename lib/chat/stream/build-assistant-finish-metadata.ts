@@ -1,12 +1,5 @@
 import type { PendingApproval } from "@/types/tool/approval";
-
-export interface AssistantToolRecord {
-  toolCallId: string;
-  toolName: string;
-  args?: unknown;
-  result?: unknown;
-  serverName?: string;
-}
+import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 /**
  * Constructs the metadata JSON string for a finished or parked assistant message.
@@ -27,10 +20,11 @@ export function buildAssistantFinishMetadata({
   pendingApprovals,
   approvalRound,
   parentUserMessageId,
+  uiSnapshots,
 }: {
   model: string;
   reasoning: string;
-  completedTools: AssistantToolRecord[];
+  completedTools: CompletedToolRecord[];
   usage?: unknown;
   finishReason?: string;
   durationMs?: number;
@@ -38,6 +32,7 @@ export function buildAssistantFinishMetadata({
   pendingApprovals?: PendingApproval[];
   approvalRound?: number;
   parentUserMessageId?: string;
+  uiSnapshots?: Record<string, string>;
 }): string {
   const hasPendingApprovals =
     Array.isArray(pendingApprovals) && pendingApprovals.length > 0;
@@ -76,5 +71,8 @@ export function buildAssistantFinishMetadata({
     ...(pendingApprovals !== undefined ? { pendingApprovals } : {}),
     ...(approvalRound !== undefined ? { approvalRound } : {}),
     ...(parentUserMessageId !== undefined ? { parentUserMessageId } : {}),
+    ...(uiSnapshots && Object.keys(uiSnapshots).length > 0
+      ? { uiSnapshots }
+      : {}),
   });
 }

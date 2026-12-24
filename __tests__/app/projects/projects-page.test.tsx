@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import ProjectsPage from "@/app/(main)/projects/page";
 import { ROUTES } from "@/config/routes";
 import type { Project } from "@/types/project/project";

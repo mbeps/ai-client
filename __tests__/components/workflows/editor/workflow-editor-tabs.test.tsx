@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SidebarTabs } from "@/components/shared/sidebar-tabs";
 import { WorkflowCanvasConfigTab } from "@/components/workflows/editor/workflow-canvas-config-tab";
@@ -82,7 +82,7 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
   it("renders WorkflowCanvasConfigTab and toggles format selection and shared canvas", () => {
     const onCanvasConfigChange = vi.fn();
 
-    render(
+    const { rerender } = render(
       <WorkflowCanvasConfigTab
         canvasConfig={DEFAULT_WORKFLOW_CANVAS_CONFIG}
         onCanvasConfigChange={onCanvasConfigChange}
@@ -92,15 +92,73 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
     fireEvent.click(screen.getByLabelText("Spreadsheet"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        allowedTypes: ["markdown", "html", "mermaid"],
+        allowedTypes: ["markdown", "html", "mermaid", "ui"],
       }),
     );
+
+    expect(screen.getByLabelText("Interactive UI")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Shared Canvas Artifact"));
     expect(onCanvasConfigChange).toHaveBeenCalledWith(
       expect.objectContaining({
         sharedCanvas: false,
       }),
+    );
+
+    fireEvent.click(screen.getByLabelText("Enable Canvas Artifacts"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enabled: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Interactive UI" }));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultType: "ui",
+      }),
+    );
+
+    // Re-enabling a type + unchecking the current defaultType resets defaultType to "any"
+    rerender(
+      <WorkflowCanvasConfigTab
+        canvasConfig={{
+          enabled: true,
+          allowedTypes: ["markdown", "ui"],
+          defaultType: "ui",
+          sharedCanvas: true,
+        }}
+        onCanvasConfigChange={onCanvasConfigChange}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Spreadsheet"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowedTypes: ["markdown", "ui", "spreadsheet"],
+      }),
+    );
+    fireEvent.click(screen.getByLabelText("Interactive UI"));
+    expect(onCanvasConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowedTypes: ["markdown"],
+        defaultType: "any",
+      }),
+    );
+
+    rerender(
+      <WorkflowCanvasConfigTab
+        canvasConfig={{
+          enabled: true,
+          allowedTypes: ["markdown"],
+          defaultType: "ui",
+          sharedCanvas: true,
+        }}
+        onCanvasConfigChange={onCanvasConfigChange}
+      />,
+    );
+    expect(screen.getByRole("combobox")).toHaveTextContent(
+      "Auto / Any Allowed",
     );
   });
 
@@ -153,16 +211,26 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
       />,
     );
 
-    expect(screen.getByText("Workflow Canvas")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Workflow Canvas/ })).toBeInTheDocument();
     expect(screen.queryByText("Approvals")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Canvas$/i })).toBeInTheDocument();
     expect(screen.getByText("Danger Zone")).toBeInTheDocument();
     expect(screen.getByTestId("mock-workflow-canvas")).toBeInTheDocument();
 
-    const tabList = screen.getByRole("tablist");
-    const classes = tabList.className.split(/\s+/);
-    expect(classes).toContain("h-auto");
-    expect(classes).not.toContain("h-full");
+    expect(screen.getAllByRole("tab")).toHaveLength(10);
+  });
+
+  it("omits runs and destructive actions from the new workflow drawer", () => {
+    render(
+      <SidebarTabs value="canvas" onValueChange={vi.fn()}>
+        <WorkflowEditorTabsList isNew nodeCount={0} runCount={0} />
+      </SidebarTabs>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Workflow Canvas" }));
+    const drawer = within(screen.getByRole("dialog", { name: "Sections" }));
+    expect(drawer.getByRole("button", { name: "Canvas", exact: true })).toBeVisible();
+    expect(drawer.queryByRole("button", { name: "Runs" })).not.toBeInTheDocument();
+    expect(drawer.queryByRole("button", { name: "Danger Zone" })).not.toBeInTheDocument();
   });
 
   it("clears defaultType to any when its format is unchecked in WorkflowCanvasConfigTab", () => {

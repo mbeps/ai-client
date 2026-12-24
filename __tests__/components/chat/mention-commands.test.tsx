@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MentionCommands } from "@/components/chat/mention-commands";
-import type { MentionItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionItem } from "@/types/hooks/chat/use-mention-commands";
 
 describe("MentionCommands", () => {
   const onSelect = vi.fn();
@@ -197,6 +197,7 @@ describe("MentionCommands", () => {
     ["prompt" as const, "No prompts found."],
     ["agent" as const, "No assistants found."],
     ["knowledgebase" as const, "No knowledgebases found."],
+    ["attachment" as const, "No attachments found."],
   ])("renders empty state for typeFilter=%s when no items match", (typeFilter, expectedText) => {
     render(
       <MentionCommands
@@ -238,5 +239,51 @@ describe("MentionCommands", () => {
     const commandItem = container.querySelector("[cmdk-item]");
     expect(commandItem).toHaveAttribute("data-value", "action:compact");
     expect(commandItem).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("renders attachments section heading with current and past badges", () => {
+    const items: MentionItem[] = [
+      {
+        id: "att-1",
+        type: "document",
+        name: "report.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1024,
+        dataUrl: "",
+        isAttachment: true,
+        isMcp: false,
+        source: "current",
+      },
+      {
+        id: "att-2",
+        type: "image",
+        name: "diagram.png",
+        mimeType: "image/png",
+        sizeBytes: 2048,
+        dataUrl: "",
+        isAttachment: true,
+        isMcp: false,
+        source: "past",
+      },
+    ];
+
+    const { container } = render(
+      <MentionCommands
+        items={items}
+        trigger="/"
+        selectedIndex={0}
+        onSelect={onSelect}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByText("Attachments")).toBeInTheDocument();
+    expect(screen.getByText("report.pdf")).toBeInTheDocument();
+    expect(screen.getByText("diagram.png")).toBeInTheDocument();
+    expect(screen.getByText("current")).toBeInTheDocument();
+    expect(screen.getByText("past")).toBeInTheDocument();
+
+    const groupHeading = container.querySelector("[cmdk-group-heading]");
+    expect(groupHeading?.querySelector("svg")).toBeInTheDocument();
   });
 });

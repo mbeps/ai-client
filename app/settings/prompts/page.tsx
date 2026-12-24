@@ -2,7 +2,7 @@
 
 import { Command, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { PromptCard } from "@/components/prompt/prompt-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByTitle } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const SCOPE_FILTERS = ["all", "global", "project", "agent"] as const;
 
 /**
  * Prompts listing page — client component displaying all user-defined prompt shortcuts.
@@ -22,9 +24,13 @@ import { useAppStore } from "@/lib/store/use-app-store";
 export default function PromptsPage() {
   const prompts = useAppStore((state) => state.prompts);
   const { isLoading } = useResourceHydration(["prompts", "projects", "agents"]);
-  const [scopeFilter, setScopeFilter] = useState<
-    "all" | "global" | "project" | "agent"
-  >("all");
+  const [scopeFilter, setScopeFilter] = useQueryState(
+    "scope",
+    parseAsStringLiteral(SCOPE_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   return (
     <ResourceListPage
@@ -48,7 +54,7 @@ export default function PromptsPage() {
       }
       extraFilters={
         <div className="flex items-center gap-1.5 overflow-x-auto">
-          {(["all", "global", "project", "agent"] as const).map((s) => (
+          {SCOPE_FILTERS.map((s) => (
             <Button
               key={s}
               size="sm"

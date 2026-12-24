@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import type { JobFilterTab } from "@/types/jobs";
+import type { JobsControlsBarProps } from "@/types/components/jobs/jobs-controls-bar";
 
 /**
  * Represents jobs search bar props.
@@ -48,23 +48,6 @@ function JobsSearchBar({ value, onChange }: JobsSearchBarProps) {
       )}
     </div>
   );
-}
-
-/**
- * Represents jobs controls bar props.
- *
- * @author Maruf Bepary
- */
-export interface JobsControlsBarProps {
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
-  activeTab: JobFilterTab;
-  totalJobs: number;
-  onShowAll: () => void;
-  autoRefresh: boolean;
-  onAutoRefreshChange: (enabled: boolean) => void;
-  onRefresh: () => void;
-  loading: boolean;
 }
 
 /**

@@ -96,16 +96,6 @@ function handleRateLimitToast(
 }
 
 const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
-  [ERROR_CODE.MODEL_DUPLICATE_IMPORT]: (_router, _message, raw) => {
-    const duplicateCount = raw?.duplicateCount ?? "some";
-    toast.warning(
-      `Import aborted: ${duplicateCount} duplicate model(s) found`,
-      {
-        description:
-          "No changes were saved. Remove duplicates or enable overwrite to import.",
-      },
-    );
-  },
   [ERROR_CODE.MODEL_MALFORMED_ID]: (_router, _message, raw) => {
     const invalidCount = raw?.invalidCount ?? "some";
     toast.warning(`Sync aborted: ${invalidCount} model(s) have malformed IDs`, {

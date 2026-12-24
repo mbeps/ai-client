@@ -75,6 +75,7 @@ export const getWorkflow = defineAction(
       nodeCount: nodes.length,
       hasManualTrigger: nodes.some((n) => n.type === "manual_trigger"),
       hasWebhookTrigger: nodes.some((n) => n.type === "webhook_trigger"),
+      hasScheduleTrigger: nodes.some((n) => n.type === "schedule_trigger"),
       createdAt: new Date(row.createdAt),
       updatedAt: new Date(row.updatedAt),
       nodes,

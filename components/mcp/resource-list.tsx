@@ -1,24 +1,11 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import type { DiscoveryResult } from "@/components/mcp/mcp-item-list";
 import { McpItemList } from "@/components/mcp/mcp-item-list";
 import { Badge } from "@/components/ui/badge";
+import type { DiscoveryResult } from "@/types/components/mcp/mcp-item-list";
+import type { ResourceListProps } from "@/types/components/mcp/resource-list";
 import type { DiscoveredResource } from "@/types/mcp/discovered-resource";
-import type { McpServer } from "@/types/mcp/mcp-server";
-
-/**
- * Props for ResourceList component.
- *
- * @interface ResourceListProps
- */
-export interface ResourceListProps {
-  /**
-   * The MCP server configuration to discover resources from.
-   * Used to trigger discovery via server.id.
-   */
-  server: McpServer;
-}
 
 /**
  * Performs fetch resources.

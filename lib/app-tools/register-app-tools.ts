@@ -8,14 +8,7 @@ import { registerManageProjectTool } from "@/lib/app-tools/register-manage-proje
 import { registerManagePromptTool } from "@/lib/app-tools/register-manage-prompt-tool";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerManageWorkflowTool } from "@/lib/app-tools/register-manage-workflow-tool";
-import type { ToolPermissionMode } from "@/types/tool/approval";
-
-/** Options for registering app self-knowledge and deferred workspace tools. */
-export interface RegisterAppToolsOptions {
-  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
-  preUnlockedToolNames?: ReadonlySet<string>;
-  includeManageSkill?: boolean;
-}
+import type { RegisterAppToolsOptions } from "@/types/lib/app-tools/register-app-tools";
 
 /**
  * Registers `app_help`, `search_app_tools`, and the 6 deferred workspace

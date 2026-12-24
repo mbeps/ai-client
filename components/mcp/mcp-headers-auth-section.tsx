@@ -1,16 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type {
-  FieldValues,
-  Path,
-  PathValue,
-  UseFormReturn,
-} from "react-hook-form";
-import {
-  type HeaderPair,
-  HeaderPairsEditor,
-} from "@/components/mcp/header-pairs-editor";
+import type { FieldValues, Path, PathValue } from "react-hook-form";
+import { HeaderPairsEditor } from "@/components/mcp/header-pairs-editor";
 import {
   Accordion,
   AccordionContent,
@@ -26,6 +18,8 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import type { HeaderPair } from "@/types/components/mcp/header-pairs-editor";
+import type { McpHeadersAuthSectionProps } from "@/types/components/mcp/mcp-headers-auth-section";
 
 const AUTH_HEADER_KEYS = new Set(["authorization", "x-api-key", "api-key"]);
 
@@ -128,22 +122,6 @@ function serializeHeaders(
   }
 
   return Object.keys(record).length === 0 ? "" : JSON.stringify(record);
-}
-
-/**
- * Props for McpHeadersAuthSection component.
- *
- * @template T - React Hook Form field values type
- * @author Maruf Bepary
- */
-export interface McpHeadersAuthSectionProps<T extends FieldValues> {
-  form: UseFormReturn<T>;
-  inputClass?: string;
-  headerPlaceholder?: string;
-  styled?: boolean;
-  isInstalled?: boolean;
-  clearHeaders?: boolean;
-  onClearHeadersChange?: (clear: boolean) => void;
 }
 
 /**

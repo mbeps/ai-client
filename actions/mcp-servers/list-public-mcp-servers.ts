@@ -9,10 +9,10 @@ import {
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
-import type { McpAuthType } from "@/schemas/providers/mcp-server";
 import type { CommonError } from "@/types/error/common-error";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Result } from "@/types/result";
+import type { McpAuthType } from "@/types/schemas/providers/mcp-server";
 
 const PUBLIC_MCP_SERVER_LIMIT = 200;
 
@@ -71,6 +71,7 @@ export const listPublicMcpServers = defineAction(
       authType: row.authType as McpAuthType,
       oauthScope: row.oauthScope ?? undefined,
       enabled: row.enabled,
+      alwaysOn: false,
       isPublic: true,
       isInstalled: installMap.has(row.id),
       installId: installMap.get(row.id),

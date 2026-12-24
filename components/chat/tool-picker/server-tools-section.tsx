@@ -12,20 +12,10 @@ import { DiscoveredToolItem } from "@/components/chat/tool-picker/discovered-too
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import type { ServerContentState } from "@/types/components/chat/tool-picker/server-tools-section";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
-
-/**
- * Represents server content state.
- *
- * @author Maruf Bepary
- */
-export type ServerContentState = {
-  tools: DiscoveredTool[];
-  loading: boolean;
-  error: string | null;
-};
 
 /**
  * Represents server tools section props.
@@ -111,7 +101,9 @@ function ServerToolsList({
       <div className="flex flex-col gap-1">
         {filteredTools.map((tool) => {
           const toolId = `${server.id}:tool:${tool.name}`;
-          const isChecked = selectedTools.has(toolId);
+          const isChecked =
+            selectedTools.has(toolId) ||
+            selectedTools.has(`${server.id}:tool:*`);
           return (
             <DiscoveredToolItem
               key={tool.name}
@@ -194,13 +186,16 @@ export function ServerToolsSection({
   onBulkSelect,
 }: ServerToolsSectionProps) {
   const serverTools = content?.tools || [];
-  const selectedInServer = serverTools.filter((t) =>
-    selectedTools.has(`${server.id}:tool:${t.name}`),
-  ).length;
+  const hasWildcard = selectedTools.has(`${server.id}:tool:*`);
+  const selectedInServer = hasWildcard
+    ? serverTools.length
+    : serverTools.filter((t) =>
+        selectedTools.has(`${server.id}:tool:${t.name}`),
+      ).length;
 
   const totalInServer = serverTools.length;
   const isServerAllSelected =
-    totalInServer > 0 && selectedInServer === totalInServer;
+    hasWildcard || (totalInServer > 0 && selectedInServer === totalInServer);
 
   const filteredTools = serverTools.filter(
     (t) =>
@@ -224,9 +219,11 @@ export function ServerToolsSection({
             <ChevronRight className="h-4 w-4" />
           )}
           <span className="font-medium">{server.name}</span>
-          {selectedInServer > 0 && (
+          {(selectedInServer > 0 || hasWildcard) && (
             <Badge variant="secondary" className="h-4 px-1 text-[10px]">
-              {selectedInServer} selected
+              {hasWildcard && totalInServer === 0
+                ? "All selected"
+                : `${selectedInServer} selected`}
             </Badge>
           )}
         </button>

@@ -5,8 +5,7 @@ import { idField, mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 /**
  * Authentication type supported for Model Context Protocol servers.
  */
-const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
-export type McpAuthType = z.infer<typeof mcpAuthTypeSchema>;
+export const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
 
 /**
  * Validates MCP (Model Context Protocol) server configuration.
@@ -36,7 +35,7 @@ const SENSITIVE_QUERY_PARAM_NAMES = new Set([
 /**
  * Checks whether a URL carries embedded userinfo or sensitive query parameters.
  */
-function hasUrlCredentials(rawUrl: string): boolean {
+export function hasUrlCredentials(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.username || parsed.password) {
@@ -129,6 +128,7 @@ export const mcpServerSchema = z.object({
   oauthConnected: z.boolean().optional(),
   hasOAuthClientSecret: z.boolean().optional(),
   enabled: z.boolean(),
+  alwaysOn: z.boolean().default(false),
   isPublic: z.boolean(),
   autoApprovedTools: z.array(z.string()).default([]),
   blockedTools: z.array(z.string()).default([]),
@@ -137,17 +137,3 @@ export const mcpServerSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
-
-/**
- * Input payload shape for creating a new Model Context Protocol (MCP) server integration.
- *
- * @author Maruf Bepary
- */
-export type CreateMcpServer = z.infer<typeof createMcpServerSchema>;
-
-/**
- * Input payload shape for updating an existing MCP server configuration.
- *
- * @author Maruf Bepary
- */
-export type UpdateMcpServer = z.infer<typeof updateMcpServerSchema>;

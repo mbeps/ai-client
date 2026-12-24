@@ -14,14 +14,18 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
-const mockSendEmail = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ MessageID: "test-msg-id" }),
-);
+const { mockSendEmail, mockServerClient, postmarkState } = vi.hoisted(() => {
+  const mockSendEmail = vi.fn().mockResolvedValue({ MessageID: "test-msg-id" });
+  const postmarkState = { clientCreated: false };
+  const mockServerClient = vi.fn(function () {
+    postmarkState.clientCreated = true;
+    return { sendEmail: mockSendEmail };
+  });
+  return { mockSendEmail, mockServerClient, postmarkState };
+});
 
 vi.mock("postmark", () => ({
-  ServerClient: vi.fn().mockImplementation(function () {
-    return { sendEmail: mockSendEmail };
-  }),
+  ServerClient: mockServerClient,
 }));
 
 import { sendDeleteAccountVerificationEmail } from "@/lib/emails/delete-account-verification";
@@ -29,12 +33,22 @@ import { sendEmailVerificationEmail } from "@/lib/emails/email-verification";
 import { sendPasswordResetEmail } from "@/lib/emails/password-reset-email";
 import { sendWelcomeEmail } from "@/lib/emails/welcome-email";
 
+const postmarkClientCreatedAtImport = postmarkState.clientCreated;
+
 // ── sendWelcomeEmail ──────────────────────────────────────────────────────────
 
 describe("sendWelcomeEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSendEmail.mockResolvedValue({ MessageID: "welcome-msg-id" });
+  });
+
+  it("creates the Postmark client only when sending the first email", async () => {
+    expect(postmarkClientCreatedAtImport).toBe(false);
+
+    await sendWelcomeEmail({ name: "Alice", email: "alice@example.com" });
+
+    expect(postmarkState.clientCreated).toBe(true);
   });
 
   it("sends an email to the user's address", async () => {

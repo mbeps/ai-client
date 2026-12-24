@@ -2,25 +2,11 @@
 
 import { Loader2, Plus, Save } from "lucide-react";
 import Link from "next/link";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { KnowledgebasePicker } from "@/components/chat/knowledgebase-picker";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
-
-/**
- * Props for the AgentKnowledgebasesTab component.
- */
-export interface AgentKnowledgebasesTabProps {
-  selectedKbIds: string[];
-  onToggleKb?: (kbId: string) => void;
-  onSelectKbIds?: (ids: string[]) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  disabled?: boolean;
-  knowledgebases?: KnowledgebaseWithCount[];
-}
+import type { AgentKnowledgebasesTabProps } from "@/types/components/agent/agent-knowledgebases-tab";
 
 /**
  * Multi-select Knowledge Base attachment tab for an Agent.
@@ -60,7 +46,7 @@ export function AgentKnowledgebasesTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Knowledge Bases</h3>
           <p className="text-muted-foreground text-sm">

@@ -2,16 +2,11 @@ import { resolveWorkflowTemplateValue } from "@/lib/workflows/compile-template";
 import { resolveNodeExecutionEligibility } from "@/lib/workflows/dag-planner";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
-import {
-  failWorkflowRun,
-  type WorkflowExecutionContext,
-  type WorkflowMutableState,
-  type WorkflowStepTools,
-} from "@/lib/workflows/workflow-run-helpers";
+import { failWorkflowRun } from "@/lib/workflows/workflow-run-helpers";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ExecuteLoopNodeParams } from "@/types/lib/workflows/execute-loop-node";
 import type {
   LoopNodeData,
-  WorkflowEdge,
   WorkflowNode,
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
@@ -64,19 +59,6 @@ function collectIterationResult(
     combined[entry.variableName] = entry.value;
   }
   return combined;
-}
-
-/** Parameters for executing a `loop` flow-control node. */
-export interface ExecuteLoopNodeParams
-  extends Omit<WorkflowExecutionContext, "allNodes">,
-    WorkflowMutableState {
-  step: WorkflowStepTools;
-  node: WorkflowNode & { data: LoopNodeData };
-  sortedNodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-  loopBodyMap: Map<string, Set<string>>;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  activeArtifact: ArtifactData | null;
 }
 
 type LoopIterationOutcome =

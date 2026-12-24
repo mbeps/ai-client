@@ -4,7 +4,6 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
 import { project } from "@/drizzle/schemas/project-schema";
 import {
-  type SubagentLinkTx,
   validateTargetSubagentIds,
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
@@ -20,6 +19,7 @@ import {
   updateProjectSchema,
 } from "@/schemas/project/project";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { ProjectRow } from "@/types/project/project-row";
 import type { Result } from "@/types/result";
 
@@ -49,6 +49,10 @@ function buildProjectUpdateValues(
     values.promptIds = [...new Set(data.promptIds)];
   if (data.subagentIds !== undefined)
     values.subagentIds = [...new Set(data.subagentIds)];
+  if (data.memoryEnabled !== undefined)
+    values.memoryEnabled = data.memoryEnabled;
+  if (data.autoSaveMemory !== undefined)
+    values.autoSaveMemory = data.autoSaveMemory;
   if (data.knowledgebaseId !== undefined)
     values.knowledgebaseId =
       normalizeKnowledgebaseId(data.knowledgebaseId) ?? null;
@@ -132,6 +136,8 @@ export async function createProjectForUser(
         promptMode: validated.promptMode,
         promptIds,
         subagentIds,
+        memoryEnabled: validated.memoryEnabled ?? true,
+        autoSaveMemory: validated.autoSaveMemory ?? true,
         knowledgebaseId: normalizedKbId ?? null,
         userId,
       })

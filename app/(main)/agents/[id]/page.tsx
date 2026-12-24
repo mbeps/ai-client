@@ -15,8 +15,8 @@ import { toast } from "sonner";
 import { deleteAgent } from "@/actions/agents/delete-agent";
 import { listChats } from "@/actions/chats/list-chats";
 import {
+  AGENT_CONFIG_TABS,
   AgentConfigTabPanels,
-  AgentConfigTabTriggers,
 } from "@/components/agent/agent-config-tabs";
 import { useAgentEditor } from "@/components/agent/use-agent-editor";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
@@ -27,7 +27,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -142,7 +141,13 @@ export default function AgentDetailPage() {
     }),
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   const {
     form,
@@ -208,19 +213,26 @@ export default function AgentDetailPage() {
       )}
 
       <SidebarTabs value={activeTab} onValueChange={setTab}>
-        <SidebarTabsList>
-          <SidebarTabsTrigger value="chats">
-            <MessageSquare className="h-4 w-4" />
-            Chats
-          </SidebarTabsTrigger>
-          <AgentConfigTabTriggers />
-          {!isBuiltIn && (
-            <SidebarTabsTrigger value="danger" className="text-destructive">
-              <Shield className="h-4 w-4" />
-              Danger Zone
-            </SidebarTabsTrigger>
-          )}
-        </SidebarTabsList>
+        <SidebarTabsList
+          items={[
+            {
+              value: "chats",
+              label: "Chats",
+              icon: <MessageSquare className="h-4 w-4" />,
+            },
+            ...AGENT_CONFIG_TABS,
+            ...(!isBuiltIn
+              ? [
+                  {
+                    value: "danger",
+                    label: "Danger Zone",
+                    icon: <Shield className="h-4 w-4" />,
+                    className: "text-destructive",
+                  },
+                ]
+              : []),
+          ]}
+        />
 
         <SidebarTabsContent value="chats">
           <EntityChatsTab

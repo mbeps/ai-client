@@ -4,12 +4,10 @@ import { Loader2, Shrink } from "lucide-react";
 import { memo, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDetails } from "@/components/ui/responsive-details";
-import {
-  type CalculateContextParams,
-  calculateContextUsage,
-} from "@/lib/chat/calculate-context-tokens";
+import { calculateContextUsage } from "@/lib/chat/calculate-context-tokens";
 import { formatTokens } from "@/lib/chat/format-tokens";
 import { cn } from "@/lib/utils";
+import type { CalculateContextParams } from "@/types/lib/chat/calculate-context-tokens";
 
 /**
  * Represents context usage pill props.
@@ -231,7 +229,7 @@ export const ContextUsagePill = memo(function ContextUsagePill({
           </div>
 
           {onCompact && (
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-col gap-2 pt-1">
               <span className="text-muted-foreground text-[11px]">
                 Summarize older turns to free context
               </span>
@@ -239,7 +237,7 @@ export const ContextUsagePill = memo(function ContextUsagePill({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 gap-1.5 px-2.5 text-xs"
+                className="h-7 w-full gap-1.5 px-2.5 text-xs"
                 onClick={onCompact}
                 disabled={isCompacting || !canCompact}
               >

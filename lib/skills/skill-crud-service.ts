@@ -5,24 +5,21 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
-import {
-  arrayOverlapsSql,
-  removeIdsFromArraySql,
-  unbindWorkflowNodeJsonArray,
-} from "@/lib/db/unbind-array-refs";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
 import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { assertNameAvailable } from "@/lib/skills/skill-name-availability";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
-import type {
-  createSkillSchema,
-  UpdateSkillInput,
-} from "@/schemas/skill/skill";
+import type { createSkillSchema } from "@/schemas/skill/skill";
 import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
 } from "@/schemas/skill/skill-file";
+import type { DbTransaction } from "@/types/db/db-transaction";
+import type { UpdateSkillInput } from "@/types/schemas/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
@@ -202,10 +199,8 @@ export async function updateSkillForUser(
   });
 }
 
-type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
 async function unbindSkillRefs(
-  tx: DbTx,
+  tx: DbTransaction,
   userId: string,
   deletedIds: string[],
 ): Promise<void> {

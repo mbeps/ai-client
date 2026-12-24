@@ -177,12 +177,12 @@ describe("DynamicBreadcrumbs", () => {
     expect(await screen.findByText("OpenRouter")).toBeDefined();
   });
 
-  it("renders Workflows in breadcrumb for /workflows", () => {
-    mockPathname.mockReturnValue("/workflows");
+  it("renders Workflow Builder in breadcrumb for /workflow-builder", () => {
+    mockPathname.mockReturnValue("/workflow-builder");
 
     render(<DynamicBreadcrumbs />);
 
-    expect(screen.getByText("Workflows")).toBeDefined();
+    expect(screen.getByText("Workflow Builder")).toBeDefined();
   });
 
   it("does not call getWorkflowRun for project chat route /projects/[id]/[chatId]", async () => {
@@ -320,7 +320,7 @@ describe("DynamicBreadcrumbs", () => {
       ok: true,
       value: { createdAt: "2026-01-15T10:30:00Z" },
     });
-    mockPathname.mockReturnValue(`/workflows/${wfId}/${runId}`);
+    mockPathname.mockReturnValue(`/workflow-builder/${wfId}/${runId}`);
 
     render(<DynamicBreadcrumbs />);
     expect(await screen.findByText("ETL Flow")).toBeDefined();
@@ -341,7 +341,7 @@ describe("DynamicBreadcrumbs", () => {
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
-  it.each(["/", "/workflows/archive/", "/archive/"])(
+  it.each(["/", "/workflow-builder/archive/", "/archive/"])(
     "does not look up a UUID outside its supported detail routes (%s)",
     async (prefix) => {
       mockPathname.mockReturnValue(`${prefix}12345678-1234-4234-8234-123456789abc`);
@@ -377,8 +377,8 @@ describe("DynamicBreadcrumbs", () => {
     ["settings/providers", mockListProviders, { ok: true, value: [] }],
     ["settings/providers", mockListProviders, { ok: false }],
     ["settings/skills", getSkill, { ok: false }],
-    ["workflows", mockGetWorkflow, { ok: false }],
-    ["workflows/66666666-6666-4666-8666-666666666666", mockGetWorkflowRun, { ok: true, value: null }],
+    ["workflow-builder", mockGetWorkflow, { ok: false }],
+    ["workflow-builder/66666666-6666-4666-8666-666666666666", mockGetWorkflowRun, { ok: true, value: null }],
   ] as const)("keeps a readable fallback when %s does not resolve", async (route, action, response) => {
     const id = "12345678-1234-4234-8234-123456789abc";
     if (action === mockGetWorkflowRun) mockGetWorkflow.mockResolvedValueOnce({ ok: false });
@@ -393,7 +393,7 @@ describe("DynamicBreadcrumbs", () => {
     ["settings/prompts", "prompts", { title: "Summarize" }, "Summarize"],
     ["settings/connectors", "mcpServers", { name: "Calendar" }, "Calendar"],
     ["settings/skills", "skills", { name: "validate-input" }, "validate-input"],
-    ["workflows", "workflows", { name: "Billing workflow" }, "Billing workflow"],
+    ["workflow-builder", "workflows", { name: "Billing workflow" }, "Billing workflow"],
   ] as const)("prefers the hydrated %s label", (route, storeKey, record, label) => {
     const id = "12345678-1234-4234-8234-123456789abc";
     useAppStore.setState({ [storeKey]: [{ id, ...record }] });

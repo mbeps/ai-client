@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ARTIFACT_TYPES, type ArtifactType } from "@/config/artifacts";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
+import type { ArtifactType } from "@/types/config/artifacts";
 import {
   DEFAULT_ENABLED_TOOLS,
   INTERNAL_TOOL_CATALOGUE,

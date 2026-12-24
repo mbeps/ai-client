@@ -5,13 +5,11 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { saveMemoryForUser } from "@/lib/memory/save-memory-for-user";
 import { fail } from "@/lib/result/fail";
-import {
-  type CreateMemoryInput,
-  createMemorySchema,
-} from "@/schemas/memory/memory";
+import { createMemorySchema } from "@/schemas/memory/memory";
 import type { CommonError } from "@/types/error/common-error";
 import type { Memory } from "@/types/memory/memory";
 import type { Result } from "@/types/result";
+import type { CreateMemoryInput } from "@/types/schemas/memory/memory";
 
 /**
  * Creates a new memory item for the authenticated user.
@@ -31,6 +29,10 @@ export const createMemory = defineAction(
       });
     }
 
-    return saveMemoryForUser(session.user.id, parsed.data.content);
+    return saveMemoryForUser(
+      session.user.id,
+      parsed.data.content,
+      parsed.data.projectId ?? null,
+    );
   },
 );

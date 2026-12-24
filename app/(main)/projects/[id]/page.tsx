@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Brain,
   BrainCircuit,
   FileText,
   FolderKanban,
@@ -25,6 +26,7 @@ import { toast } from "sonner";
 import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { ProjectKnowledgebaseTab } from "@/components/project/project-knowledgebase-tab";
+import { ProjectMemoryTab } from "@/components/project/project-memory-tab";
 import { ProjectPromptTab } from "@/components/project/project-prompt-tab";
 import { ProjectSettingsTab } from "@/components/project/project-settings-tab";
 import { useProjectEditor } from "@/components/project/use-project-editor";
@@ -36,7 +38,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import { SkillsConfigTab } from "@/components/shared/skills-config-tab";
 import { SubagentsConfigTab } from "@/components/shared/subagents-config-tab";
@@ -99,7 +100,13 @@ function useProjectChats(projectId: string) {
   const allChats = useAppStore((state) => state.chats);
   const loadChats = useAppStore((state) => state.loadChats);
   const createNewChat = useCreateChat();
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const hasFetchedRef = useRef(false);
   const hasAnyChats = Object.keys(allChats).length > 0;
 
@@ -179,40 +186,55 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
   const agents = useAppStore((state) => state.agents);
   return (
     <SidebarTabs value={tab} onValueChange={onTabChange} className="w-full">
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="chats">
-          <MessageSquare className="mr-2 h-4 w-4" />
-          <span>Chats</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="knowledge">
-          <Library className="mr-2 h-4 w-4" />
-          <span>Knowledge</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="prompt">
-          <FileText className="mr-2 h-4 w-4" />
-          <span>Prompt</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="settings">
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Settings</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="tools">
-          <Wrench className="mr-2 h-4 w-4" />
-          <span>Tools</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="skills">
-          <BrainCircuit className="mr-2 h-4 w-4" />
-          <span>Skills</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="subagents">
-          <Network className="mr-2 h-4 w-4" />
-          <span>Subagents</span>
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="danger">
-          <Shield className="mr-2 h-4 w-4" />
-          <span>Danger Zone</span>
-        </SidebarTabsTrigger>
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "chats",
+            label: "Chats",
+            icon: <MessageSquare className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "knowledge",
+            label: "Knowledge",
+            icon: <Library className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "memory",
+            label: "Memory",
+            icon: <Brain className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "prompt",
+            label: "Prompt",
+            icon: <FileText className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "settings",
+            label: "Settings",
+            icon: <Settings className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "tools",
+            label: "Tools",
+            icon: <Wrench className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "skills",
+            label: "Skills",
+            icon: <BrainCircuit className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "subagents",
+            label: "Subagents",
+            icon: <Network className="mr-2 h-4 w-4" />,
+          },
+          {
+            value: "danger",
+            label: "Danger Zone",
+            icon: <Shield className="mr-2 h-4 w-4" />,
+          },
+        ]}
+      />
 
       <SidebarTabsContent value="chats">
         <EntityChatsTab
@@ -233,6 +255,10 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
           onSave={editor.handleSaveKb}
           isSaving={editor.savingKb}
         />
+      </SidebarTabsContent>
+
+      <SidebarTabsContent value="memory">
+        <ProjectMemoryTab projectId={projectId} />
       </SidebarTabsContent>
 
       <SidebarTabsContent value="prompt">
@@ -263,6 +289,14 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
           description={editor.form.description}
           onDescriptionChange={(val) =>
             editor.setForm((prev) => ({ ...prev, description: val }))
+          }
+          memoryEnabled={editor.form.memoryEnabled}
+          onMemoryEnabledChange={(val) =>
+            editor.setForm((prev) => ({ ...prev, memoryEnabled: val }))
+          }
+          autoSaveMemory={editor.form.autoSaveMemory}
+          onAutoSaveMemoryChange={(val) =>
+            editor.setForm((prev) => ({ ...prev, autoSaveMemory: val }))
           }
           onSave={editor.handleSaveSettings}
           isSaving={editor.savingSettings}
@@ -356,6 +390,7 @@ function useProjectPageResources(projectId: string) {
     "mcpServers",
     "skills",
     "prompts",
+    "memories",
   ]);
 
   const project = projects.find((p) => p.id === projectId);

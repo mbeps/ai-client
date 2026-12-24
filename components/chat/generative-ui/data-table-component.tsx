@@ -12,19 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-export interface DataTableColumn {
-  key: string;
-  label: string;
-  sortable?: boolean;
-}
-
-export interface DataTableComponentProps {
-  columns: DataTableColumn[];
-  data: Array<Record<string, unknown>>;
-  searchable?: boolean;
-  pageSize?: number;
-}
+import type { DataTableComponentProps } from "@/types/components/chat/generative-ui/data-table-component";
 
 type SortDirection = "asc" | "desc" | null;
 

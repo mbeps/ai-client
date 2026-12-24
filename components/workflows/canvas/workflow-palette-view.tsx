@@ -3,9 +3,11 @@
 import {
   ArrowUpRight,
   Bot,
+  Clock,
   Filter,
   GitBranch,
   Globe,
+  LayoutTemplate,
   type LucideIcon,
   Play,
   Repeat,
@@ -25,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
-import type { Agent } from "@/types/agent/agent";
+import type { WorkflowPaletteViewProps } from "@/types/components/workflows/canvas/workflow-palette-view";
 import type { WorkflowNodeType } from "@/types/workflows/workflow";
 
 interface PaletteNodeItem {
@@ -81,10 +83,24 @@ const TRIGGER_ACTION_ITEMS: PaletteNodeItem[] = [
     icon: Webhook,
   },
   {
+    type: "schedule_trigger",
+    label: "Schedule Trigger",
+    description: "Run automatically on a schedule",
+    icon: Clock,
+    iconClassName: "text-amber-600 dark:text-amber-400",
+  },
+  {
     type: "http_request",
     label: "HTTP Request",
     description: "Call an external REST API endpoint",
     icon: Globe,
+  },
+  {
+    type: "render_ui",
+    label: "Render UI",
+    description: "Render a saved UI template with zero LLM calls",
+    icon: LayoutTemplate,
+    iconClassName: "text-cyan-600 dark:text-cyan-400",
   },
 ];
 
@@ -100,13 +116,6 @@ function matchesQuery(
 ): boolean {
   if (!query) return true;
   return fields.some((field) => field?.toLowerCase().includes(query));
-}
-
-/** Props for {@link WorkflowPaletteView}. */
-export interface WorkflowPaletteViewProps {
-  agents?: Agent[];
-  onAddNode: (type: WorkflowNodeType) => void;
-  onAddAgentNode: (agent: Agent) => void;
 }
 
 function PaletteItemButton({

@@ -534,4 +534,72 @@ describe("assembleModelMessages — tool results (T10.4)", () => {
 
     expect(messages).toEqual([{ role: "user", content: "" }]);
   });
+
+  it("redacts stale content, sheets, and text from manage_artifact tool-call inputs while preserving metadata", () => {
+    const messages = assembleModelMessages([
+      {
+        role: "assistant",
+        content: "Created canvas.",
+        metadata: JSON.stringify({
+          toolCalls: [
+            {
+              toolCallId: "tc-md",
+              toolName: "manage_artifact",
+              args: {
+                type: "markdown",
+                title: "Notes",
+                content: "Stale draft before user edit",
+              },
+            },
+            {
+              toolCallId: "tc-sheet",
+              toolName: "manage_artifact",
+              args: JSON.stringify({
+                type: "spreadsheet",
+                title: "Budget",
+                sheets: [{ name: "Sheet1", data: [["a", "b"]] }],
+                text: "Legacy text field",
+              }),
+            },
+            {
+              toolCallId: "tc-raw",
+              toolName: "manage_artifact",
+              args: "{corrupt-stale-json",
+            },
+            {
+              toolCallId: "tc-null",
+              toolName: "manage_artifact",
+              args: null,
+            },
+            {
+              toolCallId: "tc-other",
+              toolName: "search",
+              args: { content: "Keep non-artifact content" },
+            },
+          ],
+          toolResults: [],
+        }),
+      },
+    ]);
+
+    const parts = (messages[0] as any).content.filter(
+      (p: any) => p.type === "tool-call",
+    );
+    const notice =
+      "[Omitted from history — current state of active artifacts is in Active Canvas]";
+    expect(parts[0].input).toEqual({
+      type: "markdown",
+      title: "Notes",
+      content: notice,
+    });
+    expect(parts[1].input).toEqual({
+      type: "spreadsheet",
+      title: "Budget",
+      sheets: notice,
+      text: notice,
+    });
+    expect(parts[2].input).toBe(notice);
+    expect(parts[3].input).toBeNull();
+    expect(parts[4].input).toEqual({ content: "Keep non-artifact content" });
+  });
 });

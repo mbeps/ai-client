@@ -16,23 +16,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Form } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { useAppStore } from "@/lib/store/use-app-store";
-import {
-  type UpdateMcpServer,
-  updateMcpServerSchema,
-} from "@/schemas/providers/mcp-server";
-import type { McpServer } from "@/types/mcp/mcp-server";
-
-/**
- * Props for EditServerForm component.
- *
- * @interface EditServerFormProps
- */
-export interface EditServerFormProps {
-  /**
-   * The MCP server configuration to edit.
-   */
-  server: McpServer;
-}
+import { updateMcpServerSchema } from "@/schemas/providers/mcp-server";
+import type { EditServerFormProps } from "@/types/components/mcp/edit-server-form";
+import type { UpdateMcpServer } from "@/types/schemas/providers/mcp-server";
 
 /**
  * Form for editing an existing Model Context Protocol server configuration.

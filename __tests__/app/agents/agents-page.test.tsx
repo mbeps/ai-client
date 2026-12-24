@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import AgentsPage from "@/app/(main)/agents/page";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";

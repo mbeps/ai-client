@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SignUpTab } from "@/app/auth/login/_components/tabs/sign-up-tab";
 import LoginPage from "@/app/auth/login/page";
+import { renderWithNuqs } from "@/__tests__/test-utils/nuqs-wrapper";
 import { ROUTES } from "@/config/routes";
 
 const { GetSession, SignIn, SignUp, Router, ShowError, Flags } = vi.hoisted(
@@ -71,7 +72,7 @@ beforeEach(() => {
 describe("Login page", () => {
   it("redirects a user who already has a session", async () => {
     GetSession.mockResolvedValueOnce({ data: { user: { id: "user-1" } } });
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     await waitFor(() =>
       expect(Router.push).toHaveBeenCalledWith(ROUTES.HOME.path),
     );
@@ -79,7 +80,7 @@ describe("Login page", () => {
 
   it("shows passkey and social sign-in without password fields when passwords are disabled", () => {
     Flags.NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD = false;
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use Passkey" })).toBeVisible();
@@ -87,7 +88,7 @@ describe("Login page", () => {
   });
 
   it("returns from password recovery to sign-in", async () => {
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     await userEvent.click(
       screen.getByRole("button", { name: "Forgot password?" }),
     );
@@ -103,7 +104,7 @@ describe("Login page", () => {
     SignIn.mockImplementationOnce(async (_, Callbacks) =>
       Callbacks.onSuccess(),
     );
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     EnterCredentials();
     await userEvent.click(screen.getByRole("button", { name: "Sign In" }));
 
@@ -120,7 +121,7 @@ describe("Login page", () => {
         error: { code: "EMAIL_NOT_VERIFIED", message: "Verify your address" },
       }),
     );
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     EnterCredentials();
     await userEvent.click(screen.getByRole("button", { name: "Sign In" }));
 
@@ -135,7 +136,7 @@ describe("Login page", () => {
         error: { code: "INVALID_EMAIL_OR_PASSWORD", message: "" },
       }),
     );
-    render(<LoginPage />);
+    renderWithNuqs(<LoginPage />);
     EnterCredentials();
     await userEvent.click(screen.getByRole("button", { name: "Sign In" }));
 
@@ -153,7 +154,7 @@ describe("Registration", () => {
         error: null,
         data: { user: { emailVerified: Verified } },
       });
-      render(<LoginPage />);
+      renderWithNuqs(<LoginPage />);
       OpenRegistration();
       await userEvent.click(screen.getByRole("button", { name: "Sign Up" }));
 
@@ -183,7 +184,7 @@ describe("Registration", () => {
         Callbacks.onError({ error: ErrorResult });
         return { error: ErrorResult, data: null };
       });
-      render(<LoginPage />);
+      renderWithNuqs(<LoginPage />);
       OpenRegistration();
       await userEvent.click(screen.getByRole("button", { name: "Sign Up" }));
 

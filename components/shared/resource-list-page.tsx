@@ -1,15 +1,16 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { parseAsString, useQueryState } from "nuqs";
+import { useEffect, useMemo } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
 import { ResourceCardSkeleton } from "@/components/skeletons/card-grid-skeleton";
 import { Input } from "@/components/ui/input";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
-import type { SortableResource } from "@/lib/sortable-resource";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { SortableResource } from "@/types/sortable-resource";
 
 /**
  * Represents resource list page props.
@@ -77,7 +78,13 @@ export function ResourceListPage<T extends SortableResource>({
   sortFn,
   isLoading = false,
 }: ResourceListPageProps<T>) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useQueryState(
+    "q",
+    parseAsString.withDefault("").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
   const loadError = useAppStore((state) => state.loadError);
 
   useEffect(() => {

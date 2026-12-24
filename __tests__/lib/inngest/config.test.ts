@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,23 +14,21 @@ vi.mock("@/config/env", () => ({
   env: mockEnv,
 }));
 
-import {
-  HTTP_TIMEOUT_MS,
-  isDevMode,
-  resolveInngestApiBaseUrl,
-  resolveInngestEventKey,
-  resolveInngestHeaders,
-  resolveInngestSigningKey,
-} from "@/lib/inngest/config";
+import { HTTP_TIMEOUT_MS } from "@/lib/inngest/config/http-timeout-ms";
+import { isDevMode } from "@/lib/inngest/config/is-dev-mode";
+import { resolveInngestApiBaseUrl } from "@/lib/inngest/config/resolve-inngest-api-base-url";
+import { resolveInngestEventKey } from "@/lib/inngest/config/resolve-inngest-event-key";
+import { resolveInngestHeaders } from "@/lib/inngest/config/resolve-inngest-headers";
+import { resolveInngestSigningKey } from "@/lib/inngest/config/resolve-inngest-signing-key";
 
 describe("lib/inngest/config", () => {
   it("has zero @/lib/logger imports", () => {
-    const source = readFileSync(
-      resolve(process.cwd(), "lib/inngest/config.ts"),
-      "utf-8",
-    );
-    expect(source).not.toContain("@/lib/logger");
-    expect(source).not.toContain("getLogger");
+    const directory = resolve(process.cwd(), "lib/inngest/config");
+    for (const file of readdirSync(directory)) {
+      const source = readFileSync(resolve(directory, file), "utf-8");
+      expect(source).not.toContain("@/lib/logger");
+      expect(source).not.toContain("getLogger");
+    }
   });
 
   it("handles local/dev env settings", () => {

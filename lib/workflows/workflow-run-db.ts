@@ -2,8 +2,8 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 /**
  * Updates a non-failed workflow run record and stamps `updatedAt`.

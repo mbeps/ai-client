@@ -8,47 +8,37 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  filterAccessiblePrompts,
-  type PromptScopeContext,
-} from "@/components/chat/prompt-picker/prompt-picker-utils";
+import { filterAccessiblePrompts } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { BUILT_IN_KB_READER_ID } from "@/config/built-in-agents";
 import {
   isActionItem,
   isAssistantItem,
+  isAttachmentItem,
   isKnowledgebaseItem,
   isPromptItem,
   isSkillItem,
 } from "@/hooks/chat/mention-item-guards";
-import {
-  filterAccessibleSkills,
-  type SkillScopeContext,
-} from "@/lib/skills/filter-accessible-skills";
+import { normalizeSlashToken } from "@/lib/chat/inline-mentions";
+import { filterAccessibleSkills } from "@/lib/skills/filter-accessible-skills";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
+import type { PromptScopeContext } from "@/types/components/chat/prompt-picker/prompt-picker-utils";
+import type {
+  MentionActionItem,
+  MentionAssistantItem,
+  MentionAttachmentItem,
+  MentionItem,
+  MentionKnowledgebaseItem,
+  MentionPromptItem,
+  MentionSkillItem,
+  MentionTrigger,
+  MentionTypeFilter,
+} from "@/types/hooks/chat/use-mention-commands";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
+import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
 import type { Skill } from "@/types/skill/skill";
-
-/**
- * Trigger character currently active for mention popovers: '/' (unified command & mention menu), or null.
- *
- * @author Maruf Bepary
- */
-export type MentionTrigger = "/" | null;
-
-/**
- * Optional category filter parsed from a `/<type>` prefix in the command query.
- *
- * @author Maruf Bepary
- */
-export type MentionTypeFilter =
-  | "skill"
-  | "prompt"
-  | "agent"
-  | "knowledgebase"
-  | "action";
 
 const TYPE_FILTER_ALIASES: Record<string, MentionTypeFilter> = {
   skill: "skill",
@@ -62,6 +52,10 @@ const TYPE_FILTER_ALIASES: Record<string, MentionTypeFilter> = {
   knowledgebase: "knowledgebase",
   knowledgebases: "knowledgebase",
   kb: "knowledgebase",
+  attachment: "attachment",
+  attachments: "attachment",
+  file: "attachment",
+  files: "attachment",
   action: "action",
   actions: "action",
 };
@@ -83,85 +77,34 @@ function parseMentionQuery(query: string): {
     return { typeFilter: null, searchQuery: trimmed };
   }
   const [, firstToken, rest = ""] = match;
-  const typeFilter = TYPE_FILTER_ALIASES[firstToken] ?? null;
+  const typeFilter = Object.hasOwn(TYPE_FILTER_ALIASES, firstToken)
+    ? TYPE_FILTER_ALIASES[firstToken]
+    : null;
   if (typeFilter) {
     return { typeFilter, searchQuery: rest.trim() };
   }
   return { typeFilter: null, searchQuery: trimmed };
 }
 
-/**
- * Prompt mention item, distinguishing between local database prompts and discovered MCP prompts.
- *
- * @author Maruf Bepary
- */
-export type MentionPromptItem =
-  | (Prompt & { isMcp: false; isSkill?: false })
-  | (DiscoveredPrompt & {
-      id: string;
-      title: string;
-      shortcut: string;
-      sourceServer: string;
-      isMcp: true;
-      isSkill?: false;
-    });
-
-/**
- * Skill mention item flagged with isSkill discriminator.
- *
- * @author Maruf Bepary
- */
-export type MentionSkillItem = Skill & {
-  isSkill: true;
-  isMcp: false;
-};
-
-/**
- * Agent persona mention item.
- *
- * @author Maruf Bepary
- */
-export type MentionAssistantItem = Agent & {
-  isMcp: false;
-  isSkill?: false;
-};
-
-/**
- * Knowledge base mention item.
- *
- * @author Maruf Bepary
- */
-export type MentionKnowledgebaseItem = Knowledgebase & {
-  isMcp: false;
-  isSkill?: false;
-};
-
-/**
- * Slash command action item (e.g. /compact).
- *
- * @author Maruf Bepary
- */
-export interface MentionActionItem {
-  id: string;
-  name: string;
-  title: string;
-  description: string;
-  isAction: true;
-  isMcp: false;
-  isSkill?: false;
+function formatMentionInsertText(item: MentionItem): string | null {
+  if (isActionItem(item)) return null;
+  if (isSkillItem(item)) return normalizeSlashToken(item.name);
+  if (isPromptItem(item)) {
+    return item.isMcp
+      ? normalizeSlashToken(item.name)
+      : normalizeSlashToken(item.shortcut || item.title);
+  }
+  if (isAssistantItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  if (isKnowledgebaseItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  if (isAttachmentItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  return null;
 }
-
-/**
- * Discriminated union of all supported mention candidates in the chat composer.
- *
- * @author Maruf Bepary
- */
-export type MentionItem =
-  | MentionActionItem
-  | MentionPromptItem
-  | MentionAssistantItem
-  | MentionSkillItem
-  | MentionKnowledgebaseItem;
 
 /**
  * Manages unified slash-command (`/`) UI state and filtering for chat input.
@@ -292,6 +235,15 @@ function filterActionMentions(
   );
 }
 
+function filterAttachmentMentions(
+  attachments: MentionAttachmentItem[] | undefined,
+  q: string,
+): MentionAttachmentItem[] {
+  return (attachments ?? []).filter((att) =>
+    att.name.toLowerCase().includes(q),
+  );
+}
+
 export function useMentionCommands(
   input: string,
   setInput: (value: string) => void,
@@ -308,6 +260,7 @@ export function useMentionCommands(
   skillScopeContext?: SkillScopeContext,
   actions?: MentionActionItem[],
   onSelectAction?: (action: MentionActionItem) => void,
+  attachments?: MentionAttachmentItem[],
 ) {
   const prompts = useAppStore((state) => state.prompts);
   const agents = useAppStore((state) => state.agents);
@@ -426,6 +379,10 @@ export function useMentionCommands(
       results.push(...filterKbMentions(kbs, q));
     }
 
+    if (!activeTypeFilter || activeTypeFilter === "attachment") {
+      results.push(...filterAttachmentMentions(attachments, q));
+    }
+
     if (!activeTypeFilter || activeTypeFilter === "action") {
       results.push(...filterActionMentions(actions, q));
     }
@@ -438,6 +395,7 @@ export function useMentionCommands(
     mcpPrompts,
     agents,
     kbs,
+    attachments,
     actions,
     openTrigger,
     selectedServerIds,
@@ -466,10 +424,20 @@ export function useMentionCommands(
         const hasNewlineAfterTrigger = value
           .slice(triggerIndex, pos)
           .includes("\n");
+        const query = value.slice(triggerIndex + 1, pos);
+        const queryHasWhitespace = /\s/.test(query);
+        const firstToken = query.trimStart().split(/\s+/)[0]?.toLowerCase();
+        const isTypeFilterQuery =
+          firstToken !== undefined &&
+          Object.hasOwn(TYPE_FILTER_ALIASES, firstToken);
 
-        if ((isStartOfLine || isAfterSpace) && !hasNewlineAfterTrigger) {
+        if (
+          (isStartOfLine || isAfterSpace) &&
+          !hasNewlineAfterTrigger &&
+          (!queryHasWhitespace || isTypeFilterQuery)
+        ) {
           setOpenTrigger("/");
-          setCommandQuery(value.slice(triggerIndex + 1, pos));
+          setCommandQuery(query);
           setSelectedIndex(0);
         } else {
           setOpenTrigger(null);
@@ -489,8 +457,13 @@ export function useMentionCommands(
       const triggerIndex = textBeforeCursor.lastIndexOf(openTrigger);
 
       if (triggerIndex !== -1) {
+        const mentionText = formatMentionInsertText(item);
+        const insertion = mentionText ? `${mentionText} ` : "";
+        const nextCursor = triggerIndex + insertion.length;
         const newInput =
-          input.slice(0, triggerIndex) + input.slice(cursorPosition);
+          input.slice(0, triggerIndex) +
+          insertion +
+          input.slice(cursorPosition);
 
         setInput(newInput);
 
@@ -516,7 +489,7 @@ export function useMentionCommands(
         setTimeout(() => {
           if (textareaRef.current) {
             textareaRef.current.focus();
-            textareaRef.current.setSelectionRange(triggerIndex, triggerIndex);
+            textareaRef.current.setSelectionRange(nextCursor, nextCursor);
           }
         }, 0);
       }

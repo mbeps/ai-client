@@ -21,6 +21,10 @@ export type CommonError =
     }
   | { readonly code: typeof ERROR_CODE.CONFLICT; readonly message: string }
   | {
+      readonly code: typeof ERROR_CODE.STORAGE_LIMIT_EXCEEDED;
+      readonly message: string;
+    }
+  | {
       readonly code: typeof ERROR_CODE.INTERNAL;
       readonly message: string;
       readonly ref: string;

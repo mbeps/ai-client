@@ -40,4 +40,8 @@ export interface DownloadItem {
   createdAt?: Date | string;
   /** Message id this download belongs to. */
   messageId?: string;
+  /** Persisted S3 attachment id when the file is stored in the `attachment` table. */
+  attachmentId?: string;
+  /** Origin of the downloadable file (`user` upload or `agent`/MCP output). */
+  origin?: "user" | "agent";
 }

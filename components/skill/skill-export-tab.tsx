@@ -9,26 +9,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { SkillExportTabProps } from "@/types/components/skill/skill-export-tab";
 
 /**
- * Props for the SkillExportTab component.
- *
- * @author Maruf Bepary
- */
-export interface SkillExportTabProps {
-  onExport: () => Promise<void> | void;
-  isExporting: boolean;
-  skillName: string;
-}
-
-/**
- * Skill export tab component allowing users to download the complete skill package as a zip bundle.
+ * Skill export tab component allowing users to download the complete skill package as a zip bundle
+ * or as a unified JSON export file.
  *
  * @author Maruf Bepary
  */
 export function SkillExportTab({
   onExport,
   isExporting,
+  onExportJson,
+  isExportingJson = false,
   skillName,
 }: SkillExportTabProps) {
   return (
@@ -48,7 +41,7 @@ export function SkillExportTab({
             {skillName}), including SKILL.md, prompts, and bundled assets.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-2">
           <Button onClick={onExport} disabled={isExporting} className="gap-2">
             {isExporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -57,6 +50,22 @@ export function SkillExportTab({
             )}
             Download ZIP Bundle
           </Button>
+          {onExportJson && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onExportJson}
+              disabled={isExportingJson}
+              className="gap-2"
+            >
+              {isExportingJson ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Download JSON
+            </Button>
+          )}
         </CardContent>
       </Card>
     </div>

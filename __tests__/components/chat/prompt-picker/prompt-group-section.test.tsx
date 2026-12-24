@@ -5,7 +5,7 @@ import {
   PromptCardItem,
   PromptGroupSection,
 } from "@/components/chat/prompt-picker/prompt-group-section";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 
 const mockItem: MentionPromptItem = {
   id: "prompt-1",

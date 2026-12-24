@@ -1535,4 +1535,79 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       expect.objectContaining({ type: "workflow-node-skipped", nodeId: "body-1" }),
     );
   });
+
+  it("extracts activeScheduleNodeId from initialData.schedule.nodeId for schedule runs", async () => {
+    const runRow = {
+      id: "run-sched-1",
+      workflowId: "wf-sched-1",
+      userId: "user-1",
+      triggerType: "schedule",
+      status: "pending",
+      currentNodeId: null,
+      dryRun: false,
+      initialData: { schedule: { nodeId: "t-sched-active" } },
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      errorMessage: null,
+    };
+    const nodes = [
+      { id: "t-sched-active", workflowId: "wf-sched-1", type: "schedule_trigger", name: "Active Schedule", position: { x: 0, y: 0 }, data: { kind: "schedule_trigger", variableName: "schedA", cronExpression: "0 9 * * *", timezone: "UTC", enabled: true } },
+      { id: "t-sched-other", workflowId: "wf-sched-1", type: "schedule_trigger", name: "Other Schedule", position: { x: 0, y: 200 }, data: { kind: "schedule_trigger", variableName: "schedB", cronExpression: "0 10 * * *", timezone: "UTC", enabled: true } },
+    ];
+
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce(nodes)
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: "run-sched-1", status: "running" }]);
+
+    const fn = (executeWorkflowRun as any).fn;
+    const res = await fn({
+      event: { data: { runId: "run-sched-1", workflowId: "wf-sched-1", userId: "user-1" } },
+      step: createStepMock(),
+    });
+
+    expect(res).toEqual({ success: true, completed: true });
+    expect(inngest.realtime.publish).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: "workflow-node-skipped", nodeId: "t-sched-other" }),
+    );
+  });
+
+  it("fails the workflow run immediately when user storage is full", async () => {
+    const quotaModule = await import("@/lib/storage/storage-quota");
+    const fullSpy = vi
+      .spyOn(quotaModule, "isUserStorageFull")
+      .mockResolvedValueOnce(true);
+
+    const runRow = {
+      id: "run-full-1",
+      workflowId: "wf-1",
+      userId: "user-1",
+      status: "pending",
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+    };
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    const fn = (executeWorkflowRun as any).fn;
+    const res = await fn({
+      event: { data: { runId: "run-full-1", workflowId: "wf-1", userId: "user-1" } },
+      step: createStepMock(),
+    });
+
+    expect(res).toEqual({ success: false, cancelled: true });
+    fullSpy.mockRestore();
+  });
 });

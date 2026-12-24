@@ -545,5 +545,29 @@ describe("getAttachmentArtifact action", () => {
       expect(parsed.sheets[0].data).toEqual([[], ["a", "b"]]);
     }
   });
+
+  it("returns type 'ui' with raw JSON content for .ui.json attachments", async () => {
+    chainable.where.mockResolvedValueOnce([
+      {
+        id: VALID_UUID,
+        key: "workflow-outputs/user-1/step-1-output.ui.json",
+        name: "step-1-output.ui.json",
+        mimeType: "application/json",
+      },
+    ]);
+    const specJson = '{"root":"card","elements":{"card":{"type":"Card","props":{}}}}';
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from(specJson, "utf-8"));
+
+    const res = await getAttachmentArtifact(VALID_UUID);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value).toEqual({
+        id: VALID_UUID,
+        type: "ui",
+        title: "step-1-output.ui.json",
+        content: specJson,
+      });
+    }
+  });
 });
 

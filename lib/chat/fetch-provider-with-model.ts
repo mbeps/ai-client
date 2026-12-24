@@ -5,8 +5,8 @@ import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { buildResolvedProvider } from "@/lib/chat/build-resolved-provider";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Internal helper to fetch a provider and model pair, validate status and security,

@@ -12,12 +12,10 @@ import { skill } from "@/drizzle/schemas/skill-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { acquireSubagentLinkLock } from "@/lib/agents/validate-subagent-links";
 import { requireSession } from "@/lib/auth/require-session";
-import {
-  arrayOverlapsSql,
-  clearWorkflowNodeAgentId,
-  removeIdsFromArraySql,
-  unbindWorkflowNodeJsonArray,
-} from "@/lib/db/unbind-array-refs";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
+import { clearWorkflowNodeAgentId } from "@/lib/db/unbind-array-refs/clearWorkflowNodeAgentId";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -171,4 +169,5 @@ export const deleteAgent = defineAction(
 
     return ok({ deletedCount });
   },
+  { allowWhenStorageFull: true },
 );

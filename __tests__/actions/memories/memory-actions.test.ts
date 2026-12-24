@@ -56,24 +56,31 @@ describe("Memory Server Actions", () => {
   });
 
   describe("listMemories", () => {
-    it("fetches memories for the authenticated user", async () => {
+    it("fetches memories for the authenticated user including projectId", async () => {
+      const now = new Date();
       const mockRows = [
         {
           id: "m-1",
           userId: "user-123",
+          projectId: null,
           content: "Prefers TypeScript",
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: "m-2",
+          userId: "user-123",
+          projectId: "proj-1",
+          content: "Uses Drizzle ORM",
+          createdAt: now,
+          updatedAt: now,
         },
       ];
 
-      const mockLimit = vi.fn().mockResolvedValue(mockRows);
       mockSelect.mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
-            orderBy: vi.fn().mockReturnValue({
-              limit: mockLimit,
-            }),
+            orderBy: vi.fn().mockResolvedValue(mockRows),
           }),
         }),
       });
@@ -81,15 +88,15 @@ describe("Memory Server Actions", () => {
       const result = await listMemories();
       expect(result).toEqual({ ok: true, value: mockRows });
       expect(mockRequireSession).toHaveBeenCalled();
-      expect(mockLimit).toHaveBeenCalledWith(500);
     });
   });
 
   describe("createMemory", () => {
-    it("validates input and saves memory for session user", async () => {
+    it("validates input and saves global memory for session user", async () => {
       const mockResult = {
         id: "m-1",
         userId: "user-123",
+        projectId: null,
         content: "Prefers concise replies",
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -101,6 +108,31 @@ describe("Memory Server Actions", () => {
       expect(mockSaveMemoryForUser).toHaveBeenCalledWith(
         "user-123",
         "Prefers concise replies",
+        null,
+      );
+    });
+
+    it("forwards projectId when creating a project-scoped memory", async () => {
+      const projectId = crypto.randomUUID();
+      const mockResult = {
+        id: "m-2",
+        userId: "user-123",
+        projectId,
+        content: "Uses Postgres 17",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      mockSaveMemoryForUser.mockResolvedValue({ ok: true, value: mockResult });
+
+      const result = await createMemory({
+        content: "Uses Postgres 17",
+        projectId,
+      });
+      expect(result).toEqual({ ok: true, value: mockResult });
+      expect(mockSaveMemoryForUser).toHaveBeenCalledWith(
+        "user-123",
+        "Uses Postgres 17",
+        projectId,
       );
     });
 

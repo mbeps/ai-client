@@ -16,24 +16,17 @@ import { defineAction } from "@/lib/factories/define-action";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import {
+  lockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { CommonError } from "@/types/error/common-error";
+import type { UploadWorkflowRunInputError } from "@/types/actions/workflow-runs/upload-workflow-run-input";
 import type { Result } from "@/types/result";
 
 const MAX_WORKFLOW_INPUT_FILES = 20;
-
-export type UploadWorkflowRunInputError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
 
 /**
  * Uploads input files for a manual workflow run using DB-first batch insert
@@ -127,21 +120,39 @@ export const uploadWorkflowRunInput = defineAction(
       });
     }
 
-    const inserted = await db
-      .insert(attachment)
-      .values(
-        prepared.map((item) => ({
-          id: item.id,
-          messageId: null,
-          workflowRunId: null,
-          userId: session.user.id,
-          name: item.name,
-          mimeType: item.mimeType,
-          size: item.size,
-          key: item.key,
-        })),
-      )
-      .returning({ id: attachment.id, name: attachment.name });
+    const txResult = await db.transaction(async (tx) => {
+      if (
+        !(await lockAndCheckUserStorage(tx, session.user.id, cumulativeBytes))
+      ) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
+      const rows = await tx
+        .insert(attachment)
+        .values(
+          prepared.map((item) => ({
+            id: item.id,
+            messageId: null,
+            workflowRunId: null,
+            userId: session.user.id,
+            name: item.name,
+            mimeType: item.mimeType,
+            size: item.size,
+            key: item.key,
+          })),
+        )
+        .returning({ id: attachment.id, name: attachment.name });
+
+      return ok(rows);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+    const inserted = txResult.value;
 
     const uploadResults = await Promise.allSettled(
       prepared.map((item) =>

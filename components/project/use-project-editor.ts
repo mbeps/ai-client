@@ -7,8 +7,8 @@ import { updateProject } from "@/actions/projects/update-project";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Project } from "@/types/project/project";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Form state managed by {@link useProjectEditor}.
@@ -23,6 +23,8 @@ type ProjectFormState = {
   promptMode: "all" | "none" | "specific";
   selectedPromptIds: Set<string>;
   selectedSubagentIds: string[];
+  memoryEnabled: boolean;
+  autoSaveMemory: boolean;
   selectedKbId: string | null;
 };
 
@@ -49,6 +51,8 @@ function buildInitialProjectForm(project?: Project): ProjectFormState {
       promptMode: "all",
       selectedPromptIds: new Set<string>(),
       selectedSubagentIds: [],
+      memoryEnabled: true,
+      autoSaveMemory: true,
       selectedKbId: null,
     };
   }
@@ -63,6 +67,8 @@ function buildInitialProjectForm(project?: Project): ProjectFormState {
     promptMode: project.promptMode || "all",
     selectedPromptIds: resolveSetField(project.promptIds),
     selectedSubagentIds: project.subagentIds ?? [],
+    memoryEnabled: project.memoryEnabled ?? true,
+    autoSaveMemory: project.autoSaveMemory ?? true,
     selectedKbId: project.knowledgebaseId || null,
   };
 }
@@ -162,6 +168,8 @@ export function useProjectEditor(projectId: string, project?: Project) {
         tools: Array.from(formState.selectedTools),
         promptMode: formState.promptMode,
         promptIds: Array.from(formState.selectedPromptIds),
+        memoryEnabled: formState.memoryEnabled,
+        autoSaveMemory: formState.autoSaveMemory,
       },
       "Project settings saved",
       "Failed to save project settings",

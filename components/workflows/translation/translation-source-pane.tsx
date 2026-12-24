@@ -9,7 +9,6 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
-import type React from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -17,24 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { Attachment } from "@/types/attachment/attachment";
-
-/**
- * Represents translation source pane props.
- *
- * @author Maruf Bepary
- */
-export interface TranslationSourcePaneProps {
-  sourceText: string;
-  onSourceTextChange: (text: string) => void;
-  attachment: Attachment | null;
-  onRemoveAttachment: () => void;
-  isVisionModel: boolean;
-  isExtracting: boolean;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onReset: () => void;
-}
+import type { TranslationSourcePaneProps } from "@/types/components/workflows/translation/translation-source-pane";
 
 /**
  * Source input pane with file upload, document preview, and character counter.

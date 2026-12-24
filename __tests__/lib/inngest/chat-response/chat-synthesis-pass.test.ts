@@ -24,9 +24,11 @@ vi.mock("@/lib/logger", () => ({
 
 import {
   buildCompletedToolsMessages,
-  needsFallbackSynthesis,
+} from "@/lib/inngest/chat-response/build-completed-tools-messages";
+import { needsFallbackSynthesis } from "@/lib/inngest/chat-response/needs-fallback-synthesis";
+import {
   runSynthesisFallbackPass,
-} from "@/lib/inngest/chat-response/chat-synthesis-pass";
+} from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
 
 describe("chat-synthesis-pass", () => {
   beforeEach(() => {

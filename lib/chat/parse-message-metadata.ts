@@ -1,8 +1,8 @@
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "chat", "metadata"]);
 
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ToolCall } from "@/types/chat/tool-call";
 import type { ToolResult } from "@/types/chat/tool-result";
 import type {
@@ -10,6 +10,7 @@ import type {
   MessageUsage,
   ParsedMessageMetadata,
 } from "@/types/message/metadata";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
 /**
@@ -265,6 +266,20 @@ function parsePendingApprovals(val: unknown): PendingApproval[] {
   return approvals;
 }
 
+function parseUiSnapshots(val: unknown): Record<string, string> | undefined {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return undefined;
+  const out: Record<string, string> = {};
+  let hasEntries = false;
+  for (const [key, entry] of Object.entries(val as Record<string, unknown>)) {
+    if (FORBIDDEN_UI_STATE_KEYS.has(key) || typeof entry !== "string") {
+      continue;
+    }
+    out[key] = entry;
+    hasEntries = true;
+  }
+  return hasEntries ? out : undefined;
+}
+
 /**
  * Parses message metadata JSON with sensible defaults for missing/malformed data.
  *
@@ -348,6 +363,7 @@ export function parseMessageMetadata(
         typeof parsed.parentUserMessageId === "string"
           ? parsed.parentUserMessageId
           : null,
+      uiSnapshots: parseUiSnapshots(parsed.uiSnapshots),
     };
   } catch (e) {
     log.error("Failed to parse message metadata: {error}", {

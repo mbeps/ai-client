@@ -35,6 +35,9 @@ describe("EntityChatsTab", () => {
     expect(screen.getByTestId("chat-card-chat-1")).toHaveTextContent(
       "Architecture Review",
     );
+    expect(screen.getByTestId("chat-card-chat-1").parentElement).toHaveClass(
+      "xl:grid-cols-3",
+    );
 
     fireEvent.change(screen.getByPlaceholderText("Search chats..."), {
       target: { value: "arch" },

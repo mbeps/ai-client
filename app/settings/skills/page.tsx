@@ -2,7 +2,7 @@
 
 import { BrainCircuit, Plus, Upload } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
 import { SkillCard } from "@/components/skill/skill-card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByName } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
+
+const SCOPE_FILTERS = ["all", "global", "project", "agent"] as const;
 
 /**
  * Agent Skills listing page.
@@ -21,9 +23,13 @@ import { useAppStore } from "@/lib/store/use-app-store";
 export default function SkillsPage() {
   const skills = useAppStore((state) => state.skills);
   const { isLoading } = useResourceHydration(["skills", "projects", "agents"]);
-  const [scopeFilter, setScopeFilter] = useState<
-    "all" | "global" | "project" | "agent"
-  >("all");
+  const [scopeFilter, setScopeFilter] = useQueryState(
+    "scope",
+    parseAsStringLiteral(SCOPE_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   return (
     <ResourceListPage
@@ -39,13 +45,20 @@ export default function SkillsPage() {
       sortFn={sortByName}
       action={
         <div className="flex w-full items-center gap-2 md:w-auto">
-          <Button variant="outline" asChild className="w-full gap-2 md:w-auto">
+          <Button
+            variant="outline"
+            asChild
+            className="min-w-0 flex-1 gap-2 md:w-auto md:flex-none"
+          >
             <Link href={`${ROUTES.SETTINGS.SKILLS.new}?tab=upload`}>
               <Upload className="h-4 w-4" />
               Upload Skill
             </Link>
           </Button>
-          <Button asChild className="w-full gap-2 md:w-auto">
+          <Button
+            asChild
+            className="min-w-0 flex-1 gap-2 md:w-auto md:flex-none"
+          >
             <Link href={`${ROUTES.SETTINGS.SKILLS.new}?tab=create`}>
               <Plus className="h-4 w-4" />
               New Skill
@@ -55,7 +68,7 @@ export default function SkillsPage() {
       }
       extraFilters={
         <div className="flex items-center gap-1.5 overflow-x-auto">
-          {(["all", "global", "project", "agent"] as const).map((s) => (
+          {SCOPE_FILTERS.map((s) => (
             <Button
               key={s}
               size="sm"

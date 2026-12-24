@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { CREATE_UPDATE_ACTIONS } from "@/config/internal-tool-options";
 import { ROUTES } from "@/config/routes";
 import { toToolFailure } from "@/lib/app-tools/format-service-error";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
@@ -26,7 +27,7 @@ const promptFieldsSchema = {
 const PROMPT_JSON_FIELDS = ["projectIds", "agentIds"] as const;
 
 const managePromptBaseSchema = z.object({
-  action: z.enum(["create", "update"]),
+  action: z.enum(CREATE_UPDATE_ACTIONS),
   id: z
     .uuid()
     .optional()

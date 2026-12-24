@@ -9,14 +9,12 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
-import {
-  type TranslationStreamEvent,
-  translationChannel,
-} from "@/lib/inngest/translation-channel";
+import { translationChannel } from "@/lib/inngest/translation-channel";
 import { getLogger } from "@/lib/logger";
 import { deleteObject } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { TranslationStreamEvent } from "@/types/workflows/translation-stream-event";
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
 const MAX_TRANSLATION_IMAGE_BYTES = 15 * 1024 * 1024;

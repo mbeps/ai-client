@@ -1,14 +1,13 @@
-import { generateText, isStepCount, type ModelMessage, type ToolSet } from "ai";
+import { generateText, isStepCount, type ModelMessage } from "ai";
 import { env } from "@/config/env";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
+import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import {
   classifyAiStepError,
   collectStepTurnOutputs,
   extractResumedToolResults,
 } from "@/lib/workflows/ai-step-turn-outputs";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import {
   buildZodSchemaFromOutputFields,
   formatStructuredOutputSummary,
@@ -19,6 +18,8 @@ import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
   assertStepModelCapabilities,
   filterStepTools,
+  isStepInteractiveUiEnabled,
+  resolveEffectiveCanvasMode,
   resolveStepCanvasPolicy,
   resolveStepFileContext,
 } from "@/lib/workflows/step-tool-filtering";
@@ -27,89 +28,20 @@ import {
   applyCanvasToolEnforcement,
   extractWorkflowPendingApprovals,
   resolveWorkflowToolApprovalMap,
-  type WorkflowApprovalResume,
 } from "@/lib/workflows/workflow-tool-approval";
-import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { ResolvedProvider } from "@/types/provider/resolved-provider";
-import type { SkillSummary } from "@/types/skill/skill";
-import type { SkillRow } from "@/types/skill/skill-row";
-import type { PendingApproval } from "@/types/tool/approval";
-import type { ToolCallState } from "@/types/tool/tool-call";
 import type {
-  AiStepNodeData,
-  StructuredOutputField,
-  WorkflowApprovalConfig,
-  WorkflowCanvasConfig,
-} from "@/types/workflows/workflow";
+  ExecuteAiStepNodeParams,
+  ExecuteAiStepNodeResult,
+} from "@/types/lib/workflows/execute-ai-step-node";
+import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ToolCallState } from "@/types/tool/tool-call";
+import type { StructuredOutputField } from "@/types/workflows/workflow";
 
-export const WORKFLOW_LLM_TIMEOUT = {
+const WORKFLOW_LLM_TIMEOUT = {
   firstChunkMs: 180_000,
   stepMs: 300_000,
 } as const;
-
-/** Parameters for `executeAiStepNode`. */
-export interface ExecuteAiStepNodeParams {
-  runId: string;
-  nodeId: string;
-  nodeName: string;
-  stepIndex: number;
-  userId: string;
-  data: AiStepNodeData;
-  workflow: {
-    globalContext: string | null;
-    tools: string[];
-    requiresFileUpload: boolean;
-    canvasConfig: WorkflowCanvasConfig;
-    approvalConfig: WorkflowApprovalConfig;
-  };
-  context: Record<string, unknown>;
-  resolvedProvider: ResolvedProvider;
-  allServers: Array<{ id: string; name: string }>;
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  runToolServerIdMap?: Record<string, string>;
-  runToolRawNameMap?: Record<string, string>;
-  kbContext: string;
-  skillCatalog: SkillSummary[];
-  preloadedSkills: SkillRow[];
-  linkedSubagents: Agent[];
-  currentAttachmentRows: AttachmentRow[];
-  currentOutputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void> | void;
-  approvalResume?: WorkflowApprovalResume;
-  agentPersonaPrompt?: string;
-  effectiveTools?: string[];
-  fileContext?: string;
-}
-
-/** Result returned by `executeAiStepNode`. */
-export type ExecuteAiStepNodeResult =
-  | {
-      status: "completed";
-      summary: string;
-      structuredOutput?: Record<string, unknown>;
-      artifact: ArtifactData | null;
-      outputAttachmentId?: string;
-      currentOutputAttachmentIds: string[];
-      currentAttachmentRows: AttachmentRow[];
-      activeWorkbookFilePath: string | null;
-      toolCalls: ToolCallState[];
-    }
-  | {
-      status: "awaiting_tool_approval";
-      pendingApprovals: PendingApproval[];
-      approvalMessages?: ModelMessage[];
-      toolCalls: ToolCallState[];
-    }
-  | {
-      status: "failed";
-      errorMessage: string;
-      errorCode?: string;
-    };
 
 async function runStructuredExtraction(params: {
   model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
@@ -159,10 +91,10 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
 
   const isStructured = data.outputMode === "structured";
   const structuredFields = data.structuredOutputSchema?.fields ?? [];
-  const shouldDisableCanvas = isStructured || data.outputMode === "text";
-  const effectiveStepData = shouldDisableCanvas
-    ? { ...data, canvasMode: "disabled" as const }
-    : data;
+  const effectiveStepData = {
+    ...data,
+    canvasMode: resolveEffectiveCanvasMode(data),
+  };
 
   const compiledPrompt = compileWorkflowTemplate(data.prompt, context);
   const {
@@ -230,6 +162,8 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     workflowRow: {
       globalContext: workflow.globalContext,
       canvasConfig: workflow.canvasConfig,
+      approvalConfig: workflow.approvalConfig,
+      tools: effectiveTools ?? workflow.tools,
     },
     filteredTools: enforcedTools,
     skillCatalog,
@@ -240,7 +174,14 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     linkedSubagents,
     activeArtifact,
     agentPersonaPrompt,
+    availableUiTemplates: params.availableUiTemplates,
   });
+
+  const interactiveUiEnabled = isStepInteractiveUiEnabled(
+    data,
+    { tools: effectiveTools ?? workflow.tools },
+    canvasPolicy,
+  );
 
   const hasDeniedDecision = Boolean(
     approvalResume?.decisions.some((d) => !d.approved),
@@ -273,6 +214,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     messages,
     model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
     hasTools: Object.keys(enforcedTools).length > 0,
+    interactiveUiEnabled,
     nodeId,
   };
 }
@@ -478,9 +420,17 @@ export async function executeAiStepNode(
     const artifact =
       rawArtifact &&
       workflow.canvasConfig.sharedCanvas !== false &&
-      activeArtifact?.id
+      activeArtifact?.id &&
+      rawArtifact.type === activeArtifact.type
         ? { ...rawArtifact, id: activeArtifact.id }
         : rawArtifact;
+
+    const uiSnapshots =
+      !prepared.isStructured &&
+      prepared.interactiveUiEnabled &&
+      result.text?.includes("$use")
+        ? await expandUiTemplateSnapshots(userId, result.text)
+        : undefined;
 
     const structuredOutput = prepared.isStructured
       ? await extractStructuredOutputAfterTools({
@@ -500,6 +450,7 @@ export async function executeAiStepNode(
         : result.text || "Step completed.",
       ...(structuredOutput ? { structuredOutput } : {}),
       artifact,
+      ...(uiSnapshots ? { uiSnapshots } : {}),
       outputAttachmentId: persisted.stepOutputAttachmentId,
       currentOutputAttachmentIds: persisted.currentOutputAttachmentIds,
       currentAttachmentRows: persisted.currentAttachmentRows,

@@ -1,21 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
-
-/**
- * Represents model capability item.
- *
- * @author Maruf Bepary
- */
-export interface ModelCapabilityItem {
-  id?: string;
-  modelId: string;
-  name?: string;
-  capVision?: boolean;
-  capTools?: boolean;
-  capReasoning?: boolean;
-  reasoningEffortFormat?: ReasoningEffortFormat;
-  modelOptions?: string | null;
-}
+import type { ModelCapabilityItem } from "@/types/components/chat/input/use-chat-model-selection";
 
 /**
  * Resolves initial model selection.

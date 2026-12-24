@@ -1,6 +1,8 @@
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ArtifactType } from "@/types/config/artifacts";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -10,20 +12,18 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 export type WorkflowNodeType =
   | "manual_trigger"
   | "webhook_trigger"
+  | "schedule_trigger"
   | "ai_step"
   | "if_condition"
   | "http_request"
   | "loop"
-  | "filter";
+  | "filter"
+  | "render_ui";
 
 /**
  * Supported Canvas artifact output formats for workflows.
  */
-export type ArtifactCanvasType =
-  | "markdown"
-  | "spreadsheet"
-  | "html"
-  | "mermaid";
+export type ArtifactCanvasType = ArtifactType;
 
 /**
  * Workflow-level Artifact Canvas configuration.
@@ -49,7 +49,7 @@ export interface WorkflowApprovalConfig {
  */
 export const DEFAULT_WORKFLOW_CANVAS_CONFIG: WorkflowCanvasConfig = {
   enabled: true,
-  allowedTypes: ["markdown", "spreadsheet", "html", "mermaid"],
+  allowedTypes: [...ARTIFACT_TYPES],
   defaultType: "any",
   sharedCanvas: true,
 };
@@ -78,6 +78,18 @@ export interface WebhookTriggerNodeData {
   kind: "webhook_trigger";
   variableName: string;
   secretHeaderName?: string;
+  samplePayload?: string;
+}
+
+/**
+ * Node data for a recurring cron-based Schedule Trigger entry point.
+ */
+export interface ScheduleTriggerNodeData {
+  kind: "schedule_trigger";
+  variableName: string;
+  cronExpression: string;
+  timezone: string;
+  enabled: boolean;
   samplePayload?: string;
 }
 
@@ -240,16 +252,38 @@ export interface LoopNodeData {
 }
 
 /**
+ * Single typed state binding mapping a template state key to a mustache expression.
+ */
+export interface RenderUiStateBinding {
+  key: string;
+  valueTemplate: string;
+}
+
+/**
+ * Node data for a deterministic `render_ui` template rendering node (zero LLM calls).
+ */
+export interface RenderUiNodeData {
+  kind: "render_ui";
+  variableName: string;
+  templateName: string;
+  title?: string;
+  stateBindings: RenderUiStateBinding[];
+  waitForInput?: boolean;
+}
+
+/**
  * Discriminated union of all workflow node payloads.
  */
 export type WorkflowNodeData =
   | ManualTriggerNodeData
   | WebhookTriggerNodeData
+  | ScheduleTriggerNodeData
   | AiStepNodeData
   | IfConditionNodeData
   | HttpRequestNodeData
   | FilterNodeData
-  | LoopNodeData;
+  | LoopNodeData
+  | RenderUiNodeData;
 
 /**
  * Canvas node position in React Flow coordinates.
@@ -312,7 +346,9 @@ export interface WorkflowNodeRunState {
   loopSummary?: { iterations: number; totalItems: number; truncated: boolean };
   httpResponse?: { status: number; statusText: string; data: unknown };
   structuredOutput?: Record<string, unknown>;
+  userInput?: Record<string, unknown>;
   artifact?: ArtifactData | null;
+  uiSnapshots?: Record<string, string>;
   toolCalls?: ToolCallState[];
   toolResults?: Array<{
     toolCallId: string;
@@ -351,6 +387,7 @@ export interface WorkflowItem {
   nodeCount?: number;
   hasManualTrigger?: boolean;
   hasWebhookTrigger?: boolean;
+  hasScheduleTrigger?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -370,7 +407,7 @@ export interface WorkflowRunItem {
   id: string;
   workflowId: string;
   userId: string;
-  triggerType: "manual" | "webhook";
+  triggerType: "manual" | "webhook" | "schedule";
   status: WorkflowRunStatus;
   currentNodeId: string | null;
   dryRun: boolean;

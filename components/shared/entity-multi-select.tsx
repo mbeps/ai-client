@@ -19,23 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-
-export interface EntitySelectItem {
-  id: string;
-  name: string;
-  description?: string | null;
-}
-
-export interface EntityMultiSelectProps {
-  items: EntitySelectItem[];
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
-  placeholder?: string;
-  searchPlaceholder?: string;
-  emptyMessage?: string;
-  disabled?: boolean;
-  className?: string;
-}
+import type { EntityMultiSelectProps } from "@/types/components/shared/entity-multi-select";
 
 /**
  * Reusable multi-select combobox using Shadcn Popover and Command.

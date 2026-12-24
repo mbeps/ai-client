@@ -6,25 +6,7 @@ import { ModelSelector } from "@/components/shared/model-selector";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-
-/**
- * Props for the AgentSettingsTab component.
- */
-export interface AgentSettingsTabProps {
-  name: string;
-  onNameChange: (value: string) => void;
-  description: string;
-  onDescriptionChange: (value: string) => void;
-  modelId: string | null;
-  onModelIdChange: (value: string | null) => void;
-  reasoningEffort?: ReasoningEffort | null;
-  onReasoningEffortChange?: (value: ReasoningEffort | null) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  disabled?: boolean;
-}
+import type { AgentSettingsTabProps } from "@/types/components/agent/agent-settings-tab";
 
 /**
  * Metadata and default model settings editor tab for an Agent.

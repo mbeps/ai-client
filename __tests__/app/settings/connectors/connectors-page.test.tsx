@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import ConnectorsPage from "@/app/settings/connectors/page";
 import type { McpServer } from "@/types/mcp/mcp-server";
 

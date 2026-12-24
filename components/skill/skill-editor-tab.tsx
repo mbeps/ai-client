@@ -5,37 +5,7 @@ import { SkillDirectoryPicker } from "@/components/skill/skill-directory-picker"
 import { SkillFileEditor } from "@/components/skill/skill-file-editor";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
-import type { SkillBundledFile } from "@/types/skill/skill";
-
-/**
- * Props for the SkillEditorTab component.
- *
- * @author Maruf Bepary
- */
-export interface SkillEditorTabProps {
-  files: SkillBundledFile[];
-  selectedFilePath: string;
-  onSelectFile: (path: string) => void;
-  activeContent: string;
-  onChangeContent: (content: string) => void;
-  onCreateFile: (path: string, initialContent?: string) => void;
-  onCreateFolder: (folderPath: string) => void;
-  onRenameFile: (oldPath: string, newPath: string) => void;
-  onDeleteFile: (path: string) => void;
-  onRenameFolder: (oldPrefix: string, newPrefix: string) => void;
-  onDeleteFolder: (folderPath: string) => void;
-  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
-  emptyFolders?: string[];
-  fileToMove?: string | null;
-  onClearFileToMove?: () => void;
-  onRequestMoveFile?: (path: string) => void;
-  fileToRename?: string | null;
-  onClearFileToRename?: () => void;
-  onRequestRenameFile?: (path: string) => void;
-  isSkillMd: boolean;
-  onSave: () => Promise<void> | void;
-  isSaving: boolean;
-}
+import type { SkillEditorTabProps } from "@/types/components/skill/skill-editor-tab";
 
 /**
  * Skill editor tab component displaying the top-mounted directory picker
@@ -69,7 +39,7 @@ export function SkillEditorTab({
 }: SkillEditorTabProps) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 max-md:flex-col max-md:items-start">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Editor</h3>
           <p className="text-muted-foreground text-sm">

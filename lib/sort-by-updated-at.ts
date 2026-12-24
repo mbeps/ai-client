@@ -1,4 +1,4 @@
-import type { SortableResource } from "@/lib/sortable-resource";
+import type { SortableResource } from "@/types/sortable-resource";
 
 /**
  * Sorts an array of resources by their updatedAt timestamp in descending order (newest first). Does not mutate the original array.

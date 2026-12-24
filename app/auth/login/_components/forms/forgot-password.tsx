@@ -17,10 +17,8 @@ import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type ForgotPasswordForm,
-  forgotPasswordSchema,
-} from "@/schemas/auth/forgot-password";
+import { forgotPasswordSchema } from "@/schemas/auth/forgot-password";
+import type { ForgotPasswordForm } from "@/types/schemas/auth/forgot-password";
 
 /**
  * Forgot password form that initiates the password reset flow by sending a reset email.

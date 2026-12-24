@@ -11,40 +11,14 @@ import {
 import Link from "next/link";
 import { useMemo } from "react";
 import { SkillsPicker } from "@/components/chat/skills-picker";
-import {
-  SelectionModeCards,
-  type SelectionModeOption,
-} from "@/components/shared/selection-mode-cards";
+import { SelectionModeCards } from "@/components/shared/selection-mode-cards";
 import { SkillCard } from "@/components/skill/skill-card";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
-import type { SkillMode } from "@/schemas/skill/skill-config";
-import type { Skill } from "@/types/skill/skill";
-
-/**
- * Represents skills config tab props.
- *
- * @author Maruf Bepary
- */
-export interface SkillsConfigTabProps {
-  projectId?: string;
-  agentId?: string;
-  assistantId?: string;
-  skillMode: SkillMode;
-  onSkillModeChange: (mode: SkillMode) => void;
-  selectedSkillIds: Set<string>;
-  onToggleSkill: (id: string) => void;
-  onSelectSkills?: (ids: Set<string>) => void;
-  skills: Skill[];
-  onSave?: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  title?: string;
-  description?: string;
-  className?: string;
-  disabled?: boolean;
-}
+import type { SelectionModeOption } from "@/types/components/shared/selection-mode-cards";
+import type { SkillsConfigTabProps } from "@/types/components/shared/skills-config-tab";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Represents mode option.
@@ -164,7 +138,7 @@ export function SkillsConfigTab({
 
       {(projectId || scopedAgentId) && (
         <div className="space-y-4 border-t pt-6">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-4">
             <div className="space-y-0.5">
               <h4 className="text-base font-semibold">
                 {projectId ? "Project Skills" : "Agent Skills"}

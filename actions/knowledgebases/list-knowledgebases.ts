@@ -2,30 +2,21 @@
 
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
+import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { CommonError } from "@/types/error/common-error";
-import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 import type { Result } from "@/types/result";
 
 /**
- * KB record with denormalized documentCount computed via SQL subquery (no N+1).
- *
- * @typedef {Object} KnowledgebaseWithCount
- * @property {KnowledgebaseRow} - All base KB fields
- * @property {number} documentCount - Total documents in KB
- */
-export type KnowledgebaseWithCount = KnowledgebaseRow & {
-  documentCount: number;
-};
-
-/**
- * Lists user KBs with document counts (newest first). Uses SQL subquery to avoid N+1.
+ * Lists user KBs with document counts and total storage usage (newest first).
+ * Uses a single LEFT JOIN + GROUP BY pass to avoid N+1 queries and double scans of kb_document.
  *
  * @async
- * @returns Result containing KBs with counts ordered by updatedAt DESC
+ * @returns Result containing KBs with counts and storageBytes ordered by updatedAt DESC
  * @author Maruf Bepary
  */
 export const listKnowledgebases = defineAction(
@@ -43,12 +34,19 @@ export const listKnowledgebases = defineAction(
         lastIndexedAt: knowledgebase.lastIndexedAt,
         createdAt: knowledgebase.createdAt,
         updatedAt: knowledgebase.updatedAt,
-        documentCount: sql<number>`(
-          SELECT COUNT(*)::int FROM kb_document WHERE kb_document.kb_id = ${knowledgebase.id}
-        )`.mapWith(Number),
+        documentCount: sql<number>`COUNT(${kbDocument.id})::int`.mapWith(
+          Number,
+        ),
+        // PostgreSQL SUM(integer) returns bigint; explicit cast keeps the type clear across drivers.
+        storageBytes:
+          sql<number>`COALESCE(SUM(${kbDocument.size}), 0)::bigint`.mapWith(
+            Number,
+          ),
       })
       .from(knowledgebase)
+      .leftJoin(kbDocument, eq(kbDocument.kbId, knowledgebase.id))
       .where(eq(knowledgebase.userId, session.user.id))
+      .groupBy(knowledgebase.id)
       .orderBy(desc(knowledgebase.updatedAt));
 
     return ok(rows);

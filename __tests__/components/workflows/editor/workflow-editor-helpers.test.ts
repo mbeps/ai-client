@@ -223,6 +223,27 @@ describe("createAgentWorkflowNode", () => {
     expect(n1.data.variableName).toBe("agent1");
     expect(n2.data.variableName).toBe("agent2");
   });
+
+  it("creates a default render_ui node with unique variableName and safe defaults", () => {
+    const first = createDefaultWorkflowNode("render_ui", { x: 10, y: 20 }, []);
+    const second = createDefaultWorkflowNode("render_ui", { x: 30, y: 40 }, [
+      first,
+    ]);
+
+    expect(first).toMatchObject({
+      type: "render_ui",
+      name: "Render UI",
+      position: { x: 10, y: 20 },
+      data: {
+        kind: "render_ui",
+        variableName: "ui1",
+        templateName: "",
+        stateBindings: [],
+        waitForInput: false,
+      },
+    });
+    expect(second.data.variableName).toBe("ui2");
+  });
 });
 
 describe("buildWorkflowPayload", () => {
@@ -268,6 +289,167 @@ describe("buildWorkflowPayload", () => {
         code: ERROR_CODE.FILE_TOO_LARGE,
         message: "Total input file size exceeds the 50 MB limit.",
       },
+    });
+  });
+
+  it("creates all remaining default node types and auto-layouts nodes with valid and dangling edges", () => {
+    const trigger = createDefaultWorkflowNode("manual_trigger", { x: 0, y: 0 }, []);
+    const webhook = createDefaultWorkflowNode("webhook_trigger", { x: 0, y: 0 }, [trigger]);
+    const schedule = createDefaultWorkflowNode("schedule_trigger", { x: 0, y: 0 }, [trigger, webhook]);
+    const ai = createDefaultWorkflowNode("ai_step", { x: 0, y: 0 }, [trigger, webhook, schedule]);
+    const cond = createDefaultWorkflowNode("if_condition", { x: 0, y: 0 }, [trigger, webhook, schedule, ai]);
+    const loop = createDefaultWorkflowNode("loop", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond]);
+    const filter = createDefaultWorkflowNode("filter", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond, loop]);
+    const http = createDefaultWorkflowNode("http_request", { x: 0, y: 0 }, [trigger, webhook, schedule, ai, cond, loop, filter]);
+
+    expect(webhook.data.kind).toBe("webhook_trigger");
+    expect(schedule.data).toMatchObject({
+      kind: "schedule_trigger",
+      variableName: "schedule1",
+      cronExpression: "0 9 * * *",
+      timezone: "UTC",
+      enabled: true,
+    });
+    expect(ai.data.kind).toBe("ai_step");
+    expect(cond.data.kind).toBe("if_condition");
+    expect(loop.data.kind).toBe("loop");
+    expect(filter.data.kind).toBe("filter");
+    expect(http.data.kind).toBe("http_request");
+
+    const laidOut = autoLayoutWorkflowNodes(
+      [trigger, ai, cond],
+      [
+        { id: "e1", sourceNodeId: trigger.id, targetNodeId: ai.id },
+        { id: "e2", sourceNodeId: ai.id, targetNodeId: cond.id },
+        { id: "e3", sourceNodeId: "missing-src", targetNodeId: cond.id },
+        { id: "e4", sourceNodeId: trigger.id, targetNodeId: "missing-dst" },
+        { id: "e5", sourceNodeId: trigger.id, targetNodeId: cond.id },
+      ],
+    );
+    expect(laidOut[0].position.x).toBe(80);
+    expect(laidOut[1].position.x).toBe(420);
+    expect(laidOut[2].position.x).toBe(760);
+  });
+
+  it("hydrateWorkflowFormState populates all setters with values and fallback defaults", () => {
+    const makeSetters = () => ({
+      setName: vi.fn(),
+      setDescription: vi.fn(),
+      setGlobalContext: vi.fn(),
+      setModelId: vi.fn(),
+      setReasoningEffort: vi.fn(),
+      setTools: vi.fn(),
+      setSkillMode: vi.fn(),
+      setSkillIds: vi.fn(),
+      setKnowledgeBaseIds: vi.fn(),
+      setSubagentIds: vi.fn(),
+      setRequiresFileUpload: vi.fn(),
+      setCanvasConfig: vi.fn(),
+      setApprovalConfig: vi.fn(),
+      setWebhookSecret: vi.fn(),
+      setNodes: vi.fn(),
+      setEdges: vi.fn(),
+    });
+
+    const fullSetters = makeSetters();
+    hydrateWorkflowFormState(
+      {
+        id: "wf-1",
+        userId: "u-1",
+        name: "Full Flow",
+        description: "Desc",
+        globalContext: "Ctx",
+        modelId: "gpt-4o",
+        reasoningEffort: "high",
+        tools: ["search"],
+        skillMode: "manual",
+        skillIds: ["s1"],
+        knowledgeBaseIds: ["kb1"],
+        subagentIds: ["sub1"],
+        requiresFileUpload: true,
+        canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+        approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+        webhookSecret: "sec",
+        nodes: [],
+        edges: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      fullSetters,
+    );
+    expect(fullSetters.setName).toHaveBeenCalledWith("Full Flow");
+    expect(fullSetters.setDescription).toHaveBeenCalledWith("Desc");
+    expect(fullSetters.setReasoningEffort).toHaveBeenCalledWith("high");
+    expect(fullSetters.setWebhookSecret).toHaveBeenCalledWith("sec");
+
+    const emptySetters = makeSetters();
+    hydrateWorkflowFormState(
+      {
+        id: "wf-2",
+        userId: "u-1",
+        name: "Empty Flow",
+      } as unknown as Parameters<typeof hydrateWorkflowFormState>[0],
+      emptySetters,
+    );
+    expect(emptySetters.setDescription).toHaveBeenCalledWith("");
+    expect(emptySetters.setGlobalContext).toHaveBeenCalledWith("");
+    expect(emptySetters.setModelId).toHaveBeenCalledWith("");
+    expect(emptySetters.setReasoningEffort).toHaveBeenCalledWith(null);
+    expect(emptySetters.setSkillMode).toHaveBeenCalledWith("dynamic");
+    expect(emptySetters.setSubagentIds).toHaveBeenCalledWith([]);
+    expect(emptySetters.setCanvasConfig).toHaveBeenCalledWith(
+      DEFAULT_WORKFLOW_CANVAS_CONFIG,
+    );
+    expect(emptySetters.setApprovalConfig).toHaveBeenCalledWith(
+      DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+    );
+    expect(emptySetters.setWebhookSecret).toHaveBeenCalledWith(null);
+    expect(emptySetters.setNodes).toHaveBeenCalledWith([]);
+    expect(emptySetters.setEdges).toHaveBeenCalledWith([]);
+  });
+
+  it("buildWorkflowPayload keeps non-empty fields and uploadWorkflowRunFiles handles empty, success, and failure", async () => {
+    const payload = buildWorkflowPayload({
+      name: "My Workflow",
+      description: "Desc",
+      globalContext: "Ctx",
+      modelId: "gpt-4o",
+      reasoningEffort: "medium",
+      tools: new Set(),
+      skillMode: "dynamic",
+      skillIds: new Set(),
+      knowledgeBaseIds: new Set(),
+      subagentIds: [],
+      requiresFileUpload: true,
+      canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+      approvalConfig: DEFAULT_WORKFLOW_APPROVAL_CONFIG,
+      nodes: [],
+      edges: [],
+    });
+    expect(payload.description).toBe("Desc");
+    expect(payload.globalContext).toBe("Ctx");
+    expect(payload.modelId).toBe("gpt-4o");
+    expect(payload.reasoningEffort).toBe("medium");
+
+    expect(await uploadWorkflowRunFiles([])).toEqual({ ok: true, value: [] });
+
+    const smallFile = new File(["hi"], "hi.txt", { type: "text/plain" });
+    vi.mocked(uploadWorkflowRunInput).mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "att-1" }],
+    });
+    expect(await uploadWorkflowRunFiles([smallFile])).toEqual({
+      ok: true,
+      value: ["att-1"],
+    });
+
+    vi.mocked(uploadWorkflowRunInput).mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "Upload failed" },
+    });
+    expect(await uploadWorkflowRunFiles([smallFile])).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "Upload failed" },
     });
   });
 });

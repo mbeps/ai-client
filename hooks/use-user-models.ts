@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listModels } from "@/actions/models/list-models";
+import { ROUTES } from "@/config/routes";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
@@ -9,51 +9,16 @@ import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-regist
 import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 import type {
+  UserModelOption,
+  UseUserModelsResult,
+} from "@/types/hooks/use-user-models";
+import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
+import type {
   ProviderModelType,
   ReasoningEffortFormat,
-} from "@/schemas/providers/provider-registry";
-import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
+} from "@/types/schemas/providers/provider-registry";
 
 const RETRY_COUNT = 1;
-
-/**
- * Normalized model option formatted for selection menus and forms.
- *
- * @author Maruf Bepary
- */
-export type UserModelOption = {
-  id: string;
-  modelId: string;
-  label: string;
-  providerName: string;
-  providerId: string;
-  modelType: "chat" | "embedding" | "both";
-  contextWindow: number;
-  embeddingDimensions: number | null;
-  capTools: boolean;
-  capVision: boolean;
-  capReasoning: boolean;
-  capStructuredOutput: boolean;
-  reasoningEffortFormat: ReasoningEffortFormat;
-  modelOptions?: string | null;
-  isEnabled: boolean;
-  providerIsEnabled: boolean;
-};
-
-/**
- * Return shape of the useUserModels hook containing filtered options and raw models.
- *
- * @author Maruf Bepary
- */
-export type UseUserModelsResult = {
-  models: UserModelOption[];
-  rawModels: AiModelWithProvider[];
-  isLoading: boolean;
-  error: string | null;
-  isStale: boolean;
-  refresh: () => Promise<void>;
-  invalidate: () => void;
-};
 
 /**
  * Filters and normalizes raw provider models by enabled state and requested model type.
@@ -114,7 +79,7 @@ export function filterUserModelOptions(
  * Filters by model type (chat, embedding, both) and enabled status (model + provider).
  * Automatically loads on mount if cache empty or stale; retries once on failure.
  *
- * Side effects: Fetches from cache or listModels() server action, subscribes to cache updates.
+ * Side effects: Fetches from cache or GET /api/models, subscribes to cache updates.
  * Use case: Model selector dropdowns, capability checking (tools, vision, reasoning), embedding model selection.
  * Constraint: Cache is global; invalidate() affects all component instances. Type filter only applies to returned models.
  *
@@ -161,9 +126,23 @@ export function useUserModels(
         const fetchPromise = fetchProviderRegistryWithCache(
           "models",
           async () => {
-            const res = await listModels({});
-            if (!res.ok) throw new Error(res.error.message);
-            return res.value;
+            const response = await fetch(ROUTES.API.MODELS.path, {
+              method: "GET",
+              cache: "no-store",
+            });
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as {
+                error?: string;
+              } | null;
+              throw new Error(body?.error || "Failed to load models");
+            }
+            const rows = (await response.json()) as AiModelWithProvider[];
+            // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
+            return rows.map((row) => ({
+              ...row,
+              createdAt: new Date(row.createdAt),
+              updatedAt: new Date(row.updatedAt),
+            }));
           },
           {
             force: force ?? false,

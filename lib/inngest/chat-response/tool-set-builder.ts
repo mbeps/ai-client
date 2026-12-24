@@ -13,11 +13,7 @@ import { registerFileUrlTool } from "@/lib/chat/register-file-url-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerMemoryTool } from "@/lib/chat/register-memory-tool";
 import { registerSkillTool } from "@/lib/chat/register-skill-tool";
-import type {
-  BuildOrchestratorToolSetParams,
-  OrchestratorToolSetResult,
-  ResolvedChatProvider,
-} from "@/lib/inngest/chat-response/chat-response-types";
+import { registerUiTemplateTool } from "@/lib/chat/register-ui-template-tool";
 import {
   filterSkillRowsForScope,
   resolveContextSkills,
@@ -30,6 +26,11 @@ import {
   filterToolsForAgent,
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
+import type {
+  BuildOrchestratorToolSetParams,
+  OrchestratorToolSetResult,
+  ResolvedChatProvider,
+} from "@/types/chat/chat-response-types";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
@@ -366,14 +367,18 @@ export function buildOrchestratorToolSet(
   const isArtifactSelected =
     !isInternalToolBlocked("manage_artifact", internalToolOverrides) &&
     isInternalToolAllowed(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT, selectedTools);
-  const artifactTools = isArtifactSelected ? registerArtifactTool() : {};
+  const artifactTools = isArtifactSelected ? registerArtifactTool(userId) : {};
   const hasArtifactTool = Object.keys(artifactTools).length > 0;
 
-  const memoryTools =
+  const canAutoSaveMemory =
     isMemoryEnabled &&
-    !isInternalToolBlocked("save_memory", internalToolOverrides)
-      ? registerMemoryTool(userId, selectedTools)
-      : {};
+    ctx.projectRow?.memoryEnabled !== false &&
+    ctx.projectRow?.autoSaveMemory !== false &&
+    !isInternalToolBlocked("save_memory", internalToolOverrides);
+
+  const memoryTools = canAutoSaveMemory
+    ? registerMemoryTool(userId, selectedTools, ctx.chatRow?.projectId)
+    : {};
 
   const skillTools =
     ctx.availableSkills.length > 0 &&
@@ -382,6 +387,13 @@ export function buildOrchestratorToolSet(
           projectId: ctx.chatRow?.projectId,
           agentId: ctx.agentRow?.id ?? ctx.chatRow?.agentId,
         })
+      : {};
+
+  const uiTemplateTools =
+    params.isInteractiveUiEnabled &&
+    (ctx.availableUiTemplates?.length ?? 0) > 0 &&
+    !isInternalToolBlocked("load_ui_template", internalToolOverrides)
+      ? registerUiTemplateTool(userId)
       : {};
 
   const appTools = registerAppTools(userId, {
@@ -419,16 +431,15 @@ export function buildOrchestratorToolSet(
     memoryTools,
     kbTools,
     skillTools,
+    uiTemplateTools,
     appTools,
     fileUrlTools,
     scratchpadTools,
   );
 
-  const isolatedMemoryTools =
-    isMemoryEnabled &&
-    !isInternalToolBlocked("save_memory", internalToolOverrides)
-      ? registerMemoryTool(userId)
-      : {};
+  const isolatedMemoryTools = canAutoSaveMemory
+    ? registerMemoryTool(userId, undefined, ctx.chatRow?.projectId)
+    : {};
   const isolatedToolPool: ToolSet = Object.assign(
     {},
     params.subagentMcpTools ?? mcpTools,

@@ -2,13 +2,13 @@ import { buildSdkProvider } from "@/lib/chat/build-sdk-provider";
 import { decryptProviderField } from "@/lib/chat/decrypt-provider-field";
 import { getLogger } from "@/lib/logger";
 import { parseProviderHeaders } from "@/lib/providers/parse-provider-headers";
-import type {
-  ReasoningEffort,
-  ReasoningEffortFormat,
-} from "@/schemas/providers/provider-registry";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type {
+  ReasoningEffort,
+  ReasoningEffortFormat,
+} from "@/types/schemas/providers/provider-registry";
 
 const log = getLogger(["app", "chat", "provider"]);
 

@@ -33,6 +33,7 @@ import { HttpRequestNode } from "@/components/workflows/canvas/nodes/http-reques
 import { IfConditionNode } from "@/components/workflows/canvas/nodes/if-condition-node";
 import { LoopNode } from "@/components/workflows/canvas/nodes/loop-node";
 import { ManualTriggerNode } from "@/components/workflows/canvas/nodes/manual-trigger-node";
+import { ScheduleTriggerNode } from "@/components/workflows/canvas/nodes/schedule-trigger-node";
 import { WebhookTriggerNode } from "@/components/workflows/canvas/nodes/webhook-trigger-node";
 import type { IfConditionRule } from "@/types/workflows/workflow";
 
@@ -42,7 +43,7 @@ const rules: IfConditionRule[] = [
 ];
 
 describe("Workflow Custom Nodes & Registry", () => {
-  it("exports module-scope WORKFLOW_NODE_TYPES with all 7 node types", () => {
+  it("exports module-scope WORKFLOW_NODE_TYPES with all 9 node types", () => {
     expect(Object.keys(WORKFLOW_NODE_TYPES).sort()).toEqual([
       "ai_step",
       "filter",
@@ -50,6 +51,8 @@ describe("Workflow Custom Nodes & Registry", () => {
       "if_condition",
       "loop",
       "manual_trigger",
+      "render_ui",
+      "schedule_trigger",
       "webhook_trigger",
     ]);
   });
@@ -319,5 +322,58 @@ describe("Workflow Custom Nodes & Registry", () => {
     expect(screen.getByText("Researcher")).toBeInTheDocument();
     expect(screen.getByText("Missing agent")).toBeInTheDocument();
     expect(screen.getByText("Needs info")).toBeInTheDocument();
+  });
+
+  it("renders ScheduleTriggerNode with plain-English summary, paused badge, and defaults", () => {
+    render(
+      <>
+        <ScheduleTriggerNode
+          id="s1"
+          selected={false}
+          data={{
+            label: "Morning Digest",
+            nodeData: {
+              kind: "schedule_trigger",
+              variableName: "morningDigest",
+              cronExpression: "0 9 * * 1-5",
+              timezone: "America/New_York",
+              enabled: true,
+            },
+          }}
+        />
+        <ScheduleTriggerNode
+          id="s2"
+          selected={false}
+          data={{
+            label: "Paused Job",
+            nodeData: {
+              kind: "schedule_trigger",
+              variableName: "pausedJob",
+              cronExpression: "0 9 * * *",
+              timezone: "UTC",
+              enabled: false,
+            },
+          }}
+        />
+        <ScheduleTriggerNode
+          id="s3"
+          selected={false}
+          data={{
+            label: "Default Schedule",
+            nodeData: {
+              kind: "schedule_trigger",
+              variableName: "defaultSched",
+            } as never,
+          }}
+        />
+      </>,
+    );
+
+    expect(screen.getByText("Morning Digest")).toBeInTheDocument();
+    expect(screen.getByText("Every weekday at 9:00 AM")).toBeInTheDocument();
+    expect(screen.getByText("America/New_York")).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.getByText("Every day at 9:00 AM")).toBeInTheDocument();
+    expect(screen.getAllByTestId("handle-source-main")).toHaveLength(3);
   });
 });

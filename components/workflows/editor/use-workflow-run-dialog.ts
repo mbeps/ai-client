@@ -7,13 +7,7 @@ import { cleanupUnclaimedWorkflowInputs } from "@/actions/workflow-runs/cleanup-
 import { createWorkflowRun } from "@/actions/workflow-runs/create-workflow-run";
 import { uploadWorkflowRunFiles } from "@/components/workflows/editor/workflow-editor-helpers";
 import { ROUTES } from "@/config/routes";
-
-/** Params for {@link useWorkflowRunDialog}. */
-export interface UseWorkflowRunDialogParams {
-  workflowId: string;
-  requiresFileUpload: boolean;
-  handleApiError: (err: unknown, fallbackMessage?: string) => boolean;
-}
+import type { UseWorkflowRunDialogParams } from "@/types/components/workflows/editor/use-workflow-run-dialog";
 
 /**
  * Manages the manual workflow run dialog, file uploads, and run creation action.

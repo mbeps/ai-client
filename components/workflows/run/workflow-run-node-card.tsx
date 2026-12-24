@@ -10,18 +10,7 @@ import { NodeStatusIndicator } from "@/components/workflows/canvas/node-status-i
 import { createInlineReasoningParser } from "@/lib/chat/stream/inline-reasoning-parser";
 import { cn } from "@/lib/utils";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type {
-  WorkflowNode,
-  WorkflowNodeRunState,
-} from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunNodeCard}. */
-export interface WorkflowRunNodeCardProps {
-  node: WorkflowNode;
-  state?: WorkflowNodeRunState;
-  isSelected: boolean;
-  onClick: () => void;
-}
+import type { WorkflowRunNodeCardProps } from "@/types/components/workflows/run/workflow-run-node-card";
 
 /**
  * Separates inline reasoning tags (e.g. `<think>...</think>`) from markdown reply content.
@@ -72,12 +61,15 @@ export function WorkflowRunNodeCard({
   );
   const hasTimeline = Boolean(reasoning || state?.toolCalls?.length);
   const hasStructuredOutput = Boolean(state?.structuredOutput);
+  const hasUserInput = Boolean(
+    state?.userInput && Object.keys(state.userInput).length > 0,
+  );
   const hasBody = Boolean(
     !hasStructuredOutput && (content || messageArtifacts.length > 0),
   );
 
   const handleOutputClick = (e: React.SyntheticEvent) => {
-    if ((e.target as HTMLElement).closest("button, a")) {
+    if ((e.target as HTMLElement).closest("button, a, details, summary")) {
       e.stopPropagation();
     }
   };
@@ -94,7 +86,7 @@ export function WorkflowRunNodeCard({
     >
       <CardContent className="space-y-3 p-4">
         <div
-          className="focus-visible:ring-ring flex items-center justify-between gap-2 rounded outline-none focus-visible:ring-2"
+          className="focus-visible:ring-ring flex items-center justify-between gap-2 rounded outline-none focus-visible:ring-2 max-lg:flex-wrap"
           role="button"
           tabIndex={0}
           aria-label={`Select ${node.name}`}
@@ -106,12 +98,15 @@ export function WorkflowRunNodeCard({
             }
           }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2 max-lg:flex-wrap">
             <NodeStatusIndicator status={status}>
               <span className="m-1 block h-2 w-2 rounded-full bg-current" />
             </NodeStatusIndicator>
-            <span className="font-medium">{node.name}</span>
-            <Badge variant="outline" className="font-mono text-[10px]">
+            <span className="font-medium max-lg:break-all">{node.name}</span>
+            <Badge
+              variant="outline"
+              className="font-mono text-[10px] max-lg:max-w-full max-lg:break-all max-lg:whitespace-normal"
+            >
               {`{{${node.data.variableName}}}`}
             </Badge>
           </div>
@@ -176,7 +171,7 @@ export function WorkflowRunNodeCard({
           </p>
         )}
 
-        {(hasTimeline || hasBody || hasStructuredOutput) && (
+        {(hasTimeline || hasBody || hasStructuredOutput || hasUserInput) && (
           <div
             role="group"
             onClick={handleOutputClick}
@@ -189,13 +184,23 @@ export function WorkflowRunNodeCard({
                 activeToolCalls={state?.toolCalls}
               />
             )}
-            {hasStructuredOutput && state?.structuredOutput && (
+            {state?.structuredOutput && (
               <details open className="group">
                 <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium select-none">
                   Structured Output
                 </summary>
                 <pre className="bg-background/80 mt-2 max-h-72 overflow-auto rounded-md border p-2.5 font-mono text-xs leading-relaxed">
                   {JSON.stringify(state.structuredOutput, null, 2)}
+                </pre>
+              </details>
+            )}
+            {hasUserInput && (
+              <details className="group mt-2 first:mt-0">
+                <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium select-none">
+                  Submitted Input
+                </summary>
+                <pre className="bg-background/80 mt-2 max-h-72 overflow-auto rounded-md border p-2.5 font-mono text-xs leading-relaxed">
+                  {JSON.stringify(state?.userInput, null, 2)}
                 </pre>
               </details>
             )}
@@ -207,6 +212,7 @@ export function WorkflowRunNodeCard({
                 isCanvasOpen={isSelected}
                 activeArtifactId={isSelected ? state?.artifact?.id : null}
                 onToggleArtifact={onClick}
+                uiSnapshots={state?.uiSnapshots}
                 createdAt={state?.completedAt}
               />
             )}

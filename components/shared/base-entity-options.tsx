@@ -2,8 +2,8 @@
 
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import { RenameDialog } from "@/components/shared/rename-dialog";
-import type { MenuItem } from "@/components/shared/responsive-menu";
 import { ResponsiveMenu } from "@/components/shared/responsive-menu";
+import type { MenuItem } from "@/types/components/shared/responsive-menu";
 
 /**
  * Shared UI pattern for entity option menus: a responsive menu (DropdownMenu on
@@ -28,6 +28,7 @@ export function BaseEntityOptions({
   deleteTitle = "Delete",
   deleteDescription = `Are you sure you want to delete "${name}"? This action cannot be undone.`,
   trigger,
+  menuContentClassName,
 }: {
   name: string;
   items: MenuItem[];
@@ -44,6 +45,7 @@ export function BaseEntityOptions({
   deleteTitle?: string;
   deleteDescription?: string;
   trigger?: React.ReactNode;
+  menuContentClassName?: string;
 }) {
   return (
     <>
@@ -52,6 +54,7 @@ export function BaseEntityOptions({
         items={items}
         isMobile={isMobile}
         trigger={trigger}
+        menuContentClassName={menuContentClassName}
       />
       <RenameDialog
         isOpen={showRename}

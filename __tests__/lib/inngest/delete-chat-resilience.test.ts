@@ -241,6 +241,7 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
     (fkViolationError as any).code = "23503";
 
     chainable.limit
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "user-msg-1" }])
       .mockResolvedValueOnce([]);
     chainable.returning.mockRejectedValueOnce(fkViolationError);

@@ -37,10 +37,8 @@ vi.mock("@/lib/workflows/step-workbook-fallback", () => ({
 }));
 
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
-import {
-  type HandleStepArtifactOutputParams,
-  handleStepArtifactOutput,
-} from "@/lib/workflows/step-artifact-output";
+import { handleStepArtifactOutput } from "@/lib/workflows/step-artifact-output";
+import type { HandleStepArtifactOutputParams } from "@/types/lib/workflows/step-artifact-output";
 
 function makeBaseParams(
   overrides: Partial<HandleStepArtifactOutputParams> = {},
@@ -248,5 +246,32 @@ describe("handleStepArtifactOutput", () => {
     );
     expect(res2.success).toBe(false);
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("does not let a persisted ui artifact satisfy unpersisted spreadsheet mutations", async () => {
+    const uiArtifact = { type: "ui", content: '{"root":"a"}' };
+    mockPersistWorkflowArtifact.mockResolvedValueOnce({
+      attachmentRow: { id: "att-ui", name: "step-1-output.ui.json" },
+      outputAttachmentIds: ["att-ui"],
+    });
+    mockApplyDownloadFallbackIfMutated.mockResolvedValueOnce(null);
+
+    const res = await handleStepArtifactOutput(
+      makeBaseParams({
+        nodeId: "node-1",
+        stepArtifact: uiArtifact,
+        stepHasSpreadsheetMutations: true,
+        activeWorkbookFilePath: "/tmp/book.xlsx",
+      }),
+    );
+
+    expect(mockApplyDownloadFallbackIfMutated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shouldTry: true,
+        currentWorkbookPath: "/tmp/book.xlsx",
+      }),
+    );
+    expect(res.success).toBe(false);
+    expect(res.activeWorkbookFilePath).toBe("/tmp/book.xlsx");
   });
 });

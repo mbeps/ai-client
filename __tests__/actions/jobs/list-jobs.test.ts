@@ -31,7 +31,7 @@ vi.mock("@/lib/auth/require-session", () => ({
 
 // Mock Inngest run service
 const mockFetchUserInngestRuns = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/inngest/run-service", () => ({
+vi.mock("@/lib/inngest/run-service/fetch-user-inngest-runs", () => ({
   fetchUserInngestRuns: mockFetchUserInngestRuns,
 }));
 
@@ -487,7 +487,7 @@ describe("listJobs Server Action", () => {
         startedAt: null,
         endedAt: null,
         entityId: "deleted-run-id",
-        url: "/workflows?runId=deleted-run-id",
+        url: "/workflow-builder?runId=deleted-run-id",
       };
 
       mockFetchUserInngestRuns.mockResolvedValueOnce({

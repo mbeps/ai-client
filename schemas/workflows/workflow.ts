@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
+import {
+  isValidCronExpression,
+  isValidTimeZone,
+} from "@/lib/workflows/schedule-cron";
 import {
   agentIdOrBuiltInField,
   subagentTargetIdField,
@@ -18,6 +24,11 @@ import {
 } from "@/types/workflows/workflow";
 
 /**
+ * Maximum number of `schedule_trigger` nodes allowed per workflow.
+ */
+const MAX_SCHEDULES_PER_WORKFLOW = 10;
+
+/**
  * Valid JavaScript-like identifier used to reference node outputs via `{{variableName.path}}`.
  */
 export const variableNameField = z
@@ -30,12 +41,7 @@ export const variableNameField = z
 /**
  * Supported Artifact Canvas output format types.
  */
-const artifactCanvasTypeSchema = z.enum([
-  "markdown",
-  "spreadsheet",
-  "html",
-  "mermaid",
-]);
+const artifactCanvasTypeSchema = z.enum(ARTIFACT_TYPES);
 
 /** Workflow-level Artifact Canvas configuration schema. */
 export const workflowCanvasConfigSchema = z.object({
@@ -96,6 +102,28 @@ const webhookTriggerNodeDataSchema = z.object({
       "Header name must contain only HTTP token characters",
     )
     .optional(),
+  samplePayload: z.string().max(20000).optional(),
+});
+
+const scheduleTriggerNodeDataSchema = z.object({
+  kind: z.literal("schedule_trigger"),
+  variableName: variableNameField,
+  cronExpression: z
+    .string()
+    .trim()
+    .min(1, "Cron expression is required")
+    .max(100, "Cron expression must be 100 characters or fewer")
+    .refine(
+      isValidCronExpression,
+      "Must be a valid 5-field cron expression (minute hour day month weekday)",
+    ),
+  timezone: z
+    .string()
+    .trim()
+    .min(1, "Timezone is required")
+    .max(100, "Timezone must be 100 characters or fewer")
+    .refine(isValidTimeZone, "Must be a valid IANA timezone"),
+  enabled: z.boolean(),
   samplePayload: z.string().max(20000).optional(),
 });
 
@@ -263,17 +291,43 @@ const loopNodeDataSchema = z.object({
   maxIterations: z.number().int().min(1).max(50).default(20),
 });
 
+const renderUiStateBindingSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "State key is required")
+    .max(100, "State key must be 100 characters or fewer")
+    .refine(
+      (key) => !FORBIDDEN_UI_STATE_KEYS.has(key),
+      "State key is forbidden",
+    ),
+  valueTemplate: z.string().max(4000),
+});
+
+const renderUiNodeDataSchema = z.object({
+  kind: z.literal("render_ui"),
+  variableName: variableNameField,
+  templateName: z.string().trim().max(100),
+  title: z.string().trim().max(200).optional(),
+  stateBindings: z
+    .array(renderUiStateBindingSchema)
+    .max(50, "At most 50 state bindings are allowed"),
+  waitForInput: z.boolean().optional(),
+});
+
 /**
- * Discriminated union schema for all 7 workflow node payloads.
+ * Discriminated union schema for all 9 workflow node payloads.
  */
 const workflowNodeDataSchema = z.discriminatedUnion("kind", [
   manualTriggerNodeDataSchema,
   webhookTriggerNodeDataSchema,
+  scheduleTriggerNodeDataSchema,
   aiStepNodeDataSchema,
   ifConditionNodeDataSchema,
   httpRequestNodeDataSchema,
   filterNodeDataSchema,
   loopNodeDataSchema,
+  renderUiNodeDataSchema,
 ]);
 
 /**
@@ -285,11 +339,13 @@ export const workflowNodeSchema = z
     type: z.enum([
       "manual_trigger",
       "webhook_trigger",
+      "schedule_trigger",
       "ai_step",
       "if_condition",
       "http_request",
       "loop",
       "filter",
+      "render_ui",
     ]),
     name: nameField,
     position: z.object({
@@ -338,6 +394,21 @@ function validateUniqueVariableNames(
   }
 }
 
+function validateScheduleTriggerLimit(
+  nodes: Array<{ type: string }> | undefined,
+  ctx: z.RefinementCtx,
+) {
+  if (!nodes) return;
+  const count = nodes.filter((node) => node.type === "schedule_trigger").length;
+  if (count > MAX_SCHEDULES_PER_WORKFLOW) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["nodes"],
+      message: `A workflow can contain at most ${MAX_SCHEDULES_PER_WORKFLOW} schedule triggers`,
+    });
+  }
+}
+
 const baseWorkflowSchema = z.object({
   name: nameField,
   description: descriptionField.nullable(),
@@ -372,6 +443,7 @@ const baseWorkflowSchema = z.object({
 export const createWorkflowSchema = baseWorkflowSchema.superRefine(
   (data, ctx) => {
     validateUniqueVariableNames(data.nodes, ctx);
+    validateScheduleTriggerLimit(data.nodes, ctx);
   },
 );
 
@@ -419,12 +491,26 @@ export const updateWorkflowSchema = baseWorkflowSchema
       });
     }
     validateUniqueVariableNames(data.nodes, ctx);
+    validateScheduleTriggerLimit(data.nodes, ctx);
   });
 
 /**
  * Validates workflow rename requests.
  */
 export const renameWorkflowSchema = renameSchema;
+
+const MAX_JSON_PAYLOAD_BYTES = 256 * 1024;
+
+function boundedJsonRecordSchema(label: string) {
+  return z
+    .record(z.string(), z.unknown())
+    .refine(
+      (val) =>
+        Buffer.byteLength(JSON.stringify(val), "utf8") <=
+        MAX_JSON_PAYLOAD_BYTES,
+      `${label} exceeds 256 KB limit`,
+    );
+}
 
 /**
  * Validates manual workflow run creation payloads.
@@ -437,13 +523,7 @@ export const createWorkflowRunSchema = z.object({
     .optional()
     .default([]),
   dryRun: z.boolean().optional().default(false),
-  initialData: z
-    .record(z.string(), z.unknown())
-    .refine(
-      (val) => Buffer.byteLength(JSON.stringify(val), "utf8") <= 256 * 1024,
-      "Initial data exceeds 256 KB limit",
-    )
-    .optional(),
+  initialData: boundedJsonRecordSchema("Initial data").optional(),
 });
 
 /**
@@ -455,6 +535,7 @@ export const approveWorkflowRunSchema = z.object({
   gateId: z.string().min(1).optional(),
   approved: z.boolean(),
   feedback: z.string().max(2000).optional(),
+  userInput: boundedJsonRecordSchema("User input").optional(),
   toolDecisions: z
     .array(
       z.object({

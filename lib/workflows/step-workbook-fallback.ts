@@ -1,10 +1,12 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
+import { extractBinaryFilePayload } from "@/lib/attachments/file-payload-extractor";
+import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
 import { assertZipBufferWithinBounds } from "@/lib/utils/zip-bounds";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
-import { extractDownloadFilePayload } from "@/lib/workflows/extract-download-file-payload";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
+import type { Attachment } from "@/types/db/chat-schema";
+import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-workbook-fallback";
 
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
 
@@ -59,58 +61,10 @@ function resolveStepDownloadToolName(
   stepServerNames: Set<string>,
   runMcpTools: ToolSet,
 ): string | null {
-  const preferred = [
-    "download_file",
-    "download",
-    "get_file",
-    "export_file",
-    "read_file",
-    "get_file_content",
-    "fetch_file",
-  ];
-
-  for (const name of preferred) {
-    if (
-      isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools)
-    ) {
-      return name;
-    }
-  }
-
-  for (const name of Object.keys(runMcpTools)) {
-    if (
-      /download|export|get_file/i.test(name) &&
-      isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools)
-    ) {
-      return name;
-    }
-  }
-
-  return null;
-}
-
-/** Parameters for `applyDownloadFallbackIfMutated`. */
-export interface ApplyDownloadFallbackParams {
-  shouldTry: boolean;
-  currentWorkbookPath: string | null;
-  stepIndex: number;
-  stepName: string;
-  userId: string;
-  runId: string;
-  defaultFilename: string;
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  stepServerNames: Set<string>;
-  currentOutputIds: string[];
-  artifact: Record<string, unknown> | null;
-  applyPersistedOutput: (
-    persisted: { attachmentRow: AttachmentRow; outputAttachmentIds: string[] },
-    currentOutputIds: string[],
-  ) => {
-    currentOutputIds: string[];
-    currentRows: AttachmentRow[];
-    stepOutputAttachmentId: string;
-  };
+  const executableTools = Object.keys(runMcpTools).filter((name) =>
+    isStepToolExecutable(name, runToolSourceMap, stepServerNames, runMcpTools),
+  );
+  return resolveDownloadToolName(executableTools);
 }
 
 /**
@@ -120,7 +74,7 @@ export async function applyDownloadFallbackIfMutated(
   params: ApplyDownloadFallbackParams,
 ): Promise<{
   currentOutputIds: string[];
-  currentRows: AttachmentRow[];
+  currentRows: Attachment[];
   stepOutputAttachmentId: string;
   artifact: Record<string, unknown> | null;
 } | null> {
@@ -151,13 +105,13 @@ export async function applyDownloadFallbackIfMutated(
       },
       toolOptions,
     );
-    const downloadPayload = extractDownloadFilePayload(downloaded);
+    const downloadPayload = extractBinaryFilePayload(downloaded);
     if (!downloadPayload) return null;
 
     const persisted = await persistWorkflowArtifact(
       {
         kind: "download",
-        fileContent: downloadPayload.fileContent,
+        fileContent: downloadPayload.base64,
         filename: downloadPayload.filename || params.defaultFilename,
         stepIndex: params.stepIndex,
       },
@@ -167,7 +121,7 @@ export async function applyDownloadFallbackIfMutated(
     if (!persisted) return null;
 
     const fallbackArtifact = buildWorkbookFallbackArtifact(
-      downloadPayload.fileContent,
+      downloadPayload.base64,
       params.stepIndex,
       params.stepName,
       persisted.attachmentRow.name,

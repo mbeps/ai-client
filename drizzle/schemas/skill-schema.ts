@@ -11,16 +11,7 @@ import {
   timestampColumns,
   userForeignKeyColumn,
 } from "@/drizzle/schemas/schema-helpers";
-
-/**
- * Represents a reference file stored within a skill's bundled file tree.
- *
- * @author Maruf Bepary
- */
-export interface SkillBundledFile {
-  path: string;
-  content: string;
-}
+import type { SkillBundledFile } from "@/types/db/skill-schema";
 
 /**
  * Stores user-defined Agent Skills adhering to the Open Agent Skills specification.

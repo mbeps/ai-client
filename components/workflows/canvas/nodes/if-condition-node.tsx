@@ -3,10 +3,8 @@
 import { Handle, Position } from "@xyflow/react";
 import { GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  BaseWorkflowNode,
-  type WorkflowCanvasNodeData,
-} from "@/components/workflows/canvas/base-workflow-node";
+import { BaseWorkflowNode } from "@/components/workflows/canvas/base-workflow-node";
+import type { WorkflowCanvasNodeData } from "@/types/components/workflows/canvas/base-workflow-node";
 import type { IfConditionNodeData } from "@/types/workflows/workflow";
 
 const MODE_LABELS: Record<IfConditionNodeData["evaluationMode"], string> = {

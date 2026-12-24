@@ -9,7 +9,7 @@ vi.mock("@/lib/logger", () => {
   return { getLogger: vi.fn(() => mockLog), logger: mockLog };
 });
 
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
+import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 import { prepareChatMessages } from "@/lib/chat/prepare-chat-messages";
 
 /**

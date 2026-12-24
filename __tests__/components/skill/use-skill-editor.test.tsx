@@ -1,6 +1,13 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook as rtlRenderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createNuqsWrapper } from "@/__tests__/test-utils/nuqs-wrapper";
 import type { Skill } from "@/types/skill/skill";
+
+const renderHook: typeof rtlRenderHook = (callback, options) =>
+  rtlRenderHook(callback, {
+    ...options,
+    wrapper: options?.wrapper ?? createNuqsWrapper(),
+  });
 
 const {
   mockPush,
@@ -312,7 +319,8 @@ describe("useSkillEditor", () => {
     act(() => {
       result.current.directory.setSelectedFilePath("non-existent.md");
     });
-    expect(result.current.directory.activeContent).toBe("");
+    expect(result.current.directory.selectedFilePath).toBe("SKILL.md");
+    expect(result.current.directory.activeContent).toBe("# Instructions");
 
     // Rename and move a non-selected file
     act(() => {

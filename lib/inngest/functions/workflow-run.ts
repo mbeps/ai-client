@@ -7,13 +7,15 @@ import {
   workflowNode,
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
-import {
-  type WorkflowStreamEvent,
-  workflowRunChannel,
-} from "@/lib/inngest/workflow-run-channel";
+import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
 import { getLogger } from "@/lib/logger";
+import {
+  isUserStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import {
   extractLoopBodyMap,
   isInactiveTriggerNode,
@@ -27,17 +29,18 @@ import {
   updateActiveWorkflowRun,
 } from "@/lib/workflows/workflow-run-db";
 import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
+import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {
   WorkflowExecutionContext,
   WorkflowStepTools,
-} from "@/lib/workflows/workflow-run-helpers";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
+} from "@/types/lib/workflows/workflow-run-helpers";
 import type {
   LoopNodeData,
   WorkflowEdge,
   WorkflowNode,
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 const log = getLogger(["app", "inngest", "workflow", "run"]);
 
@@ -218,6 +221,14 @@ export const executeWorkflowRun = inngest.createFunction(
 
     const init = await step.run("initialize-workflow-run", async () => {
       const loaded = await loadAndValidateWorkflowGraph(runId);
+
+      if (await isUserStorageFull(userId)) {
+        await failWorkflowRun(runId, undefined, STORAGE_LIMIT_MESSAGE, emit, {
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+        });
+        return { cancelled: true as const, ...loaded };
+      }
+
       const initialized = await updateActiveWorkflowRun(runId, {
         status: "running",
         errorMessage: null,
@@ -266,13 +277,25 @@ export const executeWorkflowRun = inngest.createFunction(
     let activeWorkbookFilePath: string | null = null;
     let activeArtifact: ArtifactData | null = null;
 
+    const scheduleMeta = runRow.initialData?.schedule as
+      | { nodeId?: unknown }
+      | undefined;
+    const activeScheduleNodeId =
+      typeof scheduleMeta?.nodeId === "string"
+        ? scheduleMeta.nodeId
+        : undefined;
+
     for (let idx = 0; idx < sortedNodes.length; idx++) {
       const node = sortedNodes[idx];
       if (allLoopBodyNodeIds.has(node.id)) {
         continue;
       }
 
-      const eligibility = isInactiveTriggerNode(node, runRow.triggerType)
+      const eligibility = isInactiveTriggerNode(
+        node,
+        runRow.triggerType,
+        activeScheduleNodeId,
+      )
         ? "skip"
         : resolveNodeExecutionEligibility(
             node.id,

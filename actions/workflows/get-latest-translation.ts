@@ -2,13 +2,11 @@
 
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import {
-  type WorkflowTranslation,
-  workflowTranslation,
-} from "@/drizzle/schemas/workflow-schema";
+import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { WorkflowTranslation } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 

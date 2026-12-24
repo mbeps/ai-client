@@ -1,4 +1,3 @@
-import type { SkillFileReadResult } from "@/lib/skills/skill-file-types";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
 import { cleanPath } from "@/lib/skills/skill-tree-utils";
 import {
@@ -6,6 +5,7 @@ import {
   skillFilePathSchema,
 } from "@/schemas/skill/skill-file";
 import type { SkillBundledFile } from "@/types/skill/skill";
+import type { SkillFileReadResult } from "@/types/skill/skill-file-types";
 
 /**
  * Reads one file out of a skill, or `null` when the skill or path is missing.

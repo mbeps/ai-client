@@ -7,6 +7,10 @@ import {
   getExtension,
 } from "@/lib/chat/downloads/download-type-inference";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
+import type {
+  ExtractedPayloadItem,
+  PayloadContext,
+} from "@/types/lib/chat/downloads/download-payload-extractor";
 
 const TITLE_DIRECT_KEYS = [
   "filename",
@@ -25,7 +29,7 @@ const SIZE_KEYS = [
   "byte_count",
   "byteCount",
 ] as const;
-const DIRECT_URL_KEYS = [
+export const DIRECT_URL_KEYS = [
   "download_url",
   "downloadUrl",
   "file_url",
@@ -35,36 +39,19 @@ const DIRECT_URL_KEYS = [
   "href",
   "uri",
 ] as const;
-const BASE64_KEYS = [
-  "file_content",
-  "fileContent",
-  "content_base64",
-  "contentBase64",
-  "base64",
-  "file_data",
-  "fileData",
-  "blob",
-] as const;
 
-export interface ExtractedPayloadItem {
-  url: string;
-  title?: string;
-  size?: number;
-  mimeType?: string;
-}
-
-export interface PayloadContext {
-  toolName: string;
-  serverName?: string;
-  toolArgs?: unknown;
-}
-
-function isBase64String(str: string): boolean {
-  if (str.length < 20) return false;
-  const clean = str.replace(/[\r\n\s]/g, "");
-  return (
-    /^[A-Za-z0-9+/]+={0,2}$/.test(clean) || /^[A-Za-z0-9-_]+={0,2}$/.test(clean)
-  );
+/**
+ * Strips query strings and fragments so signed URLs match their base asset.
+ * // ponytail: collapses distinct query-keyed downloads (e.g. ?id=1 vs ?id=2);
+ * // upgrade to allowlisted signature param stripping if a provider uses ID queries.
+ */
+export function canonicalizeUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  } catch {
+    return url.split(/[?#]/)[0];
+  }
 }
 
 function findTitleInRecord(rec?: Record<string, unknown>): string | undefined {
@@ -95,16 +82,11 @@ function extractTitleCandidate(
 
 function extractSizeCandidate(
   record: Record<string, unknown>,
-  base64Data?: string,
 ): number | undefined {
   for (const k of SIZE_KEYS) {
     if (typeof record[k] === "number" && (record[k] as number) > 0) {
       return record[k] as number;
     }
-  }
-  if (base64Data) {
-    const cleanLen = base64Data.replace(/[\r\n\s]/g, "").length;
-    return Math.round((cleanLen * 3) / 4);
   }
   return undefined;
 }
@@ -123,6 +105,25 @@ function extractMimeCandidate(
     return EXTENSION_MIME_MAP[extension.toLowerCase()];
   }
   return undefined;
+}
+
+function extractPersistedFileRefItem(
+  record: Record<string, unknown>,
+): ExtractedPayloadItem | null {
+  if (record.s3Persisted !== true) return null;
+  if (typeof record.attachmentId !== "string" || !record.attachmentId.trim()) {
+    return null;
+  }
+
+  const title = findTitleInRecord(record);
+  const ext = getExtension(title || "");
+  return {
+    attachmentId: record.attachmentId.trim(),
+    url: "",
+    title,
+    size: extractSizeCandidate(record),
+    mimeType: extractMimeCandidate(record, ext),
+  };
 }
 
 function extractDirectUrlItem(
@@ -155,59 +156,6 @@ function extractDirectUrlItem(
   return null;
 }
 
-function hasBase64FileIndications(
-  record: Record<string, unknown>,
-  toolArgs?: unknown,
-): boolean {
-  return Boolean(
-    record.mimeType ||
-      record.contentType ||
-      record.filename ||
-      record.fileName ||
-      record.file_path ||
-      (toolArgs as Record<string, unknown> | undefined)?.file_path,
-  );
-}
-
-function findBase64Content(
-  record: Record<string, unknown>,
-  toolArgs?: unknown,
-): string | undefined {
-  for (const key of BASE64_KEYS) {
-    const val = record[key];
-    if (typeof val === "string" && isBase64String(val)) {
-      return val;
-    }
-  }
-  if (
-    typeof record.data === "string" &&
-    isBase64String(record.data) &&
-    hasBase64FileIndications(record, toolArgs)
-  ) {
-    return record.data;
-  }
-  return undefined;
-}
-
-function extractBase64DataItem(
-  record: Record<string, unknown>,
-  toolArgs?: unknown,
-): ExtractedPayloadItem | null {
-  const foundBase64 = findBase64Content(record, toolArgs);
-  if (!foundBase64) return null;
-
-  const titleCandidate = extractTitleCandidate(record, toolArgs);
-  const ext = getExtension(titleCandidate || "");
-  const mime = extractMimeCandidate(record, ext) || "application/octet-stream";
-  const cleanData = foundBase64.replace(/[\r\n\s]/g, "");
-  return {
-    url: `data:${mime};base64,${cleanData}`,
-    title: titleCandidate,
-    size: extractSizeCandidate(record, cleanData),
-    mimeType: mime,
-  };
-}
-
 function extractMcpContentItems(
   record: Record<string, unknown>,
   ctx: PayloadContext,
@@ -220,16 +168,6 @@ function extractMcpContentItems(
     const cItem = item as Record<string, unknown>;
     if (cItem.type === "text" && typeof cItem.text === "string") {
       discovered.push(...extractFromPayload(cItem.text, ctx));
-    } else if (cItem.type === "image" && typeof cItem.data === "string") {
-      const mime =
-        (typeof cItem.mimeType === "string" && cItem.mimeType) || "image/png";
-      const cleanData = cItem.data.replace(/[\r\n\s]/g, "");
-      discovered.push({
-        url: `data:${mime};base64,${cleanData}`,
-        title: extractTitleCandidate(record, ctx.toolArgs),
-        size: extractSizeCandidate(cItem, cItem.data),
-        mimeType: mime,
-      });
     } else if (
       cItem.type === "resource" &&
       typeof cItem.resource === "object" &&
@@ -276,7 +214,8 @@ function extractUrlsFromPlainText(text: string): ExtractedPayloadItem[] {
 }
 
 /**
- * Inspects any tool result payload and discovers eligible downloadable items.
+ * Inspects any tool result payload and discovers eligible downloadable items
+ * (S3-persisted file references or external hosted/storage URLs).
  *
  * @param payload - Tool result payload (object, array, JSON string, or plain text)
  * @param ctx - Tool name, optional server name, and invocation arguments
@@ -304,11 +243,11 @@ export function extractFromPayload(
 
   if (typeof parsed === "object" && parsed !== null) {
     const record = parsed as Record<string, unknown>;
-    const directItem = extractDirectUrlItem(record, ctx);
-    const base64Item = extractBase64DataItem(record, ctx.toolArgs);
+    const persistedItem = extractPersistedFileRefItem(record);
+    const directItem = persistedItem ? null : extractDirectUrlItem(record, ctx);
     return [
+      ...(persistedItem ? [persistedItem] : []),
       ...(directItem ? [directItem] : []),
-      ...(base64Item ? [base64Item] : []),
       ...extractMcpContentItems(record, ctx),
       ...extractNestedContainerItems(record, ctx),
     ];

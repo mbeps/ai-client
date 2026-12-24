@@ -1,39 +1,10 @@
 "use client";
 
 import { Handle, Position } from "@xyflow/react";
-import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import {
-  NodeStatusIndicator,
-  type WorkflowVisualNodeStatus,
-} from "@/components/workflows/canvas/node-status-indicator";
+import { NodeStatusIndicator } from "@/components/workflows/canvas/node-status-indicator";
 import { cn } from "@/lib/utils";
-import type { WorkflowNodeData } from "@/types/workflows/workflow";
-
-export interface WorkflowCanvasNodeData {
-  label: string;
-  nodeData: WorkflowNodeData;
-  status?: WorkflowVisualNodeStatus;
-  requiresFileUpload?: boolean;
-  linkedAgent?: { id: string; name: string } | null;
-  missingAgent?: boolean;
-  onConfigure?: (nodeId: string) => void;
-  onDelete?: (nodeId: string) => void;
-  readOnly?: boolean;
-  [key: string]: unknown;
-}
-
-export interface BaseWorkflowNodeProps {
-  id: string;
-  selected?: boolean;
-  data: WorkflowCanvasNodeData;
-  icon: ReactNode;
-  accentClassName?: string;
-  hasTargetHandle?: boolean;
-  hasSourceHandle?: boolean;
-  customSourceHandles?: ReactNode;
-  children?: ReactNode;
-}
+import type { BaseWorkflowNodeProps } from "@/types/components/workflows/canvas/base-workflow-node";
 
 /**
  * Shared visual node shell with typed handles, variable badge, and live status ring.

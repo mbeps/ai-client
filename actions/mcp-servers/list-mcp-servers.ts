@@ -66,6 +66,7 @@ export const listMcpServers = defineAction(
             url: mcpServer.url,
             headers: userMcpServerInstall.headers,
             enabled: userMcpServerInstall.enabled,
+            alwaysOn: userMcpServerInstall.alwaysOn,
             isPublic: mcpServer.isPublic,
             authType: mcpServer.authType,
             oauthClientId: userMcpServerInstall.oauthClientId,
@@ -106,6 +107,7 @@ export const listMcpServers = defineAction(
         url: r.url,
         headers: r.headers,
         enabled: r.enabled,
+        alwaysOn: r.alwaysOn,
         isPublic: false, // Subscriber cannot publish someone else's public tool
         authType: (r.authType as "headers" | "oauth" | "none") ?? "none",
         oauthClientId: r.oauthClientId ?? null,

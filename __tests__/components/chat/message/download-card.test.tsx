@@ -2,10 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
+import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import { DownloadCard } from "@/components/chat/message/download-card";
 import * as downloadUtil from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
 
+vi.mock("@/actions/attachments/get-attachment-url", () => ({
+  getAttachmentUrl: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 describe("DownloadCard", () => {
@@ -54,9 +58,49 @@ describe("DownloadCard", () => {
     downloadSpy.mockRestore();
   });
 
+  it("resolves an attachment URL on demand before downloading", async () => {
+    const download = vi.spyOn(downloadUtil, "downloadFile").mockResolvedValue();
+    const url = "https://storage.local/signed/report.xlsx";
+    vi.mocked(getAttachmentUrl).mockResolvedValueOnce({
+      ok: true,
+      value: { url },
+    });
+
+    try {
+      render(<DownloadCard item={{ ...mockItem, url: "", attachmentId: "attachment" }} />);
+      expect(getAttachmentUrl).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button"));
+      expect(getAttachmentUrl).toHaveBeenCalledExactlyOnceWith("attachment");
+      expect(download).toHaveBeenCalledExactlyOnceWith(url, mockItem.title);
+    } finally {
+      download.mockRestore();
+    }
+  });
+
+  it("reports an attachment URL lookup failure without attempting a download", async () => {
+    const download = vi.spyOn(downloadUtil, "downloadFile").mockResolvedValue();
+    vi.mocked(getAttachmentUrl).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Attachment not found" },
+    });
+
+    try {
+      render(<DownloadCard item={{ ...mockItem, url: "", attachmentId: "missing" }} />);
+      const card = screen.getByRole("button");
+      await userEvent.click(card);
+      expect(download).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith("Failed to download file. Please try again.");
+      expect(card).toBeEnabled();
+    } finally {
+      download.mockRestore();
+    }
+  });
+
   it("supports keyboard Enter and Space activation natively on the button", async () => {
+    const firstDownload = Promise.withResolvers<void>();
     const downloadSpy = vi
       .spyOn(downloadUtil, "downloadFile")
+      .mockReturnValueOnce(firstDownload.promise)
       .mockResolvedValue();
     const user = userEvent.setup();
 
@@ -67,9 +111,11 @@ describe("DownloadCard", () => {
     });
     card.focus();
     await user.keyboard("{Enter}");
+    await waitFor(() => expect(card).toBeDisabled());
     expect(downloadSpy).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => expect(card).toBeEnabled());
+    firstDownload.resolve();
+    await waitFor(() => expect(card).not.toBeDisabled());
     card.focus();
     await user.keyboard(" ");
     expect(downloadSpy).toHaveBeenCalledTimes(2);

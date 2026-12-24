@@ -1,19 +1,23 @@
-import { generateText, isStepCount, type LanguageModel } from "ai";
+import { generateText, isStepCount } from "ai";
 import { env } from "@/config/env";
 import { RAG_CONFIG } from "@/config/rag";
 import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
-import {
-  type ExploreKbGraphResult,
-  exploreKbGraph,
-  type KbGraphDocumentNode,
-} from "@/lib/rag/explore-kb-graph";
+import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
-import {
-  buildKbSubagentTools,
-  type KbSubagentCitationInput,
-  type KbSubagentRelatedDoc,
-} from "@/lib/rag/kb-subagent-tools";
+import { buildKbSubagentTools } from "@/lib/rag/kb-subagent-tools";
+import type {
+  ExploreKbGraphResult,
+  KbGraphDocumentNode,
+} from "@/types/lib/rag/explore-kb-graph";
+import type {
+  KbSubagentCitationInput,
+  KbSubagentRelatedDoc,
+} from "@/types/lib/rag/kb-subagent-tools";
+import type {
+  RunKbSubagentParams,
+  RunKbSubagentResult,
+} from "@/types/lib/rag/run-kb-subagent";
 
 const log = getLogger(["app", "rag", "subagent"]);
 
@@ -29,62 +33,6 @@ const KB_SUBAGENT_FILE_READ_PROMPT =
   "Your task is to answer the user's inquiry accurately, concisely, and exclusively using facts from the attached knowledge base. " +
   "You have access to tools: 'explore_kb_graph' to inspect document catalogs and relationships, and 'read_kb_document' to read document sections using TOC outlines and chunk ranges. " +
   "Navigate the catalog, inspect document outlines, and read relevant sections before formulating your answer without inventing facts.";
-
-/**
- * Parameters for executing the isolated Knowledge Base subagent.
- *
- * @author Maruf Bepary
- */
-export interface RunKbSubagentParams {
-  /** User's natural language search query. */
-  query: string;
-  /** List of knowledge base IDs attached to the conversation. */
-  targetKbIds: string[];
-  /** Authenticated user identifier for credential and provider lookup. */
-  userId: string;
-  /** Language model instance to drive the internal subagent tool loop (e.g. worker model or orchestrator fallback). */
-  model?: LanguageModel;
-  /** Total token context window of the executing model for budget guarding (defaults to 16,384). */
-  contextWindow?: number;
-  /** Optional cancellation signal to terminate subagent execution. */
-  abortSignal?: AbortSignal;
-}
-
-/**
- * Result returned by the Knowledge Base reader subagent.
- *
- * @author Maruf Bepary
- */
-export interface RunKbSubagentResult {
-  /** Synthesized answer formulated by the isolated subagent from retrieved facts. */
-  answer?: string;
-  /** Normalized citations preserved for UI citation pills and preview components. */
-  results: Array<{
-    /** Extracted textual excerpt or chunk content. */
-    content: string;
-    /** Relative relevance score (from RRF or vector similarity). */
-    relevanceScore: number;
-    /** Unique document UUID. */
-    documentId: string;
-    /** Original filename of the document. */
-    documentName: string;
-    /** Knowledge base UUID where the document resides. */
-    kbId?: string;
-    /** Knowledge base human-readable name. */
-    kbName?: string;
-  }>;
-  /** Discovered relationship edges relevant to the synthesized response. */
-  relatedDocuments?: Array<{
-    /** Source document display name. */
-    sourceDocName: string;
-    /** Target document display name. */
-    targetDocName: string;
-    /** Directed semantic relationship (e.g., references, supersedes, supplements, contradicts, depicts). */
-    relationType: string;
-    /** Grounding reason for the semantic relationship. */
-    reason: string;
-  }>;
-}
 
 interface InitialKbHit {
   documentId: string;

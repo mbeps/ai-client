@@ -10,6 +10,7 @@ import { renameWorkflow } from "@/actions/workflows/rename-workflow";
 import { AgentOptions } from "@/components/agent/agent-options";
 import { KnowledgebaseOptions } from "@/components/knowledgebase/knowledgebase-options";
 import { WorkflowOptions } from "@/components/workflows/editor/workflow-options";
+import { ROUTES } from "@/config/routes";
 import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { WorkflowItem } from "@/types/workflows/workflow";
@@ -84,7 +85,7 @@ describe("Entity option commands", () => {
       renameWorkflow,
       deleteWorkflow,
       { name: "Updated" },
-      "/workflows",
+      ROUTES.WORKFLOWS.AUTOMATIONS.path,
     ],
   ] as const)(
     "uses the matching rename and delete actions for %s",

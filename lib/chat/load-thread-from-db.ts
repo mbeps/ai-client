@@ -7,35 +7,10 @@ import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
 import { downloadObject } from "@/lib/storage/download-object";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
-
-/**
- * A single message in the server-loaded thread, with presigned attachment URLs.
- * @author Maruf Bepary
- */
-export type ThreadAttachment = {
-  id: string;
-  name: string;
-  url: string;
-  type: string;
-  /** S3 object key — used by the get_file_url tool for on-demand resolution. */
-  key: string;
-  extractedText?: string | null;
-};
-
-/**
- * Represents thread message.
- *
- * @author Maruf Bepary
- */
-export type ThreadMessage = {
-  id: string;
-  role: "user" | "assistant" | "system";
-  content: string;
-  parentId: string | null;
-  metadata: string | null;
-  createdAt: Date;
-  attachments?: ThreadAttachment[];
-};
+import type {
+  ThreadAttachment,
+  ThreadMessage,
+} from "@/types/lib/chat/load-thread-from-db";
 
 /**
  * Loads the active conversation branch for a chat directly from the database.
@@ -119,15 +94,17 @@ export async function loadThreadFromDb(
       ),
     );
 
+  const roleByMessageId = new Map(branch.map((m) => [m.id, m.role]));
   const byMessage = new Map<string, ThreadAttachment[]>();
   await Promise.all(
     attRows.map(async (a) => {
       if (a.messageId === null) return;
       const type = classifyAttachmentType(a.name, a.mimeType);
-      // Only images need eager URLs for vision model messages; convert localhost
-      // S3 endpoints to base64 so external cloud LLMs can view local images.
+      const isUserMessage = roleByMessageId.get(a.messageId) === "user";
+      // Only user-uploaded images need eager URLs for vision model messages;
+      // agent-generated outputs stay as S3 keys so cloud LLMs never see them as prompt inputs.
       const url =
-        resolveImages && type === "image"
+        resolveImages && isUserMessage && type === "image"
           ? await resolveImageUrl(a.key, a.mimeType)
           : "";
       const list = byMessage.get(a.messageId) ?? [];

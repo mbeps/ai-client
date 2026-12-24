@@ -159,5 +159,28 @@ describe("getMcpTools", () => {
 
     expect(Object.keys(tools)).toEqual([]);
   });
+
+  it("matches all non-blocked tools when selectedTools contains server wildcard", async () => {
+    connectServerMock.mockResolvedValueOnce({
+      serverId: "s1",
+      serverName: "server-1",
+      tools: {
+        allowedTool: { description: "Allowed" },
+        blockedTool: { description: "Blocked" },
+      },
+      close: vi.fn(),
+    });
+
+    const servers = [
+      { id: "s1", name: "server-1", blockedTools: ["blockedTool"] },
+    ] as McpServerConfig[];
+
+    const { tools } = await getMcpTools(servers, [
+      "internal:tool:manage_artifact",
+      "s1:tool:*",
+    ]);
+
+    expect(Object.keys(tools)).toEqual(["allowedTool"]);
+  });
 });
 

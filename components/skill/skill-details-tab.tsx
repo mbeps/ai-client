@@ -8,24 +8,7 @@ import { LoadingSwap } from "@/components/ui/loading-swap";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SKILL_DESCRIPTION_MAX_LENGTH } from "@/schemas/skill/skill";
-
-/**
- * Props for the SkillDetailsTab component.
- *
- * @author Maruf Bepary
- */
-export interface SkillDetailsTabProps {
-  displayName: string;
-  onDisplayNameChange: (value: string) => void;
-  name: string;
-  onNameChange: (value: string) => void;
-  description: string;
-  onDescriptionChange: (value: string) => void;
-  enabled: boolean;
-  onEnabledChange: (value: boolean) => void;
-  onSave: () => Promise<void> | void;
-  isSaving: boolean;
-}
+import type { SkillDetailsTabProps } from "@/types/components/skill/skill-details-tab";
 
 /**
  * Skill details tab for viewing and updating skill configuration,
@@ -58,7 +41,7 @@ export function SkillDetailsTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 max-md:flex-col max-md:items-start">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold">Details</h3>
           <p className="text-muted-foreground text-sm">

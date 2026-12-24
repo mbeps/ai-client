@@ -8,8 +8,10 @@ import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { registerArtifactTool } from "@/lib/chat/register-artifact-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
 import { registerMcpTools } from "@/lib/chat/register-mcp-tools";
+import { registerUiTemplateTool } from "@/lib/chat/register-ui-template-tool";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
+import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { getLogger } from "@/lib/logger";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
@@ -18,14 +20,21 @@ import {
   filterSkillRowsForScope,
   resolveContextSkills,
 } from "@/lib/skills/resolve-context-skills";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import {
+  isStepInteractiveUiEnabled,
+  resolveEffectiveCanvasMode,
+  resolveStepCanvasPolicy,
+} from "@/lib/workflows/step-tool-filtering";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillRow } from "@/types/skill/skill-row";
-import type {
-  WorkflowCanvasConfig,
-  WorkflowNode,
+import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
+import {
+  DEFAULT_WORKFLOW_CANVAS_CONFIG,
+  type WorkflowCanvasConfig,
+  type WorkflowNode,
 } from "@/types/workflows/workflow";
 
 const log = getLogger(["app", "workflows", "context"]);
@@ -151,6 +160,28 @@ async function fetchWorkflowKbContext(params: {
     });
   }
   return "";
+}
+
+function hasInteractiveUiNode(
+  nodes: WorkflowNode[],
+  workflowRow: LoadWorkflowContextArgs["workflowRow"],
+  stepToolIds: string[],
+): boolean {
+  const effectiveCanvasConfig =
+    workflowRow.canvasConfig ?? DEFAULT_WORKFLOW_CANVAS_CONFIG;
+  const mergedTools = [...(workflowRow.tools ?? []), ...stepToolIds];
+  return nodes.some((n) => {
+    if (n.data.kind !== "ai_step") return false;
+    const canvasPolicy = resolveStepCanvasPolicy(
+      resolveEffectiveCanvasMode(n.data),
+      effectiveCanvasConfig,
+    );
+    return isStepInteractiveUiEnabled(
+      n.data,
+      { tools: mergedTools },
+      canvasPolicy,
+    );
+  });
 }
 
 /**
@@ -285,8 +316,21 @@ export async function loadWorkflowContext({
     anyNodeRequestsArtifact;
 
   if (effectiveArtifactToolSelected) {
-    Object.assign(mcpTools, registerArtifactTool());
+    Object.assign(mcpTools, registerArtifactTool(userId));
     toolSourceMap.manage_artifact = "Internal";
+  }
+
+  const availableUiTemplates: UiTemplateSummary[] = hasInteractiveUiNode(
+    nodes,
+    workflowRow,
+    stepToolIds,
+  )
+    ? await loadEnabledUiTemplateSummaries(userId)
+    : [];
+
+  if (capTools && availableUiTemplates.length > 0) {
+    Object.assign(mcpTools, registerUiTemplateTool(userId));
+    toolSourceMap.load_ui_template = "Internal";
   }
 
   if (readyStepKbIds.length > 0) {
@@ -313,6 +357,7 @@ export async function loadWorkflowContext({
     availableSkills,
     selectedSkills,
     linkedSubagents,
+    availableUiTemplates,
     mcpTools,
     toolSourceMap,
     toolServerIdMap,

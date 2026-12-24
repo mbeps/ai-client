@@ -4,26 +4,7 @@ import { Loader2, Save } from "lucide-react";
 import { useMemo } from "react";
 import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { Button } from "@/components/ui/button";
-import type { McpServer } from "@/types/mcp/mcp-server";
-
-/**
- * Props for the ToolsConfigTab component.
- */
-export interface ToolsConfigTabProps {
-  mcpServers: McpServer[];
-  selectedTools: Set<string>;
-  onToggleTool: (serverId: string, toolName: string) => void;
-  onBulkSelect: (
-    serverId: string,
-    toolNames: string[],
-    enabled: boolean,
-  ) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  description?: string;
-  disabled?: boolean;
-}
+import type { ToolsConfigTabProps } from "@/types/components/shared/tools-config-tab";
 
 /**
  * Shared default tools configuration tab for an Agent or Project.

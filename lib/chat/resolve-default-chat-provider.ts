@@ -1,6 +1,6 @@
 import { resolveDefaultProvider } from "@/lib/providers/resolve-default-provider";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Resolves the default chat model configured in user settings.

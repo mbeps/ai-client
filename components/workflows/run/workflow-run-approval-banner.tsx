@@ -1,31 +1,11 @@
 "use client";
 
-import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, ShieldAlert, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type {
-  WorkflowNode,
-  WorkflowNodeRunState,
-  WorkflowRunStatus,
-} from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunApprovalBanner}. */
-export interface WorkflowRunApprovalBannerProps {
-  status: WorkflowRunStatus;
-  currentNode?: WorkflowNode | null;
-  nodeState?: WorkflowNodeRunState;
-  onSubmitReview: (
-    approved: boolean,
-    feedback?: string,
-  ) => Promise<void> | void;
-  onSubmitToolDecisions: (
-    approved: boolean,
-    toolDecisions: Record<string, boolean>,
-  ) => Promise<void> | void;
-  isSubmitting: boolean;
-}
+import type { WorkflowRunApprovalBannerProps } from "@/types/components/workflows/run/workflow-run-approval-banner";
 
 /**
  * Interactive banner surfacing human review gates and pending tool call approval requests.
@@ -34,6 +14,9 @@ export function WorkflowRunApprovalBanner({
   status,
   currentNode,
   nodeState,
+  hasInteractiveUiGate = false,
+  isFormVisible = true,
+  onOpenForm,
   onSubmitReview,
   onSubmitToolDecisions,
   isSubmitting,
@@ -66,33 +49,64 @@ export function WorkflowRunApprovalBanner({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            placeholder="Optional review feedback or guidance..."
-            className="bg-background max-w-md flex-1 text-sm"
-          />
-          <Button
-            type="button"
-            size="sm"
-            disabled={isSubmitting}
-            onClick={() => onSubmitReview(true, feedback)}
-          >
-            <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-            Approve &amp; Continue
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={isSubmitting}
-            onClick={() => onSubmitReview(false, feedback)}
-          >
-            <XCircle className="mr-1.5 h-3.5 w-3.5" />
-            Reject &amp; Stop
-          </Button>
-        </div>
+        {hasInteractiveUiGate ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground text-sm">
+              Complete the form below to continue, or Reject &amp; Stop.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {!isFormVisible && onOpenForm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onOpenForm}
+                >
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                  Open Form
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => onSubmitReview(false)}
+              >
+                <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                Reject &amp; Stop
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              placeholder="Optional review feedback or guidance..."
+              className="bg-background max-w-md flex-1 text-sm"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => onSubmitReview(true, feedback)}
+            >
+              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+              Approve &amp; Continue
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => onSubmitReview(false, feedback)}
+            >
+              <XCircle className="mr-1.5 h-3.5 w-3.5" />
+              Reject &amp; Stop
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

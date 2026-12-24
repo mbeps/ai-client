@@ -3,13 +3,7 @@
 import { Download, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 import { downloadFile } from "@/lib/utils/download-file";
-
-/** Props for {@link WorkflowRunFilesSection}. */
-export interface WorkflowRunFilesSectionProps {
-  inputAttachmentIds?: string[];
-  outputAttachmentIds?: string[];
-  attachmentMeta: Record<string, { url: string; name: string }>;
-}
+import type { WorkflowRunFilesSectionProps } from "@/types/components/workflows/run/workflow-run-files-section";
 
 function AttachmentDownloadList({
   ids,

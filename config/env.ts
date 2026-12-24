@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Env } from "@/types/config/env";
 
 function positiveIntEnv(defaultValue: number, min = 1) {
   return z.preprocess(
@@ -36,12 +37,7 @@ export const clientEnvSchema = z.object({
 /**
  * Supported Knowledge Base RAG retrieval and ingestion strategies.
  */
-const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
-
-/**
- * Union type of supported RAG modes.
- */
-export type RagMode = (typeof RAG_MODES)[number];
+export const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
 
 /**
  * Base Zod validation schema for server environment variables.
@@ -97,6 +93,14 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
+  MAX_STORAGE_MB: z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number()
+      .int("Must be an integer")
+      .min(1, "Must be at least 1")
+      .optional(),
+  ),
 
   // App
   NEXT_RUNTIME: z.enum(["nodejs", "edge"]).optional(),
@@ -121,6 +125,11 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   RAG_MODE: z.enum(RAG_MODES).default("hybrid"),
   QDRANT_URL: optionalUrlEnv(),
   QDRANT_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  KB_OCR_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  KB_OCR_PAGES_PER_BATCH: positiveIntEnv(5, 1),
 });
 
 /**
@@ -148,20 +157,6 @@ export const serverEnvSchema = baseServerEnvSchema.superRefine((data, ctx) => {
     });
   }
 });
-
-/**
- * Inferred type of validated server-side environment variables.
- *
- * @author Maruf Bepary
- */
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
-
-/**
- * Global validated environment configuration type covering all application secrets and URLs.
- *
- * @author Maruf Bepary
- */
-export type Env = ServerEnv;
 
 /**
  * Validates environment variables according to active runtime context.
@@ -210,6 +205,7 @@ export function validateEnv(
         S3_ACCESS_KEY: process.env.S3_ACCESS_KEY,
         S3_SECRET_KEY: process.env.S3_SECRET_KEY,
         S3_BUCKET: process.env.S3_BUCKET,
+        MAX_STORAGE_MB: process.env.MAX_STORAGE_MB,
         NODE_ENV: process.env.NODE_ENV,
         VITEST: process.env.VITEST,
         NEXT_RUNTIME: process.env.NEXT_RUNTIME,
@@ -224,6 +220,8 @@ export function validateEnv(
         RAG_MODE: process.env.RAG_MODE,
         QDRANT_URL: process.env.QDRANT_URL,
         QDRANT_API_KEY: process.env.QDRANT_API_KEY,
+        KB_OCR_ENABLED: process.env.KB_OCR_ENABLED,
+        KB_OCR_PAGES_PER_BATCH: process.env.KB_OCR_PAGES_PER_BATCH,
       }
     : {
         NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD:

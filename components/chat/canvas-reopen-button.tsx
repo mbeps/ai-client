@@ -9,35 +9,32 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-/**
- * Represents canvas reopen button props.
- *
- * @author Maruf Bepary
- */
 interface CanvasReopenButtonProps {
   onReopen: () => void;
 }
 
 /**
- * Floating button to reopen the canvas artifact panel when it is closed.
+ * Floating top-right button to open the chat right sidebar when it is closed.
  */
 export function CanvasReopenButton({ onReopen }: CanvasReopenButtonProps) {
   return (
     <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
-            className="bg-background/80 hover:bg-accent absolute top-3 right-3 z-30 size-7 cursor-pointer rounded-md shadow-xs backdrop-blur-xs transition-colors"
-            onClick={onReopen}
-            aria-label="Open canvas"
-          >
-            <PanelRight className="text-muted-foreground size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="left">Open canvas</TooltipContent>
-      </Tooltip>
+      <div className="absolute top-3 right-3 z-30">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              className="bg-background/80 hover:bg-accent size-7 cursor-pointer rounded-md shadow-xs backdrop-blur-xs transition-colors"
+              onClick={onReopen}
+              aria-label="Open panel"
+            >
+              <PanelRight className="text-muted-foreground size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">Open panel</TooltipContent>
+        </Tooltip>
+      </div>
     </TooltipProvider>
   );
 }

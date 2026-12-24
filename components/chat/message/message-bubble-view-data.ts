@@ -1,6 +1,7 @@
 import { extractCitations } from "@/lib/chat/extract-citations";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import type { Citation } from "@/types/chat/citation";
+import type { MessageBubbleViewData } from "@/types/components/chat/message/message-bubble-view-data";
 import type { Message } from "@/types/message/message";
 import type { ParsedMessageMetadata } from "@/types/message/metadata";
 
@@ -49,24 +50,6 @@ function deriveAssistantViewData(
     assistantId: parsedMetadata.assistantId,
     displayContent: message.content,
   };
-}
-
-/**
- * Represents message bubble view data.
- *
- * @author Maruf Bepary
- */
-export interface MessageBubbleViewData {
-  parsedMetadata: ParsedMessageMetadata;
-  promptMeta: ParsedMessageMetadata["promptMeta"];
-  selectedKbIds: string[];
-  selectedSkillIds: string[];
-  toolData: ParsedMessageMetadata["toolData"];
-  promptIds: string[];
-  modelName: string | null;
-  assistantId?: string;
-  citations: Citation[];
-  displayContent: string;
 }
 
 /**

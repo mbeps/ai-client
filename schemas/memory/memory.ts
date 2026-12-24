@@ -19,6 +19,7 @@ export const createMemorySchema = z.object({
     .trim()
     .min(1, "Memory content cannot be empty")
     .max(2000, "Memory must be at most 2000 characters"),
+  projectId: z.uuid("Invalid project ID").nullable().optional(),
 });
 
 /**
@@ -58,25 +59,10 @@ export const saveMemoryToolSchema = z.object({
     .describe(
       "The concise fact, user preference, or enduring detail to remember across conversations.",
     ),
+  scope: z
+    .enum(["project", "global"])
+    .optional()
+    .describe(
+      'Where to save this memory when inside a project chat: "project" (default) for project-specific facts/decisions, or "global" for personal preferences across all chats. Ignored outside a project.',
+    ),
 });
-
-/**
- * Input payload shape for creating a new persistent memory item.
- *
- * @author Maruf Bepary
- */
-export type CreateMemoryInput = z.infer<typeof createMemorySchema>;
-
-/**
- * Input payload shape for updating an existing persistent memory item.
- *
- * @author Maruf Bepary
- */
-export type UpdateMemoryInput = z.infer<typeof updateMemorySchema>;
-
-/**
- * Input payload shape for batch deleting persistent memory items.
- *
- * @author Maruf Bepary
- */
-export type DeleteMemoriesInput = z.infer<typeof deleteMemoriesSchema>;

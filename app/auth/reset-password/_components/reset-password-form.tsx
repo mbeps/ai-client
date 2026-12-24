@@ -26,10 +26,8 @@ import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type ResetPasswordForm as ResetPasswordFormValues,
-  resetPasswordSchema,
-} from "@/schemas/auth/reset-password";
+import { resetPasswordSchema } from "@/schemas/auth/reset-password";
+import type { ResetPasswordForm as ResetPasswordFormValues } from "@/types/schemas/auth/reset-password";
 
 /**
  * Password reset form component that completes the password recovery flow using a signed token.

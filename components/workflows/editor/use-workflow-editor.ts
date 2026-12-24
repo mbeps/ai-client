@@ -24,17 +24,11 @@ import {
   extractLoopBodyMap,
   validateAndSortWorkflowGraph,
 } from "@/lib/workflows/dag-planner";
+import type { UseWorkflowEditorParams } from "@/types/components/workflows/editor/use-workflow-editor";
 import type {
   WorkflowNode,
   WorkflowNodeType,
 } from "@/types/workflows/workflow";
-
-/** Params for {@link useWorkflowEditor}. */
-export interface UseWorkflowEditorParams {
-  id: string;
-  isNew: boolean;
-  handleApiError: (err: unknown, fallbackMessage?: string) => boolean;
-}
 
 /**
  * Orchestrates visual DAG workflow graph manipulation, validation, saving, runs, and deletion.

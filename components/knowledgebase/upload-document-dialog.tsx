@@ -11,9 +11,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { RagMode } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { useUserModels } from "@/hooks/use-user-models";
+import type { RagMode } from "@/types/config/env";
 
 /**
  * Represents upload document dialog props.

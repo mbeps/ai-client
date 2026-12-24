@@ -1,6 +1,5 @@
 import {
   act,
-  render,
   renderHook,
   screen,
   waitFor,
@@ -9,6 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
 import { ModelTable } from "@/components/settings/providers/model-table";
@@ -150,6 +150,9 @@ describe("ModelTableRow", () => {
     const modelCell = labelElement.closest("td");
     expect(modelCell).toHaveClass("max-w-[260px]");
     expect(modelCell).toHaveClass("md:max-w-[320px]");
+
+    const providerCell = screen.getByText("OpenRouter").closest("td");
+    expect(providerCell).toHaveClass("hidden", "2xl:table-cell");
 
     const typeBadge = screen.getByText("chat");
     expect(typeBadge).toHaveClass("capitalize");

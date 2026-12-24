@@ -348,14 +348,16 @@ describe("Workflow Server Actions", () => {
       .mockResolvedValueOnce([
         { workflowId: WF_ID, type: "manual_trigger" },
         { workflowId: WF_ID, type: "webhook_trigger" },
+        { workflowId: WF_ID, type: "schedule_trigger" },
       ]);
 
     const res = await listWorkflows();
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value[0].nodeCount).toBe(2);
+      expect(res.value[0].nodeCount).toBe(3);
       expect(res.value[0].hasManualTrigger).toBe(true);
       expect(res.value[0].hasWebhookTrigger).toBe(true);
+      expect(res.value[0].hasScheduleTrigger).toBe(true);
       expect(res.value[1].nodeCount).toBe(0);
     }
   });

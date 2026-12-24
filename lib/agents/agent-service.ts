@@ -6,7 +6,6 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import {
-  type SubagentLinkTx,
   validateAgentCanBecomeOrchestrator,
   validateTargetSubagentIds,
   withSubagentLinkLock,
@@ -21,6 +20,7 @@ import { ok } from "@/lib/result/ok";
 import { createAgentSchema, updateAgentSchema } from "@/schemas/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "services", "agent"]);

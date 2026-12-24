@@ -8,6 +8,7 @@ describe("MemoryCard", () => {
   const mockMemory: Memory = {
     id: "mem-1",
     userId: "user-1",
+    projectId: null,
     content: "User loves Tailwind CSS and TypeScript",
     createdAt: new Date("2026-01-01T12:00:00Z"),
     updatedAt: new Date("2026-01-01T12:00:00Z"),
@@ -81,6 +82,19 @@ describe("MemoryCard", () => {
     await user.click(checkbox);
 
     expect(handleToggleSelect).toHaveBeenCalledWith(mockMemory);
+  });
+
+  it("renders optional badge in footer when provided", () => {
+    render(
+      <MemoryCard
+        memory={{ ...mockMemory, projectId: "proj-1" }}
+        badge="Alpha"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
   });
 });
 

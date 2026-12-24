@@ -130,11 +130,32 @@ export const chatSchema = z.object({
   agentId: agentIdOrBuiltInField.nullable().optional(),
   workflowId: idField.nullable().optional(),
   knowledgebaseId: idField.nullable().optional(),
+  forkedFromChatId: idField.nullable().optional(),
+  forkedFromMessageId: idField.nullable().optional(),
+  forkPointMessageId: idField.nullable().optional(),
+  forkGroupId: idField.nullable().optional(),
   projectName: z.string().optional(),
   agentName: z.string().optional(),
   createdAt: dateField.optional(),
   updatedAt: z.date(),
   currentLeafId: idField.nullable(),
+});
+
+/**
+ * Validates input for forking a chat from a specific persisted message.
+ */
+export const forkChatSchema = z.object({
+  chatId: idField,
+  messageId: idField,
+  title: z.string().trim().min(1).max(255).optional(),
+});
+
+/**
+ * Validates input for duplicating an entire chat into an independent copy.
+ */
+export const duplicateChatSchema = z.object({
+  chatId: idField,
+  title: z.string().trim().min(1).max(255).optional(),
 });
 
 /**

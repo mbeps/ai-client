@@ -16,35 +16,7 @@ import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-
-/**
- * Props for MarkdownTabEditor component.
- * Supports 3 integrated tabs: Rich Text (BlockNote), Raw Text, and Markdown Preview.
- *
- * @author Maruf Bepary
- */
-export interface MarkdownTabEditorProps {
-  /** Current markdown text value */
-  value: string;
-  /** Callback fired when content changes in Raw or Rich Text mode */
-  onChange: (value: string) => void;
-  /** Placeholder text for Raw and Rich Text modes */
-  placeholder?: string;
-  /** Additional container className */
-  className?: string;
-  /** Additional textarea className */
-  textareaClassName?: string;
-  /** Minimum height class (e.g. "min-h-[280px]") */
-  minHeight?: string;
-  /** Maximum height class (e.g. "max-h-[600px]") */
-  maxHeight?: string;
-  /** Disabled state */
-  disabled?: boolean;
-  /** Default active tab: "rich" (default), "raw", or "preview" (accepts "blocknote" as alias) */
-  defaultTab?: "rich" | "raw" | "preview" | "blocknote";
-  /** Optional ref forwarded to raw textarea */
-  textareaRef?: React.Ref<HTMLTextAreaElement>;
-}
+import type { MarkdownTabEditorProps } from "@/types/components/shared/markdown-tab-editor";
 
 /**
  * Inner editor component using BlockNote.
@@ -288,7 +260,7 @@ export function MarkdownTabEditor({
       <Tabs defaultValue={normalizedDefaultTab} className="w-full">
         {/* Integrated Toolbar Header with Seamless Grey Background */}
         <div className="border-border/70 bg-muted/60 dark:bg-muted/30 flex items-center justify-between border-b px-3 py-2">
-          <TabsList className="h-auto gap-1 border-0 bg-transparent p-0 shadow-none">
+          <TabsList className="h-auto gap-1 border-0 bg-transparent p-0 shadow-none max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
             <TabsTrigger
               value="rich"
               className="text-muted-foreground hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground h-8 cursor-pointer gap-2 rounded-md border-0 border-transparent px-3.5 py-1.5 text-sm font-medium shadow-none transition-all data-[state=active]:border-0 data-[state=active]:border-transparent data-[state=active]:shadow-xs dark:data-[state=active]:border-transparent"

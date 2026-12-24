@@ -11,11 +11,9 @@ import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { getLogger } from "@/lib/logger";
 import { applyRRF } from "@/lib/rag/apply-rrf";
 import { embedQuery } from "@/lib/rag/embed-query";
-import {
-  deletePointsByDocumentId,
-  searchKeywordChunks,
-  searchSemanticVectors,
-} from "@/lib/rag/qdrant-client";
+import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
+import { searchKeywordChunks } from "@/lib/rag/qdrant/search-keyword-chunks";
+import { searchSemanticVectors } from "@/lib/rag/qdrant/search-semantic-vectors";
 import type { ChunkResult, ScoredChunk } from "@/types/rag/chunk-result";
 
 const log = getLogger(["app", "rag", "search"]);

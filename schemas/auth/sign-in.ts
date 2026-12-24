@@ -17,12 +17,3 @@ export const signInSchema = z.object({
   email: emailField,
   password: requiredPasswordField,
 });
-
-/**
- * TypeScript type inferred from signInSchema.
- * Used for type-safe form state, validation results, and API payloads in sign-in flows.
- * Includes email and password fields.
- *
- * @author Maruf Bepary
- */
-export type SignInForm = z.infer<typeof signInSchema>;

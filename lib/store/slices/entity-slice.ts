@@ -1,8 +1,5 @@
 import type { StateCreator } from "zustand";
-import {
-  type AgentRowWithUsage,
-  listAgents,
-} from "@/actions/agents/list-agents";
+import { listAgents } from "@/actions/agents/list-agents";
 import { discoverAllPrompts } from "@/actions/mcp/discover-all-prompts";
 import { listMcpServers } from "@/actions/mcp-servers/list-mcp-servers";
 import { listPublicMcpServers } from "@/actions/mcp-servers/list-public-mcp-servers";
@@ -15,6 +12,7 @@ import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
+import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
 import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
 import type { AppError } from "@/types/error/app-error";
@@ -222,6 +220,8 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     promptMode: (row.promptMode as "all" | "none" | "specific") ?? "all",
     promptIds: row.promptIds ?? [],
     subagentIds: row.subagentIds ?? [],
+    memoryEnabled: row.memoryEnabled ?? true,
+    autoSaveMemory: row.autoSaveMemory ?? true,
     knowledgebaseId: row.knowledgebaseId ?? null,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -245,6 +245,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     nodeCount: row.nodeCount ?? 0,
     hasManualTrigger: Boolean(row.hasManualTrigger),
     hasWebhookTrigger: Boolean(row.hasWebhookTrigger),
+    hasScheduleTrigger: Boolean(row.hasScheduleTrigger),
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),
@@ -422,6 +423,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       oauthScope: r.oauthScope ?? undefined,
       oauthConnected: r.oauthConnected ?? false,
       enabled: r.enabled,
+      alwaysOn: Boolean(r.alwaysOn),
       isPublic: r.isPublic,
       autoApprovedTools: r.autoApprovedTools ?? [],
       blockedTools: r.blockedTools ?? [],
@@ -447,6 +449,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   loadMemories: createEntityLoader(set, "memories", listMemories, (row) => ({
     id: row.id,
     userId: row.userId,
+    projectId: row.projectId ?? null,
     content: row.content,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -459,7 +462,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
 
   updateMemory: (memory) =>
     set((state) => ({
-      memories: state.memories.map((m) => (m.id === memory.id ? memory : m)),
+      memories: [memory, ...state.memories.filter((m) => m.id !== memory.id)],
     })),
 
   removeMemories: (ids) =>

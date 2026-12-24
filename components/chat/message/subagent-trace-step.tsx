@@ -1,8 +1,7 @@
 "use client";
 
-import { Bot, Loader2 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { ScratchpadViewerModal } from "@/components/chat/message/scratchpad-viewer-modal";
+import { Bot, ChevronRight, Loader2 } from "lucide-react";
+import { useMemo } from "react";
 import { SubagentTraceDetails } from "@/components/chat/message/subagent-trace-details";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -19,6 +18,7 @@ import { parseSubagentResult } from "@/lib/chat/parse-subagent-parts";
 import { resolveSubagentOutcome } from "@/lib/chat/resolve-subagent-outcome";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
+import type { SubagentTraceStepProps } from "@/types/components/chat/message/subagent-trace-step";
 
 const ROLE_STYLES: Record<
   string,
@@ -50,22 +50,6 @@ const ROLE_STYLES: Record<
   },
 };
 
-/**
- * Properties for rendering an individual subagent execution trace step.
- */
-export interface SubagentTraceStepProps {
-  toolCallId: string;
-  role: string;
-  agentId?: string;
-  agentName?: string;
-  taskBrief: string;
-  inputData?: string;
-  result?: unknown;
-  state: "running" | "done" | "error";
-  messageId?: string;
-  chatId?: string;
-}
-
 export function resolveTraceLineStatus(
   isRunning: boolean,
   isError: boolean,
@@ -81,6 +65,7 @@ export function resolveTraceLineStatus(
  * @author Maruf Bepary
  */
 export function SubagentTraceStep({
+  toolCallId,
   role,
   agentId,
   agentName,
@@ -90,8 +75,10 @@ export function SubagentTraceStep({
   state,
   messageId,
   chatId,
+  onOpenScratchpad,
+  onOpenSubagent,
+  isActiveSubagent = false,
 }: SubagentTraceStepProps) {
-  const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const agents = useAppStore((s) => s.agents);
 
   const lookupKey = agentId ?? role;
@@ -141,48 +128,76 @@ export function SubagentTraceStep({
     headerMeta.push(formatDuration(parsedSummary.metadata.durationMs));
   }
 
+  const traceLine = (
+    <TraceLine status={status}>
+      <TraceIcon>
+        {isRunning ? (
+          <Loader2 className="text-primary h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Bot className="h-3.5 w-3.5 text-purple-500" />
+        )}
+      </TraceIcon>
+      <Badge
+        variant="outline"
+        title={effectiveAgentId}
+        className={cn(
+          "px-1.5 py-0 font-mono text-[10px] uppercase",
+          roleStyle.bg,
+          roleStyle.text,
+          roleStyle.border,
+        )}
+      >
+        {displayLabel}
+      </Badge>
+      <TraceTitle className="text-muted-foreground text-xs font-normal">
+        {headerMeta.length > 0 ? headerMeta.join(" · ") : ""}
+      </TraceTitle>
+      <Badge
+        variant={outcome.isError ? "destructive" : "outline"}
+        className={cn(
+          "rounded-full px-2 py-0 text-[10px] font-medium",
+          !outcome.isError &&
+            outcome.label === "Concerns" &&
+            "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+          !outcome.isError &&
+            outcome.label === "Needs Context" &&
+            "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+        )}
+      >
+        {outcome.label}
+      </Badge>
+      {onOpenSubagent && (
+        <ChevronRight className="text-muted-foreground/60 ml-auto h-3.5 w-3.5 shrink-0 transition-transform group-hover/subagent:translate-x-0.5" />
+      )}
+    </TraceLine>
+  );
+
+  if (onOpenSubagent) {
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onOpenSubagent(toolCallId, {
+            messageId,
+            chatId,
+            label: displayLabel,
+          })
+        }
+        aria-pressed={isActiveSubagent}
+        className={cn(
+          "group/subagent hover:bg-muted/50 focus-visible:ring-ring flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2",
+          isActiveSubagent &&
+            "bg-purple-500/10 ring-1 ring-purple-500/30 ring-inset",
+        )}
+      >
+        {traceLine}
+      </button>
+    );
+  }
+
   return (
     <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={status}>
-          <TraceIcon>
-            {isRunning ? (
-              <Loader2 className="text-primary h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Bot className="h-3.5 w-3.5 text-purple-500" />
-            )}
-          </TraceIcon>
-          <Badge
-            variant="outline"
-            title={effectiveAgentId}
-            className={cn(
-              "px-1.5 py-0 font-mono text-[10px] uppercase",
-              roleStyle.bg,
-              roleStyle.text,
-              roleStyle.border,
-            )}
-          >
-            {displayLabel}
-          </Badge>
-          <TraceTitle className="text-muted-foreground text-xs font-normal">
-            {headerMeta.length > 0 ? headerMeta.join(" · ") : ""}
-          </TraceTitle>
-          <Badge
-            variant={outcome.isError ? "destructive" : "outline"}
-            className={cn(
-              "rounded-full px-2 py-0 text-[10px] font-medium",
-              !outcome.isError &&
-                outcome.label === "Concerns" &&
-                "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-              !outcome.isError &&
-                outcome.label === "Needs Context" &&
-                "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
-            )}
-          >
-            {outcome.label}
-          </Badge>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
+      <TraceCollapsibleTrigger>{traceLine}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <SubagentTraceDetails
           taskBrief={taskBrief}
@@ -194,18 +209,11 @@ export function SubagentTraceStep({
           canUseScratchpad={canUseScratchpad}
           messageId={messageId}
           chatId={chatId}
-          onOpenScratchpad={() => setScratchpadOpen(true)}
+          onOpenScratchpad={() => {
+            if (messageId) onOpenScratchpad?.(messageId, chatId);
+          }}
         />
       </TraceCollapsibleContent>
-
-      {messageId && (
-        <ScratchpadViewerModal
-          open={scratchpadOpen}
-          onOpenChange={setScratchpadOpen}
-          messageId={messageId}
-          chatId={chatId}
-        />
-      )}
     </TraceCollapsible>
   );
 }

@@ -4,16 +4,8 @@ import {
   mcpServer,
   userMcpServerInstall,
 } from "@/drizzle/schemas/mcp-server-schema";
+import type { EffectiveMcpServerResult } from "@/types/lib/mcp/resolve-effective-mcp-server";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
-
-export type EffectiveMcpServerResult =
-  | {
-      ok: true;
-      isOwner: boolean;
-      row: McpServerRow;
-      installRow: typeof userMcpServerInstall.$inferSelect | null;
-    }
-  | { ok: false; reason: "not_found" | "disabled" };
 
 /**
  * Resolves an MCP server for `userId` with strict tenant isolation.
@@ -68,6 +60,7 @@ export async function resolveEffectiveMcpServerRow(
     oauthClientId: installRow!.oauthClientId,
     oauthClientSecret: installRow!.oauthClientSecret,
     enabled: true,
+    alwaysOn: installRow!.alwaysOn,
     isPublic: false,
     autoApprovedTools: installRow!.autoApprovedTools ?? [],
     blockedTools: installRow!.blockedTools ?? [],

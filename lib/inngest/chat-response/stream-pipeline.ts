@@ -1,38 +1,27 @@
 import type { streamText, ToolSet } from "ai";
 import { env } from "@/config/env";
+import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachments";
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import type { prepareChatMessages } from "@/lib/chat/prepare-chat-messages";
 import type { resolveProvider } from "@/lib/chat/resolve-provider";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
-import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-response-types";
-import {
-  consumeModelStream,
-  type createStreamEmitter,
-} from "@/lib/inngest/chat-response/chat-stream-consumer";
-import {
-  needsFallbackSynthesis,
-  runSynthesisFallbackPass,
-} from "@/lib/inngest/chat-response/chat-synthesis-pass";
-import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response";
+import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
+import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/complete-assistant-response";
+import type { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
+import { needsFallbackSynthesis } from "@/lib/inngest/chat-response/needs-fallback-synthesis";
+import { runSynthesisFallbackPass } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
 import { getLogger } from "@/lib/logger";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
+import type { ExecutionAccumulator } from "@/types/lib/inngest/chat-response/stream-pipeline";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
-
-/**
- * Mutable state tracker for stream text, reasoning, and completed tools.
- */
-export interface ExecutionAccumulator {
-  accumulatedText: string;
-  accumulatedReasoning: string;
-  completedTools: CompletedToolRecord[];
-}
 
 /**
  * Executes model streaming, handling user aborts, fallback synthesis, and final assistant persistence.
  */
 export async function executeModelStreamPipeline(options: {
+  userId?: string;
   chatId: string;
   assistantMessageId: string;
   userMessageId: string;
@@ -57,6 +46,7 @@ export async function executeModelStreamPipeline(options: {
   toolApproval?: Record<string, "not-applicable" | "user-approval">;
 }): Promise<void> {
   const {
+    userId,
     chatId,
     assistantMessageId,
     userMessageId,
@@ -126,9 +116,19 @@ export async function executeModelStreamPipeline(options: {
       content: accumulator.accumulatedText,
       metadata,
       isUpdate: assistantRowState.persisted,
+      userId,
+      attachmentIds: accumulator.stagedAttachmentIds,
     });
 
     if (!persisted) {
+      await reconcileStagedAttachments({
+        userId,
+        chatId,
+        userMessageId,
+        assistantMessageId,
+        stagedAttachmentIds: accumulator.stagedAttachmentIds,
+        stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
+      });
       return;
     }
 
@@ -176,6 +176,7 @@ export async function executeModelStreamPipeline(options: {
   }
 
   await completeAssistantResponse({
+    userId,
     chatId,
     assistantMessageId,
     userMessageId,
@@ -191,5 +192,7 @@ export async function executeModelStreamPipeline(options: {
     emit,
     isUpdate: assistantRowState.persisted,
     toolApproval,
+    stagedAttachmentIds: accumulator.stagedAttachmentIds,
+    stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
   });
 }

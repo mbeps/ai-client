@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 
 const EMPTY_PROMPTS: MentionPromptItem[] = [];
 

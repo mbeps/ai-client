@@ -1,37 +1,48 @@
-import { render as rtlRender, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type React from "react";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs } from "@/__tests__/test-utils/nuqs-wrapper";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const render = (ui: React.ReactElement) =>
-  rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
+  renderWithNuqs(<TooltipProvider>{ui}</TooltipProvider>);
 
 let hasSettings = true;
 let hasMemories = true;
 
 const {
   mockLoadMemories,
+  mockLoadProjects,
   mockLoadUserSettings,
   mockUpdateUserSettingsState,
   mockToggleMemoryEnabled,
   mockDeleteMemories,
   mockRemoveMemories,
   mockMemories,
+  mockProjects,
   mockUserSettings,
 } = vi.hoisted(() => ({
   mockLoadMemories: vi.fn(),
+  mockLoadProjects: vi.fn(),
   mockLoadUserSettings: vi.fn(),
   mockUpdateUserSettingsState: vi.fn(),
   mockToggleMemoryEnabled: vi.fn(),
   mockDeleteMemories: vi.fn(),
   mockRemoveMemories: vi.fn(),
   mockUserSettings: { memoryEnabled: true } as { memoryEnabled: boolean },
+  mockProjects: [
+    {
+      id: "proj-alpha",
+      name: "Alpha",
+    },
+  ],
   mockMemories: [
     {
       id: "mem-1",
       userId: "user-1",
+      projectId: null as string | null,
       content: "Uses Arch Linux",
       createdAt: new Date("2026-01-01"),
       updatedAt: new Date("2026-01-01"),
@@ -39,9 +50,18 @@ const {
     {
       id: "mem-2",
       userId: "user-1",
+      projectId: null as string | null,
       content: "Prefers concise code",
       createdAt: new Date("2026-01-02"),
       updatedAt: new Date("2026-01-02"),
+    },
+    {
+      id: "mem-proj-1",
+      userId: "user-1",
+      projectId: "proj-alpha" as string | null,
+      content: "Alpha deploys to Fly.io",
+      createdAt: new Date("2026-01-03"),
+      updatedAt: new Date("2026-01-03"),
     },
   ],
 }));
@@ -60,7 +80,9 @@ vi.mock("@/lib/store/use-app-store", () => ({
   useAppStore: (selector: any) =>
     selector({
       memories: hasMemories ? mockMemories : [],
+      projects: mockProjects,
       loadMemories: mockLoadMemories,
+      loadProjects: mockLoadProjects,
       removeMemories: mockRemoveMemories,
       userSettings: hasSettings ? mockUserSettings : null,
       loadUserSettings: mockLoadUserSettings,
@@ -88,12 +110,35 @@ describe("MemoryPage", () => {
     render(<MemoryPage />);
 
     expect(mockLoadMemories).toHaveBeenCalled();
+    expect(mockLoadProjects).toHaveBeenCalled();
     expect(mockLoadUserSettings).toHaveBeenCalled();
     expect(screen.getByText("Uses Arch Linux")).toBeInTheDocument();
     expect(screen.getByText("Prefers concise code")).toBeInTheDocument();
     expect(
+      screen.queryByText("Alpha deploys to Fly.io"),
+    ).not.toBeInTheDocument();
+    expect(
       screen.getByRole("switch", { name: /toggle memory/i }),
     ).toBeInTheDocument();
+  });
+
+  it("shows project memories with project name badge when toggled to All", async () => {
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+
+    expect(
+      screen.queryByText("Alpha deploys to Fly.io"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^all$/i }));
+
+    expect(screen.getByText("Alpha deploys to Fly.io")).toBeInTheDocument();
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^global$/i }));
+    expect(
+      screen.queryByText("Alpha deploys to Fly.io"),
+    ).not.toBeInTheDocument();
   });
 
   it("filters memories by content query", async () => {
@@ -248,5 +293,23 @@ describe("MemoryPage", () => {
     await user.click(screen.getByRole("button", { name: /^Delete$/ }));
     expect(mockRemoveMemories).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(expected);
+  });
+
+  it("clears selection when switching scope filter so hidden project memories cannot be bulk deleted", async () => {
+    const user = userEvent.setup();
+    render(<MemoryPage />);
+
+    await user.click(screen.getByRole("button", { name: /^all$/i }));
+    await user.click(screen.getByRole("button", { name: /select all/i }));
+    expect(screen.getByText("3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^global$/i }));
+
+    expect(
+      screen.queryByRole("button", { name: /delete selected/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /select all/i }),
+    ).toBeInTheDocument();
   });
 });

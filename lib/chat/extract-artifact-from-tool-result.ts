@@ -1,6 +1,7 @@
-import { ARTIFACT_TYPES, type ArtifactType } from "@/config/artifacts";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ArtifactType } from "@/types/config/artifacts";
 
 const VALID_ARTIFACT_TYPES: ReadonlySet<string> = new Set(ARTIFACT_TYPES);
 

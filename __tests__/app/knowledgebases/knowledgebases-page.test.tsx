@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import KnowledgebasesPage from "@/app/(main)/knowledgebases/page";
 
 const mockListKnowledgebases = vi.hoisted(() => vi.fn());

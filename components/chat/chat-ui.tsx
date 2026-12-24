@@ -1,21 +1,25 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { CanvasReopenButton } from "@/components/chat/canvas-reopen-button";
-import {
-  type ChatComposerSelections,
-  ChatInput,
-} from "@/components/chat/chat-input";
+import { ChatFilesPanel } from "@/components/chat/chat-files-panel";
+import { ChatInput } from "@/components/chat/chat-input";
+import { ForkOriginBar } from "@/components/chat/fork-origin-bar";
+import { ForksPanel } from "@/components/chat/forks-panel";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
+import { SubagentTraceDetails } from "@/components/chat/message/subagent-trace-details";
 import { MessageThread } from "@/components/chat/message-thread";
+import { ScratchpadPanel } from "@/components/chat/scratchpad-panel";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
 import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel";
+import { useChatForks } from "@/components/chat/use-chat-forks";
 import {
   findAssistant,
   findProject,
@@ -34,14 +38,21 @@ import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { collectChatFiles } from "@/lib/chat/collect-chat-files";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
+import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
+import { getChatHref } from "@/lib/chat/get-chat-href";
+import { parseSubagentResult } from "@/lib/chat/parse-subagent-parts";
+import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   NEW_CHAT_TOOLS_KEY,
   useChatToolsStore,
 } from "@/lib/store/use-chat-tools-store";
 import type { Chat } from "@/types/chat/chat";
+import type { ChatComposerSelections } from "@/types/components/chat/chat-input";
+import type { ChatFileItem } from "@/types/lib/chat/collect-chat-files";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
 function useChatScrollToBottom() {
@@ -88,7 +99,11 @@ export function ChatUI({
   emptyState,
 }: ChatUIProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [createdChatId, setCreatedChatId] = useState<string | null>(null);
+  const [isForking, setIsForking] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
+  const isForkingRef = useRef(false);
   const [prevChatIdProp, setPrevChatIdProp] = useState(chatIdProp);
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (chatIdProp !== prevChatIdProp) {
@@ -109,7 +124,10 @@ export function ChatUI({
 
   const storeChat = useAppStore((state) => state.chats[storeKey]);
   const createChatDb = useAppStore((state) => state.createChatDb);
+  const forkChatDb = useAppStore((state) => state.forkChatDb);
+  const duplicateChatDb = useAppStore((state) => state.duplicateChatDb);
   const deleteMessageDb = useAppStore((state) => state.deleteMessageDb);
+  const deleteChatFileDb = useAppStore((state) => state.deleteChatFileDb);
   const setCurrentLeafDb = useAppStore((state) => state.setCurrentLeafDb);
   const setKnowledgebaseDb = useAppStore((state) => state.setKnowledgebaseDb);
   const mcpServers = useAppStore((state) => state.mcpServers);
@@ -128,10 +146,20 @@ export function ChatUI({
     "projects",
     "prompts",
     "skills",
-    "mcpPrompts",
     "userSettings",
     "memories",
   ]);
+
+  const [hydrateMcpPrompts, setHydrateMcpPrompts] = useState(() =>
+    hydratedResources.has("mcpPrompts"),
+  );
+  useEffect(() => {
+    if (hydrateMcpPrompts) return;
+    // ponytail: defer external MCP prompt discovery so it doesn't stall the initial Server Action queue.
+    const timer = setTimeout(() => setHydrateMcpPrompts(true), 0);
+    return () => clearTimeout(timer);
+  }, [hydrateMcpPrompts]);
+  useResourceHydration(hydrateMcpPrompts ? ["mcpPrompts"] : []);
 
   const currentAssistant = findAssistant(agents, chat?.agentId);
   const currentProject = findProject(projects, chat?.projectId);
@@ -165,6 +193,7 @@ export function ChatUI({
     currentAssistant,
     userSettings,
     chat,
+    mcpServers,
   );
 
   const effectiveInitialServerIds = useMemo(() => {
@@ -211,6 +240,20 @@ export function ChatUI({
     setIsArtifactOpen,
     allArtifacts,
     activeArtifact,
+    activeTab,
+    openTabs,
+    activeTabId,
+    handleSelectTab,
+    handleOpenArtifactTab,
+    handleOpenForksTab,
+    handleOpenFilesTab,
+    handleOpenNewTab,
+    handleOpenScratchpadTab,
+    handleRefreshScratchpadFile,
+    handleOpenSubagentTab,
+    activeSubagentStep,
+    activeSubagentToolCallId,
+    handleCloseTab,
     handleToggleArtifact,
     handleUpdateArtifact,
     handleReopen,
@@ -222,6 +265,78 @@ export function ChatUI({
     streamingContent,
     updateMessageMetadataDb,
   );
+
+  const isWorkflowChat = Boolean(chat?.workflowId);
+  const chatFiles = useMemo(
+    () => collectChatFiles(chat ? Object.values(chat.messages) : []),
+    [chat],
+  );
+  const handleDeleteChatFile = useCallback(
+    async (item: ChatFileItem) => {
+      if (!activeChatId) return;
+      const safeUrl =
+        item.url && !item.url.startsWith("data:") ? item.url : undefined;
+      const res = await deleteChatFileDb(activeChatId, {
+        messageId: item.messageId,
+        attachmentId: item.attachmentId,
+        url: safeUrl,
+      });
+      if (!res) return;
+      if (!res.ok) {
+        toast.error(
+          res.error?.message || "Failed to delete file. Please try again.",
+        );
+        return;
+      }
+      toast.success("File deleted.");
+    },
+    [activeChatId, deleteChatFileDb],
+  );
+  const {
+    forks,
+    isLoading: isForksLoading,
+    error: forksError,
+    refreshForks,
+    forkCountByMessageId,
+    parentFork,
+  } = useChatForks(streamChatId, chat?.forkedFromChatId, isWorkflowChat);
+
+  const handleForkMessage = useCallback(
+    async (messageId: string) => {
+      if (!activeChatId || isLoading || isForkingRef.current) return;
+      isForkingRef.current = true;
+      setIsForking(true);
+      try {
+        const res = await forkChatDb(activeChatId, messageId);
+        if (res.ok) {
+          toast.success("Chat forked");
+          router.push(getChatHref(res.value));
+        } else {
+          toast.error(res.error.message || "Failed to fork chat");
+        }
+      } finally {
+        isForkingRef.current = false;
+        setIsForking(false);
+      }
+    },
+    [activeChatId, forkChatDb, isLoading, router],
+  );
+
+  const handleDuplicateChat = useCallback(async () => {
+    if (!activeChatId || isDuplicating) return;
+    setIsDuplicating(true);
+    try {
+      const res = await duplicateChatDb(activeChatId);
+      if (res.ok) {
+        toast.success("Chat duplicated");
+        router.push(getChatHref(res.value));
+      } else {
+        toast.error(res.error.message || "Failed to duplicate chat");
+      }
+    } finally {
+      setIsDuplicating(false);
+    }
+  }, [activeChatId, duplicateChatDb, isDuplicating, router]);
 
   const handleCloseArtifactPanel = useCallback(() => {
     setIsArtifactOpen(false);
@@ -373,7 +488,11 @@ export function ChatUI({
       .filter(Boolean)
       .join("\n\n") || undefined;
   const canMentionAssistant = thread.length === 0 && !chatAssistantId;
-  const shouldShowReopen = !isArtifactOpen && allArtifacts.length > 0;
+  const canOpenForks = Boolean(activeChatId && !isWorkflowChat);
+  const canOpenFiles = Boolean(activeChatId);
+  const shouldShowReopenCluster =
+    !isArtifactOpen &&
+    (canOpenFiles || canOpenForks || allArtifacts.length > 0);
 
   return (
     <GenerativeUIProvider
@@ -383,46 +502,76 @@ export function ChatUI({
       <div className="relative flex h-full w-full overflow-hidden">
         <div className="relative flex h-full min-w-0 flex-1 flex-col">
           <AgentBar agentName={agentName} />
+          {chat?.forkedFromChatId && !isWorkflowChat && (
+            <ForkOriginBar
+              parentFork={parentFork}
+              onOpenForksTab={handleOpenForksTab}
+            />
+          )}
 
-          <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
-            <div className="px-4 py-6 md:px-8">
-              <div className="mx-auto max-w-4xl space-y-6 pb-12">
-                {thread.length === 0 && !isLoading && emptyState}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {shouldShowReopenCluster && (
+              <CanvasReopenButton onReopen={handleReopen} />
+            )}
 
-                {chat && (
-                  <MessageThread
-                    thread={thread}
-                    chat={chat}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onRegenerate={handleRegenerate}
-                    onNavigateBranch={handleNavigateBranch}
+            <ScrollArea
+              // Radix uses an intrinsic-width table wrapper; keep it block-level so narrow split panes wrap cleanly.
+              className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:block!"
+              ref={scrollRef}
+            >
+              <div className="px-4 py-6 md:px-8">
+                <div className="mx-auto max-w-4xl space-y-6 pb-12">
+                  {thread.length === 0 && !isLoading && emptyState}
+
+                  {chat && (
+                    <MessageThread
+                      thread={thread}
+                      chat={chat}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      onRegenerate={handleRegenerate}
+                      onFork={canOpenForks ? handleForkMessage : undefined}
+                      isForking={isForking}
+                      isStreaming={isLoading}
+                      forkCountByMessageId={forkCountByMessageId}
+                      parentFork={parentFork}
+                      onOpenForksTab={
+                        canOpenForks ? handleOpenForksTab : undefined
+                      }
+                      onNavigateBranch={handleNavigateBranch}
+                      onToggleArtifact={handleToggleArtifact}
+                      onOpenScratchpad={handleOpenScratchpadTab}
+                      onOpenSubagent={handleOpenSubagentTab}
+                      activeSubagentToolCallId={activeSubagentToolCallId}
+                      activeArtifactId={activeArtifactId}
+                      isCanvasOpen={isArtifactOpen}
+                      servers={allEnabledServers}
+                    />
+                  )}
+
+                  <StreamingSection
+                    isLoading={isLoading}
+                    streamingContent={streamingContent}
+                    streamingReasoning={streamingReasoning}
+                    isStreamingReasoning={isStreamingReasoning}
+                    activeToolCalls={activeToolCalls}
+                    streamingCitations={streamingCitations}
                     onToggleArtifact={handleToggleArtifact}
+                    onOpenScratchpad={handleOpenScratchpadTab}
+                    onOpenSubagent={handleOpenSubagentTab}
+                    activeSubagentToolCallId={activeSubagentToolCallId}
                     activeArtifactId={activeArtifactId}
                     isCanvasOpen={isArtifactOpen}
-                    servers={allEnabledServers}
+                    chatId={streamChatId}
+                    assistantMessageId={assistantMessageId}
+                    agentName={agentName}
                   />
-                )}
-
-                <StreamingSection
-                  isLoading={isLoading}
-                  streamingContent={streamingContent}
-                  streamingReasoning={streamingReasoning}
-                  isStreamingReasoning={isStreamingReasoning}
-                  activeToolCalls={activeToolCalls}
-                  streamingCitations={streamingCitations}
-                  onToggleArtifact={handleToggleArtifact}
-                  activeArtifactId={activeArtifactId}
-                  isCanvasOpen={isArtifactOpen}
-                  chatId={streamChatId}
-                  assistantMessageId={assistantMessageId}
-                  agentName={agentName}
-                />
+                </div>
               </div>
-            </div>
-          </ScrollArea>
+            </ScrollArea>
+          </div>
 
-          <div className="bg-background/80 shrink-0 px-4 pb-2 backdrop-blur-sm md:px-8 md:pb-4">
+          <div className="bg-background/80 min-w-0 shrink-0 px-4 pb-2 backdrop-blur-sm md:px-8 md:pb-4">
             <div className="mx-auto max-w-4xl">
               {isCompacting && (
                 <div className="mb-2 flex items-center justify-center">
@@ -483,8 +632,6 @@ export function ChatUI({
           </div>
         </div>
 
-        {shouldShowReopen && <CanvasReopenButton onReopen={handleReopen} />}
-
         <ArtifactPanel
           isOpen={isArtifactOpen}
           artifact={activeArtifact}
@@ -493,6 +640,85 @@ export function ChatUI({
           currentIndex={artifactIndex}
           onNavigate={setArtifactIndex}
           onUpdate={handleUpdateArtifact}
+          openTabs={openTabs}
+          activeTabId={activeTabId}
+          onSelectTab={handleSelectTab}
+          onCloseTab={handleCloseTab}
+          onOpenArtifactTab={handleOpenArtifactTab}
+          onOpenNewTab={handleOpenNewTab}
+          canOpenForks={canOpenForks}
+          forkCount={forks.length}
+          onOpenForksTab={handleOpenForksTab}
+          canOpenFiles={canOpenFiles}
+          fileCount={chatFiles.totalCount}
+          onOpenFilesTab={handleOpenFilesTab}
+          filesPanel={
+            canOpenFiles ? (
+              <ChatFilesPanel
+                summary={chatFiles}
+                onDelete={handleDeleteChatFile}
+              />
+            ) : null
+          }
+          scratchpadPanel={
+            activeTab?.kind === "scratchpad" ? (
+              <ScratchpadPanel
+                file={activeTab.file}
+                onRefresh={() =>
+                  handleRefreshScratchpadFile(
+                    activeTab.file.id,
+                    activeTab.messageId,
+                    activeTab.chatId ?? streamChatId,
+                  )
+                }
+              />
+            ) : null
+          }
+          subagentPanel={
+            activeTab?.kind === "subagent" ? (
+              activeSubagentStep ? (
+                <SubagentTraceDetails
+                  taskBrief={activeSubagentStep.taskBrief}
+                  inputData={activeSubagentStep.inputData}
+                  result={activeSubagentStep.result}
+                  parsed={parseSubagentResult(activeSubagentStep.result)}
+                  outputText={extractSubagentOutputText(
+                    activeSubagentStep.result,
+                  )}
+                  isRunning={activeSubagentStep.state === "running"}
+                  canUseScratchpad={true}
+                  messageId={activeTab.messageId}
+                  chatId={activeTab.chatId ?? streamChatId}
+                  onOpenScratchpad={(fileId) => {
+                    if (activeTab.messageId) {
+                      void handleOpenScratchpadTab(
+                        activeTab.messageId,
+                        activeTab.chatId ?? streamChatId,
+                        fileId,
+                      );
+                    }
+                  }}
+                />
+              ) : (
+                <div className="text-muted-foreground p-4 text-xs">
+                  Subagent step is not in the current branch.
+                </div>
+              )
+            ) : null
+          }
+          forksPanel={
+            canOpenForks && activeChatId ? (
+              <ForksPanel
+                currentChatId={activeChatId}
+                forks={forks}
+                isLoading={isForksLoading}
+                error={forksError}
+                onRetry={refreshForks}
+                onDuplicateChat={() => void handleDuplicateChat()}
+                isDuplicating={isDuplicating}
+              />
+            ) : null
+          }
         />
       </div>
     </GenerativeUIProvider>

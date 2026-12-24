@@ -37,8 +37,8 @@ const API_BASE = "/api" as const;
 /** Base path segment for translation workflows. */
 const TRANSLATION_BASE = "/translation" as const;
 
-/** Base path segment for visual DAG workflows. */
-const WORKFLOWS_BASE = "/workflows" as const;
+/** Base path segment for Workflow Builder (visual DAG workflows). */
+const WORKFLOWS_BASE = "/workflow-builder" as const;
 
 /** Base path segment for jobs. */
 const JOBS_BASE = "/jobs" as const;
@@ -94,6 +94,10 @@ export const ROUTES = {
   SETTINGS: {
     path: SETTINGS_BASE,
     name: "Settings",
+    DASHBOARD: {
+      path: `${SETTINGS_BASE}/dashboard` as const,
+      name: "Dashboard",
+    },
     APP: { path: `${SETTINGS_BASE}/app` as const, name: "App Settings" },
     PROVIDERS: {
       path: `${SETTINGS_BASE}/providers` as const,
@@ -126,7 +130,14 @@ export const ROUTES = {
       detail: (id: string) => `${SETTINGS_BASE}/skills/${id}` as const,
     },
     TOOLS: { path: `${SETTINGS_BASE}/tools` as const, name: "Tools" },
+    INTERACTIVE_UI: {
+      path: `${SETTINGS_BASE}/interactive-ui` as const,
+      name: "Interactive UI",
+      detail: (id: string) => `${SETTINGS_BASE}/interactive-ui/${id}` as const,
+    },
     MEMORY: { path: `${SETTINGS_BASE}/memory` as const, name: "Memory" },
+    STORAGE: { path: `${SETTINGS_BASE}/storage` as const, name: "Storage" },
+    DATA: { path: `${SETTINGS_BASE}/data` as const, name: "Import / Export" },
   },
   PROFILE: {
     path: PROFILE_BASE,
@@ -148,6 +159,7 @@ export const ROUTES = {
       path: `${API_BASE}/chat/stop` as const,
       name: "Chat Stop API",
     },
+    MODELS: { path: `${API_BASE}/models` as const, name: "Models API" },
     INNGEST: { path: `${API_BASE}/inngest` as const, name: "Inngest API" },
     MCP_OAUTH: {
       CALLBACK: {
@@ -178,7 +190,7 @@ export const ROUTES = {
     },
     AUTOMATIONS: {
       path: WORKFLOWS_BASE,
-      name: "Workflows",
+      name: "Workflow Builder",
       new: `${WORKFLOWS_BASE}/new` as const,
       detail: (id: string) => `${WORKFLOWS_BASE}/${id}` as const,
       runs: (workflowId: string, runId: string) =>

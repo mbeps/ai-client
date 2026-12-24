@@ -11,13 +11,8 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { Result } from "@/types/result";
-
-/** Transaction-capable Drizzle executor for subagent link operations. */
-export type SubagentLinkTx = Pick<
-  typeof db,
-  "select" | "insert" | "update" | "delete" | "execute"
->;
 
 /**
  * Acquires a per-user PostgreSQL transaction-scoped advisory lock to serialize

@@ -6,40 +6,23 @@ import { toast } from "sonner";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
 import { startWorkflowRunAction } from "@/actions/workflow-runs/start-workflow-run";
-import {
-  applyNodeCompleteToNode,
-  applyNodeSkippedEvent,
-  applyNodeStartEvent,
-  applyReviewRequiredToNode,
-  applyToolApprovalRequiredToNode,
-  applyToolCallToNode,
-  applyToolResultToNode,
-  mapRunRowToWorkflowRun,
-} from "@/components/workflows/run/state-helpers";
+import { applyNodeCompleteToNode } from "@/components/workflows/run/apply-node-complete-to-node";
+import { applyNodeSkippedEvent } from "@/components/workflows/run/apply-node-skipped-event";
+import { applyNodeStartEvent } from "@/components/workflows/run/apply-node-start-event";
+import { applyReviewRequiredToNode } from "@/components/workflows/run/apply-review-required-to-node";
+import { applyToolApprovalRequiredToNode } from "@/components/workflows/run/apply-tool-approval-required-to-node";
+import { applyToolCallToNode } from "@/components/workflows/run/apply-tool-call-to-node";
+import { applyToolResultToNode } from "@/components/workflows/run/apply-tool-result-to-node";
+import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { useApiError } from "@/hooks/use-api-error";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
-import {
-  type WorkflowStreamEvent,
-  workflowRunChannel,
-} from "@/lib/inngest/workflow-run-channel";
+import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
+import type { UseWorkflowRunStreamParams } from "@/types/components/workflows/run/use-workflow-run-stream";
 import type {
   WorkflowNodeRunState,
   WorkflowRunItem,
-  WorkflowWithGraph,
 } from "@/types/workflows/workflow";
-
-/** Params for {@link useWorkflowRunStream}. */
-export interface UseWorkflowRunStreamParams {
-  runId: string;
-  run: WorkflowRunItem | null;
-  workflow: WorkflowWithGraph | null;
-  setRun: React.Dispatch<React.SetStateAction<WorkflowRunItem | null>>;
-  setNodeStates: React.Dispatch<
-    React.SetStateAction<Record<string, WorkflowNodeRunState>>
-  >;
-  setSelectedNodeId: (nodeId: string | null) => void;
-  loadAttachmentUrls: (ids: string[]) => Promise<void>;
-}
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 function reduceWorkflowStreamEvent(
   event: WorkflowStreamEvent,
@@ -49,6 +32,7 @@ function reduceWorkflowStreamEvent(
     React.SetStateAction<Record<string, WorkflowNodeRunState>>
   >,
   setSelectedNodeId: (nodeId: string | null) => void,
+  setIsArtifactOpen: ((open: boolean) => void) | undefined,
   loadAttachmentUrls: (ids: string[]) => Promise<void>,
   setStreamError: (msg: string | null) => void,
   handleApiError: (err: unknown) => boolean,
@@ -86,7 +70,12 @@ function reduceWorkflowStreamEvent(
     }
     case "workflow-review-required":
       setNodeStates((prev) =>
-        applyReviewRequiredToNode(prev, event.nodeId, event.reviewPhase),
+        applyReviewRequiredToNode(
+          prev,
+          event.nodeId,
+          event.reviewPhase,
+          event.gateId,
+        ),
       );
       setRun((prev) =>
         prev
@@ -98,6 +87,9 @@ function reduceWorkflowStreamEvent(
           : prev,
       );
       setSelectedNodeId(event.nodeId);
+      if (event.reviewPhase === "after") {
+        setIsArtifactOpen?.(true);
+      }
       break;
     case "workflow-tool-approval-required":
       setNodeStates((prev) =>
@@ -173,6 +165,7 @@ export function useWorkflowRunStream({
   setRun,
   setNodeStates,
   setSelectedNodeId,
+  setIsArtifactOpen,
   loadAttachmentUrls,
 }: UseWorkflowRunStreamParams) {
   const { handleApiError } = useApiError();
@@ -341,6 +334,7 @@ export function useWorkflowRunStream({
           setRun,
           setNodeStates,
           setSelectedNodeId,
+          setIsArtifactOpen,
           loadAttachmentUrls,
           setStreamError,
           handleApiError,
@@ -353,6 +347,7 @@ export function useWorkflowRunStream({
     setRun,
     setNodeStates,
     setSelectedNodeId,
+    setIsArtifactOpen,
     loadAttachmentUrls,
     handleApiError,
   ]);

@@ -10,7 +10,6 @@ import {
   SidebarTabs,
   SidebarTabsContent,
   SidebarTabsList,
-  SidebarTabsTrigger,
 } from "@/components/shared/sidebar-tabs";
 import {
   Card,
@@ -20,7 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { UserSettingsFormData } from "@/schemas/user/user-settings";
+import type { UserSettingsFormData } from "@/types/schemas/user/user-settings";
 
 interface GeneralSettingsTabsProps {
   initialSettings: Partial<UserSettingsFormData>;
@@ -77,16 +76,20 @@ export function GeneralSettingsTabs({
 
   return (
     <SidebarTabs value={activeTab} onValueChange={setTab} className="w-full">
-      <SidebarTabsList>
-        <SidebarTabsTrigger value="prompt">
-          <FileText className="size-4" />
-          Global Prompt
-        </SidebarTabsTrigger>
-        <SidebarTabsTrigger value="auto-approve">
-          <ShieldCheck className="size-4" />
-          Auto-Approve
-        </SidebarTabsTrigger>
-      </SidebarTabsList>
+      <SidebarTabsList
+        items={[
+          {
+            value: "prompt",
+            label: "Global Prompt",
+            icon: <FileText className="size-4" />,
+          },
+          {
+            value: "auto-approve",
+            label: "Auto-Approve",
+            icon: <ShieldCheck className="size-4" />,
+          },
+        ]}
+      />
 
       <SidebarTabsContent value="prompt" className="w-full flex-1">
         <GlobalPromptForm initialSettings={initialSettings} />

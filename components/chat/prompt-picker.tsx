@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckSquare, Search, Square, SquareTerminal, X } from "lucide-react";
-import type React from "react";
 import { useMemo, useState } from "react";
 import { PickerDialog } from "@/components/chat/picker-dialog";
 import { PromptGroupSection } from "@/components/chat/prompt-picker/prompt-group-section";
@@ -14,27 +13,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
 import { cn } from "@/lib/utils";
-import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
-import type { Prompt } from "@/types/prompt/prompt";
-
-/**
- * Represents prompt picker props.
- *
- * @author Maruf Bepary
- */
-export interface PromptPickerProps {
-  prompts?: Prompt[];
-  mcpPrompts?: DiscoveredPrompt[];
-  selectedPromptIds?: Set<string>;
-  onTogglePrompt?: (prompt: MentionPromptItem) => void;
-  onSelectAll?: (prompts: MentionPromptItem[]) => void;
-  onClearAll?: () => void;
-  className?: string;
-  maxHeight?: string;
-  defaultExpanded?: boolean;
-}
+import type {
+  PromptPickerDialogProps,
+  PromptPickerProps,
+} from "@/types/components/chat/prompt-picker";
 
 /**
  * Picker list for selecting Slash Command and MCP Prompts.
@@ -202,20 +185,6 @@ export function PromptPicker({
       </div>
     </div>
   );
-}
-
-/**
- * Represents prompt picker dialog props.
- *
- * @author Maruf Bepary
- */
-export interface PromptPickerDialogProps {
-  prompts?: Prompt[];
-  mcpPrompts?: DiscoveredPrompt[];
-  selectedPromptIds?: Set<string>;
-  onTogglePrompt?: (prompt: MentionPromptItem) => void;
-  onClearAll?: () => void;
-  trigger?: React.ReactNode;
 }
 
 /**

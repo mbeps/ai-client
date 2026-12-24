@@ -100,6 +100,7 @@ export function AiStepOutputSection({
                 <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
                 <SelectItem value="html">HTML</SelectItem>
                 <SelectItem value="mermaid">Mermaid</SelectItem>
+                <SelectItem value="ui">Interactive UI</SelectItem>
               </SelectContent>
             </Select>
           </div>

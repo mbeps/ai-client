@@ -54,17 +54,24 @@ export const listWorkflows = defineAction(
 
     const metaMap = new Map<
       string,
-      { count: number; hasManual: boolean; hasWebhook: boolean }
+      {
+        count: number;
+        hasManual: boolean;
+        hasWebhook: boolean;
+        hasSchedule: boolean;
+      }
     >();
     for (const node of nodeMeta) {
       const entry = metaMap.get(node.workflowId) ?? {
         count: 0,
         hasManual: false,
         hasWebhook: false,
+        hasSchedule: false,
       };
       entry.count += 1;
       if (node.type === "manual_trigger") entry.hasManual = true;
       if (node.type === "webhook_trigger") entry.hasWebhook = true;
+      if (node.type === "schedule_trigger") entry.hasSchedule = true;
       metaMap.set(node.workflowId, entry);
     }
 
@@ -90,6 +97,7 @@ export const listWorkflows = defineAction(
           nodeCount: meta?.count ?? 0,
           hasManualTrigger: meta?.hasManual ?? false,
           hasWebhookTrigger: meta?.hasWebhook ?? false,
+          hasScheduleTrigger: meta?.hasSchedule ?? false,
           createdAt: new Date(row.createdAt),
           updatedAt: new Date(row.updatedAt),
         };

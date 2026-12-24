@@ -3,7 +3,7 @@ import { type MutableRefObject, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { MarkdownViewFlushFn } from "@/components/chat/artifacts/markdown-view";
+import type { MarkdownViewFlushFn } from "@/types/components/chat/artifacts/markdown-view";
 
 const mockToast = vi.hoisted(() => ({
   success: vi.fn(),

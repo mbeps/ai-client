@@ -1,20 +1,7 @@
-import {
-  extractMessageArtifacts,
-  type MessageArtifactTarget,
-} from "@/lib/chat/extract-message-artifacts";
+import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-
-/**
- * Options for extracting active canvas artifacts from a thread.
- *
- * @author Maruf Bepary
- */
-export interface ExtractCanvasArtifactsOptions {
-  /** Maximum number of most recent artifacts to return. Defaults to 2. */
-  maxArtifacts?: number;
-  /** Maximum character length per artifact content before truncation. Defaults to 20,000. */
-  maxContentLength?: number;
-}
+import type { ExtractCanvasArtifactsOptions } from "@/types/lib/chat/extract-canvas-artifacts";
+import type { MessageArtifactTarget } from "@/types/lib/chat/extract-message-artifacts";
 
 const DEFAULT_MAX_ARTIFACTS = 2;
 const DEFAULT_MAX_CONTENT_LENGTH = 20_000;

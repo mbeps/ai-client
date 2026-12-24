@@ -93,6 +93,20 @@ describe("SettingsSidebar", () => {
     );
   });
 
+  it("highlights Dashboard on /settings/dashboard without highlighting General", () => {
+    mockPathname = "/settings/dashboard";
+    renderSidebar();
+
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute(
+      "data-active",
+      "false",
+    );
+  });
+
   it("highlights Connectors on /settings/connectors/c-1 without highlighting General or Providers", () => {
     mockPathname = "/settings/connectors/c-1";
     renderSidebar();
@@ -106,6 +120,22 @@ describe("SettingsSidebar", () => {
       "false",
     );
     expect(screen.getByRole("link", { name: "Providers" })).toHaveAttribute(
+      "data-active",
+      "false",
+    );
+  });
+
+  it("highlights Interactive UI on /settings/interactive-ui without highlighting Internal Tools or General", () => {
+    mockPathname = "/settings/interactive-ui";
+    renderSidebar();
+
+    expect(
+      screen.getByRole("link", { name: "Interactive UI" }),
+    ).toHaveAttribute("data-active", "true");
+    expect(
+      screen.getByRole("link", { name: "Internal Tools" }),
+    ).toHaveAttribute("data-active", "false");
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute(
       "data-active",
       "false",
     );
