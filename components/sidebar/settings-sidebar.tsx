@@ -6,6 +6,7 @@ import {
   BrainCircuit,
   Command,
   Database,
+  HardDrive,
   LayoutDashboard,
   LayoutGrid,
   Plug,
@@ -67,6 +68,11 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
     icon: LayoutGrid,
   },
   {
+    name: "Storage",
+    href: ROUTES.SETTINGS.STORAGE.path,
+    icon: HardDrive,
+  },
+  {
     name: "Import / Export",
     href: ROUTES.SETTINGS.DATA.path,
     icon: ArrowLeftRight,
@@ -82,6 +88,7 @@ const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
   "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],
   "Interactive UI": [ROUTES.SETTINGS.INTERACTIVE_UI.path],
   Memory: [ROUTES.SETTINGS.MEMORY.path],
+  Storage: [ROUTES.SETTINGS.STORAGE.path],
   "Import / Export": [ROUTES.SETTINGS.DATA.path],
 };
 

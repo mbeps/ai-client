@@ -1,0 +1,526 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteAgent } from "@/actions/agents/delete-agent";
+import { deleteChat } from "@/actions/chats/delete-chat";
+import { deleteKnowledgebase } from "@/actions/knowledgebases/delete-knowledgebase";
+import { deleteProject } from "@/actions/projects/delete-project";
+import { deleteStorageItems } from "@/actions/settings/delete-storage-items";
+import { getStorageSummary } from "@/actions/settings/get-storage-summary";
+import { listStorageEntities } from "@/actions/settings/list-storage-entities";
+import { listStorageItems } from "@/actions/settings/list-storage-items";
+import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
+import { StorageView } from "@/components/settings/storage/storage-view";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { useAppStore } from "@/lib/store/use-app-store";
+import type {
+  StorageEntityListResult,
+  StorageListResult,
+  StorageSummary,
+} from "@/types/settings/storage-stats";
+
+let currentQueryTab = "files";
+const mockSetTab = vi.fn((next: string) => {
+  currentQueryTab = next;
+});
+
+vi.mock("nuqs", () => ({
+  parseAsStringLiteral: () => ({
+    withDefault: () => ({}),
+  }),
+  useQueryState: () => [currentQueryTab, mockSetTab],
+}));
+
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+    <div data-testid="responsive-container">{children}</div>
+  ),
+  PieChart: ({ children }: { children: ReactNode }) => (
+    <div data-testid="pie-chart">{children}</div>
+  ),
+  Pie: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  BarChart: ({ children }: { children: ReactNode }) => (
+    <div data-testid="bar-chart">{children}</div>
+  ),
+  Bar: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Cell: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
+  Tooltip: () => null,
+  Legend: () => null,
+}));
+
+vi.mock("@/actions/settings/get-storage-summary", () => ({
+  getStorageSummary: vi.fn(),
+}));
+vi.mock("@/actions/settings/list-storage-items", () => ({
+  listStorageItems: vi.fn(),
+}));
+vi.mock("@/actions/settings/delete-storage-items", () => ({
+  deleteStorageItems: vi.fn(),
+}));
+vi.mock("@/actions/settings/cleanup-storage", () => ({
+  cleanupStorage: vi.fn(),
+}));
+vi.mock("@/actions/settings/get-storage-item-url", () => ({
+  getStorageItemUrl: vi.fn(),
+}));
+vi.mock("@/actions/settings/list-storage-entities", () => ({
+  listStorageEntities: vi.fn(),
+}));
+vi.mock("@/actions/chats/delete-chat", () => ({
+  deleteChat: vi.fn(),
+}));
+vi.mock("@/actions/projects/delete-project", () => ({
+  deleteProject: vi.fn(),
+}));
+vi.mock("@/actions/workflows/delete-workflow", () => ({
+  deleteWorkflow: vi.fn(),
+}));
+vi.mock("@/actions/knowledgebases/delete-knowledgebase", () => ({
+  deleteKnowledgebase: vi.fn(),
+}));
+vi.mock("@/actions/agents/delete-agent", () => ({
+  deleteAgent: vi.fn(),
+}));
+
+const EMPTY_SUMMARY: StorageSummary = {
+  totalBytes: 0,
+  uniqueBytes: 0,
+  totalFiles: 0,
+  bySource: {
+    chat: { count: 0, bytes: 0 },
+    workflow: { count: 0, bytes: 0 },
+    kb: { count: 0, bytes: 0 },
+    unlinked: { count: 0, bytes: 0 },
+  },
+  byCategory: {
+    image: { count: 0, bytes: 0 },
+    pdf: { count: 0, bytes: 0 },
+    document: { count: 0, bytes: 0 },
+    spreadsheet: { count: 0, bytes: 0 },
+    other: { count: 0, bytes: 0 },
+  },
+  topKnowledgebases: [],
+  cleanup: {
+    staleUnlinkedCount: 0,
+    staleUnlinkedBytes: 0,
+    failedKbDocCount: 0,
+    failedKbDocBytes: 0,
+  },
+};
+
+const POPULATED_SUMMARY: StorageSummary = {
+  totalBytes: 4096,
+  uniqueBytes: 3072,
+  totalFiles: 3,
+  bySource: {
+    chat: { count: 1, bytes: 1024 },
+    workflow: { count: 0, bytes: 0 },
+    kb: { count: 1, bytes: 2048 },
+    unlinked: { count: 1, bytes: 1024 },
+  },
+  byCategory: {
+    image: { count: 1, bytes: 1024 },
+    pdf: { count: 2, bytes: 3072 },
+    document: { count: 0, bytes: 0 },
+    spreadsheet: { count: 0, bytes: 0 },
+    other: { count: 0, bytes: 0 },
+  },
+  topKnowledgebases: [
+    { id: "kb-1", name: "Engineering Docs", count: 1, bytes: 2048 },
+  ],
+  cleanup: {
+    staleUnlinkedCount: 1,
+    staleUnlinkedBytes: 1024,
+    failedKbDocCount: 0,
+    failedKbDocBytes: 0,
+  },
+};
+
+const POPULATED_LIST: StorageListResult = {
+  items: [
+    {
+      id: "doc-1",
+      kind: "kb_document",
+      source: "kb",
+      name: "architecture.pdf",
+      mimeType: "application/pdf",
+      category: "pdf",
+      size: 2048,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      status: "ready",
+      parentId: "kb-1",
+      parentName: "Engineering Docs",
+    },
+  ],
+  total: 1,
+  page: 1,
+  pageSize: 25,
+};
+
+const EMPTY_ENTITIES: StorageEntityListResult = {
+  items: [],
+  total: 0,
+  page: 1,
+  pageSize: 25,
+};
+
+const POPULATED_ENTITIES: StorageEntityListResult = {
+  items: [
+    {
+      id: "chat-1",
+      type: "chat",
+      name: "Q4 Planning Chat",
+      bytes: 1024,
+      fileCount: 1,
+      secondaryCount: 6,
+      secondaryLabel: "6 messages",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: true,
+      href: "/chats/chat-1",
+    },
+    {
+      id: "proj-1",
+      type: "project",
+      name: "Roadmap Project",
+      bytes: 1024,
+      fileCount: 1,
+      secondaryCount: 1,
+      secondaryLabel: "1 chat",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: false,
+      href: "/projects/proj-1",
+    },
+    {
+      id: "proj-2",
+      type: "project",
+      name: "Design System",
+      bytes: 0,
+      fileCount: 0,
+      secondaryCount: 0,
+      secondaryLabel: "0 chats",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: false,
+      href: "/projects/proj-2",
+    },
+    {
+      id: "agent-1",
+      type: "agent",
+      name: "Helper Agent",
+      bytes: 0,
+      fileCount: 0,
+      secondaryCount: 0,
+      secondaryLabel: "0 chats",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: false,
+      href: "/agents/agent-1",
+    },
+    {
+      id: "agent-2",
+      type: "agent",
+      name: "Reviewer Agent",
+      bytes: 0,
+      fileCount: 0,
+      secondaryCount: 0,
+      secondaryLabel: "0 chats",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: false,
+      href: "/agents/agent-2",
+    },
+    {
+      id: "kb-1",
+      type: "knowledgebase",
+      name: "Engineering Docs",
+      bytes: 2048,
+      fileCount: 1,
+      secondaryCount: 1,
+      secondaryLabel: "1 document",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+      deletesFiles: true,
+      href: "/knowledgebases/kb-1",
+    },
+  ],
+  total: 6,
+  page: 1,
+  pageSize: 25,
+};
+
+function renderView(
+  summary = POPULATED_SUMMARY,
+  list = POPULATED_LIST,
+  entities = POPULATED_ENTITIES,
+) {
+  return render(
+    <TooltipProvider>
+      <StorageView
+        initialSummary={summary}
+        initialList={list}
+        initialEntities={entities}
+      />
+    </TooltipProvider>,
+  );
+}
+
+describe("StorageView", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    currentQueryTab = "files";
+    mockSetTab.mockImplementation((next: string) => {
+      currentQueryTab = next;
+    });
+    vi.mocked(getStorageSummary).mockResolvedValue({
+      ok: true,
+      value: POPULATED_SUMMARY,
+    });
+    vi.mocked(listStorageItems).mockResolvedValue({
+      ok: true,
+      value: POPULATED_LIST,
+    });
+    vi.mocked(listStorageEntities).mockResolvedValue({
+      ok: true,
+      value: POPULATED_ENTITIES,
+    });
+    vi.mocked(deleteChat).mockResolvedValue({ ok: true, value: undefined });
+    vi.mocked(deleteProject).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 2 },
+    });
+    vi.mocked(deleteWorkflow).mockResolvedValue({ ok: true, value: undefined });
+    vi.mocked(deleteKnowledgebase).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 1 },
+    });
+    vi.mocked(deleteAgent).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 2 },
+    });
+  });
+
+  it("renders friendly empty states and tidy badge when user has no files", () => {
+    renderView(
+      EMPTY_SUMMARY,
+      { items: [], total: 0, page: 1, pageSize: 25 },
+      EMPTY_ENTITIES,
+    );
+
+    expect(screen.getByText("Tidy workspace")).toBeInTheDocument();
+    expect(screen.getByText("Everything looks tidy!")).toBeInTheDocument();
+    expect(screen.getAllByText("No files stored yet")).toHaveLength(2);
+    expect(screen.queryByTestId("pie-chart")).not.toBeInTheDocument();
+  });
+
+  it("renders donut and bar charts, cleanup prompt, top KB, and file rows", () => {
+    renderView();
+
+    expect(screen.getByTestId("pie-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("bar-chart")).toBeInTheDocument();
+    expect(screen.getByText("1.0 KB ready to clean")).toBeInTheDocument();
+    expect(screen.getByText("Stale unlinked uploads")).toBeInTheDocument();
+    expect(screen.getByText("architecture.pdf")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Engineering Docs").length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Estimated physical size:/)).toBeInTheDocument();
+  });
+
+  it("switches to Chats & Spaces tab and shows linked vs destructive badges", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderView();
+
+    await user.click(screen.getByRole("tab", { name: /Chats & Spaces/i }));
+    expect(mockSetTab).toHaveBeenCalledWith("spaces");
+
+    rerender(
+      <TooltipProvider>
+        <StorageView
+          initialSummary={POPULATED_SUMMARY}
+          initialList={POPULATED_LIST}
+          initialEntities={POPULATED_ENTITIES}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByText("Manage Chats & Spaces")).toBeInTheDocument();
+    expect(screen.getByText("Q4 Planning Chat")).toBeInTheDocument();
+    expect(screen.getByText("Roadmap Project")).toBeInTheDocument();
+    expect(screen.getByText("Linked")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Roadmap Project" }),
+    );
+    expect(screen.getByText("Delete project?")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your chats and uploaded files are kept/i),
+    ).toBeInTheDocument();
+  });
+
+  it("preserves file selection when deleteStorageItems fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(deleteStorageItems).mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, message: "Boom" },
+    });
+
+    renderView();
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Select architecture.pdf",
+    });
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: /Delete \(2\.0 KB\)/i }));
+    await user.click(screen.getByRole("button", { name: /^Delete$/i }));
+
+    await waitFor(() => {
+      expect(deleteStorageItems).toHaveBeenCalledWith({
+        items: [{ id: "doc-1", kind: "kb_document" }],
+      });
+    });
+    expect(checkbox).toBeChecked();
+  });
+
+  it("batches entity deletes by type and syncs useAppStore", async () => {
+    const user = userEvent.setup();
+    currentQueryTab = "spaces";
+    const deleteAgentSpy = vi.fn();
+    const loadProjectsSpy = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      chats: {
+        "chat-1": {
+          id: "chat-1",
+          title: "Q4 Planning Chat",
+          messages: {},
+          currentLeafId: null,
+          updatedAt: "2026-12-20T10:00:00.000Z",
+        } as never,
+      },
+      deleteAgent: deleteAgentSpy,
+      loadProjects: loadProjectsSpy,
+    });
+
+    renderView();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all items on this page" }),
+    );
+    await user.click(screen.getByRole("button", { name: /Delete \(6/i }));
+    await user.click(screen.getByRole("button", { name: /^Delete$/i }));
+
+    await waitFor(() => {
+      expect(deleteAgent).toHaveBeenCalledTimes(1);
+      expect(deleteAgent).toHaveBeenCalledWith(["agent-1", "agent-2"]);
+      expect(deleteProject).toHaveBeenCalledTimes(1);
+      expect(deleteProject).toHaveBeenCalledWith(["proj-1", "proj-2"]);
+      expect(deleteKnowledgebase).toHaveBeenCalledTimes(1);
+      expect(deleteKnowledgebase).toHaveBeenCalledWith(["kb-1"]);
+      expect(deleteChat).toHaveBeenCalledWith("chat-1");
+    });
+
+    expect(deleteAgentSpy).toHaveBeenCalledWith("agent-1");
+    expect(deleteAgentSpy).toHaveBeenCalledWith("agent-2");
+    expect(loadProjectsSpy).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().chats["chat-1"]).toBeUndefined();
+  });
+
+  it("fires only one fetch when searching after navigating to page 2", async () => {
+    const user = userEvent.setup();
+    const page1List: StorageListResult = {
+      ...POPULATED_LIST,
+      total: 30,
+      page: 1,
+      pageSize: 25,
+    };
+    renderView(POPULATED_SUMMARY, page1List, POPULATED_ENTITIES);
+
+    vi.mocked(listStorageItems).mockClear();
+    await user.click(screen.getByRole("button", { name: /Next/i }));
+    await waitFor(() => {
+      expect(listStorageItems).toHaveBeenCalledTimes(1);
+    });
+
+    vi.mocked(listStorageItems).mockClear();
+    await user.type(screen.getByLabelText("Search files"), "abc");
+
+    await waitFor(
+      () => {
+        expect(listStorageItems).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 1000 },
+    );
+    expect(listStorageItems).toHaveBeenCalledWith(
+      expect.objectContaining({ search: "abc", page: 1 }),
+    );
+  });
+
+  it("discards stale out-of-order listStorageItems responses", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (val: { ok: true; value: StorageListResult }) => void;
+    let resolveSecond!: (val: { ok: true; value: StorageListResult }) => void;
+
+    vi.mocked(listStorageItems)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    renderView();
+
+    await user.click(
+      screen.getByRole("button", { name: /Filter by Chat Attachments/i }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Filter by Knowledge Bases/i }),
+    );
+
+    await act(async () => {
+      resolveSecond({
+        ok: true,
+        value: {
+          ...POPULATED_LIST,
+          items: [
+            {
+              ...POPULATED_LIST.items[0],
+              id: "fresh-doc",
+              name: "fresh-result.pdf",
+            },
+          ],
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("fresh-result.pdf")).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      resolveFirst({
+        ok: true,
+        value: {
+          ...POPULATED_LIST,
+          items: [
+            {
+              ...POPULATED_LIST.items[0],
+              id: "stale-doc",
+              name: "stale-result.pdf",
+            },
+          ],
+        },
+      });
+    });
+
+    expect(screen.getByText("fresh-result.pdf")).toBeInTheDocument();
+    expect(screen.queryByText("stale-result.pdf")).not.toBeInTheDocument();
+  });
+});

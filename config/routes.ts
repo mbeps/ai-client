@@ -136,6 +136,7 @@ export const ROUTES = {
       detail: (id: string) => `${SETTINGS_BASE}/interactive-ui/${id}` as const,
     },
     MEMORY: { path: `${SETTINGS_BASE}/memory` as const, name: "Memory" },
+    STORAGE: { path: `${SETTINGS_BASE}/storage` as const, name: "Storage" },
     DATA: { path: `${SETTINGS_BASE}/data` as const, name: "Import / Export" },
   },
   PROFILE: {
