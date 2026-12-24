@@ -57,4 +57,5 @@ export const cleanupUnclaimedWorkflowInputs = defineAction(
 
     return ok({ deletedIds: deleted.map((row) => row.id) });
   },
+  { allowWhenStorageFull: true },
 );

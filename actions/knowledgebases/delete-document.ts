@@ -77,4 +77,5 @@ export const deleteDocument = defineAction(
 
     return ok(undefined);
   },
+  { allowWhenStorageFull: true },
 );

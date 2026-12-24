@@ -116,4 +116,5 @@ export const deleteWorkflow = defineAction(
 
     return ok({ id: outcome.id });
   },
+  { allowWhenStorageFull: true },
 );

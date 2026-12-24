@@ -93,4 +93,5 @@ export const cleanupStorage = defineAction(
 
     return ok({ deletedCount: deletedDocs.length, freedBytes });
   },
+  { allowWhenStorageFull: true },
 );

@@ -141,4 +141,5 @@ export const cancelJob = defineAction(
 
     return ok({ success: true });
   },
+  { allowWhenStorageFull: true },
 );

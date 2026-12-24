@@ -33,6 +33,15 @@ export interface StorageCleanupSummary {
   failedKbDocBytes: number;
 }
 
+/** App-wide global storage quota metrics shared across all users. */
+export interface GlobalStorageQuota {
+  usedBytes: number;
+  /** Configured limit in bytes, or null when unlimited. */
+  maxBytes: number | null;
+  percentUsed: number;
+  isFull: boolean;
+}
+
 /** Aggregated user-scoped storage metrics computed strictly from PostgreSQL. */
 export interface StorageSummary {
   totalBytes: number;
@@ -43,6 +52,7 @@ export interface StorageSummary {
   byCategory: Record<StorageFileCategory, StorageBucketTotals>;
   topKnowledgebases: StorageKnowledgebaseUsage[];
   cleanup: StorageCleanupSummary;
+  quota: GlobalStorageQuota;
 }
 
 /** Single manageable file row across `attachment` and `kb_document`. */

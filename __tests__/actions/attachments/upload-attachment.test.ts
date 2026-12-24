@@ -69,6 +69,14 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
+const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isGlobalStorageFull: vi.fn().mockResolvedValue(false),
+  lockAndCheckGlobalStorage: mockLockAndCheck,
+  STORAGE_LIMIT_MESSAGE:
+    "App-wide storage limit reached. Free up space in Settings > Storage.",
+}));
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadAttachment } from "@/actions/attachments/upload-attachment";
 
@@ -370,6 +378,18 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
         message: "Invalid messageId provided",
       }),
     });
+  });
+
+  it("returns STORAGE_LIMIT_EXCEEDED when global storage lock check fails", async () => {
+    mockLockAndCheck.mockResolvedValueOnce(false);
+    const res = await uploadAttachment(makeFormData());
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "STORAGE_LIMIT_EXCEEDED",
+      }),
+    });
+    expect(uploadObjectMock).not.toHaveBeenCalled();
   });
 
   it("rejects 4th spoofed PNG with empty file.type using resolved MIME quota", async () => {

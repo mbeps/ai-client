@@ -64,4 +64,5 @@ export const getStorageItemUrl = defineAction(
     const url = await getPresignedUrl(doc.s3Key, undefined, doc.name);
     return ok({ url, name: doc.name });
   },
+  { allowWhenStorageFull: true },
 );

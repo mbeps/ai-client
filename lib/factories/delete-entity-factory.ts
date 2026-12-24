@@ -154,5 +154,6 @@ export function deleteEntityFactory(config: DeleteEntityConfig) {
 
       return ok({ deletedCount });
     },
+    { allowWhenStorageFull: true },
   );
 }

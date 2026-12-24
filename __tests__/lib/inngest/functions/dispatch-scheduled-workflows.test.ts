@@ -61,6 +61,12 @@ vi.mock("@/lib/logger", () => ({
   getLogger: vi.fn(() => mockLog),
   logger: mockLog,
 }));
+const mockIsGlobalStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isGlobalStorageFull: mockIsGlobalStorageFull,
+  STORAGE_LIMIT_MESSAGE:
+    "App-wide storage limit reached. Free up space in Settings > Storage.",
+}));
 vi.mock("@/lib/inngest/client", () => ({
   inngest: {
     send: (...args: unknown[]) => mockInngestSend(...args),
@@ -80,6 +86,7 @@ const NOW = new Date("2026-06-01T09:00:30.000Z");
 describe("dispatch-scheduled-workflows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsGlobalStorageFull.mockResolvedValue(false);
     mockSelectFor.mockResolvedValue([]);
     mockInsertReturning.mockResolvedValue([{ id: "run-1" }]);
     vi.mocked(inngest.send).mockResolvedValue({ ids: ["evt-1"] } as never);
@@ -320,5 +327,19 @@ describe("dispatch-scheduled-workflows", () => {
         error: "string db failure",
       }),
     );
+  });
+
+  it("skips dispatching scheduled workflows when global storage is full", async () => {
+    mockIsGlobalStorageFull.mockResolvedValueOnce(true);
+
+    const res = await runDispatchScheduledWorkflows(NOW);
+    expect(res).toEqual({
+      claimedCount: 0,
+      dispatchedCount: 0,
+      disabledCount: 0,
+      failedCount: 0,
+    });
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+    expect(mockLog.warn).toHaveBeenCalled();
   });
 });

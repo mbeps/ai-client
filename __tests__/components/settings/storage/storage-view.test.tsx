@@ -21,6 +21,13 @@ import type {
   StorageSummary,
 } from "@/types/settings/storage-stats";
 
+const mockRefresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    refresh: mockRefresh,
+  }),
+}));
+
 let currentQueryTab = "files";
 const mockSetTab = vi.fn((next: string) => {
   currentQueryTab = next;
@@ -110,6 +117,12 @@ const EMPTY_SUMMARY: StorageSummary = {
     failedKbDocCount: 0,
     failedKbDocBytes: 0,
   },
+  quota: {
+    usedBytes: 0,
+    maxBytes: null,
+    percentUsed: 0,
+    isFull: false,
+  },
 };
 
 const POPULATED_SUMMARY: StorageSummary = {
@@ -137,6 +150,12 @@ const POPULATED_SUMMARY: StorageSummary = {
     staleUnlinkedBytes: 1024,
     failedKbDocCount: 0,
     failedKbDocBytes: 0,
+  },
+  quota: {
+    usedBytes: 0,
+    maxBytes: null,
+    percentUsed: 0,
+    isFull: false,
   },
 };
 
@@ -522,5 +541,94 @@ describe("StorageView", () => {
 
     expect(screen.getByText("fresh-result.pdf")).toBeInTheDocument();
     expect(screen.queryByText("stale-result.pdf")).not.toBeInTheDocument();
+  });
+
+  it("renders global capacity meter with threshold colors and zero-file helper message when full", () => {
+    const fullEmptySummary: StorageSummary = {
+      ...EMPTY_SUMMARY,
+      quota: {
+        usedBytes: 1024 * 1024,
+        maxBytes: 1024 * 1024,
+        percentUsed: 100,
+        isFull: true,
+      },
+    };
+
+    const { unmount } = renderView(
+      fullEmptySummary,
+      { items: [], total: 0, page: 1, pageSize: 25 },
+      EMPTY_ENTITIES,
+    );
+
+    expect(screen.getByText("App Storage")).toBeInTheDocument();
+    expect(screen.getByText(/1\.0 MB \/ 1\.0 MB \(100%\)/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "App storage capacity" }),
+    ).toHaveAttribute("aria-valuenow", "100");
+    expect(
+      screen.getByText(/Your workspace has no files to delete/i),
+    ).toBeInTheDocument();
+    unmount();
+
+    for (const [percentUsed, expectedClass] of [
+      [80, "bg-amber-500"],
+      [92, "bg-orange-500"],
+      [20, "bg-primary"],
+    ] as const) {
+      const view = renderView({
+        ...POPULATED_SUMMARY,
+        quota: {
+          usedBytes: percentUsed * 10,
+          maxBytes: 1000,
+          percentUsed,
+          isFull: false,
+        },
+      });
+      expect(screen.getByRole("progressbar").firstChild).toHaveClass(
+        expectedClass,
+      );
+      view.unmount();
+    }
+  });
+
+  it("calls router.refresh() when summary.quota.isFull flips after deleting a file", async () => {
+    const user = userEvent.setup();
+    vi.mocked(deleteStorageItems).mockResolvedValueOnce({
+      ok: true,
+      value: { deletedCount: 1, freedBytes: 2048 },
+    });
+    vi.mocked(getStorageSummary).mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ...POPULATED_SUMMARY,
+        quota: {
+          usedBytes: 512,
+          maxBytes: 1024,
+          percentUsed: 50,
+          isFull: false,
+        },
+      },
+    });
+
+    renderView({
+      ...POPULATED_SUMMARY,
+      quota: {
+        usedBytes: 1024,
+        maxBytes: 1024,
+        percentUsed: 100,
+        isFull: true,
+      },
+    });
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Select architecture.pdf",
+    });
+    await user.click(checkbox);
+    await user.click(screen.getByRole("button", { name: /Delete \(2\.0 KB\)/i }));
+    await user.click(screen.getByRole("button", { name: /^Delete$/i }));
+
+    await waitFor(() => {
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 });

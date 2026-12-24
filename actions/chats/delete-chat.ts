@@ -83,4 +83,5 @@ export const deleteChat = defineAction(
 
     return ok(undefined);
   },
+  { allowWhenStorageFull: true },
 );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -209,7 +210,9 @@ export function useStorageManager({
   initialList,
   initialEntities,
 }: UseStorageManagerOptions) {
+  const router = useRouter();
   const [summary, setSummary] = useState<StorageSummary>(initialSummary);
+  const prevIsFullRef = useRef<boolean>(initialSummary.quota.isFull);
   const [list, setList] = useState<StorageListResult>(initialList);
   const [entities, setEntities] =
     useState<StorageEntityListResult>(initialEntities);
@@ -356,13 +359,18 @@ export function useStorageManager({
   const refreshSummary = useCallback(async () => {
     const summaryRes = await getStorageSummary();
     if (summaryRes.ok) {
+      const nextIsFull = summaryRes.value.quota.isFull;
       setSummary(summaryRes.value);
+      if (prevIsFullRef.current !== nextIsFull) {
+        prevIsFullRef.current = nextIsFull;
+        router.refresh();
+      }
     } else {
       toast.error(
         summaryRes.error.message || "Failed to refresh storage summary",
       );
     }
-  }, []);
+  }, [router]);
 
   const refreshAll = useCallback(
     async (targetPage = page, targetEntityPage = entityPage) => {

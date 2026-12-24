@@ -31,6 +31,19 @@ vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
   sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
 }));
 
+const mockLockAndCheckGlobalStorage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(true),
+);
+const mockIsGlobalStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isGlobalStorageFull: mockIsGlobalStorageFull,
+  lockAndCheckGlobalStorage: mockLockAndCheckGlobalStorage,
+  STORAGE_LIMIT_MESSAGE:
+    "App-wide storage limit reached. Free up space in Settings > Storage.",
+}));
+
 const mockGetSubscriptionToken = vi.hoisted(() => vi.fn());
 vi.mock("inngest/react", () => ({
   getClientSubscriptionToken: mockGetSubscriptionToken,
@@ -597,6 +610,24 @@ describe("Workflow Run Server Actions", () => {
     const res = await uploadWorkflowRunInput(fd);
     expect(res.ok).toBe(false);
     expect(events).toEqual(["slow-upload-settled", "db-delete", "s3-sweep"]);
+  });
+
+  it("uploadWorkflowRunInput returns STORAGE_LIMIT_EXCEEDED without DB insert or S3 upload when locked quota check fails", async () => {
+    mockLockAndCheckGlobalStorage.mockResolvedValueOnce(false);
+
+    const fd = new FormData();
+    fd.append("files", new File(["a"], "a.xlsx"));
+
+    const res = await uploadWorkflowRunInput(fd);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+      }),
+    });
+    expect(mockLockAndCheckGlobalStorage).toHaveBeenCalledTimes(1);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
   });
 
   it("rejects non-UUID IDs in workflow-run actions, returns retryAfterSeconds on rate limit, and rejects >50 MB cumulative batch", async () => {

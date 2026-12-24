@@ -13,6 +13,7 @@ import {
   resolveAttachmentSource,
   STALE_UNLINKED_MAX_AGE_MS,
 } from "@/lib/storage/storage-helpers";
+import { getGlobalStorageQuota } from "@/lib/storage/storage-quota";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type {
@@ -55,7 +56,7 @@ export const getStorageSummary = defineAction(
     const userId = session.user.id;
     const staleCutoff = new Date(Date.now() - STALE_UNLINKED_MAX_AGE_MS);
 
-    const [attachmentRows, [uniqueRow], kbDocRows] = await Promise.all([
+    const [attachmentRows, [uniqueRow], kbDocRows, quota] = await Promise.all([
       db
         .select({
           name: attachment.name,
@@ -86,6 +87,7 @@ export const getStorageSummary = defineAction(
         .from(kbDocument)
         .innerJoin(knowledgebase, eq(kbDocument.kbId, knowledgebase.id))
         .where(eq(kbDocument.userId, userId)),
+      getGlobalStorageQuota(),
     ]);
 
     const bySource = emptyBuckets<StorageSource>([
@@ -178,6 +180,8 @@ export const getStorageSummary = defineAction(
         failedKbDocCount,
         failedKbDocBytes,
       },
+      quota,
     });
   },
+  { allowWhenStorageFull: true },
 );

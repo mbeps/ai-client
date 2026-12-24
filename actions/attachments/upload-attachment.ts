@@ -29,6 +29,10 @@ import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import {
+  lockAndCheckGlobalStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { CommonError } from "@/types/error/common-error";
@@ -149,9 +153,16 @@ export const uploadAttachment = defineAction(
     const key = `attachments/${session.user.id}/${id}-${safeName}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first inside a locked transaction: serialize concurrent uploads to the
-    // same parent message, enforce quotas, and insert before uploading to S3.
+    // DB-first inside a locked transaction: acquire global storage lock first
+    // (consistent lock order prevents deadlocks), then lock the parent message.
     const txResult = await db.transaction(async (tx) => {
+      if (!(await lockAndCheckGlobalStorage(tx, file.size))) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
       const [messageOwner] = await tx
         .select({ chatUserId: chat.userId })
         .from(message)

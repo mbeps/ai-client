@@ -188,4 +188,5 @@ export const deleteKnowledgebase = defineAction(
 
     return ok({ deletedCount: deletedIds.length });
   },
+  { allowWhenStorageFull: true },
 );

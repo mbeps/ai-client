@@ -28,6 +28,7 @@ import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-docu
 import { upsertChunkPoints } from "@/lib/rag/qdrant/upsert-chunk-points";
 import { deleteObject } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
+import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type {
@@ -97,20 +98,24 @@ async function resolveOcrText(
     userId,
   });
 
-  await uploadObject(
-    sidecarKey,
-    Buffer.from(ocrText, "utf-8"),
-    "text/markdown",
-  ).catch((err) => {
-    log.warn(
-      "Failed to cache OCR sidecar in S3 (documentId: {docId}, key: {key}): {error}",
-      {
-        docId: doc.id,
-        key: sidecarKey,
-        error: err instanceof Error ? err.message : String(err),
-      },
-    );
-  });
+  // Best-effort OCR sidecar cache: checking fullness before upload may slightly
+  // overshoot maxBytes when storage is nearly full.
+  if (!(await isGlobalStorageFull())) {
+    await uploadObject(
+      sidecarKey,
+      Buffer.from(ocrText, "utf-8"),
+      "text/markdown",
+    ).catch((err) => {
+      log.warn(
+        "Failed to cache OCR sidecar in S3 (documentId: {docId}, key: {key}): {error}",
+        {
+          docId: doc.id,
+          key: sidecarKey,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    });
+  }
 
   return ocrText;
 }

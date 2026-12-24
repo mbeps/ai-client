@@ -44,6 +44,16 @@ vi.mock("@/drizzle/schemas/chat-schema", () => ({
   message: { id: "id", chatId: "chatId" },
 }));
 
+const mockIsGlobalStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isGlobalStorageFull: mockIsGlobalStorageFull,
+  STORAGE_LIMIT_MESSAGE:
+    "App-wide storage limit reached. Free up space in Settings > Storage.",
+}));
+
 vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: vi.fn(),
 }));
@@ -360,6 +370,31 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
     expect(body.code).toBe("INTERNAL");
     expect(body.error).toContain("An internal error occurred");
     expect(body.ref).toBeDefined();
+  });
+
+  it("returns 507 with STORAGE_LIMIT_EXCEEDED when global storage is full", async () => {
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    mockIsGlobalStorageFull.mockResolvedValueOnce(true);
+
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        chatId: "11111111-1111-4111-8111-111111111111",
+        userMessageId: "22222222-2222-4222-8222-222222222222",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(507);
+    expect(await res.json()).toEqual({
+      error:
+        "App-wide storage limit reached. Free up space in Settings > Storage.",
+      code: "STORAGE_LIMIT_EXCEEDED",
+    });
+    expect(inngest.send).not.toHaveBeenCalled();
   });
 
   it("exports correct Next.js route segment configuration", () => {

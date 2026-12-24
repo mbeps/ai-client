@@ -14,6 +14,10 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObject } from "@/lib/storage/delete-object";
+import {
+  lockAndCheckGlobalStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { translateRequestSchema } from "@/schemas/workflows/workflows";
@@ -105,17 +109,38 @@ export const triggerTranslation = defineAction(
       attachmentMimeType = sniffed;
     }
 
-    const [row] = await db
-      .insert(workflowTranslation)
-      .values({
-        userId: session.user.id,
-        status: "pending",
-        sourceLanguage,
-        targetLanguage,
-        sourceText,
-        modelId: modelId || null,
-      })
-      .returning();
+    // ponytail: translation image S3 bytes are transient/uncounted in GLOBAL_USED_BYTES_SQL;
+    // the advisory lock closes the TOCTOU race against MAX_STORAGE_MB at admission time.
+    const txResult = await db.transaction(async (tx) => {
+      if (
+        decodedBuffer &&
+        !(await lockAndCheckGlobalStorage(tx, decodedBuffer.length))
+      ) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
+      const [inserted] = await tx
+        .insert(workflowTranslation)
+        .values({
+          userId: session.user.id,
+          status: "pending",
+          sourceLanguage,
+          targetLanguage,
+          sourceText,
+          modelId: modelId || null,
+        })
+        .returning();
+
+      return ok(inserted);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+    const row = txResult.value;
 
     let attachmentS3Key: string | undefined;
     let uploadedToS3 = false;

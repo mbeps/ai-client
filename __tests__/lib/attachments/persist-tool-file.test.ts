@@ -15,12 +15,18 @@ const mockLog = vi.hoisted(() => ({
   debug: vi.fn(),
 }));
 
-vi.mock("@/drizzle/db", () => ({
-  db: {
+vi.mock("@/drizzle/db", () => {
+  const tx = {
     insert: vi.fn(() => ({ values: mockInsertValues })),
-    delete: vi.fn(() => ({ where: mockDeleteWhere })),
-  },
-}));
+  };
+  return {
+    db: {
+      insert: vi.fn(() => ({ values: mockInsertValues })),
+      delete: vi.fn(() => ({ where: mockDeleteWhere })),
+      transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
+    },
+  };
+});
 
 vi.mock("@/lib/storage/upload-object", () => ({
   uploadObject: mockUploadObject,
@@ -29,6 +35,11 @@ vi.mock("@/lib/storage/upload-object", () => ({
 vi.mock("@/lib/logger", () => ({
   getLogger: vi.fn(() => mockLog),
   logger: mockLog,
+}));
+
+const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckGlobalStorage: mockLockAndCheck,
 }));
 
 import {
@@ -234,5 +245,20 @@ describe("persistToolFile", () => {
     expect(result).toEqual({ ok: false, reason: "storage_error" });
     expect(mockDeleteWhere).not.toHaveBeenCalled();
     expect(mockLog.warn).toHaveBeenCalled();
+  });
+
+  it("returns storage_limit_exceeded without uploading when global storage is full", async () => {
+    mockLockAndCheck.mockResolvedValueOnce(false);
+    const result = await persistToolFile({
+      userId: "user-1",
+      owner: { kind: "chat" },
+      fileBuffer: Buffer.from("ok"),
+      filename: "blocked.txt",
+      s3Prefix: "agent-outputs",
+    });
+
+    expect(result).toEqual({ ok: false, reason: "storage_limit_exceeded" });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
   });
 });

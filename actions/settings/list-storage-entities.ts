@@ -266,4 +266,5 @@ export const listStorageEntities = defineAction(
       pageSize,
     });
   },
+  { allowWhenStorageFull: true },
 );

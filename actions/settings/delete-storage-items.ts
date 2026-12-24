@@ -108,4 +108,5 @@ export const deleteStorageItems = defineAction(
 
     return ok({ deletedCount, freedBytes });
   },
+  { allowWhenStorageFull: true },
 );

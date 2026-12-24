@@ -1576,4 +1576,38 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       expect.objectContaining({ type: "workflow-node-skipped", nodeId: "t-sched-other" }),
     );
   });
+
+  it("fails the workflow run immediately when global storage is full", async () => {
+    const quotaModule = await import("@/lib/storage/storage-quota");
+    const fullSpy = vi
+      .spyOn(quotaModule, "isGlobalStorageFull")
+      .mockResolvedValueOnce(true);
+
+    const runRow = {
+      id: "run-full-1",
+      workflowId: "wf-1",
+      userId: "user-1",
+      status: "pending",
+      dryRun: false,
+      initialData: {},
+      nodeStates: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+    };
+    mockSelectWhere
+      .mockResolvedValueOnce([runRow])
+      .mockResolvedValueOnce([baseWorkflow])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    const fn = (executeWorkflowRun as any).fn;
+    const res = await fn({
+      event: { data: { runId: "run-full-1", workflowId: "wf-1", userId: "user-1" } },
+      step: createStepMock(),
+    });
+
+    expect(res).toEqual({ success: false, cancelled: true });
+    fullSpy.mockRestore();
+  });
 });

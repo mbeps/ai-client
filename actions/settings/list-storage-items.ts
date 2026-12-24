@@ -237,4 +237,5 @@ export const listStorageItems = defineAction(
       pageSize,
     });
   },
+  { allowWhenStorageFull: true },
 );

@@ -8,10 +8,15 @@ import {
   workflowNode,
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  isGlobalStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { idField } from "@/schemas/shared-fields";
 
 const log = getLogger(["app", "api", "webhooks", "workflow"]);
@@ -150,6 +155,16 @@ export async function POST(
     if (!verifySecretTimingSafe(providedSecret, wf.webhookSecret)) {
       log.warn("Rejected webhook request with invalid secret", { workflowId });
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (await isGlobalStorageFull()) {
+      return NextResponse.json(
+        {
+          error: STORAGE_LIMIT_MESSAGE,
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+        },
+        { status: 507 },
+      );
     }
 
     const bodyResult = await readBoundedText(request, WEBHOOK_MAX_BODY_BYTES);

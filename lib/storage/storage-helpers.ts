@@ -1,3 +1,4 @@
+import { ROUTES } from "@/config/routes";
 import type { StorageSource } from "@/types/settings/storage-stats";
 
 /** Maximum age before an unlinked attachment is considered stale and safe to clean up (24 hours). */
@@ -13,4 +14,19 @@ export function resolveAttachmentSource(
   if (messageId) return "chat";
   if (workflowRunId) return "workflow";
   return "unlinked";
+}
+
+/**
+ * Returns `true` for routes that must remain accessible during storage lockout
+ * so users can free space, manage their profile, or sign out.
+ */
+export function isStorageAllowedRoute(pathname: string): boolean {
+  const storagePath = ROUTES.SETTINGS.STORAGE.path;
+  const profilePath = ROUTES.PROFILE.path;
+  return (
+    pathname === storagePath ||
+    pathname.startsWith(`${storagePath}/`) ||
+    pathname === profilePath ||
+    pathname.startsWith(`${profilePath}/`)
+  );
 }

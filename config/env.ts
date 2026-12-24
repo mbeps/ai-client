@@ -97,6 +97,14 @@ const baseServerEnvSchema = clientEnvSchema.extend({
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
+  MAX_STORAGE_MB: z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number()
+      .int("Must be an integer")
+      .min(1, "Must be at least 1")
+      .optional(),
+  ),
 
   // App
   NEXT_RUNTIME: z.enum(["nodejs", "edge"]).optional(),
@@ -215,6 +223,7 @@ export function validateEnv(
         S3_ACCESS_KEY: process.env.S3_ACCESS_KEY,
         S3_SECRET_KEY: process.env.S3_SECRET_KEY,
         S3_BUCKET: process.env.S3_BUCKET,
+        MAX_STORAGE_MB: process.env.MAX_STORAGE_MB,
         NODE_ENV: process.env.NODE_ENV,
         VITEST: process.env.VITEST,
         NEXT_RUNTIME: process.env.NEXT_RUNTIME,

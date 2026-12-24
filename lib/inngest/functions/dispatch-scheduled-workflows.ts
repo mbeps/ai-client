@@ -7,6 +7,10 @@ import {
 } from "@/drizzle/schemas/workflow-schema";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import {
+  isGlobalStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { computeNextRunAt } from "@/lib/workflows/schedule-cron";
 
 const log = getLogger(["app", "inngest", "dispatch-scheduled-workflows"]);
@@ -64,6 +68,20 @@ export async function runDispatchScheduledWorkflows(
   disabledCount: number;
   failedCount: number;
 }> {
+  // Overdue schedules intentionally stay queued without advancing nextRunAt
+  // so they catch up once storage drops below MAX_STORAGE_MB.
+  if (await isGlobalStorageFull()) {
+    log.warn("Skipping scheduled workflow dispatch: {reason}", {
+      reason: STORAGE_LIMIT_MESSAGE,
+    });
+    return {
+      claimedCount: 0,
+      dispatchedCount: 0,
+      disabledCount: 0,
+      failedCount: 0,
+    };
+  }
+
   const claimed: ClaimedSchedule[] = [];
   let disabledCount = 0;
 

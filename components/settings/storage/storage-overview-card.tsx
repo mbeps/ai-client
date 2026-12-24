@@ -43,10 +43,51 @@ export function StorageOverviewCard({
   const cleanableCount =
     summary.cleanup.staleUnlinkedCount + summary.cleanup.failedKbDocCount;
   const savedByDedup = Math.max(0, summary.totalBytes - summary.uniqueBytes);
+  const { quota } = summary;
+  const quotaBarClass =
+    quota.percentUsed >= 100
+      ? "bg-destructive"
+      : quota.percentUsed >= 90
+        ? "bg-orange-500"
+        : quota.percentUsed >= 75
+          ? "bg-amber-500"
+          : "bg-primary";
 
   return (
     <Card className="overflow-hidden">
       <CardContent className="space-y-5 p-6">
+        {quota.maxBytes !== null && (
+          <div className="bg-muted/30 space-y-2 rounded-lg border p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium">App Storage</span>
+              <span className="text-muted-foreground tabular-nums">
+                {formatStorageTotal(quota.usedBytes)} /{" "}
+                {formatStorageTotal(quota.maxBytes)} (
+                {Math.round(quota.percentUsed)}%)
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="App storage capacity"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(quota.percentUsed)}
+              className="bg-muted h-2 w-full overflow-hidden rounded-full"
+            >
+              <div
+                className={cn("h-full transition-all", quotaBarClass)}
+                style={{ width: `${Math.min(100, quota.percentUsed)}%` }}
+              />
+            </div>
+            {quota.isFull && summary.totalFiles === 0 && (
+              <p className="text-destructive text-xs">
+                Your workspace has no files to delete. Ask an administrator to
+                increase MAX_STORAGE_MB or free space from other accounts.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-xl">
