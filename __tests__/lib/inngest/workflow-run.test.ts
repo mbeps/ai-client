@@ -1577,10 +1577,10 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
     );
   });
 
-  it("fails the workflow run immediately when global storage is full", async () => {
+  it("fails the workflow run immediately when user storage is full", async () => {
     const quotaModule = await import("@/lib/storage/storage-quota");
     const fullSpy = vi
-      .spyOn(quotaModule, "isGlobalStorageFull")
+      .spyOn(quotaModule, "isUserStorageFull")
       .mockResolvedValueOnce(true);
 
     const runRow = {

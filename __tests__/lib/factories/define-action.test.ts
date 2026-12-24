@@ -6,20 +6,25 @@ import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 
-const { mockIsGlobalStorageFull } = vi.hoisted(() => ({
-  mockIsGlobalStorageFull: vi.fn<() => Promise<boolean>>().mockResolvedValue(false),
+const { mockIsCurrentUserStorageFull } = vi.hoisted(() => ({
+  mockIsCurrentUserStorageFull: vi
+    .fn<() => Promise<boolean>>()
+    .mockResolvedValue(false),
+}));
+
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
 }));
 
 vi.mock("@/lib/storage/storage-quota", () => ({
-  isGlobalStorageFull: mockIsGlobalStorageFull,
   STORAGE_LIMIT_MESSAGE:
-    "App-wide storage limit reached. Free up space in Settings > Storage.",
+    "Storage limit reached. Free up space in Settings > Storage.",
 }));
 
 describe("defineAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockIsGlobalStorageFull.mockResolvedValue(false);
+    mockIsCurrentUserStorageFull.mockResolvedValue(false);
   });
   it("uses a fallback for a Zod error with no issues", async () => {
     const action = defineAction(async () => { throw new z.ZodError([]); });
@@ -163,8 +168,8 @@ describe("defineAction", () => {
     }
   });
 
-  it("blocks actions with STORAGE_LIMIT_EXCEEDED by default when global storage is full", async () => {
-    mockIsGlobalStorageFull.mockResolvedValueOnce(true);
+  it("blocks actions with STORAGE_LIMIT_EXCEEDED by default when user storage is full", async () => {
+    mockIsCurrentUserStorageFull.mockResolvedValueOnce(true);
     const handler = vi.fn(async () => ok(true));
     const action = defineAction(handler);
 
@@ -177,13 +182,13 @@ describe("defineAction", () => {
   });
 
   it("bypasses storage check when allowWhenStorageFull is true", async () => {
-    mockIsGlobalStorageFull.mockResolvedValue(true);
+    mockIsCurrentUserStorageFull.mockResolvedValue(true);
     const handler = vi.fn(async () => ok("allowed"));
     const action = defineAction(handler, { allowWhenStorageFull: true });
 
     const result = await action();
     expect(result).toEqual({ ok: true, value: "allowed" });
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(mockIsGlobalStorageFull).not.toHaveBeenCalled();
+    expect(mockIsCurrentUserStorageFull).not.toHaveBeenCalled();
   });
 });

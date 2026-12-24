@@ -18,14 +18,14 @@ const mockDeleteWhere = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockCheckRateLimit = vi.hoisted(() =>
   vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
 );
-const mockIsGlobalStorageFull = vi.hoisted(() =>
+const mockIsUserStorageFull = vi.hoisted(() =>
   vi.fn().mockResolvedValue(false),
 );
 
 vi.mock("@/lib/storage/storage-quota", () => ({
-  isGlobalStorageFull: mockIsGlobalStorageFull,
+  isUserStorageFull: mockIsUserStorageFull,
   STORAGE_LIMIT_MESSAGE:
-    "App-wide storage limit reached. Free up space in Settings > Storage.",
+    "Storage limit reached. Free up space in Settings > Storage.",
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -293,7 +293,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     expect(body).toEqual({ ok: true, deduplicated: true });
   });
 
-  it("returns 507 with STORAGE_LIMIT_EXCEEDED when global storage is full", async () => {
+  it("returns 507 with STORAGE_LIMIT_EXCEEDED when user storage is full", async () => {
     mockSelectLimit
       .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
@@ -303,7 +303,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
           data: { kind: "webhook_trigger", variableName: "webhook" },
         },
       ]);
-    mockIsGlobalStorageFull.mockResolvedValueOnce(true);
+    mockIsUserStorageFull.mockResolvedValueOnce(true);
 
     const req = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
       method: "POST",
@@ -313,8 +313,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(507);
     expect(await res.json()).toEqual({
-      error:
-        "App-wide storage limit reached. Free up space in Settings > Storage.",
+      error: "Storage limit reached. Free up space in Settings > Storage.",
       code: "STORAGE_LIMIT_EXCEEDED",
     });
     expect(mockInsertValues).not.toHaveBeenCalled();

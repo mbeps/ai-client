@@ -3,7 +3,7 @@ import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 import { EntityOptions } from "@/components/shared/entity-options";
 import { AppSidebar } from "@/components/sidebar/app-sidebar";
 import { UI_CONFIG } from "@/config/ui";
-import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
+import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
 
 /**
  * Authentication-guarded layout for all protected main app routes.
@@ -22,7 +22,7 @@ export default async function MainLayout({
 }) {
   const [cookieStore, isStorageFull] = await Promise.all([
     cookies(),
-    isGlobalStorageFull(),
+    isCurrentUserStorageFull(),
   ]);
   const defaultSidebarOpen =
     cookieStore.get(UI_CONFIG.SIDEBAR.COOKIE_NAME)?.value !== "false";

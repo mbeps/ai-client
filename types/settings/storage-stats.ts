@@ -33,8 +33,8 @@ export interface StorageCleanupSummary {
   failedKbDocBytes: number;
 }
 
-/** App-wide global storage quota metrics shared across all users. */
-export interface GlobalStorageQuota {
+/** Per-user storage quota metrics. */
+export interface StorageQuota {
   usedBytes: number;
   /** Configured limit in bytes, or null when unlimited. */
   maxBytes: number | null;
@@ -52,7 +52,7 @@ export interface StorageSummary {
   byCategory: Record<StorageFileCategory, StorageBucketTotals>;
   topKnowledgebases: StorageKnowledgebaseUsage[];
   cleanup: StorageCleanupSummary;
-  quota: GlobalStorageQuota;
+  quota: StorageQuota;
 }
 
 /** Single manageable file row across `attachment` and `kb_document`. */

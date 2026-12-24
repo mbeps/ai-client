@@ -15,7 +15,7 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { deleteObject } from "@/lib/storage/delete-object";
 import {
-  lockAndCheckGlobalStorage,
+  lockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
@@ -109,12 +109,16 @@ export const triggerTranslation = defineAction(
       attachmentMimeType = sniffed;
     }
 
-    // ponytail: translation image S3 bytes are transient/uncounted in GLOBAL_USED_BYTES_SQL;
+    // ponytail: translation image S3 bytes are transient/uncounted in userUsedBytesSql;
     // the advisory lock closes the TOCTOU race against MAX_STORAGE_MB at admission time.
     const txResult = await db.transaction(async (tx) => {
       if (
         decodedBuffer &&
-        !(await lockAndCheckGlobalStorage(tx, decodedBuffer.length))
+        !(await lockAndCheckUserStorage(
+          tx,
+          session.user.id,
+          decodedBuffer.length,
+        ))
       ) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,

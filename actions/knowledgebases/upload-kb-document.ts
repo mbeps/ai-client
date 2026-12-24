@@ -17,7 +17,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
-  lockAndCheckGlobalStorage,
+  lockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
@@ -131,10 +131,10 @@ export const uploadKbDocument = defineAction(
 
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first inside a transaction with the global storage advisory lock so
+    // DB-first inside a transaction with the per-user storage advisory lock so
     // concurrent uploads cannot exceed MAX_STORAGE_MB.
     const txResult = await db.transaction(async (tx) => {
-      if (!(await lockAndCheckGlobalStorage(tx, file.size))) {
+      if (!(await lockAndCheckUserStorage(tx, session.user.id, file.size))) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
           message: STORAGE_LIMIT_MESSAGE,

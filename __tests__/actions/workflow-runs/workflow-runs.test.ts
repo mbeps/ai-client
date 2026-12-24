@@ -31,17 +31,19 @@ vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
   sweepOrphanedAttachmentKeys: mockSweepOrphanedAttachmentKeys,
 }));
 
-const mockLockAndCheckGlobalStorage = vi.hoisted(() =>
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
   vi.fn().mockResolvedValue(true),
 );
-const mockIsGlobalStorageFull = vi.hoisted(() =>
+const mockIsCurrentUserStorageFull = vi.hoisted(() =>
   vi.fn().mockResolvedValue(false),
 );
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
+}));
 vi.mock("@/lib/storage/storage-quota", () => ({
-  isGlobalStorageFull: mockIsGlobalStorageFull,
-  lockAndCheckGlobalStorage: mockLockAndCheckGlobalStorage,
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE:
-    "App-wide storage limit reached. Free up space in Settings > Storage.",
+    "Storage limit reached. Free up space in Settings > Storage.",
 }));
 
 const mockGetSubscriptionToken = vi.hoisted(() => vi.fn());
@@ -613,7 +615,7 @@ describe("Workflow Run Server Actions", () => {
   });
 
   it("uploadWorkflowRunInput returns STORAGE_LIMIT_EXCEEDED without DB insert or S3 upload when locked quota check fails", async () => {
-    mockLockAndCheckGlobalStorage.mockResolvedValueOnce(false);
+    mockLockAndCheckUserStorage.mockResolvedValueOnce(false);
 
     const fd = new FormData();
     fd.append("files", new File(["a"], "a.xlsx"));
@@ -625,7 +627,7 @@ describe("Workflow Run Server Actions", () => {
         code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
       }),
     });
-    expect(mockLockAndCheckGlobalStorage).toHaveBeenCalledTimes(1);
+    expect(mockLockAndCheckUserStorage).toHaveBeenCalledTimes(1);
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(mockUploadObject).not.toHaveBeenCalled();
   });

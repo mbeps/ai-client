@@ -276,7 +276,7 @@ describe("wrapToolMapWithFilePersistence", () => {
       filename: "huge.xlsx",
     });
     expect(await wrapped.download_file.execute!({}, TOOL_OPTS)).toEqual({
-      error: "App-wide storage limit reached. Free up space in Settings > Storage.",
+      error: "Storage limit reached. Free up space in Settings > Storage.",
       reason: "storage_limit_exceeded",
       filename: "huge.xlsx",
     });

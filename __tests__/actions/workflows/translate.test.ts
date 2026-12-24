@@ -35,18 +35,21 @@ const dbChainable = vi.hoisted(() => {
   return c;
 });
 
-const mockLockAndCheckGlobalStorage = vi.hoisted(() =>
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
   vi.fn().mockResolvedValue(true),
 );
-const mockIsGlobalStorageFull = vi.hoisted(() =>
+const mockIsCurrentUserStorageFull = vi.hoisted(() =>
   vi.fn().mockResolvedValue(false),
 );
 
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
+}));
+
 vi.mock("@/lib/storage/storage-quota", () => ({
-  isGlobalStorageFull: mockIsGlobalStorageFull,
-  lockAndCheckGlobalStorage: mockLockAndCheckGlobalStorage,
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE:
-    "App-wide storage limit reached. Free up space in Settings > Storage.",
+    "Storage limit reached. Free up space in Settings > Storage.",
 }));
 
 vi.mock("@/drizzle/db", () => ({ db: dbChainable }));
@@ -413,8 +416,8 @@ describe("triggerTranslation action", () => {
     expect(txtFailRes.ok).toBe(false);
   });
 
-  it("rejects image translation inside transaction when lockAndCheckGlobalStorage denies capacity", async () => {
-    mockLockAndCheckGlobalStorage.mockResolvedValueOnce(false);
+  it("rejects image translation inside transaction when lockAndCheckUserStorage denies capacity", async () => {
+    mockLockAndCheckUserStorage.mockResolvedValueOnce(false);
 
     const res = await triggerTranslation({
       sourceLanguage: "English",
@@ -434,7 +437,7 @@ describe("triggerTranslation action", () => {
       }),
     });
     expect(dbChainable.transaction).toHaveBeenCalledTimes(1);
-    expect(mockLockAndCheckGlobalStorage).toHaveBeenCalledTimes(1);
+    expect(mockLockAndCheckUserStorage).toHaveBeenCalledTimes(1);
     expect(dbChainable.insert).not.toHaveBeenCalled();
     expect(mockUploadObject).not.toHaveBeenCalled();
   });

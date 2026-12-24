@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { getLogger } from "@/lib/logger";
 import { isStorageAllowedRoute } from "@/lib/storage/storage-helpers";
-import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
+import { isUserStorageFull } from "@/lib/storage/storage-quota";
 
 const log = getLogger(["app", "proxy"]);
 
@@ -79,9 +79,9 @@ export async function proxy(request: NextRequest) {
     !isStorageAllowedRoute(pathname)
   ) {
     try {
-      if (await isGlobalStorageFull()) {
+      if (await isUserStorageFull(session.user.id)) {
         log.debug(
-          "Global storage full, redirecting {pathname} to storage settings",
+          "User storage full, redirecting {pathname} to storage settings",
           { pathname },
         );
         return NextResponse.redirect(
@@ -90,7 +90,7 @@ export async function proxy(request: NextRequest) {
       }
     } catch (err) {
       log.warn(
-        "Failed to check global storage quota in proxy for {pathname}: {error}",
+        "Failed to check user storage quota in proxy for {pathname}: {error}",
         {
           pathname,
           error: err instanceof Error ? err.message : String(err),

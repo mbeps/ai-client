@@ -43,6 +43,9 @@ const dbMock = vi.hoisted(() => ({
 
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
 
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: vi.fn().mockResolvedValue(false),
+}));
 const requireSessionMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: requireSessionMock,
@@ -148,7 +151,6 @@ describe("storage server actions", () => {
           createdAt: freshDate,
         },
       ],
-      [{ uniqueBytes: "3800" }],
       [
         {
           kbId: "kb-1",
@@ -215,6 +217,9 @@ describe("storage server actions", () => {
 
     expect(res.value.totalBytes).toBe(10500);
     expect(res.value.uniqueBytes).toBe(9500);
+    expect(res.value.quota.usedBytes).toBe(9500);
+    expect(dbMock.select).toHaveBeenCalledTimes(2);
+    expect(dbMock.execute).toHaveBeenCalledTimes(1);
     expect(res.value.totalFiles).toBe(12);
     expect(res.value.bySource.chat).toEqual({ count: 2, bytes: 2000 });
     expect(res.value.bySource.workflow).toEqual({ count: 1, bytes: 500 });

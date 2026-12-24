@@ -319,7 +319,7 @@ describe("StorageView", () => {
     });
   });
 
-  it("renders friendly empty states, tidy badge, and unlimited App Storage card when user has no files", () => {
+  it("renders friendly empty states, tidy badge, and unlimited Storage Limit card when user has no files", () => {
     renderView(
       EMPTY_SUMMARY,
       { items: [], total: 0, page: 1, pageSize: 25 },
@@ -327,12 +327,12 @@ describe("StorageView", () => {
     );
 
     expect(screen.getByText("Tidy workspace")).toBeInTheDocument();
-    expect(screen.getByText("App Storage")).toBeInTheDocument();
+    expect(screen.getByText("Storage Limit")).toBeInTheDocument();
     expect(screen.getByText("Unlimited")).toBeInTheDocument();
     expect(
       screen.getByText("No maximum storage limit configured"),
     ).toBeInTheDocument();
-    expect(screen.getByText("app total used")).toBeInTheDocument();
+    expect(screen.getByText("total used")).toBeInTheDocument();
     expect(screen.getByText("Everything looks tidy!")).toBeInTheDocument();
     expect(screen.getAllByText("No files stored yet")).toHaveLength(2);
     expect(screen.queryByTestId("pie-chart")).not.toBeInTheDocument();
@@ -676,7 +676,7 @@ describe("StorageView", () => {
     expect(screen.queryByText("stale-result.pdf")).not.toBeInTheDocument();
   });
 
-  it("renders global capacity meter next to Quick Cleanup with available storage, threshold colors, and zero-file helper message when full", () => {
+  it("renders per-user capacity meter next to Quick Cleanup with available storage, threshold colors, and zero-file helper message when full", () => {
     const fullEmptySummary: StorageSummary = {
       ...EMPTY_SUMMARY,
       quota: {
@@ -693,19 +693,22 @@ describe("StorageView", () => {
       EMPTY_ENTITIES,
     );
 
-    expect(screen.getAllByText("App Storage")).toHaveLength(1);
-    const appStorageCard = screen
-      .getByText("App Storage")
+    expect(screen.getAllByText("Storage Limit")).toHaveLength(1);
+    const storageLimitCard = screen
+      .getByText("Storage Limit")
       .closest("[data-slot='card']") as HTMLElement;
-    expect(appStorageCard).toHaveTextContent("0 B");
-    expect(appStorageCard).toHaveTextContent("available of 1.0 MB");
-    expect(appStorageCard).toHaveTextContent("1.0 MB / 1.0 MB (100%)");
+    expect(storageLimitCard).toHaveTextContent("0 B");
+    expect(storageLimitCard).toHaveTextContent("available of 1.0 MB");
+    expect(storageLimitCard).toHaveTextContent("1.0 MB / 1.0 MB (100%)");
     expect(
-      screen.getByRole("progressbar", { name: "App storage capacity" }),
+      screen.getByRole("progressbar", { name: "Storage capacity" }),
     ).toHaveAttribute("aria-valuenow", "100");
     expect(
       screen.getByText(/Your workspace has no files to delete/i),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/other accounts/i),
+    ).not.toBeInTheDocument();
     unmount();
 
     for (const [percentUsed, expectedClass, expectedAvailable] of [
@@ -722,9 +725,9 @@ describe("StorageView", () => {
           isFull: false,
         },
       });
-      expect(screen.getAllByText("App Storage")).toHaveLength(1);
+      expect(screen.getAllByText("Storage Limit")).toHaveLength(1);
       const card = screen
-        .getByText("App Storage")
+        .getByText("Storage Limit")
         .closest("[data-slot='card']") as HTMLElement;
       expect(card).toHaveTextContent(expectedAvailable);
       expect(card).toHaveTextContent("available of 1000 B");

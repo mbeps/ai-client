@@ -10,12 +10,12 @@ vi.mock("@/lib/auth/auth", () => ({
   },
 }));
 
-const mockIsGlobalStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+const mockIsUserStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false));
 vi.mock("@/lib/storage/storage-quota", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage/storage-quota")>();
   return {
     ...actual,
-    isGlobalStorageFull: mockIsGlobalStorageFull,
+    isUserStorageFull: mockIsUserStorageFull,
   };
 });
 
@@ -135,12 +135,13 @@ describe("Next.js proxy middleware", () => {
     } as any;
 
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
-    mockIsGlobalStorageFull.mockResolvedValueOnce(true);
+    mockIsUserStorageFull.mockResolvedValueOnce(true);
     const redirected = await proxy(new NextRequest("http://localhost:3000/chats"));
     expect(redirected.status).toBe(307);
     expect(redirected.headers.get("location")).toBe(
       "http://localhost:3000/settings/storage",
     );
+    expect(mockIsUserStorageFull).toHaveBeenCalledWith("user-1");
 
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
     const storageRes = await proxy(
@@ -155,7 +156,7 @@ describe("Next.js proxy middleware", () => {
     expect(postRes.status).toBe(200);
 
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
-    mockIsGlobalStorageFull.mockRejectedValueOnce(new Error("DB down"));
+    mockIsUserStorageFull.mockRejectedValueOnce(new Error("DB down"));
     const failOpenRes = await proxy(
       new NextRequest("http://localhost:3000/chats"),
     );

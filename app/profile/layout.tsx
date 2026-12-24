@@ -3,7 +3,7 @@ import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 import { PageContainer } from "@/components/shared/page-container";
 import { ProfileSidebar } from "@/components/sidebar/profile-sidebar";
 import { UI_CONFIG } from "@/config/ui";
-import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
+import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
 
 /**
  * Authentication-guarded layout for all user profile routes.
@@ -22,7 +22,7 @@ export default async function ProfileLayout({
 }) {
   const [cookieStore, isStorageFull] = await Promise.all([
     cookies(),
-    isGlobalStorageFull(),
+    isCurrentUserStorageFull(),
   ]);
   const defaultSidebarOpen =
     cookieStore.get(UI_CONFIG.SIDEBAR.COOKIE_NAME)?.value !== "false";

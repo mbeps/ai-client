@@ -39,7 +39,7 @@ vi.mock("@/lib/logger", () => ({
 
 const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock("@/lib/storage/storage-quota", () => ({
-  lockAndCheckGlobalStorage: mockLockAndCheck,
+  lockAndCheckUserStorage: mockLockAndCheck,
 }));
 
 import {
@@ -247,7 +247,7 @@ describe("persistToolFile", () => {
     expect(mockLog.warn).toHaveBeenCalled();
   });
 
-  it("returns storage_limit_exceeded without uploading when global storage is full", async () => {
+  it("returns storage_limit_exceeded without uploading when user storage is full", async () => {
     mockLockAndCheck.mockResolvedValueOnce(false);
     const result = await persistToolFile({
       userId: "user-1",

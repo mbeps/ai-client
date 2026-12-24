@@ -140,7 +140,7 @@ describe("AuthenticatedLayout", () => {
 
     expect(mockReplace).toHaveBeenCalledWith("/settings/storage");
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /App-wide storage limit reached/i,
+      /Storage limit reached/i,
     );
     expect(screen.getByRole("link", { name: /Manage storage/i })).toHaveAttribute(
       "href",

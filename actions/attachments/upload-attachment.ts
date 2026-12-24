@@ -30,7 +30,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
-  lockAndCheckGlobalStorage,
+  lockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
@@ -153,10 +153,10 @@ export const uploadAttachment = defineAction(
     const key = `attachments/${session.user.id}/${id}-${safeName}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first inside a locked transaction: acquire global storage lock first
+    // DB-first inside a locked transaction: acquire per-user storage lock first
     // (consistent lock order prevents deadlocks), then lock the parent message.
     const txResult = await db.transaction(async (tx) => {
-      if (!(await lockAndCheckGlobalStorage(tx, file.size))) {
+      if (!(await lockAndCheckUserStorage(tx, session.user.id, file.size))) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
           message: STORAGE_LIMIT_MESSAGE,

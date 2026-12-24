@@ -70,11 +70,13 @@ vi.mock("@/lib/auth/require-session", () => ({
 }));
 
 const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("@/lib/storage/storage-quota", () => ({
-  isGlobalStorageFull: vi.fn().mockResolvedValue(false),
-  lockAndCheckGlobalStorage: mockLockAndCheck,
+  lockAndCheckUserStorage: mockLockAndCheck,
   STORAGE_LIMIT_MESSAGE:
-    "App-wide storage limit reached. Free up space in Settings > Storage.",
+    "Storage limit reached. Free up space in Settings > Storage.",
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -380,7 +382,7 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
     });
   });
 
-  it("returns STORAGE_LIMIT_EXCEEDED when global storage lock check fails", async () => {
+  it("returns STORAGE_LIMIT_EXCEEDED when user storage lock check fails", async () => {
     mockLockAndCheck.mockResolvedValueOnce(false);
     const res = await uploadAttachment(makeFormData());
     expect(res).toEqual({

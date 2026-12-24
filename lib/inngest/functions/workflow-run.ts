@@ -16,7 +16,7 @@ import {
 } from "@/lib/inngest/workflow-run-channel";
 import { getLogger } from "@/lib/logger";
 import {
-  isGlobalStorageFull,
+  isUserStorageFull,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import {
@@ -224,7 +224,7 @@ export const executeWorkflowRun = inngest.createFunction(
     const init = await step.run("initialize-workflow-run", async () => {
       const loaded = await loadAndValidateWorkflowGraph(runId);
 
-      if (await isGlobalStorageFull()) {
+      if (await isUserStorageFull(userId)) {
         await failWorkflowRun(runId, undefined, STORAGE_LIMIT_MESSAGE, emit, {
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
         });

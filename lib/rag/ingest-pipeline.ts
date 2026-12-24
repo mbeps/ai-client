@@ -28,7 +28,7 @@ import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-docu
 import { upsertChunkPoints } from "@/lib/rag/qdrant/upsert-chunk-points";
 import { deleteObject } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
-import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
+import { isUserStorageFull } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type {
@@ -100,7 +100,7 @@ async function resolveOcrText(
 
   // Best-effort OCR sidecar cache: checking fullness before upload may slightly
   // overshoot maxBytes when storage is nearly full.
-  if (!(await isGlobalStorageFull())) {
+  if (!(await isUserStorageFull(userId))) {
     await uploadObject(
       sidecarKey,
       Buffer.from(ocrText, "utf-8"),

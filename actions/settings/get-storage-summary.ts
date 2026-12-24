@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -13,7 +13,7 @@ import {
   resolveAttachmentSource,
   STALE_UNLINKED_MAX_AGE_MS,
 } from "@/lib/storage/storage-helpers";
-import { getGlobalStorageQuota } from "@/lib/storage/storage-quota";
+import { getUserStorageQuota } from "@/lib/storage/storage-quota";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type {
@@ -56,7 +56,7 @@ export const getStorageSummary = defineAction(
     const userId = session.user.id;
     const staleCutoff = new Date(Date.now() - STALE_UNLINKED_MAX_AGE_MS);
 
-    const [attachmentRows, [uniqueRow], kbDocRows, quota] = await Promise.all([
+    const [attachmentRows, kbDocRows, quota] = await Promise.all([
       db
         .select({
           name: attachment.name,
@@ -70,13 +70,6 @@ export const getStorageSummary = defineAction(
         .where(eq(attachment.userId, userId)),
       db
         .select({
-          uniqueBytes: sql<string>`coalesce(sum(dedup.size), 0)`,
-        })
-        .from(
-          sql`(select distinct on (${attachment.key}) ${attachment.size} as size from ${attachment} where ${attachment.userId} = ${userId} order by ${attachment.key}, ${attachment.size} desc) as dedup`,
-        ),
-      db
-        .select({
           kbId: kbDocument.kbId,
           kbName: knowledgebase.name,
           name: kbDocument.name,
@@ -87,7 +80,7 @@ export const getStorageSummary = defineAction(
         .from(kbDocument)
         .innerJoin(knowledgebase, eq(kbDocument.kbId, knowledgebase.id))
         .where(eq(kbDocument.userId, userId)),
-      getGlobalStorageQuota(),
+      getUserStorageQuota(userId),
     ]);
 
     const bySource = emptyBuckets<StorageSource>([
@@ -164,8 +157,7 @@ export const getStorageSummary = defineAction(
       .slice(0, TOP_KB_LIMIT);
 
     const totalBytes = attachmentLogicalBytes + kbBytes;
-    const uniqueAttachmentBytes = toNumber(uniqueRow?.uniqueBytes);
-    const uniqueBytes = Math.min(totalBytes, uniqueAttachmentBytes + kbBytes);
+    const uniqueBytes = Math.min(totalBytes, quota.usedBytes);
 
     return ok({
       totalBytes,

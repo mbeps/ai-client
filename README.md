@@ -75,7 +75,7 @@ AI Client is a full-featured conversational workspace with branching message tre
 
 - **Projects** — Organise related chats under shared workspaces with custom system prompts, bound knowledgebases, default tools, and scoped skills.
 - **Prompt Library** — Centralised CRUD interface for managing system and user prompt templates with group categorisation.
-- **Global Storage Quota (`MAX_STORAGE_MB`)** — Optional app-wide storage limit measured in binary MiB across deduplicated physical attachment bytes and knowledge base documents. When full, the workspace locks down to `/settings/storage`, `/profile/*`, and sign-out while blocking uploads, mutating Server Actions, chat/webhook dispatches, and scheduled runs until space is freed.
+- **Per-User Storage Quota (`MAX_STORAGE_MB`)** — Optional per-user storage limit measured in binary MiB across deduplicated physical attachment bytes and knowledge base documents. When full, the workspace locks down to `/settings/storage`, `/profile/*`, and sign-out while blocking uploads, mutating Server Actions, chat/webhook dispatches, and scheduled runs for that user until space is freed.
 
 ## Authentication, Security & Architecture
 
@@ -224,7 +224,7 @@ S3_REGION=us-east-1
 S3_ACCESS_KEY=minioadmin
 S3_SECRET_KEY=minioadmin
 S3_BUCKET=ai-client-uploads
-# Optional global max storage limit in binary MiB (unlimited when blank/unset)
+# Optional per-user max storage limit in binary MiB (unlimited when blank/unset)
 # MAX_STORAGE_MB=
 
 # Email Service (Postmark - Optional for local dev if email verification is not triggered)
@@ -281,7 +281,7 @@ LOG_LEVEL=info
 - `S3_ACCESS_KEY` (required) — RustFS access key or AWS access key ID.
 - `S3_SECRET_KEY` (required) — RustFS secret key or AWS secret access key.
 - `S3_BUCKET` — Bucket name for file attachments and artefacts (default: `ai-client-uploads`). Automatically provisioned on first upload if it does not exist.
-- `MAX_STORAGE_MB` (optional) — Global maximum storage limit in binary MiB (`1024 × 1024` bytes) shared across all users, measured by deduplicated physical attachment bytes plus knowledge base document sizes. Leaves storage unlimited with zero quota queries when blank or unset.
+- `MAX_STORAGE_MB` (optional) — Per-user maximum storage limit in binary MiB (`1024 × 1024` bytes), measured by deduplicated physical attachment bytes plus knowledge base document sizes for that user. Leaves storage unlimited with zero quota queries when blank or unset.
 
 **Email Service**
 

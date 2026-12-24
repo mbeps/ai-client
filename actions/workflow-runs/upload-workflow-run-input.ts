@@ -17,7 +17,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
-  lockAndCheckGlobalStorage,
+  lockAndCheckUserStorage,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
@@ -132,7 +132,9 @@ export const uploadWorkflowRunInput = defineAction(
     }
 
     const txResult = await db.transaction(async (tx) => {
-      if (!(await lockAndCheckGlobalStorage(tx, cumulativeBytes))) {
+      if (
+        !(await lockAndCheckUserStorage(tx, session.user.id, cumulativeBytes))
+      ) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
           message: STORAGE_LIMIT_MESSAGE,

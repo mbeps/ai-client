@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { AuthenticatedLayout } from "@/components/shared/authenticated-layout";
 import { SettingsSidebar } from "@/components/sidebar/settings-sidebar";
 import { UI_CONFIG } from "@/config/ui";
-import { isGlobalStorageFull } from "@/lib/storage/storage-quota";
+import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
 
 /**
  * Authentication-guarded layout for all app settings routes.
@@ -22,7 +22,7 @@ export default async function SettingsLayout({
 }) {
   const [cookieStore, isStorageFull] = await Promise.all([
     cookies(),
-    isGlobalStorageFull(),
+    isCurrentUserStorageFull(),
   ]);
   const defaultSidebarOpen =
     cookieStore.get(UI_CONFIG.SIDEBAR.COOKIE_NAME)?.value !== "false";

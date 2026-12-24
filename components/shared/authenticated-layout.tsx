@@ -36,7 +36,7 @@ interface AuthenticatedLayoutProps {
  * @param headerExtra - Optional extra components to render in the header (e.g., EntityOptions).
  * @param contentClassName - Optional CSS classes for the content wrapper.
  * @param showBreadcrumbs - Whether to show the breadcrumbs in the header (default: true).
- * @param isStorageFull - Whether global storage has reached or exceeded MAX_STORAGE_MB.
+ * @param isStorageFull - Whether the current user's storage has reached or exceeded MAX_STORAGE_MB.
  */
 export function AuthenticatedLayout({
   children,
@@ -106,8 +106,7 @@ export function AuthenticatedLayout({
             >
               <AlertTriangle className="size-3.5 shrink-0" />
               <span>
-                App-wide storage limit reached. Features are paused until space
-                is freed.
+                Storage limit reached. Features are paused until space is freed.
               </span>
               {!isOnStoragePage && (
                 <Link

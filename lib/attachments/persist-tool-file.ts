@@ -12,7 +12,7 @@ import {
   getExtension,
 } from "@/lib/chat/downloads/download-type-inference";
 import { getLogger } from "@/lib/logger";
-import { lockAndCheckGlobalStorage } from "@/lib/storage/storage-quota";
+import { lockAndCheckUserStorage } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
@@ -151,7 +151,13 @@ export async function persistToolFile(
 
   try {
     const allowed = await db.transaction(async (tx) => {
-      if (!(await lockAndCheckGlobalStorage(tx, input.fileBuffer.length))) {
+      if (
+        !(await lockAndCheckUserStorage(
+          tx,
+          input.userId,
+          input.fileBuffer.length,
+        ))
+      ) {
         return false;
       }
 

@@ -8,8 +8,8 @@ import {
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import {
-  isGlobalStorageFull,
-  STORAGE_LIMIT_MESSAGE,
+  fullStorageUserIdsSql,
+  getMaxStorageBytes,
 } from "@/lib/storage/storage-quota";
 import { computeNextRunAt } from "@/lib/workflows/schedule-cron";
 
@@ -68,24 +68,23 @@ export async function runDispatchScheduledWorkflows(
   disabledCount: number;
   failedCount: number;
 }> {
-  // Overdue schedules intentionally stay queued without advancing nextRunAt
-  // so they catch up once storage drops below MAX_STORAGE_MB.
-  if (await isGlobalStorageFull()) {
-    log.warn("Skipping scheduled workflow dispatch: {reason}", {
-      reason: STORAGE_LIMIT_MESSAGE,
-    });
-    return {
-      claimedCount: 0,
-      dispatchedCount: 0,
-      disabledCount: 0,
-      failedCount: 0,
-    };
-  }
-
   const claimed: ClaimedSchedule[] = [];
   let disabledCount = 0;
 
   await db.transaction(async (tx) => {
+    const maxBytes = getMaxStorageBytes();
+    const dueConditions = [
+      eq(workflowSchedule.enabled, true),
+      lte(workflowSchedule.nextRunAt, now),
+    ];
+    // Filter out full users before LIMIT so overdue schedules from full users
+    // stay queued without starving other users or holding locks on skipped rows.
+    if (maxBytes !== null) {
+      dueConditions.push(
+        sql`${workflow.userId} NOT IN (${fullStorageUserIdsSql(maxBytes)})`,
+      );
+    }
+
     const dueRows = await tx
       .select({
         id: workflowSchedule.id,
@@ -98,12 +97,7 @@ export async function runDispatchScheduledWorkflows(
       })
       .from(workflowSchedule)
       .innerJoin(workflow, eq(workflowSchedule.workflowId, workflow.id))
-      .where(
-        and(
-          eq(workflowSchedule.enabled, true),
-          lte(workflowSchedule.nextRunAt, now),
-        ),
-      )
+      .where(and(...dueConditions))
       .orderBy(workflowSchedule.nextRunAt)
       .limit(SCHEDULE_DISPATCH_BATCH_LIMIT)
       .for("update", { skipLocked: true });

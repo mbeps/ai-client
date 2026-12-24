@@ -31,9 +31,9 @@ interface StorageInsightsRowProps {
 }
 
 /**
- * Displays the App Storage capacity card (always visible, showing available
- * storage against the configured max limit or Unlimited) side-by-side with the
- * Quick Cleanup card for removing stale unlinked files and failed KB documents.
+ * Displays the per-user Storage Limit capacity card (always visible, showing
+ * available storage against the configured max limit or Unlimited) side-by-side
+ * with the Quick Cleanup card for removing stale unlinked files and failed KB documents.
  */
 export function StorageInsightsRow({
   summary,
@@ -74,12 +74,10 @@ export function StorageInsightsRow({
             <div className="flex items-center gap-2">
               <Database className="text-muted-foreground size-4 shrink-0" />
               <CardTitle className="text-base leading-tight">
-                App Storage
+                Storage Limit
               </CardTitle>
             </div>
-            <CardDescription>
-              Storage available across the entire app
-            </CardDescription>
+            <CardDescription>Available space in your account</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col justify-center space-y-3 pt-0">
             {availableBytes !== null && quota.maxBytes !== null ? (
@@ -101,7 +99,7 @@ export function StorageInsightsRow({
                 </div>
                 <div
                   role="progressbar"
-                  aria-label="App storage capacity"
+                  aria-label="Storage capacity"
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(quota.percentUsed)}
@@ -115,8 +113,7 @@ export function StorageInsightsRow({
                 {quota.isFull && summary.totalFiles === 0 && (
                   <p className="text-destructive text-xs">
                     Your workspace has no files to delete. Ask an administrator
-                    to increase MAX_STORAGE_MB or free space from other
-                    accounts.
+                    to increase MAX_STORAGE_MB.
                   </p>
                 )}
               </>
@@ -132,7 +129,7 @@ export function StorageInsightsRow({
                   <p className="font-semibold">
                     {formatStorageTotal(quota.usedBytes)}
                   </p>
-                  <p className="text-muted-foreground">app total used</p>
+                  <p className="text-muted-foreground">total used</p>
                 </div>
               </div>
             )}

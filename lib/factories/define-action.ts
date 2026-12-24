@@ -5,10 +5,8 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
-import {
-  isGlobalStorageFull,
-  STORAGE_LIMIT_MESSAGE,
-} from "@/lib/storage/storage-quota";
+import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
+import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
 import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
 
@@ -50,7 +48,7 @@ export type ActionError<TError extends AppError> =
     };
 
 export interface DefineActionOptions {
-  /** Allow this action to execute even when app-wide storage is at or above limit. */
+  /** Allow this action to execute even when the current user's storage is at or above limit. */
   allowWhenStorageFull?: boolean;
 }
 
@@ -58,7 +56,7 @@ export interface DefineActionOptions {
  * Higher-order function wrapping Server Actions to ensure all expected and unexpected errors
  * cross the boundary as typed Result values instead of masked digests.
  *
- * Defaults to denying mutations/reads when global storage is full unless
+ * Defaults to denying mutations/reads when the current user's storage is full unless
  * `options.allowWhenStorageFull` is `true` (used by cleanup, delete, and storage-management actions;
  * profile routes use Better Auth directly).
  *
@@ -79,7 +77,10 @@ export function defineAction<
     ...args: TArgs
   ): Promise<Result<TResult, ActionError<TError>>> => {
     try {
-      if (!options?.allowWhenStorageFull && (await isGlobalStorageFull())) {
+      if (
+        !options?.allowWhenStorageFull &&
+        (await isCurrentUserStorageFull())
+      ) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
           message: STORAGE_LIMIT_MESSAGE,

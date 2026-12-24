@@ -14,7 +14,7 @@ import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
-  isGlobalStorageFull,
+  isUserStorageFull,
   STORAGE_LIMIT_MESSAGE,
 } from "@/lib/storage/storage-quota";
 import { idField } from "@/schemas/shared-fields";
@@ -157,7 +157,7 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (await isGlobalStorageFull()) {
+    if (await isUserStorageFull(wf.userId)) {
       return NextResponse.json(
         {
           error: STORAGE_LIMIT_MESSAGE,
