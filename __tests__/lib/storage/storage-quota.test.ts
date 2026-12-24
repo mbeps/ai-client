@@ -60,15 +60,18 @@ describe("storage-quota", () => {
   });
 
   describe("getGlobalStorageQuota", () => {
-    it("short-circuits without querying DB when unlimited", async () => {
+    it("queries usedBytes and returns null maxBytes when unlimited", async () => {
+      mockExecute.mockResolvedValueOnce({
+        rows: [{ used_bytes: "4096" }],
+      });
       const quota = await getGlobalStorageQuota();
       expect(quota).toEqual({
-        usedBytes: 0,
+        usedBytes: 4096,
         maxBytes: null,
         percentUsed: 0,
         isFull: false,
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecute).toHaveBeenCalledTimes(1);
     });
 
     it("computes usage, percentUsed, and isFull when under limit", async () => {

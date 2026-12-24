@@ -38,6 +38,7 @@ function createDeleteChain(result: unknown[]) {
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(() => createSelectChain(dbSelectQueue.queue.shift() ?? [])),
   delete: vi.fn(() => createDeleteChain(dbDeleteQueue.queue.shift() ?? [])),
+  execute: vi.fn().mockResolvedValue({ rows: [{ used_bytes: "9500" }] }),
 }));
 
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));

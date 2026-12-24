@@ -62,16 +62,16 @@ async function computeGlobalStorageQuota(
   executor: DbExecutor,
 ): Promise<GlobalStorageQuota> {
   const maxBytes = getMaxStorageBytes();
+  const usedBytes = await getGlobalStorageUsedBytes(executor);
   if (maxBytes === null) {
     return {
-      usedBytes: 0,
+      usedBytes,
       maxBytes: null,
       percentUsed: 0,
       isFull: false,
     };
   }
 
-  const usedBytes = await getGlobalStorageUsedBytes(executor);
   return {
     usedBytes,
     maxBytes,
@@ -83,8 +83,8 @@ async function computeGlobalStorageQuota(
 const getCachedGlobalStorageQuota = cache(() => computeGlobalStorageQuota(db));
 
 /**
- * Returns the app-wide storage quota snapshot.
- * Short-circuits with zero DB queries when `MAX_STORAGE_MB` is unset.
+ * Returns the app-wide storage quota snapshot, including live physical `usedBytes`
+ * even when `MAX_STORAGE_MB` is unset (`maxBytes: null`).
  * Deduplicates default-executor reads within a single React Server Component render pass.
  */
 export async function getGlobalStorageQuota(
@@ -98,11 +98,14 @@ export async function getGlobalStorageQuota(
 
 /**
  * Returns `true` when global storage is configured and at or above capacity.
- * Returns `false` synchronously without querying PostgreSQL when unlimited.
+ * Short-circuits with zero DB queries when `MAX_STORAGE_MB` is unset.
  */
 export async function isGlobalStorageFull(
   executor: DbExecutor = db,
 ): Promise<boolean> {
+  if (getMaxStorageBytes() === null) {
+    return false;
+  }
   const quota = await getGlobalStorageQuota(executor);
   return quota.isFull;
 }

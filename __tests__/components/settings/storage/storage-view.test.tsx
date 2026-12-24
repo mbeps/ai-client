@@ -6,6 +6,7 @@ import { deleteAgent } from "@/actions/agents/delete-agent";
 import { deleteChat } from "@/actions/chats/delete-chat";
 import { deleteKnowledgebase } from "@/actions/knowledgebases/delete-knowledgebase";
 import { deleteProject } from "@/actions/projects/delete-project";
+import { cleanupStorage } from "@/actions/settings/cleanup-storage";
 import { deleteStorageItems } from "@/actions/settings/delete-storage-items";
 import { getStorageSummary } from "@/actions/settings/get-storage-summary";
 import { listStorageEntities } from "@/actions/settings/list-storage-entities";
@@ -318,7 +319,7 @@ describe("StorageView", () => {
     });
   });
 
-  it("renders friendly empty states and tidy badge when user has no files", () => {
+  it("renders friendly empty states, tidy badge, and unlimited App Storage card when user has no files", () => {
     renderView(
       EMPTY_SUMMARY,
       { items: [], total: 0, page: 1, pageSize: 25 },
@@ -326,9 +327,141 @@ describe("StorageView", () => {
     );
 
     expect(screen.getByText("Tidy workspace")).toBeInTheDocument();
+    expect(screen.getByText("App Storage")).toBeInTheDocument();
+    expect(screen.getByText("Unlimited")).toBeInTheDocument();
+    expect(
+      screen.getByText("No maximum storage limit configured"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("app total used")).toBeInTheDocument();
     expect(screen.getByText("Everything looks tidy!")).toBeInTheDocument();
     expect(screen.getAllByText("No files stored yet")).toHaveLength(2);
     expect(screen.queryByTestId("pie-chart")).not.toBeInTheDocument();
+  });
+
+  it("renders singular file label, toggles distribution bar and source pills, and runs Quick Cleanup targets", async () => {
+    const user = userEvent.setup();
+    vi.mocked(cleanupStorage).mockResolvedValue({
+      ok: true,
+      value: { deletedCount: 1, freedBytes: 1024 },
+    });
+
+    const singleFileSummary: StorageSummary = {
+      ...POPULATED_SUMMARY,
+      totalFiles: 1,
+      cleanup: {
+        staleUnlinkedCount: 2,
+        staleUnlinkedBytes: 2048,
+        failedKbDocCount: 1,
+        failedKbDocBytes: 1024,
+      },
+    };
+    vi.mocked(getStorageSummary).mockResolvedValue({
+      ok: true,
+      value: singleFileSummary,
+    });
+    const { unmount } = renderView(singleFileSummary);
+
+    expect(screen.getByText("across 1 file")).toBeInTheDocument();
+    expect(screen.getByText(/2 files · 2\.0 KB/)).toBeInTheDocument();
+    expect(screen.getByText(/1 document · 1\.0 KB/)).toBeInTheDocument();
+
+    // Toggle source filter via distribution bar segment on and off
+    const barButton = screen.getByRole("button", {
+      name: /Filter by Chat Attachments/i,
+    });
+    await user.click(barButton);
+    expect(barButton).toHaveAttribute("aria-pressed", "true");
+    await user.click(barButton);
+    expect(barButton).toHaveAttribute("aria-pressed", "false");
+
+    // Toggle source filter via pill button on and off
+    const pillButton = screen.getByRole("button", { name: /^Chats\s*1\.0 KB$/i });
+    await user.click(pillButton);
+    expect(pillButton).toHaveAttribute("aria-pressed", "true");
+    await user.click(pillButton);
+    expect(pillButton).toHaveAttribute("aria-pressed", "false");
+
+    // Clean up stale unlinked uploads (plural) and cancel first, then confirm
+    const cleanupButtons = screen.getAllByRole("button", {
+      name: /^Clean up$/i,
+    });
+    await user.click(cleanupButtons[0]);
+    expect(
+      screen.getByText("Clean up stale unlinked uploads?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/This permanently deletes 2 unlinked files/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Cancel/i }));
+
+    await user.click(
+      screen.getAllByRole("button", { name: /^Clean up$/i })[0],
+    );
+    const dialogCleanupButtons = screen.getAllByRole("button", {
+      name: /^Clean up$/i,
+    });
+    await user.click(dialogCleanupButtons[dialogCleanupButtons.length - 1]);
+    await waitFor(() => {
+      expect(cleanupStorage).toHaveBeenCalledWith({
+        target: "stale_unlinked",
+      });
+    });
+
+    // Clean up failed KB documents (singular)
+    await user.click(
+      screen.getAllByRole("button", { name: /^Clean up$/i })[1],
+    );
+    expect(screen.getByText("Delete failed KB documents?")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /This permanently removes 1 failed knowledge base document/i,
+      ),
+    ).toBeInTheDocument();
+    const confirmFailedButtons = screen.getAllByRole("button", {
+      name: /^Clean up$/i,
+    });
+    await user.click(confirmFailedButtons[confirmFailedButtons.length - 1]);
+    await waitFor(() => {
+      expect(cleanupStorage).toHaveBeenCalledWith({
+        target: "failed_kb_docs",
+      });
+    });
+
+    unmount();
+    // Verify singular stale unlinked dialog copy and plural failed KB docs copy
+    const alternateSummary: StorageSummary = {
+      ...POPULATED_SUMMARY,
+      cleanup: {
+        staleUnlinkedCount: 1,
+        staleUnlinkedBytes: 512,
+        failedKbDocCount: 2,
+        failedKbDocBytes: 2048,
+      },
+    };
+    vi.mocked(getStorageSummary).mockResolvedValue({
+      ok: true,
+      value: alternateSummary,
+    });
+    renderView(alternateSummary);
+    expect(screen.getByText(/2 documents · 2\.0 KB/)).toBeInTheDocument();
+
+    await user.click(
+      screen.getAllByRole("button", { name: /^Clean up$/i })[0],
+    );
+    expect(
+      screen.getByText(/This permanently deletes 1 unlinked file/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Cancel/i }));
+
+    await user.click(
+      screen.getAllByRole("button", { name: /^Clean up$/i })[1],
+    );
+    expect(
+      screen.getByText(
+        /This permanently removes 2 failed knowledge base documents/i,
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Cancel/i }));
   });
 
   it("renders donut and bar charts, cleanup prompt, top KB, and file rows", () => {
@@ -543,7 +676,7 @@ describe("StorageView", () => {
     expect(screen.queryByText("stale-result.pdf")).not.toBeInTheDocument();
   });
 
-  it("renders global capacity meter with threshold colors and zero-file helper message when full", () => {
+  it("renders global capacity meter next to Quick Cleanup with available storage, threshold colors, and zero-file helper message when full", () => {
     const fullEmptySummary: StorageSummary = {
       ...EMPTY_SUMMARY,
       quota: {
@@ -560,8 +693,13 @@ describe("StorageView", () => {
       EMPTY_ENTITIES,
     );
 
-    expect(screen.getByText("App Storage")).toBeInTheDocument();
-    expect(screen.getByText(/1\.0 MB \/ 1\.0 MB \(100%\)/)).toBeInTheDocument();
+    expect(screen.getAllByText("App Storage")).toHaveLength(1);
+    const appStorageCard = screen
+      .getByText("App Storage")
+      .closest("[data-slot='card']") as HTMLElement;
+    expect(appStorageCard).toHaveTextContent("0 B");
+    expect(appStorageCard).toHaveTextContent("available of 1.0 MB");
+    expect(appStorageCard).toHaveTextContent("1.0 MB / 1.0 MB (100%)");
     expect(
       screen.getByRole("progressbar", { name: "App storage capacity" }),
     ).toHaveAttribute("aria-valuenow", "100");
@@ -570,10 +708,10 @@ describe("StorageView", () => {
     ).toBeInTheDocument();
     unmount();
 
-    for (const [percentUsed, expectedClass] of [
-      [80, "bg-amber-500"],
-      [92, "bg-orange-500"],
-      [20, "bg-primary"],
+    for (const [percentUsed, expectedClass, expectedAvailable] of [
+      [80, "bg-amber-500", "200 B"],
+      [92, "bg-orange-500", "80 B"],
+      [20, "bg-primary", "800 B"],
     ] as const) {
       const view = renderView({
         ...POPULATED_SUMMARY,
@@ -584,6 +722,12 @@ describe("StorageView", () => {
           isFull: false,
         },
       });
+      expect(screen.getAllByText("App Storage")).toHaveLength(1);
+      const card = screen
+        .getByText("App Storage")
+        .closest("[data-slot='card']") as HTMLElement;
+      expect(card).toHaveTextContent(expectedAvailable);
+      expect(card).toHaveTextContent("available of 1000 B");
       expect(screen.getByRole("progressbar").firstChild).toHaveClass(
         expectedClass,
       );
