@@ -487,6 +487,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
               .filter((k): k is (typeof services.knowledgebases)[number] =>
                 Boolean(k),
               ),
+            attachments: interaction.mentionableAttachments,
           }),
     [
       isMinimal,
@@ -496,6 +497,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
       accessibleSkills,
       interaction.selections.selectedKbs,
       services.knowledgebases,
+      interaction.mentionableAttachments,
     ],
   );
 

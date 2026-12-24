@@ -55,7 +55,7 @@ export function InlineMentionTextarea({
         value={value}
         onScroll={handleScroll}
         className={cn(
-          "max-h-30 resize-none overflow-y-auto border-0 bg-transparent p-0 text-base leading-6 shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent",
+          "max-h-30 resize-none overflow-y-auto border-0 bg-transparent p-0 text-base leading-6 break-words whitespace-pre-wrap shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent",
           hasMentions && "caret-foreground text-transparent",
           className,
         )}
@@ -65,8 +65,9 @@ export function InlineMentionTextarea({
       {hasMentions && (
         <div
           ref={overlayRef}
+          aria-hidden="true"
           data-testid="inline-mention-overlay"
-          className="pointer-events-none absolute inset-0 max-h-30 overflow-hidden text-base leading-6 break-words whitespace-pre-wrap md:text-sm"
+          className="pointer-events-none absolute inset-0 max-h-30 overflow-y-auto text-base leading-6 break-words whitespace-pre-wrap md:text-sm"
         >
           {segments.map((segment, index) => {
             if (segment.type === "text") {

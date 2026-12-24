@@ -78,17 +78,33 @@ describe("ActiveSelectionChips", () => {
       "href",
       "/agents/a-1",
     );
+    expect(screen.getByRole("link", { name: "@Reviewer" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
     expect(screen.getByRole("link", { name: "/sum" })).toHaveAttribute(
       "href",
       "/settings/prompts/p-1",
+    );
+    expect(screen.getByRole("link", { name: "/sum" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
     );
     expect(screen.getByRole("link", { name: "/writing-code" })).toHaveAttribute(
       "href",
       "/settings/skills/sk-1",
     );
+    expect(screen.getByRole("link", { name: "/writing-code" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
     expect(screen.getByRole("link", { name: "Docs" })).toHaveAttribute(
       "href",
       "/knowledgebases/kb-1",
+    );
+    expect(screen.getByRole("link", { name: "Docs" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
     );
     expect(screen.getByText("/run")).toBeInTheDocument();
   });

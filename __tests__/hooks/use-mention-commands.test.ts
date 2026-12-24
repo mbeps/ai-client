@@ -1809,6 +1809,185 @@ describe("useMentionCommands", () => {
 
       expect(result.current.selectedPrompts).toEqual([]);
     });
+
+    it("does not treat Object.prototype keys like /toString or /constructor as type filters", () => {
+      const { result } = renderHook(() =>
+        useMentionCommands("", vi.fn(), textareaRef),
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/toString foo", 13));
+      });
+      expect(result.current.openTrigger).toBeNull();
+      expect(result.current.typeFilter).toBeNull();
+
+      act(() => {
+        result.current.handleInputChange(
+          makeInputEvent("/constructor bar", 16),
+        );
+      });
+      expect(result.current.openTrigger).toBeNull();
+      expect(result.current.typeFilter).toBeNull();
+    });
+
+    it("inserts formatted slash tokens for skills, MCP prompts, and title-fallback prompts and skips whitespace names", () => {
+      const setInput = vi.fn();
+      const { result } = renderHook(() =>
+        useMentionCommands("/", setInput, textareaRef),
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "mcp:srv:greet",
+          name: "greet",
+          title: "greet",
+          shortcut: "greet",
+          sourceServer: "srv",
+          isMcp: true,
+          isSkill: false,
+        } as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith("/greet ");
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "p-fallback",
+          title: "Summarize",
+          shortcut: "",
+          isMcp: false,
+          isSkill: false,
+        } as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith("/Summarize ");
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "p-prefixed",
+          title: "Prefixed",
+          shortcut: "/prefixed",
+          isMcp: false,
+          isSkill: false,
+        } as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith("/prefixed ");
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "sk-empty",
+          name: "   ",
+          displayName: "Empty",
+          isSkill: true,
+          isMcp: false,
+        } as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith("");
+    });
+
+    it("inserts formatted slash tokens for attachments, assistants, KBs, and nothing for actions", () => {
+      const setInput = vi.fn();
+      const onSelectAction = vi.fn();
+      const { result } = renderHook(() =>
+        useMentionCommands(
+          "/",
+          setInput,
+          textareaRef,
+          null,
+          undefined,
+          undefined,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          SAMPLE_KNOWLEDGEBASES,
+          undefined,
+          undefined,
+          undefined,
+          onSelectAction,
+          [
+            {
+              id: "att-1",
+              type: "document",
+              name: "report.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: 1024,
+              dataUrl: "",
+              isAttachment: true,
+              isMcp: false,
+              source: "current",
+            },
+          ],
+        ),
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "att-1",
+          type: "document",
+          name: "report.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 1024,
+          dataUrl: "",
+          isAttachment: true,
+          isMcp: false,
+          source: "current",
+        });
+      });
+      expect(setInput).toHaveBeenLastCalledWith("/report.pdf ");
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "a1",
+          name: "Code Reviewer",
+          isMcp: false,
+          isSkill: false,
+        } as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith("/Code Reviewer ");
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect(SAMPLE_KNOWLEDGEBASES[0] as any);
+      });
+      expect(setInput).toHaveBeenLastCalledWith(
+        `/${SAMPLE_KNOWLEDGEBASES[0].name} `,
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/", 1));
+      });
+      act(() => {
+        result.current.handleSelect({
+          id: "action:compact",
+          name: "compact",
+          title: "Compact",
+          description: "Compact context",
+          isAction: true,
+          isMcp: false,
+        });
+      });
+      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(onSelectAction).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

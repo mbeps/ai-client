@@ -48,6 +48,76 @@ describe("UserMessageBody inline mentions", () => {
       "href",
       "/agents/a-1",
     );
+    expect(screen.getByRole("link", { name: "/Reviewer" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    expect(screen.getByRole("link", { name: "/Reviewer" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
     expect(screen.getAllByText("/run")).toHaveLength(2);
+  });
+
+  it("preserves Markdown formatting and skips mention pills inside inline code", () => {
+    const { container } = render(
+      <UserMessageBody
+        promptIds={[]}
+        prompts={[]}
+        selectedSkillIds={["sk-1"]}
+        skills={[
+          { id: "sk-1", name: "writing-code", displayName: "Writing Code" },
+        ]}
+        selectedKbIds={[]}
+        knowledgebases={[]}
+        isEditing={false}
+        displayContent="Use /writing-code with **bold** and `/writing-code` inline code"
+      />,
+    );
+
+    const skillLinks = screen.getAllByRole("link", { name: "/writing-code" });
+    expect(skillLinks).toHaveLength(1);
+    expect(container.querySelector("strong")?.textContent).toBe("bold");
+    expect(container.querySelector("code")?.textContent).toBe("/writing-code");
+  });
+
+  it("renders plain Markdown without inline mention overrides when no tokens resolve", () => {
+    const { container } = render(
+      <UserMessageBody
+        promptIds={[]}
+        prompts={[]}
+        selectedSkillIds={[]}
+        skills={[]}
+        selectedKbIds={[]}
+        knowledgebases={[]}
+        isEditing={false}
+        displayContent="Hello **world**"
+      />,
+    );
+
+    expect(container.querySelector("strong")?.textContent).toBe("world");
+  });
+
+  it("renders inline attachment pills as non-link chips when attachments are provided", () => {
+    const { container } = render(
+      <UserMessageBody
+        promptIds={[]}
+        prompts={[]}
+        selectedSkillIds={[]}
+        skills={[]}
+        selectedKbIds={[]}
+        knowledgebases={[]}
+        attachments={[{ id: "att-1", name: "report.pdf" }]}
+        isEditing={false}
+        displayContent="Summarize /report.pdf and skip `/report.pdf`"
+      />,
+    );
+
+    const pills = screen.getAllByText("/report.pdf");
+    // 1 styled pill + 1 inline code span
+    expect(pills).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "/report.pdf" })).toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("/report.pdf");
+    expect(pills[0].parentElement?.querySelector("svg")).toBeInTheDocument();
   });
 });

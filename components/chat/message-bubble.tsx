@@ -355,6 +355,7 @@ export const MessageBubble = memo(function MessageBubble(
               skills={skills}
               selectedKbIds={viewData.selectedKbIds}
               knowledgebases={knowledgebases}
+              attachments={message.attachments}
               assistant={
                 viewData.parsedMetadata.assistantId
                   ? assistantsList?.find(

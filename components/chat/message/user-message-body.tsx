@@ -1,8 +1,15 @@
 "use client";
 
-import { Bot, BrainCircuit, Command, Database, Zap } from "lucide-react";
+import {
+  Bot,
+  BrainCircuit,
+  Command,
+  Database,
+  Paperclip,
+  Zap,
+} from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { ChatInput } from "@/components/chat/chat-input";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
@@ -81,6 +88,7 @@ export interface UserMessageBodyProps {
   skills: Array<{ id: string; name: string; displayName?: string }>;
   selectedKbIds: string[];
   knowledgebases: KnowledgebaseWithCount[];
+  attachments?: Array<{ id: string; name: string }>;
   assistant?: { id?: string; name: string } | null;
   isEditing: boolean;
   displayContent: string;
@@ -97,6 +105,8 @@ function MentionKindIcon({ kind }: { kind: InlineMentionKind }) {
       return <Database className="text-muted-foreground h-3 w-3 shrink-0" />;
     case "assistant":
       return <Bot className="text-muted-foreground h-3 w-3 shrink-0" />;
+    case "attachment":
+      return <Paperclip className="text-muted-foreground h-3 w-3 shrink-0" />;
     default:
       return <Command className="text-muted-foreground h-3 w-3 shrink-0" />;
   }
@@ -120,7 +130,12 @@ function InlineMentionPill({
 
   if (mention.href) {
     return (
-      <Link href={mention.href} className={pillClass}>
+      <Link
+        href={mention.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={pillClass}
+      >
         {inner}
       </Link>
     );
@@ -143,45 +158,65 @@ export function UserMessageBody({
   skills,
   selectedKbIds,
   knowledgebases,
+  attachments,
   assistant,
   isEditing,
   displayContent,
   editProps,
 }: UserMessageBodyProps) {
-  const inlineSegments = useMemo(() => {
-    const tokens = buildInlineMentionTokens({
-      assistant,
-      prompts: promptIds.map((id) => {
-        const entry = prompts.find((p) => p.id === id);
-        return {
-          id,
-          title: entry?.title,
-          shortcut: entry?.shortcut,
-          isMcp: id.startsWith("mcp:"),
-        };
+  const inlineMentionTokens = useMemo(
+    () =>
+      buildInlineMentionTokens({
+        assistant,
+        prompts: promptIds.map((id) => {
+          const entry = prompts.find((p) => p.id === id);
+          return {
+            id,
+            title: entry?.title,
+            shortcut: entry?.shortcut,
+            isMcp: id.startsWith("mcp:"),
+          };
+        }),
+        skills: selectedSkillIds
+          .map((skillId) =>
+            skills.find((s) => s.id === skillId || s.name === skillId),
+          )
+          .filter((s): s is (typeof skills)[number] => Boolean(s)),
+        knowledgebases: selectedKbIds
+          .map((kbId) => knowledgebases.find((k) => k.id === kbId))
+          .filter((k): k is KnowledgebaseWithCount => Boolean(k)),
+        attachments,
       }),
-      skills: selectedSkillIds
-        .map((skillId) =>
-          skills.find((s) => s.id === skillId || s.name === skillId),
-        )
-        .filter((s): s is (typeof skills)[number] => Boolean(s)),
-      knowledgebases: selectedKbIds
-        .map((kbId) => knowledgebases.find((k) => k.id === kbId))
-        .filter((k): k is KnowledgebaseWithCount => Boolean(k)),
-    });
-    return splitTextByInlineMentions(displayContent, tokens);
-  }, [
-    assistant,
-    promptIds,
-    prompts,
-    selectedSkillIds,
-    skills,
-    selectedKbIds,
-    knowledgebases,
-    displayContent,
-  ]);
+    [
+      assistant,
+      promptIds,
+      prompts,
+      selectedSkillIds,
+      skills,
+      selectedKbIds,
+      knowledgebases,
+      attachments,
+    ],
+  );
 
-  const hasInlineMentions = inlineSegments.some((s) => s.type === "mention");
+  const renderInlineMentionText = useCallback(
+    (text: string) => {
+      const segments = splitTextByInlineMentions(text, inlineMentionTokens);
+      if (!segments.some((s) => s.type === "mention")) return text;
+      return segments.map((segment, index) =>
+        segment.type === "mention" ? (
+          <InlineMentionPill
+            key={`m-${index}`}
+            value={segment.value}
+            mention={segment.mention}
+          />
+        ) : (
+          segment.value
+        ),
+      );
+    },
+    [inlineMentionTokens],
+  );
 
   if (isEditing && editProps) {
     return (
@@ -233,23 +268,12 @@ export function UserMessageBody({
         selectedKbIds={selectedKbIds}
         knowledgebases={knowledgebases}
       />
-      {hasInlineMentions ? (
-        <div className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {inlineSegments.map((segment, index) =>
-            segment.type === "mention" ? (
-              <InlineMentionPill
-                key={`m-${index}`}
-                value={segment.value}
-                mention={segment.mention}
-              />
-            ) : (
-              <span key={`t-${index}`}>{segment.value}</span>
-            ),
-          )}
-        </div>
-      ) : (
-        <MarkdownRenderer content={displayContent} />
-      )}
+      <MarkdownRenderer
+        content={displayContent}
+        inlineMentionRenderer={
+          inlineMentionTokens.length > 0 ? renderInlineMentionText : undefined
+        }
+      />
     </div>
   );
 }

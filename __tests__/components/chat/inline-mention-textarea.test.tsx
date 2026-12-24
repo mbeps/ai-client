@@ -38,11 +38,16 @@ describe("InlineMentionTextarea", () => {
     );
 
     const overlay = screen.getByTestId("inline-mention-overlay");
-    const links = screen.getAllByRole("link", { name: "/writing-code" });
+    expect(overlay).toHaveAttribute("aria-hidden", "true");
+    const links = screen.getAllByRole("link", {
+      name: "/writing-code",
+      hidden: true,
+    });
     expect(links).toHaveLength(2);
     for (const link of links) {
       expect(link).toHaveAttribute("href", "/settings/skills/sk-1");
       expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
     expect(overlay).toHaveTextContent("/run");
 

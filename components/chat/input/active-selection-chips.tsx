@@ -65,6 +65,7 @@ export function ActiveSelectionChips({
               href={ROUTES.AGENTS.detail(selectedAssistant.id)}
               className="max-w-[160px] truncate hover:underline"
               target="_blank"
+              rel="noopener noreferrer"
             >
               @{selectedAssistant.name}
             </Link>
@@ -103,6 +104,7 @@ export function ActiveSelectionChips({
               href={ROUTES.SETTINGS.PROMPTS.detail(prompt.id)}
               className="max-w-[160px] truncate hover:underline"
               target="_blank"
+              rel="noopener noreferrer"
             >
               /
               {(prompt as { shortcut?: string; title?: string }).shortcut ||
@@ -132,6 +134,7 @@ export function ActiveSelectionChips({
               href={ROUTES.SETTINGS.SKILLS.detail(item?.id ?? skillId)}
               className="max-w-[160px] truncate hover:underline"
               target="_blank"
+              rel="noopener noreferrer"
             >
               /{item?.name ?? item?.displayName ?? skillId}
             </Link>
@@ -161,6 +164,7 @@ export function ActiveSelectionChips({
               href={ROUTES.KNOWLEDGEBASES.detail(kbId)}
               className="max-w-[160px] truncate hover:underline"
               target="_blank"
+              rel="noopener noreferrer"
             >
               {kb?.name ?? kbId}
             </Link>

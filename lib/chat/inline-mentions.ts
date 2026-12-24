@@ -1,19 +1,12 @@
 import { ROUTES } from "@/config/routes";
-import {
-  isActionItem,
-  isAssistantItem,
-  isKnowledgebaseItem,
-  isPromptItem,
-  isSkillItem,
-} from "@/hooks/chat/mention-item-guards";
-import type { MentionItem } from "@/hooks/chat/use-mention-commands";
 
 export type InlineMentionKind =
   | "skill"
   | "prompt"
   | "mcp-prompt"
   | "kb"
-  | "assistant";
+  | "assistant"
+  | "attachment";
 
 export interface InlineMentionToken {
   /** Slash-prefixed text matched inside composer/message content (e.g. "/writing-code"). */
@@ -38,10 +31,18 @@ export interface InlineMentionSources {
   }>;
   skills?: Array<{ id: string; name: string; displayName?: string }>;
   knowledgebases?: Array<{ id: string; name: string }>;
+  attachments?: Array<{ id: string; name: string }>;
 }
 
-function normalizeSlashToken(raw: string): string {
+/**
+ * Normalises a raw mention label into a leading-slash token, returning null when blank.
+ *
+ * @param raw - Raw mention label from a skill, prompt, KB, assistant, or attachment.
+ * @returns Slash-prefixed token string, or null when empty/whitespace-only.
+ */
+export function normalizeSlashToken(raw: string): string | null {
   const trimmed = raw.trim();
+  if (!trimmed) return null;
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
@@ -50,31 +51,8 @@ function escapeRegex(value: string): string {
 }
 
 /**
- * Formats the inline slash token inserted into the composer when selecting a mention item.
- * Returns null for one-shot actions (e.g. `/compact`) that execute immediately.
- *
- * @param item - Selected mention item from the slash command menu.
- * @returns Slash-prefixed token string, or null when nothing should be inserted.
- */
-export function formatMentionInsertText(item: MentionItem): string | null {
-  if (isActionItem(item)) return null;
-  if (isSkillItem(item)) return normalizeSlashToken(item.name);
-  if (isPromptItem(item)) {
-    return item.isMcp
-      ? normalizeSlashToken(item.name)
-      : normalizeSlashToken(item.shortcut || item.title);
-  }
-  if (isAssistantItem(item) && item.name) {
-    return normalizeSlashToken(item.name);
-  }
-  if (isKnowledgebaseItem(item) && item.name) {
-    return normalizeSlashToken(item.name);
-  }
-  return null;
-}
-
-/**
  * Builds a deduplicated, longest-first list of inline mention tokens from active selections.
+ * Empty/whitespace-only labels are ignored so bare `"/"` never matches prose.
  *
  * @param sources - Selected assistant, prompts, skills, and knowledgebases.
  * @returns Deduplicated tokens sorted longest-first for unambiguous matching.
@@ -84,16 +62,17 @@ export function buildInlineMentionTokens(
 ): InlineMentionToken[] {
   const byLower = new Map<string, InlineMentionToken>();
 
-  const register = (entry: InlineMentionToken) => {
-    const key = entry.token.toLowerCase();
+  const register = (raw: string, entry: Omit<InlineMentionToken, "token">) => {
+    const token = normalizeSlashToken(raw);
+    if (!token) return;
+    const key = token.toLowerCase();
     if (!byLower.has(key)) {
-      byLower.set(key, entry);
+      byLower.set(key, { token, ...entry });
     }
   };
 
   for (const skill of sources.skills ?? []) {
-    register({
-      token: normalizeSlashToken(skill.name),
+    register(skill.name, {
       href: ROUTES.SETTINGS.SKILLS.detail(skill.id),
       kind: "skill",
     });
@@ -101,27 +80,33 @@ export function buildInlineMentionTokens(
 
   for (const prompt of sources.prompts ?? []) {
     const isMcp = Boolean(prompt.isMcp || prompt.id.startsWith("mcp:"));
+    const fallbackId = isMcp
+      ? prompt.id.split(":").slice(2).join(":") || prompt.id
+      : prompt.id;
     const label = isMcp
-      ? (prompt.title ?? prompt.shortcut ?? prompt.id)
-      : prompt.shortcut || prompt.title || prompt.id;
-    register({
-      token: normalizeSlashToken(label),
+      ? prompt.title?.trim() || prompt.shortcut?.trim() || fallbackId
+      : prompt.shortcut?.trim() || prompt.title?.trim() || prompt.id;
+    register(label, {
       href: isMcp ? undefined : ROUTES.SETTINGS.PROMPTS.detail(prompt.id),
       kind: isMcp ? "mcp-prompt" : "prompt",
     });
   }
 
   for (const kb of sources.knowledgebases ?? []) {
-    register({
-      token: normalizeSlashToken(kb.name),
+    register(kb.name, {
       href: ROUTES.KNOWLEDGEBASES.detail(kb.id),
       kind: "kb",
     });
   }
 
+  for (const att of sources.attachments ?? []) {
+    register(att.name, {
+      kind: "attachment",
+    });
+  }
+
   if (sources.assistant) {
-    register({
-      token: normalizeSlashToken(sources.assistant.name),
+    register(sources.assistant.name, {
       href: sources.assistant.id
         ? ROUTES.AGENTS.detail(sources.assistant.id)
         : undefined,

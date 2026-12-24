@@ -1,11 +1,28 @@
 import type {
   MentionActionItem,
   MentionAssistantItem,
+  MentionAttachmentItem,
   MentionItem,
   MentionKnowledgebaseItem,
   MentionPromptItem,
   MentionSkillItem,
 } from "@/hooks/chat/use-mention-commands";
+
+/**
+ * Type guard for MentionAttachmentItem.
+ *
+ * @param item - Candidate mention item to test
+ * @returns True if item conforms to MentionAttachmentItem
+ * @author Maruf Bepary
+ */
+export function isAttachmentItem(
+  item: MentionItem,
+): item is MentionAttachmentItem {
+  return (
+    "isAttachment" in item &&
+    (item as { isAttachment?: boolean }).isAttachment === true
+  );
+}
 
 /**
  * Type guard for MentionActionItem.
@@ -59,7 +76,8 @@ export function isAssistantItem(
     !("shortcut" in item) &&
     !("documentCount" in item) &&
     !(item as { isSkill?: boolean }).isSkill &&
-    !(item as { isAction?: boolean }).isAction
+    !(item as { isAction?: boolean }).isAction &&
+    !(item as { isAttachment?: boolean }).isAttachment
   );
 }
 

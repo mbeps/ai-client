@@ -1,93 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
   buildInlineMentionTokens,
-  formatMentionInsertText,
   splitTextByInlineMentions,
 } from "@/lib/chat/inline-mentions";
 
 describe("inline-mentions", () => {
-  describe("formatMentionInsertText", () => {
-    it("returns null for action items", () => {
-      expect(
-        formatMentionInsertText({
-          id: "action:compact",
-          name: "compact",
-          title: "Compact",
-          description: "Compact",
-          isAction: true,
-          isMcp: false,
-        }),
-      ).toBeNull();
-    });
-
-    it("formats skill, local prompt, mcp prompt, assistant, and kb items", () => {
-      expect(
-        formatMentionInsertText({
-          id: "s1",
-          name: "writing-code",
-          displayName: "Writing Code",
-          isSkill: true,
-          isMcp: false,
-        } as any),
-      ).toBe("/writing-code");
-
-      expect(
-        formatMentionInsertText({
-          id: "p1",
-          title: "Summarize",
-          shortcut: "/sum",
-          isMcp: false,
-          isSkill: false,
-        } as any),
-      ).toBe("/sum");
-
-      expect(
-        formatMentionInsertText({
-          id: "p2",
-          title: "Summarize",
-          shortcut: "",
-          isMcp: false,
-          isSkill: false,
-        } as any),
-      ).toBe("/Summarize");
-
-      expect(
-        formatMentionInsertText({
-          id: "mcp:srv:greet",
-          name: "greet",
-          title: "greet",
-          shortcut: "greet",
-          sourceServer: "srv",
-          isMcp: true,
-          isSkill: false,
-        } as any),
-      ).toBe("/greet");
-
-      expect(
-        formatMentionInsertText({
-          id: "a1",
-          name: "Code Reviewer",
-          isMcp: false,
-          isSkill: false,
-        } as any),
-      ).toBe("/Code Reviewer");
-
-      expect(
-        formatMentionInsertText({
-          id: "kb1",
-          name: "Docs",
-          documentCount: 1,
-          indexStatus: "ready",
-          isMcp: false,
-          isSkill: false,
-        } as any),
-      ).toBe("/Docs");
-
-      expect(formatMentionInsertText({ id: "unknown" } as any)).toBeNull();
-    });
-  });
-
   describe("buildInlineMentionTokens", () => {
+    it("ignores empty and whitespace-only labels and preserves leading slashes", () => {
+      const tokens = buildInlineMentionTokens({
+        skills: [
+          { id: "sk-empty", name: "   " },
+          { id: "sk-slashed", name: "/already-slashed" },
+        ],
+        prompts: [
+          { id: "p-empty", shortcut: "  ", title: "" },
+          { id: "mcp-no-colons", isMcp: true },
+        ],
+        knowledgebases: [{ id: "kb-empty", name: "" }],
+        assistant: { id: "a-empty", name: "   " },
+      });
+
+      expect(tokens.map((t) => t.token)).toEqual([
+        "/already-slashed",
+        "/mcp-no-colons",
+        "/p-empty",
+      ]);
+    });
+
     it("deduplicates tokens case-insensitively and sorts longest first", () => {
       const tokens = buildInlineMentionTokens({
         skills: [
@@ -109,13 +48,13 @@ describe("inline-mentions", () => {
       expect(tokens.map((t) => t.token)).toEqual([
         "/writing-code",
         "/Project Docs",
-        "/mcp:s1:raw",
         "/p-id-only",
         "/Fallback",
         "/Reviewer",
         "/write",
         "/run",
         "/alt",
+        "/raw",
       ]);
 
       expect(tokens.find((t) => t.token === "/writing-code")?.href).toBe(
@@ -141,6 +80,16 @@ describe("inline-mentions", () => {
         token: "/Helper",
         href: undefined,
         kind: "assistant",
+      });
+    });
+
+    it("includes attachment tokens with attachment kind", () => {
+      const tokens = buildInlineMentionTokens({
+        attachments: [{ id: "att-1", name: "report.pdf" }],
+      });
+      expect(tokens[0]).toEqual({
+        token: "/report.pdf",
+        kind: "attachment",
       });
     });
   });
