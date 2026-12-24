@@ -10,6 +10,15 @@ vi.mock("@/lib/auth/auth", () => ({
   },
 }));
 
+const mockIsUserStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/storage/storage-quota", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage/storage-quota")>();
+  return {
+    ...actual,
+    isUserStorageFull: mockIsUserStorageFull,
+  };
+});
+
 import { auth } from "@/lib/auth/auth";
 
 describe("Next.js proxy middleware", () => {
@@ -117,6 +126,41 @@ describe("Next.js proxy middleware", () => {
     expect(matcherRegex.test("/_next/image")).toBe(false);
     expect(matcherRegex.test("/chats")).toBe(true);
     expect(matcherRegex.test("/api/chat")).toBe(true);
+  });
+
+  it("redirects GET page requests to /settings/storage when full, allows exempt routes, and fails open on DB error", async () => {
+    const session = {
+      user: { id: "user-1", email: "test@example.com" },
+      session: { id: "session-1" },
+    } as any;
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockIsUserStorageFull.mockResolvedValueOnce(true);
+    const redirected = await proxy(new NextRequest("http://localhost:3000/chats"));
+    expect(redirected.status).toBe(307);
+    expect(redirected.headers.get("location")).toBe(
+      "http://localhost:3000/settings/storage",
+    );
+    expect(mockIsUserStorageFull).toHaveBeenCalledWith("user-1");
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const storageRes = await proxy(
+      new NextRequest("http://localhost:3000/settings/storage"),
+    );
+    expect(storageRes.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const postRes = await proxy(
+      new NextRequest("http://localhost:3000/chats", { method: "POST" }),
+    );
+    expect(postRes.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockIsUserStorageFull.mockRejectedValueOnce(new Error("DB down"));
+    const failOpenRes = await proxy(
+      new NextRequest("http://localhost:3000/chats"),
+    );
+    expect(failOpenRes.status).toBe(200);
   });
 });
 

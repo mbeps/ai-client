@@ -7,6 +7,7 @@ import {
   workflowNode,
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import {
@@ -14,6 +15,10 @@ import {
   workflowRunChannel,
 } from "@/lib/inngest/workflow-run-channel";
 import { getLogger } from "@/lib/logger";
+import {
+  isUserStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import {
   extractLoopBodyMap,
   isInactiveTriggerNode,
@@ -218,6 +223,14 @@ export const executeWorkflowRun = inngest.createFunction(
 
     const init = await step.run("initialize-workflow-run", async () => {
       const loaded = await loadAndValidateWorkflowGraph(runId);
+
+      if (await isUserStorageFull(userId)) {
+        await failWorkflowRun(runId, undefined, STORAGE_LIMIT_MESSAGE, emit, {
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+        });
+        return { cancelled: true as const, ...loaded };
+      }
+
       const initialized = await updateActiveWorkflowRun(runId, {
         status: "running",
         errorMessage: null,

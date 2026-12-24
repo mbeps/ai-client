@@ -243,10 +243,11 @@ describe("wrapToolMapWithFilePersistence", () => {
     expect((out as Record<string, unknown>).file_path).toBeUndefined();
   });
 
-  it("returns distinct error messages for oversized vs storage_error failures", async () => {
+  it("returns distinct error messages for oversized, storage_limit_exceeded, and storage_error failures", async () => {
     mockPersistToolFile
       .mockResolvedValueOnce({ ok: false, reason: "storage_error" })
-      .mockResolvedValueOnce({ ok: false, reason: "oversized" });
+      .mockResolvedValueOnce({ ok: false, reason: "oversized" })
+      .mockResolvedValueOnce({ ok: false, reason: "storage_limit_exceeded" });
 
     const wrapped = wrapToolMapWithFilePersistence(
       {
@@ -272,6 +273,11 @@ describe("wrapToolMapWithFilePersistence", () => {
     expect(await wrapped.download_file.execute!({}, TOOL_OPTS)).toEqual({
       error: "Generated file exceeds the maximum allowed size",
       reason: "oversized",
+      filename: "huge.xlsx",
+    });
+    expect(await wrapped.download_file.execute!({}, TOOL_OPTS)).toEqual({
+      error: "Storage limit reached. Free up space in Settings > Storage.",
+      reason: "storage_limit_exceeded",
       filename: "huge.xlsx",
     });
   });

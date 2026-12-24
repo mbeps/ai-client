@@ -87,6 +87,47 @@ describe("ResponsiveMenu", () => {
       await user.click(actionItem);
       expect(onActionClick).toHaveBeenCalledTimes(1);
     });
+
+    it("renders subItems as a nested submenu, skips all-hidden submenus, and supports separators", async () => {
+      const user = userEvent.setup();
+      const onJsonClick = vi.fn();
+      const items: MenuItem[] = [
+        {
+          label: "Export",
+          separator: true,
+          subItems: [
+            { label: "JSON", onClick: onJsonClick },
+            { label: "Hidden Sub", onClick: vi.fn(), hidden: true },
+          ],
+        },
+        {
+          label: "Empty Sub",
+          subItems: [{ label: "Hidden Only", onClick: vi.fn(), hidden: true }],
+        },
+      ];
+
+      render(
+        <ResponsiveMenu title="Submenu Test" items={items} isMobile={false} />,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Submenu Test" }));
+      expect(screen.queryByText("Empty Sub")).not.toBeInTheDocument();
+
+      const subTrigger = screen.getByRole("menuitem", { name: /export/i });
+      await user.hover(subTrigger);
+
+      const jsonItem = await screen.findByRole("menuitem", { name: /^json$/i });
+      expect(screen.queryByText("Hidden Sub")).not.toBeInTheDocument();
+      await user.keyboard("{ArrowRight}{Enter}");
+      expect(onJsonClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back to 'Open menu' aria-label when title is empty", () => {
+      render(<ResponsiveMenu title="" items={[]} isMobile={false} />);
+      expect(
+        screen.getByRole("button", { name: "Open menu" }),
+      ).toBeInTheDocument();
+    });
   });
 
   describe("Mobile Drawer (isMobile=true)", () => {
@@ -98,11 +139,32 @@ describe("ResponsiveMenu", () => {
       {
         label: "Mobile Action",
         onClick: vi.fn(),
+        isDestructive: true,
       },
       {
         label: "Mobile Combined",
         href: "/mobile-combined",
         onClick: vi.fn(),
+        isDestructive: true,
+      },
+      {
+        label: "Export",
+        subItems: [
+          {
+            label: "JSON",
+            mobileLabel: "Export as JSON",
+            onClick: vi.fn(),
+          },
+          {
+            label: "Markdown",
+            onClick: vi.fn(),
+          },
+          {
+            label: "Hidden Sub",
+            onClick: vi.fn(),
+            hidden: true,
+          },
+        ],
       },
       {
         label: "Hidden Item",
@@ -111,7 +173,7 @@ describe("ResponsiveMenu", () => {
       },
     ];
 
-    it("renders drawer trigger and displays links and action buttons", async () => {
+    it("renders drawer trigger, flattens subItems using mobileLabel or label, and hides hidden items", async () => {
       const user = userEvent.setup();
       render(
         <ResponsiveMenu
@@ -137,6 +199,16 @@ describe("ResponsiveMenu", () => {
       const actionBtn = screen.getByRole("button", { name: /mobile action/i });
       expect(actionBtn).toBeInTheDocument();
 
+      // Flattened subItems render directly in the drawer without parent trigger
+      expect(screen.queryByRole("button", { name: /^export$/i })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Export as JSON" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Markdown" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/hidden sub/i)).not.toBeInTheDocument();
+
       // Hidden Item should not be in the document
       expect(screen.queryByText(/hidden item/i)).not.toBeInTheDocument();
     });
@@ -144,28 +216,48 @@ describe("ResponsiveMenu", () => {
     it("triggers onClick on mobile drawer link item click", async () => {
       const user = userEvent.setup();
       const onCombinedClick = vi.fn();
-      const singleItem: MenuItem[] = [
-        {
-          label: "Clickable Link Item",
-          href: "/mobile-link",
-          onClick: onCombinedClick,
-        },
-      ];
-
       render(
         <ResponsiveMenu
           title="Mobile Menu"
-          items={singleItem}
+          items={[
+            {
+              label: "Clickable Link Item",
+              href: "/mobile-link",
+              onClick: onCombinedClick,
+            },
+          ]}
           isMobile={true}
         />,
       );
 
-      const trigger = screen.getByRole("button", { name: "Mobile Menu" });
-      await user.click(trigger);
-
-      const link = screen.getByRole("link", { name: /clickable link item/i });
-      await user.click(link);
+      await user.click(screen.getByRole("button", { name: "Mobile Menu" }));
+      await user.click(
+        screen.getByRole("link", { name: /clickable link item/i }),
+      );
       expect(onCombinedClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("triggers onClick on mobile drawer action item click", async () => {
+      const user = userEvent.setup();
+      const onActionClick = vi.fn();
+      render(
+        <ResponsiveMenu
+          title="Mobile Menu"
+          items={[
+            {
+              label: "Clickable Action Item",
+              onClick: onActionClick,
+            },
+          ]}
+          isMobile={true}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Mobile Menu" }));
+      await user.click(
+        screen.getByRole("button", { name: /clickable action item/i }),
+      );
+      expect(onActionClick).toHaveBeenCalledTimes(1);
     });
   });
 });

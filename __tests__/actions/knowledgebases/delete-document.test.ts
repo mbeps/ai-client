@@ -19,6 +19,9 @@ vi.mock("@/lib/auth/require-session", () => ({
 const mockDeleteObject = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/storage/delete-object", () => ({
   deleteObject: mockDeleteObject,
+  deleteObjects: vi.fn(async (keys: string[]) => {
+    await Promise.allSettled(keys.map((key) => mockDeleteObject(key)));
+  }),
 }));
 
 const mockDeletePointsByDocumentId = vi.hoisted(() => vi.fn());

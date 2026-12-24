@@ -11,6 +11,10 @@ import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  isUserStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { chatRequestSchema } from "@/schemas/chat/chat";
 
 const log = getLogger(["app", "api", "chat"]);
@@ -51,6 +55,16 @@ export async function POST(req: Request) {
           status: 429,
           headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
         },
+      );
+    }
+
+    if (await isUserStorageFull(userId)) {
+      return Response.json(
+        {
+          error: STORAGE_LIMIT_MESSAGE,
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+        },
+        { status: 507 },
       );
     }
 

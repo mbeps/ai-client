@@ -177,4 +177,5 @@ export const deleteMessage = defineAction(
 
     return ok(undefined);
   },
+  { allowWhenStorageFull: true },
 );

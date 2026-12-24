@@ -61,6 +61,18 @@ vi.mock("@/lib/logger", () => ({
   getLogger: vi.fn(() => mockLog),
   logger: mockLog,
 }));
+const { mockGetMaxStorageBytes, mockFullStorageUserIdsSql } = vi.hoisted(
+  () => ({
+    mockGetMaxStorageBytes: vi.fn<() => number | null>().mockReturnValue(null),
+    mockFullStorageUserIdsSql: vi.fn((maxBytes: number) => ({
+      maxBytes,
+    })),
+  }),
+);
+vi.mock("@/lib/storage/storage-quota", () => ({
+  getMaxStorageBytes: mockGetMaxStorageBytes,
+  fullStorageUserIdsSql: mockFullStorageUserIdsSql,
+}));
 vi.mock("@/lib/inngest/client", () => ({
   inngest: {
     send: (...args: unknown[]) => mockInngestSend(...args),
@@ -80,6 +92,7 @@ const NOW = new Date("2026-06-01T09:00:30.000Z");
 describe("dispatch-scheduled-workflows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetMaxStorageBytes.mockReturnValue(null);
     mockSelectFor.mockResolvedValue([]);
     mockInsertReturning.mockResolvedValue([{ id: "run-1" }]);
     vi.mocked(inngest.send).mockResolvedValue({ ids: ["evt-1"] } as never);
@@ -318,6 +331,40 @@ describe("dispatch-scheduled-workflows", () => {
         scheduleId: "sched-fail-update-str",
         runId: "run-fail-str",
         error: "string db failure",
+      }),
+    );
+  });
+
+  it("filters out full users via fullStorageUserIdsSql before LIMIT when MAX_STORAGE_MB is set", async () => {
+    const maxBytes = 10 * 1024 * 1024;
+    mockGetMaxStorageBytes.mockReturnValueOnce(maxBytes);
+    mockSelectFor.mockResolvedValueOnce([
+      {
+        id: "sched-ok",
+        workflowId: "wf-ok",
+        nodeId: "n-3",
+        userId: "user-ok",
+        cronExpression: "* * * * *",
+        timezone: "UTC",
+        nextRunAt: NOW,
+      },
+    ]);
+
+    const res = await runDispatchScheduledWorkflows(NOW);
+    expect(res).toEqual({
+      claimedCount: 1,
+      dispatchedCount: 1,
+      disabledCount: 0,
+      failedCount: 0,
+    });
+    expect(mockFullStorageUserIdsSql).toHaveBeenCalledWith(maxBytes);
+    expect(inngest.send).toHaveBeenCalledTimes(1);
+    expect(inngest.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          workflowId: "wf-ok",
+          userId: "user-ok",
+        }),
       }),
     );
   });

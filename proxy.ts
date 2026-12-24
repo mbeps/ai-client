@@ -3,6 +3,8 @@ import { ROUTES } from "@/config/routes";
 import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { getLogger } from "@/lib/logger";
+import { isStorageAllowedRoute } from "@/lib/storage/storage-helpers";
+import { isUserStorageFull } from "@/lib/storage/storage-quota";
 
 const log = getLogger(["app", "proxy"]);
 
@@ -69,6 +71,34 @@ export async function proxy(request: NextRequest) {
   }
 
   log.debug("Session verified for {pathname}", { pathname });
+
+  if (
+    request.method === "GET" &&
+    !pathname.startsWith("/api/") &&
+    pathname !== "/api" &&
+    !isStorageAllowedRoute(pathname)
+  ) {
+    try {
+      if (await isUserStorageFull(session.user.id)) {
+        log.debug(
+          "User storage full, redirecting {pathname} to storage settings",
+          { pathname },
+        );
+        return NextResponse.redirect(
+          new URL(ROUTES.SETTINGS.STORAGE.path, request.url),
+        );
+      }
+    } catch (err) {
+      log.warn(
+        "Failed to check user storage quota in proxy for {pathname}: {error}",
+        {
+          pathname,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    }
+  }
+
   return NextResponse.next();
 }
 

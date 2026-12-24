@@ -10,6 +10,7 @@ import {
   isStagingTool,
   isToolErrorResult,
 } from "@/lib/chat/tool-download-fallback";
+import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
 
 /** Context shared across wrapped MCP tool executions for a single chat turn. */
 export interface ToolFilePersistenceContext {
@@ -61,11 +62,14 @@ export function wrapToolMapWithFilePersistence(
         });
 
         if (!persisted.ok) {
+          const errorMessage =
+            persisted.reason === "oversized"
+              ? "Generated file exceeds the maximum allowed size"
+              : persisted.reason === "storage_limit_exceeded"
+                ? STORAGE_LIMIT_MESSAGE
+                : "Failed to save generated file to storage";
           return {
-            error:
-              persisted.reason === "oversized"
-                ? "Generated file exceeds the maximum allowed size"
-                : "Failed to save generated file to storage",
+            error: errorMessage,
             reason: persisted.reason,
             filename,
           };

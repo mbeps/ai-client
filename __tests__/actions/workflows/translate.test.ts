@@ -30,8 +30,27 @@ const dbChainable = vi.hoisted(() => {
   ]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
+  c.execute = vi.fn().mockResolvedValue({ rows: [] });
+  c.transaction = vi.fn(async (fn: (tx: typeof c) => Promise<unknown>) => fn(c));
   return c;
 });
+
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(true),
+);
+const mockIsCurrentUserStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: mockIsCurrentUserStorageFull,
+}));
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE:
+    "Storage limit reached. Free up space in Settings > Storage.",
+}));
 
 vi.mock("@/drizzle/db", () => ({ db: dbChainable }));
 
@@ -395,6 +414,32 @@ describe("triggerTranslation action", () => {
       text: "Hello",
     });
     expect(txtFailRes.ok).toBe(false);
+  });
+
+  it("rejects image translation inside transaction when lockAndCheckUserStorage denies capacity", async () => {
+    mockLockAndCheckUserStorage.mockResolvedValueOnce(false);
+
+    const res = await triggerTranslation({
+      sourceLanguage: "English",
+      targetLanguage: "Italian",
+      attachment: {
+        name: "sign.png",
+        type: "image",
+        mimeType: "image/png",
+        dataUrl: VALID_PNG_DATA_URL,
+      },
+    });
+
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "STORAGE_LIMIT_EXCEEDED",
+      }),
+    });
+    expect(dbChainable.transaction).toHaveBeenCalledTimes(1);
+    expect(mockLockAndCheckUserStorage).toHaveBeenCalledTimes(1);
+    expect(dbChainable.insert).not.toHaveBeenCalled();
+    expect(mockUploadObject).not.toHaveBeenCalled();
   });
 });
 

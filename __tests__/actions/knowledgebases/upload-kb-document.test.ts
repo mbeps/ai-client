@@ -11,6 +11,7 @@ const chainable = vi.hoisted(() => {
   c.delete = vi.fn(() => c);
   c.update = vi.fn(() => c);
   c.set = vi.fn(() => c);
+  c.transaction = vi.fn(async (cb: (tx: typeof c) => unknown) => cb(c));
   return c;
 });
 
@@ -63,6 +64,16 @@ vi.mock("@/lib/attachments/resolve-mime-type", () => ({
   }),
 }));
 
+const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock("@/lib/storage/current-user-storage", () => ({
+  isCurrentUserStorageFull: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckUserStorage: mockLockAndCheck,
+  STORAGE_LIMIT_MESSAGE:
+    "Storage limit reached. Free up space in Settings > Storage.",
+}));
+
 import { uploadKbDocument } from "@/actions/knowledgebases/upload-kb-document";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
@@ -104,6 +115,9 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
       return Promise.resolve([DOC_ROW]);
     });
     chainable.returning.mockImplementation(() => Promise.resolve([DOC_ROW]));
+    chainable.transaction.mockImplementation(
+      async (cb: (tx: typeof chainable) => unknown) => cb(chainable),
+    );
     uploadObjectMock.mockResolvedValue(undefined);
     checkRateLimitMock.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
   });
@@ -261,5 +275,15 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
     }
     expect(uploadObjectMock).not.toHaveBeenCalled();
     expect(ensureBucketMock).not.toHaveBeenCalled();
+  });
+
+  it("returns STORAGE_LIMIT_EXCEEDED when user storage lock check fails", async () => {
+    mockLockAndCheck.mockResolvedValueOnce(false);
+    const result = await uploadKbDocument(makeFormData());
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ERROR_CODE.STORAGE_LIMIT_EXCEEDED);
+    }
+    expect(uploadObjectMock).not.toHaveBeenCalled();
   });
 });

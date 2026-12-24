@@ -169,4 +169,5 @@ export const deleteAgent = defineAction(
 
     return ok({ deletedCount });
   },
+  { allowWhenStorageFull: true },
 );

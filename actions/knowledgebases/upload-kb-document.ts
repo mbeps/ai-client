@@ -16,6 +16,10 @@ import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import {
+  lockAndCheckUserStorage,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { idField } from "@/schemas/shared-fields";
@@ -127,24 +131,40 @@ export const uploadKbDocument = defineAction(
 
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // DB-first: insert the row, then upload; compensate by deleting the row if
-    // S3 fails so a failed upload never leaves a dangling pending document.
-    const [row] = await db
-      .insert(kbDocument)
-      .values({
-        id: documentId,
-        kbId,
-        userId: session.user.id,
-        name: file.name,
-        mimeType,
-        size: file.size,
-        s3Key,
-        status: "pending",
-        ingestSteps: createInitialIngestSteps({
-          uploading: { status: "completed" },
-        }),
-      })
-      .returning();
+    // DB-first inside a transaction with the per-user storage advisory lock so
+    // concurrent uploads cannot exceed MAX_STORAGE_MB.
+    const txResult = await db.transaction(async (tx) => {
+      if (!(await lockAndCheckUserStorage(tx, session.user.id, file.size))) {
+        return fail({
+          code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+          message: STORAGE_LIMIT_MESSAGE,
+        });
+      }
+
+      const [inserted] = await tx
+        .insert(kbDocument)
+        .values({
+          id: documentId,
+          kbId,
+          userId: session.user.id,
+          name: file.name,
+          mimeType,
+          size: file.size,
+          s3Key,
+          status: "pending",
+          ingestSteps: createInitialIngestSteps({
+            uploading: { status: "completed" },
+          }),
+        })
+        .returning();
+
+      return ok(inserted);
+    });
+
+    if (!txResult.ok) {
+      return txResult;
+    }
+    const row = txResult.value;
 
     try {
       await uploadObject(s3Key, buffer, mimeType);

@@ -12,6 +12,7 @@ import {
   getExtension,
 } from "@/lib/chat/downloads/download-type-inference";
 import { getLogger } from "@/lib/logger";
+import { lockAndCheckUserStorage } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import type { AttachmentRow } from "@/lib/workflows/build-file-context";
@@ -71,7 +72,10 @@ export interface PersistToolFileInput {
 /** Discriminated outcome returned after attempting to persist a tool file. */
 export type PersistToolFileOutcome =
   | { ok: true; attachmentRow: AttachmentRow; key: string }
-  | { ok: false; reason: "oversized" | "storage_error" };
+  | {
+      ok: false;
+      reason: "oversized" | "storage_limit_exceeded" | "storage_error";
+    };
 
 function resolveFileMimeType(filename: string, mimeType?: string): string {
   if (mimeType?.trim()) return mimeType.trim();
@@ -146,16 +150,34 @@ export async function persistToolFile(
   );
 
   try {
-    await db.insert(attachment).values({
-      id: attachmentRow.id,
-      userId: attachmentRow.userId,
-      messageId: attachmentRow.messageId,
-      workflowRunId: attachmentRow.workflowRunId,
-      name: attachmentRow.name,
-      mimeType: attachmentRow.mimeType,
-      size: attachmentRow.size,
-      key: attachmentRow.key,
+    const allowed = await db.transaction(async (tx) => {
+      if (
+        !(await lockAndCheckUserStorage(
+          tx,
+          input.userId,
+          input.fileBuffer.length,
+        ))
+      ) {
+        return false;
+      }
+
+      await tx.insert(attachment).values({
+        id: attachmentRow.id,
+        userId: attachmentRow.userId,
+        messageId: attachmentRow.messageId,
+        workflowRunId: attachmentRow.workflowRunId,
+        name: attachmentRow.name,
+        mimeType: attachmentRow.mimeType,
+        size: attachmentRow.size,
+        key: attachmentRow.key,
+      });
+
+      return true;
     });
+
+    if (!allowed) {
+      return { ok: false, reason: "storage_limit_exceeded" };
+    }
 
     try {
       await uploadObject(key, input.fileBuffer, resolvedMime);
