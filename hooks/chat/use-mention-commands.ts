@@ -20,6 +20,7 @@ import {
   isPromptItem,
   isSkillItem,
 } from "@/hooks/chat/mention-item-guards";
+import { formatMentionInsertText } from "@/lib/chat/inline-mentions";
 import {
   filterAccessibleSkills,
   type SkillScopeContext,
@@ -466,10 +467,19 @@ export function useMentionCommands(
         const hasNewlineAfterTrigger = value
           .slice(triggerIndex, pos)
           .includes("\n");
+        const query = value.slice(triggerIndex + 1, pos);
+        const queryHasWhitespace = /\s/.test(query);
+        const firstToken = query.trimStart().split(/\s+/)[0]?.toLowerCase();
+        const isTypeFilterQuery =
+          firstToken !== undefined && firstToken in TYPE_FILTER_ALIASES;
 
-        if ((isStartOfLine || isAfterSpace) && !hasNewlineAfterTrigger) {
+        if (
+          (isStartOfLine || isAfterSpace) &&
+          !hasNewlineAfterTrigger &&
+          (!queryHasWhitespace || isTypeFilterQuery)
+        ) {
           setOpenTrigger("/");
-          setCommandQuery(value.slice(triggerIndex + 1, pos));
+          setCommandQuery(query);
           setSelectedIndex(0);
         } else {
           setOpenTrigger(null);
@@ -489,8 +499,13 @@ export function useMentionCommands(
       const triggerIndex = textBeforeCursor.lastIndexOf(openTrigger);
 
       if (triggerIndex !== -1) {
+        const mentionText = formatMentionInsertText(item);
+        const insertion = mentionText ? `${mentionText} ` : "";
+        const nextCursor = triggerIndex + insertion.length;
         const newInput =
-          input.slice(0, triggerIndex) + input.slice(cursorPosition);
+          input.slice(0, triggerIndex) +
+          insertion +
+          input.slice(cursorPosition);
 
         setInput(newInput);
 
@@ -516,7 +531,7 @@ export function useMentionCommands(
         setTimeout(() => {
           if (textareaRef.current) {
             textareaRef.current.focus();
-            textareaRef.current.setSelectionRange(triggerIndex, triggerIndex);
+            textareaRef.current.setSelectionRange(nextCursor, nextCursor);
           }
         }, 0);
       }

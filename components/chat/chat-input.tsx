@@ -4,19 +4,20 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActiveSelectionChips } from "@/components/chat/input/active-selection-chips";
 import { ChatInputAttachmentList } from "@/components/chat/input/chat-input-attachment-list";
 import { ChatInputToolbar } from "@/components/chat/input/chat-input-toolbar";
+import { InlineMentionTextarea } from "@/components/chat/input/inline-mention-textarea";
 import { ModelCapabilityBanner } from "@/components/chat/input/model-capability-banner";
 import { useChatInputServices } from "@/components/chat/input/use-chat-input-services";
 import { useChatInteraction } from "@/components/chat/input/use-chat-interaction";
 import { MentionCommands } from "@/components/chat/mention-commands";
 import { filterAccessiblePrompts } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { SubagentConfigDialog } from "@/components/chat/subagent-config-dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { CHAT_ATTACHMENT_ACCEPT } from "@/config/attachments";
 import type {
   MentionItem,
   MentionTrigger,
   MentionTypeFilter,
 } from "@/hooks/chat/use-mention-commands";
+import { buildInlineMentionTokens } from "@/lib/chat/inline-mentions";
 import { filterAccessibleSkills } from "@/lib/skills/filter-accessible-skills";
 import { cn } from "@/lib/utils";
 import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
@@ -465,6 +466,39 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
     [services.skills, interaction.skillScopeContext],
   );
 
+  const inlineMentionTokens = useMemo(
+    () =>
+      isMinimal
+        ? []
+        : buildInlineMentionTokens({
+            assistant: interaction.mentions.selectedAssistant,
+            prompts: interaction.mentions.selectedPrompts,
+            skills: Array.from(interaction.selections.selectedSkills)
+              .map((skillId) =>
+                accessibleSkills.find(
+                  (s) => s.id === skillId || s.name === skillId,
+                ),
+              )
+              .filter((s): s is (typeof accessibleSkills)[number] =>
+                Boolean(s),
+              ),
+            knowledgebases: Array.from(interaction.selections.selectedKbs)
+              .map((kbId) => services.knowledgebases.find((k) => k.id === kbId))
+              .filter((k): k is (typeof services.knowledgebases)[number] =>
+                Boolean(k),
+              ),
+          }),
+    [
+      isMinimal,
+      interaction.mentions.selectedAssistant,
+      interaction.mentions.selectedPrompts,
+      interaction.selections.selectedSkills,
+      accessibleSkills,
+      interaction.selections.selectedKbs,
+      services.knowledgebases,
+    ],
+  );
+
   const containerClass = resolveContainerClassName(
     interaction.attachments.isDragging,
     props.className,
@@ -535,9 +569,10 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         />
       )}
 
-      <Textarea
+      <InlineMentionTextarea
         ref={textareaRef}
         value={input}
+        mentionTokens={inlineMentionTokens}
         onChange={interaction.mentions.handleInputChange}
         onKeyDown={interaction.submit.handleKeyDown}
         placeholder={inputPlaceholder}
@@ -545,7 +580,6 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
           props.textareaAriaLabel ??
           (props.submitLabel ? "Edit message" : "Chat message")
         }
-        className="max-h-30 resize-none overflow-y-auto border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
         rows={2}
         disabled={services.hasNoModels}
       />

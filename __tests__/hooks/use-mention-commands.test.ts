@@ -394,7 +394,7 @@ describe("useMentionCommands", () => {
         result.current.handleSelect(SAMPLE_PROMPTS[0]);
       });
 
-      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(setInput).toHaveBeenLastCalledWith("/sum ");
       expect(result.current.selectedPrompts).toEqual([SAMPLE_PROMPTS[0]]);
       expect(result.current.openTrigger).toBeNull();
     });
@@ -413,7 +413,7 @@ describe("useMentionCommands", () => {
         result.current.handleSelect(SAMPLE_ASSISTANTS[0]);
       });
 
-      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(setInput).toHaveBeenLastCalledWith("/Code Reviewer ");
       expect(result.current.selectedAssistant).toEqual(SAMPLE_ASSISTANTS[0]);
       expect(result.current.openTrigger).toBeNull();
     });
@@ -445,7 +445,7 @@ describe("useMentionCommands", () => {
         result.current.handleSelect(SAMPLE_KNOWLEDGEBASES[0]);
       });
 
-      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(setInput).toHaveBeenLastCalledWith("/Project Docs ");
       expect(onSelectKnowledgebase).toHaveBeenCalledWith(SAMPLE_KNOWLEDGEBASES[0]);
       expect(result.current.openTrigger).toBeNull();
     });
@@ -511,7 +511,7 @@ describe("useMentionCommands", () => {
       });
 
       expect(fakeTextarea.focus).toHaveBeenCalled();
-      expect(fakeTextarea.setSelectionRange).toHaveBeenCalledWith(0, 0);
+      expect(fakeTextarea.setSelectionRange).toHaveBeenCalledWith(5, 5);
       vi.useRealTimers();
     });
 
@@ -689,6 +689,19 @@ describe("useMentionCommands", () => {
 
       act(() => {
         result.current.handleInputChange(makeInputEvent("/foo\nbar", 8));
+      });
+
+      expect(result.current.openTrigger).toBeNull();
+    });
+
+    it("closes trigger after space following a non-type-filter mention token", () => {
+      const setInput = vi.fn();
+      const { result } = renderHook(() =>
+        useMentionCommands("", setInput, textareaRef),
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/writing-code use", 17));
       });
 
       expect(result.current.openTrigger).toBeNull();
@@ -1171,7 +1184,7 @@ describe("useMentionCommands", () => {
       // Still one entry, not a duplicate.
       expect(result.current.selectedPrompts).toHaveLength(1);
       expect(result.current.selectedPrompts.map((p) => p.id)).toEqual(["p1"]);
-      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(setInput).toHaveBeenLastCalledWith("/sum ");
       expect(result.current.openTrigger).toBeNull();
     });
   });
@@ -1211,7 +1224,7 @@ describe("useMentionCommands", () => {
         result.current.handleSelect(SAMPLE_PROMPTS[0] as any);
       });
 
-      expect(setInput).toHaveBeenLastCalledWith("");
+      expect(setInput).toHaveBeenLastCalledWith("/sum ");
       expect(onSelectSkill).not.toHaveBeenCalled();
       expect(onSelectKnowledgebase).not.toHaveBeenCalled();
       expect(result.current.selectedPrompts).toEqual([]);

@@ -13,7 +13,7 @@ import type { Skill } from "@/types/skill/skill";
  * @author Maruf Bepary
  */
 interface ActiveSelectionChipsProps {
-  selectedAssistant: { name: string } | null;
+  selectedAssistant: { id?: string; name: string } | null;
   selectedPrompts?: MentionPromptItem[];
   selectedKbs: Set<string>;
   knowledgebases: Knowledgebase[];
@@ -60,9 +60,19 @@ export function ActiveSelectionChips({
       {selectedAssistant && (
         <div className="bg-muted/50 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs">
           <Bot className="text-muted-foreground h-3 w-3" />
-          <span className="max-w-[160px] truncate">
-            @{selectedAssistant.name}
-          </span>
+          {selectedAssistant.id ? (
+            <Link
+              href={ROUTES.AGENTS.detail(selectedAssistant.id)}
+              className="max-w-[160px] truncate hover:underline"
+              target="_blank"
+            >
+              @{selectedAssistant.name}
+            </Link>
+          ) : (
+            <span className="max-w-[160px] truncate">
+              @{selectedAssistant.name}
+            </span>
+          )}
           <button
             type="button"
             aria-label={`Remove @${selectedAssistant.name}`}
@@ -118,9 +128,13 @@ export function ActiveSelectionChips({
             className="bg-muted/50 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs"
           >
             <BrainCircuit className="text-primary h-3 w-3 shrink-0" />
-            <span className="max-w-[160px] truncate">
+            <Link
+              href={ROUTES.SETTINGS.SKILLS.detail(item?.id ?? skillId)}
+              className="max-w-[160px] truncate hover:underline"
+              target="_blank"
+            >
               /{item?.name ?? item?.displayName ?? skillId}
-            </span>
+            </Link>
             {onRemoveSkill && (
               <button
                 type="button"
@@ -143,7 +157,13 @@ export function ActiveSelectionChips({
             className="bg-muted/50 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs"
           >
             <Database className="text-muted-foreground h-3 w-3" />
-            <span className="max-w-[160px] truncate">{kb?.name ?? kbId}</span>
+            <Link
+              href={ROUTES.KNOWLEDGEBASES.detail(kbId)}
+              className="max-w-[160px] truncate hover:underline"
+              target="_blank"
+            >
+              {kb?.name ?? kbId}
+            </Link>
             <button
               type="button"
               aria-label={`Remove ${kb?.name ?? kbId}`}
