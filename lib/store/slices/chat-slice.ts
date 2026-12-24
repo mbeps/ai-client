@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import { createChat } from "@/actions/chats/create-chat";
 import { deleteChat } from "@/actions/chats/delete-chat";
+import { deleteChatFile as deleteChatFileAction } from "@/actions/chats/delete-chat-file";
 import { deleteMessage as deleteMessageAction } from "@/actions/chats/delete-message";
 import { duplicateChat as duplicateChatAction } from "@/actions/chats/duplicate-chat";
 import { forkChat as forkChatAction } from "@/actions/chats/fork-chat";
@@ -9,6 +10,7 @@ import { renameChat as renameChatAction } from "@/actions/chats/rename-chat";
 import { updateChatKnowledgebase } from "@/actions/chats/update-chat-knowledgebase";
 import { updateCurrentLeaf as updateCurrentLeafAction } from "@/actions/chats/update-current-leaf";
 import { updateMessageMetadata as updateMessageMetadataAction } from "@/actions/chats/update-message-metadata";
+import { stripDeletedFileRefs } from "@/lib/chat/strip-deleted-file-refs";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { buildChatAfterSubtreeRemoval } from "@/lib/store/slices/chat/build-chat-after-subtree-removal";
@@ -53,6 +55,7 @@ type ChatSlice = Pick<
   | "addMessage"
   | "deleteMessage"
   | "deleteMessageDb"
+  | "deleteChatFileDb"
   | "updateMessageAttachments"
   | "updateMessageMetadataDb"
   | "loadChats"
@@ -139,6 +142,88 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         chats: createChatRollbackState(state.chats, chatId, previousChat),
       }));
       throw error;
+    }
+  },
+
+  deleteChatFileDb: async (chatId, target) => {
+    const previousChat = get().chats[chatId];
+    const targetMsg = previousChat?.messages[target.messageId];
+    if (!previousChat || !targetMsg) return undefined;
+
+    const candidateIds = target.url
+      ? Object.keys(previousChat.messages)
+      : [target.messageId];
+    const previousMessages: Record<string, typeof targetMsg> = {};
+    const nextMessages: Record<string, typeof targetMsg> = {};
+
+    for (const id of candidateIds) {
+      const msg = previousChat.messages[id];
+      const isTarget = id === target.messageId;
+      const scrubbed = stripDeletedFileRefs(
+        { metadata: msg.metadata ?? null, content: msg.content },
+        isTarget
+          ? { attachmentId: target.attachmentId, url: target.url }
+          : { url: target.url },
+      );
+      const nextAttachments =
+        isTarget && target.attachmentId
+          ? (msg.attachments ?? []).filter((a) => a.id !== target.attachmentId)
+          : msg.attachments;
+
+      if (isTarget || scrubbed.metadataChanged || scrubbed.contentChanged) {
+        previousMessages[id] = msg;
+        nextMessages[id] = {
+          ...msg,
+          attachments: nextAttachments,
+          metadata: scrubbed.metadata,
+          content: scrubbed.content as string,
+        };
+      }
+    }
+
+    const rollbackMessages = () => {
+      set((state) => {
+        const chat = state.chats[chatId];
+        if (!chat) return state;
+        const restored = { ...chat.messages };
+        for (const [id, prevMsg] of Object.entries(previousMessages)) {
+          if (restored[id]) {
+            restored[id] = prevMsg;
+          }
+        }
+        return {
+          chats: {
+            ...state.chats,
+            [chatId]: { ...chat, messages: restored },
+          },
+        };
+      });
+    };
+
+    set((state) => ({
+      chats: {
+        ...state.chats,
+        [chatId]: {
+          ...state.chats[chatId],
+          messages: { ...state.chats[chatId].messages, ...nextMessages },
+        },
+      },
+    }));
+
+    try {
+      const res = await deleteChatFileAction({
+        chatId,
+        messageId: target.messageId,
+        attachmentId: target.attachmentId,
+        url: target.url,
+      });
+      if (res?.ok === false) {
+        rollbackMessages();
+      }
+      return res;
+    } catch (error) {
+      rollbackMessages();
+      return toInternalError(error, "Failed to delete file");
     }
   },
 

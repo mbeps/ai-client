@@ -1,4 +1,5 @@
 import { classifyFileOrigin } from "@/lib/attachments/classify-file-origin";
+import { canonicalizeUrl } from "@/lib/chat/downloads/download-payload-extractor";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { DownloadItemType } from "@/types/download/download-item";
 import type { Message } from "@/types/message/message";
@@ -62,15 +63,6 @@ const CATEGORY_LABELS: Record<DownloadItemType, string> = {
   archive: "Archives",
   file: "Files",
 };
-
-function canonicalizeAssetUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  } catch {
-    return url.split("?")[0];
-  }
-}
 
 function toTimestamp(value?: Date | string): number {
   if (!value) return 0;
@@ -194,7 +186,7 @@ export function collectChatFiles(messages: Message[]): ChatFilesSummary {
         if (seenAttachmentIds.has(dl.attachmentId)) continue;
         seenAttachmentIds.add(dl.attachmentId);
       } else {
-        const canonical = canonicalizeAssetUrl(dl.url);
+        const canonical = canonicalizeUrl(dl.url);
         if (seenAssetKeys.has(canonical)) continue;
         seenAssetKeys.add(canonical);
       }

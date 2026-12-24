@@ -20,6 +20,10 @@ describe("categorizeStorageFile", () => {
     expect(
       categorizeStorageFile("application/octet-stream", "notes.md"),
     ).toBe("document");
+    expect(categorizeStorageFile("application/octet-stream")).toBe("other");
+    expect(
+      categorizeStorageFile("application/octet-stream", "no-extension"),
+    ).toBe("other");
     expect(categorizeStorageFile("application/zip", "archive.zip")).toBe(
       "other",
     );

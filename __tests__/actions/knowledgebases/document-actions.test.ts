@@ -50,9 +50,18 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
-const deleteObjectMock = vi.hoisted(() => vi.fn());
+const { deleteObjectMock, deleteObjectsMock } = vi.hoisted(() => {
+  const deleteObjectMock = vi.fn();
+  return {
+    deleteObjectMock,
+    deleteObjectsMock: vi.fn(async (keys: readonly string[]) => {
+      await Promise.allSettled(keys.map((key) => deleteObjectMock(key)));
+    }),
+  };
+});
 vi.mock("@/lib/storage/delete-object", () => ({
   deleteObject: deleteObjectMock,
+  deleteObjects: deleteObjectsMock,
 }));
 
 const syncKbStatusMock = vi.hoisted(() => vi.fn());

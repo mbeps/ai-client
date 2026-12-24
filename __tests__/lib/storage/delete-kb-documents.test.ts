@@ -82,5 +82,18 @@ describe("cleanupDeletedKbDocuments", () => {
         },
       ]),
     ).resolves.toBeUndefined();
+
+    syncKbMock.mockRejectedValueOnce("sync string failure");
+    await expect(
+      cleanupDeletedKbDocuments([
+        {
+          id: "doc-2",
+          kbId: "kb-1",
+          s3Key: "kb/doc-2.pdf",
+          mimeType: "application/pdf",
+          status: "pending",
+        },
+      ]),
+    ).resolves.toBeUndefined();
   });
 });

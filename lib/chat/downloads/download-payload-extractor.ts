@@ -25,7 +25,7 @@ const SIZE_KEYS = [
   "byte_count",
   "byteCount",
 ] as const;
-const DIRECT_URL_KEYS = [
+export const DIRECT_URL_KEYS = [
   "download_url",
   "downloadUrl",
   "file_url",
@@ -35,6 +35,20 @@ const DIRECT_URL_KEYS = [
   "href",
   "uri",
 ] as const;
+
+/**
+ * Strips query strings and fragments so signed URLs match their base asset.
+ * // ponytail: collapses distinct query-keyed downloads (e.g. ?id=1 vs ?id=2);
+ * // upgrade to allowlisted signature param stripping if a provider uses ID queries.
+ */
+export function canonicalizeUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  } catch {
+    return url.split(/[?#]/)[0];
+  }
+}
 
 export interface ExtractedPayloadItem {
   url: string;
