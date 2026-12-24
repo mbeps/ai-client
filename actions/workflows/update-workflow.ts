@@ -1,7 +1,6 @@
 "use server";
 
 import type { z } from "zod";
-import type { WorkflowRow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -9,6 +8,7 @@ import { fail } from "@/lib/result/fail";
 import { updateWorkflowForUser } from "@/lib/workflows/workflow-service";
 import { idField } from "@/schemas/shared-fields";
 import type { updateWorkflowSchema } from "@/schemas/workflows/workflow";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 

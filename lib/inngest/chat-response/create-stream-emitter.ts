@@ -1,6 +1,7 @@
-import type { ChatStreamEvent, chatChannel } from "@/lib/inngest/chat-channel";
+import type { chatChannel } from "@/lib/inngest/chat-channel";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
 

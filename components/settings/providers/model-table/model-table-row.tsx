@@ -23,7 +23,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ROUTES } from "@/config/routes";
-import type { AiModelRow } from "@/types/provider/ai-model-row";
+import type { ModelTableRowProps } from "@/types/components/settings/providers/model-table/model-table-row";
 
 /**
  * Resolves the icon component for a model type.
@@ -37,21 +37,6 @@ function getModelTypeIcon(modelType: string | null | undefined) {
   if (modelType === "both") return Sparkles;
   return MessageSquare;
 }
-
-/**
- * Represents model table row props.
- *
- * @author Maruf Bepary
- */
-export type ModelTableRowProps = {
-  model: AiModelRow;
-  providerName: string;
-  isSelected: boolean;
-  isBusy: boolean;
-  onToggleSelect: (id: string) => void;
-  onToggleEnabled: (model: AiModelRow, checked: boolean) => void;
-  onDelete: (model: AiModelRow) => void;
-};
 
 /**
  * Renders one model row; memoized so selecting one row does not re-render siblings.

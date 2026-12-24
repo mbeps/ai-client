@@ -19,15 +19,6 @@ export const twoFactorAuthSchema = z.object({
 });
 
 /**
- * TypeScript type inferred from twoFactorAuthSchema.
- * Used for type-safe form state and API payloads during 2FA configuration flows.
- * Contains only the password field for re-authentication.
- *
- * @author Maruf Bepary
- */
-export type TwoFactorAuthForm = z.infer<typeof twoFactorAuthSchema>;
-
-/**
  * Validates the TOTP (Time-based One-Time Password) token entered after scanning the 2FA QR code during enrollment.
  * Token must be exactly 6 digits from the authenticator app (e.g., Google Authenticator, Microsoft Authenticator, Authy).
  * Submitted on the /auth/2fa page after users enable 2FA to confirm correct device setup.
@@ -41,12 +32,3 @@ export type TwoFactorAuthForm = z.infer<typeof twoFactorAuthSchema>;
 export const qrSchema = z.object({
   token: sixDigitCodeField("Token"),
 });
-
-/**
- * TypeScript type inferred from qrSchema.
- * Used for type-safe form state and API payloads during 2FA enrollment/verification flows.
- * Contains only the 6-digit TOTP token field.
- *
- * @author Maruf Bepary
- */
-export type QrForm = z.infer<typeof qrSchema>;

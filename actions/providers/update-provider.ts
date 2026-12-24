@@ -11,14 +11,12 @@ import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import {
-  type UpdateProviderInput,
-  updateProviderSchema,
-} from "@/schemas/providers/provider-registry";
+import { updateProviderSchema } from "@/schemas/providers/provider-registry";
 import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { Result } from "@/types/result";
+import type { UpdateProviderInput } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Decides which encrypted credential columns to write. Omitted fields keep the

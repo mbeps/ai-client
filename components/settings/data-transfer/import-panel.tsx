@@ -24,14 +24,16 @@ import {
 } from "@/components/ui/select";
 import { DATA_TRANSFER_SECTION_META } from "@/lib/data-transfer/section-meta";
 import {
-  type ConflictStrategy,
   DATA_TRANSFER_SECTIONS,
-  type DataExportPayload,
-  type DataTransferSection,
   dataExportPayloadSchema,
-  type ImportDataSummary,
   MAX_IMPORT_FILE_BYTES,
 } from "@/schemas/data-transfer/data-transfer";
+import type {
+  ConflictStrategy,
+  DataExportPayload,
+  DataTransferSection,
+  ImportDataSummary,
+} from "@/types/schemas/data-transfer/data-transfer";
 
 interface ImportPanelProps {
   isBusy: boolean;

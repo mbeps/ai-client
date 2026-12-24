@@ -1,9 +1,8 @@
 import { AppException } from "@/lib/error/app-exception";
-import {
-  type ParsedSkill,
-  parseSkillMarkdown,
-} from "@/lib/skills/parse-skill-markdown";
-import { parseZipBuffer, type ZipEntry } from "@/lib/skills/parse-zip-buffer";
+import { parseSkillMarkdown } from "@/lib/skills/parse-skill-markdown";
+import { parseZipBuffer } from "@/lib/skills/parse-zip-buffer";
+import type { ParsedSkill } from "@/types/lib/skills/parse-skill-markdown";
+import type { ZipEntry } from "@/types/lib/utils/zip-bounds";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
 interface NormalizedZipEntry {

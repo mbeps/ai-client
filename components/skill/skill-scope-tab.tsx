@@ -4,20 +4,7 @@ import { Save } from "lucide-react";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
-
-/**
- * Props for the SkillScopeTab component.
- *
- * @author Maruf Bepary
- */
-export interface SkillScopeTabProps {
-  projectIds: string[];
-  onProjectIdsChange: (ids: string[]) => void;
-  agentIds: string[];
-  onAgentIdsChange: (ids: string[]) => void;
-  onSave: () => Promise<void> | void;
-  isSaving: boolean;
-}
+import type { SkillScopeTabProps } from "@/types/components/skill/skill-scope-tab";
 
 /**
  * Skill scope tab component configuring skill visibility across projects and agents.

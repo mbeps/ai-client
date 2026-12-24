@@ -1,23 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { type ComponentProps, type RefObject, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  type InlineMentionToken,
-  splitTextByInlineMentions,
-} from "@/lib/chat/inline-mentions";
+import { splitTextByInlineMentions } from "@/lib/chat/inline-mentions";
 import { cn } from "@/lib/utils";
-
-/**
- * Props for InlineMentionTextarea.
- */
-export interface InlineMentionTextareaProps
-  extends Omit<ComponentProps<typeof Textarea>, "value" | "ref"> {
-  ref?: RefObject<HTMLTextAreaElement | null>;
-  value: string;
-  mentionTokens: InlineMentionToken[];
-}
+import type { InlineMentionTextareaProps } from "@/types/components/chat/input/inline-mention-textarea";
 
 /**
  * Native textarea paired with a synchronized inline highlight overlay so selected

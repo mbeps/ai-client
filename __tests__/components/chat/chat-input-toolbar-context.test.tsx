@@ -58,10 +58,8 @@ vi.mock("@/components/chat/input/reasoning-effort-selector", () => ({
   ReasoningEffortSelector: () => null,
 }));
 
-import {
-  ChatInputToolbar,
-  type ChatInputToolbarProps,
-} from "@/components/chat/input/chat-input-toolbar";
+import { ChatInputToolbar } from "@/components/chat/input/chat-input-toolbar";
+import type { ChatInputToolbarProps } from "@/types/components/chat/input/chat-input-toolbar";
 
 function makeBaseProps(
   overrides: Partial<ChatInputToolbarProps> = {},

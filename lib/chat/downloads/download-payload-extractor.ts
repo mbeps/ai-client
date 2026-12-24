@@ -7,6 +7,10 @@ import {
   getExtension,
 } from "@/lib/chat/downloads/download-type-inference";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
+import type {
+  ExtractedPayloadItem,
+  PayloadContext,
+} from "@/types/lib/chat/downloads/download-payload-extractor";
 
 const TITLE_DIRECT_KEYS = [
   "filename",
@@ -48,20 +52,6 @@ export function canonicalizeUrl(url: string): string {
   } catch {
     return url.split(/[?#]/)[0];
   }
-}
-
-export interface ExtractedPayloadItem {
-  url: string;
-  title?: string;
-  size?: number;
-  mimeType?: string;
-  attachmentId?: string;
-}
-
-export interface PayloadContext {
-  toolName: string;
-  serverName?: string;
-  toolArgs?: unknown;
 }
 
 function findTitleInRecord(rec?: Record<string, unknown>): string | undefined {

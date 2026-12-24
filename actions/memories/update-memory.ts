@@ -5,13 +5,11 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { updateMemoryForUser } from "@/lib/memory/update-memory-for-user";
 import { fail } from "@/lib/result/fail";
-import {
-  type UpdateMemoryInput,
-  updateMemorySchema,
-} from "@/schemas/memory/memory";
+import { updateMemorySchema } from "@/schemas/memory/memory";
 import type { CommonError } from "@/types/error/common-error";
 import type { Memory } from "@/types/memory/memory";
 import type { Result } from "@/types/result";
+import type { UpdateMemoryInput } from "@/types/schemas/memory/memory";
 
 /**
  * Updates an existing memory item for the authenticated user.

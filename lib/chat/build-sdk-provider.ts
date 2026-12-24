@@ -7,7 +7,7 @@ import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
-} from "@/schemas/providers/provider-registry";
+} from "@/types/schemas/providers/provider-registry";
 
 /**
  * Builds an initialized OpenAI-compatible SDK provider instance.

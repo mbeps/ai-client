@@ -2,9 +2,9 @@ import type { ModelMessage } from "ai";
 import { env } from "@/config/env";
 import { assembleModelMessages } from "@/lib/chat/assemble-model-messages";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { getLogger } from "@/lib/logger";
+import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
 const log = getLogger(["app", "chat", "messages"]);
 

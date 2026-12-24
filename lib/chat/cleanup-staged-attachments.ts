@@ -2,16 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { attachment, message } from "@/drizzle/schemas/chat-schema";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
-
-/** Parameters for linking staged attachments to an existing assistant message or deleting them. */
-export interface ReconcileStagedAttachmentsParams {
-  userId?: string;
-  chatId: string;
-  userMessageId?: string;
-  assistantMessageId?: string;
-  stagedAttachmentIds: readonly string[];
-  stagedAttachmentKeys: readonly string[];
-}
+import type { ReconcileStagedAttachmentsParams } from "@/types/lib/chat/cleanup-staged-attachments";
 
 /**
  * Deletes unlinked staged attachment rows created during an aborted or failed

@@ -17,13 +17,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  type ChartConfig,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import { formatStorageTotal } from "@/lib/utils/format-file-size";
+import type { ChartConfig } from "@/types/components/ui/chart";
 import type {
   StorageFileCategory,
   StorageSource,

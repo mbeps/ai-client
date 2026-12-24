@@ -9,13 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { LoopConfigProps } from "@/types/components/workflows/canvas/config-sections/loop-config";
 import type { LoopNodeData } from "@/types/workflows/workflow";
-
-/** Props for {@link LoopConfig}. */
-export interface LoopConfigProps {
-  data: LoopNodeData;
-  onChange: (updates: Partial<LoopNodeData>) => void;
-}
 
 /**
  * Node inspector configuration section for Loop flow-control nodes.

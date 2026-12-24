@@ -1,12 +1,5 @@
 import type { PendingApproval } from "@/types/tool/approval";
-
-export interface AssistantToolRecord {
-  toolCallId: string;
-  toolName: string;
-  args?: unknown;
-  result?: unknown;
-  serverName?: string;
-}
+import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 /**
  * Constructs the metadata JSON string for a finished or parked assistant message.
@@ -31,7 +24,7 @@ export function buildAssistantFinishMetadata({
 }: {
   model: string;
   reasoning: string;
-  completedTools: AssistantToolRecord[];
+  completedTools: CompletedToolRecord[];
   usage?: unknown;
   finishReason?: string;
   durationMs?: number;

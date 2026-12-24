@@ -27,22 +27,18 @@ import {
 } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type {
-  ChatFileGroup,
-  ChatFileItem,
-  ChatFilesSummary,
-} from "@/lib/chat/collect-chat-files";
 import { downloadFile } from "@/lib/utils/download-file";
 import {
   formatFileSize,
   formatStorageTotal,
 } from "@/lib/utils/format-file-size";
+import type { ChatFilesPanelProps } from "@/types/components/chat/chat-files-panel";
 import type { DownloadItemType } from "@/types/download/download-item";
-
-export interface ChatFilesPanelProps {
-  summary: ChatFilesSummary;
-  onDelete?: (item: ChatFileItem) => Promise<void> | void;
-}
+import type {
+  ChatFileGroup,
+  ChatFileItem,
+  ChatFilesSummary,
+} from "@/types/lib/chat/collect-chat-files";
 
 const SEGMENT_COLORS: Record<DownloadItemType, string> = {
   image: "bg-sky-500",

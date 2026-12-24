@@ -1,4 +1,4 @@
-import type { DeleteChatFileResult } from "@/actions/chats/delete-chat-file";
+import type { DeleteChatFileResult } from "@/types/actions/chats/delete-chat-file";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { AttachmentRow } from "@/types/attachment/attachment-row";

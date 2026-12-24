@@ -1,21 +1,10 @@
 import { PDFDocument } from "pdf-lib";
+import type { PdfBatch } from "@/types/lib/rag/split-pdf-batches";
 
 /**
  * Default maximum serialized byte size for a single PDF batch sent to an OCR model.
  */
 const DEFAULT_MAX_PDF_BATCH_BYTES = 10 * 1024 * 1024;
-
-/**
- * A contiguous page range extracted into a standalone valid PDF buffer.
- * Page numbers are 1-indexed and inclusive.
- *
- * @author Maruf Bepary
- */
-export interface PdfBatch {
-  buffer: Buffer;
-  startPage: number;
-  endPage: number;
-}
 
 /**
  * Copies a 1-indexed inclusive page range `[startPage, endPage]` into a new PDF buffer.

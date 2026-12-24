@@ -3,6 +3,11 @@ import {
   DIRECT_URL_KEYS,
 } from "@/lib/chat/downloads/download-payload-extractor";
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
+import type {
+  StripDeletedFileRefsInput,
+  StripDeletedFileRefsResult,
+  StripDeletedFileRefsTarget,
+} from "@/types/lib/chat/strip-deleted-file-refs";
 
 const DELETED_FILE_TOMBSTONE = {
   deleted: true,
@@ -121,23 +126,6 @@ function stripFromPayload(
     }
   }
   return { value: changed ? next : payload, changed };
-}
-
-export interface StripDeletedFileRefsInput {
-  metadata: string | null;
-  content: string | null;
-}
-
-export interface StripDeletedFileRefsTarget {
-  attachmentId?: string;
-  url?: string;
-}
-
-export interface StripDeletedFileRefsResult {
-  metadata: string | null;
-  content: string | null;
-  metadataChanged: boolean;
-  contentChanged: boolean;
 }
 
 /**

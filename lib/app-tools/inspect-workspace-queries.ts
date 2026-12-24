@@ -1,5 +1,3 @@
-import type { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
-
 export { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
 
 import { and, eq, or } from "drizzle-orm";
@@ -28,6 +26,7 @@ import {
 } from "@/lib/app-tools/inspect-workspace-list";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
+import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspace-queries";
 
 const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
 
@@ -65,10 +64,6 @@ function sanitizeWorkflowNodeForInspect<
     },
   };
 }
-
-/** All workspace resource types supported by `inspect_workspace`. */
-/** Union of inspectable workspace resource identifiers. */
-export type InspectableResource = (typeof INSPECTABLE_RESOURCES)[number];
 
 /**
  * Lists up to `limit` (clamped 1..100, default 50) user-owned workspace items

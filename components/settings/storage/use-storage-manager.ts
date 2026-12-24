@@ -18,7 +18,11 @@ import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { formatStorageTotal } from "@/lib/utils/format-file-size";
-import type { StorageItemRef } from "@/schemas/settings/storage";
+import type {
+  StorageTab,
+  UseStorageManagerOptions,
+} from "@/types/components/settings/storage/use-storage-manager";
+import type { StorageItemRef } from "@/types/schemas/settings/storage";
 import type {
   StorageEntityItem,
   StorageEntityListResult,
@@ -32,8 +36,7 @@ import type {
 } from "@/types/settings/storage-stats";
 
 const PAGE_SIZE = 25;
-const STORAGE_TABS = ["files", "spaces"] as const;
-export type StorageTab = (typeof STORAGE_TABS)[number];
+export const STORAGE_TABS = ["files", "spaces"] as const;
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -191,12 +194,6 @@ function syncStoreAfterEntityDeletes(outcome: EntityDeleteOutcome) {
   if (outcome.hasDeletedWorkflow) {
     void store.loadWorkflows();
   }
-}
-
-export interface UseStorageManagerOptions {
-  initialSummary: StorageSummary;
-  initialList: StorageListResult;
-  initialEntities: StorageEntityListResult;
 }
 
 /**

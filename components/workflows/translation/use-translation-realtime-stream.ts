@@ -5,24 +5,11 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import { getTranslationRealtimeToken } from "@/actions/workflows/get-translation-realtime-token";
-import {
-  applyTranslationRealtimeEvent,
-  type RealtimeTranslationEvent,
-} from "@/components/workflows/translation/translation-helpers";
+import { applyTranslationRealtimeEvent } from "@/components/workflows/translation/translation-helpers";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
 import { translationChannel } from "@/lib/inngest/translation-channel";
-
-/**
- * Represents use translation realtime stream params.
- *
- * @author Maruf Bepary
- */
-export interface UseTranslationRealtimeStreamParams {
-  activeTranslationId: string | null;
-  isLoading: boolean;
-  setTranslatedText: React.Dispatch<React.SetStateAction<string>>;
-  setIsLoading: (loading: boolean) => void;
-}
+import type { RealtimeTranslationEvent } from "@/types/components/workflows/translation/translation-helpers";
+import type { UseTranslationRealtimeStreamParams } from "@/types/components/workflows/translation/use-translation-realtime-stream";
 
 /**
  * Performs process new realtime messages.

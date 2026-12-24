@@ -12,10 +12,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  getScratchpadFilesAction,
-  type ScratchpadFile,
-} from "@/actions/subagents/get-scratchpad";
+import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { ReasoningTraceStep } from "@/components/chat/message/reasoning-trace-step";
 import { ToolTraceStep } from "@/components/chat/message/tool-trace-step";
@@ -30,10 +27,9 @@ import {
 import { Trace } from "@/components/ui/trace";
 import { isErrorResult } from "@/lib/chat/build-trace-steps";
 import { formatDuration } from "@/lib/chat/format-duration";
-import type {
-  ParsedSubagentResult,
-  SubagentExecutionMetadata,
-} from "@/lib/chat/parse-subagent-parts";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
+import type { SubagentTraceDetailsProps } from "@/types/components/chat/message/subagent-trace-details";
+import type { SubagentExecutionMetadata } from "@/types/lib/chat/parse-subagent-parts";
 
 const EMPTY_INPUT_RE = /^\{\s*\}$/;
 const STATUS_PREFIX_RE =
@@ -89,24 +85,6 @@ function SubagentMetadataBar({
       )}
     </div>
   );
-}
-
-/**
- * Props for rendering the expanded details of a subagent execution step.
- *
- * @author Maruf Bepary
- */
-export interface SubagentTraceDetailsProps {
-  taskBrief: string;
-  inputData?: string;
-  result?: unknown;
-  parsed: ParsedSubagentResult;
-  outputText: string;
-  isRunning: boolean;
-  canUseScratchpad: boolean;
-  messageId?: string;
-  chatId?: string;
-  onOpenScratchpad: (fileId?: string) => void;
 }
 
 /**

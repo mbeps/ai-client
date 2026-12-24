@@ -19,7 +19,6 @@ import {
   ModelConfigurationTab,
   ModelContextTab,
   ModelDetailsTab,
-  type ModelFormState,
   ModelTypeTab,
 } from "@/components/settings/models/model-tab-contents";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
@@ -31,9 +30,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
+import type { ModelEditorFormProps } from "@/types/components/settings/models/model-editor-form";
+import type { ModelFormState } from "@/types/components/settings/models/model-tab-contents";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
 const MIN_CONTEXT_WINDOW = 1;
 const MAX_CONTEXT_WINDOW = 10_000_000;
@@ -208,14 +209,6 @@ function buildModelPayload(form: ModelFormState): ModelPayloadResult {
     ),
   };
 }
-
-export type ModelEditorFormProps = {
-  model?: AiModelRow | null;
-  providers: AiProviderRow[];
-  onSuccess?: () => void;
-  onDelete?: () => Promise<void> | void;
-  isDeleting?: boolean;
-};
 
 /**
  * Model Editor Form component hosting the sidebar tabs:

@@ -34,7 +34,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { authClient } from "@/lib/auth/auth-client";
-import { type PasskeyForm, passkeySchema } from "@/schemas/auth/passkey";
+import { passkeySchema } from "@/schemas/auth/passkey";
+import type { PasskeyForm } from "@/types/schemas/auth/passkey";
 
 /**
  * Manages user passkeys (WebAuthn credentials) with create and delete functionality.

@@ -4,33 +4,8 @@ import { formatUiTemplateCatalog } from "@/lib/generative-ui/template-utils";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
 import { formatSubagentManifest } from "@/lib/subagents/format-subagent-manifest";
-import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { Skill, SkillSummary } from "@/types/skill/skill";
-import type { SkillRow } from "@/types/skill/skill-row";
-import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
-
-/**
- * Optional layers composed into the system prompt on top of the three
- * project-scoped prompts.
- */
-export interface SystemPromptOptions {
-  attachmentNames?: string[];
-  availableSkills?: SkillSummary[];
-  selectedSkills?: Array<Skill | SkillRow>;
-  supportsTools?: boolean;
-  userContext?: { name?: string | null; email?: string | null };
-  userMemories?: string[];
-  projectMemories?: string[];
-  isInProject?: boolean;
-  canSaveMemory?: boolean;
-  isSubagentDelegationEnabled?: boolean;
-  availableSubagents?: readonly Agent[];
-  canvasArtifacts?: ArtifactData[];
-  compactionSummary?: string;
-  isInteractiveUiEnabled?: boolean;
-  availableUiTemplates?: UiTemplateSummary[];
-}
+import type { SystemPromptOptions } from "@/types/lib/chat/build-system-prompt";
 
 /**
  * Maximum character budget per formatted memory section (`<user_memories>` or

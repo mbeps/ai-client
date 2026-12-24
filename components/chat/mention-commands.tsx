@@ -24,13 +24,13 @@ import {
   isPromptItem,
   isSkillItem,
 } from "@/hooks/chat/mention-item-guards";
+import { cn } from "@/lib/utils";
+import type { Agent } from "@/types/agent/agent";
 import type {
   MentionItem,
   MentionTrigger,
   MentionTypeFilter,
-} from "@/hooks/chat/use-mention-commands";
-import { cn } from "@/lib/utils";
-import type { Agent } from "@/types/agent/agent";
+} from "@/types/hooks/chat/use-mention-commands";
 
 /**
  * Represents mention commands props.

@@ -37,10 +37,8 @@ vi.mock("@/lib/workflows/step-workbook-fallback", () => ({
 }));
 
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
-import {
-  type HandleStepArtifactOutputParams,
-  handleStepArtifactOutput,
-} from "@/lib/workflows/step-artifact-output";
+import { handleStepArtifactOutput } from "@/lib/workflows/step-artifact-output";
+import type { HandleStepArtifactOutputParams } from "@/types/lib/workflows/step-artifact-output";
 
 function makeBaseParams(
   overrides: Partial<HandleStepArtifactOutputParams> = {},

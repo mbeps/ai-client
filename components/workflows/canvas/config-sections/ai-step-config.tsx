@@ -29,21 +29,9 @@ import {
 import { ROUTES } from "@/config/routes";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import type { Agent } from "@/types/agent/agent";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { Skill } from "@/types/skill/skill";
+import type { AiStepConfigProps } from "@/types/components/workflows/canvas/config-sections/ai-step-config";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
 import { AiStepOutputSection } from "./ai-step-output-section";
-
-/** Props for {@link AiStepConfig}. */
-export interface AiStepConfigProps {
-  data: AiStepNodeData;
-  mcpServers: McpServer[];
-  knowledgebases?: Knowledgebase[];
-  skills?: Skill[];
-  agents?: Agent[];
-  onChange: (updates: Partial<AiStepNodeData>) => void;
-}
 
 /**
  * Collapsible accordion inspector for AI Step nodes.

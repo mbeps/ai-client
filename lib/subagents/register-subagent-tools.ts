@@ -1,6 +1,5 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
 import { getLogger } from "@/lib/logger";
 import { listScratchpadFiles } from "@/lib/subagents/list-scratchpad-files";
 import { readScratchpadFile } from "@/lib/subagents/read-scratchpad-file";
@@ -8,6 +7,7 @@ import {
   MAX_SCRATCHPAD_CONTENT_BYTES,
   upsertScratchpadFile,
 } from "@/lib/subagents/scratchpad-service";
+import type { ScratchpadToolContext } from "@/types/lib/subagents/register-subagent-tools";
 
 const log = getLogger(["app", "subagents", "tools"]);
 
@@ -17,18 +17,6 @@ const scratchpadFilePathSchema = z
   .min(1, "File path cannot be empty")
   .max(512, "File path cannot exceed 512 characters")
   .refine((p) => !p.includes("\0"), "File path cannot contain null bytes");
-
-/**
- * Represents scratchpad tool context.
- *
- * @author Maruf Bepary
- */
-export interface ScratchpadToolContext {
-  chatId: string;
-  messageId: string;
-  workerRole: string;
-  scratchpadAccess?: ScratchpadAccessMode;
-}
 
 /**
  * Registers internal scratchpad tools that allow subagents and the orchestrator to read, write, and list shared files during a turn, respecting `scratchpadAccess` guardrails.

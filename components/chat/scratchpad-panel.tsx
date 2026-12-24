@@ -3,18 +3,13 @@
 import { Check, Copy, FileCode, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { ScratchpadFile } from "@/actions/subagents/get-scratchpad";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { ScratchpadPanelProps } from "@/types/components/chat/scratchpad-panel";
 
 const MAX_PREVIEW_CHARS = 100_000;
-
-export interface ScratchpadPanelProps {
-  file: ScratchpadFile;
-  onRefresh?: () => Promise<void> | void;
-}
 
 /**
  * Right-sidebar single-file viewer for a subagent scratchpad document.

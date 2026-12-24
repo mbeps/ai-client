@@ -13,14 +13,9 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { FilterConfigProps } from "@/types/components/workflows/canvas/config-sections/filter-config";
 import type { FilterNodeData } from "@/types/workflows/workflow";
 import { RuleListEditor } from "./rule-list-editor";
-
-/** Props for {@link FilterConfig}. */
-export interface FilterConfigProps {
-  data: FilterNodeData;
-  onChange: (updates: Partial<FilterNodeData>) => void;
-}
 
 /**
  * Node inspector configuration section for Filter flow-control nodes.

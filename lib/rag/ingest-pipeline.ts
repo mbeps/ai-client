@@ -8,10 +8,7 @@ import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error"
 import { getLogger } from "@/lib/logger";
 import { chunkText } from "@/lib/rag/chunk-text";
 import { embedDocuments } from "@/lib/rag/embed-documents";
-import {
-  type ExtractedDocumentMetadata,
-  extractDocumentMetadata,
-} from "@/lib/rag/extract-document-metadata";
+import { extractDocumentMetadata } from "@/lib/rag/extract-document-metadata";
 import {
   extractTextFromBuffer,
   MAX_DOCUMENT_CHARS_LIMIT,
@@ -36,6 +33,7 @@ import type {
   KbIngestStepId,
   KbIngestStepsState,
 } from "@/types/knowledgebase/kb-ingest-steps";
+import type { ExtractedDocumentMetadata } from "@/types/lib/rag/extract-document-metadata";
 
 const log = getLogger(["app", "rag", "pipeline"]);
 

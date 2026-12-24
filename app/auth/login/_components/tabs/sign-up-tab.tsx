@@ -19,7 +19,8 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { env } from "@/config/env";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
-import { type SignUpForm, signUpSchema } from "@/schemas/auth/sign-up";
+import { signUpSchema } from "@/schemas/auth/sign-up";
+import type { SignUpForm } from "@/types/schemas/auth/sign-up";
 
 /**
  * User registration form that creates a new account with email, name, and password.

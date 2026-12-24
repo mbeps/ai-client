@@ -62,10 +62,8 @@ vi.mock("next-themes", () => ({
   useTheme: () => mockUseTheme(),
 }));
 
-import {
-  MarkdownView,
-  type MarkdownViewFlushFn,
-} from "@/components/chat/artifacts/markdown-view";
+import { MarkdownView } from "@/components/chat/artifacts/markdown-view";
+import type { MarkdownViewFlushFn } from "@/types/components/chat/artifacts/markdown-view";
 import { useCreateBlockNote } from "@blocknote/react";
 
 beforeAll(() => {

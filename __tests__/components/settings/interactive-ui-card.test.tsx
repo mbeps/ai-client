@@ -11,10 +11,8 @@ vi.mock("sonner", () => ({
 }));
 
 import { InteractiveUiCard } from "@/components/settings/interactive-ui-card";
-import {
-  groupInteractiveUiByCategory,
-  type InteractiveUiComponentInfo,
-} from "@/config/interactive-ui-catalog-meta";
+import { groupInteractiveUiByCategory } from "@/config/interactive-ui-catalog-meta";
+import type { InteractiveUiComponentInfo } from "@/types/config/interactive-ui-catalog-meta";
 
 function findComponent(name: string) {
   const item = groupInteractiveUiByCategory()

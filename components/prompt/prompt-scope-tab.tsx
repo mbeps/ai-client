@@ -1,21 +1,10 @@
 "use client";
 
 import { Save } from "lucide-react";
-import type { UseFormReturn } from "react-hook-form";
-import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
 import { LoadingSwap } from "@/components/ui/loading-swap";
-
-/**
- * Props for the PromptScopeTab component.
- *
- * @author Maruf Bepary
- */
-export interface PromptScopeTabProps {
-  form: UseFormReturn<PromptFormValues>;
-  isSubmitting?: boolean;
-}
+import type { PromptScopeTabProps } from "@/types/components/prompt/prompt-scope-tab";
 
 /**
  * Prompt scope tab for configuring visibility across projects and assistants.

@@ -17,11 +17,3 @@ export const userSettingsSchema = z.object({
   memoryEnabled: z.boolean().optional(),
   defaultAutoApprove: z.boolean().optional(),
 });
-
-/**
- * Type-safe interface for user settings forms and state.
- * Derived from userSettingsSchema for consistency across UI components and server actions.
- *
- * @author Maruf Bepary
- */
-export type UserSettingsFormData = z.infer<typeof userSettingsSchema>;

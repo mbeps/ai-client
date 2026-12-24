@@ -1,11 +1,5 @@
 import type { ChatForkNode } from "@/types/chat/chat-fork";
-
-/**
- * Recursive tree representation of a chat within a fork lineage graph.
- */
-export interface ForkTreeNode extends ChatForkNode {
-  children: ForkTreeNode[];
-}
+import type { ForkTreeNode } from "@/types/lib/chat/build-fork-tree";
 
 function compareNodes(a: ChatForkNode, b: ChatForkNode): number {
   const timeDiff = a.createdAt.getTime() - b.createdAt.getTime();

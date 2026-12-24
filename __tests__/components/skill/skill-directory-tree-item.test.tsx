@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillDirectoryTreeItem } from "@/components/skill/skill-directory-tree-item";
-import type { SkillTreeNode } from "@/lib/skills/skill-tree-node";
+import type { SkillTreeNode } from "@/types/skill/skill-tree-node";
 
 describe("SkillDirectoryTreeItem", () => {
   const baseCallbacks = {

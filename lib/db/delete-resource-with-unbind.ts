@@ -2,6 +2,7 @@ import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/drizzle/db";
 import { whereOwner } from "@/lib/db/where-owner";
+import type { DbTransaction } from "@/types/db/db-transaction";
 
 /**
  * Searches an object's properties for a property matching the given field.
@@ -108,7 +109,6 @@ export function resolveFieldKey(table: unknown, field: unknown): string {
  * @param userId - The ID of the user
  * @param unbindOptions - Configuration for the unbind step (table and field to clear)
  */
-type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type OwnedPgTable = PgTable & { id: PgColumn; userId: PgColumn };
 
 export async function deleteResourceWithUnbind(

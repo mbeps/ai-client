@@ -11,24 +11,14 @@ import {
   scrubDefaultStateValues,
   uiTemplateRefSchema,
 } from "@/schemas/ui-template/ui-template-schema";
+import type {
+  DerivedUiTemplateDraft,
+  ExpandTemplateResult,
+  ParsedTemplateRef,
+} from "@/types/lib/generative-ui/template-utils";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
-export interface DerivedUiTemplateDraft {
-  name: string;
-  description: string;
-  defaultState: Record<string, unknown>;
-}
-
 const TITLE_PROP_KEYS = ["title", "heading", "label", "caption"] as const;
-
-export interface ParsedTemplateRef {
-  slug: string;
-  state?: Record<string, unknown>;
-}
-
-export type ExpandTemplateResult =
-  | { ok: true; spec: Spec }
-  | { ok: false; error: string };
 
 function stripForbiddenKeysDeep(value: unknown): unknown {
   if (Array.isArray(value)) {

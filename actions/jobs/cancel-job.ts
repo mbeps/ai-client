@@ -16,20 +16,9 @@ import { inngest } from "@/lib/inngest/client";
 import { cancelInngestRun } from "@/lib/inngest/run-service/cancel-inngest-run";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import type { CancelJobOptions } from "@/types/actions/jobs/cancel-job";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-/**
- * Options for cancelling an Inngest background job run with dual-layer abort.
- */
-export interface CancelJobOptions {
-  /** Optional chat ID to abort in-memory streaming and dispatch `chat/response.cancel`. */
-  chatId?: string;
-  /** Optional workflow run ID to mark failed in DB and emit cancellation. */
-  workflowRunId?: string;
-  /** Optional translation ID to mark failed in DB on cancellation. */
-  translationId?: string;
-}
 
 /**
  * Server Action that cancels an Inngest background job run with dual-layer abort semantics.

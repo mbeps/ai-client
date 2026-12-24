@@ -2,12 +2,7 @@
 
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { Label } from "@/components/ui/label";
-
-/** Props for {@link WorkflowContextTab}. */
-export interface WorkflowContextTabProps {
-  globalContext: string;
-  onGlobalContextChange: (value: string) => void;
-}
+import type { WorkflowContextTabProps } from "@/types/components/workflows/editor/workflow-context-tab";
 
 /**
  * Shared system background context configuration tab applied across all AI steps.

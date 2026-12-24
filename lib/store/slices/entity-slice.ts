@@ -1,8 +1,5 @@
 import type { StateCreator } from "zustand";
-import {
-  type AgentRowWithUsage,
-  listAgents,
-} from "@/actions/agents/list-agents";
+import { listAgents } from "@/actions/agents/list-agents";
 import { discoverAllPrompts } from "@/actions/mcp/discover-all-prompts";
 import { listMcpServers } from "@/actions/mcp-servers/list-mcp-servers";
 import { listPublicMcpServers } from "@/actions/mcp-servers/list-public-mcp-servers";
@@ -15,6 +12,7 @@ import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
+import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
 import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
 import type { AppError } from "@/types/error/app-error";

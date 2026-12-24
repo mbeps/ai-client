@@ -3,6 +3,7 @@ import { SKILL_BUNDLE_MAX_BYTES } from "@/config/skills";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { getLogger } from "@/lib/logger";
+import type { ZipEntry, ZipReadOptions } from "@/types/lib/utils/zip-bounds";
 
 const log = getLogger(["app", "utils", "zip-bounds"]);
 
@@ -11,19 +12,6 @@ export const MAX_ZIP_ENTRIES = 200;
 
 /** Default cumulative decompressed byte cap across all entries in a ZIP archive. */
 const DEFAULT_MAX_ZIP_BYTES = SKILL_BUNDLE_MAX_BYTES;
-
-/** Represents a single parsed ZIP archive entry. */
-export interface ZipEntry {
-  path: string;
-  data: Buffer;
-  isDirectory: boolean;
-}
-
-/** Bounds options for reading or validating a ZIP archive. */
-export interface ZipReadOptions {
-  maxEntries?: number;
-  maxUncompressedBytes?: number;
-}
 
 /**
  * Throws `INVALID_INPUT` when the declared ZIP entry count exceeds `maxEntries`.

@@ -10,17 +10,11 @@ import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
-import {
-  type StorageItemRef,
-  storageItemRefSchema,
-} from "@/schemas/settings/storage";
+import { storageItemRefSchema } from "@/schemas/settings/storage";
+import type { StorageItemDownloadUrl } from "@/types/actions/settings/get-storage-item-url";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-export interface StorageItemDownloadUrl {
-  url: string;
-  name: string;
-}
+import type { StorageItemRef } from "@/types/schemas/settings/storage";
 
 /**
  * Generates a short-lived presigned download URL for a user-owned attachment

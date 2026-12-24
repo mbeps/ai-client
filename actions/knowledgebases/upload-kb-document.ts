@@ -23,22 +23,11 @@ import {
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { idField } from "@/schemas/shared-fields";
-import type { CommonError } from "@/types/error/common-error";
+import type { UploadKbDocumentError } from "@/types/actions/knowledgebases/upload-kb-document";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "knowledgebases"]);
-
-export type UploadKbDocumentError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
 
 /**
  * Validates file (type, size), uploads to S3, creates pending document, marks KB stale.

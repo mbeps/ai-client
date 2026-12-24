@@ -18,12 +18,14 @@ import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
 import {
   DATA_TRANSFER_FORMAT,
-  type DataExportPayload,
-  type ExportDataInput,
   exportDataInputSchema,
 } from "@/schemas/data-transfer/data-transfer";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type {
+  DataExportPayload,
+  ExportDataInput,
+} from "@/types/schemas/data-transfer/data-transfer";
 
 /**
  * Exports selected workspace data sections into the unified v1 JSON envelope.

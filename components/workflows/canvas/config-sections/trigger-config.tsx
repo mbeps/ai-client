@@ -10,30 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ScheduleTriggerConfig } from "@/components/workflows/canvas/config-sections/schedule-trigger-config";
 import { ROUTES } from "@/config/routes";
-import type {
-  ManualTriggerNodeData,
-  ScheduleTriggerNodeData,
-  WebhookTriggerNodeData,
-} from "@/types/workflows/workflow";
-
-/** Props for {@link TriggerConfig}. */
-export interface TriggerConfigProps {
-  workflowId: string;
-  webhookSecret?: string | null;
-  requiresFileUpload?: boolean;
-  onRequiresFileUploadChange?: (requires: boolean) => void;
-  data:
-    | ManualTriggerNodeData
-    | WebhookTriggerNodeData
-    | ScheduleTriggerNodeData;
-  onChange: (
-    updates:
-      | Partial<ManualTriggerNodeData>
-      | Partial<WebhookTriggerNodeData>
-      | Partial<ScheduleTriggerNodeData>,
-  ) => void;
-  onRegenerateWebhookSecret?: () => Promise<void> | void;
-}
+import type { TriggerConfigProps } from "@/types/components/workflows/canvas/config-sections/trigger-config";
 
 /**
  * Node inspector configuration section for Manual Trigger and Webhook Trigger nodes.

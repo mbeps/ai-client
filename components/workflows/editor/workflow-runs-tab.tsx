@@ -2,14 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { WorkflowRunCard } from "@/components/workflows/editor/workflow-run-card";
-import type { WorkflowRunItem } from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunsTab}. */
-export interface WorkflowRunsTabProps {
-  runs: WorkflowRunItem[];
-  workflowId: string;
-  isLoading?: boolean;
-}
+import type { WorkflowRunsTabProps } from "@/types/components/workflows/editor/workflow-runs-tab";
 
 /**
  * Execution run history list tab inside the workflow editor.

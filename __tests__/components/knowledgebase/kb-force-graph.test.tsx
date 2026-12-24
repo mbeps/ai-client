@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KbForceGraph } from "@/components/knowledgebase/kb-force-graph";
-import type { PositionedGraphNode } from "@/lib/knowledgebase/force-graph-layout";
+import type { PositionedGraphNode } from "@/types/lib/knowledgebase/force-graph-layout";
 import type { KbGraphEdge } from "@/types/knowledgebase/kb-graph-data";
 
 // Mock next-themes

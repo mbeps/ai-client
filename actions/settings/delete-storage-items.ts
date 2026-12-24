@@ -10,12 +10,10 @@ import { getLogger } from "@/lib/logger";
 import { ok } from "@/lib/result/ok";
 import { cleanupDeletedKbDocuments } from "@/lib/storage/delete-kb-documents";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
-import {
-  type DeleteStorageItemsInput,
-  deleteStorageItemsSchema,
-} from "@/schemas/settings/storage";
+import { deleteStorageItemsSchema } from "@/schemas/settings/storage";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { DeleteStorageItemsInput } from "@/types/schemas/settings/storage";
 import type { StorageDeleteResult } from "@/types/settings/storage-stats";
 
 const log = getLogger(["app", "actions", "storage"]);

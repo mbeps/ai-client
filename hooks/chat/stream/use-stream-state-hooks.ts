@@ -4,14 +4,14 @@ import {
   clearInflightState,
   restoreCachedStreamState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
+import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { useAppStore } from "@/lib/store/use-app-store";
+import type { Chat } from "@/types/chat/chat";
 import type {
   CachedStreamStateSetters,
   PendingRefState,
   StreamRefsObject,
-} from "@/hooks/chat/stream/use-stream-types";
-import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
-import { useAppStore } from "@/lib/store/use-app-store";
-import type { Chat } from "@/types/chat/chat";
+} from "@/types/hooks/chat/stream/use-stream-types";
 import type { Message } from "@/types/message/message";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";

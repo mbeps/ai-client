@@ -3,6 +3,7 @@ import {
   createSpecStreamCompiler,
   type Spec,
 } from "@json-render/core";
+import type { ParseSpecResult } from "@/types/lib/generative-ui/parse-spec";
 
 /**
  * Maximum number of UI elements permitted in a single spec to prevent
@@ -15,10 +16,6 @@ export const MAX_UI_ELEMENTS = 150;
  * preventing exponential blowup from multi-layer shared references.
  */
 export const MAX_EXPANDED_UI_NODES = 1000;
-
-export type ParseSpecResult =
-  | { ok: true; spec: Spec }
-  | { ok: false; error: string };
 
 const MAX_COND_DEPTH = 32;
 

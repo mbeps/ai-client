@@ -2,9 +2,9 @@ import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { isAbortError } from "@/lib/inngest/chat-response/chat-execution-config/is-abort-error";
 import { getLogger } from "@/lib/logger";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
 

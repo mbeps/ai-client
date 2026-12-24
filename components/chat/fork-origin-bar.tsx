@@ -4,12 +4,7 @@ import { GitFork } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getChatHref } from "@/lib/chat/get-chat-href";
-import type { ChatForkNode } from "@/types/chat/chat-fork";
-
-export interface ForkOriginBarProps {
-  parentFork: ChatForkNode | null;
-  onOpenForksTab: () => void;
-}
+import type { ForkOriginBarProps } from "@/types/components/chat/fork-origin-bar";
 
 /**
  * Slim context bar displayed below AgentBar when the active chat was forked

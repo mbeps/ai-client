@@ -9,6 +9,7 @@ import {
   compileRuleRegexes,
   evaluateDeterministicRules,
 } from "@/lib/workflows/evaluate-if-condition";
+import type { FilterExecutionResult } from "@/types/lib/workflows/execute-filter-node";
 import type { FilterNodeData } from "@/types/workflows/workflow";
 
 const MAX_FILTER_ITEMS = 500;
@@ -23,15 +24,6 @@ const llmFilterResultSchema = z.object({
   matchingIndices: z.array(z.number().int()),
   reasoning: z.string(),
 });
-
-export interface FilterExecutionResult {
-  items: unknown[];
-  excluded: unknown[];
-  count: number;
-  totalCount: number;
-  reasoning: string;
-  activeHandles: string[];
-}
 
 /**
  * Executes a `filter` DAG node in deterministic or batched LLM mode.

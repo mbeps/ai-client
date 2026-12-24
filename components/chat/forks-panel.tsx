@@ -13,22 +13,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { buildForkTree, type ForkTreeNode } from "@/lib/chat/build-fork-tree";
+import { buildForkTree } from "@/lib/chat/build-fork-tree";
 import { getChatHref } from "@/lib/chat/get-chat-href";
 import { cn } from "@/lib/utils";
-import type { ChatForkNode } from "@/types/chat/chat-fork";
-
-export interface ForksPanelProps {
-  currentChatId: string;
-  forks: ChatForkNode[];
-  isLoading: boolean;
-  error: string | null;
-  onRetry: () => void;
-  onDuplicateChat: () => void;
-  isDuplicating?: boolean;
-  /** Hides the panel header when hosted inside a dialog with its own header/footer. */
-  hideHeader?: boolean;
-}
+import type { ForksPanelProps } from "@/types/components/chat/forks-panel";
+import type { ForkTreeNode } from "@/types/lib/chat/build-fork-tree";
 
 function collectDefaultExpandedIds(
   roots: ForkTreeNode[],

@@ -7,11 +7,11 @@ import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import { approveWorkflowRunAction } from "@/actions/workflow-runs/approve-workflow-run";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflow } from "@/actions/workflows/get-workflow";
-import type { WorkflowGateContextValue } from "@/components/chat/generative-ui/generative-ui-context";
 import { hasSubmitWorkflowInputAction } from "@/components/chat/generative-ui/input-components";
 import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { parseGenerativeUISpec } from "@/lib/generative-ui/parse-spec";
+import type { WorkflowGateContextValue } from "@/types/components/chat/generative-ui/generative-ui-context";
 import type {
   WorkflowNodeRunState,
   WorkflowRunItem,

@@ -4,12 +4,13 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { reconstructThread } from "@/lib/chat/reconstruct-thread";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Agent } from "@/types/agent/agent";
 import type { Chat } from "@/types/chat/chat";
+import type { InitialChatConfig } from "@/types/components/chat/use-chat-initial-state";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Message } from "@/types/message/message";
 import type { Project } from "@/types/project/project";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
@@ -147,22 +148,6 @@ export function resolveInitialReasoningEffort(
   thread: Message[],
 ): ReasoningEffort {
   return extractThreadInitialMetadata(thread).reasoningEffort ?? "medium";
-}
-
-/**
- * Represents initial chat config.
- */
-export interface InitialChatConfig {
-  initialModelId: string | undefined;
-  initialSubagentsEnabled: boolean;
-  initialSubagentModelId: string | undefined;
-  initialSubagentIds: string[];
-  initialReasoningEffort: ReasoningEffort;
-  initialServerIds: string[];
-  initialSelectedTools: string[];
-  initialKbIds: string[];
-  initialSkillIds: string[];
-  initialApprovalMode: ApprovalMode;
 }
 
 /**

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  type NamedResource,
-  type TitledResource,
-  sortByName,
-  sortByTitle,
-} from "@/lib/sort-by-name";
+import { sortByName, sortByTitle } from "@/lib/sort-by-name";
+import type { NamedResource, TitledResource } from "@/types/lib/sort-by-name";
 
 interface TestNamedItem extends NamedResource {
   id: string;

@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ArtifactPanelProps } from "@/components/chat/artifact-panel";
+import type { ArtifactPanelProps } from "@/types/components/chat/artifact-panel";
 import { ChatUI } from "@/components/chat/chat-ui";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";

@@ -18,12 +18,3 @@ export const changePasswordSchema = z.object({
   newPassword: passwordField,
   revokeOtherSessions: z.boolean(),
 });
-
-/**
- * TypeScript type inferred from changePasswordSchema.
- * Used for type-safe form state and API payloads in password change flows.
- * Includes currentPassword, newPassword, and revokeOtherSessions fields.
- *
- * @author Maruf Bepary
- */
-export type ChangePasswordFormData = z.infer<typeof changePasswordSchema>;

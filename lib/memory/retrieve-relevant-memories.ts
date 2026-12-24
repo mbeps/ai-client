@@ -3,29 +3,10 @@ import { db } from "@/drizzle/db";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
-
-/**
- * Options for retrieving user and project memories.
- *
- * @author Maruf Bepary
- */
-export interface RetrieveRelevantMemoriesOptions {
-  /** Maximum memories to return per scope (default: 20). */
-  limit?: number;
-  /** Optional project ID whose scoped memories should be retrieved alongside global memories. */
-  projectId?: string | null;
-  /** Pre-resolved or concurrent memory-enabled flag to avoid duplicate settings queries. */
-  memoryEnabled?: boolean | Promise<boolean>;
-}
-
-/**
- * Separate global and project memory lists returned by `retrieveRelevantMemories`
- * so callers cannot accidentally merge them without scope labels.
- */
-export interface RetrievedMemories {
-  global: string[];
-  project: string[];
-}
+import type {
+  RetrievedMemories,
+  RetrieveRelevantMemoriesOptions,
+} from "@/types/lib/memory/retrieve-relevant-memories";
 
 async function resolveMemoryEnabled(
   userId: string,

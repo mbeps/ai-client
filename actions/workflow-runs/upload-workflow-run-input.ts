@@ -23,21 +23,10 @@ import {
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { CommonError } from "@/types/error/common-error";
+import type { UploadWorkflowRunInputError } from "@/types/actions/workflow-runs/upload-workflow-run-input";
 import type { Result } from "@/types/result";
 
 const MAX_WORKFLOW_INPUT_FILES = 20;
-
-export type UploadWorkflowRunInputError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
 
 /**
  * Uploads input files for a manual workflow run using DB-first batch insert

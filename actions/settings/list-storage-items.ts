@@ -13,12 +13,10 @@ import {
   resolveAttachmentSource,
   STALE_UNLINKED_MAX_AGE_MS,
 } from "@/lib/storage/storage-helpers";
-import {
-  type ListStorageItemsInput,
-  listStorageItemsSchema,
-} from "@/schemas/settings/storage";
+import { listStorageItemsSchema } from "@/schemas/settings/storage";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { ListStorageItemsInput } from "@/types/schemas/settings/storage";
 import type { KbDocumentStatus } from "@/types/settings/dashboard-stats";
 import type {
   StorageFileCategory,

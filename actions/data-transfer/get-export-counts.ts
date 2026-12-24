@@ -16,9 +16,9 @@ import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
-import type { DataTransferSection } from "@/schemas/data-transfer/data-transfer";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
 async function countRows(query: Promise<{ value: number }[]>): Promise<number> {
   const rows = await query;

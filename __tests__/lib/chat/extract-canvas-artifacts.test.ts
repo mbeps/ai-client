@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifacts";
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
+import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
 function makeMessage(
   id: string,

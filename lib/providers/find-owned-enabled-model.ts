@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
-import type { ProviderModelType } from "@/schemas/providers/provider-registry";
+import type { ProviderModelType } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Finds an enabled AI model owned by the given user whose parent provider is

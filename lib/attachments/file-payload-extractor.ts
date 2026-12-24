@@ -1,4 +1,5 @@
 import { normaliseToolPayload } from "@/lib/workflows/normalise-tool-payload";
+import type { ExtractedBinaryFilePayload } from "@/types/lib/attachments/file-payload-extractor";
 
 const BASE64_KEYS = [
   "file_content",
@@ -21,14 +22,6 @@ const STANDARD_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const URL_SAFE_BASE64_RE = /^[A-Za-z0-9-_]+={0,2}$/;
 const KEBAB_SLUG_RE = /^[a-z-]+$/;
 const MIN_BASE64_LENGTH = 20;
-
-/** Extracted binary file payload decoded from an MCP or tool result. */
-export interface ExtractedBinaryFilePayload {
-  base64: string;
-  encoding: "base64" | "base64url";
-  filename?: string;
-  mimeType?: string;
-}
 
 function cleanBase64(
   raw: string,

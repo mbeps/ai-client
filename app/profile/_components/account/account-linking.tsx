@@ -10,8 +10,8 @@ import { authClient } from "@/lib/auth/auth-client";
 import {
   SUPPORTED_OAUTH_PROVIDER_DETAILS,
   SUPPORTED_OAUTH_PROVIDERS,
-  type SupportedOAuthProvider,
 } from "@/lib/auth/o-auth-providers";
+import type { SupportedOAuthProvider } from "@/types/lib/auth/o-auth-providers";
 
 /**
  * Represents account.

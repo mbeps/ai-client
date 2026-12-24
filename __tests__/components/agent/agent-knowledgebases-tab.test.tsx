@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { AgentKnowledgebasesTab } from "@/components/agent/agent-knowledgebases-tab";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 
 vi.mock("@/actions/knowledgebases/list-knowledgebases", () => ({
   listKnowledgebases: vi.fn(),

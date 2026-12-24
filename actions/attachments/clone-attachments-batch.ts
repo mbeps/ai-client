@@ -14,25 +14,11 @@ import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import type { CloneAttachmentResult } from "@/types/actions/attachments/clone-attachments-batch";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "attachments"]);
-
-/**
- * Result record representation of an attachment duplicated during turn branching.
- *
- * @author Maruf Bepary
- */
-export type CloneAttachmentResult = {
-  id: string;
-  sourceId?: string;
-  key: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  extractedText: string | null;
-};
 
 /**
  * Creates new attachment records pointing to the same S3 objects in batch.

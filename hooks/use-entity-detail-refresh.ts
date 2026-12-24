@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { HydratableResource } from "@/hooks/use-resource-hydration";
 import { inFlightHydrations } from "@/lib/store/hydrated-resources";
-
-export type UseEntityDetailRefreshOptions = {
-  id: string;
-  hasEntity: boolean;
-  isHydrating: boolean;
-  refresh: () => Promise<unknown>;
-  resourceKey?: HydratableResource;
-};
+import type { UseEntityDetailRefreshOptions } from "@/types/hooks/use-entity-detail-refresh";
 
 /**
  * Triggers at most one store/cache refresh per unseen entity ID after initial hydration settles.

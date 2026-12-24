@@ -10,10 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type {
-  ScheduleFrequency,
-  SchedulePreset,
-} from "@/lib/workflows/schedule-cron";
+import type { ScheduleSimpleFieldsProps } from "@/types/components/workflows/canvas/config-sections/schedule-simple-fields";
+import type { ScheduleFrequency } from "@/types/lib/workflows/schedule-cron";
 
 const WEEKDAY_OPTIONS = [
   { value: 0, label: "Su" },
@@ -27,13 +25,6 @@ const WEEKDAY_OPTIONS = [
 
 function formatTimeValue(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-}
-
-/** Props for {@link ScheduleSimpleFields}. */
-export interface ScheduleSimpleFieldsProps {
-  preset: SchedulePreset;
-  onUpdatePreset: (patch: Partial<SchedulePreset>) => void;
-  onToggleWeekday: (day: number) => void;
 }
 
 /**

@@ -26,10 +26,7 @@ import { LoopConfig } from "@/components/workflows/canvas/config-sections/loop-c
 import { RenderUiConfig } from "@/components/workflows/canvas/config-sections/render-ui-config";
 import { TriggerConfig } from "@/components/workflows/canvas/config-sections/trigger-config";
 import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
-import type { Agent } from "@/types/agent/agent";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { Skill } from "@/types/skill/skill";
+import type { WorkflowNodeInspectorViewProps } from "@/types/components/workflows/canvas/workflow-node-inspector-view";
 import type {
   WorkflowEdge,
   WorkflowNode,
@@ -139,25 +136,6 @@ function getNodeIcon(kind: WorkflowNodeType) {
     case "render_ui":
       return LayoutTemplate;
   }
-}
-
-/** Props for {@link WorkflowNodeInspectorView}. */
-export interface WorkflowNodeInspectorViewProps {
-  node: WorkflowNode;
-  allNodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-  workflowId: string;
-  webhookSecret?: string | null;
-  requiresFileUpload?: boolean;
-  onRequiresFileUploadChange?: (requires: boolean) => void;
-  mcpServers: McpServer[];
-  knowledgebases?: Knowledgebase[];
-  skills?: Skill[];
-  agents?: Agent[];
-  onBack: () => void;
-  onUpdateNode: (nodeId: string, updates: Partial<WorkflowNode>) => void;
-  onDeleteNode: (nodeId: string) => void;
-  onRegenerateWebhookSecret?: () => Promise<void> | void;
 }
 
 /**

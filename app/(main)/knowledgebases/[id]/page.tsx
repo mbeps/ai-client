@@ -23,8 +23,8 @@ import {
 } from "@/components/shared/sidebar-tabs";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
-import type { RagMode } from "@/config/env";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { RagMode } from "@/types/config/env";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 

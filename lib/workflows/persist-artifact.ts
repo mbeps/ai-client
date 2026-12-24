@@ -11,29 +11,12 @@ import {
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
 import { getLogger } from "@/lib/logger";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
+import type {
+  PersistArtifactInput,
+  PersistArtifactResult,
+} from "@/types/lib/workflows/persist-artifact";
 
 const log = getLogger(["app", "workflows", "artifact"]);
-
-/** Discriminated input for workflow artifact persistence. */
-export type PersistArtifactInput =
-  | {
-      kind: "artifact";
-      artifact: Record<string, unknown>;
-      stepIndex: number;
-    }
-  | {
-      kind: "download";
-      fileContent: string;
-      filename: string;
-      stepIndex: number;
-    };
-
-/** Result of a successful artifact persistence operation. */
-export type PersistArtifactResult = {
-  outputAttachmentIds: string[];
-  attachmentRow: AttachmentRow;
-};
 
 const TEXT_ARTIFACT_CONFIG: Record<string, { ext: string; mimeType: string }> =
   {

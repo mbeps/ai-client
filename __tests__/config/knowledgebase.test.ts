@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  KB_CONFIG,
-  KB_INGEST_STEPS,
-  KB_RELATION_TYPES,
-  type KbRelationType,
-} from "@/config/knowledgebase";
+import { KB_CONFIG, KB_INGEST_STEPS, KB_RELATION_TYPES } from "@/config/knowledgebase";
+import type { KbRelationType } from "@/types/config/knowledgebase";
 
 describe("config/knowledgebase", () => {
   it("defines accepted extensions, mime types, and size limits", () => {

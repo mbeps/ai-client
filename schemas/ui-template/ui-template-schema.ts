@@ -55,9 +55,6 @@ export const updateUiTemplateSchema = createUiTemplateSchema
     enabled: z.boolean().optional(),
   });
 
-export type CreateUiTemplateInput = z.infer<typeof createUiTemplateSchema>;
-export type UpdateUiTemplateInput = z.infer<typeof updateUiTemplateSchema>;
-
 function scrubValue(value: unknown): unknown {
   if (typeof value === "string") return "";
   if (typeof value === "boolean") return false;

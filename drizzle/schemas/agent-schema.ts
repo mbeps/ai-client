@@ -1,15 +1,13 @@
 import { sql } from "drizzle-orm";
 import { check, index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
-import {
-  type AgentGuardrails,
-  DEFAULT_AGENT_GUARDRAILS,
-} from "@/config/agent-guardrails";
+import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {
   entityIdColumn,
   timestampColumns,
   userForeignKeyColumn,
 } from "@/drizzle/schemas/schema-helpers";
 import { REASONING_EFFORTS } from "@/schemas/providers/provider-registry";
+import type { AgentGuardrails } from "@/types/config/agent-guardrails";
 
 /**
  * Stores unified AI Agent personas (replacing legacy assistants and standalone subagents).

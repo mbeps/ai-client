@@ -11,12 +11,10 @@ import { ok } from "@/lib/result/ok";
 import { cleanupDeletedKbDocuments } from "@/lib/storage/delete-kb-documents";
 import { STALE_UNLINKED_MAX_AGE_MS } from "@/lib/storage/storage-helpers";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
-import {
-  type CleanupStorageInput,
-  cleanupStorageSchema,
-} from "@/schemas/settings/storage";
+import { cleanupStorageSchema } from "@/schemas/settings/storage";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { CleanupStorageInput } from "@/types/schemas/settings/storage";
 import type { StorageDeleteResult } from "@/types/settings/storage-stats";
 
 const log = getLogger(["app", "actions", "storage"]);

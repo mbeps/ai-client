@@ -4,19 +4,12 @@ import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { extractArtifactFromToolPayload } from "@/lib/workflows/extract-artifact-from-tool-payload";
 import { extractUploadedFilePath } from "@/lib/workflows/extract-uploaded-file-path";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
+import type { StepTurnOutputs } from "@/types/lib/workflows/ai-step-turn-outputs";
 import type { ToolCallState } from "@/types/tool/tool-call";
-
-/** Result summary extracted from resumed tool calls and AI SDK step turns. */
-export interface StepTurnOutputs {
-  stepHasSpreadsheetMutations: boolean;
-  activeWorkbookFilePath: string | null;
-  stepArtifact: Record<string, unknown> | null;
-  toolCalls: ToolCallState[];
-}
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 /**
  * Emits realtime tool events and aggregates artifact/spreadsheet side effects for an AI step.

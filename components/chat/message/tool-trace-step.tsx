@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/trace";
 import { getInternalToolDisplayName } from "@/config/tools";
 import { cn } from "@/lib/utils";
+import type { ToolTraceStepProps } from "@/types/components/chat/message/tool-trace-step";
 
 const DETAIL_FIELDS: Record<string, string[]> = {
   manage_artifact: ["type"],
@@ -26,19 +27,6 @@ const DETAIL_FIELDS: Record<string, string[]> = {
   manage_workflow: ["action", "name"],
   manage_skill: ["action", "skillName", "name"],
 };
-
-/**
- * Properties for rendering an individual tool execution trace step.
- */
-export interface ToolTraceStepProps {
-  toolCallId: string;
-  toolName: string;
-  serverName?: string;
-  isMcp: boolean;
-  args: unknown;
-  result?: unknown;
-  state: "running" | "done" | "error";
-}
 
 interface ToolTraceTitleProps {
   isMcp: boolean;

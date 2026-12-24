@@ -2,7 +2,6 @@
 
 import { Bot, FileCode, GitFork, Paperclip, Plus, X } from "lucide-react";
 import { renderArtifactIcon } from "@/components/chat/message/canvas-card";
-import type { ChatPanelTab } from "@/components/chat/use-chat-artifact-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,24 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
-
-export interface PanelTabBarProps {
-  openTabs: ChatPanelTab[];
-  activeTabId: string | null;
-  allArtifacts: ArtifactData[];
-  onSelectTab: (tabId: string) => void;
-  onCloseTab: (tabId: string) => void;
-  onOpenArtifactTab: (artifactId: string) => void;
-  onOpenNewTab?: () => void;
-  onClosePanel: () => void;
-  canOpenForks?: boolean;
-  forkCount?: number;
-  onOpenForksTab?: () => void;
-  canOpenFiles?: boolean;
-  fileCount?: number;
-  onOpenFilesTab?: () => void;
-}
+import type { PanelTabBarProps } from "@/types/components/chat/panel-tab-bar";
 
 /**
  * Horizontal tab strip for the chat right sidebar with per-tab close buttons

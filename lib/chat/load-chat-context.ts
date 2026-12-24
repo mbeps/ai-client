@@ -18,9 +18,9 @@ import {
   filterSkillRowsForScope,
   resolveContextSkills,
 } from "@/lib/skills/resolve-context-skills";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 

@@ -14,7 +14,7 @@ import {
 } from "@/components/shared/sidebar-tabs";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { DataTransferSection } from "@/schemas/data-transfer/data-transfer";
+import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
 interface DataTransferClientProps {
   initialCounts: Record<DataTransferSection, number>;

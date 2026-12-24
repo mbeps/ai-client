@@ -27,10 +27,7 @@ import {
 import { generativeUIRegistry } from "@/components/chat/generative-ui/registry";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  type ParseSpecResult,
-  parseGenerativeUISpec,
-} from "@/lib/generative-ui/parse-spec";
+import { parseGenerativeUISpec } from "@/lib/generative-ui/parse-spec";
 import { quickSaveUiTemplate } from "@/lib/generative-ui/quick-save-ui-template";
 import {
   expandTemplateSpec,
@@ -38,17 +35,9 @@ import {
   parseTemplateRef,
 } from "@/lib/generative-ui/template-utils";
 import { cn } from "@/lib/utils";
+import type { DynamicUIBlockProps } from "@/types/components/chat/generative-ui/dynamic-ui-block";
+import type { ParseSpecResult } from "@/types/lib/generative-ui/parse-spec";
 import type { UiTemplateItem } from "@/types/ui-template/ui-template";
-
-export interface DynamicUIBlockProps {
-  rawSpec: string;
-  isStreaming?: boolean;
-  isUnclosed?: boolean;
-  uiSnapshots?: Record<string, string>;
-  hideSaveButton?: boolean;
-  bindWorkflowGateStore?: boolean;
-  className?: string;
-}
 
 const liveTemplateCache = new Map<string, Promise<UiTemplateItem | null>>();
 

@@ -7,21 +7,9 @@ import { resolveNodePreviewArtifact } from "@/components/workflows/run/resolve-n
 import { resolveTargetAttachmentId } from "@/components/workflows/run/resolve-target-attachment-id";
 import { getLogger } from "@/lib/logger";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type {
-  WorkflowNode,
-  WorkflowNodeRunState,
-} from "@/types/workflows/workflow";
+import type { UseWorkflowRunArtifactsParams } from "@/types/components/workflows/run/use-workflow-run-artifacts";
 
 const log = getLogger(["app", "workflows", "run-artifacts"]);
-
-/** Params for {@link useWorkflowRunArtifacts}. */
-export interface UseWorkflowRunArtifactsParams {
-  selectedNodeId: string | null;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  nodes?: WorkflowNode[];
-  inputAttachmentIds?: string[];
-  sharedCanvas?: boolean;
-}
 
 /**
  * Resolves and caches Canvas artifacts produced by workflow nodes or uploaded attachments.

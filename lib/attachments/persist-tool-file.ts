@@ -15,30 +15,15 @@ import { getLogger } from "@/lib/logger";
 import { lockAndCheckUserStorage } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
+import type { Attachment } from "@/types/db/chat-schema";
+import type {
+  BuildPersistedFileRefInput,
+  PersistedToolFileRef,
+  PersistToolFileInput,
+  PersistToolFileOutcome,
+} from "@/types/lib/attachments/persist-tool-file";
 
 const log = getLogger(["app", "attachments", "persist-tool-file"]);
-
-/** Slim S3-backed file reference returned to LLMs, Realtime streams, and PostgreSQL metadata. */
-export interface PersistedToolFileRef {
-  attachmentId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  key: string;
-  file_path?: string;
-  s3Persisted: true;
-}
-
-/** Input fields for constructing a `PersistedToolFileRef`. */
-export interface BuildPersistedFileRefInput {
-  attachmentId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  key: string;
-  filePath?: string;
-}
 
 /**
  * Builds the canonical slim JSON reference that replaces raw base64 tool outputs.
@@ -56,26 +41,6 @@ export function buildPersistedFileRef(
     s3Persisted: true,
   };
 }
-
-/** Input parameters for persisting a tool-generated binary file to S3 and PostgreSQL. */
-export interface PersistToolFileInput {
-  userId: string;
-  owner:
-    | { kind: "chat"; messageId?: string | null }
-    | { kind: "workflow"; runId: string };
-  fileBuffer: Buffer;
-  filename: string;
-  mimeType?: string;
-  s3Prefix: "agent-outputs" | "workflow-outputs";
-}
-
-/** Discriminated outcome returned after attempting to persist a tool file. */
-export type PersistToolFileOutcome =
-  | { ok: true; attachmentRow: AttachmentRow; key: string }
-  | {
-      ok: false;
-      reason: "oversized" | "storage_limit_exceeded" | "storage_error";
-    };
 
 function resolveFileMimeType(filename: string, mimeType?: string): string {
   if (mimeType?.trim()) return mimeType.trim();
@@ -101,7 +66,7 @@ function buildAttachmentRow(
   safeName: string,
   resolvedMime: string,
   key: string,
-): AttachmentRow {
+): Attachment {
   return {
     id: attachmentId,
     messageId:

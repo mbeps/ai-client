@@ -8,18 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-
-/**
- * Represents translation target pane props.
- *
- * @author Maruf Bepary
- */
-export interface TranslationTargetPaneProps {
-  translatedText: string;
-  isLoading: boolean;
-  isCopied: boolean;
-  onCopy: () => void;
-}
+import type { TranslationTargetPaneProps } from "@/types/components/workflows/translation/translation-target-pane";
 
 /**
  * Target output pane displaying streaming translation result with copy action.

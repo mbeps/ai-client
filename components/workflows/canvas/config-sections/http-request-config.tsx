@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { HttpRequestConfigProps } from "@/types/components/workflows/canvas/config-sections/http-request-config";
 import type { HttpRequestNodeData } from "@/types/workflows/workflow";
 
 const HTTP_METHODS: HttpRequestNodeData["method"][] = [
@@ -22,12 +23,6 @@ const HTTP_METHODS: HttpRequestNodeData["method"][] = [
   "PATCH",
   "DELETE",
 ];
-
-/** Props for {@link HttpRequestConfig}. */
-export interface HttpRequestConfigProps {
-  data: HttpRequestNodeData;
-  onChange: (updates: Partial<HttpRequestNodeData>) => void;
-}
 
 /**
  * Node inspector configuration section for outbound HTTP Request nodes.

@@ -11,13 +11,7 @@ import {
   isToolErrorResult,
 } from "@/lib/chat/tool-download-fallback";
 import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
-
-/** Context shared across wrapped MCP tool executions for a single chat turn. */
-export interface ToolFilePersistenceContext {
-  userId: string;
-  stagedAttachmentIds: string[];
-  stagedAttachmentKeys: string[];
-}
+import type { ToolFilePersistenceContext } from "@/types/lib/chat/wrap-mcp-tool-file-persistence";
 
 /**
  * Wraps executable MCP tools so binary/base64 file payloads are persisted to S3

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MentionCommands } from "@/components/chat/mention-commands";
-import type { MentionItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionItem } from "@/types/hooks/chat/use-mention-commands";
 
 describe("MentionCommands", () => {
   const onSelect = vi.fn();

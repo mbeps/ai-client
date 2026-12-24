@@ -1,26 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { db as dbClient } from "@/drizzle/db";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import type { ChatRow } from "@/types/chat/chat-row";
-import type { MessageRow } from "@/types/message/message-row";
+import type { CloneChatWithMessagesParams } from "@/types/lib/chat/clone-chat-messages";
 
 const INSERT_CHUNK_SIZE = 500;
 const MAX_CHAT_TITLE_LENGTH = 255;
-
-type DbTransaction = Parameters<Parameters<typeof dbClient.transaction>[0]>[0];
-
-export interface CloneChatWithMessagesParams {
-  tx: DbTransaction;
-  userId: string;
-  sourceChat: ChatRow;
-  sourceMessages: MessageRow[];
-  currentLeafSourceId: string | null;
-  title: string;
-  forkedFromChatId: string | null;
-  forkedFromMessageId: string | null;
-  forkGroupId: string | null;
-}
 
 /**
  * Formats a derived chat title (e.g. fork or copy) while respecting the 255-char limit.

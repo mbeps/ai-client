@@ -1,3 +1,7 @@
+import type {
+  InternalToolCategory,
+  PickerInternalTool,
+} from "@/types/config/tools";
 /**
  * Internal tool identifiers registered directly in the application.
  *
@@ -240,19 +244,6 @@ export const INTERNAL_TOOL_CATALOGUE = [
 ] as const;
 
 /**
- * Metadata for internal tools exposed as individual toggles in the chat Tool Picker.
- *
- * @author Maruf Bepary
- */
-export interface PickerInternalTool {
-  id: string;
-  toolName: string;
-  title: string;
-  description: string;
-  keywords: readonly string[];
-}
-
-/**
  * Single source of truth for internal tool toggles rendered in ToolPickerList
  * and InternalToolsSection.
  *
@@ -314,10 +305,6 @@ export function getInternalToolDisplayName(
   const match = INTERNAL_TOOL_CATALOGUE.find((tool) => tool.name === toolName);
   return match?.displayName ?? TOOL_NAME_ALIASES[toolName];
 }
-
-/** Category of an internal tool, derived from the catalogue. */
-export type InternalToolCategory =
-  (typeof INTERNAL_TOOL_CATALOGUE)[number]["category"];
 
 /** One catalogue entry, with its literal type preserved. */
 type CatalogueEntry = (typeof INTERNAL_TOOL_CATALOGUE)[number];

@@ -3,12 +3,7 @@
 import { GitFork } from "lucide-react";
 import Link from "next/link";
 import { getChatHref } from "@/lib/chat/get-chat-href";
-import type { ChatForkNode } from "@/types/chat/chat-fork";
-
-export interface ForkDividerProps {
-  parentFork?: ChatForkNode | null;
-  onOpenForksTab?: () => void;
-}
+import type { ForkDividerProps } from "@/types/components/chat/message/fork-divider";
 
 /**
  * Inline horizontal pill divider rendered immediately after the fork-point

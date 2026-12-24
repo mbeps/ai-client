@@ -1,7 +1,7 @@
 import { addEdge, type Connection, type Edge, type Node } from "@xyflow/react";
-import type { WorkflowCanvasNodeData } from "@/components/workflows/canvas/base-workflow-node";
-import type { WorkflowVisualNodeStatus } from "@/components/workflows/canvas/node-status-indicator";
 import type { Agent } from "@/types/agent/agent";
+import type { WorkflowCanvasNodeData } from "@/types/components/workflows/canvas/base-workflow-node";
+import type { WorkflowVisualNodeStatus } from "@/types/components/workflows/canvas/node-status-indicator";
 import type {
   WorkflowEdge,
   WorkflowNode,

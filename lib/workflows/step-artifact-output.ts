@@ -1,10 +1,13 @@
-import type { ToolSet } from "ai";
 import { InvalidArtifactFormatError } from "@/lib/error/invalid-artifact-format-error";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
 import { applyDownloadFallbackIfMutated } from "@/lib/workflows/step-workbook-fallback";
 import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
+import type { Attachment } from "@/types/db/chat-schema";
+import type {
+  HandleStepArtifactOutputParams,
+  HandleStepArtifactOutputResult,
+} from "@/types/lib/workflows/step-artifact-output";
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 async function persistExplicitStepArtifact(
   artifact: Record<string, unknown>,
@@ -33,7 +36,7 @@ async function persistExplicitStepArtifact(
 }
 
 function applyPersistedOutput(
-  persisted: { attachmentRow: AttachmentRow; outputAttachmentIds: string[] },
+  persisted: { attachmentRow: Attachment; outputAttachmentIds: string[] },
   currentOutputIds: string[],
 ) {
   return {
@@ -43,34 +46,6 @@ function applyPersistedOutput(
     currentRows: [persisted.attachmentRow],
     stepOutputAttachmentId: persisted.attachmentRow.id,
   };
-}
-
-/** Parameters for `handleStepArtifactOutput`. */
-export interface HandleStepArtifactOutputParams {
-  nodeId?: string;
-  stepName: string;
-  stepIndex: number;
-  userId: string;
-  runId: string;
-  stepArtifact: Record<string, unknown> | null;
-  stepHasSpreadsheetMutations: boolean;
-  activeWorkbookFilePath: string | null;
-  currentOutputAttachmentIds: string[];
-  currentAttachmentRows: AttachmentRow[];
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  stepServerNames: Set<string>;
-  emit: (data: WorkflowStreamEvent) => Promise<void> | void;
-}
-
-/** Return shape of `handleStepArtifactOutput`. */
-export interface HandleStepArtifactOutputResult {
-  success: boolean;
-  stepArtifact: Record<string, unknown> | null;
-  stepOutputAttachmentId?: string;
-  currentOutputAttachmentIds: string[];
-  currentAttachmentRows: AttachmentRow[];
-  activeWorkbookFilePath: string | null;
 }
 
 /**

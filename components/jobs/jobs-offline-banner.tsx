@@ -4,17 +4,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-/**
- * Represents jobs offline banner props.
- *
- * @author Maruf Bepary
- */
-export interface JobsOfflineBannerProps {
-  offline: boolean;
-  loading: boolean;
-  onRetry: () => void;
-}
+import type { JobsOfflineBannerProps } from "@/types/components/jobs/jobs-offline-banner";
 
 /**
  * Warning banner displayed when the background Inngest engine is offline.

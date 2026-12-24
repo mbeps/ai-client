@@ -5,25 +5,7 @@ import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { PromptShortcutsSection } from "@/components/shared/prompt-shortcuts-section";
 import { Button } from "@/components/ui/button";
 import { PROMPTS } from "@/config/prompts";
-
-/**
- * Represents project prompt tab props.
- *
- * @author Maruf Bepary
- */
-export interface ProjectPromptTabProps {
-  projectId?: string;
-  globalPrompt: string;
-  onGlobalPromptChange: (value: string) => void;
-  promptMode?: "all" | "none" | "specific";
-  onPromptModeChange?: (mode: "all" | "none" | "specific") => void;
-  selectedPromptIds?: Set<string>;
-  onTogglePromptId?: (id: string) => void;
-  onSelectPromptIds?: (ids: Set<string>) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-}
+import type { ProjectPromptTabProps } from "@/types/components/project/project-prompt-tab";
 
 /**
  * Global system prompt editor and prompt controls tab for a Project.

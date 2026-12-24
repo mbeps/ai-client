@@ -19,22 +19,22 @@ import {
   YAxis,
 } from "recharts";
 import {
-  type BaseChartProps,
   buildSeriesConfig,
   CHART_COLORS,
   ChartCardShell,
-  type ChartSeriesItem,
   getSeriesColor,
 } from "@/components/chat/generative-ui/chart-shell";
 import {
-  type ChartConfig,
   ChartLegend,
   ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-
-export type { ChartSeriesItem };
+import type {
+  BaseChartProps,
+  ChartSeriesItem,
+} from "@/types/components/chat/generative-ui/chart-shell";
+import type { ChartConfig } from "@/types/components/ui/chart";
 
 function prepareSeriesChart(
   data: Record<string, unknown>[],

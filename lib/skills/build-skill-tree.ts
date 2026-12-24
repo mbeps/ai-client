@@ -1,6 +1,6 @@
-import type { SkillTreeNode } from "@/lib/skills/skill-tree-node";
 import { cleanPath } from "@/lib/skills/skill-tree-utils";
 import type { SkillBundledFile } from "@/types/skill/skill";
+import type { SkillTreeNode } from "@/types/skill/skill-tree-node";
 
 /**
  * Builds a nested hierarchical tree from a flat list of skill bundled files. Pinned at root: SKILL.md. Children are sorted: folders first alphabetically, then files alphabetically.

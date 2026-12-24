@@ -14,11 +14,6 @@ import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-too
 import { registerMemoryTool } from "@/lib/chat/register-memory-tool";
 import { registerSkillTool } from "@/lib/chat/register-skill-tool";
 import { registerUiTemplateTool } from "@/lib/chat/register-ui-template-tool";
-import type {
-  BuildOrchestratorToolSetParams,
-  OrchestratorToolSetResult,
-  ResolvedChatProvider,
-} from "@/lib/inngest/chat-response/chat-response-types";
 import {
   filterSkillRowsForScope,
   resolveContextSkills,
@@ -31,6 +26,11 @@ import {
   filterToolsForAgent,
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
+import type {
+  BuildOrchestratorToolSetParams,
+  OrchestratorToolSetResult,
+  ResolvedChatProvider,
+} from "@/types/chat/chat-response-types";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 

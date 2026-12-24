@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Shield, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,36 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-/**
- * Represents danger zone card props.
- *
- * @author Maruf Bepary
- */
-export interface DangerZoneCardProps {
-  /** Title for the danger zone section. Defaults to "Danger Zone" */
-  title?: string;
-  /** Description of the danger zone section. Defaults to standard message */
-  description?: string;
-  /** Detailed explanation of the consequences of deletion */
-  consequences: ReactNode;
-  /** Label for the delete action button. Defaults to "Delete" */
-  buttonLabel?: string;
-  /** Title for the confirmation dialog */
-  confirmTitle: string;
-  /** Description for the confirmation dialog */
-  confirmDescription: string;
-  /** Custom label for confirmation action button in dialog. Defaults to "Delete" */
-  confirmLabel?: string;
-  /** Custom loading text for confirmation action button in dialog. Defaults to "Deleting..." */
-  confirmLoadingLabel?: string;
-  /** Callback fired when deletion is confirmed in the dialog */
-  onDelete: () => Promise<void> | void;
-  /** Whether the delete action is currently processing */
-  isDeleting?: boolean;
-  /** Whether the delete button is disabled */
-  disabled?: boolean;
-}
+import type { DangerZoneCardProps } from "@/types/components/shared/danger-zone-card";
 
 /**
  * Reusable Danger Zone card component with integrated confirmation dialog.

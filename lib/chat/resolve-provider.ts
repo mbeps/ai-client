@@ -1,7 +1,7 @@
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Universal resolver that tries to find a model by record ID (UUID) first,

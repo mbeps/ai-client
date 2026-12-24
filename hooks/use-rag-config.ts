@@ -1,27 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  getRagConfig,
-  type RagConfig,
-} from "@/actions/knowledgebases/get-rag-config";
+import { getRagConfig } from "@/actions/knowledgebases/get-rag-config";
+import type { RagConfig } from "@/types/actions/knowledgebases/get-rag-config";
+import type { UseRagConfigResult } from "@/types/hooks/use-rag-config";
 
 const DEFAULT_RAG_CONFIG: RagConfig = {
   ragMode: "hybrid",
   requiresEmbedding: true,
   ocrEnabled: false,
-};
-
-/**
- * Return value of {@link useRagConfig}, extending {@link RagConfig} with loading,
- * error, and retry state so UI pages can recover from transient fetch failures.
- *
- * @author Maruf Bepary
- */
-export type UseRagConfigResult = RagConfig & {
-  isLoading: boolean;
-  error: string | null;
-  retry: () => void;
 };
 
 /**

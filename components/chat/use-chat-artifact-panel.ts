@@ -2,27 +2,27 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  getScratchpadFilesAction,
-  type ScratchpadFile,
-} from "@/actions/subagents/get-scratchpad";
-import { buildTraceSteps, type TraceStep } from "@/lib/chat/build-trace-steps";
+import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
+import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
 import { extractMessageArtifacts } from "@/lib/chat/extract-message-artifacts";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { getLogger } from "@/lib/logger";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Chat } from "@/types/chat/chat";
+import type { ChatPanelTab } from "@/types/components/chat/use-chat-artifact-panel";
 import type { CommonError } from "@/types/error/common-error";
+import type { TraceStep } from "@/types/lib/chat/build-trace-steps";
 import type { Message } from "@/types/message/message";
 import type { Result } from "@/types/result";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
-const FORKS_TAB_ID = "forks" as const;
-const FILES_TAB_ID = "files" as const;
-const NEW_TAB_ID = "new-tab" as const;
+export const FORKS_TAB_ID = "forks" as const;
+export const FILES_TAB_ID = "files" as const;
+export const NEW_TAB_ID = "new-tab" as const;
 const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
 const SUBAGENT_TAB_PREFIX = "subagent:" as const;
 
@@ -73,31 +73,6 @@ function collectSubagentSteps(
   }
   return map;
 }
-
-/**
- * Discriminated union representing a tab open in the chat right sidebar.
- * Extend this union when adding non-canvas tabs (e.g. context inspector).
- */
-export type ChatPanelTab =
-  | { id: string; kind: "artifact"; artifact: ArtifactData }
-  | { id: typeof FORKS_TAB_ID; kind: "forks" }
-  | { id: typeof FILES_TAB_ID; kind: "files" }
-  | { id: typeof NEW_TAB_ID; kind: "new" }
-  | {
-      id: string;
-      kind: "scratchpad";
-      file: ScratchpadFile;
-      messageId: string;
-      chatId?: string;
-    }
-  | {
-      id: string;
-      kind: "subagent";
-      toolCallId: string;
-      messageId?: string;
-      chatId?: string;
-      label: string;
-    };
 
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 

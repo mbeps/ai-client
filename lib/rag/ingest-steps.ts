@@ -1,4 +1,5 @@
-import { env, type RagMode } from "@/config/env";
+import { env } from "@/config/env";
+import type { RagMode } from "@/types/config/env";
 import type {
   KbIngestStepId,
   KbIngestStepsState,

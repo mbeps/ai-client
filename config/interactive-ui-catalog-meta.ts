@@ -1,35 +1,15 @@
 import { z } from "zod";
 import { INTERACTIVE_UI_SAMPLE_SPECS } from "@/config/interactive-ui-previews";
 import { generativeUICatalog } from "@/lib/generative-ui/catalog";
+import type {
+  InteractiveUICategory,
+  InteractiveUiActionInfo,
+  InteractiveUiComponentInfo,
+  InteractiveUiPropInfo,
+} from "@/types/config/interactive-ui-catalog-meta";
 
 type InteractiveUIComponentName =
   keyof typeof generativeUICatalog.data.components;
-
-export type InteractiveUICategory =
-  | "Layout"
-  | "Display & Data"
-  | "Inputs & Actions"
-  | "Charts";
-
-export interface InteractiveUiPropInfo {
-  name: string;
-  type: string;
-  required: boolean;
-}
-
-export interface InteractiveUiComponentInfo {
-  name: string;
-  description: string;
-  slots: string[];
-  props: InteractiveUiPropInfo[];
-  sampleSpec: string;
-}
-
-export interface InteractiveUiActionInfo {
-  name: string;
-  description: string;
-  params: InteractiveUiPropInfo[];
-}
 
 const CATEGORY_ORDER: readonly InteractiveUICategory[] = [
   "Layout",

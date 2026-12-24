@@ -32,11 +32,14 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
+import type {
+  ModelFormState,
+  ModelType,
+} from "@/types/components/settings/models/model-tab-contents";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
-const MODEL_TYPES = ["chat", "embedding", "both"] as const;
-export type ModelType = (typeof MODEL_TYPES)[number];
+export const MODEL_TYPES = ["chat", "embedding", "both"] as const;
 
 const MODEL_TYPE_OPTIONS: readonly {
   value: ModelType;
@@ -90,22 +93,6 @@ const CAPABILITY_CONFIG = [
     icon: Braces,
   },
 ] as const;
-
-export type ModelFormState = {
-  providerId: string;
-  modelId: string;
-  label: string;
-  modelType: ModelType;
-  contextWindow: string;
-  embeddingDimensions: string;
-  capTools: boolean;
-  capVision: boolean;
-  capReasoning: boolean;
-  capStructuredOutput: boolean;
-  reasoningEffortFormat: ReasoningEffortFormat;
-  modelOptions: string;
-  isEnabled: boolean;
-};
 
 /**
  * Details Tab Component: Configures core identification and provider linkage.

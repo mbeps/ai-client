@@ -4,39 +4,16 @@ import { CheckSquare, Search, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { InternalToolsSection } from "@/components/chat/tool-picker/internal-tools-section";
-import {
-  type ServerContentState,
-  ServerToolsSection,
-} from "@/components/chat/tool-picker/server-tools-section";
+import { ServerToolsSection } from "@/components/chat/tool-picker/server-tools-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PICKER_INTERNAL_TOOLS, type PickerInternalTool } from "@/config/tools";
+import { PICKER_INTERNAL_TOOLS } from "@/config/tools";
 import { cn } from "@/lib/utils";
+import type { ServerContentState } from "@/types/components/chat/tool-picker/server-tools-section";
+import type { ToolPickerListProps } from "@/types/components/chat/tool-picker-list";
+import type { PickerInternalTool } from "@/types/config/tools";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
-
-/**
- * Represents tool picker list props.
- *
- * @author Maruf Bepary
- */
-export interface ToolPickerListProps {
-  servers?: (McpServer | PublicMcpServer)[];
-  selectedTools: Set<string>;
-  onToggleTool: (serverId: string, toolName: string) => void;
-  onBulkSelect: (
-    serverId: string,
-    toolNames: string[],
-    select: boolean,
-  ) => void;
-  onBulkSelectBatch?: (
-    groups: Array<{ serverId: string; toolNames: string[] }>,
-    select: boolean,
-  ) => void;
-  className?: string;
-  maxHeight?: string;
-  excludedInternalToolIds?: readonly string[];
-}
 
 /**
  * Performs matches internal tools search.

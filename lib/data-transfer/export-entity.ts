@@ -6,7 +6,7 @@ import {
   downloadJson,
   sanitizeExportFilename,
 } from "@/lib/data-transfer/download-json";
-import type { ExportDataInput } from "@/schemas/data-transfer/data-transfer";
+import type { ExportDataInput } from "@/types/schemas/data-transfer/data-transfer";
 
 /**
  * Exports one or more workspace entities via the unified `exportData` Server Action,

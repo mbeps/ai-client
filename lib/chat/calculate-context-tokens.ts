@@ -1,5 +1,4 @@
 import { DEFERRED_APP_TOOL_NAMES, INTERNAL_TOOL_IDS } from "@/config/tools";
-import type { UserModelOption } from "@/hooks/use-user-models";
 import { redactArtifactToolCallInput } from "@/lib/chat/assemble-model-messages";
 import { estimateAttachmentTokens } from "@/lib/chat/estimate-attachment-tokens";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
@@ -7,7 +6,10 @@ import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { getInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
 import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
-import type { Attachment } from "@/types/attachment/attachment";
+import type {
+  CalculateContextParams,
+  ContextUsageResult,
+} from "@/types/lib/chat/calculate-context-tokens";
 import type { Message } from "@/types/message/message";
 
 const ZERO_STEP0_SCHEMA_TOOLS = new Set<string>([
@@ -44,59 +46,6 @@ export function estimateToolDefinitionsTokens(
     toolSchemaTokens += weight ?? 180;
   }
   return toolSchemaTokens + mcpServerCount * 50;
-}
-
-/**
- * Represents context category breakdown.
- *
- * @author Maruf Bepary
- */
-export interface ContextCategoryBreakdown {
-  systemInstructions: number;
-  toolDefinitions: number;
-  skills: number;
-  messages: number;
-  files: number;
-  toolResults: number;
-  draft: number;
-}
-
-/**
- * Represents context usage result.
- *
- * @author Maruf Bepary
- */
-export interface ContextUsageResult {
-  totalTokens: number;
-  maxTokens: number;
-  percentage: number;
-  displayPercentage: string;
-  breakdown: ContextCategoryBreakdown;
-  isNearLimit: boolean;
-  isExceeded: boolean;
-}
-
-/**
- * Represents calculate context params.
- *
- * @author Maruf Bepary
- */
-export interface CalculateContextParams {
-  thread?: Message[];
-  selectedModel?: UserModelOption;
-  input?: string;
-  draftAttachments?: Attachment[];
-  systemPrompt?: string;
-  toolNames?: string[];
-  mcpServerCount?: number;
-  /** Estimated tokens for fully-injected selected skill content (content + bundled files). */
-  selectedSkillTokens?: number;
-  /** Number of available skills listed in the catalog (lightweight progressive disclosure). */
-  availableSkillCount?: number;
-  /** Estimated tokens for injected user memories when memory is enabled. */
-  memoryTokens?: number;
-  /** Estimated tokens for active canvas artifacts injected into system prompt. */
-  activeCanvasTokens?: number;
 }
 
 /**

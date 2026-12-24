@@ -2,16 +2,14 @@
 
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import {
-  type WorkflowRunRow,
-  workflowRun,
-} from "@/drizzle/schemas/workflow-schema";
+import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
+import type { WorkflowRunRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 

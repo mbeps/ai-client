@@ -16,20 +16,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { LANGUAGES } from "@/config/languages";
-
-/**
- * Represents language pair toolbar props.
- *
- * @author Maruf Bepary
- */
-export interface LanguagePairToolbarProps {
-  sourceLang: (typeof LANGUAGES)[0];
-  targetLang: (typeof LANGUAGES)[0];
-  sourceLangValue: string;
-  onSourceLangChange: (val: string) => void;
-  onTargetLangChange: (val: string) => void;
-  onSwapLanguages: () => void;
-}
+import type { LanguagePairToolbarProps } from "@/types/components/workflows/translation/language-pair-toolbar";
 
 /**
  * Toolbar for selecting source and target languages with swap action.

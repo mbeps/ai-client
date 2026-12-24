@@ -7,22 +7,9 @@ import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { CommonError } from "@/types/error/common-error";
-import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 import type { Result } from "@/types/result";
-
-/**
- * KB record with denormalized documentCount and storageBytes computed via SQL aggregation (no N+1).
- *
- * @typedef {Object} KnowledgebaseWithCount
- * @property {KnowledgebaseRow} - All base KB fields
- * @property {number} documentCount - Total documents in KB
- * @property {number} storageBytes - Total size in bytes across all documents in KB
- */
-export type KnowledgebaseWithCount = KnowledgebaseRow & {
-  documentCount: number;
-  storageBytes: number;
-};
 
 /**
  * Lists user KBs with document counts and total storage usage (newest first).

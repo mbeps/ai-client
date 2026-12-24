@@ -3,13 +3,11 @@ import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
-  type WorkflowRow,
   workflow,
   workflowEdge,
   workflowNode,
 } from "@/drizzle/schemas/workflow-schema";
 import {
-  type SubagentLinkTx,
   validateTargetSubagentIds,
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
@@ -29,7 +27,9 @@ import {
   createWorkflowSchema,
   updateWorkflowSchema,
 } from "@/schemas/workflows/workflow";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { Result } from "@/types/result";
 
 import type { WorkflowNode } from "@/types/workflows/workflow";

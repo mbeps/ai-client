@@ -24,7 +24,7 @@ vi.mock("@/components/shared/markdown-tab-editor", () => ({
 
 import { PromptContentTab } from "@/components/prompt/prompt-content-tab";
 import { PromptDetailsTab } from "@/components/prompt/prompt-details-tab";
-import type { PromptFormValues } from "@/components/prompt/prompt-form";
+import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 import { PromptScopeTab } from "@/components/prompt/prompt-scope-tab";
 import { Form } from "@/components/ui/form";
 import { useAppStore } from "@/lib/store/use-app-store";

@@ -10,8 +10,9 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { UseWorkflowEditorParams } from "@/types/components/workflows/editor/use-workflow-editor";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
@@ -66,13 +67,6 @@ function createInitialGraph(): {
   };
 }
 
-/** Params for {@link useWorkflowEditorForm}. */
-export interface UseWorkflowEditorFormParams {
-  id: string;
-  isNew: boolean;
-  handleApiError: (err: unknown, fallbackMessage?: string) => boolean;
-}
-
 /**
  * Manages workflow configuration state, DAG nodes/edges, and initial hydration.
  */
@@ -80,7 +74,7 @@ export function useWorkflowEditorForm({
   id,
   isNew,
   handleApiError,
-}: UseWorkflowEditorFormParams) {
+}: UseWorkflowEditorParams) {
   const mcpServers = useAppStore((s) => s.mcpServers);
   const skills = useAppStore((s) => s.skills);
   const agents = useAppStore((s) => s.agents);

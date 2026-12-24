@@ -1,51 +1,17 @@
 import { ROUTES } from "@/config/routes";
 import type {
+  StorageChatAttRow,
+  StorageChatRow,
+  StorageCountRow,
+  StorageKbDocAggRow,
+  StorageNamedEntityRow,
+  StorageWorkflowAttRow,
+  StorageWorkflowRunRow,
+} from "@/types/lib/storage/build-storage-entities";
+import type {
   StorageEntityItem,
   StorageSort,
 } from "@/types/settings/storage-stats";
-
-export interface StorageChatRow {
-  id: string;
-  title: string | null;
-  projectId: string | null;
-  projectName: string | null;
-  agentId: string | null;
-  updatedAt: Date;
-}
-
-export interface StorageCountRow {
-  chatId: string;
-  count: number;
-}
-
-export interface StorageChatAttRow {
-  chatId: string;
-  fileCount: number;
-  bytes: string;
-}
-
-export interface StorageNamedEntityRow {
-  id: string;
-  name: string;
-  updatedAt: Date;
-}
-
-export interface StorageWorkflowRunRow {
-  workflowId: string;
-  count: number;
-}
-
-export interface StorageWorkflowAttRow {
-  workflowId: string | null;
-  fileCount: number;
-  bytes: string;
-}
-
-export interface StorageKbDocAggRow {
-  kbId: string;
-  fileCount: number;
-  bytes: string;
-}
 
 interface EntityTotals {
   chatCount: number;

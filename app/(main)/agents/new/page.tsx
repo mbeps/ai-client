@@ -11,10 +11,7 @@ import {
   AGENT_CONFIG_TABS,
   AgentConfigTabPanels,
 } from "@/components/agent/agent-config-tabs";
-import {
-  type AgentFormState,
-  buildInitialAgentForm,
-} from "@/components/agent/use-agent-editor";
+import { buildInitialAgentForm } from "@/components/agent/use-agent-editor";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
 import { SidebarTabs, SidebarTabsList } from "@/components/shared/sidebar-tabs";
@@ -24,6 +21,7 @@ import { LoadingSwap } from "@/components/ui/loading-swap";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AgentFormState } from "@/types/components/agent/use-agent-editor";
 
 /**
  * Dedicated page for creating a new custom Agent (/agents/new).

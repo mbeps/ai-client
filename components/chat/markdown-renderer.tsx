@@ -23,15 +23,13 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  getTrailingUnclosedGenerativeUIFence,
-  type TrailingUnclosedGenerativeUIFence,
-} from "@/lib/generative-ui/markdown-ui-utils";
+import { getTrailingUnclosedGenerativeUIFence } from "@/lib/generative-ui/markdown-ui-utils";
 import { cn } from "@/lib/utils";
 import {
   downloadFile,
   extractFilenameFromUrl,
 } from "@/lib/utils/download-file";
+import type { TrailingUnclosedGenerativeUIFence } from "@/types/lib/generative-ui/markdown-ui-utils";
 
 const DynamicUIBlock = dynamic(
   () =>

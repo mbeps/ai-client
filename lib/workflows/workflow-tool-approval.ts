@@ -1,22 +1,11 @@
 import type { ModelMessage, ToolSet } from "ai";
 import { buildToolApproval } from "@/config/tool-approval";
-import type {
-  ApprovalDecision,
-  PendingApproval,
-  ToolApprovalMap,
-} from "@/types/tool/approval";
+import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
   WorkflowApprovalConfig,
 } from "@/types/workflows/workflow";
-
-/** Durable resume state passed back into `executeAiStepNode` after user approval. */
-export interface WorkflowApprovalResume {
-  messages: ModelMessage[];
-  pendingApprovals: PendingApproval[];
-  decisions: ApprovalDecision[];
-}
 
 function isAutoApprovedTool(
   autoSet: Set<string>,

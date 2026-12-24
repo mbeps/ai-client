@@ -1,12 +1,6 @@
-export type KbDocumentStatus = "pending" | "processing" | "ready" | "failed";
+import type { WorkflowRunStatus } from "@/types/workflows/workflow";
 
-export type WorkflowRunStatus =
-  | "pending"
-  | "running"
-  | "awaiting_review"
-  | "awaiting_tool_approval"
-  | "completed"
-  | "failed";
+export type KbDocumentStatus = "pending" | "processing" | "ready" | "failed";
 
 export type WorkflowTranslationStatus =
   | "pending"

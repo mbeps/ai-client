@@ -1,7 +1,7 @@
 import type { ToolSet } from "ai";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
-import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
+import type { WrapSubagentToolsWithApprovalParams } from "@/types/lib/subagents/wrap-subagent-tools-with-approval";
+import type { PendingApproval } from "@/types/tool/approval";
 
 interface QueuedSubagentApproval {
   approval: PendingApproval;
@@ -49,29 +49,6 @@ async function runWithAssistantApprovalLock<T>(
       activeAssistantApprovalLocks.delete(assistantMessageId);
     }
   }
-}
-
-/**
- * Parameters for wrapping a subagent's toolset with sequential human-in-the-loop
- * approval gating.
- */
-export interface WrapSubagentToolsWithApprovalParams {
-  workerTools: ToolSet;
-  toolApprovalMap: ToolApprovalMap;
-  subagentId: string;
-  subagentName: string;
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap: Record<string, string>;
-  assistantMessageId: string;
-  abortSignal: AbortSignal;
-  emit: (data: ChatStreamEvent) => Promise<void>;
-  persistPendingApprovals: (
-    approvals: PendingApproval[],
-    round: number,
-  ) => Promise<void>;
-  getNextRound: () => number;
-  maxRounds: number;
-  refreshApprovalMap?: () => Promise<ToolApprovalMap>;
 }
 
 /**

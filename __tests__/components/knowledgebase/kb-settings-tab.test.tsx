@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KbSettingsTab } from "@/components/knowledgebase/kb-settings-tab";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 
 const baseKb: KnowledgebaseRow = {

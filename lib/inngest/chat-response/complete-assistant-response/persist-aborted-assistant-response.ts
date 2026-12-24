@@ -2,8 +2,8 @@ import { reconcileStagedAttachments } from "@/lib/chat/cleanup-staged-attachment
 import { saveOrUpdateAssistantResponse } from "@/lib/chat/persist-response";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { cleanupOrphanScratchpadIfMissing } from "@/lib/inngest/chat-response/complete-assistant-response/cleanup-orphan-scratchpad";
-import type { PersistAbortedAssistantResponseParams } from "@/lib/inngest/chat-response/complete-assistant-response/types/persist-aborted-assistant-response-params";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
+import type { PersistAbortedAssistantResponseParams } from "@/types/chat/persist-aborted-assistant-response-params";
 
 export async function persistAbortedAssistantResponse(
   params: PersistAbortedAssistantResponseParams,

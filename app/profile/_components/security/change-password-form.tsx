@@ -17,10 +17,8 @@ import {
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type ChangePasswordFormData,
-  changePasswordSchema,
-} from "@/schemas/auth/change-password";
+import { changePasswordSchema } from "@/schemas/auth/change-password";
+import type { ChangePasswordFormData } from "@/types/schemas/auth/change-password";
 
 /**
  * React Hook Form for changing account password with current password verification.

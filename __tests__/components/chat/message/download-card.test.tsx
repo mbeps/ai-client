@@ -52,8 +52,10 @@ describe("DownloadCard", () => {
   });
 
   it("supports keyboard Enter and Space activation natively on the button", async () => {
+    const firstDownload = Promise.withResolvers<void>();
     const downloadSpy = vi
       .spyOn(downloadUtil, "downloadFile")
+      .mockReturnValueOnce(firstDownload.promise)
       .mockResolvedValue();
     const user = userEvent.setup();
 
@@ -64,9 +66,12 @@ describe("DownloadCard", () => {
     });
     card.focus();
     await user.keyboard("{Enter}");
+    await waitFor(() => expect(card).toBeDisabled());
     expect(downloadSpy).toHaveBeenCalledTimes(1);
 
+    firstDownload.resolve();
     await waitFor(() => expect(card).not.toBeDisabled());
+    card.focus();
     await user.keyboard(" ");
     expect(downloadSpy).toHaveBeenCalledTimes(2);
 

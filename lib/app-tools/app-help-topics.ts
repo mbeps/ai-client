@@ -1,5 +1,6 @@
 import { ROUTES } from "@/config/routes";
 import { INTERNAL_TOOL_CATALOGUE } from "@/config/tools";
+import type { AppHelpResponse } from "@/types/lib/app-tools/app-help-topics";
 
 /** One structured help topic entry for `app_help`. */
 interface AppHelpTopicEntry {
@@ -9,15 +10,6 @@ interface AppHelpTopicEntry {
   summary: string;
   keywords: readonly string[];
   guide: string;
-}
-
-/** Output payload returned by `resolveAppHelp`. */
-export interface AppHelpResponse {
-  topic: string;
-  title: string;
-  route: string;
-  guide: string;
-  availableTopics: string[];
 }
 
 function buildToolsSummary(): string {

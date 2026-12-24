@@ -1,7 +1,7 @@
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
-} from "@/schemas/providers/provider-registry";
+} from "@/types/schemas/providers/provider-registry";
 
 const ANTHROPIC_BUDGET_TOKENS: Record<
   Exclude<ReasoningEffort, "off">,

@@ -15,12 +15,3 @@ import { emailField } from "@/schemas/shared-fields";
 export const forgotPasswordSchema = z.object({
   email: emailField,
 });
-
-/**
- * TypeScript type inferred from forgotPasswordSchema.
- * Used for type-safe form state and API payloads in password recovery flows.
- * Contains only the email field.
- *
- * @author Maruf Bepary
- */
-export type ForgotPasswordForm = z.infer<typeof forgotPasswordSchema>;

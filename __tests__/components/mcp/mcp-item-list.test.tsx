@@ -2,7 +2,8 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Wrench } from "lucide-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { McpItemList, type DiscoveryResult } from "@/components/mcp/mcp-item-list";
+import { McpItemList } from "@/components/mcp/mcp-item-list";
+import type { DiscoveryResult } from "@/types/components/mcp/mcp-item-list";
 import type { McpServer } from "@/types/mcp/mcp-server";
 
 const discover = vi.hoisted(() => vi.fn());

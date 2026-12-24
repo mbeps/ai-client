@@ -18,26 +18,7 @@ import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { Agent } from "@/types/agent/agent";
-
-/**
- * Represents subagent config dialog props.
- *
- * @author Maruf Bepary
- */
-export interface SubagentConfigDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  subagentsEnabled: boolean;
-  onToggleSubagents: (enabled: boolean) => void;
-  subagentModelId?: string;
-  onSubagentModelChange: (modelId: string | undefined) => void;
-  agents?: Agent[];
-  selectedSubagentIds?: string[];
-  onToggleSubagentId?: (agentId: string) => void;
-  onSelectSubagentIds?: (agentIds: string[]) => void;
-  excludeAgentId?: string;
-}
+import type { SubagentConfigDialogProps } from "@/types/components/chat/subagent-config-dialog";
 
 const NOOP_TOGGLE = () => {};
 

@@ -2,10 +2,8 @@
 
 import { LayoutTemplate } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  BaseWorkflowNode,
-  type WorkflowCanvasNodeData,
-} from "@/components/workflows/canvas/base-workflow-node";
+import { BaseWorkflowNode } from "@/components/workflows/canvas/base-workflow-node";
+import type { WorkflowCanvasNodeData } from "@/types/components/workflows/canvas/base-workflow-node";
 import type { RenderUiNodeData } from "@/types/workflows/workflow";
 
 /**

@@ -8,30 +8,19 @@ import {
   FolderKanban,
   GitBranch,
   Image as ImageIcon,
-  type LucideIcon,
   MessageSquare,
   Unlink,
 } from "lucide-react";
+import type {
+  CategoryVisualMeta,
+  EntityVisualMeta,
+  SourceVisualMeta,
+} from "@/types/components/settings/storage/storage-visuals";
 import type {
   StorageEntityType,
   StorageFileCategory,
   StorageSource,
 } from "@/types/settings/storage-stats";
-
-export interface SourceVisualMeta {
-  label: string;
-  shortLabel: string;
-  color: string;
-  icon: LucideIcon;
-  description: string;
-}
-
-export interface CategoryVisualMeta {
-  label: string;
-  color: string;
-  icon: LucideIcon;
-  tintClass: string;
-}
 
 export const STORAGE_SOURCE_ORDER: readonly StorageSource[] = [
   "chat",
@@ -119,14 +108,6 @@ export function formatSharePercent(part: number, total: number): string {
   if (total <= 0 || part <= 0) return "0%";
   const pct = (part / total) * 100;
   return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
-}
-
-export interface EntityVisualMeta {
-  label: string;
-  singularLabel: string;
-  color: string;
-  icon: LucideIcon;
-  tintClass: string;
 }
 
 export const STORAGE_ENTITY_ORDER: readonly StorageEntityType[] = [

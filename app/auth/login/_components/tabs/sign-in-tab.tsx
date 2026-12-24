@@ -21,7 +21,8 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { env } from "@/config/env";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
-import { type SignInForm, signInSchema } from "@/schemas/auth/sign-in";
+import { signInSchema } from "@/schemas/auth/sign-in";
+import type { SignInForm } from "@/types/schemas/auth/sign-in";
 
 /**
  * Email/password sign-in form with integrated passkey button and password recovery link.

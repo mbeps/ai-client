@@ -8,19 +8,7 @@ import { deleteMcpServer } from "@/actions/mcp-servers/delete-mcp-server";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-
-/**
- * Props for ServerSettings component.
- *
- * @interface ServerSettingsProps
- */
-export interface ServerSettingsProps {
-  /**
-   * Unique identifier of the MCP server.
-   * Used to perform deletion and navigation after deletion.
-   */
-  serverId: string;
-}
+import type { ServerSettingsProps } from "@/types/components/mcp/server-settings";
 
 /**
  * Danger zone settings panel for managing an MCP server.

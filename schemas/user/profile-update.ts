@@ -15,12 +15,3 @@ import { nameField } from "@/schemas/shared-fields";
 export const profileUpdateSchema = z.object({
   name: nameField,
 });
-
-/**
- * TypeScript type inferred from profileUpdateSchema.
- * Used for type-safe form state and API payloads in profile update flows.
- * Contains only the name field.
- *
- * @author Maruf Bepary
- */
-export type ProfileUpdateFormData = z.infer<typeof profileUpdateSchema>;

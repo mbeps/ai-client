@@ -1,23 +1,24 @@
 import { randomUUID } from "crypto";
 import { env } from "@/config/env";
 import { sanitizeUiStateRecord } from "@/lib/generative-ui/template-utils";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { updateActiveWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import {
   executeSingleWorkflowNode,
   failWorkflowRun,
-  type NodeStepOutcome,
-  type WorkflowExecutionContext,
-  type WorkflowMutableState,
-  type WorkflowStepTools,
 } from "@/lib/workflows/workflow-run-helpers";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ExecuteNodeWithGatesParams } from "@/types/lib/workflows/workflow-run-gates";
+import type {
+  NodeStepOutcome,
+  WorkflowStepTools,
+} from "@/types/lib/workflows/workflow-run-helpers";
 import type { ApprovalDecision, PendingApproval } from "@/types/tool/approval";
 import type {
   WorkflowApprovalConfig,
   WorkflowNode,
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 /**
  * Resolves human review timing for a workflow node (`before`, `after`, or `none`).
@@ -38,18 +39,6 @@ export function resolveNodeReviewGate(
     return "after";
   }
   return "none";
-}
-
-/** Parameters for executing a workflow node with human review and tool approval gates. */
-export interface ExecuteNodeWithGatesParams
-  extends WorkflowExecutionContext,
-    WorkflowMutableState {
-  step: WorkflowStepTools;
-  node: WorkflowNode;
-  stepIndex: number;
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  activeArtifact: ArtifactData | null;
-  stepIdPrefix?: string;
 }
 
 async function pauseAndAwaitApprovalEvent(params: {

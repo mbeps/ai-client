@@ -1,24 +1,7 @@
 "use client";
 
 import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
-import type { AiModelRow } from "@/types/provider/ai-model-row";
-
-/**
- * Represents model table modals props.
- *
- * @author Maruf Bepary
- */
-export type ModelTableModalsProps = {
-  modelToDelete: AiModelRow | null;
-  onCloseDeleteModel: () => void;
-  isModelDeleteLoading: boolean;
-  onConfirmDeleteModel: () => Promise<void>;
-  isBulkDeleteConfirmOpen: boolean;
-  onCloseBulkDelete: () => void;
-  selectedCount: number;
-  isBulkDeleteLoading: boolean;
-  onConfirmBulkDelete: () => Promise<void>;
-};
+import type { ModelTableModalsProps } from "@/types/components/settings/providers/model-table/model-table-modals";
 
 /**
  * Renders the model table modals component (single and bulk delete dialogs).

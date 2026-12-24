@@ -1,4 +1,4 @@
-import type { JobsStatCounts } from "@/components/jobs/jobs-stat-cards";
+import type { JobsStatCounts } from "@/types/components/jobs/jobs-stat-cards";
 import type { JobFilterTab, JobItem, JobStatus } from "@/types/jobs";
 
 const TAB_MAP: Record<string, JobFilterTab> = {

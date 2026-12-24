@@ -14,13 +14,11 @@ import { buildServerConfig } from "@/lib/mcp/build-server-config";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import {
-  type CreateMcpServer,
-  createMcpServerSchema,
-} from "@/schemas/providers/mcp-server";
+import { createMcpServerSchema } from "@/schemas/providers/mcp-server";
 import type { CommonError } from "@/types/error/common-error";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
 import type { Result } from "@/types/result";
+import type { CreateMcpServer } from "@/types/schemas/providers/mcp-server";
 
 /**
  * Creates a new MCP server configuration for the authenticated user,

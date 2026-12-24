@@ -1,6 +1,7 @@
 "use client";
 
 import { Activity } from "lucide-react";
+import type { JobsEmptyStateProps } from "@/types/components/jobs/jobs-empty-state";
 import type { JobFilterTab } from "@/types/jobs";
 
 const TAB_EMPTY_TITLES: Record<JobFilterTab, string> = {
@@ -41,16 +42,6 @@ function resolveEmptyStateContent(
     title: TAB_EMPTY_TITLES[activeTab],
     description: TAB_EMPTY_DESCRIPTIONS[activeTab],
   };
-}
-
-/**
- * Represents jobs empty state props.
- *
- * @author Maruf Bepary
- */
-export interface JobsEmptyStateProps {
-  activeTab: JobFilterTab;
-  searchQuery: string;
 }
 
 /**

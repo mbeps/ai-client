@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useAppStore } from "@/lib/store/use-app-store";
-import type { UserSettingsFormData } from "@/schemas/user/user-settings";
+import type { UserSettingsFormData } from "@/types/schemas/user/user-settings";
 
 interface GeneralSettingsTabsProps {
   initialSettings: Partial<UserSettingsFormData>;

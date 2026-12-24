@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImportContext } from "@/lib/data-transfer/import-entities";
+import type { ImportContext } from "@/types/lib/data-transfer/import-entities";
 
 const { mockSyncWorkflowSchedules } = vi.hoisted(() => ({
   mockSyncWorkflowSchedules: vi.fn().mockResolvedValue(undefined),

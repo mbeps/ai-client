@@ -7,15 +7,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { createPrompt } from "@/actions/prompts/create-prompt";
 import { PageHeader } from "@/components/page-header";
-import {
-  PromptForm,
-  type PromptFormValues,
-} from "@/components/prompt/prompt-form";
+import { PromptForm } from "@/components/prompt/prompt-form";
 import { PageContainer } from "@/components/shared/page-container";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 
 /**
  * Dedicated page for creating a new custom prompt shortcut.

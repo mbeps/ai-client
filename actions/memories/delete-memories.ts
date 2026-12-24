@@ -6,12 +6,10 @@ import { defineAction } from "@/lib/factories/define-action";
 import { deleteMemoriesForUser } from "@/lib/memory/delete-memories-for-user";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import {
-  type DeleteMemoriesInput,
-  deleteMemoriesSchema,
-} from "@/schemas/memory/memory";
+import { deleteMemoriesSchema } from "@/schemas/memory/memory";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { DeleteMemoriesInput } from "@/types/schemas/memory/memory";
 
 /**
  * Deletes one or multiple memory items owned by the authenticated user.

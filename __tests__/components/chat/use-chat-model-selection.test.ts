@@ -1,9 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  type ModelCapabilityItem,
-  useChatModelSelection,
-} from "@/components/chat/input/use-chat-model-selection";
+import { useChatModelSelection } from "@/components/chat/input/use-chat-model-selection";
+import type { ModelCapabilityItem } from "@/types/components/chat/input/use-chat-model-selection";
 
 const MODELS: ModelCapabilityItem[] = [
   {

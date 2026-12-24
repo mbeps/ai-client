@@ -4,8 +4,9 @@ import { extractBinaryFilePayload } from "@/lib/attachments/file-payload-extract
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
 import { assertZipBufferWithinBounds } from "@/lib/utils/zip-bounds";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
+import type { Attachment } from "@/types/db/chat-schema";
+import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-workbook-fallback";
 
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
 
@@ -66,30 +67,6 @@ function resolveStepDownloadToolName(
   return resolveDownloadToolName(executableTools);
 }
 
-/** Parameters for `applyDownloadFallbackIfMutated`. */
-export interface ApplyDownloadFallbackParams {
-  shouldTry: boolean;
-  currentWorkbookPath: string | null;
-  stepIndex: number;
-  stepName: string;
-  userId: string;
-  runId: string;
-  defaultFilename: string;
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  stepServerNames: Set<string>;
-  currentOutputIds: string[];
-  artifact: Record<string, unknown> | null;
-  applyPersistedOutput: (
-    persisted: { attachmentRow: AttachmentRow; outputAttachmentIds: string[] },
-    currentOutputIds: string[],
-  ) => {
-    currentOutputIds: string[];
-    currentRows: AttachmentRow[];
-    stepOutputAttachmentId: string;
-  };
-}
-
 /**
  * Executes fallback download when spreadsheet mutations occurred without explicit `manage_artifact` persistence.
  */
@@ -97,7 +74,7 @@ export async function applyDownloadFallbackIfMutated(
   params: ApplyDownloadFallbackParams,
 ): Promise<{
   currentOutputIds: string[];
-  currentRows: AttachmentRow[];
+  currentRows: Attachment[];
   stepOutputAttachmentId: string;
   artifact: Record<string, unknown> | null;
 } | null> {

@@ -20,11 +20,11 @@ import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import type {
   DataExportPayload,
   PortableModelRef,
-} from "@/schemas/data-transfer/data-transfer";
+} from "@/types/schemas/data-transfer/data-transfer";
 import type {
   ProviderModelType,
   ReasoningEffortFormat,
-} from "@/schemas/providers/provider-registry";
+} from "@/types/schemas/providers/provider-registry";
 import type {
   WorkflowApprovalConfig,
   WorkflowCanvasConfig,

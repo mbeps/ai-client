@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai";
-import type { CompletedToolRecord } from "@/lib/inngest/chat-response/chat-response-types";
+import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 /** Builds the model call/result pair needed to continue from completed tools. */
 export function buildCompletedToolsMessages(

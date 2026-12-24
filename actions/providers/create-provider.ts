@@ -11,13 +11,11 @@ import { redactProviderRow } from "@/lib/providers/redact-provider-row";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import {
-  type CreateProviderInput,
-  createProviderSchema,
-} from "@/schemas/providers/provider-registry";
+import { createProviderSchema } from "@/schemas/providers/provider-registry";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { Result } from "@/types/result";
+import type { CreateProviderInput } from "@/types/schemas/providers/provider-registry";
 
 const MAX_PROVIDERS_PER_USER = 100;
 

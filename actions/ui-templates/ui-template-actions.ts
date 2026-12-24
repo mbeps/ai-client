@@ -17,13 +17,15 @@ import {
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
-  type CreateUiTemplateInput,
   createUiTemplateSchema,
-  type UpdateUiTemplateInput,
   updateUiTemplateSchema,
 } from "@/schemas/ui-template/ui-template-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type {
+  CreateUiTemplateInput,
+  UpdateUiTemplateInput,
+} from "@/types/schemas/ui-template/ui-template-schema";
 import type {
   RecentUiSpecItem,
   UiTemplateItem,

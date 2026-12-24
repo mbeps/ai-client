@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**

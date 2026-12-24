@@ -2,17 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { processAttachment } from "@/lib/attachments/process-attachment";
 import type { Attachment } from "@/types/attachment/attachment";
-
-/**
- * Represents use chat attachments options.
- *
- * @author Maruf Bepary
- */
-export interface UseChatAttachmentsOptions {
-  initialAttachments?: Attachment[];
-  supportsVision: boolean;
-  onVisionUnsupported: () => void;
-}
+import type { UseChatAttachmentsOptions } from "@/types/components/chat/input/use-chat-attachments";
 
 const EMPTY_ATTACHMENTS: Attachment[] = [];
 const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp)$/i;

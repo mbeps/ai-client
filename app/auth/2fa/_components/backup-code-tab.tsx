@@ -18,10 +18,8 @@ import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type BackupCodeForm,
-  backupCodeSchema,
-} from "@/schemas/auth/backup-code";
+import { backupCodeSchema } from "@/schemas/auth/backup-code";
+import type { BackupCodeForm } from "@/types/schemas/auth/backup-code";
 
 /**
  * Two-factor authentication fallback component that validates a static backup code.

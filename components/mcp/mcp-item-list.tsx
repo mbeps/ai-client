@@ -1,6 +1,5 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
@@ -14,39 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { McpServer } from "@/types/mcp/mcp-server";
-
-/**
- * Result type from MCP server discovery.
- * Contains all tools and resources discovered from an MCP server.
- *
- * @typedef DiscoveryResult
- */
-type DiscoverActionResult = Awaited<ReturnType<typeof discoverMcpServerTools>>;
-export type DiscoveryResult = Extract<
-  DiscoverActionResult,
-  { ok: true }
->["value"];
-
-/**
- * Props for McpItemList generic component.
- * Provides flexible rendering of MCP server items (tools or resources).
- *
- * @interface McpItemListProps
- * @template T - The item type being displayed (DiscoveredTool or DiscoveredResource)
- */
-export interface McpItemListProps<T> {
-  server: McpServer;
-  icon: LucideIcon;
-  fetchItems: (result: DiscoveryResult) => T[];
-  getItemKey: (item: T) => string;
-  getItemLabel: (item: T) => string;
-  itemKind: string;
-  emptyMessage: string;
-  renderContent: (item: T) => React.ReactNode;
-  headerActions?: (items: T[]) => React.ReactNode;
-  renderItemActions?: (item: T, items: T[]) => React.ReactNode;
-}
+import type { McpItemListProps } from "@/types/components/mcp/mcp-item-list";
 
 /**
  * Generic component for rendering discovered MCP server items in an expandable accordion.

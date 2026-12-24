@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
-import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
 import { getLogger } from "@/lib/logger";
+import type { StreamRefsObject } from "@/types/hooks/chat/stream/use-stream-types";
 
 const log = getLogger(["app", "chat", "stream"]);
 

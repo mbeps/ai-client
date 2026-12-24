@@ -1,4 +1,4 @@
-import type { McpAuthType } from "@/schemas/providers/mcp-server";
+import type { McpAuthType } from "@/types/schemas/providers/mcp-server";
 
 /**
  * Configuration for an MCP server used in runtime initialization.

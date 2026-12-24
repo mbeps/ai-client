@@ -10,10 +10,7 @@ import {
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
-import {
-  type WorkflowStreamEvent,
-  workflowRunChannel,
-} from "@/lib/inngest/workflow-run-channel";
+import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
 import { getLogger } from "@/lib/logger";
 import {
   isUserStorageFull,
@@ -32,17 +29,18 @@ import {
   updateActiveWorkflowRun,
 } from "@/lib/workflows/workflow-run-db";
 import { executeNodeWithGates } from "@/lib/workflows/workflow-run-gates";
+import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type {
   WorkflowExecutionContext,
   WorkflowStepTools,
-} from "@/lib/workflows/workflow-run-helpers";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
+} from "@/types/lib/workflows/workflow-run-helpers";
 import type {
   LoopNodeData,
   WorkflowEdge,
   WorkflowNode,
   WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
+import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 const log = getLogger(["app", "inngest", "workflow", "run"]);
 

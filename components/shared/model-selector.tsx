@@ -31,12 +31,11 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-is-mobile";
-import { type UserModelOption, useUserModels } from "@/hooks/use-user-models";
-import {
-  groupModelsByProvider,
-  type ModelGroup,
-} from "@/lib/providers/group-models-by-provider";
+import { useUserModels } from "@/hooks/use-user-models";
+import { groupModelsByProvider } from "@/lib/providers/group-models-by-provider";
 import { cn } from "@/lib/utils";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
+import type { ModelGroup } from "@/types/lib/providers/group-models-by-provider";
 
 /**
  * Props for the ModelSelector component.

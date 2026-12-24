@@ -5,8 +5,7 @@ import { idField, mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 /**
  * Authentication type supported for Model Context Protocol servers.
  */
-const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
-export type McpAuthType = z.infer<typeof mcpAuthTypeSchema>;
+export const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
 
 /**
  * Validates MCP (Model Context Protocol) server configuration.
@@ -138,17 +137,3 @@ export const mcpServerSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
-
-/**
- * Input payload shape for creating a new Model Context Protocol (MCP) server integration.
- *
- * @author Maruf Bepary
- */
-export type CreateMcpServer = z.infer<typeof createMcpServerSchema>;
-
-/**
- * Input payload shape for updating an existing MCP server configuration.
- *
- * @author Maruf Bepary
- */
-export type UpdateMcpServer = z.infer<typeof updateMcpServerSchema>;

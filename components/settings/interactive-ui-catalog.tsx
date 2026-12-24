@@ -16,18 +16,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type {
-  InteractiveUICategory,
-  InteractiveUiActionInfo,
-  InteractiveUiComponentInfo,
-} from "@/config/interactive-ui-catalog-meta";
+import type { InteractiveUiCatalogProps } from "@/types/components/settings/interactive-ui-catalog";
 
 const INTERACTIVE_UI_TABS = ["catalog", "saved", "recent"] as const;
-
-export interface InteractiveUiCatalogProps {
-  groups: [InteractiveUICategory, InteractiveUiComponentInfo[]][];
-  actions: InteractiveUiActionInfo[];
-}
 
 /**
  * Interactive client view for `/settings/interactive-ui` supporting the

@@ -1,4 +1,5 @@
 import type { LanguageModelMiddleware } from "ai";
+import type { StreamContentPart } from "@/types/lib/chat/stream/inline-reasoning-parser";
 
 const REASONING_DELIMITER_PAIRS = [
   { open: "<think>", close: "</think>" },
@@ -10,14 +11,6 @@ const REASONING_DELIMITER_PAIRS = [
 ] as const;
 
 const CODE_FENCE = "```";
-
-/**
- * Parsed stream part emitted by the inline reasoning parser.
- */
-export type StreamContentPart = {
-  type: "text" | "reasoning";
-  text: string;
-};
 
 type WrapStreamFn = NonNullable<LanguageModelMiddleware["wrapStream"]>;
 type V4StreamPart =

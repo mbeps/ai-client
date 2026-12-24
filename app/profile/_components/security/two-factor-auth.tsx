@@ -20,12 +20,11 @@ import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type QrForm,
-  qrSchema,
-  type TwoFactorAuthForm,
-  twoFactorAuthSchema,
-} from "@/schemas/auth/two-factor-auth";
+import { qrSchema, twoFactorAuthSchema } from "@/schemas/auth/two-factor-auth";
+import type {
+  QrForm,
+  TwoFactorAuthForm,
+} from "@/types/schemas/auth/two-factor-auth";
 
 /**
  * Represents two factor data.

@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { addOrUpdateFile } from "@/lib/skills/add-or-update-file";
-import type { SkillFileWriteResult } from "@/lib/skills/skill-file-types";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
 import { cleanPath } from "@/lib/skills/skill-tree-utils";
 import {
@@ -15,6 +14,7 @@ import {
   skillFilePathSchema,
 } from "@/schemas/skill/skill-file";
 import type { SkillBundledFile } from "@/types/skill/skill";
+import type { SkillFileWriteResult } from "@/types/skill/skill-file-types";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 /**

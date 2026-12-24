@@ -12,20 +12,10 @@ import { DiscoveredToolItem } from "@/components/chat/tool-picker/discovered-too
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import type { ServerContentState } from "@/types/components/chat/tool-picker/server-tools-section";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
-
-/**
- * Represents server content state.
- *
- * @author Maruf Bepary
- */
-export type ServerContentState = {
-  tools: DiscoveredTool[];
-  loading: boolean;
-  error: string | null;
-};
 
 /**
  * Represents server tools section props.

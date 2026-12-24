@@ -8,14 +8,9 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { downloadObject } from "@/lib/storage/download-object";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
+import type { AttachmentUrlResult } from "@/types/actions/attachments/get-attachment-url";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-export interface AttachmentUrlResult {
-  url: string;
-  name: string;
-  mimeType: string;
-}
 
 /**
  * Retrieves an access URL for an attachment if the user owns it.

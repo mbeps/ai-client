@@ -2,14 +2,12 @@
 
 import { Key, LinkIcon, Shield, Trash2, User } from "lucide-react";
 import type * as React from "react";
-import {
-  type NavSidebarItem,
-  NavSidebarShell,
-} from "@/components/sidebar/nav-sidebar-shell";
+import { NavSidebarShell } from "@/components/sidebar/nav-sidebar-shell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { Sidebar } from "@/components/ui/sidebar";
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
+import type { NavSidebarItem } from "@/types/components/sidebar/nav-sidebar-shell";
 
 const PROFILE_NAVIGATION: NavSidebarItem[] = [
   {
