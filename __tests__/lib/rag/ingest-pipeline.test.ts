@@ -69,6 +69,13 @@ vi.mock("@/lib/storage/upload-object", () => ({
   uploadObject: mockUploadObject,
 }));
 
+const mockIsUserStorageFull = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(false),
+);
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isUserStorageFull: mockIsUserStorageFull,
+}));
+
 const mockDeleteObject = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/storage/delete-object", () => ({
   deleteObject: mockDeleteObject,
@@ -133,6 +140,7 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     vi.clearAllMocks();
     mockEnv.RAG_MODE = "hybrid";
     mockEnv.KB_OCR_ENABLED = false;
+    mockIsUserStorageFull.mockResolvedValue(false);
     mockDeleteObject.mockResolvedValue(undefined);
     mockUploadObject.mockResolvedValue(undefined);
     chainable.where.mockResolvedValue([{ id: "doc-1" }]);
@@ -776,6 +784,26 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
       Buffer.from("Recovered OCR markdown", "utf-8"),
       "text/markdown",
     );
+  });
+
+  it("skips OCR sidecar caching when the user's storage is full", async () => {
+    mockEnv.KB_OCR_ENABLED = true;
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("");
+    mockDownloadObject.mockRejectedValueOnce(
+      Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }),
+    );
+    mockExtractTextWithOcr.mockResolvedValueOnce("Recovered OCR markdown");
+    mockIsUserStorageFull.mockResolvedValueOnce(true);
+    vi.mocked(chunkText).mockReturnValue(["Recovered OCR markdown"]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.2]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("pdf"), "user-1");
+
+    expect(mockIsUserStorageFull).toHaveBeenCalledWith("user-1");
+    expect(mockUploadObject).not.toHaveBeenCalled();
   });
 
   it("reuses existing .extracted.md sidecar without re-running OCR", async () => {

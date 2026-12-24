@@ -20,7 +20,7 @@ export function categorizeStorageFile(
   mimeType: string,
   name?: string,
 ): StorageFileCategory {
-  const normalized = mimeType.toLowerCase().split(";")[0]?.trim() ?? "";
+  const normalized = mimeType.toLowerCase().split(";")[0].trim();
   if (normalized === "application/pdf") return "pdf";
   if (ALLOWED_IMAGE_TYPES.has(normalized) || normalized.startsWith("image/")) {
     return "image";

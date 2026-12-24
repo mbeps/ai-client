@@ -12,8 +12,7 @@
 import { ServerClient } from "postmark";
 import { env } from "@/config/env";
 
-/** Singleton Postmark server client initialised from `POSTMARK_SERVER_TOKEN`. */
-const postmarkClient = new ServerClient(env.POSTMARK_SERVER_TOKEN);
+let postmarkClient: ServerClient | undefined;
 
 /**
  * Sends a transactional email through Postmark.
@@ -38,6 +37,7 @@ export function sendEmail({
   html: string;
   text: string;
 }) {
+  postmarkClient ??= new ServerClient(env.POSTMARK_SERVER_TOKEN);
   return postmarkClient.sendEmail({
     From: env.POSTMARK_FROM_EMAIL,
     To: to,

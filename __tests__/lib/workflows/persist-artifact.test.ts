@@ -9,6 +9,10 @@ const mockDelete = vi.fn(() => ({ where: mockDeleteWhere }));
 const mockUpdateWhere = vi.fn();
 const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
 const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
+const mockTransaction = vi.hoisted(() => vi.fn());
+const mockLockAndCheckUserStorage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(true),
+);
 const mockUploadObject = vi.fn();
 
 vi.mock("@/drizzle/db", () => ({
@@ -16,7 +20,12 @@ vi.mock("@/drizzle/db", () => ({
     insert: () => mockInsert(),
     delete: () => mockDelete(),
     update: () => mockUpdate(),
+    transaction: mockTransaction,
   },
+}));
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  lockAndCheckUserStorage: mockLockAndCheckUserStorage,
 }));
 
 vi.mock("@/lib/storage/upload-object", () => ({
@@ -26,6 +35,12 @@ vi.mock("@/lib/storage/upload-object", () => ({
 describe("persistWorkflowArtifact", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTransaction.mockImplementation(
+      async (
+        callback: (tx: { insert: typeof mockInsert }) => Promise<unknown>,
+      ) => callback({ insert: mockInsert }),
+    );
+    mockLockAndCheckUserStorage.mockResolvedValue(true);
     mockInsertValues.mockResolvedValue(undefined);
     mockDeleteWhere.mockResolvedValue(undefined);
     mockUpdateWhere.mockResolvedValue(undefined);
