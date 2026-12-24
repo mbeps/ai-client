@@ -5,8 +5,11 @@ import { Check, Copy } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import {
+  Children,
+  type ComponentType,
   createContext,
   memo,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
@@ -454,6 +457,32 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
+const INLINE_MENTION_TAGS = [
+  "p",
+  "li",
+  "blockquote",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "strong",
+  "em",
+  "del",
+  "td",
+  "th",
+] as const;
+
+function mapInlineTextChildren(
+  children: ReactNode,
+  renderText: (text: string) => ReactNode,
+): ReactNode {
+  return Children.map(children, (child) =>
+    typeof child === "string" ? renderText(child) : child,
+  );
+}
+
 /**
  * Renders assistant and user message content or preview text as rich Markdown.
  * Uses Shadcn Typeset (`typeset typeset-chat`) for container-aware typography,
@@ -463,6 +492,7 @@ const MARKDOWN_COMPONENTS: Components = {
  * @param props.content - Raw Markdown string to render with all supported extensions.
  * @param props.className - Optional additional classes for the typeset wrapper.
  * @param props.isStreaming - Whether the content is currently streaming (enables skeleton for trailing unclosed UI fences).
+ * @param props.inlineMentionRenderer - Optional renderer for plain prose text nodes (skips code, pre, and links).
  * @returns Typeset container with React Markdown, KaTeX, and Mermaid integration.
  */
 export const MarkdownRenderer = memo(function MarkdownRenderer({
@@ -470,11 +500,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   className,
   isStreaming = false,
   uiSnapshots,
+  inlineMentionRenderer,
 }: {
   content: string;
   className?: string;
   isStreaming?: boolean;
   uiSnapshots?: Record<string, string>;
+  inlineMentionRenderer?: (text: string) => ReactNode;
 }) {
   const trailingUnclosedFence = useMemo(
     () => (isStreaming ? getTrailingUnclosedGenerativeUIFence(content) : null),
@@ -484,6 +516,25 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
     () => ({ isStreaming, trailingUnclosedFence, uiSnapshots }),
     [isStreaming, trailingUnclosedFence, uiSnapshots],
   );
+  const components = useMemo<Components>(() => {
+    if (!inlineMentionRenderer) return MARKDOWN_COMPONENTS;
+    const overrides: Record<string, unknown> = { ...MARKDOWN_COMPONENTS };
+    for (const tag of INLINE_MENTION_TAGS) {
+      const Base = MARKDOWN_COMPONENTS[tag] as ComponentType<{
+        children?: ReactNode;
+        [key: string]: unknown;
+      }>;
+      overrides[tag] = (props: {
+        children?: ReactNode;
+        [key: string]: unknown;
+      }) => (
+        <Base {...props}>
+          {mapInlineTextChildren(props.children, inlineMentionRenderer)}
+        </Base>
+      );
+    }
+    return overrides as Components;
+  }, [inlineMentionRenderer]);
 
   return (
     <MarkdownStreamingContext.Provider value={streamingContext}>
@@ -493,7 +544,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         <ReactMarkdown
           remarkPlugins={REMARK_PLUGINS}
           rehypePlugins={REHYPE_PLUGINS}
-          components={MARKDOWN_COMPONENTS}
+          components={components}
         >
           {content}
         </ReactMarkdown>

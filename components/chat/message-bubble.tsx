@@ -355,6 +355,14 @@ export const MessageBubble = memo(function MessageBubble(
               skills={skills}
               selectedKbIds={viewData.selectedKbIds}
               knowledgebases={knowledgebases}
+              attachments={message.attachments}
+              assistant={
+                viewData.parsedMetadata.assistantId
+                  ? assistantsList?.find(
+                      (a) => a.id === viewData.parsedMetadata.assistantId,
+                    )
+                  : undefined
+              }
               isEditing={isEditing}
               displayContent={viewData.displayContent}
               editProps={

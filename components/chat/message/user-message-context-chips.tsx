@@ -102,10 +102,13 @@ export function UserMessageContextChips({
           <Badge
             key={skillId}
             variant="secondary"
-            className="gap-1 text-xs font-normal"
+            asChild
+            className="hover:bg-secondary/80 gap-1 text-xs font-normal transition-colors"
           >
-            <BrainCircuit className="text-primary h-3 w-3" />/
-            {skill?.displayName ?? skill?.name ?? skillId}
+            <Link href={ROUTES.SETTINGS.SKILLS.detail(skill?.id ?? skillId)}>
+              <BrainCircuit className="text-primary h-3 w-3" />/
+              {skill?.displayName ?? skill?.name ?? skillId}
+            </Link>
           </Badge>
         );
       })}

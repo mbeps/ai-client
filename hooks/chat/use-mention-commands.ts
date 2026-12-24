@@ -16,16 +16,19 @@ import { BUILT_IN_KB_READER_ID } from "@/config/built-in-agents";
 import {
   isActionItem,
   isAssistantItem,
+  isAttachmentItem,
   isKnowledgebaseItem,
   isPromptItem,
   isSkillItem,
 } from "@/hooks/chat/mention-item-guards";
+import { normalizeSlashToken } from "@/lib/chat/inline-mentions";
 import {
   filterAccessibleSkills,
   type SkillScopeContext,
 } from "@/lib/skills/filter-accessible-skills";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
+import type { Attachment } from "@/types/attachment/attachment";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
@@ -48,6 +51,7 @@ export type MentionTypeFilter =
   | "prompt"
   | "agent"
   | "knowledgebase"
+  | "attachment"
   | "action";
 
 const TYPE_FILTER_ALIASES: Record<string, MentionTypeFilter> = {
@@ -62,6 +66,10 @@ const TYPE_FILTER_ALIASES: Record<string, MentionTypeFilter> = {
   knowledgebase: "knowledgebase",
   knowledgebases: "knowledgebase",
   kb: "knowledgebase",
+  attachment: "attachment",
+  attachments: "attachment",
+  file: "attachment",
+  files: "attachment",
   action: "action",
   actions: "action",
 };
@@ -83,11 +91,33 @@ function parseMentionQuery(query: string): {
     return { typeFilter: null, searchQuery: trimmed };
   }
   const [, firstToken, rest = ""] = match;
-  const typeFilter = TYPE_FILTER_ALIASES[firstToken] ?? null;
+  const typeFilter = Object.hasOwn(TYPE_FILTER_ALIASES, firstToken)
+    ? TYPE_FILTER_ALIASES[firstToken]
+    : null;
   if (typeFilter) {
     return { typeFilter, searchQuery: rest.trim() };
   }
   return { typeFilter: null, searchQuery: trimmed };
+}
+
+function formatMentionInsertText(item: MentionItem): string | null {
+  if (isActionItem(item)) return null;
+  if (isSkillItem(item)) return normalizeSlashToken(item.name);
+  if (isPromptItem(item)) {
+    return item.isMcp
+      ? normalizeSlashToken(item.name)
+      : normalizeSlashToken(item.shortcut || item.title);
+  }
+  if (isAssistantItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  if (isKnowledgebaseItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  if (isAttachmentItem(item) && item.name) {
+    return normalizeSlashToken(item.name);
+  }
+  return null;
 }
 
 /**
@@ -152,12 +182,25 @@ export interface MentionActionItem {
 }
 
 /**
+ * Attachment mention item for currently attached or past chat attachments.
+ *
+ * @author Maruf Bepary
+ */
+export type MentionAttachmentItem = Attachment & {
+  isAttachment: true;
+  isMcp: false;
+  isSkill?: false;
+  source?: "current" | "past";
+};
+
+/**
  * Discriminated union of all supported mention candidates in the chat composer.
  *
  * @author Maruf Bepary
  */
 export type MentionItem =
   | MentionActionItem
+  | MentionAttachmentItem
   | MentionPromptItem
   | MentionAssistantItem
   | MentionSkillItem
@@ -292,6 +335,15 @@ function filterActionMentions(
   );
 }
 
+function filterAttachmentMentions(
+  attachments: MentionAttachmentItem[] | undefined,
+  q: string,
+): MentionAttachmentItem[] {
+  return (attachments ?? []).filter((att) =>
+    att.name.toLowerCase().includes(q),
+  );
+}
+
 export function useMentionCommands(
   input: string,
   setInput: (value: string) => void,
@@ -308,6 +360,7 @@ export function useMentionCommands(
   skillScopeContext?: SkillScopeContext,
   actions?: MentionActionItem[],
   onSelectAction?: (action: MentionActionItem) => void,
+  attachments?: MentionAttachmentItem[],
 ) {
   const prompts = useAppStore((state) => state.prompts);
   const agents = useAppStore((state) => state.agents);
@@ -426,6 +479,10 @@ export function useMentionCommands(
       results.push(...filterKbMentions(kbs, q));
     }
 
+    if (!activeTypeFilter || activeTypeFilter === "attachment") {
+      results.push(...filterAttachmentMentions(attachments, q));
+    }
+
     if (!activeTypeFilter || activeTypeFilter === "action") {
       results.push(...filterActionMentions(actions, q));
     }
@@ -438,6 +495,7 @@ export function useMentionCommands(
     mcpPrompts,
     agents,
     kbs,
+    attachments,
     actions,
     openTrigger,
     selectedServerIds,
@@ -466,10 +524,20 @@ export function useMentionCommands(
         const hasNewlineAfterTrigger = value
           .slice(triggerIndex, pos)
           .includes("\n");
+        const query = value.slice(triggerIndex + 1, pos);
+        const queryHasWhitespace = /\s/.test(query);
+        const firstToken = query.trimStart().split(/\s+/)[0]?.toLowerCase();
+        const isTypeFilterQuery =
+          firstToken !== undefined &&
+          Object.hasOwn(TYPE_FILTER_ALIASES, firstToken);
 
-        if ((isStartOfLine || isAfterSpace) && !hasNewlineAfterTrigger) {
+        if (
+          (isStartOfLine || isAfterSpace) &&
+          !hasNewlineAfterTrigger &&
+          (!queryHasWhitespace || isTypeFilterQuery)
+        ) {
           setOpenTrigger("/");
-          setCommandQuery(value.slice(triggerIndex + 1, pos));
+          setCommandQuery(query);
           setSelectedIndex(0);
         } else {
           setOpenTrigger(null);
@@ -489,8 +557,13 @@ export function useMentionCommands(
       const triggerIndex = textBeforeCursor.lastIndexOf(openTrigger);
 
       if (triggerIndex !== -1) {
+        const mentionText = formatMentionInsertText(item);
+        const insertion = mentionText ? `${mentionText} ` : "";
+        const nextCursor = triggerIndex + insertion.length;
         const newInput =
-          input.slice(0, triggerIndex) + input.slice(cursorPosition);
+          input.slice(0, triggerIndex) +
+          insertion +
+          input.slice(cursorPosition);
 
         setInput(newInput);
 
@@ -516,7 +589,7 @@ export function useMentionCommands(
         setTimeout(() => {
           if (textareaRef.current) {
             textareaRef.current.focus();
-            textareaRef.current.setSelectionRange(triggerIndex, triggerIndex);
+            textareaRef.current.setSelectionRange(nextCursor, nextCursor);
           }
         }, 0);
       }

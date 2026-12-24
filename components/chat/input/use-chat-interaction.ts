@@ -7,6 +7,7 @@ import { useChatPromptSelection } from "@/components/chat/input/use-chat-prompt-
 import { useChatSubmit } from "@/components/chat/input/use-chat-submit";
 import {
   type MentionActionItem,
+  type MentionAttachmentItem,
   useMentionCommands,
 } from "@/hooks/chat/use-mention-commands";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
@@ -255,6 +256,37 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     [canCompact, props.isLoading, props.onCompact, services.modelId],
   );
 
+  const mentionableAttachments = useMemo<MentionAttachmentItem[]>(() => {
+    const seen = new Set<string>();
+    const result: MentionAttachmentItem[] = [];
+
+    for (const att of attachments.attachments) {
+      if (seen.has(att.id)) continue;
+      seen.add(att.id);
+      result.push({
+        ...att,
+        isAttachment: true,
+        isMcp: false,
+        source: "current",
+      });
+    }
+
+    for (const msg of props.thread ?? []) {
+      for (const att of msg.attachments ?? []) {
+        if (seen.has(att.id)) continue;
+        seen.add(att.id);
+        result.push({
+          ...att,
+          isAttachment: true,
+          isMcp: false,
+          source: "past",
+        });
+      }
+    }
+
+    return result;
+  }, [attachments.attachments, props.thread]);
+
   const mentions = useMentionCommands(
     input,
     setInput,
@@ -271,6 +303,7 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     skillScopeContext,
     mentionActions,
     handleSelectAction,
+    mentionableAttachments,
   );
 
   const { setSubagentsEnabled, setSelectedSubagentIds } = selections;
@@ -363,6 +396,7 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
 
   return {
     attachments,
+    mentionableAttachments,
     selections,
     selectedSkillTokens,
     availableSkillCount,
