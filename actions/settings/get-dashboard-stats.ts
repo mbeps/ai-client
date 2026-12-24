@@ -31,9 +31,9 @@ import type {
   DashboardStats,
   KbDocumentStats,
   KbDocumentStatus,
-  WorkflowRunStatus,
   WorkflowTranslationStatus,
 } from "@/types/settings/dashboard-stats";
+import type { WorkflowRunStatus } from "@/types/workflows/workflow";
 
 const ACTIVITY_WINDOW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;

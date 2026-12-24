@@ -20,10 +20,7 @@ import { PageHeader } from "@/components/page-header";
 import { PromptContentTab } from "@/components/prompt/prompt-content-tab";
 import { PromptDetailsTab } from "@/components/prompt/prompt-details-tab";
 import { PromptExportTab } from "@/components/prompt/prompt-export-tab";
-import {
-  type PromptFormValues,
-  promptFormSchema,
-} from "@/components/prompt/prompt-form";
+import { promptFormSchema } from "@/components/prompt/prompt-form";
 import { PromptScopeTab } from "@/components/prompt/prompt-scope-tab";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { PageContainer } from "@/components/shared/page-container";
@@ -39,6 +36,7 @@ import { ROUTES } from "@/config/routes";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 
 /**
  * Prompt editor page — client component for viewing and editing a single prompt.

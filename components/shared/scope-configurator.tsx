@@ -2,25 +2,11 @@
 
 import { Bot, FolderOpen, Globe, SlidersHorizontal } from "lucide-react";
 import * as React from "react";
-import {
-  EntityMultiSelect,
-  type EntitySelectItem,
-} from "@/components/shared/entity-multi-select";
+import { EntityMultiSelect } from "@/components/shared/entity-multi-select";
 import { Badge } from "@/components/ui/badge";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
-
-export interface ScopeConfiguratorProps {
-  projectIds: string[];
-  onProjectIdsChange: (ids: string[]) => void;
-  agentIds: string[];
-  onAgentIdsChange: (ids: string[]) => void;
-  disabled?: boolean;
-  projects?: EntitySelectItem[];
-  agents?: EntitySelectItem[];
-  className?: string;
-  description?: string;
-}
+import type { ScopeConfiguratorProps } from "@/types/components/shared/scope-configurator";
 
 /**
  * Unified scope configuration component allowing selection of Global availability

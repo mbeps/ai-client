@@ -1,13 +1,5 @@
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
-
-/** Workspace entity domains that can be mutated by chat tools. */
-export type WorkspaceChangeDomain =
-  | "skills"
-  | "projects"
-  | "agents"
-  | "prompts"
-  | "workflows"
-  | "memories";
+import type { WorkspaceChangeDomain } from "@/types/lib/chat/extract-workspace-changes";
 
 const TOOL_DOMAIN_MAP: Record<string, WorkspaceChangeDomain | undefined> = {
   manage_skill: "skills",

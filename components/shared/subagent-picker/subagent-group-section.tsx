@@ -5,13 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { Agent } from "@/types/agent/agent";
-
-export interface SubagentGroup {
-  id: "builtin" | "custom";
-  name: string;
-  isBuiltIn: boolean;
-  items: Agent[];
-}
+import type { SubagentGroupSectionProps } from "@/types/components/shared/subagent-picker/subagent-group-section";
 
 interface SubagentCardItemProps {
   agent: Agent;
@@ -68,17 +62,6 @@ function SubagentCardItem({
       </div>
     </label>
   );
-}
-
-export interface SubagentGroupSectionProps {
-  group: SubagentGroup;
-  isExpanded: boolean;
-  selectedSet: Set<string>;
-  disabled: boolean;
-  columns?: 1 | 2;
-  onToggleExpand: (groupId: string) => void;
-  onToggleAgent: (agentId: string) => void;
-  onBulkSelect: (targetIds: string[], select: boolean) => void;
 }
 
 /**

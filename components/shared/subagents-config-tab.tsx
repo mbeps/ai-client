@@ -4,24 +4,7 @@ import { AlertCircle, Loader2, Save } from "lucide-react";
 import { SubagentPicker } from "@/components/shared/subagent-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { Agent } from "@/types/agent/agent";
-
-/**
- * Props for the SubagentsConfigTab component.
- */
-export interface SubagentsConfigTabProps {
-  title?: string;
-  description?: string;
-  agentId?: string;
-  agents: Agent[];
-  selectedSubagentIds: string[];
-  onToggleSubagent: (subagentId: string) => void;
-  usedByCount?: number;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  disabled?: boolean;
-}
+import type { SubagentsConfigTabProps } from "@/types/components/shared/subagents-config-tab";
 
 /**
  * Shared subagents linking tab for an Agent or Project.

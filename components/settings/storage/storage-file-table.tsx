@@ -46,7 +46,7 @@ import {
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { formatStorageTotal } from "@/lib/utils/format-file-size";
-import type { StorageItemRef } from "@/schemas/settings/storage";
+import type { StorageItemRef } from "@/types/schemas/settings/storage";
 import type {
   StorageFileCategory,
   StorageItem,

@@ -5,8 +5,8 @@ import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-
 import { executeToolDownloadFallback } from "@/lib/chat/tool-download-fallback";
 import { cleanupOrphanScratchpadIfMissing } from "@/lib/inngest/chat-response/complete-assistant-response/cleanup-orphan-scratchpad";
 import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
-import type { CompleteAssistantResponseParams } from "@/lib/inngest/chat-response/complete-assistant-response/types/complete-assistant-response-params";
 import { getLogger } from "@/lib/logger";
+import type { CompleteAssistantResponseParams } from "@/types/chat/complete-assistant-response-params";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
 

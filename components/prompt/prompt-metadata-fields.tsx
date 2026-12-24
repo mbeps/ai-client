@@ -1,7 +1,5 @@
 "use client";
 
-import type { UseFormReturn } from "react-hook-form";
-import type { PromptFormValues } from "@/components/prompt/prompt-form";
 import {
   FormControl,
   FormDescription,
@@ -11,13 +9,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-
-/**
- * Props for the PromptMetadataFields component.
- */
-export interface PromptMetadataFieldsProps {
-  form: UseFormReturn<PromptFormValues>;
-}
+import type { PromptMetadataFieldsProps } from "@/types/components/prompt/prompt-metadata-fields";
 
 /**
  * Shared Title and Slash Command Shortcut form fields for prompt creation and editing.

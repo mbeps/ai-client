@@ -7,18 +7,7 @@ import {
 } from "@/components/chat/message/canvas-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
-
-export interface PanelEmptyStateProps {
-  artifacts: ArtifactData[];
-  onOpenArtifactTab?: (artifactId: string) => void;
-  canOpenForks?: boolean;
-  forkCount?: number;
-  onOpenForksTab?: () => void;
-  canOpenFiles?: boolean;
-  fileCount?: number;
-  onOpenFilesTab?: () => void;
-}
+import type { PanelEmptyStateProps } from "@/types/components/chat/panel-empty-state";
 
 /**
  * Empty state for the chat right sidebar displaying buttons for each

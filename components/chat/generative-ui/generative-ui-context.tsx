@@ -1,38 +1,16 @@
 "use client";
 
-import type { StateStore } from "@json-render/react";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-
-/** Workflow review gate bridge exposed to interactive UI blocks during a paused run. */
-export interface WorkflowGateContextValue {
-  active: boolean;
-  isSubmitting: boolean;
-  activeArtifactId?: string | null;
-  stateStore?: StateStore;
-  onSubmit: (
-    decision: "approve" | "reject",
-    state: Record<string, unknown>,
-  ) => Promise<void> | void;
-}
-
-export interface GenerativeUIContextValue {
-  sendMessage?: (prompt: string) => Promise<void> | void;
-  isStreaming: boolean;
-  workflowGate?: WorkflowGateContextValue;
-}
+import type {
+  GenerativeUIContextValue,
+  GenerativeUIProviderProps,
+} from "@/types/components/chat/generative-ui/generative-ui-context";
 
 const GenerativeUIContext = createContext<GenerativeUIContextValue>({
   isStreaming: false,
 });
 
 const WorkflowGateTargetContext = createContext<boolean>(false);
-
-export interface GenerativeUIProviderProps {
-  sendMessage?: (prompt: string) => Promise<void> | void;
-  isStreaming?: boolean;
-  workflowGate?: WorkflowGateContextValue;
-  children: ReactNode;
-}
 
 /**
  * Provides chat follow-up dispatch, streaming state, and optional workflow

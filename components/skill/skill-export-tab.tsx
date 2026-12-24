@@ -9,19 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-/**
- * Props for the SkillExportTab component.
- *
- * @author Maruf Bepary
- */
-export interface SkillExportTabProps {
-  onExport: () => Promise<void> | void;
-  isExporting: boolean;
-  onExportJson?: () => Promise<void> | void;
-  isExportingJson?: boolean;
-  skillName: string;
-}
+import type { SkillExportTabProps } from "@/types/components/skill/skill-export-tab";
 
 /**
  * Skill export tab component allowing users to download the complete skill package as a zip bundle

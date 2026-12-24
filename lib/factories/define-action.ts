@@ -8,6 +8,11 @@ import { fail } from "@/lib/result/fail";
 import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
 import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
 import type { AppError } from "@/types/error/app-error";
+import type {
+  ActionError,
+  ActionHandler,
+  DefineActionOptions,
+} from "@/types/lib/factories/define-action";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions"]);
@@ -20,36 +25,6 @@ function isPgUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const record = error as { code?: unknown; cause?: { code?: unknown } };
   return record.code === "23505" || record.cause?.code === "23505";
-}
-
-export type ActionHandler<
-  TArgs extends readonly unknown[],
-  TResult,
-  TError extends AppError,
-> = (...args: TArgs) => Promise<Result<TResult, TError>>;
-
-export type ActionError<TError extends AppError> =
-  | TError
-  | { readonly code: typeof ERROR_CODE.UNAUTHORIZED; readonly message: string }
-  | {
-      readonly code: typeof ERROR_CODE.INVALID_INPUT;
-      readonly message: string;
-      readonly issues: string[];
-    }
-  | { readonly code: typeof ERROR_CODE.CONFLICT; readonly message: string }
-  | {
-      readonly code: typeof ERROR_CODE.STORAGE_LIMIT_EXCEEDED;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.INTERNAL;
-      readonly message: string;
-      readonly ref: string;
-    };
-
-export interface DefineActionOptions {
-  /** Allow this action to execute even when the current user's storage is at or above limit. */
-  allowWhenStorageFull?: boolean;
 }
 
 /**

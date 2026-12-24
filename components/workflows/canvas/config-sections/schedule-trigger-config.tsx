@@ -21,9 +21,9 @@ import {
   isValidCronExpression,
   isValidTimeZone,
   parsePresetFromCron,
-  type SchedulePreset,
 } from "@/lib/workflows/schedule-cron";
-import type { ScheduleTriggerNodeData } from "@/types/workflows/workflow";
+import type { ScheduleTriggerConfigProps } from "@/types/components/workflows/canvas/config-sections/schedule-trigger-config";
+import type { SchedulePreset } from "@/types/lib/workflows/schedule-cron";
 
 const DEFAULT_PRESET: SchedulePreset = {
   frequency: "daily",
@@ -76,12 +76,6 @@ function getScheduleStatusText(
   if (!enabled) return "Paused — enable to schedule future runs.";
   if (nextRun) return `Next: ${formatNextRunPreview(nextRun, timezone)}`;
   return "No upcoming run computed.";
-}
-
-/** Props for {@link ScheduleTriggerConfig}. */
-export interface ScheduleTriggerConfigProps {
-  data: ScheduleTriggerNodeData;
-  onChange: (updates: Partial<ScheduleTriggerNodeData>) => void;
 }
 
 /**

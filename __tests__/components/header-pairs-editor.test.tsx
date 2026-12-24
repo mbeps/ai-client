@@ -1,9 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  HeaderPairsEditor,
-  type HeaderPair,
-} from "@/components/mcp/header-pairs-editor";
+import { HeaderPairsEditor } from "@/components/mcp/header-pairs-editor";
+import type { HeaderPair } from "@/types/components/mcp/header-pairs-editor";
 
 describe("HeaderPairsEditor", () => {
   it("renders empty state message when no pairs exist", () => {

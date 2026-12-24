@@ -15,16 +15,14 @@ import {
   SidebarTabsContent,
   SidebarTabsList,
 } from "@/components/shared/sidebar-tabs";
-import {
-  CreateSkillForm,
-  type CreateSkillFormValues,
-} from "@/components/skill/create-skill-form";
+import { CreateSkillForm } from "@/components/skill/create-skill-form";
 import { SkillBundleUploader } from "@/components/skill/skill-bundle-uploader";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { createSkillSchema } from "@/schemas/skill/skill";
+import type { CreateSkillFormValues } from "@/types/components/skill/create-skill-form";
 
 /**
  * Dedicated page for creating or importing Agent Skills.

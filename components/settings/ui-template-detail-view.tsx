@@ -30,11 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/config/routes";
 import { extractStateKeySummary } from "@/lib/generative-ui/template-utils";
 import { scrubDefaultStateValues } from "@/schemas/ui-template/ui-template-schema";
-import type { UiTemplateItem } from "@/types/ui-template/ui-template";
-
-export interface UiTemplateDetailViewProps {
-  template: UiTemplateItem;
-}
+import type { UiTemplateDetailViewProps } from "@/types/components/settings/ui-template-detail-view";
 
 const BACK_HREF = `${ROUTES.SETTINGS.INTERACTIVE_UI.path}?tab=saved`;
 

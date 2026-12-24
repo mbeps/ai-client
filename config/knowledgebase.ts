@@ -40,5 +40,3 @@ export const KB_RELATION_TYPES = [
   "contradicts",
   "depicts",
 ] as const;
-
-export type KbRelationType = (typeof KB_RELATION_TYPES)[number];

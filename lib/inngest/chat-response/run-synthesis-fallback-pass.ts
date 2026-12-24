@@ -1,8 +1,8 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
-import type { SynthesisFallbackParams } from "@/lib/inngest/chat-response/chat-response-types";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
+import type { SynthesisFallbackParams } from "@/types/chat/chat-response-types";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
 

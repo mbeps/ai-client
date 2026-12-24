@@ -15,19 +15,11 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
+import type { RenderUiConfigProps } from "@/types/components/workflows/canvas/config-sections/render-ui-config";
 import type { UiTemplateItem } from "@/types/ui-template/ui-template";
-import type {
-  RenderUiNodeData,
-  RenderUiStateBinding,
-} from "@/types/workflows/workflow";
+import type { RenderUiStateBinding } from "@/types/workflows/workflow";
 
 const MAX_STATE_BINDINGS = 50;
-
-/** Props for {@link RenderUiConfig}. */
-export interface RenderUiConfigProps {
-  data: RenderUiNodeData;
-  onChange: (updates: Partial<RenderUiNodeData>) => void;
-}
 
 function buildBindingsForTemplate(
   template: UiTemplateItem,

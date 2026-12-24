@@ -8,22 +8,10 @@ import {
   parseInternalToolApprovals,
   resolveInternalToolApproval,
 } from "@/config/tool-approval";
-import type {
-  INTERNAL_TOOL_CATALOGUE,
-  InternalToolCategory,
-} from "@/config/tools";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { InternalToolsGridProps } from "@/types/components/settings/internal-tools-grid";
 import type { ToolPermissionMode } from "@/types/tool/approval";
-
-type CatalogueEntry = (typeof INTERNAL_TOOL_CATALOGUE)[number];
-
-/**
- * Props for {@link InternalToolsGrid}.
- */
-export interface InternalToolsGridProps {
-  groups: [InternalToolCategory, CatalogueEntry[]][];
-}
 
 const PERMISSION_TOAST_MESSAGE: Record<ToolPermissionMode, string> = {
   auto: "Tool set to auto-approve",

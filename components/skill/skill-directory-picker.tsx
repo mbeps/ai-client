@@ -19,30 +19,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { buildSkillTree } from "@/lib/skills/build-skill-tree";
-import type { SkillBundledFile } from "@/types/skill/skill";
-
-/**
- * Props for the SkillDirectoryPicker component.
- *
- * @author Maruf Bepary
- */
-export interface SkillDirectoryPickerProps {
-  files: SkillBundledFile[];
-  selectedPath: string;
-  onSelectFile: (path: string) => void;
-  onCreateFile: (path: string, initialContent?: string) => void;
-  onCreateFolder: (folderPath: string) => void;
-  onRenameFile: (oldPath: string, newPath: string) => void;
-  onDeleteFile: (path: string) => void;
-  onRenameFolder: (oldPrefix: string, newPrefix: string) => void;
-  onDeleteFolder: (folderPath: string) => void;
-  onMoveFile: (sourcePath: string, targetFolder: string) => boolean | undefined;
-  emptyFolders?: string[];
-  externalMoveFile?: string | null;
-  onClearExternalMoveFile?: () => void;
-  externalRenameFile?: string | null;
-  onClearExternalRenameFile?: () => void;
-}
+import type { SkillDirectoryPickerProps } from "@/types/components/skill/skill-directory-picker";
 
 type ActiveDirectoryDialog =
   | { type: "none" }

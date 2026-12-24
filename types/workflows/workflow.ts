@@ -1,7 +1,8 @@
-import { ARTIFACT_TYPES, type ArtifactType } from "@/config/artifacts";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import { ARTIFACT_TYPES } from "@/config/artifacts";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ArtifactType } from "@/types/config/artifacts";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 

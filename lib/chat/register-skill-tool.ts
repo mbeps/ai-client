@@ -5,16 +5,7 @@ import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import { db } from "@/drizzle/db";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { formatBundledFilesSection } from "@/lib/skills/format-active-skill";
-
-/**
- * Scope context used to constrain dynamic skill loading to active entity or global skills.
- *
- * @author Maruf Bepary
- */
-export interface SkillToolScopeContext {
-  projectId?: string | null;
-  agentId?: string | null;
-}
+import type { SkillToolScopeContext } from "@/types/lib/chat/register-skill-tool";
 
 /**
  * Registers the internal `load_skill` tool so the model can dynamically load full instructions

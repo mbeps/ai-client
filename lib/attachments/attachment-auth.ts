@@ -1,20 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { type Attachment, attachment } from "@/drizzle/schemas/chat-schema";
+import { attachment } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
-
-/**
- * Represents authorized attachment context.
- *
- * @author Maruf Bepary
- */
-export interface AuthorizedAttachmentContext {
-  userId: string;
-  attachment: Attachment;
-}
+import type { AuthorizedAttachmentContext } from "@/types/lib/attachments/attachment-auth";
 
 /**
  * Validates session authentication and asserts user ownership over an attachment.

@@ -112,5 +112,3 @@ export const skillSchema = z.object({
   createdAt: dateField,
   updatedAt: dateField,
 });
-
-export type UpdateSkillInput = z.infer<typeof updateSkillSchema>;

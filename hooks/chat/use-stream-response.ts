@@ -28,9 +28,9 @@ import { executeStopStream } from "@/hooks/chat/stream/use-stream-stop";
 import { useStreamWatchdog } from "@/hooks/chat/stream/use-stream-watchdog";
 import { useApiError } from "@/hooks/use-api-error";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { ToolResult } from "@/types/chat/tool-result";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalDecision, ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 

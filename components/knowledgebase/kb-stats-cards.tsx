@@ -16,19 +16,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { formatStorageTotal } from "@/lib/utils/format-file-size";
-import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
-import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
-
-/**
- * Represents kb stats cards props.
- *
- * @author Maruf Bepary
- */
-export interface KbStatsCardsProps {
-  kb: KnowledgebaseRow;
-  documents: KbDocumentRow[];
-  onReindex: () => Promise<void> | void;
-}
+import type { KbStatsCardsProps } from "@/types/components/knowledgebase/kb-stats-cards";
 
 /**
  * Metric summary cards for a Knowledge Base: documents count, storage usage, index status, and timestamps.

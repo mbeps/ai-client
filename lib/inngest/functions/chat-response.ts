@@ -46,10 +46,7 @@ import { validateModelCapabilities } from "@/lib/inngest/chat-response/chat-exec
 import { persistAbortedAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/persist-aborted-assistant-response";
 import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
 import { setupChatMcpTools } from "@/lib/inngest/chat-response/setup-chat-mcp-tools";
-import {
-  type ExecutionAccumulator,
-  executeModelStreamPipeline,
-} from "@/lib/inngest/chat-response/stream-pipeline";
+import { executeModelStreamPipeline } from "@/lib/inngest/chat-response/stream-pipeline";
 import { buildOrchestratorToolSet } from "@/lib/inngest/chat-response/tool-set-builder";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
@@ -58,7 +55,8 @@ import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import { wrapSubagentToolsWithApproval } from "@/lib/subagents/wrap-subagent-tools-with-approval";
 import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import { buildWorkflowBuilderSystemPrompt } from "@/lib/workflows/build-workflow-builder-prompt";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ExecutionAccumulator } from "@/types/lib/inngest/chat-response/stream-pipeline";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);

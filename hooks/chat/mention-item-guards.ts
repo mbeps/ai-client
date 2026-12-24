@@ -6,7 +6,7 @@ import type {
   MentionKnowledgebaseItem,
   MentionPromptItem,
   MentionSkillItem,
-} from "@/hooks/chat/use-mention-commands";
+} from "@/types/hooks/chat/use-mention-commands";
 
 /**
  * Type guard for MentionAttachmentItem.

@@ -10,18 +10,7 @@ import { NodeStatusIndicator } from "@/components/workflows/canvas/node-status-i
 import { createInlineReasoningParser } from "@/lib/chat/stream/inline-reasoning-parser";
 import { cn } from "@/lib/utils";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type {
-  WorkflowNode,
-  WorkflowNodeRunState,
-} from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunNodeCard}. */
-export interface WorkflowRunNodeCardProps {
-  node: WorkflowNode;
-  state?: WorkflowNodeRunState;
-  isSelected: boolean;
-  onClick: () => void;
-}
+import type { WorkflowRunNodeCardProps } from "@/types/components/workflows/run/workflow-run-node-card";
 
 /**
  * Separates inline reasoning tags (e.g. `<think>...</think>`) from markdown reply content.

@@ -12,23 +12,13 @@ import { Button } from "@/components/ui/button";
 import {
   computeFitCamera,
   findNodeAtPoint,
-  type GraphCamera,
-  type PositionedGraphNode,
   worldToScreen,
 } from "@/lib/knowledgebase/force-graph-layout";
-import type { KbGraphEdge } from "@/types/knowledgebase/kb-graph-data";
-
-/** Props for {@link KbForceGraph}. */
-export interface KbForceGraphProps {
-  nodes: PositionedGraphNode[];
-  edges: KbGraphEdge[];
-  adjacency: Map<string, Set<string>>;
-  selectedDocId: string | null;
-  onSelectDocId: (docId: string | null) => void;
-  /** Incrementing `seq` re-centers even when focusing the same node ID repeatedly. */
-  focusedNode?: { id: string; seq: number } | null;
-  className?: string;
-}
+import type { KbForceGraphProps } from "@/types/components/knowledgebase/kb-force-graph";
+import type {
+  GraphCamera,
+  PositionedGraphNode,
+} from "@/types/lib/knowledgebase/force-graph-layout";
 
 /**
  * Interactive HTML5 Canvas force-directed graph component inspired by Graphify.

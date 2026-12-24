@@ -1,9 +1,8 @@
 "use client";
 
-import { ChevronLeft, LogOut, type LucideIcon } from "lucide-react";
+import { ChevronLeft, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type * as React from "react";
 import { toast } from "sonner";
 import { MobileSidebarDrawer } from "@/components/sidebar/mobile-sidebar-drawer";
 import {
@@ -22,25 +21,7 @@ import {
 import { ROUTES } from "@/config/routes";
 import { authClient } from "@/lib/auth/auth-client";
 import { resetClientState } from "@/lib/store/reset-client-state";
-
-/**
- * Navigation item rendered in NavSidebarShell.
- */
-export interface NavSidebarItem {
-  name: string;
-  href: string;
-  icon: LucideIcon;
-}
-
-/**
- * Props for the NavSidebarShell component.
- */
-export interface NavSidebarShellProps
-  extends React.ComponentProps<typeof Sidebar> {
-  navigation: NavSidebarItem[];
-  headerContent: React.ReactNode;
-  isItemActive?: (item: NavSidebarItem, pathname: string) => boolean;
-}
+import type { NavSidebarShellProps } from "@/types/components/sidebar/nav-sidebar-shell";
 
 /**
  * Shared navigation sidebar shell for /settings and /profile sections.

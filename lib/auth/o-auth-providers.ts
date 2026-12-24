@@ -1,5 +1,6 @@
 import type { ComponentProps, ElementType } from "react";
 import { FaDiscord, FaGithub, FaGoogle } from "react-icons/fa6";
+import type { SupportedOAuthProvider } from "@/types/lib/auth/o-auth-providers";
 
 /**
  * OAuth providers enabled in the application.
@@ -13,12 +14,6 @@ export const SUPPORTED_OAUTH_PROVIDERS = [
   "github",
   "discord",
 ] as const;
-/**
- * Represents supported oauth provider.
- *
- * @author Maruf Bepary
- */
-export type SupportedOAuthProvider = (typeof SUPPORTED_OAUTH_PROVIDERS)[number];
 
 /**
  * Display metadata for each supported OAuth provider.

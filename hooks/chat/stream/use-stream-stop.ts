@@ -1,11 +1,11 @@
 import { persistMessage } from "@/actions/chats/persist-message";
 import { ROUTES } from "@/config/routes";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
-import type { StreamRefsObject } from "@/hooks/chat/stream/use-stream-types";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
+import type { StreamRefsObject } from "@/types/hooks/chat/stream/use-stream-types";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "stream"]);

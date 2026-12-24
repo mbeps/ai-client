@@ -1,22 +1,12 @@
 "use server";
 
-import { env, type RagMode } from "@/config/env";
+import { env } from "@/config/env";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { RagConfig } from "@/types/actions/knowledgebases/get-rag-config";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-/**
- * Knowledge Base RAG mode configuration exposed to client pages.
- *
- * @author Maruf Bepary
- */
-export type RagConfig = {
-  ragMode: RagMode;
-  requiresEmbedding: boolean;
-  ocrEnabled: boolean;
-};
 
 /**
  * Returns the active server RAG mode and whether embedding models are required.

@@ -1,7 +1,7 @@
 import type {
   CachedStreamStateRefs,
   CachedStreamStateSetters,
-} from "@/hooks/chat/stream/use-stream-types";
+} from "@/types/hooks/chat/stream/use-stream-types";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 type InflightStreamPayload = {

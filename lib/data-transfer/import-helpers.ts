@@ -1,20 +1,18 @@
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import type { message } from "@/drizzle/schemas/chat-schema";
 import { toEncryptedProviderValues } from "@/lib/providers/to-encrypted-provider-values";
-import {
-  type ConflictStrategy,
-  DATA_TRANSFER_SECTIONS,
-  type DataExportPayload,
-  type DataTransferSection,
-  type ExportedChatMessage,
-  type SectionImportCounts,
-} from "@/schemas/data-transfer/data-transfer";
-
-export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+import { DATA_TRANSFER_SECTIONS } from "@/schemas/data-transfer/data-transfer";
+import type { DbTransaction } from "@/types/db/db-transaction";
+import type {
+  ConflictStrategy,
+  DataExportPayload,
+  DataTransferSection,
+  ExportedChatMessage,
+  SectionImportCounts,
+} from "@/types/schemas/data-transfer/data-transfer";
 
 type ProviderRow = typeof aiProvider.$inferSelect;
 type IncomingProvider = NonNullable<DataExportPayload["providers"]>[number];
@@ -176,7 +174,7 @@ function collectNewModels(
 }
 
 async function upsertProviderRecord(
-  tx: DbTx,
+  tx: DbTransaction,
   userId: string,
   incoming: IncomingProvider,
   existing: ProviderRow | undefined,
@@ -253,7 +251,7 @@ async function upsertProviderRecord(
  * @returns Map keyed by `${providerName}::${modelId}` to the resulting `ai_model.id`.
  */
 export async function importProvidersAndModels(
-  tx: DbTx,
+  tx: DbTransaction,
   userId: string,
   providers: NonNullable<DataExportPayload["providers"]>,
   strategy: ConflictStrategy,

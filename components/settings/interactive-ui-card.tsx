@@ -14,13 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import type { InteractiveUiComponentInfo } from "@/config/interactive-ui-catalog-meta";
-
-export interface InteractiveUiCardProps {
-  component: InteractiveUiComponentInfo;
-  showPreview: boolean;
-  onTogglePreview: () => void;
-}
+import type { InteractiveUiCardProps } from "@/types/components/settings/interactive-ui-card";
 
 /**
  * Displays one supported Interactive UI component with its derived prop schema

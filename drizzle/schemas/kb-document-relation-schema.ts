@@ -7,10 +7,10 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { KbRelationType } from "@/config/knowledgebase";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { entityIdColumn } from "@/drizzle/schemas/schema-helpers";
+import type { KbRelationType } from "@/types/config/knowledgebase";
 
 /**
  * Stores bidirectional and directed relationship edges between documents in a knowledge base.

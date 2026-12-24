@@ -1,19 +1,5 @@
-import type { ScratchpadAccessMode } from "@/config/agent-guardrails";
-import type { Agent } from "@/types/agent/agent";
-
-/**
- * Metadata passed when constructing a Layer-2 delegated subagent system prompt.
- *
- * @author Maruf Bepary
- */
-export interface SubagentExecutionMetadata {
-  isSubagent: true;
-  agentRole: string;
-  agent?: Agent;
-  scratchpadAccess?: ScratchpadAccessMode;
-  scratchpadFiles?: string[];
-  preloadedSkillInstructions?: string[];
-}
+import type { ScratchpadAccessMode } from "@/types/config/agent-guardrails";
+import type { SubagentExecutionMetadata } from "@/types/lib/subagents/construct-subagent-prompt";
 
 function buildScratchpadGuideline(
   access: ScratchpadAccessMode,

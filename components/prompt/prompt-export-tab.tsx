@@ -11,11 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
-
-export interface PromptExportTabProps {
-  promptId: string;
-  promptTitle: string;
-}
+import type { PromptExportTabProps } from "@/types/components/prompt/prompt-export-tab";
 
 /**
  * Prompt export tab allowing users to download a single prompt shortcut

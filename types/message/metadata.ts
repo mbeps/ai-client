@@ -1,6 +1,6 @@
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ToolCall } from "@/types/chat/tool-call";
 import type { ToolResult } from "@/types/chat/tool-result";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
 
 /**

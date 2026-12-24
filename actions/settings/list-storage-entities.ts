@@ -21,12 +21,10 @@ import {
   compareEntities,
   rollupChatTotals,
 } from "@/lib/storage/build-storage-entities";
-import {
-  type ListStorageEntitiesInput,
-  listStorageEntitiesSchema,
-} from "@/schemas/settings/storage";
+import { listStorageEntitiesSchema } from "@/schemas/settings/storage";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { ListStorageEntitiesInput } from "@/types/schemas/settings/storage";
 import type {
   StorageEntityItem,
   StorageEntityListResult,

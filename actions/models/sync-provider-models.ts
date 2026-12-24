@@ -17,40 +17,17 @@ import { buildProviderRequestHeaders } from "@/lib/providers/build-provider-requ
 import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { ReasoningEffortFormat } from "@/schemas/providers/provider-registry";
 import { idField } from "@/schemas/shared-fields";
-import type { CommonError } from "@/types/error/common-error";
+import type {
+  SyncProviderModelsError,
+  SyncProviderModelsResult,
+} from "@/types/actions/models/sync-provider-models";
 import type { Result } from "@/types/result";
+import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
 const log = getLogger(["app", "actions", "model"]);
 
 const MAX_PROVIDER_MODELS_RESPONSE_BYTES = 10 * 1024 * 1024;
-
-export type SyncProviderModelsResult = {
-  added: number;
-  unchanged: number;
-  deleted: number;
-  limitExceeded?: boolean;
-  totalDiscovered?: number;
-};
-
-export type SyncProviderModelsError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.MODEL_MALFORMED_ID;
-      readonly message: string;
-      readonly invalidCount: number;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.UPSTREAM_HTTP;
-      readonly message: string;
-      readonly status?: number;
-      readonly url?: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
-      readonly message: string;
-    };
 
 /**
  * Raw OpenAI-compatible models API response payload.

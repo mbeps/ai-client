@@ -23,12 +23,12 @@ import {
   mergeUsage,
   normalizeUsage,
   resolveTargetAgent,
-  type SubagentUsageSummary,
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import { sanitizeSubagentOutput } from "@/lib/subagents/subagent-dispatch-tool";
 import { SUBAGENT_ROLES } from "@/lib/subagents/subagent-role";
 import type { Agent } from "@/types/agent/agent";
-import type { ToolPermissionMode } from "@/types/tool/approval";
+import type { CreateSubagentDispatchToolParams } from "@/types/lib/subagents/create-subagent-dispatch-tool";
+import type { MessageUsage } from "@/types/message/metadata";
 
 const log = getLogger(["app", "subagents", "dispatch"]);
 
@@ -98,31 +98,6 @@ function createConcurrencySemaphore(limit: number) {
   };
 
   return { acquire };
-}
-
-/**
- * Parameters for creating the unified `delegate_task` dispatch tool.
- *
- * @author Maruf Bepary
- */
-export interface CreateSubagentDispatchToolParams {
-  defaultModel: LanguageModel;
-  customWorkerModel?: LanguageModel;
-  availableTools: ToolSet;
-  scratchpadContext?: { chatId: string; messageId: string };
-  allowedSubagents?: readonly Agent[];
-  resolveModelById?: (
-    modelId: string,
-    reasoningEffort?: string | null,
-  ) => Promise<LanguageModel | undefined> | LanguageModel | undefined;
-  buildIsolatedTools?: (agent: Agent) => Promise<ToolSet> | ToolSet;
-  buildKnowledgebaseTools?: (kbIds: string[]) => Promise<ToolSet> | ToolSet;
-  resolveSkillPromptSections?: (
-    targetAgent: Agent,
-  ) => Promise<string[]> | string[];
-  wrapSubagentTools?: (workerTools: ToolSet, targetAgent: Agent) => ToolSet;
-  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
-  maxConcurrentSubagents?: number;
 }
 
 interface AssembleWorkerToolsParams {
@@ -210,7 +185,7 @@ async function assembleWorkerTools({
 
 interface SubagentSynthesisState {
   lastChunk: UIMessage;
-  totalUsage?: SubagentUsageSummary;
+  totalUsage?: MessageUsage;
   finalFinishReason?: string;
 }
 
@@ -294,7 +269,7 @@ function attachFinalSubagentMetadata(
     stepCount?: number;
     maxSteps: number;
     finalFinishReason?: string;
-    totalUsage?: SubagentUsageSummary;
+    totalUsage?: MessageUsage;
   },
 ): UIMessage {
   const existingMeta =

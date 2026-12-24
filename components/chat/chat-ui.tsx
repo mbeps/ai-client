@@ -9,10 +9,7 @@ import { AgentBar } from "@/components/chat/agent-bar";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { CanvasReopenButton } from "@/components/chat/canvas-reopen-button";
 import { ChatFilesPanel } from "@/components/chat/chat-files-panel";
-import {
-  type ChatComposerSelections,
-  ChatInput,
-} from "@/components/chat/chat-input";
+import { ChatInput } from "@/components/chat/chat-input";
 import { ForkOriginBar } from "@/components/chat/fork-origin-bar";
 import { ForksPanel } from "@/components/chat/forks-panel";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
@@ -41,10 +38,7 @@ import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
-import {
-  type ChatFileItem,
-  collectChatFiles,
-} from "@/lib/chat/collect-chat-files";
+import { collectChatFiles } from "@/lib/chat/collect-chat-files";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
@@ -57,6 +51,8 @@ import {
   useChatToolsStore,
 } from "@/lib/store/use-chat-tools-store";
 import type { Chat } from "@/types/chat/chat";
+import type { ChatComposerSelections } from "@/types/components/chat/chat-input";
+import type { ChatFileItem } from "@/types/lib/chat/collect-chat-files";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
 function useChatScrollToBottom() {

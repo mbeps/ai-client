@@ -2,11 +2,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2Icon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
+import type { SpinnerProps } from "@/types/components/ui/spinner";
+
 
 /**
  * Size variants for the Spinner component.
  */
-const spinnerVariants = cva("text-muted-foreground animate-spin", {
+export const spinnerVariants = cva("text-muted-foreground animate-spin", {
   variants: {
     size: {
       default: "size-6",
@@ -20,12 +22,6 @@ const spinnerVariants = cva("text-muted-foreground animate-spin", {
   },
 });
 
-export interface SpinnerProps
-  extends React.ComponentProps<"svg">,
-    VariantProps<typeof spinnerVariants> {
-  /** Accessible label for screen readers. Defaults to "Loading...". */
-  label?: string;
-}
 
 /**
  * Accessible loading spinner component based on Shadcn UI patterns and Lucide icons.

@@ -20,13 +20,17 @@ import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { Switch } from "@/components/ui/switch";
 import { createSkillSchema } from "@/schemas/skill/skill";
+import type {
+  CreateSkillFormProps,
+  CreateSkillFormValues,
+} from "@/types/components/skill/create-skill-form";
 
 /**
  * Validation schema for create skill form schema.
  *
  * @author Maruf Bepary
  */
-const createSkillFormSchema = z.object({
+export const createSkillFormSchema = z.object({
   name: createSkillSchema.shape.name,
   displayName: createSkillSchema.shape.displayName,
   description: createSkillSchema.shape.description,
@@ -37,37 +41,11 @@ const createSkillFormSchema = z.object({
 });
 
 /**
- * Represents create skill form values.
- *
- * @author Maruf Bepary
- */
-export type CreateSkillFormValues = z.infer<typeof createSkillFormSchema>;
-/**
  * Represents create skill form input values.
  *
  * @author Maruf Bepary
  */
 type CreateSkillFormInputValues = z.input<typeof createSkillFormSchema>;
-
-/**
- * Represents create skill form props.
- *
- * @author Maruf Bepary
- */
-export interface CreateSkillFormProps {
-  /** Default initial form values */
-  defaultValues?: Partial<CreateSkillFormValues>;
-  /** Callback fired when the valid form is submitted */
-  onSubmit: (values: CreateSkillFormValues) => Promise<void> | void;
-  /** Callback fired when the cancel button is clicked */
-  onCancel?: () => void;
-  /** Whether the creation action is actively running */
-  isSubmitting?: boolean;
-  /** Pre-populate scope with a specific project */
-  defaultProjectId?: string;
-  /** Pre-populate scope with a specific assistant */
-  defaultAssistantId?: string;
-}
 
 /**
  * Form component for authoring a new Agent Skill with metadata and instructions.

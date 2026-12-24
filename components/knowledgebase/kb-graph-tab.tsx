@@ -32,17 +32,8 @@ import {
   computeForceGraphLayout,
   DOCUMENT_TYPE_COLORS,
 } from "@/lib/knowledgebase/force-graph-layout";
+import type { KbGraphTabProps } from "@/types/components/knowledgebase/kb-graph-tab";
 import type { KbGraphData } from "@/types/knowledgebase/kb-graph-data";
-
-/**
- * Properties for {@link KbGraphTab}.
- *
- * @author Maruf Bepary
- */
-export interface KbGraphTabProps {
-  /** Unique identifier of the knowledge base to visualize. */
-  kbId: string;
-}
 
 const GRAPH_RELATION_FILTERS = ["all", ...KB_RELATION_TYPES] as const;
 

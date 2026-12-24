@@ -1,18 +1,7 @@
 "use client";
 
 import { WorkflowRunNodeCard } from "@/components/workflows/run/workflow-run-node-card";
-import type {
-  WorkflowNode,
-  WorkflowNodeRunState,
-} from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunTimeline}. */
-export interface WorkflowRunTimelineProps {
-  nodes: WorkflowNode[];
-  nodeStates: Record<string, WorkflowNodeRunState>;
-  selectedNodeId: string | null;
-  onSelectNode: (nodeId: string) => void;
-}
+import type { WorkflowRunTimelineProps } from "@/types/components/workflows/run/workflow-run-timeline";
 
 /**
  * Scrollable chronological node execution trace for a workflow run.

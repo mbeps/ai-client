@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { type MenuItem, ResponsiveMenu } from "@/components/shared/responsive-menu";
+import { ResponsiveMenu } from "@/components/shared/responsive-menu";
+import type { MenuItem } from "@/types/components/shared/responsive-menu";
 
 beforeAll(() => {
   if (typeof window !== "undefined") {

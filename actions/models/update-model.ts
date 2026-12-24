@@ -10,14 +10,12 @@ import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import {
-  type UpdateModelInput,
-  updateModelSchema,
-} from "@/schemas/providers/provider-registry";
+import { updateModelSchema } from "@/schemas/providers/provider-registry";
 import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
 import type { Result } from "@/types/result";
+import type { UpdateModelInput } from "@/types/schemas/providers/provider-registry";
 
 const log = getLogger(["app", "actions", "model"]);
 

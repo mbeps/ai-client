@@ -3,23 +3,13 @@ import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { sanitiseToolName } from "@/lib/mcp/sanitise-tool-names";
 import type { Agent } from "@/types/agent/agent";
+import type { ToolIdentityMaps } from "@/types/lib/subagents/subagent-dispatch-helpers";
+import type { MessageUsage } from "@/types/message/metadata";
 
 const INTERNAL_TOOL_ID_TO_RUNTIME_NAME: Record<string, string> = {
   [INTERNAL_TOOL_IDS.SEARCH_KNOWLEDGE_BASE]: "search_knowledge_base",
   [INTERNAL_TOOL_IDS.MANAGE_MEMORY]: "save_memory",
 };
-
-/** Server identity maps for disambiguating same-named MCP tools across servers. */
-export interface ToolIdentityMaps {
-  toolServerIdMap?: Record<string, string>;
-  toolSourceMap?: Record<string, string>;
-}
-
-export interface SubagentUsageSummary {
-  promptTokens?: number;
-  completionTokens?: number;
-  totalTokens?: number;
-}
 
 /**
  * Resolves the target subagent from `allowedSubagents` by checking `agentIdentifier`
@@ -156,7 +146,7 @@ export function createBlockedChunk(runId: string, message: string) {
 const readNum = (obj: Record<string, unknown>, ...keys: string[]) =>
   keys.map((k) => obj[k]).find((v): v is number => typeof v === "number");
 
-export function normalizeUsage(raw: unknown): SubagentUsageSummary | undefined {
+export function normalizeUsage(raw: unknown): MessageUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const obj = raw as Record<string, unknown>;
   const promptTokens = readNum(obj, "promptTokens", "inputTokens");
@@ -177,9 +167,9 @@ export function normalizeUsage(raw: unknown): SubagentUsageSummary | undefined {
 }
 
 export function mergeUsage(
-  a?: SubagentUsageSummary,
-  b?: SubagentUsageSummary,
-): SubagentUsageSummary | undefined {
+  a?: MessageUsage,
+  b?: MessageUsage,
+): MessageUsage | undefined {
   if (!a) return b;
   if (!b) return a;
   return {

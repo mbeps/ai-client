@@ -9,65 +9,21 @@ import { skill } from "@/drizzle/schemas/skill-schema";
 import { uiTemplate } from "@/drizzle/schemas/ui-template-schema";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { userSettings } from "@/drizzle/schemas/user-settings-schema";
-import {
-  type DbTx,
-  resolveConflictName,
-} from "@/lib/data-transfer/import-helpers";
-import type {
-  ConflictStrategy,
-  DataExportPayload,
-  DataTransferSection,
-  PortableModelRef,
-  SectionImportCounts,
-} from "@/schemas/data-transfer/data-transfer";
+import { resolveConflictName } from "@/lib/data-transfer/import-helpers";
 import {
   assertSkillBodyWithinBudget,
   assertSkillBundleWithinBudget,
 } from "@/schemas/skill/skill-file";
 import { scrubDefaultStateValues } from "@/schemas/ui-template/ui-template-schema";
-
-export interface ImportIdMaps {
-  projectIdMap: Map<string, string>;
-  agentIdMap: Map<string, string>;
-  skillIdMap: Map<string, string>;
-  promptIdMap: Map<string, string>;
-  chatIdMap: Map<string, string>;
-  modelKeyToId: Map<string, string>;
-}
-
-export interface OwnedEntitySets {
-  kbIds: Set<string>;
-  projectIds: Set<string>;
-  agentIds: Set<string>;
-  skillIds: Set<string>;
-  promptIds: Set<string>;
-}
-
-export interface PendingScopeLink {
-  id: string;
-  isOverwrite: boolean;
-  skillIds?: string[];
-  promptIds?: string[];
-  subagentIds?: string[];
-}
-
-export interface PendingReverseScopeLink {
-  id: string;
-  isOverwrite: boolean;
-  projectIds?: string[];
-  agentIds?: string[];
-}
-
-export interface ImportContext {
-  tx: DbTx;
-  userId: string;
-  strategy: ConflictStrategy;
-  counts: Record<DataTransferSection, SectionImportCounts>;
-  warnings: string[];
-  maps: ImportIdMaps;
-  owned: OwnedEntitySets;
-  strippedKbRefs: number;
-}
+import type {
+  ImportContext,
+  PendingReverseScopeLink,
+  PendingScopeLink,
+} from "@/types/lib/data-transfer/import-entities";
+import type {
+  DataExportPayload,
+  PortableModelRef,
+} from "@/types/schemas/data-transfer/data-transfer";
 
 /**
  * Resolves a portable `{ providerName, modelId }` reference against imported/existing models.

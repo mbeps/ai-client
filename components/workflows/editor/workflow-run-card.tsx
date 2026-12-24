@@ -6,13 +6,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
-import type { WorkflowRunItem } from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowRunCard}. */
-export interface WorkflowRunCardProps {
-  run: WorkflowRunItem;
-  workflowId: string;
-}
+import type { WorkflowRunCardProps } from "@/types/components/workflows/editor/workflow-run-card";
 
 /**
  * Clickable execution history card linking to the live workflow run workbench.

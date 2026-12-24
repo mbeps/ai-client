@@ -7,13 +7,11 @@ import { StorageEntityTable } from "@/components/settings/storage/storage-entity
 import { StorageFileTable } from "@/components/settings/storage/storage-file-table";
 import { StorageInsightsRow } from "@/components/settings/storage/storage-insights-row";
 import { StorageOverviewCard } from "@/components/settings/storage/storage-overview-card";
-import {
-  type StorageTab,
-  useStorageManager,
-} from "@/components/settings/storage/use-storage-manager";
+import { useStorageManager } from "@/components/settings/storage/use-storage-manager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { StorageTab } from "@/types/components/settings/storage/use-storage-manager";
 import type {
   StorageEntityListResult,
   StorageListResult,

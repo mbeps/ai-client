@@ -7,8 +7,8 @@ import {
   DEFAULT_TARGET_LANGUAGE,
   LANGUAGES,
 } from "@/config/languages";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 /**
  * Manages core text input, language selection, attachment, and clipboard states.

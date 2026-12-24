@@ -5,26 +5,8 @@ import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-to
 import { useChatToolsStore } from "@/lib/store/use-chat-tools-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
+import type { ChatInputSelectionsOptions } from "@/types/components/chat/input/use-chat-input-selections";
 import type { ApprovalMode } from "@/types/tool/approval";
-
-/**
- * Represents chat input selections options.
- *
- * @author Maruf Bepary
- */
-export interface ChatInputSelectionsOptions {
-  chatId?: string;
-  initialSelectedServerIds?: string[];
-  initialSelectedTools?: readonly string[] | string[];
-  initialSelectedKbs?: string[];
-  initialSelectedSkillIds?: string[];
-  onKnowledgebaseChange?: (kbIds: string[]) => void;
-  initialSubagentsEnabled?: boolean;
-  initialSubagentModelId?: string;
-  initialSubagentIds?: readonly string[] | string[];
-  initialApprovalMode?: ApprovalMode;
-  excludedInternalToolIds?: readonly string[];
-}
 
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_SET = new Set<string>();

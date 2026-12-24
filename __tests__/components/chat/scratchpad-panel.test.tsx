@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ScratchpadFile } from "@/actions/subagents/get-scratchpad";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import { ScratchpadPanel } from "@/components/chat/scratchpad-panel";
 
 vi.mock("sonner", () => ({

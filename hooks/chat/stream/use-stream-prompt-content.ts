@@ -1,9 +1,9 @@
 import { toast } from "sonner";
 import { PROMPTS } from "@/config/prompts";
-import type { BuildMetadataOptions } from "@/hooks/chat/stream/use-stream-types";
 import { resolveMcpPrompt } from "@/lib/chat/resolve-mcp-prompt";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { BuildMetadataOptions } from "@/types/hooks/chat/stream/use-stream-types";
 
 const log = getLogger(["app", "chat", "stream"]);
 

@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
-import { type WorkflowRow, workflow } from "@/drizzle/schemas/workflow-schema";
+import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -11,6 +11,7 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
 import { renameWorkflowSchema } from "@/schemas/workflows/workflow";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 

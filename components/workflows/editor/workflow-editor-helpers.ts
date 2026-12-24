@@ -1,64 +1,23 @@
-import {
-  type UploadWorkflowRunInputError,
-  uploadWorkflowRunInput,
-} from "@/actions/workflow-runs/upload-workflow-run-input";
+import { uploadWorkflowRunInput } from "@/actions/workflow-runs/upload-workflow-run-input";
 import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { UploadWorkflowRunInputError } from "@/types/actions/workflow-runs/upload-workflow-run-input";
 import type { Agent } from "@/types/agent/agent";
+import type {
+  WorkflowFormSetters,
+  WorkflowPayloadInput,
+} from "@/types/components/workflows/editor/workflow-editor-helpers";
 import type { Result } from "@/types/result";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
-  type WorkflowApprovalConfig,
-  type WorkflowCanvasConfig,
   type WorkflowEdge,
   type WorkflowNode,
   type WorkflowNodeType,
   type WorkflowWithGraph,
 } from "@/types/workflows/workflow";
-
-/** Form setters used when hydrating a loaded workflow record. */
-export interface WorkflowFormSetters {
-  setName: (name: string) => void;
-  setDescription: (desc: string) => void;
-  setGlobalContext: (ctx: string) => void;
-  setModelId: (id: string) => void;
-  setReasoningEffort?: (effort: ReasoningEffort | null) => void;
-  setTools: (tools: Set<string>) => void;
-  setSkillMode: (mode: SkillMode) => void;
-  setSkillIds: (ids: Set<string>) => void;
-  setKnowledgeBaseIds: (ids: Set<string>) => void;
-  setSubagentIds: (ids: string[]) => void;
-  setRequiresFileUpload: (requires: boolean) => void;
-  setCanvasConfig: (config: WorkflowCanvasConfig) => void;
-  setApprovalConfig: (config: WorkflowApprovalConfig) => void;
-  setWebhookSecret: (secret: string | null) => void;
-  setNodes: (nodes: WorkflowNode[]) => void;
-  setEdges: (edges: WorkflowEdge[]) => void;
-}
-
-/** State snapshot serialized for create/update workflow actions. */
-export interface WorkflowPayloadInput {
-  name: string;
-  description: string;
-  globalContext: string;
-  modelId: string;
-  reasoningEffort: ReasoningEffort | null;
-  tools: Set<string>;
-  skillMode: SkillMode;
-  skillIds: Set<string>;
-  knowledgeBaseIds: Set<string>;
-  subagentIds: string[];
-  requiresFileUpload: boolean;
-  canvasConfig: WorkflowCanvasConfig;
-  approvalConfig: WorkflowApprovalConfig;
-  nodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-}
 
 function buildUniqueVarName(prefix: string, nodes: WorkflowNode[]): string {
   const existing = new Set(nodes.map((n) => n.data.variableName));

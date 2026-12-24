@@ -1,5 +1,5 @@
 import { encrypt } from "@/lib/encryption/encrypt";
-import type { CreateMcpServer } from "@/schemas/providers/mcp-server";
+import type { CreateMcpServer } from "@/types/schemas/providers/mcp-server";
 
 /**
  * Builds the database column values object for an MCP server configuration.

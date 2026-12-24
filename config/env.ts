@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Env } from "@/types/config/env";
 
 function positiveIntEnv(defaultValue: number, min = 1) {
   return z.preprocess(
@@ -36,12 +37,7 @@ export const clientEnvSchema = z.object({
 /**
  * Supported Knowledge Base RAG retrieval and ingestion strategies.
  */
-const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
-
-/**
- * Union type of supported RAG modes.
- */
-export type RagMode = (typeof RAG_MODES)[number];
+export const RAG_MODES = ["hybrid", "vector", "file_read"] as const;
 
 /**
  * Base Zod validation schema for server environment variables.
@@ -161,20 +157,6 @@ export const serverEnvSchema = baseServerEnvSchema.superRefine((data, ctx) => {
     });
   }
 });
-
-/**
- * Inferred type of validated server-side environment variables.
- *
- * @author Maruf Bepary
- */
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
-
-/**
- * Global validated environment configuration type covering all application secrets and URLs.
- *
- * @author Maruf Bepary
- */
-export type Env = ServerEnv;
 
 /**
  * Validates environment variables according to active runtime context.

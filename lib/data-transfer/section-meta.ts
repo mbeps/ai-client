@@ -1,9 +1,5 @@
-import type { DataTransferSection } from "@/schemas/data-transfer/data-transfer";
-
-export interface DataTransferSectionMeta {
-  label: string;
-  description: string;
-}
+import type { DataTransferSectionMeta } from "@/types/lib/data-transfer/section-meta";
+import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
 /** Human-readable labels and short descriptions for every export/import section. */
 export const DATA_TRANSFER_SECTION_META: Record<

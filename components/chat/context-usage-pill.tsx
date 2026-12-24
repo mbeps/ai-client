@@ -4,12 +4,10 @@ import { Loader2, Shrink } from "lucide-react";
 import { memo, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ResponsiveDetails } from "@/components/ui/responsive-details";
-import {
-  type CalculateContextParams,
-  calculateContextUsage,
-} from "@/lib/chat/calculate-context-tokens";
+import { calculateContextUsage } from "@/lib/chat/calculate-context-tokens";
 import { formatTokens } from "@/lib/chat/format-tokens";
 import { cn } from "@/lib/utils";
+import type { CalculateContextParams } from "@/types/lib/chat/calculate-context-tokens";
 
 /**
  * Represents context usage pill props.

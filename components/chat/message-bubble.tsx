@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useCallback, useMemo, useState } from "react";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { AssistantMessageBody } from "@/components/chat/message/assistant-message-body";
 import { AttachmentGallery } from "@/components/chat/message/attachment-gallery";
 import { CitationsList } from "@/components/chat/message/citations-list";
@@ -20,7 +19,7 @@ import { isCompactionMessage } from "@/lib/chat/is-compaction-message";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Attachment } from "@/types/attachment/attachment";
@@ -30,6 +29,7 @@ import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
 import type { Project } from "@/types/project/project";
 import type { Prompt } from "@/types/prompt/prompt";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { Skill } from "@/types/skill/skill";
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";

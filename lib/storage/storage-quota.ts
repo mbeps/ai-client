@@ -2,13 +2,9 @@ import { sql } from "drizzle-orm";
 import { cache } from "react";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
+import type { DbTransaction } from "@/types/db/db-transaction";
+import type { DbExecutor } from "@/types/lib/storage/storage-quota";
 import type { StorageQuota } from "@/types/settings/storage-stats";
-
-export type DbExecutor =
-  | typeof db
-  | Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const BYTES_PER_MB = 1024 * 1024;
 

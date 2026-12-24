@@ -12,12 +12,12 @@ import {
   createSubagentModelResolver,
   filterToolsForAgent,
 } from "@/lib/subagents/subagent-dispatch-helpers";
-import type { AttachmentRow } from "@/lib/workflows/build-file-context";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
 import type { Agent } from "@/types/agent/agent";
+import type { Attachment } from "@/types/db/chat-schema";
+import type { FilterStepToolsParams } from "@/types/lib/workflows/step-tool-filtering";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
-import type { SkillSummary } from "@/types/skill/skill";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
@@ -111,7 +111,7 @@ export function isStepInteractiveUiEnabled(
 export function assertStepModelCapabilities(
   resolvedProvider: ResolvedProvider,
   filteredTools: ToolSet,
-  currentAttachmentRows: AttachmentRow[],
+  currentAttachmentRows: Attachment[],
 ): void {
   const capTools = resolvedProvider.modelRow?.capTools ?? true;
   if (!capTools && Object.keys(filteredTools).length > 0) {
@@ -184,28 +184,6 @@ function isToolAllowed(
     }
     return prefix === serverId || prefix === source;
   });
-}
-
-/** Parameters for `filterStepTools`. */
-export interface FilterStepToolsParams {
-  step: AiStepNodeData;
-  workflowRow: {
-    tools: string[] | null;
-    requiresFileUpload: boolean;
-    canvasConfig: WorkflowCanvasConfig;
-  };
-  allServers: Array<{ id: string; name: string }>;
-  runMcpTools: ToolSet;
-  runToolSourceMap: Record<string, string>;
-  runToolServerIdMap?: Record<string, string>;
-  runToolRawNameMap?: Record<string, string>;
-  userId: string;
-  skillCatalog: SkillSummary[];
-  activeWorkbookFilePath: string | null;
-  currentAttachmentRows: AttachmentRow[];
-  dryRun?: boolean;
-  linkedSubagents?: Agent[];
-  resolvedProvider?: ResolvedProvider;
 }
 
 function registerStepSubagentTool(params: {
@@ -444,7 +422,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
  */
 export async function resolveStepFileContext(
   activeWorkbookFilePath: string | null,
-  currentAttachmentRows: AttachmentRow[],
+  currentAttachmentRows: Attachment[],
   userId: string,
 ): Promise<string> {
   if (activeWorkbookFilePath) {

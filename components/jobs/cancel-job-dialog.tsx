@@ -11,19 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { JobItem } from "@/types/jobs";
-
-/**
- * Represents cancel job dialog props.
- *
- * @author Maruf Bepary
- */
-export interface CancelJobDialogProps {
-  cancelTarget: JobItem | null;
-  isPending: boolean;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
-}
+import type { CancelJobDialogProps } from "@/types/components/jobs/cancel-job-dialog";
 
 /**
  * Confirmation dialog for cancelling an active or queued background job.

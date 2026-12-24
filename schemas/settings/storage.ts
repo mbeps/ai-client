@@ -49,11 +49,3 @@ export const deleteStorageItemsSchema = z.object({
 export const cleanupStorageSchema = z.object({
   target: z.enum(["stale_unlinked", "failed_kb_docs"]),
 });
-
-export type ListStorageItemsInput = z.infer<typeof listStorageItemsSchema>;
-export type StorageItemRef = z.infer<typeof storageItemRefSchema>;
-export type DeleteStorageItemsInput = z.infer<typeof deleteStorageItemsSchema>;
-export type CleanupStorageInput = z.infer<typeof cleanupStorageSchema>;
-export type ListStorageEntitiesInput = z.infer<
-  typeof listStorageEntitiesSchema
->;

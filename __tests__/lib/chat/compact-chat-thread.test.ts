@@ -38,7 +38,7 @@ vi.mock("@/drizzle/db", () => ({
 
 import { compactChatThread } from "@/lib/chat/compact-chat-thread";
 import { ERROR_CODE } from "@/lib/error/error-code";
-import type { ThreadMessage } from "@/lib/chat/load-thread-from-db";
+import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
 function makeResolved(contextWindow?: number) {
   return {

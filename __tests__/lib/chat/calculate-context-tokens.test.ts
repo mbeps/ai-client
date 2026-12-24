@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import { calculateContextUsage } from "@/lib/chat/calculate-context-tokens";
 import { estimateAttachmentTokens } from "@/lib/chat/estimate-attachment-tokens";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";

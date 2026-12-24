@@ -5,28 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { WorkflowRunDialog } from "@/components/workflows/editor/workflow-run-dialog";
 import { ROUTES } from "@/config/routes";
-
-/** Props for {@link WorkflowEditorHeader}. */
-export interface WorkflowEditorHeaderProps {
-  isNew: boolean;
-  name: string;
-  nodeCount: number;
-  runDialogOpen: boolean;
-  onRunDialogOpenChange: (open: boolean) => void;
-  requiresFileUpload: boolean;
-  runFiles: File[];
-  onRunFilesChange: (files: File[]) => void;
-  initialInputJson: string;
-  onInitialInputJsonChange: (value: string) => void;
-  dryRun: boolean;
-  onDryRunChange: (dryRun: boolean) => void;
-  onStartRun: () => Promise<void> | void;
-  isStartingRun: boolean;
-  disabledRun: boolean;
-  onSave: () => Promise<void> | void;
-  isSaving: boolean;
-  disabledSave: boolean;
-}
+import type { WorkflowEditorHeaderProps } from "@/types/components/workflows/editor/workflow-editor-header";
 
 /**
  * Top navigation bar for the visual DAG workflow editor.

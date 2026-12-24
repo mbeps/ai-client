@@ -17,33 +17,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { RagMode } from "@/config/env";
-import type { UserModelOption } from "@/hooks/use-user-models";
-import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
+import type { KbSettingsTabProps } from "@/types/components/knowledgebase/kb-settings-tab";
 
 const GLOBAL_MODEL_SENTINEL = "__global__";
-
-/**
- * Represents kb settings tab props.
- *
- * @author Maruf Bepary
- */
-export interface KbSettingsTabProps {
-  name: string;
-  onNameChange: (value: string) => void;
-  description: string;
-  onDescriptionChange: (value: string) => void;
-  metadataModelId?: string | null;
-  onMetadataModelChange?: (value: string | null) => void;
-  chatModels?: UserModelOption[];
-  globalKbModelLabel?: string;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  embeddingModelLabel: string;
-  kb: KnowledgebaseRow;
-  onReindex: () => Promise<void> | void;
-  ragMode?: RagMode;
-}
 
 /**
  * Settings tab for a Knowledge Base: details editing and embedding configuration.

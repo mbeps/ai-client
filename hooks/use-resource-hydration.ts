@@ -8,25 +8,9 @@ import {
   inFlightHydrations,
 } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 
 const log = getLogger(["app", "hydration"]);
-
-/**
- * Resource names eligible for lazy hydration into the central Zustand store.
- *
- * @author Maruf Bepary
- */
-export type HydratableResource =
-  | "projects"
-  | "agents"
-  | "prompts"
-  | "skills"
-  | "mcpServers"
-  | "publicMcpServers"
-  | "workflows"
-  | "mcpPrompts"
-  | "userSettings"
-  | "memories";
 
 /**
  * Orchestrates hydration of multiple resources into Zustand store during layout/page mounts.

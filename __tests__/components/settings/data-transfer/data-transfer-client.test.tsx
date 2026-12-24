@@ -5,12 +5,8 @@ import { listChats } from "@/actions/chats/list-chats";
 import { exportData } from "@/actions/data-transfer/export-data";
 import { importData } from "@/actions/data-transfer/import-data";
 import { DataTransferClient } from "@/components/settings/data-transfer/data-transfer-client";
-import {
-  DATA_TRANSFER_FORMAT,
-  DATA_TRANSFER_SECTIONS,
-  type DataTransferSection,
-  MAX_IMPORT_FILE_BYTES,
-} from "@/schemas/data-transfer/data-transfer";
+import { DATA_TRANSFER_FORMAT, DATA_TRANSFER_SECTIONS, MAX_IMPORT_FILE_BYTES } from "@/schemas/data-transfer/data-transfer";
+import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
 let currentTab = "export";
 const mockSetTab = vi.fn((next: string) => {

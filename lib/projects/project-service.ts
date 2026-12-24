@@ -4,7 +4,6 @@ import { DEFAULT_ENABLED_TOOLS } from "@/config/tools";
 import { db } from "@/drizzle/db";
 import { project } from "@/drizzle/schemas/project-schema";
 import {
-  type SubagentLinkTx,
   validateTargetSubagentIds,
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
@@ -20,6 +19,7 @@ import {
   updateProjectSchema,
 } from "@/schemas/project/project";
 import type { CommonError } from "@/types/error/common-error";
+import type { SubagentLinkTx } from "@/types/lib/agents/validate-subagent-links";
 import type { ProjectRow } from "@/types/project/project-row";
 import type { Result } from "@/types/result";
 

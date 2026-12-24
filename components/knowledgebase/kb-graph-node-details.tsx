@@ -3,28 +3,8 @@
 import { ArrowRight, FileText, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type {
-  KbGraphEdge,
-  KbGraphNode,
-} from "@/types/knowledgebase/kb-graph-data";
-
-/**
- * Properties for the Knowledge Base graph node inspector component.
- *
- * @author Maruf Bepary
- */
-export interface KbGraphNodeDetailsProps {
-  /** Selected document node to inspect. */
-  node: KbGraphNode;
-  /** Complete list of knowledgebase documents to resolve linked document titles. */
-  allDocuments: KbGraphNode[];
-  /** Complete list of relationship edges in the knowledgebase. */
-  relations: KbGraphEdge[];
-  /** Callback to switch focus to a connected document node. */
-  onSelectDocument: (docId: string) => void;
-  /** Callback to dismiss the inspector view. */
-  onClose: () => void;
-}
+import type { KbGraphNodeDetailsProps } from "@/types/components/knowledgebase/kb-graph-node-details";
+import type { KbGraphNode } from "@/types/knowledgebase/kb-graph-data";
 
 /**
  * Maps a semantic relationship type to an accessible Badge variant.

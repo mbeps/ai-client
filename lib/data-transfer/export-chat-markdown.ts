@@ -7,7 +7,7 @@ import {
   downloadTextFile,
   sanitizeExportFilename,
 } from "@/lib/data-transfer/download-json";
-import type { ExportedChatMessage } from "@/schemas/data-transfer/data-transfer";
+import type { ExportedChatMessage } from "@/types/schemas/data-transfer/data-transfer";
 
 const ROLE_HEADINGS: Record<ExportedChatMessage["role"], string> = {
   user: "User",

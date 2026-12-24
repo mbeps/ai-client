@@ -2,9 +2,9 @@ import type { ToolExecutionOptions, ToolSet } from "ai";
 import { randomUUID } from "crypto";
 import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { getLogger } from "@/lib/logger";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 const log = getLogger(["app", "chat", "download-fallback"]);

@@ -1,16 +1,8 @@
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
 import { formatSkillCatalog } from "@/lib/skills/format-skill-catalog";
-import type { SkillMode } from "@/schemas/skill/skill-config";
-import type { SkillSummary } from "@/types/skill/skill";
+import type { ResolvedContextSkills } from "@/types/lib/skills/resolve-context-skills";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillRow } from "@/types/skill/skill-row";
-
-/** Skill configuration resolved for a single chat or automation run. */
-export interface ResolvedContextSkills {
-  /** Catalog injected into the system prompt for progressive disclosure via `load_skill`. */
-  availableSkills: SkillSummary[];
-  /** Skills whose full instructions are pre-injected into the system prompt. */
-  selectedSkills: SkillRow[];
-}
 
 /** Skill configuration attached to a project, assistant, or transform agent. */
 interface SkillConfig {

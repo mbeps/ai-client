@@ -25,10 +25,10 @@ import {
   resolveEffectiveCanvasMode,
   resolveStepCanvasPolicy,
 } from "@/lib/workflows/step-tool-filtering";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillRow } from "@/types/skill/skill-row";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import {

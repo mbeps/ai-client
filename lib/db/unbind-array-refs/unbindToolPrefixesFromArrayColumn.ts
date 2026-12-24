@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
-import type { UpdateTx } from "@/lib/db/unbind-array-refs/types/update-tx";
+import type { UpdateTx } from "@/types/db/update-tx";
 
 /**
  * Strips tool entries whose `split_part(x, ':', 1)` matches any ID in `serverIds`

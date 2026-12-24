@@ -1,23 +1,8 @@
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Agent } from "@/types/agent/agent";
+import type { EffectiveAiStepConfig } from "@/types/lib/workflows/resolve-effective-ai-step-config";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
-
-/**
- * Resolved execution configuration for an `ai_step` node after applying
- * `Node override -> Linked Agent -> Workflow default` precedence.
- */
-export interface EffectiveAiStepConfig {
-  modelId: string | null;
-  reasoningEffort: ReasoningEffort | undefined;
-  knowledgeBaseIds: string[];
-  skillMode: SkillMode;
-  skillIds: string[];
-  subagentIds: string[];
-  toolIds: string[];
-  mcpServerIds: string[];
-  agentPersonaPrompt?: string;
-}
 
 interface ResolveEffectiveAiStepConfigArgs {
   nodeData: AiStepNodeData;

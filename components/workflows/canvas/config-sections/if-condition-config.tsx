@@ -11,14 +11,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { IfConditionConfigProps } from "@/types/components/workflows/canvas/config-sections/if-condition-config";
 import type { IfConditionNodeData } from "@/types/workflows/workflow";
 import { RuleListEditor } from "./rule-list-editor";
-
-/** Props for {@link IfConditionConfig}. */
-export interface IfConditionConfigProps {
-  data: IfConditionNodeData;
-  onChange: (updates: Partial<IfConditionNodeData>) => void;
-}
 
 /**
  * Node inspector configuration section for If Condition branching nodes.

@@ -2,9 +2,9 @@
 
 import { BrainCircuit, Command, Database, Zap } from "lucide-react";
 import Link from "next/link";
-import type { KnowledgebaseWithCount } from "@/actions/knowledgebases/list-knowledgebases";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/config/routes";
+import type { UserMessageContextChipsProps } from "@/types/components/chat/message/user-message-context-chips";
 
 /**
  * Represents prompt chip props.
@@ -46,20 +46,6 @@ function PromptChip({ pid, promptEntry }: PromptChipProps) {
       </Link>
     </Badge>
   );
-}
-
-/**
- * Represents user message context chips props.
- *
- * @author Maruf Bepary
- */
-export interface UserMessageContextChipsProps {
-  promptIds: string[];
-  prompts: Array<{ id: string; title?: string; shortcut?: string }>;
-  selectedSkillIds: string[];
-  skills: Array<{ id: string; name: string; displayName?: string }>;
-  selectedKbIds: string[];
-  knowledgebases: KnowledgebaseWithCount[];
 }
 
 /**

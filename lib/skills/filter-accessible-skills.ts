@@ -1,17 +1,5 @@
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
 import type { Skill } from "@/types/skill/skill";
-
-/**
- * Context determining which skills are accessible in the active chat or view.
- *
- * @author Maruf Bepary
- */
-export interface SkillScopeContext {
-  projectId?: string | null;
-  agentId?: string | null;
-  skillMode?: SkillMode;
-  skillIds?: string[];
-}
 
 function getSkillAgentIds(skill: Skill): string[] {
   return skill.agentIds ?? [];

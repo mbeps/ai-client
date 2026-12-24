@@ -26,10 +26,8 @@ vi.mock("@/lib/workflows/persist-artifact", () => ({
   persistWorkflowArtifact: mockPersistWorkflowArtifact,
 }));
 
-import {
-  type ApplyDownloadFallbackParams,
-  applyDownloadFallbackIfMutated,
-} from "@/lib/workflows/step-workbook-fallback";
+import { applyDownloadFallbackIfMutated } from "@/lib/workflows/step-workbook-fallback";
+import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-workbook-fallback";
 
 function makeValidXlsxBase64(): string {
   const wb = xlsx.utils.book_new();

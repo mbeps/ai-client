@@ -1,14 +1,9 @@
-import type { ModelMessage } from "ai";
 import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import {
-  type WorkflowRow,
-  workflowRun,
-} from "@/drizzle/schemas/workflow-schema";
+import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
-import type { WorkflowStreamEvent } from "@/lib/inngest/workflow-run-channel";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { evaluateIfConditionNode } from "@/lib/workflows/evaluate-if-condition";
 import { executeAiStepNode } from "@/lib/workflows/execute-ai-step-node";
@@ -18,83 +13,20 @@ import { executeRenderUiNode } from "@/lib/workflows/execute-render-ui-node";
 import { loadWorkflowContext } from "@/lib/workflows/load-workflow-context";
 import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-ai-step-config";
 import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
-import type { WorkflowApprovalResume } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { PendingApproval } from "@/types/tool/approval";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
+import type {
+  ExecuteSingleNodeParams,
+  NodeStepOutcome,
+  WorkflowRunExecutionRow,
+} from "@/types/lib/workflows/workflow-run-helpers";
 import {
   type AiStepNodeData,
   RESERVED_STRUCTURED_OUTPUT_FIELDS,
   type WorkflowNode,
-  type WorkflowNodeRunState,
 } from "@/types/workflows/workflow";
 
-/** Minimal durable Inngest `step` contract required by workflow execution helpers. */
-export interface WorkflowStepTools {
-  run: <T>(id: string, fn: () => Promise<T>) => Promise<T>;
-  waitForEvent: (
-    id: string,
-    opts: unknown,
-  ) => Promise<{ data?: Record<string, unknown> } | null>;
-}
-
-/** Projection of persisted workflow settings needed by node executors. */
-export type WorkflowRunExecutionRow = Omit<
-  WorkflowRow,
-  "userId" | "webhookSecret" | "createdAt" | "updatedAt"
->;
-
-/** Outcome of executing a single node inside a durable Inngest `step.run`. */
-export type NodeStepOutcome =
-  | {
-      status: "completed";
-      activeHandles: string[];
-      nodeState: WorkflowNodeRunState;
-      contextEntry: unknown;
-      outputAttachmentIds: string[];
-      activeWorkbookFilePath: string | null;
-      activeArtifact?: ArtifactData | null;
-    }
-  | {
-      status: "awaiting_tool_approval";
-      pendingApprovals: PendingApproval[];
-      approvalMessages?: ModelMessage[];
-    }
-  | { status: "cancelled" }
-  | { status: "failed" };
-
 export { failWorkflowRun };
-
-/** Static run-level context shared across workflow node executors and gate runners. */
-export interface WorkflowExecutionContext {
-  runId: string;
-  userId: string;
-  allNodes: WorkflowNode[];
-  workflowRow: WorkflowRunExecutionRow;
-  initialData: Record<string, unknown>;
-  inputAttachmentIds: string[];
-  dryRun: boolean;
-  emit: (data: WorkflowStreamEvent) => Promise<void>;
-}
-
-/** Mutable execution state threaded between workflow nodes. */
-export interface WorkflowMutableState {
-  contextData: Record<string, unknown>;
-  outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
-  activeArtifact?: ArtifactData | null;
-  nodeStates?: Record<string, WorkflowNodeRunState>;
-}
-
-/** Parameters for executing a single workflow node. */
-export interface ExecuteSingleNodeParams
-  extends WorkflowExecutionContext,
-    WorkflowMutableState {
-  node: WorkflowNode;
-  stepIndex: number;
-  approvalResume?: WorkflowApprovalResume;
-  stepIdPrefix?: string;
-}
 
 async function resolveNodeChatModel(params: {
   userId: string;

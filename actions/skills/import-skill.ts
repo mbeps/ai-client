@@ -10,10 +10,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { extractSkillFromZip } from "@/lib/skills/extract-skill-from-zip";
-import {
-  type ParsedSkill,
-  parseSkillMarkdown,
-} from "@/lib/skills/parse-skill-markdown";
+import { parseSkillMarkdown } from "@/lib/skills/parse-skill-markdown";
 import { sanitizeSkillSlug } from "@/lib/skills/sanitize-skill-slug";
 import {
   bundledFilesSchema,
@@ -25,22 +22,12 @@ import {
   SkillBundleBudgetError,
   skillBundledFilePathSchema,
 } from "@/schemas/skill/skill-file";
-import type { CommonError } from "@/types/error/common-error";
+import type { ImportSkillError } from "@/types/actions/skills/import-skill";
+import type { ParsedSkill } from "@/types/lib/skills/parse-skill-markdown";
 import type { Result } from "@/types/result";
 import type { SkillRow } from "@/types/skill/skill-row";
 
-const MAX_SKILL_IMPORT_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
-
-export type ImportSkillError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
+const MAX_SKILL_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
 
 /**
  * Imports an Agent Skill from an uploaded .md or .zip file.

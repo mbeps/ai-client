@@ -1,15 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
-
-/**
- * Minimal attachment record needed to resolve a file URL on demand.
- * @author Maruf Bepary
- */
-export type FileUrlAttachment = {
-  name: string;
-  key: string;
-};
+import type { FileUrlAttachment } from "@/types/lib/chat/register-file-url-tool";
 
 /**
  * Registers an on-demand `get_file_url` tool so the model can fetch a

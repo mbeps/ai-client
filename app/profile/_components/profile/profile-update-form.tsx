@@ -18,10 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { authClient } from "@/lib/auth/auth-client";
-import {
-  type ProfileUpdateFormData,
-  profileUpdateSchema,
-} from "@/schemas/user/profile-update";
+import { profileUpdateSchema } from "@/schemas/user/profile-update";
+import type { ProfileUpdateFormData } from "@/types/schemas/user/profile-update";
 
 /**
  * React Hook Form-based form for updating user profile name with real-time validation.

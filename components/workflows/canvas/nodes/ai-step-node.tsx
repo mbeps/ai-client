@@ -2,10 +2,8 @@
 
 import { Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  BaseWorkflowNode,
-  type WorkflowCanvasNodeData,
-} from "@/components/workflows/canvas/base-workflow-node";
+import { BaseWorkflowNode } from "@/components/workflows/canvas/base-workflow-node";
+import type { WorkflowCanvasNodeData } from "@/types/components/workflows/canvas/base-workflow-node";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
 
 /**

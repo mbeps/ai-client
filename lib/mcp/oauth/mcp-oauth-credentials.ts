@@ -3,6 +3,10 @@ import { db as defaultDb } from "@/drizzle/db";
 import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
 import { decrypt } from "@/lib/encryption/decrypt";
 import { encrypt } from "@/lib/encryption/encrypt";
+import type {
+  DecryptedMcpOAuthCredential,
+  SaveMcpOAuthCredentialInput,
+} from "@/types/lib/mcp/oauth/mcp-oauth-credentials";
 
 type Database = Pick<
   typeof defaultDb,
@@ -37,24 +41,6 @@ function safeDecryptJson<T = Record<string, unknown>>(
     return null;
   }
 }
-
-export type DecryptedMcpOAuthCredential = {
-  id: string;
-  userId: string;
-  serverId: string;
-  accessToken: string | null;
-  refreshToken: string | null;
-  tokenType: string | null;
-  scope: string | null;
-  accessTokenExpiresAt: Date | null;
-  clientInformation: Record<string, unknown> | null;
-  authorizationServerInfo: Record<string, unknown> | null;
-  codeVerifier: string | null;
-  oauthState: string | null;
-  stateExpiresAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
 
 /**
  * Retrieves per-user OAuth credentials for a specific MCP server.
@@ -128,21 +114,6 @@ export async function claimMcpOAuthCredentialByState(
     authorizationServerInfo: safeDecryptJson(row.authorizationServerInfo),
   };
 }
-
-export type SaveMcpOAuthCredentialInput = {
-  userId: string;
-  serverId: string;
-  accessToken?: string | null;
-  refreshToken?: string | null;
-  tokenType?: string | null;
-  scope?: string | null;
-  accessTokenExpiresAt?: Date | null;
-  clientInformation?: Record<string, unknown> | null;
-  authorizationServerInfo?: object | null;
-  codeVerifier?: string | null;
-  oauthState?: string | null;
-  stateExpiresAt?: Date | null;
-};
 
 /**
  * Upserts per-user OAuth credentials. Encrypts sensitive fields (tokens, codeVerifier, clientInformation).

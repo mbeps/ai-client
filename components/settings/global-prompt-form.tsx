@@ -17,10 +17,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useAppStore } from "@/lib/store/use-app-store";
-import {
-  type UserSettingsFormData as UserSettings,
-  userSettingsSchema,
-} from "@/schemas/user/user-settings";
+import { userSettingsSchema } from "@/schemas/user/user-settings";
+import type { UserSettingsFormData as UserSettings } from "@/types/schemas/user/user-settings";
 
 /**
  * Represents global prompt form props.

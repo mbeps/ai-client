@@ -9,7 +9,6 @@ import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import {
-  type ImportContext,
   importAgents,
   importMcpServers,
   importMemories,
@@ -26,7 +25,6 @@ import {
 } from "@/lib/data-transfer/import-graphs";
 import {
   createEmptyImportCounts,
-  type DbTx,
   importProvidersAndModels,
 } from "@/lib/data-transfer/import-helpers";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -36,15 +34,19 @@ import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
   DATA_TRANSFER_SECTIONS,
-  type DataExportPayload,
-  type DataTransferSection,
-  type ImportDataInput,
-  type ImportDataSummary,
   importDataInputSchema,
 } from "@/schemas/data-transfer/data-transfer";
 import { SkillBundleBudgetError } from "@/schemas/skill/skill-file";
+import type { DbTransaction } from "@/types/db/db-transaction";
 import type { CommonError } from "@/types/error/common-error";
+import type { ImportContext } from "@/types/lib/data-transfer/import-entities";
 import type { Result } from "@/types/result";
+import type {
+  DataExportPayload,
+  DataTransferSection,
+  ImportDataInput,
+  ImportDataSummary,
+} from "@/types/schemas/data-transfer/data-transfer";
 
 class DryRunSentinel extends Error {
   constructor() {
@@ -76,7 +78,7 @@ async function checkBlockedUrls(
   return results.find((r) => r.blocked);
 }
 
-async function loadOwnedEntitySets(tx: DbTx, userId: string) {
+async function loadOwnedEntitySets(tx: DbTransaction, userId: string) {
   const [kbs, projects, agents, skills, prompts] = await Promise.all([
     tx
       .select({ id: knowledgebase.id })

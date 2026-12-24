@@ -4,16 +4,9 @@ import { syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
 import { getExtractedSidecarKey } from "@/lib/rag/ocr-sidecar-key";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { deleteObjects } from "@/lib/storage/delete-object";
+import type { DeletedKbDocumentRef } from "@/types/lib/storage/delete-kb-documents";
 
 const log = getLogger(["app", "storage", "kb-cleanup"]);
-
-export interface DeletedKbDocumentRef {
-  id: string;
-  kbId: string;
-  s3Key: string;
-  mimeType: string;
-  status: string;
-}
 
 /**
  * Performs best-effort downstream cleanup after `kb_document` rows have already

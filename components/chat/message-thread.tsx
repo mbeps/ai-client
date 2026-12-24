@@ -6,7 +6,6 @@ import { MessageBubble } from "@/components/chat/message-bubble";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useUserModels } from "@/hooks/use-user-models";
 import { authClient } from "@/lib/auth/auth-client";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { Chat } from "@/types/chat/chat";
@@ -14,6 +13,7 @@ import type { ChatForkNode } from "@/types/chat/chat-fork";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
 import type { Message } from "@/types/message/message";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode } from "@/types/tool/approval";
 
 /**

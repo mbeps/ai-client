@@ -1,4 +1,3 @@
-import type { ToolSet } from "ai";
 import { getWorkflowInteractiveUiSystemPrompt } from "@/lib/generative-ui/catalog";
 import { formatUiTemplateCatalog } from "@/lib/generative-ui/template-utils";
 import { formatActiveSkill } from "@/lib/skills/format-active-skill";
@@ -9,16 +8,9 @@ import {
   resolveEffectiveCanvasMode,
   resolveStepCanvasPolicy,
 } from "@/lib/workflows/step-tool-filtering";
-import type { Agent } from "@/types/agent/agent";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
-import type { SkillSummary } from "@/types/skill/skill";
-import type { SkillRow } from "@/types/skill/skill-row";
+import type { BuildStepSystemPromptParams } from "@/types/lib/workflows/step-system-prompt";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
-import type {
-  AiStepNodeData,
-  WorkflowApprovalConfig,
-  WorkflowCanvasConfig,
-} from "@/types/workflows/workflow";
 
 const BASE_CANVAS_INSTRUCTIONS =
   "- Canvas & Artifact Tool (manage_artifact): The canvas preview tool is enabled. Use manage_artifact to present interactive content on the side canvas:\n" +
@@ -30,28 +22,6 @@ const BASE_CANVAS_INSTRUCTIONS =
 
 const DRY_RUN_INSTRUCTION =
   "DRY RUN MODE: This is a dry run simulation. Do NOT perform any destructive or permanent mutations. Analyze and describe what actions would be taken without modifying persistent state.";
-
-/** Parameters for `buildStepSystemPrompt`. */
-export interface BuildStepSystemPromptParams {
-  compiledPrompt: string;
-  nodeData: AiStepNodeData;
-  workflowRow: {
-    globalContext: string | null;
-    canvasConfig: WorkflowCanvasConfig;
-    approvalConfig?: WorkflowApprovalConfig;
-    tools?: string[];
-  };
-  filteredTools: ToolSet;
-  skillCatalog: SkillSummary[];
-  preloadedSkills: SkillRow[];
-  kbContext: string;
-  fileContext: string;
-  dryRun?: boolean;
-  linkedSubagents?: Agent[];
-  activeArtifact?: ArtifactData | null;
-  agentPersonaPrompt?: string;
-  availableUiTemplates?: UiTemplateSummary[];
-}
 
 function buildInteractiveUiSection(params: {
   enabled: boolean;

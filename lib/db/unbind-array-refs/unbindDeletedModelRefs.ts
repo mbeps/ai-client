@@ -3,7 +3,7 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
 import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
-import type { UpdateTx } from "@/lib/db/unbind-array-refs/types/update-tx";
+import type { UpdateTx } from "@/types/db/update-tx";
 
 /**
  * Unbinds deleted `ai_model` references (both row IDs and orphaned model slugs)

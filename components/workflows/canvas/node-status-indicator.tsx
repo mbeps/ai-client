@@ -2,9 +2,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
-
-export type WorkflowVisualNodeStatus = WorkflowNodeRunState["status"];
+import type { WorkflowVisualNodeStatus } from "@/types/components/workflows/canvas/node-status-indicator";
 
 const STATUS_RING_CLASSES: Record<WorkflowVisualNodeStatus, string> = {
   pending: "border-border",

@@ -30,8 +30,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { parseInternalToolApprovals } from "@/config/tool-approval";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
-import type { UserModelOption } from "@/hooks/use-user-models";
 import {
   formatActiveCanvasSection,
   formatProjectMemoriesSection,
@@ -42,15 +40,10 @@ import { extractThreadCanvasArtifacts } from "@/lib/chat/extract-canvas-artifact
 import { resolveActiveContextToolNames } from "@/lib/chat/resolve-active-context-tools";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { MEMORY_RETRIEVAL_LIMIT } from "@/schemas/memory/memory";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
 import type { Attachment } from "@/types/attachment/attachment";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { PublicMcpServer } from "@/types/mcp/public-mcp-server";
+import type { ChatInputToolbarProps } from "@/types/components/chat/input/chat-input-toolbar";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { Message } from "@/types/message/message";
-import type { Prompt } from "@/types/prompt/prompt";
-import type { Skill } from "@/types/skill/skill";
 import type { ApprovalMode } from "@/types/tool/approval";
 
 /**
@@ -363,78 +356,6 @@ function ChatInputActionButtons(props: ChatInputActionButtonsProps) {
       />
     </div>
   );
-}
-
-/**
- * Represents chat input toolbar props.
- *
- * @author Maruf Bepary
- */
-export interface ChatInputToolbarProps {
-  isMobile: boolean;
-  hasNoModels: boolean;
-  servers?: (McpServer | PublicMcpServer)[];
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  selectedServerIds: Set<string>;
-  selectedTools: Set<string>;
-  toggleTool: (serverId: string, toolName: string) => void;
-  handleBulkSelect: (
-    serverId: string,
-    toolNames: string[],
-    select: boolean,
-  ) => void;
-  knowledgebases: Knowledgebase[];
-  selectedKbs: Set<string>;
-  handleToggleKb: (id: string) => void;
-  skills: Skill[];
-  selectedSkills: Set<string>;
-  handleToggleSkill: (id: string) => void;
-  prompts: Prompt[];
-  mcpPrompts: DiscoveredPrompt[];
-  selectedPromptIds: Set<string>;
-  handleTogglePrompt: (prompt: MentionPromptItem) => void;
-  handleClearPrompts: () => void;
-  supportsVision: boolean;
-  supportsTools: boolean;
-  excludedInternalToolIds?: readonly string[];
-  subagentsEnabled: boolean;
-  handleOpenSubagents: () => void;
-  modelId: string;
-  setModelId: (id: string) => void;
-  thread: Message[];
-  selectedModelObj:
-    | UserModelOption
-    | {
-        contextWindow?: number | null;
-        supportsReasoningEffort?: boolean;
-        reasoningEffortFormat?: string | null;
-        capTools?: boolean | null;
-        capReasoning?: boolean | null;
-      }
-    | null
-    | undefined;
-  input: string;
-  attachments: Attachment[];
-  systemPrompt?: string;
-  selectedSkillTokens: number;
-  availableSkillCount: number;
-  memoryTokens?: number;
-  activeCanvasTokens?: number;
-  projectId?: string | null;
-  onCompact?: () => void;
-  isCompacting?: boolean;
-  canCompact?: boolean;
-  onCancel?: () => void;
-  isLoading?: boolean;
-  onStop?: () => void;
-  onSend: () => void;
-  submitLabel?: string;
-  isSendDisabled: boolean;
-  reasoningEffort?: ReasoningEffort;
-  onReasoningEffortChange?: (effort: ReasoningEffort) => void;
-  approvalMode?: ApprovalMode;
-  onToggleApprovalMode?: () => void;
-  minimalMode?: boolean;
 }
 
 /**

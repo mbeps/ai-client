@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { useChatPromptSelection } from "@/components/chat/input/use-chat-prompt-selection";
-import type { MentionPromptItem } from "@/hooks/chat/use-mention-commands";
+import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 
 const mockPrompt1: MentionPromptItem = {
   id: "p1",

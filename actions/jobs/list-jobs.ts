@@ -18,29 +18,15 @@ import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { ok } from "@/lib/result/ok";
+import type { ListJobsOptions } from "@/types/actions/jobs/list-jobs";
 import type { CommonError } from "@/types/error/common-error";
-import type {
-  JobApprovalInfo,
-  JobItem,
-  JobStatus,
-  ListJobsResult,
-} from "@/types/jobs";
+import type { JobApprovalInfo, JobItem, ListJobsResult } from "@/types/jobs";
 import type { Result } from "@/types/result";
 import type { PendingApproval } from "@/types/tool/approval";
 import type {
   WorkflowNodeRunState,
   WorkflowRunStatus,
 } from "@/types/workflows/workflow";
-
-/**
- * Filter and pagination options for querying running Inngest jobs.
- */
-export interface ListJobsOptions {
-  /** Optional status filters to restrict retrieved runs. */
-  status?: JobStatus[];
-  /** Maximum number of job runs to return. */
-  limit?: number;
-}
 
 const listJobsOptionsSchema = z
   .object({

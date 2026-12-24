@@ -8,14 +8,12 @@ import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
-import {
-  type ProviderModelType,
-  providerModelTypeSchema,
-} from "@/schemas/providers/provider-registry";
+import { providerModelTypeSchema } from "@/schemas/providers/provider-registry";
 import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
 import type { Result } from "@/types/result";
+import type { ProviderModelType } from "@/types/schemas/providers/provider-registry";
 
 const listModelsFilterSchema = z
   .object({

@@ -4,20 +4,7 @@ import { FolderInput, Pencil, Trash2 } from "lucide-react";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-
-/**
- * Represents skill file editor props.
- *
- * @author Maruf Bepary
- */
-export interface SkillFileEditorProps {
-  filePath: string;
-  content: string;
-  onChangeContent: (value: string) => void;
-  onRename?: () => void;
-  onMove?: () => void;
-  onDelete?: () => void;
-}
+import type { SkillFileEditorProps } from "@/types/components/skill/skill-file-editor";
 
 /**
  * Editor panel for displaying and updating the currently selected file or root SKILL.md.

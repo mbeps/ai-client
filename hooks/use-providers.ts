@@ -8,23 +8,10 @@ import { invalidateProviderCache } from "@/lib/providers/invalidate-provider-cac
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
 import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
+import type { UseProvidersResult } from "@/types/hooks/use-providers";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
 const RETRY_COUNT = 1;
-
-/**
- * Return shape of the useProviders hook including provider list and cache refresh operations.
- *
- * @author Maruf Bepary
- */
-export type UseProvidersResult = {
-  providers: AiProviderRow[];
-  isLoading: boolean;
-  error: string | null;
-  isStale: boolean;
-  refresh: () => Promise<void>;
-  invalidate: () => void;
-};
 
 /**
  * Fetches and caches AI provider list with stale detection and selective refresh.

@@ -18,6 +18,7 @@ import { parseSubagentResult } from "@/lib/chat/parse-subagent-parts";
 import { resolveSubagentOutcome } from "@/lib/chat/resolve-subagent-outcome";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
+import type { SubagentTraceStepProps } from "@/types/components/chat/message/subagent-trace-step";
 
 const ROLE_STYLES: Record<
   string,
@@ -48,28 +49,6 @@ const ROLE_STYLES: Record<
     border: "border-emerald-500/30",
   },
 };
-
-/**
- * Properties for rendering an individual subagent execution trace step.
- */
-export interface SubagentTraceStepProps {
-  toolCallId: string;
-  role: string;
-  agentId?: string;
-  agentName?: string;
-  taskBrief: string;
-  inputData?: string;
-  result?: unknown;
-  state: "running" | "done" | "error";
-  messageId?: string;
-  chatId?: string;
-  onOpenScratchpad?: (messageId: string, chatId?: string) => void;
-  onOpenSubagent?: (
-    toolCallId: string,
-    meta?: { messageId?: string; chatId?: string; label?: string },
-  ) => void;
-  isActiveSubagent?: boolean;
-}
 
 export function resolveTraceLineStatus(
   isRunning: boolean,

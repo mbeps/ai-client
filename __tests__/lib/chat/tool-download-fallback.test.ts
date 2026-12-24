@@ -8,7 +8,7 @@ import {
   MAX_FALLBACK_DOWNLOADS_PER_TURN,
 } from "@/lib/chat/tool-download-fallback";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
-import type { CompletedToolRecord } from "@/lib/inngest/functions/chat-response";
+import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 import type { Message } from "@/types/message/message";
 
 describe("executeToolDownloadFallback", () => {

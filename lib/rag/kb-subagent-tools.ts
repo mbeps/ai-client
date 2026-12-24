@@ -3,10 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import {
-  exploreKbGraph,
-  type KbGraphDocumentNode,
-} from "@/lib/rag/explore-kb-graph";
+import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 import {
   buildDeterministicToc,
   buildWindowToc,
@@ -16,41 +13,14 @@ import { hybridSearch } from "@/lib/rag/hybrid-search";
 import { getDocumentChunksByRange } from "@/lib/rag/qdrant/get-document-chunks-by-range";
 import { readS3DocumentChunksByRange } from "@/lib/rag/read-s3-document-chunks";
 import type { KbTocEntry } from "@/types/knowledgebase/kb-document-row";
+import type { KbGraphDocumentNode } from "@/types/lib/rag/explore-kb-graph";
+import type { KbSubagentToolsContext } from "@/types/lib/rag/kb-subagent-tools";
 import type { ScoredChunk } from "@/types/rag/chunk-result";
-
-export interface KbSubagentCitationInput {
-  content: string;
-  score?: number;
-  relevanceScore?: number;
-  documentId: string;
-  documentName: string;
-  kbId?: string;
-  kbName?: string;
-}
-
-export interface KbSubagentRelatedDoc {
-  sourceDocName: string;
-  targetDocName: string;
-  relationType: string;
-  reason: string;
-}
 
 interface DocumentS3Meta {
   mimeType: string;
   s3Key: string;
   kbId: string;
-}
-
-export interface KbSubagentToolsContext {
-  userId: string;
-  effectiveKbIds: string[];
-  kbTarget: string | string[];
-  isFileReadMode: boolean;
-  contextWindow?: number;
-  abortSignal?: AbortSignal;
-  docNodeMap: Map<string, KbGraphDocumentNode>;
-  relatedDocMap: Map<string, KbSubagentRelatedDoc>;
-  addCitation: (hit: KbSubagentCitationInput) => void;
 }
 
 interface ToolState {

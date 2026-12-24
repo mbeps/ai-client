@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { RuleListEditorProps } from "@/types/components/workflows/canvas/config-sections/rule-list-editor";
 import type {
   IfConditionOperator,
   IfConditionRule,
@@ -30,16 +30,6 @@ const OPERATORS: Array<{ value: IfConditionOperator; label: string }> = [
   { value: "is_empty", label: "Is Empty" },
   { value: "is_not_empty", label: "Is Not Empty" },
 ];
-
-/** Props for {@link RuleListEditor}. */
-export interface RuleListEditorProps {
-  label: string;
-  rules: IfConditionRule[];
-  defaultLeftTemplate?: string;
-  leftPlaceholder: string;
-  emptyHint: ReactNode;
-  onChange: (rules: IfConditionRule[]) => void;
-}
 
 /**
  * Shared deterministic rule list editor used by Filter and If Condition nodes.

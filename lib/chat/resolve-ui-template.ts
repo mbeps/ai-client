@@ -3,17 +3,10 @@ import { MAX_UI_TEMPLATE_CATALOG_ITEMS } from "@/config/ui-templates";
 import { db } from "@/drizzle/db";
 import { uiTemplate } from "@/drizzle/schemas/ui-template-schema";
 import { getLogger } from "@/lib/logger";
+import type { ResolvedUiTemplate } from "@/types/lib/chat/resolve-ui-template";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
 const log = getLogger(["app", "chat", "ui-templates"]);
-
-export interface ResolvedUiTemplate {
-  id: string;
-  name: string;
-  description: string;
-  spec: string;
-  defaultState: Record<string, unknown>;
-}
 
 /**
  * Loads enabled UI template summaries for `userId`, ordered by most recently used.

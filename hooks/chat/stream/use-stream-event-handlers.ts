@@ -9,24 +9,24 @@ import {
   clearInflightState,
   saveInflightState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
-import type {
-  PendingRefState,
-  StreamDeltaRefs,
-  StreamDeltaSetters,
-  StreamRefsObject,
-} from "@/hooks/chat/stream/use-stream-types";
 import { extractWorkspaceChangesFromToolResults } from "@/lib/chat/extract-workspace-changes";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 import type { ToolResult } from "@/types/chat/tool-result";
+import type {
+  PendingRefState,
+  StreamDeltaRefs,
+  StreamDeltaSetters,
+  StreamRefsObject,
+} from "@/types/hooks/chat/stream/use-stream-types";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "stream"]);

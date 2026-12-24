@@ -8,7 +8,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { type ChartConfig, ChartContainer } from "@/components/ui/chart";
+import { ChartContainer } from "@/components/ui/chart";
+import type { ChartSeriesItem } from "@/types/components/chat/generative-ui/chart-shell";
+import type { ChartConfig } from "@/types/components/ui/chart";
 
 export const CHART_COLORS = [
   "var(--chart-1)",
@@ -17,18 +19,6 @@ export const CHART_COLORS = [
   "var(--chart-4)",
   "var(--chart-5)",
 ] as const;
-
-export interface ChartSeriesItem {
-  key: string;
-  label: string;
-  color?: string;
-}
-
-export interface BaseChartProps {
-  title?: string;
-  description?: string;
-  data: Array<Record<string, unknown>>;
-}
 
 export function getSeriesColor(index: number, customColor?: string): string {
   return customColor || CHART_COLORS[index % CHART_COLORS.length];

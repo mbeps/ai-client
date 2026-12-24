@@ -13,7 +13,7 @@ import {
   createWorkflowChat,
   getOrCreateWorkflowChat,
 } from "@/actions/workflows/get-or-create-workflow-chat";
-import { ChatInput, type ChatInputProps } from "@/components/chat/chat-input";
+import { ChatInput } from "@/components/chat/chat-input";
 import { MessageThread } from "@/components/chat/message-thread";
 import { StreamingSection } from "@/components/chat/streaming-section";
 import { ToolApprovalDialog } from "@/components/chat/tool-approval-dialog";
@@ -28,6 +28,8 @@ import { useUserModels } from "@/hooks/use-user-models";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { ChatInputProps } from "@/types/components/chat/chat-input";
+import type { WorkflowBuilderChatProps } from "@/types/components/workflows/editor/workflow-builder-chat";
 
 const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
   INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
@@ -125,15 +127,6 @@ function WorkflowBuilderHeader(props: {
       </div>
     </div>
   );
-}
-
-/** Props for {@link WorkflowBuilderChat}. */
-export interface WorkflowBuilderChatProps {
-  workflowId: string;
-  isNew?: boolean;
-  onCreateDraft?: () => Promise<void> | void;
-  onBeforeSend?: () => Promise<boolean> | boolean;
-  onWorkflowMutated?: () => Promise<void> | void;
 }
 
 /**

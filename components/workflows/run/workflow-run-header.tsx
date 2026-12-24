@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { ROUTES } from "@/config/routes";
 import { downloadFile } from "@/lib/utils/download-file";
+import type { WorkflowRunHeaderProps } from "@/types/components/workflows/run/workflow-run-header";
 import type { WorkflowRunStatus } from "@/types/workflows/workflow";
 
 const STATUS_BADGE_CLASSES: Record<WorkflowRunStatus, string> = {
@@ -20,19 +21,6 @@ const STATUS_BADGE_CLASSES: Record<WorkflowRunStatus, string> = {
   awaiting_review: "bg-amber-500 text-white",
   awaiting_tool_approval: "bg-orange-500 text-white",
 };
-
-/** Props for {@link WorkflowRunHeader}. */
-export interface WorkflowRunHeaderProps {
-  workflowId: string;
-  workflowName: string;
-  status: WorkflowRunStatus;
-  progress: number;
-  dryRun: boolean;
-  viewMode: "graph" | "timeline";
-  onViewModeChange: (mode: "graph" | "timeline") => void;
-  outputAttachmentIds?: string[];
-  attachmentMeta?: Record<string, { url: string; name: string }>;
-}
 
 /**
  * Top control bar for live workflow execution monitoring and view switching.

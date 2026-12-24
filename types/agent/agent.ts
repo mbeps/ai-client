@@ -1,11 +1,7 @@
-import type { AgentGuardrails } from "@/config/agent-guardrails";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-import type { SkillMode } from "@/schemas/skill/skill-config";
-
-/**
- * Prompt shortcut visibility strategy configured for an Agent.
- */
-export type PromptMode = "all" | "none" | "specific";
+import type { AgentGuardrails } from "@/types/config/agent-guardrails";
+import type { PromptMode } from "@/types/prompt/prompt";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Unified AI Agent domain entity.

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -6,20 +6,11 @@ import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { fetchProviderWithModel } from "@/lib/chat/fetch-provider-with-model";
 import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { getLogger } from "@/lib/logger";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ResolveDefaultProviderConfig } from "@/types/lib/providers/resolve-default-provider";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 
 const log = getLogger(["app", "chat", "provider"]);
-
-/**
- * Configuration for resolving a default chat or embedding provider.
- */
-export interface ResolveDefaultProviderConfig {
-  settingsKey: "defaultChatModelId" | "defaultEmbeddingModelId";
-  modelTypes: readonly ("chat" | "embedding" | "both")[];
-  kindLabel: "chat" | "embedding";
-  fallbackFilters?: SQL[];
-}
 
 /**
  * Resolves the user's configured default provider/model, falling back to the

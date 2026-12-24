@@ -11,12 +11,7 @@ import {
   workflowEdge,
   workflowNode,
 } from "@/drizzle/schemas/workflow-schema";
-import {
-  type ImportContext,
-  type PendingReverseScopeLink,
-  type PendingScopeLink,
-  resolveModelRef,
-} from "@/lib/data-transfer/import-entities";
+import { resolveModelRef } from "@/lib/data-transfer/import-entities";
 import {
   remapChatMessages,
   remapIds,
@@ -24,9 +19,14 @@ import {
 } from "@/lib/data-transfer/import-helpers";
 import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import type {
+  ImportContext,
+  PendingReverseScopeLink,
+  PendingScopeLink,
+} from "@/types/lib/data-transfer/import-entities";
+import type {
   DataExportPayload,
   DataTransferSection,
-} from "@/schemas/data-transfer/data-transfer";
+} from "@/types/schemas/data-transfer/data-transfer";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,

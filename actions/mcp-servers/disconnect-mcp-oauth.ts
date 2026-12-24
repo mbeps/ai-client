@@ -1,6 +1,5 @@
 "use server";
 
-import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -8,14 +7,10 @@ import { defineAction } from "@/lib/factories/define-action";
 import { deleteMcpOAuthCredential } from "@/lib/mcp/oauth/mcp-oauth-credentials";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { disconnectMcpOAuthSchema } from "@/schemas/providers/disconnect-mcp-oauth";
+import type { DisconnectMcpOAuthInput } from "@/types/actions/mcp-servers/disconnect-mcp-oauth";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-const disconnectMcpOAuthSchema = z.object({
-  serverId: z.string().min(1, "Server ID is required"),
-});
-
-export type DisconnectMcpOAuthInput = z.infer<typeof disconnectMcpOAuthSchema>;
 
 /**
  * Disconnects OAuth for an MCP server by clearing all per-user credentials,

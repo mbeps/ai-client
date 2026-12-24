@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
-import type { SortableResource } from "@/lib/sortable-resource";
+import type { SortableResource } from "@/types/sortable-resource";
 
 let mockLoadError: string | null = null;
 

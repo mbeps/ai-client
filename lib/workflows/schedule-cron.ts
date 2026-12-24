@@ -1,25 +1,8 @@
 import { Cron } from "croner";
-
-/**
- * Supported simple schedule presets exposed in the Schedule Trigger UI.
- */
-export type ScheduleFrequency =
-  | "hourly"
-  | "daily"
-  | "weekdays"
-  | "weekly"
-  | "monthly";
-
-/**
- * Structured representation of a simple UI schedule preset.
- */
-export interface SchedulePreset {
-  frequency: ScheduleFrequency;
-  minute: number;
-  hour: number;
-  daysOfWeek: number[];
-  dayOfMonth: number;
-}
+import type {
+  ScheduleFrequency,
+  SchedulePreset,
+} from "@/types/lib/workflows/schedule-cron";
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MAX_CRON_FIELDS = 5;

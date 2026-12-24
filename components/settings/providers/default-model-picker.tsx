@@ -6,13 +6,11 @@ import { setDefaultChatModel } from "@/actions/models/set-default-chat-model";
 import { setDefaultEmbeddingModel } from "@/actions/models/set-default-embedding-model";
 import { setDefaultKbModel } from "@/actions/models/set-default-kb-model";
 import { setDefaultOcrModel } from "@/actions/models/set-default-ocr-model";
-import {
-  type ModelItem,
-  ModelSelectRow,
-} from "@/components/settings/providers/model-select-row";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import { ModelSelectRow } from "@/components/settings/providers/model-select-row";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import type { ModelItem } from "@/types/components/settings/providers/model-select-row";
 import type { CommonError } from "@/types/error/common-error";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { Result } from "@/types/result";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 

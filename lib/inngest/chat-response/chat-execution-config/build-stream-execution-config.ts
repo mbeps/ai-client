@@ -1,6 +1,6 @@
 import { isStepCount, type ModelMessage, type ToolSet } from "ai";
-import type { ResolvedChatProvider } from "@/lib/inngest/chat-response/chat-response-types";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
+import type { ResolvedChatProvider } from "@/types/chat/chat-response-types";
+import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ToolApprovalMap } from "@/types/tool/approval";
 
 /**

@@ -10,6 +10,7 @@ import { getLogger } from "@/lib/logger";
 import { MAX_DOCUMENT_CHARS_LIMIT } from "@/lib/rag/extract-text-server";
 import { resolveOcrModelProvider } from "@/lib/rag/resolve-ocr-model-provider";
 import { splitPdfIntoBatches } from "@/lib/rag/split-pdf-batches";
+import type { ExtractTextWithOcrParams } from "@/types/lib/rag/extract-text-with-ocr";
 
 const log = getLogger(["app", "rag", "ocr"]);
 
@@ -20,18 +21,6 @@ const ocrBatchOutputSchema = z.object({
 
 const OCR_SYSTEM_PROMPT =
   "You are a precise OCR transcription engine. Extract all visible text, headings, tables, and lists from the attached PDF pages into clean GitHub-Flavored Markdown. Preserve reading order and original wording. Do not summarize, comment, or refuse. If the pages contain no legible text, set hasText to false and markdown to an empty string.";
-
-/**
- * Parameters for extracting text from a scanned/image-only PDF via an LLM OCR model.
- *
- * @author Maruf Bepary
- */
-export interface ExtractTextWithOcrParams {
-  buffer: Buffer;
-  documentName: string;
-  userId: string;
-  abortSignal?: AbortSignal;
-}
 
 /**
  * Reads an HTTP status code from AI SDK or generic error objects when present.

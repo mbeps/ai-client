@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { WorkflowCanvasNodeData } from "@/components/workflows/canvas/base-workflow-node";
 import { WORKFLOW_NODE_TYPES } from "@/components/workflows/canvas/node-types";
 import {
   applyReactFlowNodesChanges,
@@ -40,51 +39,13 @@ import {
 import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 import { cn } from "@/lib/utils";
 import type { Agent } from "@/types/agent/agent";
-import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
-import type { McpServer } from "@/types/mcp/mcp-server";
-import type { Skill } from "@/types/skill/skill";
+import type { WorkflowCanvasNodeData } from "@/types/components/workflows/canvas/base-workflow-node";
+import type { WorkflowCanvasProps } from "@/types/components/workflows/canvas/workflow-canvas";
 import type {
   WorkflowEdge,
   WorkflowNode,
-  WorkflowNodeRunState,
   WorkflowNodeType,
 } from "@/types/workflows/workflow";
-
-/** Props for {@link WorkflowCanvas}. */
-export interface WorkflowCanvasProps {
-  workflowId: string;
-  webhookSecret?: string | null;
-  nodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-  onNodesChange?: (nodes: WorkflowNode[]) => void;
-  onEdgesChange?: (edges: WorkflowEdge[]) => void;
-  onAddNode?: (
-    type: WorkflowNodeType,
-    position: { x: number; y: number },
-    configuredNode?: WorkflowNode,
-  ) => void;
-  onUpdateNode?: (nodeId: string, updates: Partial<WorkflowNode>) => void;
-  onDeleteNode?: (nodeId: string) => void;
-  onAutoLayout?: () => void;
-  onRunWorkflow?: () => void;
-  onRegenerateWebhookSecret?: () => Promise<void> | void;
-  requiresFileUpload?: boolean;
-  onRequiresFileUploadChange?: (requires: boolean) => void;
-  nodeStates?: Record<string, WorkflowNodeRunState>;
-  mcpServers?: McpServer[];
-  knowledgebases?: Knowledgebase[];
-  skills?: Skill[];
-  agents?: Agent[];
-  selectedNodeId?: string | null;
-  onSelectNode?: (nodeId: string | null) => void;
-  readOnly?: boolean;
-  isNew?: boolean;
-  onBeforeBuilderChatSend?: () => Promise<boolean> | boolean;
-  onCreateDraftForBuilderChat?: () => Promise<void> | void;
-  onWorkflowMutated?: () => Promise<void> | void;
-  panelMode?: "build" | "chat";
-  onPanelModeChange?: (mode: "build" | "chat") => void;
-}
 
 function useWorkflowCanvasHandlers(params: {
   readOnly: boolean;

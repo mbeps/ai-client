@@ -7,34 +7,11 @@ import { expandTemplateSpec } from "@/lib/generative-ui/template-utils";
 import { resolveWorkflowTemplateValue } from "@/lib/workflows/compile-template";
 import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type {
+  ExecuteRenderUiNodeParams,
+  ExecuteRenderUiNodeResult,
+} from "@/types/lib/workflows/execute-render-ui-node";
 import type { RenderUiNodeData } from "@/types/workflows/workflow";
-
-/** Input parameters for {@link executeRenderUiNode}. */
-export interface ExecuteRenderUiNodeParams {
-  runId: string;
-  nodeId: string;
-  nodeName: string;
-  stepIndex: number;
-  userId: string;
-  data: RenderUiNodeData;
-  context: Record<string, unknown>;
-  currentOutputAttachmentIds: string[];
-}
-
-/** Result returned by {@link executeRenderUiNode}. */
-export type ExecuteRenderUiNodeResult =
-  | {
-      status: "completed";
-      summary: string;
-      artifact: ArtifactData;
-      outputAttachmentId?: string;
-      currentOutputAttachmentIds: string[];
-      state: Record<string, unknown>;
-    }
-  | {
-      status: "failed";
-      errorMessage: string;
-    };
 
 function resolveBoundState(
   bindings: RenderUiNodeData["stateBindings"],

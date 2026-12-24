@@ -7,6 +7,10 @@ import type {
   KbDocumentType,
   KbTocEntry,
 } from "@/types/knowledgebase/kb-document-row";
+import type {
+  ExtractDocumentMetadataParams,
+  ExtractedDocumentMetadata,
+} from "@/types/lib/rag/extract-document-metadata";
 
 const log = getLogger(["app", "rag", "metadata"]);
 
@@ -47,21 +51,6 @@ const kbDocumentMetadataSchema = z.object({
 
 const METADATA_SYSTEM_PROMPT =
   "Analyze the document chunks and extract structured metadata: documentType classification, concise summary, keyEntities, and tableOfContents using [Chunk i] indices.";
-
-export interface ExtractDocumentMetadataParams {
-  documentName: string;
-  chunks: string[];
-  userId: string;
-  kbId?: string;
-  onFallback?: (reason: string) => void;
-}
-
-export interface ExtractedDocumentMetadata {
-  documentType: KbDocumentType;
-  summary: string;
-  keyEntities: string[];
-  tableOfContents: KbTocEntry[];
-}
 
 /**
  * Heuristically infers the document category from file name and leading content.

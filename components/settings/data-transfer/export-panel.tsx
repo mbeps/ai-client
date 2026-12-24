@@ -14,10 +14,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { DATA_TRANSFER_SECTION_META } from "@/lib/data-transfer/section-meta";
-import {
-  DATA_TRANSFER_SECTIONS,
-  type DataTransferSection,
-} from "@/schemas/data-transfer/data-transfer";
+import { DATA_TRANSFER_SECTIONS } from "@/schemas/data-transfer/data-transfer";
+import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
 interface ExportPanelProps {
   counts: Record<DataTransferSection, number>;

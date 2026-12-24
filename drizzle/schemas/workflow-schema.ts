@@ -272,21 +272,3 @@ export const workflowSchedule = pgTable(
     ),
   ],
 );
-
-export type WorkflowTranslation = typeof workflowTranslation.$inferSelect;
-export type NewWorkflowTranslation = typeof workflowTranslation.$inferInsert;
-
-export type WorkflowRow = typeof workflow.$inferSelect;
-export type NewWorkflowRow = typeof workflow.$inferInsert;
-
-export type WorkflowNodeRow = typeof workflowNode.$inferSelect;
-export type NewWorkflowNodeRow = typeof workflowNode.$inferInsert;
-
-export type WorkflowEdgeRow = typeof workflowEdge.$inferSelect;
-export type NewWorkflowEdgeRow = typeof workflowEdge.$inferInsert;
-
-export type WorkflowRunRow = typeof workflowRun.$inferSelect;
-export type NewWorkflowRunRow = typeof workflowRun.$inferInsert;
-
-export type WorkflowScheduleRow = typeof workflowSchedule.$inferSelect;
-export type NewWorkflowScheduleRow = typeof workflowSchedule.$inferInsert;

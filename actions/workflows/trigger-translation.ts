@@ -21,15 +21,8 @@ import {
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
 import { translateRequestSchema } from "@/schemas/workflows/workflows";
-import type { CommonError } from "@/types/error/common-error";
+import type { TriggerTranslationError } from "@/types/actions/workflows/trigger-translation";
 import type { Result } from "@/types/result";
-
-export type TriggerTranslationError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    };
 
 /**
  * Decodes a base64 data URL into a Buffer and MIME type for S3 storage.

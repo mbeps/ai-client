@@ -1,7 +1,6 @@
 "use server";
 
 import { auth as mcpAuth } from "@ai-sdk/mcp";
-import { z } from "zod";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -16,24 +15,15 @@ import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 import { withTimeout } from "@/lib/mcp/with-timeout";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { initiateMcpOAuthSchema } from "@/schemas/providers/initiate-mcp-oauth";
+import type {
+  InitiateMcpOAuthInput,
+  InitiateMcpOAuthResult,
+} from "@/types/actions/mcp-servers/initiate-mcp-oauth";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp", "oauth", "initiate"]);
-
-const initiateMcpOAuthSchema = z.object({
-  serverId: z
-    .string()
-    .min(1, "Server ID is required")
-    .pipe(z.uuid("Invalid MCP server ID")),
-});
-
-export type InitiateMcpOAuthInput = z.infer<typeof initiateMcpOAuthSchema>;
-
-export type InitiateMcpOAuthResult = {
-  authorizationUrl?: string;
-  alreadyAuthorized?: boolean;
-};
 
 /**
  * Initiates the OAuth 2.1 authorization flow for an MCP server.

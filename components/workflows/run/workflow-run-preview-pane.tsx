@@ -1,16 +1,7 @@
 import { Loader2, Play } from "lucide-react";
 import { ArtifactPanel } from "@/components/chat/artifact-panel";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
-
-/** Props for {@link WorkflowRunPreviewPane}. */
-export interface WorkflowRunPreviewPaneProps {
-  isLoadingArtifact: boolean;
-  currentArtifact: ArtifactData | null;
-  isArtifactOpen: boolean;
-  onCloseArtifact: () => void;
-  selectedNodeId: string | null;
-}
+import type { WorkflowRunPreviewPaneProps } from "@/types/components/workflows/run/workflow-run-preview-pane";
 
 /**
  * Inner content for the workflow run Canvas preview pane, shared between desktop resizable

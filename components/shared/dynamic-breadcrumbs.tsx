@@ -21,13 +21,11 @@ import {
 } from "@/components/ui/breadcrumb";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
-import {
-  type HydratableResource,
-  useResourceHydration,
-} from "@/hooks/use-resource-hydration";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 
 const log = getLogger(["app", "breadcrumbs"]);
 

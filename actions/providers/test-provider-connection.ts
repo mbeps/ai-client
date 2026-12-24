@@ -14,27 +14,13 @@ import { decodeProviderRecord } from "@/lib/providers/decode-provider-record";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
-import type { CommonError } from "@/types/error/common-error";
+import type {
+  TestProviderConnectionError,
+  TestProviderConnectionSuccess,
+} from "@/types/actions/providers/test-provider-connection";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "provider"]);
-
-export type TestProviderConnectionSuccess = {
-  readonly connected: true;
-};
-
-export type TestProviderConnectionError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UPSTREAM_HTTP;
-      readonly message: string;
-      readonly status?: number;
-      readonly url?: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
-      readonly message: string;
-    };
 
 /**
  * Tests connectivity to an AI provider by making a test API call to the /models endpoint.

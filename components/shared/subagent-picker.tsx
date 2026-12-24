@@ -2,32 +2,13 @@
 
 import { CheckSquare, Search, Square } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  type SubagentGroup,
-  SubagentGroupSection,
-} from "@/components/shared/subagent-picker/subagent-group-section";
+import { SubagentGroupSection } from "@/components/shared/subagent-picker/subagent-group-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isLinkableBuiltInAgentId } from "@/config/built-in-agents";
 import { cn } from "@/lib/utils";
-import type { Agent } from "@/types/agent/agent";
-
-/**
- * Props for the SubagentPicker component.
- */
-export interface SubagentPickerProps {
-  agents: readonly Agent[];
-  selectedIds: string[];
-  onToggle: (agentId: string) => void;
-  onSelectIds?: (agentIds: string[]) => void;
-  excludeAgentId?: string;
-  disabled?: boolean;
-  emptyMessage?: string;
-  defaultExpanded?: boolean;
-  columns?: 1 | 2;
-  className?: string;
-  maxHeight?: string;
-}
+import type { SubagentPickerProps } from "@/types/components/shared/subagent-picker";
+import type { SubagentGroup } from "@/types/components/shared/subagent-picker/subagent-group-section";
 
 /**
  * Multi-select picker of eligible Leaf Agents (custom leaf agents + linkable built-in agents).

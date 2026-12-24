@@ -1,9 +1,6 @@
-import {
-  type GraphCamera,
-  type PositionedGraphNode,
-  screenToWorld,
-} from "@/lib/knowledgebase/force-graph-layout";
-import type { KbGraphEdge } from "@/types/knowledgebase/kb-graph-data";
+import { screenToWorld } from "@/lib/knowledgebase/force-graph-layout";
+import type { RenderForceGraphParams } from "@/types/components/knowledgebase/kb-force-graph-renderer";
+import type { GraphCamera } from "@/types/lib/knowledgebase/force-graph-layout";
 
 /**
  * Converts client pointer coordinates to world-space coordinates using the canvas bounding rect.
@@ -32,26 +29,6 @@ export function getCanvasWorldPoint(
       rect.height,
     ),
   };
-}
-
-/**
- * Parameters required to render the force-directed knowledgebase graph on a 2D canvas.
- *
- * @author Maruf Bepary
- */
-export interface RenderForceGraphParams {
-  width: number;
-  height: number;
-  dpr: number;
-  camera: GraphCamera;
-  nodes: PositionedGraphNode[];
-  edges: KbGraphEdge[];
-  nodeMap: Map<string, PositionedGraphNode>;
-  isDark: boolean;
-  selectedDocId: string | null;
-  hoveredNodeId: string | null;
-  activeDocId: string | null;
-  highlightSet: Set<string> | null;
 }
 
 function drawEdges(

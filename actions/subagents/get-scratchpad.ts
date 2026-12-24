@@ -10,18 +10,9 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-export type ScratchpadFile = {
-  id: string;
-  filePath: string;
-  content: string;
-  writtenByRole: string;
-  version: number;
-  createdAt: Date;
-  updatedAt: Date;
-};
 
 const scratchpadIdSchema = z
   .string()

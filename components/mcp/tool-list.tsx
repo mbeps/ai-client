@@ -19,7 +19,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { updateMcpToolApprovals } from "@/actions/mcp-servers/update-mcp-tool-approvals";
-import type { DiscoveryResult } from "@/components/mcp/mcp-item-list";
 import { McpItemList } from "@/components/mcp/mcp-item-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,8 +30,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { cn } from "@/lib/utils";
+import type { DiscoveryResult } from "@/types/components/mcp/mcp-item-list";
+import type { ToolListProps } from "@/types/components/mcp/tool-list";
 import type { DiscoveredTool } from "@/types/mcp/discovered-tool";
-import type { McpServer } from "@/types/mcp/mcp-server";
 import type { ToolPermissionMode } from "@/types/tool/approval";
 
 const MCP_TOOL_PERMISSION_OPTIONS = [
@@ -138,19 +138,6 @@ function ToolApprovalRadioGroup({
       })}
     </div>
   );
-}
-
-/**
- * Props for ToolList component.
- *
- * @interface ToolListProps
- */
-export interface ToolListProps {
-  /**
-   * The MCP server configuration to discover tools from.
-   * Used to trigger discovery via server.id.
-   */
-  server: McpServer;
 }
 
 function fetchTools(result: DiscoveryResult): DiscoveredTool[] {

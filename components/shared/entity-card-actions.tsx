@@ -10,21 +10,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-
-/**
- * Props for the EntityCardActions component.
- */
-export interface EntityCardActionsProps {
-  detailUrl: string;
-  openLabel: string;
-  deleteLabel: string;
-  confirmTitle: string;
-  confirmDescription: string;
-  onConfirmDelete: () => Promise<void> | void;
-  isDeleting?: boolean;
-  confirmLabel?: string;
-  confirmLoadingLabel?: string;
-}
+import type { EntityCardActionsProps } from "@/types/components/shared/entity-card-actions";
 
 /**
  * Shared open-link and delete-with-confirmation action buttons for listing cards.

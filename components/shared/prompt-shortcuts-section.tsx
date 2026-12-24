@@ -5,18 +5,16 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { PromptPicker } from "@/components/chat/prompt-picker";
 import { PromptCard } from "@/components/prompt/prompt-card";
-import {
-  SelectionModeCards,
-  type SelectionModeOption,
-} from "@/components/shared/selection-mode-cards";
+import { SelectionModeCards } from "@/components/shared/selection-mode-cards";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-
-type PromptMode = "all" | "none" | "specific";
-
-/** Entity kinds that own prompt shortcuts and a global-prompt access mode. */
-type PromptOwnerKind = "agent" | "project";
+import type {
+  PromptOwnerKind,
+  PromptShortcutsSectionProps,
+} from "@/types/components/shared/prompt-shortcuts-section";
+import type { SelectionModeOption } from "@/types/components/shared/selection-mode-cards";
+import type { PromptMode } from "@/types/prompt/prompt";
 
 interface PromptOwnerCopy {
   /** Query-string key carrying the owner id into the new-prompt form. */
@@ -100,19 +98,6 @@ const PROMPT_OWNER_COPY: Record<PromptOwnerKind, PromptOwnerCopy> = {
     },
   },
 };
-
-export interface PromptShortcutsSectionProps {
-  kind: PromptOwnerKind;
-  /** Owner id; omitted while creating, which hides the owner's shortcut list. */
-  ownerId?: string;
-  promptMode?: PromptMode;
-  onPromptModeChange?: (mode: PromptMode) => void;
-  selectedPromptIds?: Set<string>;
-  onTogglePromptId?: (id: string) => void;
-  onSelectPromptIds?: (ids: Set<string>) => void;
-  /** Read-only view: locks the mode cards and hides the owner's shortcut list. */
-  disabled?: boolean;
-}
 
 /**
  * Global-prompt access controls plus the owner's own prompt shortcuts, shared

@@ -2,14 +2,12 @@ import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-normalizing-fetch";
 import { toAppError } from "@/lib/error/to-app-error";
-import type { ChatStreamEvent } from "@/lib/inngest/chat-channel";
-import type {
-  CompletedToolRecord,
-  ConsumeModelStreamResult,
-} from "@/lib/inngest/chat-response/chat-response-types";
 import { resolveTargetAgent } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
+import type { ConsumeModelStreamResult } from "@/types/chat/chat-response-types";
+import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
 import type { PendingApproval } from "@/types/tool/approval";
+import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
 /**
  * Formats tool error payload into a reliable error string.

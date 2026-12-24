@@ -41,10 +41,10 @@ const CONFLICT_STRATEGIES = ["skip", "overwrite", "duplicate"] as const;
 /** Upper bound for uploaded JSON import files, checked before reading into memory. */
 export const MAX_IMPORT_FILE_BYTES = 25 * 1024 * 1024;
 
-const dataTransferSectionSchema = z.enum(DATA_TRANSFER_SECTIONS);
-const conflictStrategySchema = z.enum(CONFLICT_STRATEGIES);
+export const dataTransferSectionSchema = z.enum(DATA_TRANSFER_SECTIONS);
+export const conflictStrategySchema = z.enum(CONFLICT_STRATEGIES);
 
-const portableModelRefSchema = z.object({
+export const portableModelRefSchema = z.object({
   providerName: z.string().min(1).max(100),
   modelId: z.string().min(1).max(255),
 });
@@ -211,7 +211,7 @@ const exportedWorkflowSchema = z.object({
   edges: z.array(exportedWorkflowEdgeSchema).max(250).optional(),
 });
 
-const exportedMessageSchema = z.object({
+export const exportedMessageSchema = z.object({
   id: z.string().min(1),
   role: z.enum(["user", "assistant", "system"]),
   content: z.string(),
@@ -277,25 +277,3 @@ export const importDataInputSchema = z.object({
   conflictStrategy: conflictStrategySchema.default("skip"),
   dryRun: z.boolean().optional(),
 });
-
-export type DataTransferSection = z.infer<typeof dataTransferSectionSchema>;
-export type ConflictStrategy = z.infer<typeof conflictStrategySchema>;
-export type ExportDataInput = z.infer<typeof exportDataInputSchema>;
-export type DataExportPayload = z.infer<typeof dataExportPayloadSchema>;
-export type ImportDataInput = z.input<typeof importDataInputSchema>;
-export type PortableModelRef = z.infer<typeof portableModelRefSchema>;
-export type ExportedChatMessage = z.infer<typeof exportedMessageSchema>;
-
-/** Per-section outcome counts returned by `importData`. */
-export interface SectionImportCounts {
-  created: number;
-  updated: number;
-  skipped: number;
-}
-
-/** Result summary returned by `importData` (for both dry-run preview and real execution). */
-export interface ImportDataSummary {
-  dryRun: boolean;
-  counts: Record<DataTransferSection, SectionImportCounts>;
-  warnings: string[];
-}

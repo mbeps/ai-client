@@ -16,7 +16,7 @@ import {
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
 import { extractFilenameFromUrl } from "@/lib/utils/download-file";
 import type { DownloadItem } from "@/types/download/download-item";
-import type { Message } from "@/types/message/message";
+import type { MessageDownloadTarget } from "@/types/lib/chat/extract-message-downloads";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 type RegisterDownloadFn = (
@@ -158,13 +158,6 @@ function extractDownloadsFromMarkdown(
     }
   }
 }
-
-export type MessageDownloadTarget = Pick<Message, "id"> & {
-  content?: string;
-  metadata?: Message["metadata"];
-  role?: Message["role"];
-  createdAt?: Date | string;
-};
 
 /**
  * Schema-agnostic extractor for downloadable materials in an assistant message.

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatFilesPanel } from "@/components/chat/chat-files-panel";
-import type { ChatFilesSummary } from "@/lib/chat/collect-chat-files";
+import type { ChatFilesSummary } from "@/types/lib/chat/collect-chat-files";
 
 const mockGetAttachmentUrl = vi.fn();
 const mockDownloadFile = vi.fn();

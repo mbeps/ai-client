@@ -1,7 +1,6 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { attachment, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -13,31 +12,15 @@ import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
+import { deleteChatFileSchema } from "@/schemas/chat/delete-chat-file";
+import type {
+  DeleteChatFileInput,
+  DeleteChatFileResult,
+} from "@/types/actions/chats/delete-chat-file";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "messages"]);
-
-const deleteChatFileSchema = z
-  .object({
-    chatId: z.uuid(),
-    messageId: z.string().min(1).max(128),
-    attachmentId: z.uuid().optional(),
-    url: z.string().min(1).max(4096).optional(),
-  })
-  .refine((data) => Boolean(data.attachmentId || data.url), {
-    message: "Either attachmentId or url is required",
-  });
-
-export type DeleteChatFileInput = z.infer<typeof deleteChatFileSchema>;
-
-export interface DeleteChatFileResult {
-  freedBytes: number;
-  metadata: string | null;
-  content: string | null;
-  metadataChanged: boolean;
-  contentChanged: boolean;
-}
 
 /**
  * Deletes an attachment or external asset reference from a chat message.

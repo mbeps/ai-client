@@ -11,22 +11,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type {
-  AgentGuardrails,
-  ScratchpadAccessMode,
-} from "@/config/agent-guardrails";
-
-/**
- * Props for the AgentGuardrailsTab component.
- */
-export interface AgentGuardrailsTabProps {
-  guardrails: AgentGuardrails;
-  onGuardrailsChange: (next: AgentGuardrails) => void;
-  onSave: () => Promise<void> | void;
-  isSaving?: boolean;
-  saveLabel?: string;
-  disabled?: boolean;
-}
+import type { AgentGuardrailsTabProps } from "@/types/components/agent/agent-guardrails-tab";
+import type { ScratchpadAccessMode } from "@/types/config/agent-guardrails";
 
 /**
  * Execution guardrails configuration tab applied when an Agent runs in Layer-2 subagent mode.

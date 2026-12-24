@@ -1,5 +1,8 @@
 import type { z } from "zod";
-import type { promptSchema } from "@/schemas/prompt/prompt";
+import type { promptModeSchema, promptSchema } from "@/schemas/prompt/prompt";
+
+/** Controls which global prompt shortcuts are available within an owner scope. */
+export type PromptMode = z.output<typeof promptModeSchema>;
 
 /**
  * Represents a reusable prompt snippet accessible via slash-commands in the chat input.

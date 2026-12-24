@@ -6,17 +6,10 @@ import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
 import { ok } from "@/lib/result/ok";
+import type { ListChatsOptions } from "@/types/actions/chats/list-chats";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-/**
- * Options for listing user chats.
- */
-export interface ListChatsOptions {
-  /** Whether to include workflow-scoped builder chats (`workflowId IS NOT NULL`). Defaults to `false`. */
-  includeWorkflowChats?: boolean;
-}
 
 /**
  * Fetches chat sessions for the authenticated user, ordered by most recently updated first.

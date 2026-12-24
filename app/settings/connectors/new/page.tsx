@@ -22,10 +22,8 @@ import { Form } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { ROUTES } from "@/config/routes";
 import { useAppStore } from "@/lib/store/use-app-store";
-import {
-  type CreateMcpServer,
-  createMcpServerSchema,
-} from "@/schemas/providers/mcp-server";
+import { createMcpServerSchema } from "@/schemas/providers/mcp-server";
+import type { CreateMcpServer } from "@/types/schemas/providers/mcp-server";
 
 const DEFAULTS: CreateMcpServer = {
   name: "",

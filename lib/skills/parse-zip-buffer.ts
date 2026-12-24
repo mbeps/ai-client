@@ -2,11 +2,10 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import { readZipEntries, type ZipEntry } from "@/lib/utils/zip-bounds";
+import { readZipEntries } from "@/lib/utils/zip-bounds";
 import type { CommonError } from "@/types/error/common-error";
+import type { ZipEntry } from "@/types/lib/utils/zip-bounds";
 import type { Result } from "@/types/result";
-
-export type { ZipEntry } from "@/lib/utils/zip-bounds";
 
 /**
  * Parses a raw ZIP buffer in-memory using the hardened shared ZIP reader

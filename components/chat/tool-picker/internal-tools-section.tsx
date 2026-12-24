@@ -3,7 +3,8 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { PICKER_INTERNAL_TOOLS, type PickerInternalTool } from "@/config/tools";
+import { PICKER_INTERNAL_TOOLS } from "@/config/tools";
+import type { PickerInternalTool } from "@/types/config/tools";
 
 /**
  * Represents internal tools section props.

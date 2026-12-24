@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultModelPicker } from "@/components/settings/providers/default-model-picker";
-import type { UserModelOption } from "@/hooks/use-user-models";
+import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
 const mockSetDefaultChatModel = vi.fn();

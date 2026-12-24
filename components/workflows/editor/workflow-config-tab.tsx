@@ -6,21 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { ReasoningEffort } from "@/schemas/providers/provider-registry";
-
-/** Props for {@link WorkflowConfigTab}. */
-export interface WorkflowConfigTabProps {
-  name: string;
-  onNameChange: (value: string) => void;
-  description: string;
-  onDescriptionChange: (value: string) => void;
-  modelId: string;
-  onModelIdChange: (modelId: string) => void;
-  reasoningEffort?: ReasoningEffort | null;
-  onReasoningEffortChange?: (effort: ReasoningEffort | null) => void;
-  requiresFileUpload: boolean;
-  onRequiresFileUploadChange: (requires: boolean) => void;
-}
+import type { WorkflowConfigTabProps } from "@/types/components/workflows/editor/workflow-config-tab";
 
 /**
  * Metadata, default model selector, and manual run file requirement settings tab.

@@ -1,4 +1,4 @@
-import type { ArtifactType } from "@/config/artifacts";
+import type { ArtifactType } from "@/types/config/artifacts";
 
 /**
  * Data model for rendered artifacts (generated content from AI).

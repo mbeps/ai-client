@@ -7,8 +7,8 @@ import { updateProject } from "@/actions/projects/update-project";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { SkillMode } from "@/schemas/skill/skill-config";
 import type { Project } from "@/types/project/project";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Form state managed by {@link useProjectEditor}.

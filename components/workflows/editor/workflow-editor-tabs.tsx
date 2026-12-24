@@ -17,15 +17,11 @@ import { WorkflowCanvas } from "@/components/workflows/canvas/workflow-canvas";
 import { WorkflowCanvasConfigTab } from "@/components/workflows/editor/workflow-canvas-config-tab";
 import { WorkflowConfigTab } from "@/components/workflows/editor/workflow-config-tab";
 import { WorkflowContextTab } from "@/components/workflows/editor/workflow-context-tab";
-import {
-  WorkflowEditorTabsList,
-  type WorkflowEditorTabsProps,
-} from "@/components/workflows/editor/workflow-editor-tabs-list";
+import { WorkflowEditorTabsList } from "@/components/workflows/editor/workflow-editor-tabs-list";
 import { WorkflowRunsTab } from "@/components/workflows/editor/workflow-runs-tab";
 import { ROUTES } from "@/config/routes";
 import { toggleSetItem } from "@/lib/toggle-set-item";
-
-export type { WorkflowEditorTabsProps };
+import type { WorkflowEditorTabsProps } from "@/types/components/workflows/editor/workflow-editor-tabs-list";
 
 /**
  * Ten-tab visual DAG workflow studio shell.

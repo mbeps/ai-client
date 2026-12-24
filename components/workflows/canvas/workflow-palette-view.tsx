@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
-import type { Agent } from "@/types/agent/agent";
+import type { WorkflowPaletteViewProps } from "@/types/components/workflows/canvas/workflow-palette-view";
 import type { WorkflowNodeType } from "@/types/workflows/workflow";
 
 interface PaletteNodeItem {
@@ -116,13 +116,6 @@ function matchesQuery(
 ): boolean {
   if (!query) return true;
   return fields.some((field) => field?.toLowerCase().includes(query));
-}
-
-/** Props for {@link WorkflowPaletteView}. */
-export interface WorkflowPaletteViewProps {
-  agents?: Agent[];
-  onAddNode: (type: WorkflowNodeType) => void;
-  onAddAgentNode: (agent: Agent) => void;
 }
 
 function PaletteItemButton({

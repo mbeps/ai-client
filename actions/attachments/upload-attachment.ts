@@ -15,12 +15,7 @@ import {
 } from "@/config/attachments";
 import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
-import {
-  type Attachment,
-  attachment,
-  chat,
-  message,
-} from "@/drizzle/schemas/chat-schema";
+import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { resolveMimeType } from "@/lib/attachments/resolve-mime-type";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -35,7 +30,8 @@ import {
 } from "@/lib/storage/storage-quota";
 import { uploadObject } from "@/lib/storage/upload-object";
 import { sanitiseFilename } from "@/lib/utils/sanitise-filename";
-import type { CommonError } from "@/types/error/common-error";
+import type { UploadAttachmentError } from "@/types/actions/attachments/upload-attachment";
+import type { Attachment } from "@/types/db/chat-schema";
 import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "attachments"]);
@@ -45,17 +41,6 @@ const ALLOWED_TYPES = new Set([
   ...ALLOWED_DOCUMENT_TYPES,
   ...ALLOWED_SPREADSHEET_TYPES,
 ]);
-
-export type UploadAttachmentError =
-  | CommonError
-  | {
-      readonly code: typeof ERROR_CODE.UNSUPPORTED_FILE_TYPE;
-      readonly message: string;
-    }
-  | {
-      readonly code: typeof ERROR_CODE.FILE_TOO_LARGE;
-      readonly message: string;
-    };
 
 /**
  * Uploads a file to S3 and creates an attachment record linked to a message.

@@ -1,4 +1,4 @@
-import type { WorkflowRunRow } from "@/drizzle/schemas/workflow-schema";
+import type { WorkflowRunRow } from "@/types/db/workflow-schema";
 import type {
   WorkflowNodeRunState,
   WorkflowRunItem,

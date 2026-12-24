@@ -39,7 +39,7 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
-import type { SkillMode } from "@/schemas/skill/skill-config";
+import type { SkillMode } from "@/types/schemas/skill/skill-config";
 
 /**
  * Represents form state for new project creation.
