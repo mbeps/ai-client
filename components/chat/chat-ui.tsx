@@ -41,7 +41,10 @@ import { ROUTES } from "@/config/routes";
 import { useCompactChat } from "@/hooks/chat/use-compact-chat";
 import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
-import { collectChatFiles } from "@/lib/chat/collect-chat-files";
+import {
+  type ChatFileItem,
+  collectChatFiles,
+} from "@/lib/chat/collect-chat-files";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
@@ -128,6 +131,7 @@ export function ChatUI({
   const forkChatDb = useAppStore((state) => state.forkChatDb);
   const duplicateChatDb = useAppStore((state) => state.duplicateChatDb);
   const deleteMessageDb = useAppStore((state) => state.deleteMessageDb);
+  const deleteChatFileDb = useAppStore((state) => state.deleteChatFileDb);
   const setCurrentLeafDb = useAppStore((state) => state.setCurrentLeafDb);
   const setKnowledgebaseDb = useAppStore((state) => state.setKnowledgebaseDb);
   const mcpServers = useAppStore((state) => state.mcpServers);
@@ -270,6 +274,27 @@ export function ChatUI({
   const chatFiles = useMemo(
     () => collectChatFiles(chat ? Object.values(chat.messages) : []),
     [chat],
+  );
+  const handleDeleteChatFile = useCallback(
+    async (item: ChatFileItem) => {
+      if (!activeChatId) return;
+      const safeUrl =
+        item.url && !item.url.startsWith("data:") ? item.url : undefined;
+      const res = await deleteChatFileDb(activeChatId, {
+        messageId: item.messageId,
+        attachmentId: item.attachmentId,
+        url: safeUrl,
+      });
+      if (!res) return;
+      if (!res.ok) {
+        toast.error(
+          res.error?.message || "Failed to delete file. Please try again.",
+        );
+        return;
+      }
+      toast.success("File deleted.");
+    },
+    [activeChatId, deleteChatFileDb],
   );
   const {
     forks,
@@ -632,7 +657,12 @@ export function ChatUI({
           fileCount={chatFiles.totalCount}
           onOpenFilesTab={handleOpenFilesTab}
           filesPanel={
-            canOpenFiles ? <ChatFilesPanel summary={chatFiles} /> : null
+            canOpenFiles ? (
+              <ChatFilesPanel
+                summary={chatFiles}
+                onDelete={handleDeleteChatFile}
+              />
+            ) : null
           }
           scratchpadPanel={
             activeTab?.kind === "scratchpad" ? (

@@ -5,7 +5,10 @@ import {
   isToolErrorResult,
   isUnmodifiedStagedDownload,
 } from "@/lib/chat/downloads/download-eligibility";
-import { extractFromPayload } from "@/lib/chat/downloads/download-payload-extractor";
+import {
+  canonicalizeUrl,
+  extractFromPayload,
+} from "@/lib/chat/downloads/download-payload-extractor";
 import {
   getExtension,
   inferDownloadType,
@@ -24,15 +27,6 @@ type RegisterDownloadFn = (
   mimeType?: string,
   attachmentId?: string,
 ) => void;
-
-function canonicalizeUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  } catch {
-    return url.split("?")[0];
-  }
-}
 
 function resolveMcpServerName(
   tr: { serverName?: unknown },

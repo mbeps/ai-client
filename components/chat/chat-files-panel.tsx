@@ -13,10 +13,12 @@ import {
   HardDrive,
   Loader2,
   Paperclip,
+  Trash2,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
+import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog";
 import {
   Accordion,
   AccordionContent,
@@ -39,6 +41,7 @@ import type { DownloadItemType } from "@/types/download/download-item";
 
 export interface ChatFilesPanelProps {
   summary: ChatFilesSummary;
+  onDelete?: (item: ChatFileItem) => Promise<void> | void;
 }
 
 const SEGMENT_COLORS: Record<DownloadItemType, string> = {
@@ -115,6 +118,7 @@ interface OriginSectionProps {
   groups: ChatFileGroup[];
   downloadingIds: Set<string>;
   onDownload: (item: ChatFileItem) => Promise<void>;
+  onRequestDelete?: (item: ChatFileItem) => void;
 }
 
 function OriginFileSection({
@@ -125,6 +129,7 @@ function OriginFileSection({
   groups,
   downloadingIds,
   onDownload,
+  onRequestDelete,
 }: OriginSectionProps) {
   if (groups.length === 0) return null;
   const defaultExpanded = groups.map((g) => `${sectionKey}-${g.type}`);
@@ -222,6 +227,17 @@ function OriginFileSection({
                           )}
                         </Button>
                       )}
+                      {onRequestDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-destructive size-7 shrink-0 cursor-pointer"
+                          aria-label={`Delete ${item.name}`}
+                          onClick={() => onRequestDelete(item)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
                     </li>
                   );
                 })}
@@ -242,10 +258,11 @@ function OriginFileSection({
  * @param props.summary - Precomputed grouped file summary for the chat.
  * @author Maruf Bepary
  */
-export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
+export function ChatFilesPanel({ summary, onDelete }: ChatFilesPanelProps) {
   const [downloadingIds, setDownloadingIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [pendingDelete, setPendingDelete] = useState<ChatFileItem | null>(null);
 
   const handleDownload = useCallback(async (item: ChatFileItem) => {
     setDownloadingIds((prev) => new Set(prev).add(item.id));
@@ -344,6 +361,7 @@ export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
               groups={summary.userGroups}
               downloadingIds={downloadingIds}
               onDownload={handleDownload}
+              onRequestDelete={onDelete ? setPendingDelete : undefined}
             />
             <OriginFileSection
               sectionKey="agent"
@@ -353,10 +371,27 @@ export function ChatFilesPanel({ summary }: ChatFilesPanelProps) {
               groups={summary.agentGroups}
               downloadingIds={downloadingIds}
               onDownload={handleDownload}
+              onRequestDelete={onDelete ? setPendingDelete : undefined}
             />
           </div>
         )}
       </div>
+
+      {onDelete && pendingDelete && (
+        <DeleteConfirmDialog
+          isOpen
+          onClose={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            await onDelete(pendingDelete);
+          }}
+          title={`Delete "${pendingDelete.name}"?`}
+          description={
+            pendingDelete.kind === "attachment" || pendingDelete.attachmentId
+              ? "This will permanently remove this file from the chat and storage. Agents in this chat will no longer be able to access it."
+              : "This will remove this asset reference from the chat. Agents in this chat will no longer be able to access it."
+          }
+        />
+      )}
     </div>
   );
 }

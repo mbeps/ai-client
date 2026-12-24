@@ -180,4 +180,42 @@ describe("ChatFilesPanel", () => {
       );
     });
   });
+
+  it("opens delete confirmation dialog warning about agent access and calls onDelete on confirm", async () => {
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    render(<ChatFilesPanel summary={POPULATED_SUMMARY} onDelete={onDelete} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo.png" }));
+
+    expect(screen.getByText('Delete "photo.png"?')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Agents in this chat will no longer be able to access it/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "att-1", name: "photo.png" }),
+      );
+    });
+  });
+
+  it("shows asset-specific warning description and supports cancelling deletion", async () => {
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    render(<ChatFilesPanel summary={POPULATED_SUMMARY} onDelete={onDelete} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete report.pdf" }));
+
+    expect(screen.getByText('Delete "report.pdf"?')).toBeInTheDocument();
+    expect(
+      screen.getByText(/remove this asset reference from the chat/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Agents in this chat will no longer be able to access it/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDelete).not.toHaveBeenCalled();
+  });
 });

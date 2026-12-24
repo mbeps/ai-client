@@ -43,6 +43,9 @@ vi.mock("@/actions/chats/move-chat", () => ({
 vi.mock("@/actions/chats/delete-message", () => ({
   deleteMessage: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/actions/chats/delete-chat-file", () => ({
+  deleteChatFile: vi.fn().mockResolvedValue({ ok: true, value: { freedBytes: 100 } }),
+}));
 vi.mock("@/actions/chats/update-current-leaf", () => ({
   updateCurrentLeaf: vi.fn().mockResolvedValue(undefined),
 }));
@@ -2192,6 +2195,380 @@ describe("ChatSlice — Result failure & catch normalization", () => {
           ref: expect.any(String),
         },
       });
+    });
+  });
+
+  describe("deleteChatFileDb", () => {
+    it("returns undefined when chat or message does not exist", async () => {
+      const res = await useAppStore.getState().deleteChatFileDb("missing-chat", {
+        messageId: "m1",
+        attachmentId: "a1",
+      });
+      expect(res).toBeUndefined();
+    });
+
+    it("optimistically removes attachment and scrubs metadata/content, and rolls back on failure", async () => {
+      const { deleteChatFile } = await import("@/actions/chats/delete-chat-file");
+      const chatId = "chat-file-del-1";
+      useAppStore.getState().upsertChat({
+        id: chatId,
+        title: "Files Test",
+        userId: "user-1",
+        projectId: null,
+        assistantId: null,
+        knowledgebaseId: null,
+        currentLeafId: "m1",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        messages: {
+          m1: {
+            id: "m1",
+            chatId,
+            parentId: null,
+            childrenIds: [],
+            role: "assistant",
+            content: "See [report.pdf](https://cdn.example.com/report.pdf?sig=1)",
+            metadata: JSON.stringify({
+              toolResults: [
+                {
+                  toolCallId: "tc-1",
+                  toolName: "gen_pdf",
+                  result: { attachmentId: "a1", s3Persisted: true },
+                },
+              ],
+            }),
+            attachments: [
+              {
+                id: "a1",
+                name: "report.pdf",
+                type: "document",
+                mimeType: "application/pdf",
+                sizeBytes: 1024,
+              },
+              {
+                id: "a2",
+                name: "keep.png",
+                type: "image",
+                mimeType: "image/png",
+                sizeBytes: 512,
+              },
+            ],
+            createdAt: new Date(),
+          },
+        },
+      });
+
+      vi.mocked(deleteChatFile).mockResolvedValueOnce({
+        ok: true,
+        value: {
+          freedBytes: 1024,
+          metadata: null,
+          content: "See report.pdf (deleted)",
+          metadataChanged: true,
+          contentChanged: true,
+        },
+      });
+
+      const okRes = await useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        attachmentId: "a1",
+        url: "https://cdn.example.com/report.pdf?sig=2",
+      });
+      expect(okRes?.ok).toBe(true);
+      const afterOk = useAppStore.getState().chats[chatId].messages.m1;
+      expect(afterOk.attachments?.map((a) => a.id)).toEqual(["a2"]);
+      expect(afterOk.content).toBe("See report.pdf (deleted)");
+
+      // Failure rollback
+      vi.mocked(deleteChatFile).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found", ref: "r1" },
+      });
+      const failRes = await useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        attachmentId: "a2",
+      });
+      expect(failRes?.ok).toBe(false);
+      expect(
+        useAppStore.getState().chats[chatId].messages.m1.attachments?.map(
+          (a) => a.id,
+        ),
+      ).toEqual(["a2"]);
+
+      // Throw rollback
+      vi.mocked(deleteChatFile).mockRejectedValueOnce(new Error("Boom"));
+      const throwRes = await useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        attachmentId: "a2",
+      });
+      expect(throwRes?.ok).toBe(false);
+      expect(
+        useAppStore.getState().chats[chatId].messages.m1.attachments?.map(
+          (a) => a.id,
+        ),
+      ).toEqual(["a2"]);
+    });
+
+    it("handles url-only deletion and messages with undefined attachments/metadata", async () => {
+      const { deleteChatFile } = await import("@/actions/chats/delete-chat-file");
+      const chatId = "chat-file-del-2";
+      useAppStore.getState().upsertChat({
+        id: chatId,
+        title: "URL Only",
+        userId: "user-1",
+        projectId: null,
+        assistantId: null,
+        knowledgebaseId: null,
+        currentLeafId: "m1",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        messages: {
+          m1: {
+            id: "m1",
+            chatId,
+            parentId: null,
+            childrenIds: [],
+            role: "assistant",
+            content: "Link https://cdn.example.com/a.pdf",
+            createdAt: new Date(),
+          },
+        },
+      });
+
+      vi.mocked(deleteChatFile).mockResolvedValueOnce({
+        ok: true,
+        value: {
+          freedBytes: 0,
+          metadata: null,
+          content: "Link [deleted]",
+          metadataChanged: false,
+          contentChanged: true,
+        },
+      });
+
+      const res = await useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        url: "https://cdn.example.com/a.pdf",
+      });
+      expect(res?.ok).toBe(true);
+      expect(useAppStore.getState().chats[chatId].messages.m1.content).toBe(
+        "Link [deleted]",
+      );
+
+      vi.mocked(deleteChatFile).mockResolvedValueOnce({
+        ok: true,
+        value: {
+          freedBytes: 0,
+          metadata: null,
+          content: "Link [deleted]",
+          metadataChanged: false,
+          contentChanged: false,
+        },
+      });
+      const resAtt = await useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        attachmentId: "missing-att",
+      });
+      expect(resAtt?.ok).toBe(true);
+    });
+
+    it("scrubs duplicate URLs across messages and preserves concurrent sibling edits on rollback", async () => {
+      const { deleteChatFile } = await import("@/actions/chats/delete-chat-file");
+      const chatId = "chat-file-del-concurrent";
+      useAppStore.getState().upsertChat({
+        id: chatId,
+        title: "Concurrent",
+        userId: "user-1",
+        projectId: null,
+        assistantId: null,
+        knowledgebaseId: null,
+        currentLeafId: "m2",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        messages: {
+          m1: {
+            id: "m1",
+            chatId,
+            parentId: null,
+            childrenIds: ["m2"],
+            role: "assistant",
+            content: "First https://cdn.example.com/dup.pdf?sig=1",
+            createdAt: new Date(),
+          },
+          m2: {
+            id: "m2",
+            chatId,
+            parentId: "m1",
+            childrenIds: [],
+            role: "assistant",
+            content: "Second https://cdn.example.com/dup.pdf?sig=2",
+            createdAt: new Date(),
+          },
+          m3: {
+            id: "m3",
+            chatId,
+            parentId: "m2",
+            childrenIds: [],
+            role: "user",
+            content: "Original sibling",
+            createdAt: new Date(),
+          },
+        },
+      });
+
+      let resolveDelete!: (value: unknown) => void;
+      vi.mocked(deleteChatFile).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDelete = resolve;
+          }) as never,
+      );
+
+      const pending = useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        url: "https://cdn.example.com/dup.pdf?sig=9",
+      });
+
+      // Optimistic scrub touched m1 and m2, leaving m3 untouched
+      expect(useAppStore.getState().chats[chatId].messages.m1.content).toBe(
+        "First [deleted]",
+      );
+      expect(useAppStore.getState().chats[chatId].messages.m2.content).toBe(
+        "Second [deleted]",
+      );
+
+      // Concurrent edit to sibling m3 while delete is in flight
+      useAppStore.setState((state) => ({
+        chats: {
+          ...state.chats,
+          [chatId]: {
+            ...state.chats[chatId],
+            messages: {
+              ...state.chats[chatId].messages,
+              m3: {
+                ...state.chats[chatId].messages.m3,
+                content: "Concurrent update",
+              },
+            },
+          },
+        },
+      }));
+
+      resolveDelete({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found", ref: "r2" },
+      });
+      await pending;
+
+      // m1 & m2 rolled back; m3 concurrent edit preserved
+      expect(useAppStore.getState().chats[chatId].messages.m1.content).toBe(
+        "First https://cdn.example.com/dup.pdf?sig=1",
+      );
+      expect(useAppStore.getState().chats[chatId].messages.m2.content).toBe(
+        "Second https://cdn.example.com/dup.pdf?sig=2",
+      );
+      expect(useAppStore.getState().chats[chatId].messages.m3.content).toBe(
+        "Concurrent update",
+      );
+    });
+
+    it("skips rollback safely when chat or message is deleted while request is in flight", async () => {
+      const { deleteChatFile } = await import("@/actions/chats/delete-chat-file");
+      const chatId = "chat-file-del-gone";
+      useAppStore.getState().upsertChat({
+        id: chatId,
+        title: "Gone",
+        userId: "user-1",
+        projectId: null,
+        assistantId: null,
+        knowledgebaseId: null,
+        currentLeafId: "m1",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        messages: {
+          m1: {
+            id: "m1",
+            chatId,
+            parentId: null,
+            childrenIds: [],
+            role: "assistant",
+            content: "Link https://cdn.example.com/gone.pdf",
+            createdAt: new Date(),
+          },
+        },
+      });
+
+      // Message removed before failure resolves
+      let resolveMsgRemoved!: (value: unknown) => void;
+      vi.mocked(deleteChatFile).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveMsgRemoved = resolve;
+          }) as never,
+      );
+      const p1 = useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        url: "https://cdn.example.com/gone.pdf",
+      });
+      useAppStore.setState((state) => {
+        const rest = { ...state.chats[chatId].messages };
+        delete rest.m1;
+        return {
+          chats: {
+            ...state.chats,
+            [chatId]: { ...state.chats[chatId], messages: rest },
+          },
+        };
+      });
+      resolveMsgRemoved({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found", ref: "r3" },
+      });
+      await p1;
+      expect(useAppStore.getState().chats[chatId].messages.m1).toBeUndefined();
+
+      // Re-add message, then remove entire chat before failure resolves
+      useAppStore.setState((state) => ({
+        chats: {
+          ...state.chats,
+          [chatId]: {
+            ...state.chats[chatId],
+            messages: {
+              m1: {
+                id: "m1",
+                chatId,
+                parentId: null,
+                childrenIds: [],
+                role: "assistant",
+                content: "Link https://cdn.example.com/gone2.pdf",
+                createdAt: new Date(),
+              },
+            },
+          },
+        },
+      }));
+      let resolveChatRemoved!: (value: unknown) => void;
+      vi.mocked(deleteChatFile).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveChatRemoved = resolve;
+          }) as never,
+      );
+      const p2 = useAppStore.getState().deleteChatFileDb(chatId, {
+        messageId: "m1",
+        url: "https://cdn.example.com/gone2.pdf",
+      });
+      useAppStore.setState((state) => {
+        const rest = { ...state.chats };
+        delete rest[chatId];
+        return { chats: rest };
+      });
+      resolveChatRemoved({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found", ref: "r4" },
+      });
+      await p2;
+      expect(useAppStore.getState().chats[chatId]).toBeUndefined();
     });
   });
 });
