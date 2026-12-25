@@ -44,6 +44,7 @@ import { extractSubagentOutputText } from "@/lib/chat/extract-subagent-output";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { getChatHref } from "@/lib/chat/get-chat-href";
 import { parseSubagentResult } from "@/lib/chat/parse-subagent-parts";
+import { can } from "@/lib/permissions/can";
 import { hydratedResources } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
@@ -138,6 +139,7 @@ export function ChatUI({
     (state) => state.updateMessageMetadataDb,
   );
   const chat = resolveActiveChat(storeChat, initialChat, storeKey, hasHydrated);
+  const isViewer = chat?.access ? !can(chat.access.role, "chat", "use") : false;
 
   useResourceHydration([
     "mcpServers",
@@ -581,53 +583,68 @@ export function ChatUI({
                   </div>
                 </div>
               )}
-              <ToolApprovalDialog
-                pendingApprovals={effectivePendingApprovals}
-                onSubmit={handleSubmitApprovals}
-                disabled={Boolean(approvalsDisabled)}
-              />
-              <ChatInput
-                key={chatIdProp ?? "draft"}
-                chatId={composerChatId}
-                onSend={handleSend}
-                onCompact={activeChatId ? handleCompact : undefined}
-                isCompacting={isCompacting}
-                isLoading={isLoading}
-                onStop={stopStream}
-                servers={allEnabledServers}
-                activeChatAssistantId={chatAssistantId}
-                systemPrompt={combinedSystemPrompt}
-                canMentionAssistant={canMentionAssistant}
-                initialSelectedServerIds={effectiveInitialServerIds}
-                initialSelectedTools={effectiveInitialSelectedTools}
-                initialSelectedKbs={initialKbIds}
-                initialSelectedSkillIds={initialSkillIds}
-                initialModelId={initialModelId}
-                initialSubagentsEnabled={initialSubagentsEnabled}
-                initialSubagentModelId={initialSubagentModelId}
-                initialSubagentIds={initialSubagentIds}
-                initialReasoningEffort={initialReasoningEffort}
-                initialApprovalMode={effectiveInitialApprovalMode}
-                onKnowledgebaseChange={
-                  activeChatId ? handleKbChange : undefined
-                }
-                onSelectionsChange={handleComposerSelectionsChange}
-                thread={thread}
-                projectId={chat?.projectId}
-                assistantId={chatAssistantId}
-                promptMode={
-                  currentAssistant?.promptMode ?? currentProject?.promptMode
-                }
-                promptIds={
-                  currentAssistant?.promptIds ?? currentProject?.promptIds
-                }
-                skillMode={
-                  currentAssistant?.skillMode ?? currentProject?.skillMode
-                }
-                skillIds={
-                  currentAssistant?.skillIds ?? currentProject?.skillIds
-                }
-              />
+              {isViewer ? (
+                <div
+                  role="status"
+                  className="bg-muted/60 text-muted-foreground border-border/60 rounded-lg border px-4 py-3 text-center text-sm"
+                >
+                  View-only access — shared by{" "}
+                  <span className="text-foreground font-medium">
+                    {chat?.access?.ownerName}
+                  </span>
+                  . Duplicate this chat from the options menu to continue it.
+                </div>
+              ) : (
+                <>
+                  <ToolApprovalDialog
+                    pendingApprovals={effectivePendingApprovals}
+                    onSubmit={handleSubmitApprovals}
+                    disabled={Boolean(approvalsDisabled)}
+                  />
+                  <ChatInput
+                    key={chatIdProp ?? "draft"}
+                    chatId={composerChatId}
+                    onSend={handleSend}
+                    onCompact={activeChatId ? handleCompact : undefined}
+                    isCompacting={isCompacting}
+                    isLoading={isLoading}
+                    onStop={stopStream}
+                    servers={allEnabledServers}
+                    activeChatAssistantId={chatAssistantId}
+                    systemPrompt={combinedSystemPrompt}
+                    canMentionAssistant={canMentionAssistant}
+                    initialSelectedServerIds={effectiveInitialServerIds}
+                    initialSelectedTools={effectiveInitialSelectedTools}
+                    initialSelectedKbs={initialKbIds}
+                    initialSelectedSkillIds={initialSkillIds}
+                    initialModelId={initialModelId}
+                    initialSubagentsEnabled={initialSubagentsEnabled}
+                    initialSubagentModelId={initialSubagentModelId}
+                    initialSubagentIds={initialSubagentIds}
+                    initialReasoningEffort={initialReasoningEffort}
+                    initialApprovalMode={effectiveInitialApprovalMode}
+                    onKnowledgebaseChange={
+                      activeChatId ? handleKbChange : undefined
+                    }
+                    onSelectionsChange={handleComposerSelectionsChange}
+                    thread={thread}
+                    projectId={chat?.projectId}
+                    assistantId={chatAssistantId}
+                    promptMode={
+                      currentAssistant?.promptMode ?? currentProject?.promptMode
+                    }
+                    promptIds={
+                      currentAssistant?.promptIds ?? currentProject?.promptIds
+                    }
+                    skillMode={
+                      currentAssistant?.skillMode ?? currentProject?.skillMode
+                    }
+                    skillIds={
+                      currentAssistant?.skillIds ?? currentProject?.skillIds
+                    }
+                  />
+                </>
+              )}
             </div>
           </div>
         </div>
