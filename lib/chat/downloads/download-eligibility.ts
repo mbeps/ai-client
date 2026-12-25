@@ -4,7 +4,7 @@ import {
   isInternalNonProducerTool,
   isStagingTool,
   isToolErrorResult,
-} from "@/lib/chat/tool-download-fallback";
+} from "@/lib/chat/downloads/tool-name-classifiers";
 
 export { isToolErrorResult };
 

@@ -1,5 +1,6 @@
 import { generateText } from "ai";
 import { and, eq } from "drizzle-orm";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { PROMPTS } from "@/config/prompts";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
@@ -166,6 +167,7 @@ export async function compactChatThread(params: {
       model: resolved.sdkProvider.chat(resolved.modelId),
       instructions: PROMPTS.COMPACTION.SYSTEM,
       prompt: PROMPTS.COMPACTION.PROMPT(chunkTranscript, runningSummary),
+      timeout: EXECUTION_TIMEOUTS.LLM_CLASSIFIER,
       abortSignal,
     });
 

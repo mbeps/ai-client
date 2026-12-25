@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { isBlockedUrlSync } from "@/lib/mcp/url-guard/is-blocked-url-sync";
 import { idField, mcpHeadersJsonSchema } from "@/schemas/shared-fields";
 
 /**
@@ -9,7 +8,8 @@ export const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
 
 /**
  * Validates MCP (Model Context Protocol) server configuration.
- * HTTP servers require URL (validated against internal/blocked hosts for security).
+ * HTTP servers require URL (SSRF checks run server-side via `isBlockedUrl` so
+ * `ALLOW_PRIVATE_NETWORK_MCP=true` is honored without leaking server env to browsers).
  * Headers optional for custom authentication (Bearer tokens, API keys, etc.).
  * isPublic flag controls whether server is shared with other users.
  * URL validated to reject localhost, 127.0.0.1, and internal addresses (10.0.0.0/8, etc.).
@@ -57,9 +57,6 @@ const baseObject = z.object({
   url: z
     .url("Invalid URL")
     .max(1024)
-    .refine((val) => !isBlockedUrlSync(val), {
-      message: "URL points to a blocked or internal address",
-    })
     .refine((val) => !hasUrlCredentials(val), {
       message:
         "URL must not contain embedded credentials or secret query parameters; use Headers or OAuth instead",

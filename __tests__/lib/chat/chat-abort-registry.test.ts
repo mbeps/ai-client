@@ -45,8 +45,8 @@ describe("chatAbortRegistry", () => {
       expect(second).not.toBe(first);
       expect(second.signal.aborted).toBe(false);
       expect(mockLog.debug).toHaveBeenCalledWith(
-        "Aborting previous stream for chat (chatId: {chatId})",
-        { chatId: "chat-a" },
+        "Aborting previous execution (key: {key})",
+        { key: "chat:chat-a" },
       );
     });
 
@@ -97,8 +97,8 @@ describe("chatAbortRegistry", () => {
       expect(result).toBe(true);
       expect(controller.signal.aborted).toBe(true);
       expect(mockLog.info).toHaveBeenCalledWith(
-        "Aborted active stream (chatId: {chatId})",
-        { chatId: "chat-a" },
+        "Aborted active execution (key: {key})",
+        { key: "chat:chat-a" },
       );
       // Registry entry is removed, so a second abort misses.
       expect(chatAbortRegistry.abort("chat-a")).toBe(false);
@@ -157,19 +157,19 @@ describe("chatAbortRegistry", () => {
   });
 
   describe("globalThis singleton persistence", () => {
-    it("reuses the same globalThis instance across module reloads outside test env", async () => {
-      const sym = Symbol.for("ai-client.chatAbortRegistry");
+    it("reuses the same globalThis executionAbortRegistry instance across module reloads outside test env", async () => {
+      const sym = Symbol.for("ai-client.executionAbortRegistry");
       try {
         vi.resetModules();
         vi.doMock("@/config/env", () => ({
           env: { NODE_ENV: "production", VITEST: undefined },
         }));
-        const mod1 = await import("@/lib/chat/chat-abort-registry");
+        const mod1 = await import("@/lib/inngest/execution-abort-registry");
         vi.resetModules();
-        const mod2 = await import("@/lib/chat/chat-abort-registry");
-        expect(mod1.chatAbortRegistry).toBe(mod2.chatAbortRegistry);
+        const mod2 = await import("@/lib/inngest/execution-abort-registry");
+        expect(mod1.executionAbortRegistry).toBe(mod2.executionAbortRegistry);
         expect((globalThis as Record<symbol, unknown>)[sym]).toBe(
-          mod1.chatAbortRegistry,
+          mod1.executionAbortRegistry,
         );
       } finally {
         delete (globalThis as Record<symbol, unknown>)[sym];

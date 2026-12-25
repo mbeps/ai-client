@@ -1,4 +1,5 @@
 import { isStepCount, type ModelMessage, streamText } from "ai";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { getLogger } from "@/lib/logger";
@@ -54,6 +55,7 @@ export async function runSynthesisFallbackPass(
         ? { "x-ai-client-reasoning-effort": params.reasoningEffort }
         : undefined,
       abortSignal: abortController.signal,
+      timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
       instructions: systemPrompt,
       messages: synthesisMessages,
       tools: canUseArtifactTool ? artifactTools : undefined,

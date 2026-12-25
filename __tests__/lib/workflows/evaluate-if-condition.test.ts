@@ -279,7 +279,7 @@ describe("evaluateIfConditionNode", () => {
     });
     expect(mockGenerateStructuredObject).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 60_000, stepMs: 120_000 },
       }),
     );
   });

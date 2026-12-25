@@ -1,94 +1,51 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
-import { getLogger } from "@/lib/logger";
-import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
-import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
+import { useShallow } from "zustand/react/shallow";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { hydratedResources } from "@/lib/store/hydrated-resources";
+import { useAppStore } from "@/lib/store/use-app-store";
+import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
-const log = getLogger(["app", "knowledgebases"]);
-
-let inFlightEpoch = getHydrationEpoch();
-let inFlightKnowledgebases: Promise<KnowledgebaseWithCount[] | null> | null =
-  null;
+const KB_RESOURCES: HydratableResource[] = ["knowledgebases"];
+const NO_RESOURCES: HydratableResource[] = [];
 
 /**
- * Clears any pending deduplicated knowledge base fetch on sign-out.
- */
-export function clearKnowledgebasesInFlightCache(): void {
-  inFlightKnowledgebases = null;
-  inFlightEpoch = getHydrationEpoch();
-}
-
-function fetchKnowledgebasesDeduped(): Promise<
-  KnowledgebaseWithCount[] | null
-> {
-  const epoch = getHydrationEpoch();
-  if (epoch !== inFlightEpoch) {
-    inFlightKnowledgebases = null;
-    inFlightEpoch = epoch;
-  }
-  if (inFlightKnowledgebases) {
-    return inFlightKnowledgebases;
-  }
-  inFlightKnowledgebases = listKnowledgebases()
-    .then((res) => {
-      if (getHydrationEpoch() !== epoch) {
-        return null;
-      }
-      if (res.ok) {
-        return res.value;
-      }
-      log.error("[useKnowledgebases] Failed to load knowledgebases", {
-        error: res.error,
-      });
-      return null;
-    })
-    .catch((error) => {
-      if (getHydrationEpoch() !== epoch) {
-        return null;
-      }
-      log.error("[useKnowledgebases] Failed to load knowledgebases", { error });
-      return null;
-    })
-    .finally(() => {
-      if (getHydrationEpoch() === epoch) {
-        inFlightKnowledgebases = null;
-      }
-    });
-  return inFlightKnowledgebases;
-}
-
-/**
- * Fetches and manages knowledge base list with normalization and refresh control.
- * Replaces the removed knowledgebases store slice. Automatically loads on mount.
- * Provides both raw (with metadata counts) and normalized representations.
- *
- * Side effects: Fetches knowledge bases on mount, logs errors to application logger.
- * Use case: KnowledgeBase selection components, KB availability detection.
- * Constraint: Normalized form applies undefined to missing descriptions.
- *
- * @returns Object with knowledgebases (raw), normalizedKnowledgebases, isLoading state, refresh callback.
- * @throws No exceptions thrown; errors logged and swallowed.
- * @see listKnowledgebases server action for API contract.
- * @author Maruf Bepary
+ * Exposes workspace knowledge bases backed by the epoch-guarded Zustand entity slice.
+ * Deduplicates concurrent mounts via `useResourceHydration` and supports explicit
+ * `refresh()` bypassing `hydratedResources` after mutations.
  */
 export function useKnowledgebases(options?: { enabled?: boolean }) {
   const enabled = options?.enabled ?? true;
-  const [knowledgebases, setKnowledgebases] = useState<
-    KnowledgebaseWithCount[]
-  >([]);
-  const [isLoading, setIsLoading] = useState(enabled);
-  const hasLoadedRef = useRef(false);
-  const mountedRef = useRef(true);
+  const { knowledgebases, loadKnowledgebases } = useAppStore(
+    useShallow((state) => ({
+      knowledgebases: state.knowledgebases,
+      loadKnowledgebases: state.loadKnowledgebases,
+    })),
+  );
+  const { isLoading: isHydrating } = useResourceHydration(
+    enabled ? KB_RESOURCES : NO_RESOURCES,
+  );
+
+  const [hasSettled, setHasSettled] = useState(
+    () => !enabled || hydratedResources.has("knowledgebases"),
+  );
+  const sawHydratingRef = useRef(false);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+    if (!enabled) {
+      setHasSettled(true);
+      return;
+    }
+    if (isHydrating) {
+      sawHydratingRef.current = true;
+      return;
+    }
+    if (sawHydratingRef.current || hydratedResources.has("knowledgebases")) {
+      setHasSettled(true);
+    }
+  }, [enabled, isHydrating]);
 
   const normalizedKnowledgebases = useMemo<Knowledgebase[]>(() => {
     return knowledgebases.map((kb) => ({
@@ -98,31 +55,18 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
   }, [knowledgebases]);
 
   const refresh = useCallback(async () => {
-    const epoch = getHydrationEpoch();
-    if (!hasLoadedRef.current) {
-      setIsLoading(true);
+    const succeeded = await loadKnowledgebases();
+    if (succeeded) {
+      hydratedResources.add("knowledgebases");
     }
-    try {
-      const value = await fetchKnowledgebasesDeduped();
-      if (!mountedRef.current || getHydrationEpoch() !== epoch) return;
-      hasLoadedRef.current = true;
-      if (value) {
-        setKnowledgebases(value);
-      }
-    } finally {
-      if (mountedRef.current && getHydrationEpoch() === epoch) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    setHasSettled(true);
+  }, [loadKnowledgebases]);
 
-  useEffect(() => {
-    if (!enabled) {
-      setIsLoading(false);
-      return;
-    }
-    refresh();
-  }, [enabled, refresh]);
+  const isLoading =
+    enabled &&
+    !hydratedResources.has("knowledgebases") &&
+    knowledgebases.length === 0 &&
+    !hasSettled;
 
   return {
     knowledgebases,

@@ -24,8 +24,13 @@ import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
+import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
+import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
+import { inFlightHydrations } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
+import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
+import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
 const log = getLogger(["app", "breadcrumbs"]);
 
@@ -77,14 +82,35 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
     return res.ok && res.value ? res.value.name : null;
   },
   providers: async (segment) => {
-    const res = await listProviders();
-    if (!res.ok) return null;
-    return res.value.find((p) => p.id === segment)?.name ?? null;
+    const cached = getProviderRegistryCachedData<AiProviderRow[]>("providers", {
+      silent: true,
+    });
+    const list =
+      cached ??
+      (await fetchProviderRegistryWithCache("providers", async () => {
+        const res = await listProviders();
+        if (!res.ok) {
+          throw new Error(res.error.message || "Failed to load providers");
+        }
+        return res.value;
+      }));
+    return list.find((p) => p.id === segment)?.name ?? null;
   },
   models: async (segment) => {
-    const res = await listModels();
-    if (!res.ok) return null;
-    const model = res.value.find((item) => item.id === segment);
+    const cached = getProviderRegistryCachedData<AiModelWithProvider[]>(
+      "models",
+      { silent: true },
+    );
+    const list =
+      cached ??
+      (await fetchProviderRegistryWithCache("models", async () => {
+        const res = await listModels();
+        if (!res.ok) {
+          throw new Error(res.error.message || "Failed to load models");
+        }
+        return res.value;
+      }));
+    const model = list.find((item) => item.id === segment);
     return model ? model.label || model.modelId : null;
   },
   skills: async (segment) => {
@@ -134,6 +160,7 @@ interface BreadcrumbLabelContext {
   agents: Array<{ id: string; name: string }>;
   prompts: Array<{ id: string; title: string }>;
   skills: Array<{ id: string; name: string; displayName?: string | null }>;
+  knowledgebases: Array<{ id: string; name: string }>;
   mcpServers: Array<{ id: string; name: string }>;
   workflows: Array<{ id: string; name: string }>;
   resolvedLabels: Record<string, string>;
@@ -155,6 +182,7 @@ function resolveStoreEntityLabel(
       const skill = ctx.skills.find((s) => s.id === segment);
       return skill ? skill.displayName || skill.name : undefined;
     })() ??
+    ctx.knowledgebases.find((k) => k.id === segment)?.name ??
     ctx.mcpServers.find((s) => s.id === segment)?.name ??
     ctx.workflows.find((w) => w.id === segment)?.name
   );
@@ -217,17 +245,25 @@ function extractChatIdFromSegments(pathSegments: string[]): string | null {
  */
 export function DynamicBreadcrumbs() {
   const pathname = usePathname();
-  const { projects, agents, prompts, skills, mcpServers, workflows } =
-    useAppStore(
-      useShallow((state) => ({
-        projects: state.projects,
-        agents: state.agents,
-        prompts: state.prompts,
-        skills: state.skills,
-        mcpServers: state.mcpServers,
-        workflows: state.workflows,
-      })),
-    );
+  const {
+    projects,
+    agents,
+    prompts,
+    skills,
+    knowledgebases,
+    mcpServers,
+    workflows,
+  } = useAppStore(
+    useShallow((state) => ({
+      projects: state.projects,
+      agents: state.agents,
+      prompts: state.prompts,
+      skills: state.skills,
+      knowledgebases: state.knowledgebases,
+      mcpServers: state.mcpServers,
+      workflows: state.workflows,
+    })),
+  );
 
   const pathSegments = React.useMemo(
     () => getPathSegments(pathname),
@@ -244,6 +280,7 @@ export function DynamicBreadcrumbs() {
     if (pathSegments.includes("agents") || chatId) needed.push("agents");
     if (pathSegments.includes("prompts")) needed.push("prompts");
     if (pathSegments.includes("skills")) needed.push("skills");
+    if (pathSegments.includes("knowledgebases")) needed.push("knowledgebases");
     if (pathSegments.includes("connectors")) needed.push("mcpServers");
     if (pathname.includes(ROUTES.WORKFLOWS.AUTOMATIONS.path)) {
       needed.push("workflows");
@@ -251,7 +288,7 @@ export function DynamicBreadcrumbs() {
     return needed;
   }, [pathSegments, pathname, chatId]);
 
-  useResourceHydration(neededResources);
+  const { loadingResources } = useResourceHydration(neededResources);
 
   const currentChatData = useAppStore(
     useShallow((s) => {
@@ -297,18 +334,29 @@ export function DynamicBreadcrumbs() {
       agents,
       prompts,
       skills,
+      knowledgebases,
       mcpServers,
       workflows,
     };
 
     const toResolve = segments
       .map((segment, index) => ({ segment, prevSegment: segments[index - 1] }))
-      .filter(({ segment }) => {
+      .filter(({ segment, prevSegment }) => {
         if (!UUID_REGEX.test(segment)) return false;
         if (resolvedLabelsRef.current[segment]) return false;
         if (attemptedSegmentsRef.current.segments.has(segment)) return false;
         if (inFlightSegmentsRef.current.has(segment)) return false;
         if (chatId === segment && currentChatData) return false;
+        const resolverKey = selectResolverKey(prevSegment, pathname);
+        if (
+          (resolverKey === "skills" ||
+            resolverKey === "workflows" ||
+            resolverKey === "knowledgebases") &&
+          (loadingResources.includes(resolverKey) ||
+            inFlightHydrations.has(resolverKey))
+        ) {
+          return false;
+        }
         return !resolveStoreEntityLabel(segment, storeState);
       });
 
@@ -348,8 +396,10 @@ export function DynamicBreadcrumbs() {
     agents,
     prompts,
     skills,
+    knowledgebases,
     mcpServers,
     workflows,
+    loadingResources,
     chatId,
     currentChatData,
   ]);
@@ -377,6 +427,7 @@ export function DynamicBreadcrumbs() {
               agents,
               prompts,
               skills,
+              knowledgebases,
               mcpServers,
               workflows,
               resolvedLabels,

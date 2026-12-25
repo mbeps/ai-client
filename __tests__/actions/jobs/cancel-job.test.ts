@@ -12,13 +12,19 @@ vi.mock("@/lib/inngest/run-service/cancel-inngest-run", () => ({
   cancelInngestRun: mockCancelInngestRun,
 }));
 
-// Mock chat abort registry
+// Mock chat abort registry & execution abort registry
 const mockChatAbortRegistry = vi.hoisted(() => ({
   abort: vi.fn().mockReturnValue(true),
   getInitiatorUserId: vi.fn<() => string | undefined>(() => undefined),
 }));
+const mockExecutionAbortRegistry = vi.hoisted(() => ({
+  abort: vi.fn().mockReturnValue(true),
+}));
 vi.mock("@/lib/chat/chat-abort-registry", () => ({
   chatAbortRegistry: mockChatAbortRegistry,
+}));
+vi.mock("@/lib/inngest/execution-abort-registry", () => ({
+  executionAbortRegistry: mockExecutionAbortRegistry,
 }));
 
 // Mock Inngest client
@@ -213,6 +219,9 @@ describe("cancelJob Server Action", () => {
       });
       expect(mockUpdateWhere).toHaveBeenCalled();
       expect(mockUpdateReturning).toHaveBeenCalled();
+      expect(mockExecutionAbortRegistry.abort).toHaveBeenCalledWith(
+        "workflow:run-wf-999",
+      );
       expect(mockInngest.send).toHaveBeenCalledWith({
         name: "workflows/run.cancel",
         data: { runId: "run-wf-999" },
@@ -298,6 +307,9 @@ describe("cancelJob Server Action", () => {
         status: "failed",
         errorMessage: "Cancelled by user",
       });
+      expect(mockExecutionAbortRegistry.abort).toHaveBeenCalledWith(
+        "translation:trans-999",
+      );
       expect(mockInngest.send).toHaveBeenCalledWith({
         name: "workflows/translate.cancel",
         data: { translationId: "trans-999" },

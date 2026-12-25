@@ -4,6 +4,7 @@ import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
+import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { evaluateIfConditionNode } from "@/lib/workflows/evaluate-if-condition";
 import { executeAiStepNode } from "@/lib/workflows/execute-ai-step-node";
@@ -61,6 +62,7 @@ async function executeAiStepNodeWrapper(
   params: ExecuteSingleNodeParams & {
     node: WorkflowNode & { data: AiStepNodeData };
     startedAt: string;
+    abortSignal?: AbortSignal;
   },
 ): Promise<NodeStepOutcome> {
   const {
@@ -79,6 +81,7 @@ async function executeAiStepNodeWrapper(
     emit,
     approvalResume,
     startedAt,
+    abortSignal,
   } = params;
 
   const configOwnerId = workflowRow.userId ?? userId;
@@ -170,6 +173,7 @@ async function executeAiStepNodeWrapper(
       activeWorkbookFilePath,
       activeArtifact,
       dryRun,
+      abortSignal,
       emit,
       approvalResume,
       agentPersonaPrompt: effective.agentPersonaPrompt,
@@ -269,200 +273,213 @@ export async function executeSingleWorkflowNode(
     nodeType: node.type,
   });
 
-  if (
-    node.data.kind === "manual_trigger" ||
-    node.data.kind === "webhook_trigger" ||
-    node.data.kind === "schedule_trigger"
-  ) {
-    const fallbackSeed =
-      node.data.kind === "webhook_trigger"
-        ? (initialData.webhook ?? initialData)
-        : node.data.kind === "schedule_trigger"
-          ? (initialData.schedule ?? initialData)
-          : initialData;
-    const seed = initialData[node.data.variableName] ?? fallbackSeed;
-    return {
-      status: "completed",
-      activeHandles: ["main"],
-      contextEntry: seed,
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      nodeState: {
-        status: "completed",
-        summary: `Triggered (${node.type})`,
-        startedAt,
-        completedAt: new Date().toISOString(),
-      },
-    };
-  }
+  const abortHandle = executionAbortRegistry.register(
+    `workflow:${runId}`,
+    userId,
+  );
+  const abortSignal = abortHandle.controller.signal;
 
-  if (node.data.kind === "http_request") {
-    const httpRes = await executeHttpRequestNode({
-      runId,
-      nodeId: node.id,
-      stepIdPrefix: params.stepIdPrefix,
-      data: node.data,
-      context: contextData,
-      dryRun,
-    });
-    const httpResponse = {
-      status: httpRes.status,
-      statusText: httpRes.statusText,
-      data: httpRes.data,
-    };
-    return {
-      status: "completed",
-      activeHandles: ["main"],
-      contextEntry: httpResponse,
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      nodeState: {
+  try {
+    if (
+      node.data.kind === "manual_trigger" ||
+      node.data.kind === "webhook_trigger" ||
+      node.data.kind === "schedule_trigger"
+    ) {
+      const fallbackSeed =
+        node.data.kind === "webhook_trigger"
+          ? (initialData.webhook ?? initialData)
+          : node.data.kind === "schedule_trigger"
+            ? (initialData.schedule ?? initialData)
+            : initialData;
+      const seed = initialData[node.data.variableName] ?? fallbackSeed;
+      return {
         status: "completed",
-        summary: httpRes.summary,
-        httpResponse,
-        startedAt,
-        completedAt: new Date().toISOString(),
-      },
-    };
-  }
+        activeHandles: ["main"],
+        contextEntry: seed,
+        outputAttachmentIds,
+        activeWorkbookFilePath,
+        activeArtifact,
+        nodeState: {
+          status: "completed",
+          summary: `Triggered (${node.type})`,
+          startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
+    }
 
-  if (node.data.kind === "if_condition") {
-    const model =
-      node.data.evaluationMode !== "deterministic"
-        ? await resolveNodeChatModel({
-            userId,
-            nodeModelId: node.data.modelId,
-            nodeReasoningEffort: node.data.reasoningEffort,
-            workflowRow,
-            allNodes,
-          })
-        : undefined;
-    const condRes = await evaluateIfConditionNode({
-      data: node.data,
-      context: contextData,
-      model,
-    });
-    return {
-      status: "completed",
-      activeHandles: [condRes.branch],
-      contextEntry: {
-        branch: condRes.branch,
-        result: condRes.branch === "true",
-        reasoning: condRes.reasoning,
-      },
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      nodeState: {
+    if (node.data.kind === "http_request") {
+      const httpRes = await executeHttpRequestNode({
+        runId,
+        nodeId: node.id,
+        stepIdPrefix: params.stepIdPrefix,
+        data: node.data,
+        context: contextData,
+        dryRun,
+      });
+      const httpResponse = {
+        status: httpRes.status,
+        statusText: httpRes.statusText,
+        data: httpRes.data,
+      };
+      return {
         status: "completed",
-        summary: condRes.reasoning,
-        branchTaken: condRes.branch,
-        conditionReasoning: condRes.reasoning,
-        startedAt,
-        completedAt: new Date().toISOString(),
-      },
-    };
-  }
+        activeHandles: ["main"],
+        contextEntry: httpResponse,
+        outputAttachmentIds,
+        activeWorkbookFilePath,
+        activeArtifact,
+        nodeState: {
+          status: "completed",
+          summary: httpRes.summary,
+          httpResponse,
+          startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
+    }
 
-  if (node.data.kind === "filter") {
-    const model =
-      node.data.evaluationMode === "llm"
-        ? await resolveNodeChatModel({
-            userId,
-            nodeModelId: node.data.modelId,
-            nodeReasoningEffort: node.data.reasoningEffort,
-            workflowRow,
-            allNodes,
-          })
-        : undefined;
-    const filterRes = await executeFilterNode({
-      data: node.data,
-      context: contextData,
-      model,
-    });
-    return {
-      status: "completed",
-      activeHandles: filterRes.activeHandles,
-      contextEntry: {
-        items: filterRes.items,
-        excluded: filterRes.excluded,
-        count: filterRes.count,
-        totalCount: filterRes.totalCount,
-        reasoning: filterRes.reasoning,
-      },
-      outputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact,
-      nodeState: {
+    if (node.data.kind === "if_condition") {
+      const model =
+        node.data.evaluationMode !== "deterministic"
+          ? await resolveNodeChatModel({
+              userId,
+              nodeModelId: node.data.modelId,
+              nodeReasoningEffort: node.data.reasoningEffort,
+              workflowRow,
+              allNodes,
+            })
+          : undefined;
+      const condRes = await evaluateIfConditionNode({
+        data: node.data,
+        context: contextData,
+        model,
+        abortSignal,
+      });
+      return {
         status: "completed",
-        summary: filterRes.reasoning,
-        filterSummary: {
-          kept: filterRes.count,
-          total: filterRes.totalCount,
+        activeHandles: [condRes.branch],
+        contextEntry: {
+          branch: condRes.branch,
+          result: condRes.branch === "true",
+          reasoning: condRes.reasoning,
+        },
+        outputAttachmentIds,
+        activeWorkbookFilePath,
+        activeArtifact,
+        nodeState: {
+          status: "completed",
+          summary: condRes.reasoning,
+          branchTaken: condRes.branch,
+          conditionReasoning: condRes.reasoning,
+          startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (node.data.kind === "filter") {
+      const model =
+        node.data.evaluationMode === "llm"
+          ? await resolveNodeChatModel({
+              userId,
+              nodeModelId: node.data.modelId,
+              nodeReasoningEffort: node.data.reasoningEffort,
+              workflowRow,
+              allNodes,
+            })
+          : undefined;
+      const filterRes = await executeFilterNode({
+        data: node.data,
+        context: contextData,
+        model,
+        abortSignal,
+      });
+      return {
+        status: "completed",
+        activeHandles: filterRes.activeHandles,
+        contextEntry: {
+          items: filterRes.items,
+          excluded: filterRes.excluded,
+          count: filterRes.count,
+          totalCount: filterRes.totalCount,
           reasoning: filterRes.reasoning,
         },
-        startedAt,
-        completedAt: new Date().toISOString(),
-      },
-    };
-  }
-
-  if (node.data.kind === "render_ui") {
-    const renderRes = await executeRenderUiNode({
-      runId,
-      nodeId: node.id,
-      nodeName: node.name,
-      stepIndex: params.stepIndex,
-      userId,
-      configOwnerId: workflowRow.userId ?? userId,
-      data: node.data,
-      context: contextData,
-      currentOutputAttachmentIds: outputAttachmentIds,
-    });
-    if (renderRes.status === "failed") {
-      await failWorkflowRun(runId, node.id, renderRes.errorMessage, emit);
-      return { status: "failed" };
+        outputAttachmentIds,
+        activeWorkbookFilePath,
+        activeArtifact,
+        nodeState: {
+          status: "completed",
+          summary: filterRes.reasoning,
+          filterSummary: {
+            kept: filterRes.count,
+            total: filterRes.totalCount,
+            reasoning: filterRes.reasoning,
+          },
+          startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
     }
-    return {
-      status: "completed",
-      activeHandles: ["main"],
-      contextEntry: {
-        artifact: renderRes.artifact,
-        outputAttachmentId: renderRes.outputAttachmentId,
-        state: renderRes.state,
-      },
-      outputAttachmentIds: renderRes.currentOutputAttachmentIds,
-      activeWorkbookFilePath,
-      activeArtifact:
-        workflowRow.canvasConfig?.sharedCanvas !== false
-          ? renderRes.artifact
-          : null,
-      nodeState: {
+
+    if (node.data.kind === "render_ui") {
+      const renderRes = await executeRenderUiNode({
+        runId,
+        nodeId: node.id,
+        nodeName: node.name,
+        stepIndex: params.stepIndex,
+        userId,
+        configOwnerId: workflowRow.userId ?? userId,
+        data: node.data,
+        context: contextData,
+        currentOutputAttachmentIds: outputAttachmentIds,
+      });
+      if (renderRes.status === "failed") {
+        await failWorkflowRun(runId, node.id, renderRes.errorMessage, emit);
+        return { status: "failed" };
+      }
+      return {
         status: "completed",
-        summary: renderRes.summary,
-        artifact: renderRes.artifact,
-        outputAttachmentId: renderRes.outputAttachmentId,
+        activeHandles: ["main"],
+        contextEntry: {
+          artifact: renderRes.artifact,
+          outputAttachmentId: renderRes.outputAttachmentId,
+          state: renderRes.state,
+        },
+        outputAttachmentIds: renderRes.currentOutputAttachmentIds,
+        activeWorkbookFilePath,
+        activeArtifact:
+          workflowRow.canvasConfig?.sharedCanvas !== false
+            ? renderRes.artifact
+            : null,
+        nodeState: {
+          status: "completed",
+          summary: renderRes.summary,
+          artifact: renderRes.artifact,
+          outputAttachmentId: renderRes.outputAttachmentId,
+          startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (node.data.kind === "ai_step") {
+      return await executeAiStepNodeWrapper({
+        ...params,
+        node: node as WorkflowNode & { data: AiStepNodeData },
         startedAt,
-        completedAt: new Date().toISOString(),
-      },
-    };
-  }
+        abortSignal,
+      });
+    }
 
-  if (node.data.kind === "ai_step") {
-    return executeAiStepNodeWrapper({
-      ...params,
-      node: node as WorkflowNode & { data: AiStepNodeData },
-      startedAt,
-    });
+    await failWorkflowRun(
+      runId,
+      node.id,
+      `Unsupported node kind "${node.data.kind}" in single-node executor.`,
+      emit,
+    );
+    return { status: "failed" };
+  } finally {
+    abortHandle.release();
   }
-
-  await failWorkflowRun(
-    runId,
-    node.id,
-    `Unsupported node kind "${node.data.kind}" in single-node executor.`,
-    emit,
-  );
-  return { status: "failed" };
 }

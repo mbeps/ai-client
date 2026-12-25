@@ -1,4 +1,5 @@
 import type { DeleteChatFileResult } from "@/types/actions/chats/delete-chat-file";
+import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { AttachmentRow } from "@/types/attachment/attachment-row";
@@ -57,6 +58,11 @@ export type AppState = {
    * Modular packages of procedural knowledge and instructions adhering to Open Agent Skills format.
    */
   skills: Skill[];
+
+  /**
+   * All accessible knowledge bases with document counts and storage totals.
+   */
+  knowledgebases: KnowledgebaseWithCount[];
 
   /**
    * All saved memories for the authenticated user.
@@ -278,6 +284,13 @@ export type AppState = {
    * @returns Promise resolving to true on success, false on failure or stale epoch
    */
   loadSkills: () => Promise<boolean>;
+
+  /**
+   * Loads all accessible knowledge bases (with counts) into the store.
+   *
+   * @returns Promise resolving to true on success, false on failure or stale epoch
+   */
+  loadKnowledgebases: () => Promise<boolean>;
 
   /**
    * Loads user-wide settings (global prompt, default model, preferences) from the server.

@@ -196,6 +196,7 @@ describe("executeFilterNode", () => {
       .mockResolvedValueOnce({ matchingIndices: [0], reasoning: "b2" })
       .mockResolvedValueOnce({ matchingIndices: [0], reasoning: "b3" });
 
+    const controller = new AbortController();
     const res = await executeFilterNode({
       data: makeBaseData({
         evaluationMode: "llm",
@@ -203,12 +204,14 @@ describe("executeFilterNode", () => {
       }),
       context: { step1: { items: [bigStr, bigStr, oversizedStr] } },
       model: mockModel,
+      abortSignal: controller.signal,
     });
 
     expect(generateStructuredObject).toHaveBeenCalledTimes(3);
     expect(generateStructuredObject).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 60_000, stepMs: 120_000 },
+        abortSignal: controller.signal,
       }),
     );
     expect(res.count).toBe(3);

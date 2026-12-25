@@ -315,6 +315,35 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     );
   });
 
+  it("skips emitting duplicate error when translation was already marked failed", async () => {
+    chainable.returning
+      .mockResolvedValueOnce([{ id: "trans-already-failed" }])
+      .mockResolvedValueOnce([]);
+    mockStreamText.mockImplementationOnce(() => {
+      throw new Error("Aborted mid-stream");
+    });
+
+    const fn = (executeTranslationWorkflow as any).fn;
+    await expect(
+      fn({
+        event: {
+          data: {
+            translationId: "trans-already-failed",
+            userId: "user-1",
+            sourceLanguage: "English",
+            targetLanguage: "German",
+            sourceText: "Hello",
+          },
+        },
+      }),
+    ).rejects.toThrow("Aborted mid-stream");
+
+    const errorCalls = (inngest.realtime.publish as any).mock.calls.filter(
+      (call: any[]) => call[1]?.type === "error",
+    );
+    expect(errorCalls).toHaveLength(0);
+  });
+
   it("reports a generic failure message when the provider rejects with a non-Error", async () => {
     // A provider SDK may reject with a bare value rather than an Error.
     // classifyProviderError cannot classify it, and `error.message` does not
@@ -540,7 +569,8 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     });
     expect(mockStreamText).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 180_000, stepMs: 260_000 },
+        abortSignal: expect.objectContaining({ aborted: false }),
       }),
     );
     const finishCalls = (inngest.realtime.publish as any).mock.calls.filter(

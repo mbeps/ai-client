@@ -9,7 +9,7 @@ import {
   isInternalNonProducerTool,
   isStagingTool,
   isToolErrorResult,
-} from "@/lib/chat/tool-download-fallback";
+} from "@/lib/chat/downloads/tool-name-classifiers";
 import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
 import type { ToolFilePersistenceContext } from "@/types/lib/chat/wrap-mcp-tool-file-persistence";
 

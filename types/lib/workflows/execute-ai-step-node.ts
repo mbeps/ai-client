@@ -55,6 +55,7 @@ export interface ExecuteAiStepNodeParams {
   activeWorkbookFilePath: string | null;
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
+  abortSignal?: AbortSignal;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
   approvalResume?: WorkflowApprovalResume;
   agentPersonaPrompt?: string;

@@ -1,4 +1,5 @@
 import { isStepCount, type ModelMessage, type ToolSet } from "ai";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import type { ResolvedChatProvider } from "@/types/chat/chat-response-types";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ToolApprovalMap } from "@/types/tool/approval";
@@ -29,6 +30,7 @@ export function buildStreamExecutionConfig(params: {
       ? { "x-ai-client-reasoning-effort": params.reasoningEffort }
       : undefined,
     abortSignal: params.abortSignal,
+    timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
     instructions: params.systemPrompt,
     messages: params.finalMessages,
     tools: params.allTools,

@@ -11,6 +11,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { getLogger } from "@/lib/logger";
 import { constructSubagentPrompt } from "@/lib/subagents/construct-subagent-prompt";
@@ -33,10 +34,6 @@ import type { MessageUsage } from "@/types/message/metadata";
 const log = getLogger(["app", "subagents", "dispatch"]);
 
 const DEFAULT_MAX_CONCURRENT_SUBAGENTS = 4;
-const WORKER_STREAM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
 
 const SCRATCHPAD_TOOL_NAMES = new Set([
   "scratchpad_write",
@@ -219,7 +216,7 @@ async function* runSubagentSynthesisFallback(params: {
       },
     ],
     abortSignal,
-    timeout: WORKER_STREAM_TIMEOUT,
+    timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
   });
 
   const baseParts = Array.isArray(state.lastChunk.parts)
@@ -441,7 +438,7 @@ export function createSubagentDispatchTool(
         const streamResult = await workerAgent.stream({
           prompt: workerPrompt,
           abortSignal,
-          timeout: WORKER_STREAM_TIMEOUT,
+          timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
         });
 
         let lastYieldTime = -Infinity;

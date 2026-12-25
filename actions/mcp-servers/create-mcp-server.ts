@@ -12,6 +12,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
+import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { createMcpServerSchema } from "@/schemas/providers/mcp-server";
@@ -31,6 +32,13 @@ export const createMcpServer = defineAction(
   async (data: CreateMcpServer): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
     const validated = createMcpServerSchema.parse(data);
+
+    if (await isBlockedUrl(validated.url)) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: "URL points to a blocked or internal address",
+      });
+    }
 
     const [ownedRows, installedRows] = await Promise.all([
       db

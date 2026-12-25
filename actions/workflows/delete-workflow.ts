@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -99,6 +100,9 @@ export const deleteWorkflow = defineAction(
     }
 
     if (outcome.activeRunIds.length > 0) {
+      for (const runId of outcome.activeRunIds) {
+        executionAbortRegistry.abort(`workflow:${runId}`);
+      }
       await inngest
         .send(
           outcome.activeRunIds.map((runId) => ({

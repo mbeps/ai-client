@@ -16,9 +16,10 @@ vi.mock("@/config/env", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
 
-// Mock URL guard
-vi.mock("@/lib/mcp/url-guard/is-blocked-url-sync", () => ({
-  isBlockedUrlSync: vi.fn().mockReturnValue(false),
+// Mock URL guard (async server-side SSRF check)
+const mockIsBlockedUrl = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
+  isBlockedUrl: mockIsBlockedUrl,
 }));
 
 // Setup chainable DB mock
@@ -698,6 +699,36 @@ describe("mcp server personal actions", () => {
       if (!res.ok) {
         expect(res.error.message).toBe("Not Found");
       }
+    });
+
+    it("rejects blocked internal URLs in both createMcpServer and updateMcpServer via async isBlockedUrl", async () => {
+      mockIsBlockedUrl.mockResolvedValueOnce(true);
+      const createRes = await createMcpServer({
+        name: "Internal MCP",
+        url: "http://127.0.0.1:9999/mcp",
+        isPublic: false,
+      });
+      expect(createRes).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "URL points to a blocked or internal address",
+        }),
+      });
+
+      mockIsBlockedUrl.mockResolvedValueOnce(true);
+      const updateRes = await updateMcpServer(SRV_UUID_1, {
+        name: "Internal MCP",
+        url: "http://localhost:9999/mcp",
+        isPublic: false,
+      });
+      expect(updateRes).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "URL points to a blocked or internal address",
+        }),
+      });
     });
   });
 });

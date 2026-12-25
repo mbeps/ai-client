@@ -1,5 +1,6 @@
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { env } from "@/config/env";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
@@ -39,11 +40,6 @@ import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { StructuredOutputField } from "@/types/workflows/workflow";
 
-const WORKFLOW_LLM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
-
 async function runStructuredExtraction(params: {
   model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
   fields: StructuredOutputField[];
@@ -51,6 +47,7 @@ async function runStructuredExtraction(params: {
   nodeName: string;
   system: string;
   prompt: string;
+  abortSignal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
   const outputSchema = buildZodSchemaFromOutputFields(params.fields);
   return (await generateStructuredObject({
@@ -60,7 +57,8 @@ async function runStructuredExtraction(params: {
     schemaDescription: `Structured output for workflow step "${params.nodeName}"`,
     system: params.system,
     prompt: params.prompt,
-    timeout: WORKFLOW_LLM_TIMEOUT,
+    timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
+    ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
   })) as Record<string, unknown>;
 }
 
@@ -260,9 +258,17 @@ async function extractStructuredOutputAfterTools(params: {
   nodeName: string;
   resultText: string;
   toolCalls: ToolCallState[];
+  abortSignal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
-  const { model, fields, variableName, nodeName, resultText, toolCalls } =
-    params;
+  const {
+    model,
+    fields,
+    variableName,
+    nodeName,
+    resultText,
+    toolCalls,
+    abortSignal,
+  } = params;
   const toolResultsText =
     toolCalls.length > 0
       ? toolCalls
@@ -290,6 +296,7 @@ async function extractStructuredOutputAfterTools(params: {
     system:
       "Extract and format the final response into the required structured JSON schema.",
     prompt: extractionPrompt,
+    abortSignal,
   });
 }
 
@@ -314,6 +321,7 @@ export async function executeAiStepNode(
     currentOutputAttachmentIds,
     activeWorkbookFilePath,
     activeArtifact,
+    abortSignal,
     emit,
     approvalResume,
   } = params;
@@ -341,6 +349,7 @@ export async function executeAiStepNode(
         nodeName,
         system: prepared.systemPrompt,
         prompt: prepared.initialUserMessage,
+        abortSignal,
       });
 
       return {
@@ -379,7 +388,8 @@ export async function executeAiStepNode(
         : {}),
       stopWhen: isStepCount(env.CHAT_MAX_STEPS),
       maxRetries: 1,
-      timeout: WORKFLOW_LLM_TIMEOUT,
+      timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
+      ...(abortSignal ? { abortSignal } : {}),
     });
 
     const { pendingApprovals, approvalMessages } =
@@ -458,6 +468,7 @@ export async function executeAiStepNode(
           nodeName,
           resultText: result.text,
           toolCalls: turn.toolCalls,
+          abortSignal,
         })
       : undefined;
 

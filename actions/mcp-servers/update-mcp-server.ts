@@ -12,6 +12,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
+import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { updateMcpServerSchema } from "@/schemas/providers/mcp-server";
@@ -46,6 +47,13 @@ export const updateMcpServer = defineAction(
     }
 
     const parsed = updateMcpServerSchema.parse(data);
+
+    if (await isBlockedUrl(parsed.url)) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: "URL points to a blocked or internal address",
+      });
+    }
 
     const values = buildServerConfig(parsed);
     // SEC-07: empty string means "no change" — preserve existing sensitive values

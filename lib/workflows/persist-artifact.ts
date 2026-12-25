@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
@@ -121,7 +121,7 @@ export async function persistWorkflowArtifact(
       .set({
         outputAttachmentIds: sql`array_append(output_attachment_ids, ${outputAttachmentId})`,
       })
-      .where(eq(workflowRun.id, runId));
+      .where(and(eq(workflowRun.id, runId), ne(workflowRun.status, "failed")));
 
     log.info("Persisted {kind} output for workflow run {runId}", {
       kind: input.kind,
