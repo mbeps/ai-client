@@ -244,6 +244,29 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       expect(result.jobs[1].entityId).toBe("chat-shared");
     });
 
+    it("omits userId filter when anyUser and chatId are both provided", async () => {
+      let requestedUrl = "";
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+        requestedUrl = url.toString();
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [] }),
+        };
+      });
+
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
+      const result = await fetchUserInngestRuns("user-123", {
+        anyUser: true,
+        chatId: "chat-shared",
+      });
+
+      expect(result.jobs).toEqual([]);
+      expect(new URL(requestedUrl).searchParams.get("query")).toBe(
+        'event.data.chatId == "chat-shared"',
+      );
+    });
+
     it("handles event fetch returning non-ok or non-object payload data", async () => {
       globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
         const urlStr = url.toString();

@@ -239,7 +239,10 @@ describe("createChat", () => {
   });
 
   it("returns NOT_FOUND when projectId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await createChat(
       "My Chat",
       "f47ac10b-58cc-4372-a567-0e02b2c3d479",
@@ -252,7 +255,10 @@ describe("createChat", () => {
   });
 
   it("returns NOT_FOUND when non-builtin agentId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await createChat(
       "My Chat",
       undefined,
@@ -487,9 +493,7 @@ describe("moveChat", () => {
 
   it("moves the chat to a project and returns the updated row", async () => {
     const updated = { ...CHAT_ROW, projectId: PROJ_UUID };
-    chainable.where
-      .mockResolvedValueOnce([{ id: PROJ_UUID }])
-      .mockImplementationOnce(() => chainable);
+    mockRequireAccess.mockResolvedValueOnce({ ok: true, value: undefined });
     chainable.returning.mockResolvedValueOnce([updated]);
     const result = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(result).toEqual({ ok: true, value: updated });
@@ -499,7 +503,10 @@ describe("moveChat", () => {
   });
 
   it("returns NOT_FOUND when target projectId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({
       ok: false,
@@ -522,9 +529,7 @@ describe("moveChat", () => {
   });
 
   it("returns NOT_FOUND when row is missing", async () => {
-    chainable.where
-      .mockResolvedValueOnce([{ id: PROJ_UUID }])
-      .mockImplementationOnce(() => chainable);
+    mockRequireAccess.mockResolvedValueOnce({ ok: true, value: undefined });
     chainable.returning.mockResolvedValueOnce([]);
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({

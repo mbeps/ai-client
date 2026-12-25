@@ -54,5 +54,15 @@ describe("hasExistingAssistantMessage", () => {
     );
     expect(result).toBe(false);
   });
+
+  it("returns false when db limit resolves to a non-array value", async () => {
+    chainable.limit.mockResolvedValueOnce(null).mockResolvedValueOnce(undefined);
+    const result = await hasExistingAssistantMessage(
+      "chat-1",
+      "parent-1",
+      "asst-non-array",
+    );
+    expect(result).toBe(false);
+  });
 });
 
