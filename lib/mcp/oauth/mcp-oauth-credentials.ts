@@ -1,7 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { db as defaultDb } from "@/drizzle/db";
 import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
-import { decrypt } from "@/lib/encryption/decrypt";
+import { decryptStoredField } from "@/lib/encryption/decrypt-stored-field";
 import { encrypt } from "@/lib/encryption/encrypt";
 import type {
   DecryptedMcpOAuthCredential,
@@ -14,32 +14,62 @@ type Database = Pick<
 >;
 
 /**
- * Safely decrypts a string if it matches ciphertext format; falls back gracefully.
+ * Parses an unencrypted JSON string or returns an already-parsed object.
  */
-function safeDecrypt(val?: string | null): string | null {
-  if (!val) return null;
-  try {
-    return decrypt(val);
-  } catch {
-    return val;
-  }
-}
-
-/**
- * Safely decrypts and parses JSON object.
- */
-function safeDecryptJson<T = Record<string, unknown>>(
+function parseJson<T = Record<string, unknown>>(
   val?: string | null | Record<string, unknown>,
 ): T | null {
   if (!val) return null;
   if (typeof val === "object") return val as T;
-  const decrypted = safeDecrypt(val);
+  try {
+    return JSON.parse(val);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decrypts an encrypted JSON column fail-closed and parses the plaintext JSON.
+ */
+function decryptJson<T = Record<string, unknown>>(
+  val: string | null | Record<string, unknown> | undefined,
+  context: string,
+): T | null {
+  if (!val) return null;
+  if (typeof val === "object") return val as T;
+  const decrypted = decryptStoredField(val, context);
   if (!decrypted) return null;
   try {
     return JSON.parse(decrypted);
   } catch {
     return null;
   }
+}
+
+function decryptCredentialRow(
+  row: typeof mcpOAuthCredential.$inferSelect,
+): DecryptedMcpOAuthCredential {
+  return {
+    ...row,
+    accessToken: decryptStoredField(
+      row.accessToken,
+      `mcpOAuthCredential.${row.id}.accessToken`,
+    ),
+    refreshToken: decryptStoredField(
+      row.refreshToken,
+      `mcpOAuthCredential.${row.id}.refreshToken`,
+    ),
+    codeVerifier: decryptStoredField(
+      row.codeVerifier,
+      `mcpOAuthCredential.${row.id}.codeVerifier`,
+    ),
+    clientInformation: decryptJson(
+      row.clientInformation,
+      `mcpOAuthCredential.${row.id}.clientInformation`,
+    ),
+    // authorizationServerInfo is persisted as unencrypted JSON.
+    authorizationServerInfo: parseJson(row.authorizationServerInfo),
+  };
 }
 
 /**
@@ -63,14 +93,7 @@ export async function getMcpOAuthCredential(
 
   if (!row) return null;
 
-  return {
-    ...row,
-    accessToken: safeDecrypt(row.accessToken),
-    refreshToken: safeDecrypt(row.refreshToken),
-    codeVerifier: safeDecrypt(row.codeVerifier),
-    clientInformation: safeDecryptJson(row.clientInformation),
-    authorizationServerInfo: safeDecryptJson(row.authorizationServerInfo),
-  };
+  return decryptCredentialRow(row);
 }
 
 /**
@@ -105,14 +128,7 @@ export async function claimMcpOAuthCredentialByState(
 
   if (!row) return null;
 
-  return {
-    ...row,
-    accessToken: safeDecrypt(row.accessToken),
-    refreshToken: safeDecrypt(row.refreshToken),
-    codeVerifier: safeDecrypt(row.codeVerifier),
-    clientInformation: safeDecryptJson(row.clientInformation),
-    authorizationServerInfo: safeDecryptJson(row.authorizationServerInfo),
-  };
+  return decryptCredentialRow(row);
 }
 
 /**
@@ -253,8 +269,14 @@ export async function invalidateMcpOAuthTokensIfMatching(
       expectedAccessToken !== undefined ||
       expectedRefreshToken !== undefined
     ) {
-      const currentAccess = safeDecrypt(row.accessToken);
-      const currentRefresh = safeDecrypt(row.refreshToken);
+      const currentAccess = decryptStoredField(
+        row.accessToken,
+        `mcpOAuthCredential.${row.id}.accessToken`,
+      );
+      const currentRefresh = decryptStoredField(
+        row.refreshToken,
+        `mcpOAuthCredential.${row.id}.refreshToken`,
+      );
       if (
         expectedAccessToken !== undefined &&
         currentAccess !== expectedAccessToken

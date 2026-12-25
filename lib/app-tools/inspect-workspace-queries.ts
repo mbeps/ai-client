@@ -1,6 +1,6 @@
 export { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
@@ -25,6 +25,7 @@ import {
   sanitizeConnectorUrl,
 } from "@/lib/app-tools/inspect-workspace-list";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
 import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspace-queries";
 
@@ -107,10 +108,12 @@ export async function getWorkspaceResource(
         .from(skill)
         .where(
           and(
-            eq(skill.userId, userId),
+            accessibleWhere("skill", userId, "read"),
             or(eq(skill.id, identifier), eq(skill.name, identifier)),
           ),
-        );
+        )
+        .orderBy(sql`case when ${skill.userId} = ${userId} then 0 else 1 end`)
+        .limit(1);
       if (!row) return null;
       return {
         id: row.id,
@@ -144,7 +147,12 @@ export async function getWorkspaceResource(
           updatedAt: project.updatedAt,
         })
         .from(project)
-        .where(and(eq(project.id, identifier), eq(project.userId, userId)));
+        .where(
+          and(
+            eq(project.id, identifier),
+            accessibleWhere("project", userId, "read"),
+          ),
+        );
       return row ?? null;
     }
 
@@ -181,7 +189,12 @@ export async function getWorkspaceResource(
           updatedAt: agent.updatedAt,
         })
         .from(agent)
-        .where(and(eq(agent.id, identifier), eq(agent.userId, userId)));
+        .where(
+          and(
+            eq(agent.id, identifier),
+            accessibleWhere("agent", userId, "read"),
+          ),
+        );
       return row ? { ...row, isBuiltIn: false } : null;
     }
 
@@ -197,7 +210,12 @@ export async function getWorkspaceResource(
           updatedAt: prompt.updatedAt,
         })
         .from(prompt)
-        .where(and(eq(prompt.id, identifier), eq(prompt.userId, userId)));
+        .where(
+          and(
+            eq(prompt.id, identifier),
+            accessibleWhere("prompt", userId, "read"),
+          ),
+        );
       return row ?? null;
     }
 
@@ -221,7 +239,12 @@ export async function getWorkspaceResource(
           updatedAt: workflow.updatedAt,
         })
         .from(workflow)
-        .where(and(eq(workflow.id, identifier), eq(workflow.userId, userId)));
+        .where(
+          and(
+            eq(workflow.id, identifier),
+            accessibleWhere("workflow", userId, "read"),
+          ),
+        );
       if (!wfRow) return null;
 
       const [nodes, edges] = await Promise.all([
@@ -303,7 +326,7 @@ export async function getWorkspaceResource(
         .where(
           and(
             eq(knowledgebase.id, identifier),
-            eq(knowledgebase.userId, userId),
+            accessibleWhere("knowledgebase", userId, "read"),
           ),
         );
       return row ?? null;

@@ -3,11 +3,12 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { message } from "@/drizzle/schemas/chat-schema";
 import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
@@ -76,31 +77,37 @@ export const getScratchpadFilesAction = defineAction(
     }
 
     if (effectiveChatId) {
-      const [chatRow] = await db
-        .select({ id: chat.id })
-        .from(chat)
-        .where(and(eq(chat.id, effectiveChatId), eq(chat.userId, userId)))
-        .limit(1);
-
-      if (!chatRow) {
+      const access = await requireAccess(
+        userId,
+        "chat",
+        effectiveChatId,
+        "read",
+      );
+      if (!access.ok) {
         return fail({
           code: ERROR_CODE.NOT_FOUND,
           message: "Chat not found or access denied.",
         });
       }
     } else {
-      // 1-argument mode: verify via message and chat join
+      // 1-argument mode: resolve chatId via message, then verify shared read access.
       const [msg] = await db
         .select({
           id: message.id,
           chatId: message.chatId,
         })
         .from(message)
-        .innerJoin(chat, eq(chat.id, message.chatId))
-        .where(and(eq(message.id, effectiveMessageId), eq(chat.userId, userId)))
+        .where(eq(message.id, effectiveMessageId))
         .limit(1);
 
       if (!msg) {
+        return fail({
+          code: ERROR_CODE.NOT_FOUND,
+          message: "Message not found or access denied.",
+        });
+      }
+      const access = await requireAccess(userId, "chat", msg.chatId, "read");
+      if (!access.ok) {
         return fail({
           code: ERROR_CODE.NOT_FOUND,
           message: "Message not found or access denied.",

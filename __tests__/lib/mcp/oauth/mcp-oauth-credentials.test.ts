@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { encrypt } from "@/lib/encryption/encrypt";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import {
   claimMcpOAuthCredentialByState,
   getMcpOAuthCredential,
@@ -80,24 +81,53 @@ describe("mcp-oauth-credentials", () => {
       });
     });
 
-    it("falls back to plain value or null when decryption or JSON parse fails", async () => {
-      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValue({
+    it("fails closed on corrupted encrypted columns while parsing unencrypted authorizationServerInfo", async () => {
+      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
         id: "cred-1",
         userId: "user-1",
         serverId: "srv-1",
         accessToken: "plain-unencrypted-token",
-        clientInformation: "invalid-json-content",
         authorizationServerInfo: null,
       });
 
-      const res = await getMcpOAuthCredential(mockDb, {
+      await expect(
+        getMcpOAuthCredential(mockDb, {
+          userId: "user-1",
+          serverId: "srv-1",
+        }),
+      ).rejects.toThrow(ProviderKeyCorruptedError);
+
+      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
+        id: "cred-2",
+        userId: "user-1",
+        serverId: "srv-1",
+        clientInformation: encrypt("invalid-json-content"),
+        authorizationServerInfo: "not-valid-json",
+      });
+
+      const badJsonRes = await getMcpOAuthCredential(mockDb, {
         userId: "user-1",
         serverId: "srv-1",
       });
+      expect(badJsonRes?.clientInformation).toBeNull();
+      expect(badJsonRes?.authorizationServerInfo).toBeNull();
 
-      expect(res?.accessToken).toBe("plain-unencrypted-token");
-      expect(res?.clientInformation).toBeNull();
-      expect(res?.authorizationServerInfo).toBeNull();
+      mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
+        id: "cred-3",
+        userId: "user-1",
+        serverId: "srv-1",
+        clientInformation: { client_id: "already-parsed" },
+        authorizationServerInfo: { authorizationServerUrl: "https://auth.test" },
+      });
+
+      const objRes = await getMcpOAuthCredential(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+      });
+      expect(objRes?.clientInformation).toEqual({ client_id: "already-parsed" });
+      expect(objRes?.authorizationServerInfo).toEqual({
+        authorizationServerUrl: "https://auth.test",
+      });
     });
 
     it("returns null for clientInformation when safeDecrypt returns empty string", async () => {

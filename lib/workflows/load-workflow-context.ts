@@ -353,11 +353,11 @@ export async function loadWorkflowContext({
 
   const availableUiTemplates: UiTemplateSummary[] =
     !uiTemplateBlocked && hasInteractiveUiNode(nodes, workflowRow, stepToolIds)
-      ? await loadEnabledUiTemplateSummaries(userId)
+      ? await loadEnabledUiTemplateSummaries(configOwnerId)
       : [];
 
   if (capTools && availableUiTemplates.length > 0) {
-    Object.assign(mcpTools, registerUiTemplateTool(userId));
+    Object.assign(mcpTools, registerUiTemplateTool(configOwnerId));
     toolSourceMap.load_ui_template = "Internal";
   }
 

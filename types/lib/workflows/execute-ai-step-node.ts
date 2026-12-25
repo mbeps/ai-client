@@ -26,6 +26,8 @@ export interface ExecuteAiStepNodeParams {
   nodeName: string;
   stepIndex: number;
   userId: string;
+  /** Workflow owner whose config (skills, KBs, UI templates) is resolved. Defaults to `userId`. */
+  configOwnerId?: string;
   data: AiStepNodeData;
   workflow: {
     globalContext: string | null;

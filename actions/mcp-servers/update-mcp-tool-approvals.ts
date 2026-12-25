@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { mapInstalledMcpServerRow } from "@/lib/mcp/map-installed-mcp-server-row";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -25,6 +26,26 @@ const updateMcpToolApprovalsSchema = z.object({
   autoApprovedTools: z.array(z.string().max(200)).max(200),
   blockedTools: z.array(z.string().max(200)).max(200).optional(),
 });
+
+function buildToolApprovalUpdate(
+  autoApprovedTools: string[],
+  cleanedBlocked: string[] | undefined,
+  existingBlocked: string[],
+) {
+  const blockedSet = new Set(cleanedBlocked ?? existingBlocked);
+  const cleaned = [
+    ...new Set(autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
+  ].filter((t) => !blockedSet.has(t));
+
+  return {
+    cleaned,
+    updatePayload: {
+      autoApprovedTools: cleaned,
+      ...(cleanedBlocked !== undefined ? { blockedTools: cleanedBlocked } : {}),
+      updatedAt: new Date(),
+    },
+  };
+}
 
 /**
  * Updates the per-connector `autoApprovedTools` allowlist (and optional
@@ -54,9 +75,8 @@ export const updateMcpToolApprovals = defineAction(
         ? [...new Set(blockedTools.map((t) => t.trim()).filter(Boolean))]
         : undefined;
 
-    let existingBlocked: string[] = [];
-    if (cleanedBlocked === undefined) {
-      const [personal] = await db
+    const personalResult = await db.transaction(async (tx) => {
+      const [personal] = await tx
         .select({ blockedTools: mcpServer.blockedTools })
         .from(mcpServer)
         .where(
@@ -65,112 +85,108 @@ export const updateMcpToolApprovals = defineAction(
             eq(mcpServer.userId, session.user.id),
           ),
         );
-      if (personal) {
-        existingBlocked = personal.blockedTools ?? [];
-      } else {
-        const [install] = await db
-          .select({ blockedTools: userMcpServerInstall.blockedTools })
-          .from(userMcpServerInstall)
-          .where(
-            and(
-              eq(userMcpServerInstall.userId, session.user.id),
-              or(
-                eq(userMcpServerInstall.id, serverId),
-                eq(userMcpServerInstall.serverId, serverId),
-              ),
-            ),
-          );
-        existingBlocked = install?.blockedTools ?? [];
+
+      if (!personal) {
+        return null;
       }
-    }
 
-    const blockedSet = new Set(cleanedBlocked ?? existingBlocked);
-    const cleaned = [
-      ...new Set(autoApprovedTools.map((t) => t.trim()).filter(Boolean)),
-    ].filter((t) => !blockedSet.has(t));
+      const { cleaned, updatePayload } = buildToolApprovalUpdate(
+        autoApprovedTools,
+        cleanedBlocked,
+        personal.blockedTools ?? [],
+      );
+      const [updated] = await tx
+        .update(mcpServer)
+        .set(updatePayload)
+        .where(
+          and(
+            eq(mcpServer.id, serverId),
+            eq(mcpServer.userId, session.user.id),
+          ),
+        )
+        .returning();
 
-    const updatePayload = {
-      autoApprovedTools: cleaned,
-      ...(cleanedBlocked !== undefined ? { blockedTools: cleanedBlocked } : {}),
-      updatedAt: new Date(),
-    };
+      return updated ? { row: updated, count: cleaned.length } : null;
+    });
 
-    const [updatedPersonal] = await db
-      .update(mcpServer)
-      .set(updatePayload)
-      .where(
-        and(eq(mcpServer.id, serverId), eq(mcpServer.userId, session.user.id)),
-      )
-      .returning();
-
-    if (updatedPersonal) {
+    if (personalResult) {
       log.info("Updated MCP server tool approvals", {
-        serverId: updatedPersonal.id,
-        count: cleaned.length,
+        serverId: personalResult.row.id,
+        count: personalResult.count,
         blockedCount: cleanedBlocked?.length,
       });
       return ok(
         redactMcpServerRow({
-          ...updatedPersonal,
+          ...personalResult.row,
           isInstalled: false,
         }),
       );
     }
 
-    const [updatedInstall] = await db
-      .update(userMcpServerInstall)
-      .set(updatePayload)
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          or(
-            eq(userMcpServerInstall.id, serverId),
-            eq(userMcpServerInstall.serverId, serverId),
+    const installedResult = await db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({
+          installId: userMcpServerInstall.id,
+          blockedTools: userMcpServerInstall.blockedTools,
+          source: mcpServer,
+        })
+        .from(userMcpServerInstall)
+        .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+        .where(
+          and(
+            eq(userMcpServerInstall.userId, session.user.id),
+            eq(mcpServer.isPublic, true),
+            or(
+              eq(userMcpServerInstall.id, serverId),
+              eq(userMcpServerInstall.serverId, serverId),
+            ),
           ),
-        ),
-      )
-      .returning();
+        )
+        .limit(1);
 
-    if (!updatedInstall) {
-      return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });
-    }
+      if (!target) {
+        return null;
+      }
 
-    const [sourceServer] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.id, updatedInstall.serverId));
+      const { cleaned, updatePayload } = buildToolApprovalUpdate(
+        autoApprovedTools,
+        cleanedBlocked,
+        target.blockedTools ?? [],
+      );
+      const [updatedInstall] = await tx
+        .update(userMcpServerInstall)
+        .set(updatePayload)
+        .where(
+          and(
+            eq(userMcpServerInstall.id, target.installId),
+            eq(userMcpServerInstall.userId, session.user.id),
+          ),
+        )
+        .returning();
 
-    if (!sourceServer) {
+      if (!updatedInstall) {
+        return null;
+      }
+
+      return {
+        source: target.source,
+        install: updatedInstall,
+        count: cleaned.length,
+      };
+    });
+
+    if (!installedResult) {
       return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });
     }
 
     log.info("Updated installed MCP server tool approvals", {
-      serverId: sourceServer.id,
-      count: cleaned.length,
+      serverId: installedResult.source.id,
+      count: installedResult.count,
       blockedCount: cleanedBlocked?.length,
     });
 
     return ok(
-      redactMcpServerRow({
-        id: sourceServer.id,
-        userId: sourceServer.userId,
-        name: sourceServer.name,
-        url: sourceServer.url,
-        headers: updatedInstall.headers,
-        enabled: updatedInstall.enabled,
-        alwaysOn: updatedInstall.alwaysOn,
-        isPublic: false,
-        authType: sourceServer.authType,
-        oauthClientId: updatedInstall.oauthClientId,
-        oauthClientSecret: updatedInstall.oauthClientSecret,
-        oauthScope: sourceServer.oauthScope,
-        autoApprovedTools: updatedInstall.autoApprovedTools,
-        blockedTools: updatedInstall.blockedTools ?? [],
-        createdAt: updatedInstall.createdAt,
-        updatedAt: updatedInstall.updatedAt,
-        isInstalled: true,
-        installId: updatedInstall.id,
-      }),
+      mapInstalledMcpServerRow(installedResult.source, installedResult.install),
     );
   },
 );

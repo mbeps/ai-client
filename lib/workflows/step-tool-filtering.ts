@@ -342,6 +342,7 @@ function registerStepSubagentTool(params: {
             model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
             contextWindow:
               resolvedProvider.modelRow?.contextWindow ?? undefined,
+            trustedConfigKbIds: kbIds,
           }),
   });
 }
@@ -416,6 +417,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
     autoApprovedMcpToolsByServer,
     blockedMcpToolsByServer,
     userId,
+    configOwnerId,
     skillCatalog,
     activeWorkbookFilePath,
     currentAttachmentRows,
@@ -480,6 +482,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
     );
   });
 
+  const effectiveConfigOwnerId = configOwnerId ?? userId;
   const filteredTools = Object.fromEntries(filteredEntries);
   if (
     skillCatalog.length > 0 &&
@@ -487,7 +490,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
   ) {
     Object.assign(
       filteredTools,
-      registerSkillTool(userId, {
+      registerSkillTool(effectiveConfigOwnerId, {
         agentId: step.agentId ?? undefined,
       }),
     );

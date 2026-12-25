@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, not, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -10,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { mapInstalledMcpServerRow } from "@/lib/mcp/map-installed-mcp-server-row";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -30,11 +32,21 @@ const log = getLogger(["app", "actions", "mcp"]);
 export const toggleMcpServerAlwaysOn = defineAction(
   async (id: string): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
+    const parsedId = z.uuid().safeParse(id);
+    if (!parsedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid server or installation ID",
+      });
+    }
+    const validId = parsedId.data;
 
     const [toggledPersonal] = await db
       .update(mcpServer)
       .set({ alwaysOn: not(mcpServer.alwaysOn), updatedAt: new Date() })
-      .where(and(eq(mcpServer.id, id), eq(mcpServer.userId, session.user.id)))
+      .where(
+        and(eq(mcpServer.id, validId), eq(mcpServer.userId, session.user.id)),
+      )
       .returning();
 
     if (toggledPersonal) {
@@ -48,36 +60,52 @@ export const toggleMcpServerAlwaysOn = defineAction(
       return ok(redactMcpServerRow({ ...toggledPersonal, isInstalled: false }));
     }
 
-    const [toggledInstall] = await db
-      .update(userMcpServerInstall)
-      .set({
-        alwaysOn: not(userMcpServerInstall.alwaysOn),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          or(
-            eq(userMcpServerInstall.id, id),
-            eq(userMcpServerInstall.serverId, id),
+    const installedResult = await db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({
+          installId: userMcpServerInstall.id,
+          source: mcpServer,
+        })
+        .from(userMcpServerInstall)
+        .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
+        .where(
+          and(
+            eq(userMcpServerInstall.userId, session.user.id),
+            eq(mcpServer.isPublic, true),
+            or(
+              eq(userMcpServerInstall.id, validId),
+              eq(userMcpServerInstall.serverId, validId),
+            ),
           ),
-        ),
-      )
-      .returning();
+        )
+        .limit(1);
 
-    if (!toggledInstall) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
+      if (!target) {
+        return null;
+      }
 
-    const [sourceServer] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.id, toggledInstall.serverId));
+      const [toggledInstall] = await tx
+        .update(userMcpServerInstall)
+        .set({
+          alwaysOn: not(userMcpServerInstall.alwaysOn),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(userMcpServerInstall.id, target.installId),
+            eq(userMcpServerInstall.userId, session.user.id),
+          ),
+        )
+        .returning();
 
-    if (!sourceServer) {
+      if (!toggledInstall) {
+        return null;
+      }
+
+      return { source: target.source, install: toggledInstall };
+    });
+
+    if (!installedResult) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
         message: "Not Found",
@@ -87,32 +115,13 @@ export const toggleMcpServerAlwaysOn = defineAction(
     log.info(
       "Toggled installed MCP server alwaysOn state (serverId: {serverId}, alwaysOn: {alwaysOn})",
       {
-        serverId: sourceServer.id,
-        alwaysOn: toggledInstall.alwaysOn,
+        serverId: installedResult.source.id,
+        alwaysOn: installedResult.install.alwaysOn,
       },
     );
 
     return ok(
-      redactMcpServerRow({
-        id: sourceServer.id,
-        userId: sourceServer.userId,
-        name: sourceServer.name,
-        url: sourceServer.url,
-        headers: toggledInstall.headers,
-        enabled: toggledInstall.enabled,
-        alwaysOn: toggledInstall.alwaysOn,
-        isPublic: false,
-        authType: sourceServer.authType,
-        oauthClientId: toggledInstall.oauthClientId,
-        oauthClientSecret: toggledInstall.oauthClientSecret,
-        oauthScope: sourceServer.oauthScope,
-        autoApprovedTools: toggledInstall.autoApprovedTools ?? [],
-        blockedTools: toggledInstall.blockedTools ?? [],
-        createdAt: toggledInstall.createdAt,
-        updatedAt: toggledInstall.updatedAt,
-        isInstalled: true,
-        installId: toggledInstall.id,
-      }),
+      mapInstalledMcpServerRow(installedResult.source, installedResult.install),
     );
   },
 );

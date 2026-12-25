@@ -8,13 +8,28 @@ const {
   mockUpdateReturning,
   mockSelectFrom,
   mockSelectWhere,
+  mockSelectInnerJoin,
+  mockSelectLimit,
+  mockTransaction,
 } = vi.hoisted(() => {
   const mockUpdateReturning = vi.fn();
   const mockUpdateWhere = vi.fn(() => ({ returning: mockUpdateReturning }));
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
+  const mockSelectLimit = vi.fn();
   const mockSelectWhere = vi.fn();
-  const mockSelectFrom = vi.fn(() => ({ where: mockSelectWhere }));
+  const mockSelectInnerJoin = vi.fn(() => ({ where: () => ({ limit: mockSelectLimit }) }));
+  const mockSelectFrom = vi.fn(() => ({
+    where: mockSelectWhere,
+    innerJoin: mockSelectInnerJoin,
+  }));
   const mockRequireSession = vi.fn();
+  const dbRef = {
+    update: vi.fn(() => ({ set: mockUpdateSet })),
+    select: vi.fn(() => ({ from: mockSelectFrom })),
+  };
+  const mockTransaction = vi.fn(async (fn: (tx: typeof dbRef) => Promise<unknown>) =>
+    fn(dbRef),
+  );
 
   return {
     mockRequireSession,
@@ -23,6 +38,9 @@ const {
     mockUpdateReturning,
     mockSelectFrom,
     mockSelectWhere,
+    mockSelectInnerJoin,
+    mockSelectLimit,
+    mockTransaction,
   };
 });
 
@@ -34,6 +52,7 @@ vi.mock("@/drizzle/db", () => ({
   db: {
     update: vi.fn(() => ({ set: mockUpdateSet })),
     select: vi.fn(() => ({ from: mockSelectFrom })),
+    transaction: mockTransaction,
   },
 }));
 
@@ -44,7 +63,6 @@ vi.mock("next/cache", () => ({
 import { updateMcpToolApprovals } from "@/actions/mcp-servers/update-mcp-tool-approvals";
 
 const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
-
 const SRV_UUID_PUB = "22222222-2222-4222-8222-222222222222";
 const SRV_UUID_PUB_SECRET = "33333333-3333-4333-8333-333333333333";
 const SRV_UUID_MISSING = "99999999-9999-4999-8999-999999999999";
@@ -57,6 +75,14 @@ describe("updateMcpToolApprovals", () => {
     mockRequireSession.mockResolvedValue({ user: { id: userId } });
     mockUpdateReturning.mockResolvedValue([]);
     mockSelectWhere.mockResolvedValue([]);
+    mockSelectLimit.mockResolvedValue([]);
+    mockTransaction.mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          update: vi.fn(() => ({ set: mockUpdateSet })),
+          select: vi.fn(() => ({ from: mockSelectFrom })),
+        }),
+    );
   });
 
   it("rejects invalid serverId UUID", async () => {
@@ -111,6 +137,22 @@ describe("updateMcpToolApprovals", () => {
     });
   });
 
+  it("returns NOT_FOUND when personal update races and returns empty", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ blockedTools: [] }]);
+    mockUpdateReturning.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([]);
+
+    const result = await updateMcpToolApprovals({
+      serverId: SRV_UUID_1,
+      autoApprovedTools: ["search"],
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.NOT_FOUND }),
+    });
+  });
+
   it("updates autoApprovedTools on an installed public server when not owned", async () => {
     const installRow = {
       id: "inst-1",
@@ -120,7 +162,9 @@ describe("updateMcpToolApprovals", () => {
       oauthClientId: null,
       oauthClientSecret: null,
       enabled: true,
+      alwaysOn: false,
       autoApprovedTools: ["read_docs"],
+      blockedTools: [],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -135,13 +179,11 @@ describe("updateMcpToolApprovals", () => {
       oauthClientSecret: null,
     };
 
-    mockUpdateReturning
-      .mockResolvedValueOnce([]) // personal server update returns empty
-      .mockResolvedValueOnce([installRow]); // install update succeeds
-    mockSelectWhere
-      .mockResolvedValueOnce([]) // existing personal server blockedTools lookup
-      .mockResolvedValueOnce([installRow]) // existing install blockedTools lookup
-      .mockResolvedValueOnce([sourceServer]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([
+      { installId: "inst-1", blockedTools: [], source: sourceServer },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([installRow]);
 
     const result = await updateMcpToolApprovals({
       serverId: SRV_UUID_PUB,
@@ -171,6 +213,7 @@ describe("updateMcpToolApprovals", () => {
       oauthClientId: null,
       oauthClientSecret: null,
       enabled: true,
+      alwaysOn: false,
       autoApprovedTools: ["read_docs"],
       blockedTools: [],
       createdAt: new Date(),
@@ -187,18 +230,11 @@ describe("updateMcpToolApprovals", () => {
       oauthClientSecret: "publisher-super-secret",
     };
 
-    mockUpdateReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([installRow])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ ...installRow, oauthClientSecret: "user-secret" }]);
-    mockSelectWhere
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([installRow])
-      .mockResolvedValueOnce([sourceServer])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([installRow])
-      .mockResolvedValueOnce([{ ...sourceServer, oauthClientSecret: null }]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([
+      { installId: "inst-1", blockedTools: [], source: sourceServer },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([installRow]);
 
     const fromSource = await updateMcpToolApprovals({
       serverId: SRV_UUID_PUB_SECRET,
@@ -209,6 +245,18 @@ describe("updateMcpToolApprovals", () => {
       expect(fromSource.value.oauthClientId).toBeNull();
       expect(fromSource.value.oauthClientSecret).toBeNull();
     }
+
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        installId: "inst-1",
+        blockedTools: [],
+        source: { ...sourceServer, oauthClientSecret: null },
+      },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([
+      { ...installRow, oauthClientSecret: "user-secret" },
+    ]);
 
     const fromInstall = await updateMcpToolApprovals({
       serverId: SRV_UUID_PUB_SECRET,
@@ -223,7 +271,7 @@ describe("updateMcpToolApprovals", () => {
 
   it("updates blockedTools on an owned personal server and removes blocked tools from autoApprovedTools", async () => {
     const updatedRow = {
-      id: "srv-1",
+      id: SRV_UUID_1,
       userId,
       name: "My Server",
       url: "https://example.com/mcp",
@@ -239,6 +287,7 @@ describe("updateMcpToolApprovals", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
+    mockSelectWhere.mockResolvedValueOnce([{ blockedTools: [] }]);
     mockUpdateReturning.mockResolvedValueOnce([updatedRow]);
 
     const result = await updateMcpToolApprovals({
@@ -257,7 +306,7 @@ describe("updateMcpToolApprovals", () => {
     expect(result).toEqual({
       ok: true,
       value: expect.objectContaining({
-        id: "srv-1",
+        id: SRV_UUID_1,
         autoApprovedTools: ["fetch"],
         blockedTools: ["search"],
         isInstalled: false,
@@ -308,6 +357,7 @@ describe("updateMcpToolApprovals", () => {
       oauthClientId: null,
       oauthClientSecret: null,
       enabled: true,
+      alwaysOn: false,
       autoApprovedTools: ["fetch"],
       blockedTools: ["search"],
       createdAt: new Date(),
@@ -323,13 +373,11 @@ describe("updateMcpToolApprovals", () => {
       oauthClientId: null,
       oauthClientSecret: null,
     };
-    mockSelectWhere
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ blockedTools: ["search"] }])
-      .mockResolvedValueOnce([sourceServer]);
-    mockUpdateReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([installRow]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([
+      { installId: "inst-1", blockedTools: ["search"], source: sourceServer },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([installRow]);
 
     const result = await updateMcpToolApprovals({
       serverId: SRV_UUID_PUB,
@@ -344,8 +392,9 @@ describe("updateMcpToolApprovals", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("returns NOT_FOUND if neither owned server nor installation exists", async () => {
-    mockUpdateReturning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  it("returns NOT_FOUND without mutating install when source server is private or missing", async () => {
+    mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([]);
 
     const result = await updateMcpToolApprovals({
       serverId: SRV_UUID_MISSING,
@@ -358,13 +407,24 @@ describe("updateMcpToolApprovals", () => {
         code: ERROR_CODE.NOT_FOUND,
       }),
     });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
   });
 
-  it("returns NOT_FOUND if installation exists but source public server is missing", async () => {
-    mockUpdateReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "inst-1", serverId: "srv-gone" }]);
+  it("returns NOT_FOUND if installation update races and returns empty", async () => {
     mockSelectWhere.mockResolvedValueOnce([]);
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        installId: "inst-1",
+        blockedTools: null,
+        source: {
+          id: "srv-pub",
+          userId: "owner-1",
+          name: "Public Server",
+          url: "https://public.example.com/mcp",
+        },
+      },
+    ]);
+    mockUpdateReturning.mockResolvedValueOnce([]);
 
     const result = await updateMcpToolApprovals({
       serverId: SRV_UUID_MISSING,

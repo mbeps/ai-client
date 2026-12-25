@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { encrypt } from "@/lib/encryption/encrypt";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
 
 describe("mcpServerRowToConfig", () => {
   it("maps McpServerRow to McpServerConfig correctly", () => {
+    const plainHeaders = JSON.stringify({ Authorization: "Bearer tok" });
     const row = {
       id: "uuid-1",
       userId: "user-1",
       name: "My MCP",
       url: "http://localhost:3000/sse",
-      headers: JSON.stringify({ Authorization: "Bearer tok" }),
+      headers: encrypt(plainHeaders),
       enabled: true,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -21,7 +23,7 @@ describe("mcpServerRowToConfig", () => {
       id: "uuid-1",
       name: "My MCP",
       url: "http://localhost:3000/sse",
-      headers: JSON.stringify({ Authorization: "Bearer tok" }),
+      headers: plainHeaders,
       authType: "headers",
       oauthClientId: null,
       oauthClientSecret: null,
@@ -67,21 +69,21 @@ describe("mcpServerRowToConfig", () => {
     expect(config.headers).toBe(rawHeaders);
   });
 
-  it("handles unencrypted/plain headers that throws on decrypt", () => {
-    const rawHeaders = '{"Authorization": "Bearer plain"}';
+  it("throws ProviderKeyCorruptedError for corrupted/unencrypted headers", () => {
     const row = {
       id: "uuid-plain-headers",
       userId: "user-1",
       name: "Plain Headers MCP",
       url: "http://localhost:3000/sse",
-      headers: rawHeaders,
+      headers: '{"Authorization": "Bearer plain"}',
       enabled: true,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    const config = mcpServerRowToConfig(row as any);
-    expect(config.headers).toBe(rawHeaders);
+    expect(() => mcpServerRowToConfig(row as any)).toThrow(
+      ProviderKeyCorruptedError,
+    );
   });
 
   it("handles null or undefined headers safely", () => {
@@ -127,7 +129,7 @@ describe("mcpServerRowToConfig", () => {
     expect(overriddenConfig.userId).toBe("user-override");
   });
 
-  it("handles non-encrypted/plain oauthClientSecret that throws on decrypt", () => {
+  it("throws ProviderKeyCorruptedError for corrupted/unencrypted oauthClientSecret", () => {
     const row = {
       id: "uuid-plain-secret",
       userId: "user-1",
@@ -140,8 +142,9 @@ describe("mcpServerRowToConfig", () => {
       updatedAt: new Date(),
     };
 
-    const config = mcpServerRowToConfig(row as any);
-    expect(config.oauthClientSecret).toBe("plain-unencrypted-secret");
+    expect(() => mcpServerRowToConfig(row as any)).toThrow(
+      ProviderKeyCorruptedError,
+    );
   });
 
   it("returns null for non-string headers or oauthClientSecret", () => {

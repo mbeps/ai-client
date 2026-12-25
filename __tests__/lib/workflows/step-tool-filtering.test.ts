@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
+import * as registerSkillToolModule from "@/lib/chat/register-skill-tool";
 import * as subagentDispatchHelpers from "@/lib/subagents/subagent-dispatch-helpers";
 import { buildStepSystemPrompt } from "@/lib/workflows/step-system-prompt";
 import {
@@ -812,5 +814,65 @@ describe("step-tool-filtering", () => {
       currentAttachmentRows: [],
     });
     expect(blockedWithoutRawMap.filteredTools.danger_tool).toBeUndefined();
+  });
+
+  it("loads skills under configOwnerId and passes trustedConfigKbIds for subagent KB tools", async () => {
+    const skillSpy = vi.spyOn(registerSkillToolModule, "registerSkillTool");
+    filterStepTools({
+      step: {
+        kind: "ai_step",
+        variableName: "s1",
+        prompt: "Use owner config",
+        mcpServerIds: [],
+        toolIds: [INTERNAL_TOOL_IDS.DELEGATE_TASK],
+        subagentIds: ["agent-1"],
+        agentId: "agent-1",
+        requiresReview: false,
+      },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"] },
+      },
+      allServers: [],
+      runMcpTools: {},
+      runToolSourceMap: {},
+      userId: "actor-1",
+      configOwnerId: "owner-1",
+      skillCatalog: [
+        {
+          id: "sk-1",
+          name: "owner-skill",
+          displayName: "Owner Skill",
+          description: "d",
+          enabled: true,
+        },
+      ],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      linkedSubagents: [
+        { id: "agent-1", name: "W", tools: [], knowledgebaseIds: ["kb-owner"] } as any,
+      ],
+      resolvedProvider: {
+        modelId: "m1",
+        sdkProvider: { chat: vi.fn(() => "model") },
+      } as any,
+    });
+
+    expect(skillSpy).toHaveBeenCalledWith("owner-1", {
+      agentId: "agent-1",
+    });
+
+    const dispatchArgs = mockCreateSubagentDispatchTool.mock.calls.at(-1)?.[0];
+    await dispatchArgs?.buildKnowledgebaseTools?.(["kb-owner"]);
+    expect(registerKnowledgebaseTool).toHaveBeenLastCalledWith(
+      ["kb-owner"],
+      true,
+      "actor-1",
+      expect.objectContaining({
+        trustedConfigKbIds: ["kb-owner"],
+      }),
+    );
+    skillSpy.mockRestore();
   });
 });

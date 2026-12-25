@@ -143,6 +143,7 @@ async function executeAiStepNodeWrapper(
       nodeName: node.name,
       stepIndex,
       userId,
+      configOwnerId,
       data: {
         ...node.data,
         mcpServerIds: effective.mcpServerIds,
@@ -414,6 +415,7 @@ export async function executeSingleWorkflowNode(
       nodeName: node.name,
       stepIndex: params.stepIndex,
       userId,
+      configOwnerId: workflowRow.userId ?? userId,
       data: node.data,
       context: contextData,
       currentOutputAttachmentIds: outputAttachmentIds,

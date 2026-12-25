@@ -28,6 +28,8 @@ export interface FilterStepToolsParams {
   autoApprovedMcpToolsByServer?: Record<string, string[]>;
   blockedMcpToolsByServer?: Record<string, string[]>;
   userId: string;
+  /** Workflow owner whose config (skills, KBs) is resolved. Defaults to `userId`. */
+  configOwnerId?: string;
   skillCatalog: SkillSummary[];
   activeWorkbookFilePath: string | null;
   currentAttachmentRows: Attachment[];

@@ -17,7 +17,7 @@ import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
 import { buildTransport } from "@/lib/mcp/build-transport";
 
 describe("buildTransport — SSRF redirect hardening (T9.5)", () => {
-  it("decrypts AES-256-GCM encrypted headers before parsing JSON", async () => {
+  it("rejects raw encrypted ciphertext headers (expects pre-decrypted JSON)", async () => {
     isBlockedUrlMock.mockResolvedValueOnce(false);
     const encryptedHeaders = encrypt(
       JSON.stringify({ Authorization: "Bearer encrypted-tok" }),
@@ -29,13 +29,9 @@ describe("buildTransport — SSRF redirect hardening (T9.5)", () => {
       headers: encryptedHeaders,
     });
 
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.value).toMatchObject({
-      type: "http",
-      url: "https://example.com/mcp",
-      headers: { Authorization: "Bearer encrypted-tok" },
-    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.message).toBe('Invalid headers JSON for "enc-test"');
   });
 
   it("configures redirect: 'follow' with safeMcpFetch for safe redirect handling", async () => {

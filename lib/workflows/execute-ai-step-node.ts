@@ -68,6 +68,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
   const {
     nodeId,
     userId,
+    configOwnerId,
     data,
     workflow,
     context,
@@ -123,6 +124,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     autoApprovedMcpToolsByServer,
     blockedMcpToolsByServer,
     userId,
+    configOwnerId,
     skillCatalog,
     activeWorkbookFilePath,
     currentAttachmentRows,

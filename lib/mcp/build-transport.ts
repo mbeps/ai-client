@@ -1,5 +1,4 @@
 import type { createMCPClient } from "@ai-sdk/mcp";
-import { decrypt } from "@/lib/encryption/decrypt";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { McpOAuthProvider } from "@/lib/mcp/oauth/mcp-oauth-provider";
 import { safeMcpFetch } from "@/lib/mcp/safe-mcp-fetch";
@@ -51,14 +50,8 @@ export async function buildTransport(
   const shouldAttachStaticHeaders =
     !server.authType || server.authType === "headers";
   if (shouldAttachStaticHeaders && server.headers) {
-    let rawHeaders = server.headers;
     try {
-      rawHeaders = decrypt(server.headers);
-    } catch {
-      rawHeaders = server.headers;
-    }
-    try {
-      headers = mcpHeadersRecordSchema.parse(JSON.parse(rawHeaders));
+      headers = mcpHeadersRecordSchema.parse(JSON.parse(server.headers));
     } catch {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,

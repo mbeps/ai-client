@@ -69,6 +69,7 @@ const mockDb = vi.hoisted(() => ({
           return res;
         }
         return Object.assign(Promise.resolve(res), {
+          for: () => Promise.resolve(res),
           orderBy: (...orderArgs: unknown[]) => {
             const orderRes = mockSelectOrderBy(...orderArgs);
             return Object.assign(Promise.resolve(orderRes), {
@@ -86,6 +87,7 @@ const mockDb = vi.hoisted(() => ({
           where: mockSelectWhere,
         })),
       })),
+      where: mockSelectWhere,
     })),
   })),
   insert: vi.fn(() => ({ values: mockInsertValues })),
@@ -404,15 +406,15 @@ describe("Workflow Server Actions", () => {
     expect(missRegen.ok).toBe(false);
 
     mockSelectWhere
+      .mockResolvedValueOnce([{ id: WF_ID }])
       .mockResolvedValueOnce([{ key: "attachments/u/chat-1.png" }])
       .mockResolvedValueOnce([
         { id: "run-1", status: "running" },
         { id: "run-2", status: "completed" },
         { id: "run-3", status: "awaiting_review" },
-      ]);
-    mockDeleteReturning
-      .mockResolvedValueOnce([{ key: "workflow-outputs/u/out-1.xlsx" }])
-      .mockResolvedValueOnce([{ id: WF_ID }]);
+      ])
+      .mockResolvedValueOnce([{ key: "workflow-outputs/u/out-1.xlsx" }]);
+    mockDeleteReturning.mockResolvedValueOnce([{ id: WF_ID }]);
     const del = await deleteWorkflow(WF_ID);
     expect(del.ok).toBe(true);
     expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
@@ -426,39 +428,48 @@ describe("Workflow Server Actions", () => {
 
     vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
     mockSelectWhere
+      .mockResolvedValueOnce([{ id: WF_ID }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "run-4", status: "pending" }]);
-    mockDeleteReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: WF_ID }]);
+      .mockResolvedValueOnce([{ id: "run-4", status: "pending" }])
+      .mockResolvedValueOnce([]);
+    mockDeleteReturning.mockResolvedValueOnce([{ id: WF_ID }]);
     const delInngestDown = await deleteWorkflow(WF_ID);
     expect(delInngestDown.ok).toBe(true);
 
     vi.mocked(inngest.send).mockRejectedValueOnce("raw-string-err");
     mockSelectWhere
+      .mockResolvedValueOnce([{ id: WF_ID }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "run-4b", status: "pending" }]);
-    mockDeleteReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: WF_ID }]);
+      .mockResolvedValueOnce([{ id: "run-4b", status: "pending" }])
+      .mockResolvedValueOnce([]);
+    mockDeleteReturning.mockResolvedValueOnce([{ id: WF_ID }]);
     const delInngestStringErr = await deleteWorkflow(WF_ID);
     expect(delInngestStringErr.ok).toBe(true);
 
     vi.mocked(inngest.send).mockClear();
     mockSelectWhere
+      .mockResolvedValueOnce([{ id: WF_ID }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "run-5", status: "completed" }]);
-    mockDeleteReturning
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: WF_ID }]);
+      .mockResolvedValueOnce([{ id: "run-5", status: "completed" }])
+      .mockResolvedValueOnce([]);
+    mockDeleteReturning.mockResolvedValueOnce([{ id: WF_ID }]);
     const delCompletedOnly = await deleteWorkflow(WF_ID);
     expect(delCompletedOnly.ok).toBe(true);
     expect(inngest.send).not.toHaveBeenCalled();
 
     mockSweepOrphanedAttachmentKeys.mockClear();
-    mockDeleteReturning.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([]);
     const delMiss = await deleteWorkflow(WF_ID);
     expect(delMiss.ok).toBe(false);
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
+
+    mockSelectWhere
+      .mockResolvedValueOnce([{ id: WF_ID }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    mockDeleteReturning.mockResolvedValueOnce([]);
+    const delRaceMiss = await deleteWorkflow(WF_ID);
+    expect(delRaceMiss.ok).toBe(false);
     expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
   });
 

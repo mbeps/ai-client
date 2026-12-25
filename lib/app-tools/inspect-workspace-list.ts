@@ -15,6 +15,7 @@ import { skill } from "@/drizzle/schemas/skill-schema";
 import { userMemory } from "@/drizzle/schemas/user-memory-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspace-queries";
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -67,7 +68,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: skill.updatedAt,
         })
         .from(skill)
-        .where(eq(skill.userId, userId))
+        .where(accessibleWhere("skill", userId, "read"))
         .orderBy(desc(skill.updatedAt))
         .limit(safeLimit);
 
@@ -81,7 +82,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: project.updatedAt,
         })
         .from(project)
-        .where(eq(project.userId, userId))
+        .where(accessibleWhere("project", userId, "read"))
         .orderBy(desc(project.updatedAt))
         .limit(safeLimit);
 
@@ -95,7 +96,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: agent.updatedAt,
         })
         .from(agent)
-        .where(eq(agent.userId, userId))
+        .where(accessibleWhere("agent", userId, "read"))
         .orderBy(desc(agent.updatedAt))
         .limit(safeLimit);
 
@@ -122,7 +123,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: prompt.updatedAt,
         })
         .from(prompt)
-        .where(eq(prompt.userId, userId))
+        .where(accessibleWhere("prompt", userId, "read"))
         .orderBy(desc(prompt.updatedAt))
         .limit(safeLimit);
 
@@ -136,7 +137,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: workflow.updatedAt,
         })
         .from(workflow)
-        .where(eq(workflow.userId, userId))
+        .where(accessibleWhere("workflow", userId, "read"))
         .orderBy(desc(workflow.updatedAt))
         .limit(safeLimit);
 
@@ -191,7 +192,7 @@ export async function listWorkspaceResourceItems(
           updatedAt: knowledgebase.updatedAt,
         })
         .from(knowledgebase)
-        .where(eq(knowledgebase.userId, userId))
+        .where(accessibleWhere("knowledgebase", userId, "read"))
         .orderBy(desc(knowledgebase.updatedAt))
         .limit(safeLimit);
 

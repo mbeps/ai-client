@@ -46,6 +46,7 @@ export async function executeRenderUiNode(
     nodeName,
     stepIndex,
     userId,
+    configOwnerId,
     data,
     context,
     currentOutputAttachmentIds,
@@ -59,7 +60,8 @@ export async function executeRenderUiNode(
     };
   }
 
-  const template = await findEnabledUiTemplate(userId, templateName);
+  const templateOwnerId = configOwnerId ?? userId;
+  const template = await findEnabledUiTemplate(templateOwnerId, templateName);
   if (!template) {
     return {
       status: "failed",
@@ -80,7 +82,7 @@ export async function executeRenderUiNode(
     };
   }
 
-  await touchUiTemplatesLastUsed(userId, [template.id]);
+  await touchUiTemplatesLastUsed(templateOwnerId, [template.id]);
 
   const artifact: ArtifactData = {
     id: `${runId}-${nodeId}-${stepIndex}`,
