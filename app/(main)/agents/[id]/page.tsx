@@ -7,6 +7,7 @@ import {
   MessageSquarePlus,
   Shield,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
@@ -28,6 +29,8 @@ import {
   SidebarTabsContent,
   SidebarTabsList,
 } from "@/components/shared/sidebar-tabs";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,6 +39,7 @@ import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { can } from "@/lib/permissions/can";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 
@@ -110,6 +114,7 @@ export default function AgentDetailPage() {
   }
   if (agentId === "new") notFound();
 
+  const router = useRouter();
   const agents = useAppStore((state) => state.agents);
   const mcpServers = useAppStore((state) => state.mcpServers);
   const skills = useAppStore((state) => state.skills);
@@ -173,8 +178,13 @@ export default function AgentDetailPage() {
   }
 
   const isBuiltIn = Boolean(agent.isBuiltIn);
+  const role = agent.access?.role ?? "owner";
+  const isOwner = isBuiltIn ? false : role === "owner";
+  const canUpdate = !isBuiltIn && can(role, "agent", "update");
+  const canUse = isBuiltIn || can(role, "agent", "use");
   const isKbReader = agent.id === "builtin:kb-reader";
-  const activeTab = isBuiltIn && tab === "danger" ? "chats" : tab;
+  const activeTab =
+    !isOwner && (tab === "danger" || tab === "sharing") ? "chats" : tab;
 
   return (
     <PageContainer className="space-y-6">
@@ -189,7 +199,7 @@ export default function AgentDetailPage() {
         title={agent.name}
         description={agent.description}
         action={
-          !isKbReader ? (
+          !isKbReader && canUse ? (
             <Button
               onClick={() => createNewChat("New Chat", undefined, agent.id)}
             >
@@ -199,6 +209,18 @@ export default function AgentDetailPage() {
           ) : undefined
         }
       />
+
+      {!isBuiltIn && !isOwner && agent.access && (
+        <SharedResourceBanner
+          kind="agent"
+          id={agent.id}
+          access={agent.access}
+          onLeft={() => {
+            void loadAgents();
+            router.push(ROUTES.AGENTS.path);
+          }}
+        />
+      )}
 
       {isBuiltIn && (
         <Alert>
@@ -221,8 +243,13 @@ export default function AgentDetailPage() {
               icon: <MessageSquare className="h-4 w-4" />,
             },
             ...AGENT_CONFIG_TABS,
-            ...(!isBuiltIn
+            ...(isOwner
               ? [
+                  {
+                    value: "sharing",
+                    label: "Sharing",
+                    icon: <Users className="h-4 w-4" />,
+                  },
                   {
                     value: "danger",
                     label: "Danger Zone",
@@ -252,7 +279,7 @@ export default function AgentDetailPage() {
           mcpServers={mcpServers}
           skills={skills}
           isSaving={saving}
-          disabled={isBuiltIn}
+          disabled={isBuiltIn || !canUpdate}
           onSave={{
             settings: handleSaveDetails,
             prompt: handleSavePrompts,
@@ -264,7 +291,13 @@ export default function AgentDetailPage() {
           }}
         />
 
-        {!isBuiltIn && (
+        {isOwner && (
+          <SidebarTabsContent value="sharing">
+            <SharingPanel kind="agent" id={agent.id} />
+          </SidebarTabsContent>
+        )}
+
+        {isOwner && (
           <SidebarTabsContent value="danger">
             <DangerZoneCard
               description="Permanently delete this agent."

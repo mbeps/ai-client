@@ -3,6 +3,7 @@
 import { Bot, ShieldCheck } from "lucide-react";
 import { AgentOptions } from "@/components/agent/agent-options";
 import { EntityCard } from "@/components/shared/entity-card";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/config/routes";
 import type { Agent } from "@/types/agent/agent";
@@ -53,6 +54,7 @@ export function AgentCard({ agent }: AgentCardProps) {
               Used by {agent.usedByCount}
             </Badge>
           )}
+          <SharedByBadge access={agent.access} />
         </div>
       }
       description={agent.description}

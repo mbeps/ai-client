@@ -3,6 +3,7 @@
 import { AlertTriangle, Database, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { KnowledgebaseOptions } from "@/components/knowledgebase/knowledgebase-options";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
@@ -65,6 +66,7 @@ export function KnowledgebaseCard({
                   Indexing
                 </Badge>
               )}
+              <SharedByBadge access={kb.access} />
             </div>
             {kb.description && (
               <p className="text-muted-foreground line-clamp-2 text-sm">

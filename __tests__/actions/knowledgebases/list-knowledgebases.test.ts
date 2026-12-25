@@ -18,6 +18,13 @@ vi.mock("@/drizzle/db", () => ({
     select: mockSelect,
   },
 }));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
 
 describe("listKnowledgebases", () => {
   beforeEach(() => {
@@ -63,6 +70,35 @@ describe("listKnowledgebases", () => {
     expect(mockSelect).toHaveBeenCalledTimes(1);
     expect(mockLeftJoin).toHaveBeenCalledTimes(1);
     expect(mockGroupBy).toHaveBeenCalledTimes(1);
+  });
+
+  it("attaches shared access metadata to rows shared with the user", async () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const sharedKb = {
+      id: "kb-shared",
+      userId: "owner-1",
+      name: "Shared KB",
+      description: null,
+      metadataModelId: null,
+      indexStatus: "ready" as const,
+      lastIndexedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      documentCount: 1,
+      storageBytes: 100,
+    };
+    const access = {
+      role: "editor" as const,
+      ownerId: "owner-1",
+      ownerName: "Alex",
+    };
+    mockOrderBy.mockResolvedValueOnce([sharedKb]);
+    mockListSharedRows.mockResolvedValueOnce([
+      { entity: sharedKb, access },
+    ]);
+
+    const result = await listKnowledgebases();
+    expect(result).toEqual({ ok: true, value: [{ ...sharedKb, access }] });
   });
 
   it("returns failure result when session check throws", async () => {

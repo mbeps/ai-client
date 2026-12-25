@@ -23,6 +23,15 @@ vi.mock("@/drizzle/db", () => ({
     select: mockDbSelect,
   },
 }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -50,10 +59,9 @@ describe("getKnowledgebaseGraph", () => {
   });
 
   it("returns NOT_FOUND error when knowledgebase does not exist or belongs to another user", async () => {
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([]),
-      }),
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
     });
 
     const result = await getKnowledgebaseGraph(KB_ID);
@@ -64,13 +72,6 @@ describe("getKnowledgebaseGraph", () => {
   });
 
   it("returns documents and relations for a valid knowledgebase", async () => {
-    // 1. KB ownership check
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([{ id: KB_ID }]),
-      }),
-    });
-
     const mockDocs = [
       {
         id: "doc-1",
@@ -158,14 +159,7 @@ describe("getKnowledgebaseGraph", () => {
   });
 
   it("handles empty knowledgebase with no documents and no relations", async () => {
-    // 1. KB check
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([{ id: KB_ID }]),
-      }),
-    });
-
-    // 2. Documents query empty
+    // 1. Documents query empty
     mockDbSelect.mockReturnValueOnce({
       from: vi.fn().mockReturnValueOnce({
         where: vi.fn().mockResolvedValueOnce([]),

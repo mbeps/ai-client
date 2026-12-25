@@ -30,6 +30,12 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
+vi.mock("@/lib/permissions/get-access", () => ({
+  getAccess: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/memory/retrieve-relevant-memories", () => ({
   retrieveRelevantMemories: vi
     .fn()
@@ -239,7 +245,7 @@ describe("loadChatContext KB ownership", () => {
 
     // In Promise.all:
     // 2. Assistant lookup (using selectedAssistantId)
-    chainable.__queueWhere([{ prompt: "Assistant Prompt" }]);
+    chainable.__queueWhere([{ userId: "user-1", prompt: "Assistant Prompt" }]);
 
     // 3. Personal MCP servers
     chainable.__queueWhere([{ id: "srv-1", name: "Personal Server" }]);
@@ -494,6 +500,7 @@ describe("loadChatContext KB ownership", () => {
     chainable.__queueWhere([
       {
         id: "agent-1",
+        userId: "user-1",
         name: "Terse Agent",
         prompt: "Be terse",
         skillMode: "dynamic",
@@ -504,8 +511,8 @@ describe("loadChatContext KB ownership", () => {
     ]);
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
-    chainable.__queueWhere([]); // user skills
     chainable.__queueWhere([{ id: "kb-agent-1", indexStatus: "ready" }]); // agent KB
+    chainable.__queueWhere([]); // user skills
 
     const ctx = await loadChatContext("chat-1", "user-1");
 
@@ -628,6 +635,7 @@ describe("loadChatContext KB ownership", () => {
     chainable.__queueWhere([
       {
         id: "orch-1",
+        userId: "user-1",
         name: "Orchestrator",
         prompt: "Orchestrate",
         skillMode: "dynamic",
@@ -780,5 +788,99 @@ describe("loadChatContext KB ownership", () => {
     expect(ctx.projectRow).toBeNull();
     expect(ctx.agentRow).toBeNull();
     expect(ctx.servers).toEqual([]);
+  });
+
+  it("resolves shared project and shared agent config under their owners when actor holds use access", async () => {
+    const { getAccess } = await import("@/lib/permissions/get-access");
+    vi.mocked(getAccess)
+      .mockResolvedValueOnce({ role: "user", ownerId: "owner-proj" })
+      .mockResolvedValueOnce({ role: "user", ownerId: "owner-agent" });
+
+    chainable.__queueWhere([
+      {
+        id: "chat-shared-cfg",
+        projectId: "proj-shared",
+        agentId: "agent-shared",
+        knowledgebaseId: null,
+        workflowId: null,
+        projectTableId: "proj-shared",
+        projectUserId: "owner-proj",
+        projectGlobalPrompt: "Owner project prompt",
+        projectKnowledgebaseId: "kb-shared",
+        projectSkillMode: "dynamic",
+        projectSkillIds: [],
+        projectSubagentIds: [],
+        projectMemoryEnabled: true,
+        projectAutoSaveMemory: true,
+      },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "agent-shared",
+        userId: "owner-agent",
+        name: "Shared Agent",
+        prompt: "Owner agent prompt",
+        skillMode: "dynamic",
+        skillIds: [],
+        knowledgebaseIds: [],
+        subagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([{ id: "kb-shared", indexStatus: "ready" }]); // project KB
+    chainable.__queueWhere([]); // owner skills
+
+    const ctx = await loadChatContext("chat-shared-cfg", "actor-1");
+
+    expect(ctx.projectRow?.globalPrompt).toBe("Owner project prompt");
+    expect(ctx.agentRow?.id).toBe("agent-shared");
+    expect(ctx.activeKbIds).toEqual(["kb-shared"]);
+  });
+
+  it("drops shared project and shared agent when actor no longer holds use access", async () => {
+    const { getAccess } = await import("@/lib/permissions/get-access");
+    vi.mocked(getAccess)
+      .mockResolvedValueOnce({ role: "viewer", ownerId: "owner-proj" })
+      .mockResolvedValueOnce(null);
+
+    chainable.__queueWhere([
+      {
+        id: "chat-revoked-cfg",
+        projectId: "proj-revoked",
+        agentId: "agent-revoked",
+        knowledgebaseId: null,
+        workflowId: null,
+        projectTableId: "proj-revoked",
+        projectUserId: "owner-proj",
+        projectGlobalPrompt: "Secret prompt",
+        projectKnowledgebaseId: null,
+        projectSkillMode: "dynamic",
+        projectSkillIds: [],
+        projectSubagentIds: [],
+        projectMemoryEnabled: true,
+        projectAutoSaveMemory: true,
+      },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "agent-revoked",
+        userId: "owner-agent",
+        name: "Revoked Agent",
+        prompt: "Secret",
+        skillMode: "dynamic",
+        skillIds: [],
+        knowledgebaseIds: [],
+        subagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([]); // skills
+
+    const ctx = await loadChatContext("chat-revoked-cfg", "actor-1");
+
+    expect(ctx.projectRow).toBeNull();
+    expect(ctx.agentRow).toBeNull();
   });
 });

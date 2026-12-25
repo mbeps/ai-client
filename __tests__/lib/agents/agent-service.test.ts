@@ -14,6 +14,7 @@ const {
   mockValidateTargetSubagentIds,
   mockValidateAgentCanBecomeOrchestrator,
   mockWithSubagentLinkLock,
+  mockRequireAccess,
   mockDb,
 } = vi.hoisted(() => {
   const mockSelectWhere = vi.fn();
@@ -27,6 +28,7 @@ const {
   const mockValidateTargetSubagentIds = vi.fn();
   const mockValidateAgentCanBecomeOrchestrator = vi.fn();
   const mockWithSubagentLinkLock = vi.fn();
+  const mockRequireAccess = vi.fn();
   const mockDb = {
     select: vi.fn(() => ({ from: mockSelectFrom })),
     insert: vi.fn(() => ({ values: mockInsertValues })),
@@ -43,11 +45,15 @@ const {
     mockValidateTargetSubagentIds,
     mockValidateAgentCanBecomeOrchestrator,
     mockWithSubagentLinkLock,
+    mockRequireAccess,
     mockDb,
   };
 });
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: (...args: unknown[]) => mockRequireAccess(...args),
+}));
 vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: (...args: unknown[]) => mockFilterOwnedKbIds(...args),
 }));
@@ -95,6 +101,10 @@ describe("agent-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSelectWhere.mockResolvedValue([{ total: 0 }]);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: USER_ID },
+    });
     mockFilterOwnedKbIds.mockResolvedValue([KB_ID]);
     mockValidateTargetSubagentIds.mockResolvedValue({ ok: true, value: true });
     mockValidateAgentCanBecomeOrchestrator.mockResolvedValue({
@@ -364,6 +374,30 @@ describe("agent-service", () => {
           subagentIds: [SUB_ID],
         }),
       );
+    });
+
+    it("returns access error when caller lacks update permission", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+      });
+      const res = await updateAgentForUser(USER_ID, AGENT_ID, {
+        name: "Renamed",
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+    });
+
+    it("rejects editor updates to owner-only reference fields", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-1" },
+      });
+      const res = await updateAgentForUser(USER_ID, AGENT_ID, {
+        knowledgebaseIds: [KB_ID],
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
     });
   });
 });

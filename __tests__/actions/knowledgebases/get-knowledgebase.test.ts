@@ -25,6 +25,15 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -81,5 +90,66 @@ describe("getKnowledgebase action", () => {
     if (!result.ok) {
       expect(result.error.code).toBe("NOT_FOUND");
     }
+  });
+
+  it("returns access error when requireAccess fails", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+
+    const result = await getKnowledgebase(KB_ID);
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+  });
+
+  it("attaches owner display name and fallback when fetching a shared KB", async () => {
+    const kbRow = {
+      id: KB_ID,
+      userId: "owner-1",
+      name: "Shared KB",
+      description: null,
+      indexStatus: "ready",
+      lastIndexedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "owner-1" },
+    });
+    chainable.limit
+      .mockResolvedValueOnce([kbRow])
+      .mockResolvedValueOnce([{ name: "Alex" }]);
+
+    const result = await getKnowledgebase(KB_ID);
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        ...kbRow,
+        access: { role: "viewer", ownerId: "owner-1", ownerName: "Alex" },
+      },
+    });
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "editor", ownerId: "owner-1" },
+    });
+    chainable.limit.mockResolvedValueOnce([kbRow]).mockResolvedValueOnce([]);
+
+    const fallbackResult = await getKnowledgebase(KB_ID);
+    expect(fallbackResult).toEqual({
+      ok: true,
+      value: {
+        ...kbRow,
+        access: {
+          role: "editor",
+          ownerId: "owner-1",
+          ownerName: "Deleted user",
+        },
+      },
+    });
   });
 });

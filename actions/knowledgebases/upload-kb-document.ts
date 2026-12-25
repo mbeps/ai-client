@@ -11,8 +11,8 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
-import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -81,10 +81,17 @@ export const uploadKbDocument = defineAction(
     }
     const kbId = kbIdParsed.data;
 
-    const kbRes = await requireOwnedKb(kbId, session.user.id);
-    if (!kbRes.ok) {
-      return kbRes;
+    const kbAccess = await requireAccess(
+      session.user.id,
+      "knowledgebase",
+      kbId,
+      "update",
+    );
+    if (!kbAccess.ok) {
+      return kbAccess;
     }
+    // Storage quota and document ownership belong to the KB owner so editors charge the owner.
+    const kbOwnerId = kbAccess.value.ownerId;
 
     const [countRow] = await db
       .select({ docCount: count() })
@@ -123,7 +130,7 @@ export const uploadKbDocument = defineAction(
     // DB-first inside a transaction with the per-user storage advisory lock so
     // concurrent uploads cannot exceed MAX_STORAGE_MB.
     const txResult = await db.transaction(async (tx) => {
-      if (!(await lockAndCheckUserStorage(tx, session.user.id, file.size))) {
+      if (!(await lockAndCheckUserStorage(tx, kbOwnerId, file.size))) {
         return fail({
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
           message: STORAGE_LIMIT_MESSAGE,
@@ -135,7 +142,7 @@ export const uploadKbDocument = defineAction(
         .values({
           id: documentId,
           kbId,
-          userId: session.user.id,
+          userId: kbOwnerId,
           name: file.name,
           mimeType,
           size: file.size,

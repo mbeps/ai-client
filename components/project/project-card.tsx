@@ -3,6 +3,7 @@
 import { FolderOpen } from "lucide-react";
 import { ProjectOptions } from "@/components/project/project-options";
 import { EntityCard } from "@/components/shared/entity-card";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { ROUTES } from "@/config/routes";
 import type { Project } from "@/types/project/project";
 
@@ -28,7 +29,12 @@ export function ProjectCard({ project }: ProjectCardProps) {
       href={ROUTES.PROJECTS.detail(project.id)}
       icon={<FolderOpen className="text-primary h-5 w-5" />}
       title={
-        <h3 className="truncate leading-tight font-semibold">{project.name}</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <h3 className="truncate leading-tight font-semibold">
+            {project.name}
+          </h3>
+          <SharedByBadge access={project.access} />
+        </div>
       }
       description={project.description}
       menu={<ProjectOptions project={project} />}

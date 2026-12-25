@@ -223,6 +223,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     memoryEnabled: row.memoryEnabled ?? true,
     autoSaveMemory: row.autoSaveMemory ?? true,
     knowledgebaseId: row.knowledgebaseId ?? null,
+    ...(row.access ? { access: row.access } : {}),
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   })),
@@ -273,6 +274,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
         isBuiltIn: false,
         isOrchestrator: subagentIds.length > 0,
         usedByCount: row.usedByCount ?? 0,
+        ...(row.access ? { access: row.access } : {}),
         createdAt: new Date(row.createdAt),
         updatedAt: new Date(row.updatedAt),
       };

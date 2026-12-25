@@ -7,11 +7,12 @@ import {
   validateTargetSubagentIds,
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
-import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
 import { getLogger } from "@/lib/logger";
+import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
@@ -209,6 +210,23 @@ export async function updateProjectForUser(
   }
   const validatedData = dataParsed.data;
 
+  const access = await requireAccess(userId, "project", validatedId, "update");
+  if (!access.ok) {
+    return access;
+  }
+
+  const definedFields = Object.fromEntries(
+    Object.entries(validatedData).filter(([, value]) => value !== undefined),
+  );
+  const fieldsCheck = checkPermittedFields(
+    "project",
+    access.value.role,
+    definedFields,
+  );
+  if (!fieldsCheck.ok) {
+    return fieldsCheck;
+  }
+
   const kbCheck = await verifyOwnedKnowledgebase(
     userId,
     normalizeKnowledgebaseId(validatedData.knowledgebaseId),
@@ -221,7 +239,7 @@ export async function updateProjectForUser(
     const [updated] = await executor
       .update(project)
       .set(buildProjectUpdateValues(validatedData))
-      .where(whereOwner(project, validatedId, userId))
+      .where(eq(project.id, validatedId))
       .returning();
     return updated;
   };

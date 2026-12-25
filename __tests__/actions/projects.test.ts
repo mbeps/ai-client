@@ -21,6 +21,19 @@ vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
 
 // ── chainable DB mock ─────────────────────────────────────────────────────────
 const chainable = vi.hoisted(() => {
@@ -102,6 +115,11 @@ const PROJECT_ROW = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
+  mockListSharedRows.mockResolvedValue([]);
   chainable.select.mockReturnValue(chainable);
   chainable.from.mockReturnValue(chainable);
   chainable.leftJoin.mockReturnValue(chainable);
@@ -478,5 +496,31 @@ describe("updateProject", () => {
       subagentIds: ["builtin:researcher"],
     });
     expect(okRes.ok).toBe(true);
+  });
+
+  it("listProjects includes shared projects sorted by updatedAt descending", async () => {
+    const sharedProj = {
+      ...PROJECT_ROW,
+      id: "shared-proj-1",
+      userId: "owner-1",
+      updatedAt: new Date("2026-02-01T00:00:00.000Z"),
+    };
+    const access = {
+      role: "editor" as const,
+      ownerId: "owner-1",
+      ownerName: "Alex",
+    };
+    chainable.orderBy.mockResolvedValueOnce([
+      { ...PROJECT_ROW, updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+    ]);
+    mockListSharedRows.mockResolvedValueOnce([
+      { entity: sharedProj, access },
+    ]);
+
+    const res = await listProjects();
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value[0]).toMatchObject({ id: "shared-proj-1", access });
+    }
   });
 });

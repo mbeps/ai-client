@@ -9,14 +9,18 @@ import { KnowledgebaseNotReadyError } from "@/lib/error/knowledgebase-not-ready-
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { getLogger } from "@/lib/logger";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { applyRRF } from "@/lib/rag/apply-rrf";
 import { embedQuery } from "@/lib/rag/embed-query";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { searchKeywordChunks } from "@/lib/rag/qdrant/search-keyword-chunks";
 import { searchSemanticVectors } from "@/lib/rag/qdrant/search-semantic-vectors";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { ChunkResult, ScoredChunk } from "@/types/rag/chunk-result";
 
 const log = getLogger(["app", "rag", "search"]);
+
+const SHARED_KB_RATE_LIMIT_PER_MINUTE = 30;
 
 /**
  * Performs hybrid retrieval over one or more knowledge bases using vector + full-text search in Qdrant.
@@ -64,12 +68,19 @@ export async function hybridSearch(
     return [];
   }
 
-  // 1. Check if all requested KBs exist and are ready
+  // 1. Check if all requested KBs are accessible ("use") and ready
   const kbs = await db
-    .select({ id: knowledgebase.id, indexStatus: knowledgebase.indexStatus })
+    .select({
+      id: knowledgebase.id,
+      userId: knowledgebase.userId,
+      indexStatus: knowledgebase.indexStatus,
+    })
     .from(knowledgebase)
     .where(
-      and(inArray(knowledgebase.id, kbIds), eq(knowledgebase.userId, userId)),
+      and(
+        inArray(knowledgebase.id, kbIds),
+        accessibleWhere("knowledgebase", userId, "use"),
+      ),
     );
 
   if (kbs.length !== kbIds.length) {
@@ -82,47 +93,78 @@ export async function hybridSearch(
     }
   }
 
-  // 2. Search
-  let embedding: number[];
-  try {
-    embedding = abortSignal
-      ? await embedQuery(normalizedQuery, userId, abortSignal)
-      : await embedQuery(normalizedQuery, userId);
-  } catch (err) {
-    if (isRateLimitError(err)) {
-      throw new RateLimitError(normalizeRateLimitMessage(err));
+  // 2. Group KBs by owner so each owner's vectors are queried with that owner's embedding model.
+  const kbsByOwner = new Map<string, string[]>();
+  for (const kb of kbs) {
+    const ownerKbIds = kbsByOwner.get(kb.userId);
+    if (ownerKbIds) {
+      ownerKbIds.push(kb.id);
+    } else {
+      kbsByOwner.set(kb.userId, [kb.id]);
     }
-    throw err;
   }
 
-  const [vectorRows, ftsRows] = await Promise.all([
-    searchSemanticVectors(
-      embedding.length,
-      embedding,
-      kbIds,
-      RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
-      ...(documentIds ? [documentIds] : []),
-    ).catch((err) => {
-      log.error("Semantic vector query failed: {error}", {
-        error: err instanceof Error ? err.message : String(err),
-        kbIds,
-      });
-      return [] as ScoredChunk[];
+  const groupResults = await Promise.all(
+    [...kbsByOwner.entries()].map(async ([ownerId, groupKbIds]) => {
+      if (ownerId !== userId) {
+        const { allowed, retryAfterSeconds } = checkRateLimit(
+          `kb-shared:${userId}`,
+          SHARED_KB_RATE_LIMIT_PER_MINUTE,
+        );
+        if (!allowed) {
+          throw new RateLimitError(
+            `Too many shared knowledge base searches. Retry in ${retryAfterSeconds}s.`,
+          );
+        }
+      }
+
+      let embedding: number[];
+      try {
+        embedding = abortSignal
+          ? await embedQuery(normalizedQuery, ownerId, abortSignal)
+          : await embedQuery(normalizedQuery, ownerId);
+      } catch (err) {
+        if (isRateLimitError(err)) {
+          throw new RateLimitError(normalizeRateLimitMessage(err));
+        }
+        throw err;
+      }
+
+      const [groupVectorRows, groupFtsRows] = await Promise.all([
+        searchSemanticVectors(
+          embedding.length,
+          embedding,
+          groupKbIds,
+          RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
+          ...(documentIds ? [documentIds] : []),
+        ).catch((err) => {
+          log.error("Semantic vector query failed: {error}", {
+            error: err instanceof Error ? err.message : String(err),
+            kbIds: groupKbIds,
+          });
+          return [] as ScoredChunk[];
+        }),
+        searchKeywordChunks(
+          embedding.length,
+          normalizedQuery,
+          groupKbIds,
+          RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
+          ...(documentIds ? [documentIds] : []),
+        ).catch((err) => {
+          log.error("Keyword query failed: {error}", {
+            error: err instanceof Error ? err.message : String(err),
+            kbIds: groupKbIds,
+          });
+          return [] as ScoredChunk[];
+        }),
+      ]);
+
+      return { vectorRows: groupVectorRows, ftsRows: groupFtsRows };
     }),
-    searchKeywordChunks(
-      embedding.length,
-      normalizedQuery,
-      kbIds,
-      RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
-      ...(documentIds ? [documentIds] : []),
-    ).catch((err) => {
-      log.error("Keyword query failed: {error}", {
-        error: err instanceof Error ? err.message : String(err),
-        kbIds,
-      });
-      return [] as ScoredChunk[];
-    }),
-  ]);
+  );
+
+  const vectorRows = groupResults.flatMap((g) => g.vectorRows);
+  const ftsRows = groupResults.flatMap((g) => g.ftsRows);
 
   const candidateDocIds = [
     ...new Set(

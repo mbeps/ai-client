@@ -16,6 +16,15 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user_test_1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/config/env", () => ({
   env: {
@@ -221,7 +230,10 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
   });
 
   it("returns NOT_FOUND when knowledgebase does not exist or user does not own it", async () => {
-    chainable.where.mockImplementationOnce(() => Promise.resolve([]));
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
     const result = await uploadKbDocument(makeFormData());
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -260,12 +272,7 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
   });
 
   it("returns INVALID_INPUT when knowledge base already has MAX_DOCS_PER_KB documents", async () => {
-    let whereCall = 0;
-    chainable.where.mockImplementation(() => {
-      whereCall++;
-      if (whereCall === 1) return Promise.resolve([{ id: DOC_ROW.kbId }]);
-      return Promise.resolve([{ docCount: 500 }]);
-    });
+    chainable.where.mockResolvedValueOnce([{ docCount: 500 }]);
 
     const result = await uploadKbDocument(makeFormData());
     expect(result.ok).toBe(false);

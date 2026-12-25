@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -45,7 +46,7 @@ export const ingestKbDocument = defineAction(
     }
     const validatedId = validation.data.documentId;
 
-    // 2. Validate Ownership & snapshot pre-update state
+    // 2. Lookup document & authorize against its parent KB
     const [doc] = await db
       .select({
         id: kbDocument.id,
@@ -55,12 +56,7 @@ export const ingestKbDocument = defineAction(
         ingestSteps: kbDocument.ingestSteps,
       })
       .from(kbDocument)
-      .where(
-        and(
-          eq(kbDocument.id, validatedId),
-          eq(kbDocument.userId, session.user.id),
-        ),
-      );
+      .where(eq(kbDocument.id, validatedId));
 
     if (!doc) {
       return fail({
@@ -69,7 +65,17 @@ export const ingestKbDocument = defineAction(
       });
     }
 
-    // 3. Execution via Inngest background job
+    const kbAccess = await requireAccess(
+      session.user.id,
+      "knowledgebase",
+      doc.kbId,
+      "update",
+    );
+    if (!kbAccess.ok) {
+      return kbAccess;
+    }
+
+    // 3. Execution via Inngest background job (runs under the KB owner for embedding & quota)
     await db
       .update(kbDocument)
       .set({
@@ -87,7 +93,7 @@ export const ingestKbDocument = defineAction(
         name: "knowledgebase/document.ingest",
         data: {
           documentId: validatedId,
-          userId: session.user.id,
+          userId: kbAccess.value.ownerId,
           kbId: doc.kbId,
         },
       });

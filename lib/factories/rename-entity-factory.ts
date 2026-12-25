@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
@@ -6,6 +7,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -60,10 +62,24 @@ export function renameEntityFactory<TResult>(config: RenameEntityConfig) {
         ...("updatedAt" in config.table ? { updatedAt: new Date() } : {}),
       };
 
+      if (config.kind) {
+        const access = await requireAccess(
+          session.user.id,
+          config.kind,
+          resolvedId,
+          "update",
+        );
+        if (!access.ok) return access;
+      }
+
       const [updated] = await db
         .update(config.table)
         .set(updateValues)
-        .where(whereOwner(config.table, resolvedId, session.user.id))
+        .where(
+          config.kind
+            ? eq(config.table.id, resolvedId)
+            : whereOwner(config.table, resolvedId, session.user.id),
+        )
         .returning();
 
       if (!updated) {

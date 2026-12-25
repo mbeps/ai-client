@@ -15,6 +15,7 @@ import type { Result } from "@/types/result";
 const renameCustomAgent = renameEntityFactory<AgentRow>({
   table: agent,
   nameSchema: renameAgentSchema.shape.name,
+  kind: "agent",
 });
 
 /**

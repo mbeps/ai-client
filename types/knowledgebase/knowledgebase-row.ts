@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import type { TimedResource } from "@/types/shared/resource";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Database representation of a knowledge base from the Drizzle schema.
@@ -12,4 +13,6 @@ import type { TimedResource } from "@/types/shared/resource";
  * @author Maruf Bepary
  */
 export type KnowledgebaseRow = InferSelectModel<typeof knowledgebase> &
-  TimedResource;
+  TimedResource & {
+    access?: SharedAccess;
+  };
