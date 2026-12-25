@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
 
-const { mockRequireSession, mockSelect } = vi.hoisted(() => ({
+const { mockRequireSession, mockRequireAccess, mockSelect } = vi.hoisted(() => ({
   mockRequireSession: vi.fn(),
+  mockRequireAccess: vi.fn(),
   mockSelect: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
+}));
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => undefined),
 }));
 vi.mock("@/drizzle/db", () => ({
   db: { select: mockSelect },
@@ -44,12 +51,26 @@ describe("getChatForks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("returns INVALID_INPUT for invalid UUID", async () => {
     const res = await getChatForks("bad-id");
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+  });
+
+  it("returns access error when caller cannot read the chat", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+    const res = await getChatForks(CHAT_ID);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.NOT_FOUND);
   });
 
   it("returns NOT_FOUND when chat does not exist", async () => {

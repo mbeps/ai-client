@@ -5,10 +5,10 @@ import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { persistMessageSchema } from "@/schemas/chat/chat";
@@ -200,13 +200,15 @@ export const persistMessage = defineAction(
       });
     }
 
-    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      validatedChatId,
+      "use",
+    );
 
-    if (!chatRow) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     const txResult = await db.transaction(async (tx) => {
@@ -267,6 +269,7 @@ export const persistMessage = defineAction(
           content: contentToSave,
           parentId: validatedMsg.parentId,
           metadata: metadataToSave,
+          authorUserId: validatedMsg.role === "user" ? session.user.id : null,
         })
         .onConflictDoUpdate({
           target: message.id,

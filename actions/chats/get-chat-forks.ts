@@ -7,6 +7,8 @@ import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ChatForkNode } from "@/types/chat/chat-fork";
@@ -44,15 +46,23 @@ export const getChatForks = defineAction(
       });
     }
 
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      parsedChatId.data,
+      "read",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
+    }
+
     const [source] = await db
       .select({
         ...forkNodeSelection,
         workflowId: chat.workflowId,
       })
       .from(chat)
-      .where(
-        and(eq(chat.id, parsedChatId.data), eq(chat.userId, session.user.id)),
-      );
+      .where(eq(chat.id, parsedChatId.data));
 
     if (!source) {
       return fail({
@@ -76,7 +86,7 @@ export const getChatForks = defineAction(
       .where(
         and(
           eq(chat.forkGroupId, source.forkGroupId),
-          eq(chat.userId, session.user.id),
+          accessibleWhere("chat", session.user.id, "read"),
           isNull(chat.workflowId),
         ),
       )

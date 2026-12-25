@@ -6,6 +6,7 @@ import { inngest } from "@/lib/inngest/client";
 vi.mock("@/lib/chat/chat-abort-registry", () => ({
   chatAbortRegistry: {
     abort: vi.fn(() => true),
+    getInitiatorUserId: vi.fn(() => undefined),
   },
 }));
 

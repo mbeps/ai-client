@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -11,6 +11,7 @@ import {
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { duplicateChatSchema } from "@/schemas/chat/chat";
@@ -22,7 +23,7 @@ const log = getLogger(["app", "actions", "duplicate-chat"]);
 
 /**
  * Duplicates an entire chat (full branching message tree) into an independent,
- * unlinked copy with no fork lineage.
+ * unlinked copy owned by the acting user with no fork lineage.
  */
 export const duplicateChat = defineAction(
   async (input: {
@@ -41,11 +42,21 @@ export const duplicateChat = defineAction(
 
     const { chatId, title } = parsed.data;
 
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      chatId,
+      "read",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
+    }
+
     return db.transaction(async (tx) => {
       const [sourceChat] = await tx
         .select()
         .from(chat)
-        .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)))
+        .where(eq(chat.id, chatId))
         .for("share");
 
       if (!sourceChat) {

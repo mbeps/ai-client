@@ -3,10 +3,11 @@ import { z } from "zod";
 import { env } from "@/config/env";
 import { auth } from "@/lib/auth/auth";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
+import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { stopChatRequestSchema } from "@/schemas/chat/chat";
 
@@ -78,15 +79,32 @@ export async function DELETE(req: Request) {
 
     const { chatId } = parsed.data;
 
-    const chatRow = await findOwnedChat(chatId, userId);
+    const accessResult = await requireAccess(userId, "chat", chatId, "use");
 
-    if (!chatRow) {
+    if (!accessResult.ok) {
+      const status =
+        accessResult.error.code === ERROR_CODE.FORBIDDEN ? 403 : 404;
       return Response.json(
         {
-          error: "Chat not found or access denied",
-          code: ERROR_CODE.NOT_FOUND,
+          error:
+            status === 403 ? "Forbidden" : "Chat not found or access denied",
+          code: accessResult.error.code,
         },
-        { status: 404 },
+        { status },
+      );
+    }
+
+    const initiatorUserId = chatAbortRegistry.getInitiatorUserId(chatId);
+    const isOwnerOrEditor =
+      accessResult.value.role === "owner" ||
+      accessResult.value.role === "editor";
+    if (!isOwnerOrEditor && initiatorUserId && initiatorUserId !== userId) {
+      return Response.json(
+        {
+          error: "Forbidden",
+          code: ERROR_CODE.FORBIDDEN,
+        },
+        { status: 403 },
       );
     }
 

@@ -16,6 +16,7 @@ export function mapMessageFromDb(
   m: z.infer<typeof persistMessageSchema> & {
     createdAt: Date;
     chatId: string;
+    authorUserId?: string | null;
   },
   attachments: Attachment[] = [],
 ): Message {
@@ -31,5 +32,6 @@ export function mapMessageFromDb(
     metadata: m.metadata || null,
     reasoning,
     attachments,
+    authorUserId: m.authorUserId ?? null,
   };
 }

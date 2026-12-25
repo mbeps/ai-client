@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
+const mockRequireAccess = vi.hoisted(() => vi.fn());
 const mockSelectLimit = vi.hoisted(() => vi.fn());
+const mockParentLimit = vi.hoisted(() => vi.fn());
 const mockSelectFor = vi.hoisted(() => vi.fn(() => Promise.resolve([])));
 const mockUpdateWhere = vi.hoisted(() => vi.fn());
 const mockTransaction = vi.hoisted(() => vi.fn());
@@ -13,16 +15,21 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 vi.mock("@/drizzle/db", () => {
   const dbMock = {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
-        innerJoin: vi.fn(() => ({
-          where: vi.fn(() => ({
-            limit: () => ({
+        where: vi.fn(() => ({
+          limit: () => {
+            const p = mockParentLimit();
+            return Object.assign(p, {
               for: mockSelectFor,
-            }),
-          })),
+            });
+          },
         })),
       })),
     })),
@@ -95,7 +102,12 @@ describe("respondToToolApproval action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue(SESSION);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     mockSelectFor.mockImplementation(() => mockSelectLimit());
+    mockParentLimit.mockResolvedValue([{ authorUserId: "user-1" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
     mockInngestSend.mockResolvedValue({ ids: ["evt-1"] });
     mockCanResolveRegistry.mockReturnValue(false);
@@ -322,6 +334,78 @@ describe("respondToToolApproval action", () => {
         }),
       }),
     );
+  });
+
+  it("returns access error when caller lacks use access on the chat", async () => {
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        messageId: VALID_MSG_ID,
+        chatId: VALID_CHAT_ID,
+        role: "assistant",
+        metadata: makeMetadata(),
+      },
+    ]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
+
+    const res = await respondToToolApproval({
+      assistantMessageId: VALID_MSG_ID,
+      decisions: [{ approvalId: "app-1", approved: true }],
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+    }
+  });
+
+  it("returns FORBIDDEN when a collaborator tries to approve another user's tool call", async () => {
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        messageId: VALID_MSG_ID,
+        chatId: VALID_CHAT_ID,
+        role: "assistant",
+        metadata: makeMetadata(),
+      },
+    ]);
+    mockParentLimit
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ authorUserId: "other-user" }]);
+
+    const res = await respondToToolApproval({
+      assistantMessageId: VALID_MSG_ID,
+      decisions: [
+        { approvalId: "app-1", approved: true },
+        { approvalId: "app-2", approved: true },
+      ],
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+    }
+
+    // Legacy message with null authorUserId falls back to chat ownerId
+    mockSelectLimit.mockResolvedValueOnce([
+      {
+        messageId: VALID_MSG_ID,
+        chatId: VALID_CHAT_ID,
+        role: "assistant",
+        metadata: makeMetadata(),
+      },
+    ]);
+    mockParentLimit
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ authorUserId: null }]);
+    mockCanResolveRegistry.mockReturnValueOnce(false);
+    const ownerRes = await respondToToolApproval({
+      assistantMessageId: VALID_MSG_ID,
+      decisions: [
+        { approvalId: "app-1", approved: true },
+        { approvalId: "app-2", approved: true },
+      ],
+    });
+    expect(ownerRes.ok).toBe(true);
   });
 
   it("clears pendingApprovals and returns CONFLICT when subagent approval waiter is gone", async () => {

@@ -5,11 +5,13 @@ import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { message } from "@/drizzle/schemas/chat-schema";
 import { auth } from "@/lib/auth/auth";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
+import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
+import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   isUserStorageFull,
@@ -114,19 +116,55 @@ export async function POST(req: Request) {
         ? requestedModel
         : undefined;
 
-    const chatRow = await findOwnedChat(chatId, userId);
+    const accessResult = await requireAccess(userId, "chat", chatId, "use");
 
-    if (!chatRow) {
+    if (!accessResult.ok) {
       log.warn(
-        "Chat not found or access denied (chatId: {chatId}, userId: {userId})",
-        { chatId, userId },
+        "Chat not found or access denied (chatId: {chatId}, userId: {userId}, code: {code})",
+        { chatId, userId, code: accessResult.error.code },
       );
+      const status =
+        accessResult.error.code === ERROR_CODE.FORBIDDEN ? 403 : 404;
       return Response.json(
         {
-          error: "Chat not found or access denied",
-          code: ERROR_CODE.NOT_FOUND,
+          error:
+            status === 403 ? "Forbidden" : "Chat not found or access denied",
+          code: accessResult.error.code,
         },
-        { status: 404 },
+        { status },
+      );
+    }
+
+    // Single-flight guard: only one generation may run per chat at a time.
+    // shortcut: in-memory registry covers single-instance fast path; Inngest run check covers multi-instance.
+    // Upgrade path: advisory DB lock row if race window between dispatch and run start becomes observable.
+    if (chatAbortRegistry.has(chatId)) {
+      return Response.json(
+        {
+          error: "A response is already being generated",
+          code: ERROR_CODE.CONFLICT,
+        },
+        { status: 409 },
+      );
+    }
+
+    const activeRuns = await fetchUserInngestRuns(userId, {
+      status: ["RUNNING", "QUEUED"],
+      limit: 5,
+      chatId,
+      anyUser: true,
+    });
+    if (
+      activeRuns.jobs?.some(
+        (job) => job.type === "chat" && job.entityId === chatId,
+      )
+    ) {
+      return Response.json(
+        {
+          error: "A response is already being generated",
+          code: ERROR_CODE.CONFLICT,
+        },
+        { status: 409 },
       );
     }
 
@@ -149,6 +187,7 @@ export async function POST(req: Request) {
       name: "chat/response.generate",
       data: {
         chatId,
+        chatOwnerId: accessResult.value.ownerId,
         userId,
         userName: session.user.name,
         userEmail: session.user.email,

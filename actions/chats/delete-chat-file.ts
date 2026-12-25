@@ -4,11 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { attachment, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { stripDeletedFileRefs } from "@/lib/chat/strip-deleted-file-refs";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
@@ -48,12 +48,14 @@ export const deleteChatFile = defineAction(
     }
 
     const { chatId, messageId, attachmentId, url } = parsed.data;
-    const ownedChat = await findOwnedChat(chatId, session.user.id);
-    if (!ownedChat) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      chatId,
+      "update",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     const txResult = await db.transaction(async (tx) => {
@@ -87,7 +89,6 @@ export const deleteChatFile = defineAction(
               and(
                 eq(attachment.id, attachmentId),
                 eq(attachment.messageId, messageId),
-                eq(attachment.userId, session.user.id),
               ),
             )
             .returning({

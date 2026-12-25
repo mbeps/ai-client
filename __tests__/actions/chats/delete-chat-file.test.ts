@@ -3,12 +3,12 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 
 const {
   mockRequireSession,
-  mockFindOwnedChat,
+  mockRequireAccess,
   mockTransaction,
   mockSweepOrphanedAttachmentKeys,
 } = vi.hoisted(() => ({
   mockRequireSession: vi.fn(),
-  mockFindOwnedChat: vi.fn(),
+  mockRequireAccess: vi.fn(),
   mockTransaction: vi.fn(),
   mockSweepOrphanedAttachmentKeys: vi.fn(),
 }));
@@ -17,8 +17,8 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 
 vi.mock("@/drizzle/db", () => ({
@@ -81,7 +81,10 @@ describe("deleteChatFile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: USER_ID } });
-    mockFindOwnedChat.mockResolvedValue({ id: CHAT_ID, userId: USER_ID });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: USER_ID },
+    });
     mockSweepOrphanedAttachmentKeys.mockResolvedValue(undefined);
   });
 
@@ -97,7 +100,10 @@ describe("deleteChatFile", () => {
   });
 
   it("returns NOT_FOUND when chat is not owned by user", async () => {
-    mockFindOwnedChat.mockResolvedValue(null);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
     const res = await deleteChatFile({
       chatId: CHAT_ID,
       messageId: MESSAGE_ID,

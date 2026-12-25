@@ -2,6 +2,16 @@
 // Each queued entry is consumed by one `where()` call, in call order:
 // chat lookup → messages → attachments. The returned promise carries an
 // `orderBy` that resolves the SAME rows (the result set is fixed after where).
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const chainable = vi.hoisted(() => {
   const c: any = {
     select: vi.fn(),
@@ -57,11 +67,18 @@ beforeEach(() => {
   chainable.__resetQueue();
   mockGetPresignedUrl.mockResolvedValue("https://example.com/presigned");
   mockDownloadObject.mockResolvedValue(Buffer.from("fake-bytes"));
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
 });
 
 describe("loadThreadFromDb", () => {
   it("throws ChatNotFoundError when chat does not exist", async () => {
-    chainable.__queueWhere([]); // chat lookup returns no row
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     await expect(
       loadThreadFromDb("chat-1", "msg-leaf", "user-1"),
@@ -69,7 +86,10 @@ describe("loadThreadFromDb", () => {
   });
 
   it("throws ChatNotFoundError when chat belongs to another user", async () => {
-    chainable.__queueWhere([]); // ownership filter excludes the row
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     await expect(
       loadThreadFromDb("chat-1", "msg-leaf", "user-1"),
@@ -77,7 +97,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("returns only the branch root→leaf, not sibling branches", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "root", role: "user", content: "hi", parentId: null },
       { id: "a1", role: "assistant", content: "branch A", parentId: "root" },
@@ -92,7 +111,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("throws when userMessageId is not found among chat messages", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "root", role: "user", content: "hi", parentId: null },
     ]);
@@ -104,7 +122,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("signs URLs only for image attachments; other types get no URL", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "root", role: "user", content: "see files", parentId: null },
     ]);
@@ -167,7 +184,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("handles cyclic parentId gracefully and filters out null messageId attachments", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     // Cyclic parent references: m1 -> m2 -> m1
     chainable.__queueWhere([
       { id: "m1", role: "user", content: "first", parentId: "m2" },
@@ -201,7 +217,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("always runs the attachment query because the branch always holds at least the leaf", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     // Self-referential parentId: the walk stops on `seen`, yet the leaf has
     // already been pushed, so the branch is never empty.
     chainable.__queueWhere([
@@ -215,7 +230,7 @@ describe("loadThreadFromDb", () => {
     // branch.length is 1 even in the degenerate self-cycle case, so the guard
     // is always true and the attachment query always runs.
     expect(thread).toHaveLength(1);
-    expect(chainable.where).toHaveBeenCalledTimes(3);
+    expect(chainable.where).toHaveBeenCalledTimes(2);
   });
 
   it("converts localhost presigned image URLs to base64 data URLs via downloadObject", async () => {
@@ -224,7 +239,6 @@ describe("loadThreadFromDb", () => {
     );
     mockDownloadObject.mockResolvedValueOnce(Buffer.from("fake-png-bytes"));
 
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "Look at this", parentId: null },
     ]);
@@ -256,7 +270,6 @@ describe("loadThreadFromDb", () => {
     );
     mockDownloadObject.mockRejectedValueOnce(new Error("S3 read error"));
 
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "Look at this", parentId: null },
     ]);
@@ -280,7 +293,6 @@ describe("loadThreadFromDb", () => {
   it("falls back to presigned URL if URL is invalid string", async () => {
     mockGetPresignedUrl.mockResolvedValueOnce("not-a-valid-url");
 
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "Look at this", parentId: null },
     ]);
@@ -300,7 +312,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("skips S3 presign and image download when resolveImages is false", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "Look", parentId: null },
     ]);
@@ -329,7 +340,6 @@ describe("loadThreadFromDb", () => {
     );
     mockDownloadObject.mockResolvedValueOnce(Buffer.from("ipv6-png"));
 
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "Look", parentId: null },
     ]);
@@ -355,7 +365,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("classifies .csv with text/plain MIME as spreadsheet via classifyAttachmentType", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-1", role: "user", content: "See csv", parentId: null },
     ]);
@@ -374,7 +383,6 @@ describe("loadThreadFromDb", () => {
   });
 
   it("does not eagerly resolve or base64-inline assistant-generated image attachments", async () => {
-    chainable.__queueWhere([{ id: "chat-1" }]);
     chainable.__queueWhere([
       { id: "msg-user", role: "user", content: "Generate chart", parentId: null },
       {

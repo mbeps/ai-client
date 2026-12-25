@@ -76,6 +76,12 @@ export type AppState = {
   chats: Record<string, Chat>;
 
   /**
+   * Chats shared with the current user by other owners.
+   * Kept separate from owned `chats` so sidebar recents stay owner-only.
+   */
+  sharedChats: ChatRow[];
+
+  /**
    * All configured MCP servers.
    * Tool providers that extend AI capabilities with external services and integrations.
    */
@@ -413,4 +419,5 @@ export type AppState = {
 
   resetEntityState: () => void;
   resetChatState: () => void;
+  loadSharedChats: () => Promise<boolean>;
 };

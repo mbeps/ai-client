@@ -16,6 +16,11 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
   for (const m of [
@@ -69,12 +74,14 @@ describe("persistMessage - Conflict & Model Preservation", () => {
     chainable.transaction.mockImplementation(
       async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
     );
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("does not overwrite existing non-empty model when incoming metadata has empty model", async () => {
-    // 1. Chat ownership check (findOwnedChat -> .limit(1))
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    // 2. Existing message check inside tx (.for("update")) - message already exists with model 'gpt-4o'
+    // 1. Existing message check inside tx (.for("update")) - message already exists with model 'gpt-4o'
     chainable.for.mockResolvedValueOnce([
       {
         id: MSG_UUID,
@@ -123,7 +130,6 @@ describe("persistMessage - Conflict & Model Preservation", () => {
   });
 
   it("allows empty content for assistant messages when stopped during tool calling", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([]); // no existing message
     chainable.returning.mockResolvedValueOnce([
       {
@@ -167,7 +173,6 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   function stubDb(returningRow: Record<string, unknown>) {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([]);
     chainable.returning.mockResolvedValueOnce([returningRow]);
   }
@@ -206,7 +211,6 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("keeps existing metadata when incoming is null", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "old" }) },
     ]);
@@ -226,7 +230,6 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("returns incoming metadata raw when existing metadata is not valid JSON", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: "not-json{{" },
     ]);
@@ -247,7 +250,6 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("preserves existing model when incoming model is falsy", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "gpt-4o" }) },
     ]);
@@ -268,7 +270,6 @@ describe("persistMessage - metadata merge branches", () => {
   });
 
   it("does not overwrite incoming model when it is present", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify({ model: "old" }) },
     ]);
@@ -309,7 +310,6 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   function stubDb(existingMeta: unknown, incomingMeta: unknown) {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       { id: MSG_UUID, metadata: JSON.stringify(existingMeta) },
     ]);
@@ -423,7 +423,6 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("handles null metadata on existing row without crashing", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([{ id: MSG_UUID, metadata: null }]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
     const incoming = JSON.stringify({ model: "m" });
@@ -442,7 +441,10 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("returns NOT_FOUND when chat does not exist or is not owned", async () => {
-    chainable.limit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await persistMessage(CHAT_UUID, {
       id: MSG_UUID,
@@ -459,7 +461,6 @@ describe("persistMessage - preserveServerNames", () => {
   });
 
   it("treats non-array existing rows as no existing message", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce(undefined as unknown as never[]);
     chainable.returning.mockResolvedValueOnce([{ id: MSG_UUID }]);
     const incoming = JSON.stringify({ model: "m" });
@@ -515,9 +516,6 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("rejects non-null parentId that does not exist in the target chat", async () => {
-    // 1. Chat ownership check (findOwnedChat -> .where().limit(1))
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Parent message existence check in chat -> missing
     chainable.where.mockResolvedValueOnce([]);
 
@@ -536,9 +534,6 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("persists message when non-null parentId exists in the target chat", async () => {
-    // 1. Chat ownership check (findOwnedChat -> .where().limit(1))
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Parent message existence check in chat -> found
     chainable.where.mockResolvedValueOnce([{ id: PARENT_UUID }]);
     // 3. Existing message in chat check -> none
@@ -569,7 +564,6 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
 
   it("returns FORBIDDEN when conflict update yields 0 rows (cross-chat message ID collision)", async () => {
     // 1. Chat ownership check
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     // 2. Existing message in chat check -> none
     chainable.for.mockResolvedValueOnce([]);
     // 3. Upsert returning -> empty due to setWhere chatId mismatch
@@ -612,7 +606,6 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("preserves longer content, longer reasoning, and unions toolCalls/toolResults on conflict", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       {
         id: MSG_UUID,
@@ -671,7 +664,6 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
   });
 
   it("handles non-object existing tool items, preserved results when incoming lacks result, and missing incoming reasoning", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.for.mockResolvedValueOnce([
       {
         id: MSG_UUID,

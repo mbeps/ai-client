@@ -16,6 +16,11 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
   for (const m of [
@@ -87,24 +92,25 @@ describe("deleteMessage action", () => {
       async (cb: (tx: typeof chainable) => Promise<unknown>) => cb(chainable),
     );
     sweepMock.mockResolvedValue(undefined);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("successfully deletes message, its subtree, attachments, and updates chat leaf", async () => {
-    // 1. Chat ownership check (findOwnedChat -> .limit(1))
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
-    // 2. Fetch all messages in chat (includes NEW_LEAF_ID as remaining sibling)
+    // 1. Fetch all messages in chat (includes NEW_LEAF_ID as remaining sibling)
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: null },
       { id: MSG_ID_2, parentId: MSG_ID_1 },
       { id: MSG_ID_3, parentId: MSG_ID_1 },
       { id: NEW_LEAF_ID, parentId: null },
     ]);
-    // 3. Fetch attachment keys
+    // 2. Fetch attachment keys
     chainable.where.mockResolvedValueOnce([
       { key: "attachments/user-1/file1.txt" },
     ]);
-    // 4. Delete messages & update chat
+    // 3. Delete messages & update chat
     chainable.where.mockResolvedValue(undefined);
 
     const res = await deleteMessage(CHAT_ID, MSG_ID_1, NEW_LEAF_ID);
@@ -117,8 +123,10 @@ describe("deleteMessage action", () => {
   });
 
   it("returns NOT_FOUND if chat does not exist or user does not own it", async () => {
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await deleteMessage(CHAT_ID, MSG_ID_1, null);
     expect(res.ok).toBe(false);
@@ -152,8 +160,6 @@ describe("deleteMessage action", () => {
     );
 
     // 1. Chat ownership check
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
     // 2. Fetch all messages in chat (inside tx)
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: null },
@@ -174,8 +180,6 @@ describe("deleteMessage action", () => {
 
   it("does not abort stream when no stream is active", async () => {
     hasAbortMock.mockReturnValueOnce(false);
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: null },
     ]);
@@ -188,8 +192,6 @@ describe("deleteMessage action", () => {
   });
 
   it("returns NOT_FOUND when target messageId does not exist in chat", async () => {
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
     chainable.where.mockResolvedValueOnce([
       { id: NEW_LEAF_ID, parentId: null },
     ]);
@@ -203,8 +205,6 @@ describe("deleteMessage action", () => {
   });
 
   it("returns INVALID_INPUT when newLeafId is not in remainingIds", async () => {
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: null },
       { id: MSG_ID_2, parentId: MSG_ID_1 },
@@ -219,8 +219,6 @@ describe("deleteMessage action", () => {
   });
 
   it("handles cyclic parentId links safely with seen guard inside transaction", async () => {
-    chainable.where.mockReturnValueOnce(chainable);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_ID }]);
     chainable.where.mockResolvedValueOnce([
       { id: MSG_ID_1, parentId: MSG_ID_2 },
       { id: MSG_ID_2, parentId: MSG_ID_1 },

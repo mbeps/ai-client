@@ -5,6 +5,7 @@ import { deleteChatFile as deleteChatFileAction } from "@/actions/chats/delete-c
 import { deleteMessage as deleteMessageAction } from "@/actions/chats/delete-message";
 import { duplicateChat as duplicateChatAction } from "@/actions/chats/duplicate-chat";
 import { forkChat as forkChatAction } from "@/actions/chats/fork-chat";
+import { listSharedChats as listSharedChatsAction } from "@/actions/chats/list-shared-chats";
 import { moveChat as moveChatAction } from "@/actions/chats/move-chat";
 import { renameChat as renameChatAction } from "@/actions/chats/rename-chat";
 import { updateChatKnowledgebase } from "@/actions/chats/update-chat-knowledgebase";
@@ -52,6 +53,8 @@ function toInternalError(error: unknown, fallbackMessage: string) {
 type ChatSlice = Pick<
   AppState,
   | "chats"
+  | "sharedChats"
+  | "loadSharedChats"
   | "addMessage"
   | "deleteMessage"
   | "deleteMessageDb"
@@ -92,6 +95,22 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   get,
 ) => ({
   chats: {},
+  sharedChats: [],
+
+  loadSharedChats: async () => {
+    try {
+      const res = await listSharedChatsAction();
+      if (!res.ok) {
+        set({ loadError: "Failed to load sharedChats" });
+        return false;
+      }
+      set({ sharedChats: res.value, loadError: null });
+      return true;
+    } catch {
+      set({ loadError: "Failed to load sharedChats" });
+      return false;
+    }
+  },
 
   addMessage: (chatId, params) => {
     const newMessageId = params.id ?? crypto.randomUUID();
@@ -512,6 +531,6 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   resetChatState: () => {
-    set({ chats: {} });
+    set({ chats: {}, sharedChats: [] });
   },
 });

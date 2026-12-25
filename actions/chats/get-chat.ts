@@ -4,11 +4,13 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
+import { user } from "@/drizzle/schemas/auth-schema";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { ChatWithMessages } from "@/types/chat/chat-with-messages";
@@ -17,35 +19,45 @@ import type { Result } from "@/types/result";
 
 /**
  * Fetches a single chat with all messages and attachments for the authenticated user.
- * Performs left joins to optionally include project and assistant names, but excludes large prompt fields to minimise network payload.
- * Runs on server only; enforces ownership check via session validation.
+ * Performs left joins to optionally include project and assistant names (scoped to the
+ * chat owner), excluding large prompt fields to minimise network payload.
+ * Runs on server only; enforces read access via `requireAccess`.
  *
- * @param chatId - The UUID of the chat to retrieve; must be owned by the authenticated user.
+ * @param chatId - The UUID of the chat to retrieve; must be accessible to the authenticated user.
  * @returns Result containing chat row with nested messages array and attachments array, plus optional project/assistant metadata.
  */
 export const getChat = defineAction(
   async (chatId: string): Promise<Result<ChatWithMessages, CommonError>> => {
     const session = await requireSession();
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      chatId,
+      "read",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
+    }
+    const { role, ownerId } = accessResult.value;
 
     const [chatRow] = await db
       .select({
         chat: chat,
         projectName: project.name,
         agentName: agent.name,
+        ownerName: user.name,
       })
       .from(chat)
       .leftJoin(
         project,
-        and(
-          eq(chat.projectId, project.id),
-          eq(project.userId, session.user.id),
-        ),
+        and(eq(chat.projectId, project.id), eq(project.userId, ownerId)),
       )
       .leftJoin(
         agent,
-        and(eq(chat.agentId, agent.id), eq(agent.userId, session.user.id)),
+        and(eq(chat.agentId, agent.id), eq(agent.userId, ownerId)),
       )
-      .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)));
+      .leftJoin(user, eq(user.id, chat.userId))
+      .where(eq(chat.id, chatId));
 
     if (!chatRow) {
       return fail({
@@ -81,6 +93,15 @@ export const getChat = defineAction(
       attachments,
       projectName: chatRow.projectName ?? undefined,
       agentName: resolvedAgentName,
+      ...(role !== "owner"
+        ? {
+            access: {
+              role,
+              ownerId,
+              ownerName: chatRow.ownerName ?? "Unknown",
+            },
+          }
+        : {}),
     });
   },
 );

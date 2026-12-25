@@ -15,6 +15,7 @@ interface MessageHeaderProps {
   isUser: boolean;
   image?: string | null;
   name?: string | null;
+  authorLabel?: string | null;
   agentName?: string | null;
   modelName?: string | null;
 }
@@ -30,13 +31,16 @@ export function MessageHeader({
   isUser,
   image,
   name,
+  authorLabel,
   agentName,
 }: MessageHeaderProps) {
   return (
     <div data-testid="message-header" className="flex items-center gap-2">
-      <MessageAvatar isUser={isUser} image={image} name={name} />
+      <MessageAvatar isUser={isUser} image={image} name={authorLabel ?? name} />
       <span className="text-sm font-semibold">
-        {isUser ? "You" : (agentName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME)}
+        {isUser
+          ? (authorLabel ?? "You")
+          : (agentName ?? SITE_CONFIG.DEFAULT_ASSISTANT_NAME)}
       </span>
     </div>
   );

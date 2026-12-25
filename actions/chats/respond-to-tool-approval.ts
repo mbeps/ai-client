@@ -1,15 +1,16 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { approvalDecisionSchema } from "@/schemas/chat/chat";
@@ -58,17 +59,12 @@ export const respondToToolApproval = defineAction(
         .select({
           messageId: message.id,
           chatId: message.chatId,
+          parentId: message.parentId,
           role: message.role,
           metadata: message.metadata,
         })
         .from(message)
-        .innerJoin(chat, eq(message.chatId, chat.id))
-        .where(
-          and(
-            eq(message.id, assistantMessageId),
-            eq(chat.userId, session.user.id),
-          ),
-        )
+        .where(eq(message.id, assistantMessageId))
         .limit(1)
         .for("update");
 
@@ -82,9 +78,41 @@ export const respondToToolApproval = defineAction(
         };
       }
 
+      const accessResult = await requireAccess(
+        session.user.id,
+        "chat",
+        row.chatId,
+        "use",
+      );
+      if (!accessResult.ok) {
+        return { kind: "fail" as const, error: accessResult.error };
+      }
+
       const meta = parseMessageMetadata(row.metadata);
       if (meta.pendingApprovals.length === 0) {
         return { kind: "noop" as const };
+      }
+
+      // Only the user who initiated the turn may approve its tool calls.
+      const parentUserMessageId = meta.parentUserMessageId ?? row.parentId;
+      let initiatorUserId = accessResult.value.ownerId;
+      if (parentUserMessageId) {
+        const [parentMsg] = await tx
+          .select({ authorUserId: message.authorUserId })
+          .from(message)
+          .where(eq(message.id, parentUserMessageId))
+          .limit(1);
+        initiatorUserId = parentMsg?.authorUserId ?? accessResult.value.ownerId;
+      }
+      if (initiatorUserId !== session.user.id) {
+        return {
+          kind: "fail" as const,
+          error: {
+            code: ERROR_CODE.FORBIDDEN,
+            message:
+              "Only the user who triggered this tool call can approve it",
+          },
+        };
       }
 
       const decisionMap = new Map<string, boolean>();

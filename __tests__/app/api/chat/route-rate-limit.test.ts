@@ -20,12 +20,29 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
-const mockFindOwnedChat = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "u1" },
+  }),
+);
+const mockChatAbortHas = vi.hoisted(() => vi.fn(() => false));
+const mockFetchUserInngestRuns = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ jobs: [] }),
 );
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
+vi.mock("@/lib/chat/chat-abort-registry", () => ({
+  chatAbortRegistry: {
+    has: mockChatAbortHas,
+  },
+}));
+
+vi.mock("@/lib/inngest/run-service/fetch-user-inngest-runs", () => ({
+  fetchUserInngestRuns: mockFetchUserInngestRuns,
 }));
 
 const mockDbSelect = vi.hoisted(() => {
@@ -90,9 +107,12 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: false,
       retryAfterSeconds: 42,
     });
-    mockFindOwnedChat.mockResolvedValue({
-      id: "11111111-1111-4111-8111-111111111111",
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "u1" },
     });
+    mockChatAbortHas.mockReturnValue(false);
+    mockFetchUserInngestRuns.mockResolvedValue({ jobs: [] });
     mockDbSelect.chain.where.mockResolvedValue([
       { id: "22222222-2222-4222-8222-222222222222" },
     ]);
@@ -103,7 +123,10 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockFindOwnedChat.mockResolvedValueOnce(null);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",
@@ -229,8 +252,9 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
     );
     expect(hugeRes.status).toBe(413);
 
-    mockFindOwnedChat.mockResolvedValueOnce({
-      id: "11111111-1111-4111-8111-111111111111",
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "u1" },
     });
     mockDbSelect.chain.where.mockResolvedValueOnce([]);
     const missingMsgRes = await POST(
@@ -354,7 +378,9 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockFindOwnedChat.mockRejectedValueOnce(new Error("Database connection lost"));
+    mockRequireAccess.mockRejectedValueOnce(
+      new Error("Database connection lost"),
+    );
 
     const req = new Request("http://localhost/api/chat", {
       method: "POST",

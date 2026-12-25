@@ -9,11 +9,12 @@ import {
 } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
+import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { cancelInngestRun } from "@/lib/inngest/run-service/cancel-inngest-run";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CancelJobOptions } from "@/types/actions/jobs/cancel-job";
@@ -40,14 +41,29 @@ export const cancelJob = defineAction(
     const validatedId = parsed.data;
     const userId = session.user.id;
 
-    // 1. If this is a chat job, verify ownership before aborting via abortChatStream.
+    // 1. If this is a chat job, allow owner/editor or the run's initiator to abort.
     if (options?.chatId) {
-      const ownedChat = await findOwnedChat(options.chatId, userId);
+      const accessResult = await requireAccess(
+        userId,
+        "chat",
+        options.chatId,
+        "use",
+      );
 
-      if (!ownedChat) {
+      if (!accessResult.ok) {
+        return accessResult;
+      }
+
+      const initiatorUserId = chatAbortRegistry.getInitiatorUserId(
+        options.chatId,
+      );
+      const isOwnerOrEditor =
+        accessResult.value.role === "owner" ||
+        accessResult.value.role === "editor";
+      if (!isOwnerOrEditor && initiatorUserId && initiatorUserId !== userId) {
         return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Chat not found",
+          code: ERROR_CODE.FORBIDDEN,
+          message: "Forbidden",
         });
       }
 

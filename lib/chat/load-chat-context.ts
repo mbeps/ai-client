@@ -120,7 +120,9 @@ export async function loadChatContext(
   selectedSkillIds?: string[],
   selectedSubagentIds?: string[],
   memoryEnabled?: boolean | Promise<boolean>,
+  chatOwnerId?: string,
 ): Promise<ChatContext> {
+  const ownerId = chatOwnerId ?? userId;
   const [row] = await db
     .select({
       id: chat.id,
@@ -140,9 +142,9 @@ export async function loadChatContext(
     .from(chat)
     .leftJoin(
       project,
-      and(eq(project.id, chat.projectId), eq(project.userId, userId)),
+      and(eq(project.id, chat.projectId), eq(project.userId, ownerId)),
     )
-    .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+    .where(and(eq(chat.id, chatId), eq(chat.userId, ownerId)));
 
   if (!row) {
     throw new ChatNotFoundError(chatId);
@@ -197,7 +199,7 @@ export async function loadChatContext(
 
   const [agentRow, servers, kbRows, userSkills, retrievedMemories] =
     await Promise.all([
-      loadAgentSummary(effectiveAgentId, userId),
+      loadAgentSummary(effectiveAgentId, ownerId),
       loadUserEnabledMcpServers(userId),
       (() => {
         if (candidateKbIds.length === 0) return Promise.resolve([]);
@@ -211,7 +213,7 @@ export async function loadChatContext(
             .where(
               and(
                 eq(knowledgebase.id, candidateKbIds[0]),
-                eq(knowledgebase.userId, userId),
+                eq(knowledgebase.userId, ownerId),
               ),
             )
             .limit(1);
@@ -225,7 +227,7 @@ export async function loadChatContext(
           .where(
             and(
               inArray(knowledgebase.id, candidateKbIds),
-              eq(knowledgebase.userId, userId),
+              eq(knowledgebase.userId, ownerId),
             ),
           );
       })(),
@@ -233,7 +235,7 @@ export async function loadChatContext(
         .select()
         .from(skill)
         .where(
-          and(eq(skill.userId, userId), eq(skill.enabled, true)),
+          and(eq(skill.userId, ownerId), eq(skill.enabled, true)),
         ) as Promise<SkillRow[]>,
       retrieveRelevantMemories(userId, {
         projectId: chatRow.projectId,
@@ -267,11 +269,11 @@ export async function loadChatContext(
           .where(
             and(
               inArray(knowledgebase.id, extraAgentKbIds),
-              eq(knowledgebase.userId, userId),
+              eq(knowledgebase.userId, ownerId),
             ),
           )
       : Promise.resolve([]),
-    resolveLinkedSubagents(userId, targetSubagentIds),
+    resolveLinkedSubagents(ownerId, targetSubagentIds),
   ]);
 
   const allKbRows = [...kbRows, ...extraKbRows];
