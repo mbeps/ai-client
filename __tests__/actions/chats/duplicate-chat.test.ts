@@ -3,11 +3,13 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 
 const {
   mockRequireSession,
+  mockRequireAccess,
   mockTransaction,
   mockCloneChatWithMessages,
   mockLoggerInfo,
 } = vi.hoisted(() => ({
   mockRequireSession: vi.fn(),
+  mockRequireAccess: vi.fn(),
   mockTransaction: vi.fn(),
   mockCloneChatWithMessages: vi.fn(),
   mockLoggerInfo: vi.fn(),
@@ -15,6 +17,9 @@ const {
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
+}));
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 vi.mock("@/lib/chat/clone-chat-messages", async (importOriginal) => {
   const actual =
@@ -77,12 +82,26 @@ describe("duplicateChat", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("returns INVALID_INPUT for malformed chatId", async () => {
     const res = await duplicateChat({ chatId: "bad" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+  });
+
+  it("returns NOT_FOUND when access is denied", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+    const res = await duplicateChat({ chatId: CHAT_ID });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.NOT_FOUND);
   });
 
   it("returns NOT_FOUND when source chat does not exist", async () => {

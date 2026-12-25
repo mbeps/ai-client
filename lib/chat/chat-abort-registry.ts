@@ -19,7 +19,10 @@ interface RegisteredChatAbortHandle {
  * to the AI provider (OpenRouter, etc.) and terminate the Inngest stream loop.
  */
 class ChatAbortRegistry {
-  private controllers = new Map<string, AbortController>();
+  private controllers = new Map<
+    string,
+    { controller: AbortController; initiatorUserId?: string }
+  >();
 
   /**
    * Registers a new AbortController for a chat.
@@ -27,20 +30,23 @@ class ChatAbortRegistry {
    * Returns the controller and a conditional release handle that only removes
    * the registry entry if this specific controller is still the active one.
    */
-  register(chatId: string): RegisteredChatAbortHandle {
+  register(
+    chatId: string,
+    initiatorUserId?: string,
+  ): RegisteredChatAbortHandle {
     const existing = this.controllers.get(chatId);
     if (existing) {
       log.debug("Aborting previous stream for chat (chatId: {chatId})", {
         chatId,
       });
-      existing.abort();
+      existing.controller.abort();
     }
     const controller = new AbortController();
-    this.controllers.set(chatId, controller);
+    this.controllers.set(chatId, { controller, initiatorUserId });
     return {
       controller,
       release: () => {
-        if (this.controllers.get(chatId) === controller) {
+        if (this.controllers.get(chatId)?.controller === controller) {
           this.controllers.delete(chatId);
           log.debug("Released active controller for chat (chatId: {chatId})", {
             chatId,
@@ -51,13 +57,20 @@ class ChatAbortRegistry {
   }
 
   /**
+   * Returns the user ID that initiated the active stream for `chatId`, if known.
+   */
+  getInitiatorUserId(chatId: string): string | undefined {
+    return this.controllers.get(chatId)?.initiatorUserId;
+  }
+
+  /**
    * Aborts and removes the controller for a chat.
    * Returns true if a controller was found and aborted.
    */
   abort(chatId: string): boolean {
-    const controller = this.controllers.get(chatId);
-    if (controller) {
-      controller.abort();
+    const entry = this.controllers.get(chatId);
+    if (entry) {
+      entry.controller.abort();
       this.controllers.delete(chatId);
       log.info("Aborted active stream (chatId: {chatId})", { chatId });
       return true;

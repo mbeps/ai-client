@@ -1,7 +1,14 @@
 "use client";
 
-import { Library, Network, Settings, Shield, Upload } from "lucide-react";
-import { notFound, useParams } from "next/navigation";
+import {
+  Library,
+  Network,
+  Settings,
+  Shield,
+  Upload,
+  Users,
+} from "lucide-react";
+import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect } from "react";
 import { DocumentList } from "@/components/knowledgebase/document-list";
@@ -21,8 +28,12 @@ import {
   SidebarTabsContent,
   SidebarTabsList,
 } from "@/components/shared/sidebar-tabs";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Button } from "@/components/ui/button";
+import { ROUTES } from "@/config/routes";
+import { can } from "@/lib/permissions/can";
 import type { RagMode } from "@/types/config/env";
 import type { UserModelOption } from "@/types/hooks/use-user-models";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
@@ -79,60 +90,87 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
     ragMode,
   } = props;
 
-  return (
-    <SidebarTabs
-      value={activeTab}
-      onValueChange={setActiveTab}
-      className="w-full"
-    >
-      <SidebarTabsList
-        items={[
+  const role = kb.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "knowledgebase", "update");
+
+  const tabItems = [
+    {
+      value: "documents",
+      label: "Documents",
+      icon: <Library className="mr-2 h-4 w-4" />,
+    },
+    ...(ragMode !== "vector"
+      ? [
           {
-            value: "documents",
-            label: "Documents",
-            icon: <Library className="mr-2 h-4 w-4" />,
+            value: "graph",
+            label: "Graph",
+            icon: <Network className="mr-2 h-4 w-4" />,
           },
-          ...(ragMode !== "vector"
-            ? [
-                {
-                  value: "graph",
-                  label: "Graph",
-                  icon: <Network className="mr-2 h-4 w-4" />,
-                },
-              ]
-            : []),
+        ]
+      : []),
+    ...(canUpdate
+      ? [
           {
             value: "settings",
             label: "Settings",
             icon: <Settings className="mr-2 h-4 w-4" />,
+          },
+        ]
+      : []),
+    ...(isOwner
+      ? [
+          {
+            value: "sharing",
+            label: "Sharing",
+            icon: <Users className="mr-2 h-4 w-4" />,
           },
           {
             value: "danger",
             label: "Danger Zone",
             icon: <Shield className="mr-2 h-4 w-4" />,
           },
-        ]}
-      />
+        ]
+      : []),
+  ];
+  const resolvedActiveTab = tabItems.some((item) => item.value === activeTab)
+    ? activeTab
+    : "documents";
+
+  return (
+    <SidebarTabs
+      value={resolvedActiveTab}
+      onValueChange={setActiveTab}
+      className="w-full"
+    >
+      <SidebarTabsList items={tabItems} />
 
       <SidebarTabsContent value="documents" className="space-y-4">
-        <KbStatsCards kb={kb} documents={documents} onReindex={onReindex} />
+        <KbStatsCards
+          kb={kb}
+          documents={documents}
+          onReindex={isOwner ? onReindex : undefined}
+        />
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold">Documents</h2>
-            <Button
-              size="sm"
-              onClick={onOpenUpload}
-              className="h-8 px-3 text-xs"
-              disabled={isUploadDisabled}
-            >
-              <Upload className="mr-2 h-3.5 w-3.5" />
-              Upload
-            </Button>
+            {canUpdate && (
+              <Button
+                size="sm"
+                onClick={onOpenUpload}
+                className="h-8 px-3 text-xs"
+                disabled={isUploadDisabled}
+              >
+                <Upload className="mr-2 h-3.5 w-3.5" />
+                Upload
+              </Button>
+            )}
           </div>
           <DocumentList
             documents={displayDocuments}
             onDeleted={onDocumentDeleted}
+            canDelete={canUpdate}
           />
         </div>
       </SidebarTabsContent>
@@ -143,35 +181,47 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
         </SidebarTabsContent>
       )}
 
-      <SidebarTabsContent value="settings">
-        <KbSettingsTab
-          name={settings.name}
-          onNameChange={settings.setName}
-          description={settings.description}
-          onDescriptionChange={settings.setDescription}
-          metadataModelId={settings.metadataModelId}
-          onMetadataModelChange={settings.setMetadataModelId}
-          chatModels={chatModels}
-          globalKbModelLabel={globalKbModelLabel}
-          onSave={settings.handleSaveSettings}
-          isSaving={settings.isSaving}
-          embeddingModelLabel={embeddingModelLabel}
-          kb={kb}
-          onReindex={onReindex}
-          ragMode={ragMode}
-        />
-      </SidebarTabsContent>
+      {canUpdate && (
+        <SidebarTabsContent value="settings">
+          <KbSettingsTab
+            name={settings.name}
+            onNameChange={settings.setName}
+            description={settings.description}
+            onDescriptionChange={settings.setDescription}
+            metadataModelId={isOwner ? settings.metadataModelId : undefined}
+            onMetadataModelChange={
+              isOwner ? settings.setMetadataModelId : undefined
+            }
+            chatModels={isOwner ? chatModels : []}
+            globalKbModelLabel={globalKbModelLabel}
+            onSave={settings.handleSaveSettings}
+            isSaving={settings.isSaving}
+            embeddingModelLabel={embeddingModelLabel}
+            kb={kb}
+            onReindex={isOwner ? onReindex : undefined}
+            ragMode={ragMode}
+          />
+        </SidebarTabsContent>
+      )}
 
-      <SidebarTabsContent value="danger">
-        <DangerZoneCard
-          description="Once you delete a knowledge base, there is no going back. Please be certain."
-          consequences="Deleting this knowledge base will permanently remove all associated documents and vector embeddings from our system."
-          confirmTitle="Delete Knowledgebase"
-          confirmDescription={`Are you sure you want to delete "${kb.name}"? This cannot be undone.`}
-          onDelete={onDelete}
-          isDeleting={isDeleting}
-        />
-      </SidebarTabsContent>
+      {isOwner && (
+        <SidebarTabsContent value="sharing">
+          <SharingPanel kind="knowledgebase" id={kb.id} />
+        </SidebarTabsContent>
+      )}
+
+      {isOwner && (
+        <SidebarTabsContent value="danger">
+          <DangerZoneCard
+            description="Once you delete a knowledge base, there is no going back. Please be certain."
+            consequences="Deleting this knowledge base will permanently remove all associated documents and vector embeddings from our system."
+            confirmTitle="Delete Knowledgebase"
+            confirmDescription={`Are you sure you want to delete "${kb.name}"? This cannot be undone.`}
+            onDelete={onDelete}
+            isDeleting={isDeleting}
+          />
+        </SidebarTabsContent>
+      )}
     </SidebarTabs>
   );
 }
@@ -219,6 +269,7 @@ export default function KnowledgebasePage() {
     }),
   );
 
+  const router = useRouter();
   const state = useKnowledgebasePageState(kbId);
   const resolvedTab =
     state.ragMode === "vector" && activeTab === "graph"
@@ -239,9 +290,22 @@ export default function KnowledgebasePage() {
     notFound();
   }
 
+  const isOwner = (state.kb.access?.role ?? "owner") === "owner";
+
   return (
     <PageContainer variant="default" className="space-y-6">
       <KnowledgebaseHeader kb={state.kb} />
+
+      {!isOwner && state.kb.access && (
+        <SharedResourceBanner
+          kind="knowledgebase"
+          id={state.kb.id}
+          access={state.kb.access}
+          onLeft={() => {
+            router.push(ROUTES.KNOWLEDGEBASES.path);
+          }}
+        />
+      )}
 
       {state.hasNoModels ? (
         <NoModelsAlertBanner message="No embedding models configured. Please set up a provider with embedding support to upload documents." />

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions/can";
 import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
 import type { Skill } from "@/types/skill/skill";
 
@@ -36,7 +37,9 @@ export function filterAccessibleSkills(
     return [];
   }
 
-  const enabledSkills = skills.filter((s) => s.enabled);
+  const enabledSkills = skills.filter(
+    (s) => s.enabled && (!s.access || can(s.access.role, "skill", "use")),
+  );
 
   if (projectId || agentId) {
     return enabledSkills.filter((s) => {

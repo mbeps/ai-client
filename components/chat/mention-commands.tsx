@@ -153,6 +153,9 @@ export function MentionCommands({
                     </span>
                     <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
                       /{item.name}
+                      {item.access && item.access.role !== "owner"
+                        ? ` (from ${item.access.ownerName})`
+                        : ""}
                     </span>
                   </div>
                 </MentionCommandRow>
@@ -191,6 +194,11 @@ export function MentionCommands({
                           )
                             ? (item as { shortcut: string }).shortcut
                             : `/${(item as { shortcut: string }).shortcut}`}
+                          {"access" in item &&
+                          item.access &&
+                          item.access.role !== "owner"
+                            ? ` (from ${item.access.ownerName})`
+                            : ""}
                         </span>
                       )}
                       {isMcp && (

@@ -2,14 +2,19 @@
 
 import { Database, Plus } from "lucide-react";
 import Link from "next/link";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { KnowledgebaseCard } from "@/components/knowledgebase/knowledgebase-card";
 import { NoModelsAlertBanner } from "@/components/shared/no-models-alert-banner";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useRagConfig } from "@/hooks/use-rag-config";
 import { useUserModels } from "@/hooks/use-user-models";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
+
+const SCOPE_OPTIONS = ["all", "mine", "shared"] as const;
 
 /**
  * Knowledgebases page: Manage RAG document collections.
@@ -26,6 +31,13 @@ export default function KnowledgebasesPage() {
     requiresEmbedding && !isModelsLoading && models.length === 0;
 
   const { knowledgebases, isLoading, refresh } = useKnowledgebases();
+  const [scope, setScope] = useQueryState(
+    "scope",
+    parseAsStringLiteral(SCOPE_OPTIONS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   return (
     <ResourceListPage
@@ -39,6 +51,19 @@ export default function KnowledgebasesPage() {
       description="Manage your documents and global context."
       items={knowledgebases}
       isLoading={isLoading}
+      extraFilters={
+        <ScopeFilterTabs
+          value={scope}
+          onValueChange={(next: ResourceScope) => void setScope(next)}
+        />
+      }
+      customFilterFn={(k) =>
+        scope === "mine"
+          ? !k.access
+          : scope === "shared"
+            ? Boolean(k.access)
+            : true
+      }
       renderCard={(kb) => (
         <KnowledgebaseCard
           knowledgebase={{

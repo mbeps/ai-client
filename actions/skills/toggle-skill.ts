@@ -7,6 +7,7 @@ import { skill } from "@/drizzle/schemas/skill-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -14,7 +15,8 @@ import type { Result } from "@/types/result";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
- * Toggles the enabled status of an Agent Skill.
+ * Toggles the enabled status of an Agent Skill (owner-only).
+ * Recipients cannot toggle `enabled` on a shared skill; they can leave the share instead.
  *
  * @param id - UUID of the skill to toggle
  * @param enabled - Target boolean enabled state
@@ -40,6 +42,16 @@ export const toggleSkillEnabled = defineAction(
         code: ERROR_CODE.INVALID_INPUT,
         message: "Invalid enabled flag",
       });
+    }
+
+    const accessRes = await requireAccess(
+      session.user.id,
+      "skill",
+      validatedId.data,
+      "delete",
+    );
+    if (!accessRes.ok) {
+      return accessRes;
     }
 
     const [row] = await db

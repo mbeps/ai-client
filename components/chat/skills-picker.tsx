@@ -3,6 +3,7 @@
 import { BrainCircuit, CheckSquare, Search, Square } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PickerDialog } from "@/components/chat/picker-dialog";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -205,6 +206,7 @@ export function SkillsPicker({
                         /{s.name}
                       </Badge>
                     </div>
+                    {s.access && <SharedByBadge access={s.access} />}
                     {s.description && (
                       <p className="text-muted-foreground line-clamp-2 text-xs">
                         {s.description}

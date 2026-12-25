@@ -158,22 +158,28 @@ export function useProjectEditor(projectId: string, project?: Project) {
       "Failed to save project subagents",
     );
 
-  const handleSaveSettings = () =>
-    savePatch(
+  const handleSaveSettings = () => {
+    const isOwner = (project?.access?.role ?? "owner") === "owner";
+    return savePatch(
       setSavingSettings,
       {
         name: formState.name.trim(),
         description: formState.description.trim(),
         globalPrompt: formState.globalPrompt,
-        tools: Array.from(formState.selectedTools),
-        promptMode: formState.promptMode,
-        promptIds: Array.from(formState.selectedPromptIds),
         memoryEnabled: formState.memoryEnabled,
         autoSaveMemory: formState.autoSaveMemory,
+        ...(isOwner
+          ? {
+              tools: Array.from(formState.selectedTools),
+              promptMode: formState.promptMode,
+              promptIds: Array.from(formState.selectedPromptIds),
+            }
+          : {}),
       },
       "Project settings saved",
       "Failed to save project settings",
     );
+  };
 
   const handleSaveKb = () =>
     savePatch(

@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Loader2, Save, Workflow } from "lucide-react";
 import Link from "next/link";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Button } from "@/components/ui/button";
 import { WorkflowRunDialog } from "@/components/workflows/editor/workflow-run-dialog";
 import { ROUTES } from "@/config/routes";
@@ -14,6 +15,9 @@ export function WorkflowEditorHeader({
   isNew,
   name,
   nodeCount,
+  access,
+  canRun = true,
+  canSave = true,
   runDialogOpen,
   onRunDialogOpenChange,
   requiresFileUpload,
@@ -50,18 +54,21 @@ export function WorkflowEditorHeader({
           <Workflow className="h-5 w-5" />
         </div>
         <div className="max-md:min-w-0">
-          <h1
-            title={title}
-            className="text-lg leading-tight font-semibold max-md:truncate"
-          >
-            {title}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1
+              title={title}
+              className="text-lg leading-tight font-semibold max-md:truncate"
+            >
+              {title}
+            </h1>
+            <SharedByBadge access={access} />
+          </div>
           <p className="text-muted-foreground text-xs">{subtitle}</p>
         </div>
       </div>
 
       <div className="ml-auto flex gap-2 max-md:w-full max-md:flex-wrap max-md:justify-end">
-        {!isNew && (
+        {!isNew && canRun && (
           <WorkflowRunDialog
             open={runDialogOpen}
             onOpenChange={onRunDialogOpenChange}
@@ -77,14 +84,16 @@ export function WorkflowEditorHeader({
             disabled={disabledRun}
           />
         )}
-        <Button onClick={() => onSave()} disabled={disabledSave}>
-          {isSaving ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="mr-2 h-4 w-4" />
-          )}
-          Save Workflow
-        </Button>
+        {canSave && (
+          <Button onClick={() => onSave()} disabled={disabledSave}>
+            {isSaving ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            Save Workflow
+          </Button>
+        )}
       </div>
     </div>
   );

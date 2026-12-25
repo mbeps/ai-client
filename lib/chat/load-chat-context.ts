@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
@@ -14,6 +14,9 @@ import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { extractServerIdsFromTools } from "@/lib/chat/extract-server-ids-from-tools";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { retrieveRelevantMemories } from "@/lib/memory/retrieve-relevant-memories";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
+import { can } from "@/lib/permissions/can";
+import { getAccess } from "@/lib/permissions/get-access";
 import {
   filterSkillRowsForScope,
   resolveContextSkills,
@@ -26,6 +29,7 @@ import type { SkillRow } from "@/types/skill/skill-row";
 
 interface LoadedAgentSummary {
   id: string;
+  userId?: string;
   name: string;
   prompt: string | null;
   skillMode: SkillMode;
@@ -45,11 +49,14 @@ type ChatContext = {
   projectRow: {
     globalPrompt: string | null;
     knowledgebaseId: string | null;
+    skillMode: SkillMode | null;
+    skillIds: string[];
     subagentIds: string[];
     memoryEnabled: boolean;
     autoSaveMemory: boolean;
   } | null;
   activeKbIds: string[];
+  configKbIds: string[];
   kbIsReady: boolean;
   agentRow: LoadedAgentSummary | null;
   skillMode: SkillMode;
@@ -63,6 +70,112 @@ type ChatContext = {
   projectMemories: string[];
   linkedSubagents: Agent[];
 };
+
+interface JoinedChatProjectRow {
+  projectId: string | null;
+  projectTableId: string | null;
+  projectUserId: string | null;
+  projectGlobalPrompt: string | null;
+  projectKnowledgebaseId: string | null;
+  projectSkillMode: SkillMode | null;
+  projectSkillIds: string[] | null;
+  projectSubagentIds: string[] | null;
+  projectMemoryEnabled: boolean | null;
+  projectAutoSaveMemory: boolean | null;
+}
+
+async function loadProjectAccess(row: JoinedChatProjectRow, ownerId: string) {
+  let hasProjectAccess = Boolean(row.projectId && row.projectTableId);
+  if (hasProjectAccess && row.projectUserId && row.projectUserId !== ownerId) {
+    const projectAccess = await getAccess(ownerId, "project", row.projectId!);
+    hasProjectAccess = Boolean(
+      projectAccess && can(projectAccess.role, "project", "use"),
+    );
+  }
+  const projectOwnerId =
+    hasProjectAccess && row.projectUserId ? row.projectUserId : ownerId;
+  const projectRow = hasProjectAccess
+    ? {
+        globalPrompt: row.projectGlobalPrompt,
+        knowledgebaseId: row.projectKnowledgebaseId,
+        skillMode: row.projectSkillMode ?? null,
+        skillIds: row.projectSkillIds ?? [],
+        subagentIds: row.projectSubagentIds ?? [],
+        memoryEnabled: row.projectMemoryEnabled ?? true,
+        autoSaveMemory: row.projectAutoSaveMemory ?? true,
+      }
+    : null;
+  return { hasProjectAccess, projectOwnerId, projectRow };
+}
+
+function queryChatKbRows(
+  candidateKbIds: string[],
+  userId: string,
+  kbConfigOwnerId: string | null,
+) {
+  if (candidateKbIds.length === 0) return Promise.resolve([]);
+  // Actor overrides (`kbConfigOwnerId === null`) resolve strictly under the acting user.
+  const kbAccessFilter = kbConfigOwnerId
+    ? sql`(${accessibleWhere("knowledgebase", userId, "use")} or ${eq(knowledgebase.userId, kbConfigOwnerId)})`
+    : accessibleWhere("knowledgebase", userId, "use");
+  if (candidateKbIds.length === 1) {
+    return db
+      .select({
+        id: knowledgebase.id,
+        indexStatus: knowledgebase.indexStatus,
+      })
+      .from(knowledgebase)
+      .where(and(eq(knowledgebase.id, candidateKbIds[0]), kbAccessFilter))
+      .limit(1);
+  }
+  return db
+    .select({
+      id: knowledgebase.id,
+      indexStatus: knowledgebase.indexStatus,
+    })
+    .from(knowledgebase)
+    .where(and(inArray(knowledgebase.id, candidateKbIds), kbAccessFilter));
+}
+
+async function resolveChatSkillPool(
+  userId: string,
+  skillOwnerId: string,
+): Promise<{ actorSkills: SkillRow[]; ownerSkills: SkillRow[] }> {
+  const actorQuery = db
+    .select()
+    .from(skill)
+    .where(
+      and(accessibleWhere("skill", userId, "use"), eq(skill.enabled, true)),
+    ) as Promise<SkillRow[]>;
+
+  if (skillOwnerId === userId) {
+    const actorSkills = await actorQuery;
+    return { actorSkills, ownerSkills: actorSkills };
+  }
+
+  const [actorSkills, ownerSkills] = await Promise.all([
+    actorQuery,
+    db
+      .select()
+      .from(skill)
+      .where(
+        and(eq(skill.userId, skillOwnerId), eq(skill.enabled, true)),
+      ) as Promise<SkillRow[]>,
+  ]);
+  return { actorSkills, ownerSkills };
+}
+
+function mergeSkillsById(primary: SkillRow[], extra: SkillRow[]): SkillRow[] {
+  const seen = new Set(primary.map((s) => s.id));
+  const merged = [...primary];
+  for (const s of extra) {
+    if (!seen.has(s.id)) {
+      seen.add(s.id);
+      merged.push(s);
+    }
+  }
+  return merged;
+}
 
 async function loadAgentSummary(
   agentId: string | null,
@@ -84,6 +197,7 @@ async function loadAgentSummary(
   const rows = await db
     .select({
       id: agent.id,
+      userId: agent.userId,
       name: agent.name,
       prompt: agent.prompt,
       skillMode: agent.skillMode,
@@ -92,9 +206,15 @@ async function loadAgentSummary(
       subagentIds: agent.subagentIds,
     })
     .from(agent)
-    .where(and(eq(agent.id, agentId), eq(agent.userId, userId)))
+    .where(eq(agent.id, agentId))
     .limit(1);
-  return rows[0] ?? null;
+  const found = rows[0];
+  if (!found) return null;
+  if (found.userId !== userId) {
+    const access = await getAccess(userId, "agent", found.id);
+    if (!access || !can(access.role, "agent", "use")) return null;
+  }
+  return found;
 }
 
 /**
@@ -120,7 +240,9 @@ export async function loadChatContext(
   selectedSkillIds?: string[],
   selectedSubagentIds?: string[],
   memoryEnabled?: boolean | Promise<boolean>,
+  chatOwnerId?: string,
 ): Promise<ChatContext> {
+  const ownerId = chatOwnerId ?? userId;
   const [row] = await db
     .select({
       id: chat.id,
@@ -129,6 +251,7 @@ export async function loadChatContext(
       knowledgebaseId: chat.knowledgebaseId,
       workflowId: chat.workflowId,
       projectTableId: project.id,
+      projectUserId: project.userId,
       projectGlobalPrompt: project.globalPrompt,
       projectKnowledgebaseId: project.knowledgebaseId,
       projectSkillMode: project.skillMode,
@@ -138,11 +261,8 @@ export async function loadChatContext(
       projectAutoSaveMemory: project.autoSaveMemory,
     })
     .from(chat)
-    .leftJoin(
-      project,
-      and(eq(project.id, chat.projectId), eq(project.userId, userId)),
-    )
-    .where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+    .leftJoin(project, eq(project.id, chat.projectId))
+    .where(and(eq(chat.id, chatId), eq(chat.userId, ownerId)));
 
   if (!row) {
     throw new ChatNotFoundError(chatId);
@@ -156,22 +276,15 @@ export async function loadChatContext(
     workflowId: row.workflowId ?? null,
   };
 
-  const projectRow =
-    row.projectId && row.projectTableId
-      ? {
-          globalPrompt: row.projectGlobalPrompt,
-          knowledgebaseId: row.projectKnowledgebaseId,
-          subagentIds: row.projectSubagentIds ?? [],
-          memoryEnabled: row.projectMemoryEnabled ?? true,
-          autoSaveMemory: row.projectAutoSaveMemory ?? true,
-        }
-      : null;
+  const { hasProjectAccess, projectOwnerId, projectRow } =
+    await loadProjectAccess(row, ownerId);
 
   if (chatRow.workflowId !== null) {
     return {
       chatRow,
       projectRow: null,
       activeKbIds: [],
+      configKbIds: [],
       kbIsReady: false,
       agentRow: null,
       skillMode: "none",
@@ -186,64 +299,41 @@ export async function loadChatContext(
     };
   }
 
-  const candidateKbIds: string[] =
-    selectedKbIds && selectedKbIds.length > 0
-      ? selectedKbIds
-      : [chatRow.knowledgebaseId ?? projectRow?.knowledgebaseId ?? null].filter(
-          (id): id is string => Boolean(id),
-        );
+  const hasSelectedKbOverride = Boolean(
+    selectedKbIds && selectedKbIds.length > 0,
+  );
+  const candidateKbIds: string[] = hasSelectedKbOverride
+    ? selectedKbIds!
+    : [chatRow.knowledgebaseId ?? projectRow?.knowledgebaseId ?? null].filter(
+        (id): id is string => Boolean(id),
+      );
 
   const effectiveAgentId = chatRow.agentId || selectedAgentId || null;
+  // Persisted chat agent resolves under the chat owner; request override resolves under actor.
+  const agentLookupUserId = chatRow.agentId ? ownerId : userId;
 
-  const [agentRow, servers, kbRows, userSkills, retrievedMemories] =
-    await Promise.all([
-      loadAgentSummary(effectiveAgentId, userId),
-      loadUserEnabledMcpServers(userId),
-      (() => {
-        if (candidateKbIds.length === 0) return Promise.resolve([]);
-        if (candidateKbIds.length === 1) {
-          return db
-            .select({
-              id: knowledgebase.id,
-              indexStatus: knowledgebase.indexStatus,
-            })
-            .from(knowledgebase)
-            .where(
-              and(
-                eq(knowledgebase.id, candidateKbIds[0]),
-                eq(knowledgebase.userId, userId),
-              ),
-            )
-            .limit(1);
-        }
-        return db
-          .select({
-            id: knowledgebase.id,
-            indexStatus: knowledgebase.indexStatus,
-          })
-          .from(knowledgebase)
-          .where(
-            and(
-              inArray(knowledgebase.id, candidateKbIds),
-              eq(knowledgebase.userId, userId),
-            ),
-          );
-      })(),
-      db
-        .select()
-        .from(skill)
-        .where(
-          and(eq(skill.userId, userId), eq(skill.enabled, true)),
-        ) as Promise<SkillRow[]>,
-      retrieveRelevantMemories(userId, {
-        projectId: chatRow.projectId,
-        memoryEnabled:
-          projectRow?.memoryEnabled === false ? false : memoryEnabled,
-      }).catch(() => ({ global: [] as string[], project: [] as string[] })),
-    ]);
+  const kbConfigOwnerId = hasSelectedKbOverride
+    ? null
+    : !chatRow.knowledgebaseId && projectRow
+      ? projectOwnerId
+      : ownerId;
+
+  const [agentRow, servers, kbRows, retrievedMemories] = await Promise.all([
+    loadAgentSummary(effectiveAgentId, agentLookupUserId),
+    loadUserEnabledMcpServers(userId),
+    queryChatKbRows(candidateKbIds, userId, kbConfigOwnerId),
+    retrieveRelevantMemories(userId, {
+      projectId: hasProjectAccess ? chatRow.projectId : null,
+      memoryEnabled:
+        projectRow?.memoryEnabled === false ? false : memoryEnabled,
+    }).catch(() => ({ global: [] as string[], project: [] as string[] })),
+  ]);
+
+  const agentOwnerId = agentRow?.userId ?? agentLookupUserId;
+  const skillOwnerId = agentRow?.userId ?? projectOwnerId;
 
   const extraAgentKbIds =
-    !selectedKbIds?.length && agentRow?.knowledgebaseIds?.length
+    !hasSelectedKbOverride && agentRow?.knowledgebaseIds?.length
       ? agentRow.knowledgebaseIds.filter((id) => !candidateKbIds.includes(id))
       : [];
 
@@ -256,29 +346,43 @@ export async function loadChatContext(
           ? projectRow.subagentIds
           : LINKABLE_BUILT_IN_AGENT_IDS;
 
-  const [extraKbRows, linkedSubagents] = await Promise.all([
-    extraAgentKbIds.length > 0
-      ? db
-          .select({
-            id: knowledgebase.id,
-            indexStatus: knowledgebase.indexStatus,
-          })
-          .from(knowledgebase)
-          .where(
-            and(
-              inArray(knowledgebase.id, extraAgentKbIds),
-              eq(knowledgebase.userId, userId),
-            ),
-          )
-      : Promise.resolve([]),
-    resolveLinkedSubagents(userId, targetSubagentIds),
-  ]);
+  const subagentOwnerId =
+    selectedSubagentIds !== undefined
+      ? userId
+      : agentRow && agentRow.subagentIds?.length > 0
+        ? agentOwnerId
+        : projectRow && projectRow.subagentIds.length > 0
+          ? projectOwnerId
+          : userId;
+
+  const [extraKbRows, { actorSkills, ownerSkills }, linkedSubagents] =
+    await Promise.all([
+      extraAgentKbIds.length > 0
+        ? db
+            .select({
+              id: knowledgebase.id,
+              indexStatus: knowledgebase.indexStatus,
+            })
+            .from(knowledgebase)
+            .where(
+              and(
+                inArray(knowledgebase.id, extraAgentKbIds),
+                eq(knowledgebase.userId, agentOwnerId),
+              ),
+            )
+        : Promise.resolve([]),
+      resolveChatSkillPool(userId, skillOwnerId),
+      resolveLinkedSubagents(subagentOwnerId, targetSubagentIds),
+    ]);
 
   const allKbRows = [...kbRows, ...extraKbRows];
+  const configKbIds = [...(kbConfigOwnerId ? kbRows : []), ...extraKbRows].map(
+    (k) => k.id,
+  );
 
   const skillMode: SkillMode =
-    agentRow?.skillMode ?? row.projectSkillMode ?? "dynamic";
-  const skillIds: string[] = agentRow?.skillIds ?? row.projectSkillIds ?? [];
+    agentRow?.skillMode ?? projectRow?.skillMode ?? "dynamic";
+  const skillIds: string[] = agentRow?.skillIds ?? projectRow?.skillIds ?? [];
 
   const activeKbIds = allKbRows
     .filter((k) => k.indexStatus === "ready")
@@ -300,22 +404,40 @@ export async function loadChatContext(
       ? servers.filter((s) => subagentServerIds.includes(s.id))
       : [];
 
-  const orchestratorSkills = filterSkillRowsForScope(userSkills, {
-    projectId: chatRow.projectId,
+  const scopedActorSkills = filterSkillRowsForScope(actorSkills, {
+    projectId: hasProjectAccess ? chatRow.projectId : null,
     agentId: effectiveAgentId,
   });
+
+  // In `specific` mode, owner-configured skillIds may reference owner skills
+  // even when not separately shared with the actor; actor overrides never do.
+  const skillPool =
+    skillOwnerId !== userId && skillMode === "specific"
+      ? mergeSkillsById(
+          scopedActorSkills,
+          ownerSkills.filter(
+            (s) => skillIds.includes(s.id) || skillIds.includes(s.name),
+          ),
+        )
+      : scopedActorSkills;
 
   const { availableSkills, selectedSkills } = resolveContextSkills({
     skillMode,
     skillIds,
-    userSkills: orchestratorSkills,
+    userSkills: skillPool,
     chatSkillIds: selectedSkillIds,
   });
+
+  const userSkills =
+    skillOwnerId !== userId
+      ? mergeSkillsById(actorSkills, ownerSkills)
+      : actorSkills;
 
   return {
     chatRow,
     projectRow,
     activeKbIds,
+    configKbIds,
     kbIsReady,
     agentRow,
     skillMode,

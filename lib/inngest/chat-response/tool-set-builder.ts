@@ -361,6 +361,7 @@ export function buildOrchestratorToolSet(
     : registerKnowledgebaseTool(targetKbIds, ctx.kbIsReady ?? false, userId, {
         model: kbSubagentModel,
         contextWindow: kbSubagentContextWindow,
+        trustedConfigKbIds: ctx.configKbIds,
       });
   const hasKbTool = Object.keys(kbTools).length > 0;
 

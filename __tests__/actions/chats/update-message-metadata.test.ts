@@ -18,6 +18,11 @@ vi.mock("@/config/env", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
   for (const m of [
@@ -60,12 +65,17 @@ describe("updateMessageMetadata action", () => {
     chainable.innerJoin.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("successfully updates metadata without triggering revalidatePath when owned by user", async () => {
     chainable.where.mockResolvedValueOnce([
       {
         messageId: MESSAGE_ID,
+        chatId: "chat-1",
       },
     ]);
     chainable.where.mockResolvedValue(undefined);
@@ -80,6 +90,7 @@ describe("updateMessageMetadata action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         messageId: MESSAGE_ID,
+        chatId: "chat-1",
       },
     ]);
     chainable.where.mockResolvedValue(undefined);
@@ -90,15 +101,31 @@ describe("updateMessageMetadata action", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("returns UNAUTHORIZED if message does not exist or user does not own chat", async () => {
+  it("returns NOT_FOUND if message does not exist", async () => {
     chainable.where.mockResolvedValueOnce([]);
 
     const res = await updateMessageMetadata(MESSAGE_ID, '{"foo":"bar"}');
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.error.code).toBe("UNAUTHORIZED");
+      expect(res.error.code).toBe("NOT_FOUND");
     }
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("returns FORBIDDEN if caller lacks update access on the chat", async () => {
+    chainable.where.mockResolvedValueOnce([
+      { messageId: MESSAGE_ID, chatId: "chat-1" },
+    ]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+
+    const res = await updateMessageMetadata(MESSAGE_ID, '{"foo":"bar"}');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("FORBIDDEN");
+    }
   });
 
   it("rejects invalid message IDs", async () => {
@@ -118,7 +145,9 @@ describe("updateMessageMetadata action", () => {
   it("accepts 100 KB metadata and rejects metadata exceeding MAX_MESSAGE_METADATA_LENGTH (1 MB)", async () => {
     expect(MAX_MESSAGE_METADATA_LENGTH).toBe(1_000_000);
 
-    chainable.where.mockResolvedValueOnce([{ messageId: MESSAGE_ID }]);
+    chainable.where.mockResolvedValueOnce([
+      { messageId: MESSAGE_ID, chatId: "chat-1" },
+    ]);
     chainable.where.mockResolvedValue(undefined);
 
     const okRes = await updateMessageMetadata(MESSAGE_ID, "a".repeat(100_000));

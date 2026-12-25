@@ -19,6 +19,14 @@ vi.mock("@/config/env", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
+
 // ── chainable DB mock ─────────────────────────────────────────────────────────
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
@@ -159,6 +167,10 @@ beforeEach(() => {
   chainable.transaction.mockImplementation(
     async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
   );
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
   vi.mocked(requireSession).mockResolvedValue({
     user: { id: "user-1", name: "Test User", email: "test@example.com" },
     session: {
@@ -331,9 +343,7 @@ describe("deleteChat", () => {
         return fn(chainable);
       },
     );
-    chainable.limit.mockResolvedValueOnce([{ id: VALID_UUID }]);
     chainable.where
-      .mockReturnValueOnce(chainable) // findOwnedChat
       .mockResolvedValueOnce([{ key: "k1" }]) // selectDistinct keys inside tx
       .mockImplementationOnce(() => ({
         ...chainable,
@@ -349,7 +359,10 @@ describe("deleteChat", () => {
   });
 
   it("returns NOT_FOUND when chat does not exist or is not owned", async () => {
-    chainable.limit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await deleteChat(VALID_UUID);
     expect(res).toEqual({
       ok: false,
@@ -360,9 +373,7 @@ describe("deleteChat", () => {
   });
 
   it("returns NOT_FOUND when chat is concurrently deleted before tx.delete", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: VALID_UUID }]);
     chainable.where
-      .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ key: "k1" }])
       .mockImplementationOnce(() => ({
         ...chainable,
@@ -408,6 +419,30 @@ describe("renameChat", () => {
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({ title: "New Title" }),
     );
+  });
+
+  it("returns access error when caller lacks update access on rename", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+    const res = await renameChat(VALID_UUID, "New Title");
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "FORBIDDEN" }),
+    });
+  });
+
+  it("returns FORBIDDEN when checkPermittedFields rejects a non-editor role", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "user", ownerId: "owner-1" },
+    });
+    const res = await renameChat(VALID_UUID, "New Title");
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "FORBIDDEN" }),
+    });
   });
 
   it("returns NOT_FOUND when row is missing", async () => {
@@ -594,6 +629,64 @@ describe("getChat", () => {
     });
   });
 
+  it("attaches shared access metadata when caller is not the chat owner", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "editor", ownerId: "owner-1" },
+    });
+    chainable.where.mockResolvedValueOnce([
+      {
+        chat: { ...CHAT_ROW, userId: "owner-1" },
+        projectName: null,
+        agentName: null,
+        ownerName: "Alice",
+      },
+    ]);
+    chainable.orderBy.mockResolvedValueOnce([]);
+
+    const result = await getChat(CHAT_UUID);
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        access: { role: "editor", ownerId: "owner-1", ownerName: "Alice" },
+      }),
+    });
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "owner-1" },
+    });
+    chainable.where.mockResolvedValueOnce([
+      {
+        chat: { ...CHAT_ROW, userId: "owner-1" },
+        projectName: null,
+        agentName: null,
+        ownerName: null,
+      },
+    ]);
+    chainable.orderBy.mockResolvedValueOnce([]);
+
+    const unknownResult = await getChat(CHAT_UUID);
+    expect(unknownResult).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        access: { role: "viewer", ownerId: "owner-1", ownerName: "Unknown" },
+      }),
+    });
+  });
+
+  it("returns access error when requireAccess denies getChat", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    const res = await getChat(CHAT_UUID);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "NOT_FOUND" }),
+    });
+  });
+
   it("returns NOT_FOUND when chat does not exist or is not owned", async () => {
     chainable.where.mockResolvedValueOnce([]);
     const res = await getChat(CHAT_UUID);
@@ -634,7 +727,10 @@ describe("persistMessage", () => {
   });
 
   it("returns NOT_FOUND when user does not own the chat", async () => {
-    chainable.limit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await persistMessage(CHAT_UUID, MSG_DATA);
     expect(res).toEqual({
       ok: false,
@@ -688,9 +784,7 @@ describe("updateCurrentLeaf", () => {
   const LEAF_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
 
   it("updates the leaf pointer and resolves without error", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
     chainable.where
-      .mockReturnValueOnce(chainable)
       .mockResolvedValueOnce([{ id: LEAF_UUID }])
       .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_UUID }]);
@@ -703,7 +797,10 @@ describe("updateCurrentLeaf", () => {
   });
 
   it("returns NOT_FOUND when chat is missing or not owned", async () => {
-    chainable.limit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
     expect(res).toEqual({
       ok: false,
@@ -713,10 +810,7 @@ describe("updateCurrentLeaf", () => {
   });
 
   it("returns NOT_FOUND when leafId does not exist in chat", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where
-      .mockReturnValueOnce(chainable)
-      .mockResolvedValueOnce([]);
+    chainable.where.mockResolvedValueOnce([]);
     const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
     expect(res).toEqual({
       ok: false,
@@ -756,10 +850,11 @@ describe("updateChatKnowledgebase", () => {
   const CHAT_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
   const KB_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
 
-  it("updates knowledgebaseId when KB is owned by user", async () => {
-    chainable.where
-      .mockResolvedValueOnce([{ id: KB_UUID }])
-      .mockImplementationOnce(() => chainable);
+  it("updates knowledgebaseId when KB is usable by user", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_UUID }]);
 
     const res = await updateChatKnowledgebase({
@@ -769,8 +864,11 @@ describe("updateChatKnowledgebase", () => {
     expect(res).toEqual({ ok: true, value: undefined });
   });
 
-  it("returns NOT_FOUND when knowledgebase is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns NOT_FOUND when knowledgebase is not usable by user", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await updateChatKnowledgebase({
       chatId: CHAT_UUID,
@@ -801,8 +899,6 @@ describe("deleteMessage", () => {
 
   it("aborts active streams via abortChatStream when a stream is active", async () => {
     vi.mocked(chatAbortRegistry.has).mockReturnValueOnce(true);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockReturnValueOnce(chainable);
     chainable.where.mockResolvedValueOnce([
       { id: MSG_UUID, parentId: null },
       { id: LEAF_UUID, parentId: null },
@@ -817,8 +913,6 @@ describe("deleteMessage", () => {
 
   it("does not abort stream when no stream is active", async () => {
     vi.mocked(chatAbortRegistry.has).mockReturnValueOnce(false);
-    chainable.limit.mockResolvedValueOnce([{ id: CHAT_UUID }]);
-    chainable.where.mockReturnValueOnce(chainable);
     chainable.where.mockResolvedValueOnce([
       { id: MSG_UUID, parentId: null },
       { id: LEAF_UUID, parentId: null },

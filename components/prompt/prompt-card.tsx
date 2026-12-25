@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { deletePrompt } from "@/actions/prompts/delete-prompt";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
 import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/config/routes";
@@ -36,6 +37,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
   const detailUrl = ROUTES.SETTINGS.PROMPTS.detail(prompt.id);
 
   const scopeLabel = formatEntityScopeLabel(prompt, projects, agents);
+  const isOwner = !prompt.access || prompt.access.role === "owner";
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -94,6 +96,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
           >
             <span className="truncate">{scopeLabel}</span>
           </Badge>
+          <SharedByBadge access={prompt.access} />
         </div>
 
         <div
@@ -110,6 +113,7 @@ export function PromptCard({ prompt }: PromptCardProps) {
             confirmDescription={`Are you sure you want to delete "${prompt.title}"? This action cannot be undone.`}
             onConfirmDelete={handleDelete}
             isDeleting={isDeleting}
+            hideDelete={!isOwner}
           />
         </div>
       </div>

@@ -5,10 +5,10 @@ import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -45,13 +45,14 @@ export const updateCurrentLeaf = defineAction(
     const validatedChatId = parsedChatId.data;
     const validatedLeafId = parsedLeafId.data;
 
-    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
-
-    if (!chatRow) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      validatedChatId,
+      "update",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     const [leafRow] = await db
@@ -74,9 +75,7 @@ export const updateCurrentLeaf = defineAction(
     await db
       .update(chat)
       .set({ currentLeafId: validatedLeafId, updatedAt: new Date() })
-      .where(
-        and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-      )
+      .where(eq(chat.id, validatedChatId))
       .returning({ id: chat.id });
 
     log.debug(

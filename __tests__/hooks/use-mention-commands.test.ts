@@ -1988,6 +1988,65 @@ describe("useMentionCommands", () => {
       expect(setInput).toHaveBeenLastCalledWith("");
       expect(onSelectAction).toHaveBeenCalledTimes(1);
     });
+
+    it("orders owned skills and prompts before shared ones on slug collision", () => {
+      useAppStore.setState({
+        agents: [],
+        skills: [
+          {
+            id: "sk-shared",
+            name: "review",
+            displayName: "Shared Review",
+            description: "from alex",
+            enabled: true,
+            access: { role: "user", ownerId: "u2", ownerName: "Alex" },
+          },
+          {
+            id: "sk-own",
+            name: "review",
+            displayName: "My Review",
+            description: "mine",
+            enabled: true,
+            access: { role: "owner", ownerId: "u1", ownerName: "Me" },
+          },
+        ] as any,
+        prompts: [
+          {
+            id: "pr-shared",
+            title: "Shared Brief",
+            shortcut: "brief",
+            content: "shared",
+            access: { role: "user", ownerId: "u2", ownerName: "Alex" },
+          },
+          {
+            id: "pr-own",
+            title: "My Brief",
+            shortcut: "brief",
+            content: "own",
+          },
+        ] as any,
+      });
+
+      const { result } = renderHook(() =>
+        useMentionCommands("", vi.fn(), textareaRef),
+      );
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/review", 7));
+      });
+      expect(result.current.filteredItems.map((i: any) => i.id)).toEqual([
+        "sk-own",
+        "sk-shared",
+      ]);
+
+      act(() => {
+        result.current.handleInputChange(makeInputEvent("/brief", 6));
+      });
+      expect(result.current.filteredItems.map((i: any) => i.id)).toEqual([
+        "pr-own",
+        "pr-shared",
+      ]);
+    });
   });
 });
 

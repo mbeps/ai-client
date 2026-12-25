@@ -5,6 +5,8 @@
  */
 export interface ChatExecutionResourcesParams {
   userId: string;
+  /** Owner of the chat row; used to resolve owner-scoped config (project, agent, KB, skills, subagents). Defaults to `userId`. */
+  chatOwnerId?: string;
   chatId: string;
   userMessageId: string;
   model?: string;

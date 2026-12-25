@@ -1,6 +1,7 @@
 import type { AttachmentRow } from "@/types/attachment/attachment-row";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { MessageRow } from "@/types/message/message-row";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Chat record with denormalized messages and attachments for display.
@@ -18,4 +19,5 @@ export interface ChatWithMessages extends ChatRow {
   attachments: AttachmentRow[];
   projectName?: string;
   agentName?: string;
+  access?: SharedAccess;
 }

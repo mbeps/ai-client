@@ -25,4 +25,5 @@ import type { ProjectRow } from "@/types/project/project-row";
 export const renameProject = renameEntityFactory<ProjectRow>({
   table: project,
   nameSchema: renameProjectSchema.shape.name,
+  kind: "project",
 });

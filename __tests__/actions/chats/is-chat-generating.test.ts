@@ -5,10 +5,10 @@ const mockFetchUserInngestRuns = vi.hoisted(() => vi.fn());
 const mockChatAbortRegistry = vi.hoisted(() => ({
   has: vi.fn(),
 }));
-const mockFindOwnedChat = vi.hoisted(() => vi.fn());
+const mockRequireAccess = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -42,7 +42,10 @@ describe("isChatGenerating server action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockChatAbortRegistry.has.mockReturnValue(false);
-    mockFindOwnedChat.mockResolvedValue({ id: "chat-123" });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-123" },
+    });
     mockRequireSession.mockResolvedValue({
       user: { id: "user-123" },
       session: { id: "session-123" },
@@ -78,6 +81,7 @@ describe("isChatGenerating server action", () => {
       status: ["RUNNING", "QUEUED"],
       limit: 5,
       chatId: "chat-123",
+      anyUser: true,
     });
   });
 
@@ -170,7 +174,10 @@ describe("isChatGenerating server action", () => {
   });
 
   it("returns false without querying registry or Inngest when chat is not owned by user", async () => {
-    mockFindOwnedChat.mockResolvedValueOnce(null);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     mockChatAbortRegistry.has.mockReturnValueOnce(true);
 
     const result = await isChatGenerating("foreign-chat-123");

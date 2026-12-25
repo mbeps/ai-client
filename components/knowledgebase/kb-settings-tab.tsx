@@ -163,7 +163,7 @@ export function KbSettingsTab({
             </div>
           </div>
 
-          {kb.indexStatus === "stale" && (
+          {kb.indexStatus === "stale" && onReindex && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
               <div className="flex items-center gap-1.5 font-semibold">
                 <AlertTriangle className="h-4 w-4" />

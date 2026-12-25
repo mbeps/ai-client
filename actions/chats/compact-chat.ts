@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -12,6 +12,7 @@ import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { compactChatSchema } from "@/schemas/chat/chat";
@@ -34,13 +35,23 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
 
   const { chatId, modelId } = parsed.data;
 
+  const accessResult = await requireAccess(
+    session.user.id,
+    "chat",
+    chatId,
+    "use",
+  );
+  if (!accessResult.ok) {
+    return accessResult;
+  }
+
   const [chatRow] = await db
     .select({
       id: chat.id,
       currentLeafId: chat.currentLeafId,
     })
     .from(chat)
-    .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)))
+    .where(eq(chat.id, chatId))
     .limit(1);
 
   if (!chatRow) {

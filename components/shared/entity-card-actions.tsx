@@ -23,6 +23,7 @@ export function EntityCardActions({
   confirmDescription,
   onConfirmDelete,
   isDeleting = false,
+  hideDelete = false,
   confirmLabel,
   confirmLoadingLabel,
 }: EntityCardActionsProps) {
@@ -46,32 +47,36 @@ export function EntityCardActions({
         <TooltipContent>{openLabel}</TooltipContent>
       </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground hover:text-destructive h-7 w-7"
-            onClick={() => setShowDeleteDialog(true)}
-            aria-label={deleteLabel}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{deleteLabel}</TooltipContent>
-      </Tooltip>
+      {!hideDelete && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-destructive h-7 w-7"
+                onClick={() => setShowDeleteDialog(true)}
+                aria-label={deleteLabel}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{deleteLabel}</TooltipContent>
+          </Tooltip>
 
-      <DeleteConfirmDialog
-        isOpen={showDeleteDialog}
-        onClose={() => setShowDeleteDialog(false)}
-        onConfirm={onConfirmDelete}
-        title={confirmTitle}
-        description={confirmDescription}
-        loading={isDeleting}
-        confirmLabel={confirmLabel}
-        confirmLoadingLabel={confirmLoadingLabel}
-      />
+          <DeleteConfirmDialog
+            isOpen={showDeleteDialog}
+            onClose={() => setShowDeleteDialog(false)}
+            onConfirm={onConfirmDelete}
+            title={confirmTitle}
+            description={confirmDescription}
+            loading={isDeleting}
+            confirmLabel={confirmLabel}
+            confirmLoadingLabel={confirmLoadingLabel}
+          />
+        </>
+      )}
     </>
   );
 }

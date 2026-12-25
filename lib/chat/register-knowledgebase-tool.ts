@@ -74,6 +74,7 @@ export function registerKnowledgebaseTool(
             env.RAG_TOP_K,
             undefined,
             options?.abortSignal,
+            subagentConfig?.trustedConfigKbIds,
           );
 
           if (hits.length === 0) {
@@ -106,6 +107,7 @@ export function registerKnowledgebaseTool(
           model: subagentConfig?.model,
           contextWindow: subagentConfig?.contextWindow,
           abortSignal: options?.abortSignal,
+          trustedConfigKbIds: subagentConfig?.trustedConfigKbIds,
         });
 
         if (subagentResult.results.length === 0 && !subagentResult.answer) {

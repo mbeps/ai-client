@@ -5,13 +5,16 @@ import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { PromptCard } from "@/components/prompt/prompt-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { sortByTitle } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 const SCOPE_FILTERS = ["all", "global", "project", "agent"] as const;
+const OWNERSHIP_FILTERS = ["all", "mine", "shared"] as const;
 
 /**
  * Prompts listing page — client component displaying all user-defined prompt shortcuts.
@@ -27,6 +30,13 @@ export default function PromptsPage() {
   const [scopeFilter, setScopeFilter] = useQueryState(
     "scope",
     parseAsStringLiteral(SCOPE_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
+  const [ownershipFilter, setOwnershipFilter] = useQueryState(
+    "ownership",
+    parseAsStringLiteral(OWNERSHIP_FILTERS).withDefault("all").withOptions({
       shallow: true,
       history: "replace",
     }),
@@ -53,27 +63,37 @@ export default function PromptsPage() {
         </Button>
       }
       extraFilters={
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {SCOPE_FILTERS.map((s) => (
-            <Button
-              key={s}
-              size="sm"
-              variant={scopeFilter === s ? "default" : "outline"}
-              className="h-8 text-xs capitalize"
-              onClick={() => setScopeFilter(s)}
-            >
-              {s === "all"
-                ? "All"
-                : s === "global"
-                  ? "Global"
-                  : s === "project"
-                    ? "Projects"
-                    : "Agents"}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <ScopeFilterTabs
+            value={ownershipFilter}
+            onValueChange={(next: ResourceScope) => setOwnershipFilter(next)}
+          />
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {SCOPE_FILTERS.map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={scopeFilter === s ? "default" : "outline"}
+                className="h-8 text-xs capitalize"
+                onClick={() => setScopeFilter(s)}
+              >
+                {s === "all"
+                  ? "All"
+                  : s === "global"
+                    ? "Global"
+                    : s === "project"
+                      ? "Projects"
+                      : "Agents"}
+              </Button>
+            ))}
+          </div>
         </div>
       }
       customFilterFn={(p) => {
+        const isShared = Boolean(p.access && p.access.role !== "owner");
+        if (ownershipFilter === "mine" && isShared) return false;
+        if (ownershipFilter === "shared" && !isShared) return false;
+
         const agentIds = p.agentIds ?? [];
         const isGlobal =
           (!p.projectIds || p.projectIds.length === 0) && agentIds.length === 0;

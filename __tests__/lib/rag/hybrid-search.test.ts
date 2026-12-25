@@ -14,6 +14,16 @@ const dbMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
+const accessibleWhereMock = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: accessibleWhereMock,
+}));
+const checkRateLimitMock = vi.hoisted(() =>
+  vi.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+);
+vi.mock("@/lib/rate-limit", () => ({
+  checkRateLimit: checkRateLimitMock,
+}));
 
 const embedQueryMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/embed-query", () => ({
@@ -48,13 +58,19 @@ describe("hybridSearch", () => {
     vi.clearAllMocks();
   });
 
-  const setupKbMock = (rows: Array<{ id: string; indexStatus: string }>) => {
+  const setupKbMock = (
+    rows: Array<{ id: string; userId?: string; indexStatus: string }>,
+  ) => {
+    const normalized = rows.map((row) => ({
+      userId: "user-1",
+      ...row,
+    }));
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockImplementation(() => {
-        const promise = Promise.resolve(rows);
+        const promise = Promise.resolve(normalized);
         return Object.assign(promise, {
-          limit: vi.fn().mockResolvedValue(rows),
+          limit: vi.fn().mockResolvedValue(normalized),
         });
       }),
     };
@@ -106,13 +122,15 @@ describe("hybridSearch", () => {
     );
   });
 
-  it("filters knowledge base query by both kbId and userId for tenant isolation", async () => {
+  it("filters knowledge base query with accessibleWhere use check for tenant isolation", async () => {
     let capturedCondition: any = null;
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockImplementation((condition) => {
         capturedCondition = condition;
-        return Promise.resolve([{ id: "kb-1", indexStatus: "ready" }]);
+        return Promise.resolve([
+          { id: "kb-1", userId: "user-42", indexStatus: "ready" },
+        ]);
       }),
     };
     dbMock.select.mockReturnValue(mockSelect);
@@ -123,6 +141,11 @@ describe("hybridSearch", () => {
 
     await hybridSearch("kb-1", "test query", "user-42");
 
+    expect(accessibleWhereMock).toHaveBeenCalledWith(
+      "knowledgebase",
+      "user-42",
+      "use",
+    );
     expect(capturedCondition).toBeDefined();
     const hasValue = (obj: any, target: string): boolean => {
       if (obj === target) return true;
@@ -132,8 +155,49 @@ describe("hybridSearch", () => {
       if (obj.queryChunks) return hasValue(obj.queryChunks, target);
       return false;
     };
-    expect(hasValue(capturedCondition, "user-42")).toBe(true);
     expect(hasValue(capturedCondition, "kb-1")).toBe(true);
+  });
+
+  it("groups shared KBs by owner, embeds per owner, and rate-limits foreign owners", async () => {
+    setupKbMock([
+      { id: "kb-own", userId: "user-1", indexStatus: "ready" },
+      { id: "kb-shared-1", userId: "owner-a", indexStatus: "ready" },
+      { id: "kb-shared-2", userId: "owner-a", indexStatus: "ready" },
+    ]);
+    embedQueryMock.mockResolvedValue([0.1, 0.2]);
+    searchSemanticVectorsMock.mockResolvedValue([]);
+    searchKeywordChunksMock.mockResolvedValue([]);
+    applyRRFMock.mockReturnValue([]);
+
+    await hybridSearch(
+      ["kb-own", "kb-shared-1", "kb-shared-2"],
+      "test query",
+      "user-1",
+    );
+
+    expect(checkRateLimitMock).toHaveBeenCalledTimes(1);
+    expect(checkRateLimitMock).toHaveBeenCalledWith("kb-shared:user-1", 30);
+    expect(embedQueryMock).toHaveBeenCalledWith("test query", "user-1");
+    expect(embedQueryMock).toHaveBeenCalledWith("test query", "owner-a");
+    expect(searchSemanticVectorsMock).toHaveBeenCalledWith(
+      2,
+      [0.1, 0.2],
+      ["kb-shared-1", "kb-shared-2"],
+      20,
+    );
+  });
+
+  it("throws RateLimitError when shared KB rate limit is exceeded", async () => {
+    setupKbMock([{ id: "kb-shared", userId: "owner-a", indexStatus: "ready" }]);
+    checkRateLimitMock.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 12,
+    });
+
+    await expect(
+      hybridSearch("kb-shared", "test query", "user-1"),
+    ).rejects.toThrow(RateLimitError);
+    expect(embedQueryMock).not.toHaveBeenCalled();
   });
 
   it("throws KnowledgebaseNotReadyError when KB indexStatus is not ready", async () => {
@@ -435,5 +499,25 @@ describe("hybridSearch", () => {
       "user-1",
       controller.signal,
     );
+  });
+
+  it("allows owner-configured KBs passed via trustedConfigKbIds", async () => {
+    setupKbMock([{ id: "kb-cfg", userId: "owner-1", indexStatus: "ready" }]);
+    embedQueryMock.mockResolvedValue([0.1]);
+    searchSemanticVectorsMock.mockResolvedValue([]);
+    searchKeywordChunksMock.mockResolvedValue([]);
+    applyRRFMock.mockReturnValue([]);
+
+    const result = await hybridSearch(
+      "kb-cfg",
+      "config query",
+      "actor-1",
+      5,
+      undefined,
+      undefined,
+      ["kb-cfg"],
+    );
+    expect(result).toEqual([]);
+    expect(embedQueryMock).toHaveBeenCalledWith("config query", "owner-1");
   });
 });

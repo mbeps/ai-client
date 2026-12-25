@@ -9,6 +9,11 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const mockCheckRateLimit = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: mockCheckRateLimit,
@@ -108,6 +113,10 @@ describe("Workflow Run Server Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     mockCheckRateLimit.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
     mockResolveMimeType.mockResolvedValue(
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -145,10 +154,21 @@ describe("Workflow Run Server Actions", () => {
     const bad = await createWorkflowRun({ workflowId: "not-uuid" });
     expect(bad.ok).toBe(false);
 
-    mockSelectLimit.mockResolvedValueOnce([]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
     const missing = await createWorkflowRun({ workflowId: WF_ID });
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.error.code).toBe(ERROR_CODE.NOT_FOUND);
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
+    const forbidden = await createWorkflowRun({ workflowId: WF_ID });
+    expect(forbidden.ok).toBe(false);
+    if (!forbidden.ok) expect(forbidden.error.code).toBe(ERROR_CODE.FORBIDDEN);
   });
 
   it("startWorkflowRunAction claims pending run and dispatches workflows/execute.run", async () => {
@@ -513,10 +533,7 @@ describe("Workflow Run Server Actions", () => {
     const ATT_2 = "44444444-4444-4444-8444-444444444444";
 
     // Unowned or missing attachment -> NOT_FOUND without inserting workflowRun
-    mockSelectWhere
-      .mockResolvedValueOnce([]) // workflow .where().limit(1)
-      .mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
-    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
     mockInsertValues.mockClear();
 
     const unownedRes = await createWorkflowRun({
@@ -530,10 +547,7 @@ describe("Workflow Run Server Actions", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
 
     // Owned unattached attachments -> inserts workflowRun and sets attachment.workflowRunId
-    mockSelectWhere
-      .mockResolvedValueOnce([]) // workflow .where().limit(1)
-      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
-    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -561,10 +575,7 @@ describe("Workflow Run Server Actions", () => {
     expect(updatePredicateSql).toContain('"attachment"."workflow_run_id" is null');
 
     // Concurrent claim race where UPDATE claims fewer rows than expected -> CONFLICT
-    mockSelectWhere
-      .mockResolvedValueOnce([]) // workflow .where().limit(1)
-      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
-    mockSelectLimit.mockResolvedValueOnce([{ id: WF_ID, userId: "user-1" }]);
+    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);

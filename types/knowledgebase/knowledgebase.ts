@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { knowledgebaseSchema } from "@/schemas/knowledgebase/knowledgebase";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * A named document collection providing AI context for projects and assistants.
@@ -12,4 +13,6 @@ import type { knowledgebaseSchema } from "@/schemas/knowledgebase/knowledgebase"
  * @see {@link types/knowledgebase/kb-document-row.ts} for documents in this KB
  * @author Maruf Bepary
  */
-export type Knowledgebase = z.infer<typeof knowledgebaseSchema>;
+export type Knowledgebase = z.infer<typeof knowledgebaseSchema> & {
+  access?: SharedAccess;
+};

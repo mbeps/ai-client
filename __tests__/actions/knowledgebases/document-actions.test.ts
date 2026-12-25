@@ -42,6 +42,15 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -255,7 +264,6 @@ describe("knowledgebase documents and CRUD actions", () => {
   describe("listDocuments", () => {
     it("returns documents when KB is owned by user", async () => {
       chainable.where
-        .mockResolvedValueOnce([{ id: KB_ID }])
         .mockReturnValueOnce(chainable)
         .mockResolvedValueOnce([]);
       const mockDocs = [{ id: DOC_ID, name: "file.pdf" }];
@@ -270,7 +278,10 @@ describe("knowledgebase documents and CRUD actions", () => {
     });
 
     it("throws 'Not Found' when KB does not exist or not owned by user", async () => {
-      chainable.where.mockResolvedValueOnce([]);
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
 
       const result = await listDocuments(KB_ID);
       expect(result.ok).toBe(false);
@@ -435,6 +446,34 @@ describe("knowledgebase documents and CRUD actions", () => {
     });
 
     it("returns NOT_FOUND when KB does not exist or is not owned by user", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+
+      const result = await updateKnowledgebase(KB_ID, { name: "New Name" });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("NOT_FOUND");
+      }
+    });
+
+    it("returns FORBIDDEN when editor attempts to update owner-only metadataModelId", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-1" },
+      });
+
+      const result = await updateKnowledgebase(KB_ID, {
+        metadataModelId: "33333333-3333-4333-8333-333333333333",
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("FORBIDDEN");
+      }
+    });
+
+    it("returns NOT_FOUND when update returns no row", async () => {
       chainable.returning.mockResolvedValueOnce([]);
 
       const result = await updateKnowledgebase(KB_ID, { name: "New Name" });

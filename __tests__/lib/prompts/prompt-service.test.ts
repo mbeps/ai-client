@@ -35,6 +35,16 @@ const {
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
 
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 import {
   createPromptForUser,
   updatePromptForUser,
@@ -60,6 +70,10 @@ const SAMPLE_PROMPT = {
 describe("prompt-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   describe("createPromptForUser", () => {
@@ -263,6 +277,37 @@ describe("prompt-service", () => {
           agentIds: [AGENT_ID],
         }),
       );
+    });
+
+    it("returns requireAccess error when caller lacks update permission", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+      });
+
+      const res = await updatePromptForUser(USER_ID, PROMPT_ID, {
+        title: "Denied",
+      });
+      expect(res).toEqual({
+        ok: false,
+        error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+      });
+    });
+
+    it("rejects owner-only scope fields when an editor updates a shared prompt", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+
+      const res = await updatePromptForUser(USER_ID, PROMPT_ID, {
+        title: "Allowed",
+        projectIds: [PROJECT_ID],
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe(ERROR_CODE.FORBIDDEN);
+      }
     });
   });
 });

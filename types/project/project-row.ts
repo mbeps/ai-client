@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type { project } from "@/drizzle/schemas/project-schema";
 import type { TimedResource } from "@/types/shared/resource";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Database representation of a user project (chat group with shared system prompt) from the Drizzle schema.
@@ -10,4 +11,7 @@ import type { TimedResource } from "@/types/shared/resource";
  * @see {@link types/chat/chat-row.ts} for chats in this project
  * @author Maruf Bepary
  */
-export type ProjectRow = InferSelectModel<typeof project> & TimedResource;
+export type ProjectRow = InferSelectModel<typeof project> &
+  TimedResource & {
+    access?: SharedAccess;
+  };

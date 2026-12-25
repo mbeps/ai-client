@@ -551,4 +551,30 @@ describe("loadWorkflowContext", () => {
     expect(mockLoadEnabledUiTemplateSummaries).not.toHaveBeenCalled();
     expect(res.availableUiTemplates).toEqual([]);
   });
+
+  it("falls back to actor default chat model when shared workflow owner modelId fails for actor", async () => {
+    mockResolveProvider.mockRejectedValueOnce(new Error("Model not found"));
+
+    const res = await loadWorkflowContext({
+      userId: "actor-1",
+      ownerId: "owner-1",
+      workflowRow: {
+        id: "wf-shared",
+        name: "Shared Flow",
+        modelId: "owner-only-model",
+      },
+      nodes: [],
+    });
+
+    expect(mockResolveProvider).toHaveBeenCalledWith(
+      "actor-1",
+      "owner-only-model",
+      undefined,
+    );
+    expect(mockResolveDefaultProvider).toHaveBeenCalledWith(
+      "actor-1",
+      undefined,
+    );
+    expect(res.resolvedProvider?.modelId).toBe("gpt-4o");
+  });
 });

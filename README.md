@@ -73,6 +73,7 @@ AI Client is a full-featured conversational workspace with branching message tre
 
 ## Collaboration & Workspace Organisation
 
+- **Resource Sharing & Access Control** — Share chats, projects, agents, knowledge bases, workflows, prompts, and skills with other users by email using `viewer`, `user`, or `editor` roles. Collaborative chats show participant attribution, enforce single-flight generation, and keep secrets, provider keys, and MCP credentials strictly isolated to the acting user.
 - **Projects** — Organise related chats under shared workspaces with custom system prompts, bound knowledgebases, default tools, and scoped skills.
 - **Prompt Library** — Centralised CRUD interface for managing system and user prompt templates with group categorisation.
 - **Per-User Storage Quota (`MAX_STORAGE_MB`)** — Optional per-user storage limit measured in binary MiB across deduplicated physical attachment bytes and knowledge base documents. When full, the workspace locks down to `/settings/storage`, `/profile/*`, and sign-out while blocking uploads, mutating Server Actions, chat/webhook dispatches, and scheduled runs for that user until space is freed.

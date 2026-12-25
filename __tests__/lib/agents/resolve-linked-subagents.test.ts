@@ -11,6 +11,9 @@ vi.mock("@/drizzle/db", () => ({
     select: selectMock,
   },
 }));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
 
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {

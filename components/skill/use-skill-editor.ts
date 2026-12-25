@@ -274,9 +274,18 @@ function buildInitialSkillForm(skill?: Skill): SkillFormState {
 function buildSkillUpdatePayload(
   form: SkillFormState,
   filesToSave: SkillBundledFile[],
+  isOwner: boolean,
 ) {
   const cleanDisplay = form.displayName.trim();
   const cleanDesc = form.description.trim();
+  if (!isOwner) {
+    return {
+      displayName: cleanDisplay ? cleanDisplay : undefined,
+      description: cleanDesc ? cleanDesc : undefined,
+      content: form.content,
+      files: filesToSave,
+    };
+  }
   return {
     name: form.name.trim().toLowerCase(),
     displayName: cleanDisplay ? cleanDisplay : undefined,
@@ -366,11 +375,13 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
       return;
     }
 
+    const isOwner =
+      !initialSkill?.access || initialSkill.access.role === "owner";
     const saveVersion = editVersionRef.current;
     setSavingSettings(true);
     try {
       const filesToSave = updatedFiles ? updatedFiles : directory.files;
-      const payload = buildSkillUpdatePayload(formState, filesToSave);
+      const payload = buildSkillUpdatePayload(formState, filesToSave, isOwner);
       const res = await updateSkill(skillId, payload);
       if (!res.ok) {
         toast.error(res.error.message || "Failed to save skill");

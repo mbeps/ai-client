@@ -9,6 +9,7 @@ export interface EntityCardActionsProps {
   confirmDescription: string;
   onConfirmDelete: () => Promise<void> | void;
   isDeleting?: boolean;
+  hideDelete?: boolean;
   confirmLabel?: string;
   confirmLoadingLabel?: string;
 }

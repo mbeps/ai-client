@@ -289,6 +289,7 @@ describe("registerKnowledgebaseTool", () => {
       7,
       undefined,
       undefined,
+      undefined,
     );
     expect(result).toEqual({
       success: true,
@@ -327,6 +328,7 @@ describe("registerKnowledgebaseTool", () => {
       "nothing",
       "user-1",
       5,
+      undefined,
       undefined,
       undefined,
     );
@@ -377,6 +379,7 @@ describe("registerKnowledgebaseTool", () => {
       5,
       undefined,
       controller.signal,
+      undefined,
     );
   });
 

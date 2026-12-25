@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type { chat } from "@/drizzle/schemas/chat-schema";
 import type { TimedResource } from "@/types/shared/resource";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Database representation of a chat session from the Drizzle schema.
@@ -12,4 +13,7 @@ import type { TimedResource } from "@/types/shared/resource";
  * @see {@link types/message/message-row.ts} for individual message rows
  * @author Maruf Bepary
  */
-export type ChatRow = InferSelectModel<typeof chat> & TimedResource;
+export type ChatRow = InferSelectModel<typeof chat> &
+  TimedResource & {
+    access?: SharedAccess;
+  };

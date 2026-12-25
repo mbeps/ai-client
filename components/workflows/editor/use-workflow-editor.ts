@@ -128,7 +128,7 @@ export function useWorkflowEditor({
       return null;
     }
 
-    return buildWorkflowPayload({
+    const payload = buildWorkflowPayload({
       name: form.name,
       description: form.description,
       globalContext: form.globalContext,
@@ -145,6 +145,22 @@ export function useWorkflowEditor({
       nodes: form.nodes,
       edges: form.edges,
     });
+
+    // Non-owner editors may only submit EDITOR_FIELDS.workflow plus graph nodes/edges.
+    const isOwner = (form.access?.role ?? "owner") === "owner";
+    if (!isOwner) {
+      return {
+        name: payload.name,
+        description: payload.description,
+        globalContext: payload.globalContext,
+        reasoningEffort: payload.reasoningEffort,
+        requiresFileUpload: payload.requiresFileUpload,
+        nodes: payload.nodes,
+        edges: payload.edges,
+      };
+    }
+
+    return payload;
   };
 
   const syncRemappedGraphIds = async () => {

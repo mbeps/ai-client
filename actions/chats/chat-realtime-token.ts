@@ -2,12 +2,10 @@
 
 import { getClientSubscriptionToken } from "inngest/react";
 import { requireSession } from "@/lib/auth/require-session";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { chatChannel } from "@/lib/inngest/chat-channel";
 import { inngest } from "@/lib/inngest/client";
-import { fail } from "@/lib/result/fail";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -16,7 +14,7 @@ type ChatRealtimeToken = Awaited<ReturnType<typeof getClientSubscriptionToken>>;
 
 /**
  * Server action to mint an authorized subscription token for the chat Inngest Realtime channel.
- * Validates chat ownership before generating the token.
+ * Allows any user with `read` access on the chat (including viewers) to subscribe to live streams.
  *
  * @param chatId - UUID of the chat channel to generate a realtime subscription token for
  * @returns Client subscription token string wrapped in Result
@@ -26,13 +24,15 @@ export const getChatRealtimeToken = defineAction(
   async (chatId: string): Promise<Result<ChatRealtimeToken, CommonError>> => {
     const session = await requireSession();
 
-    const chatRow = await findOwnedChat(chatId, session.user.id);
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      chatId,
+      "read",
+    );
 
-    if (!chatRow) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Chat not found or access denied",
-      });
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     const ch = chatChannel({ chatId });

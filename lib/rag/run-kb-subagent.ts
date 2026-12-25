@@ -1,7 +1,7 @@
 import { generateText, isStepCount } from "ai";
 import { env } from "@/config/env";
 import { RAG_CONFIG } from "@/config/rag";
-import { filterOwnedKbIds } from "@/lib/knowledgebase/filter-owned-kb-ids";
+import { filterAccessibleKbIds } from "@/lib/knowledgebase/filter-accessible-kb-ids";
 import { getLogger } from "@/lib/logger";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
@@ -90,14 +90,16 @@ async function prefetchKbContext(
   query: string,
   userId: string,
   abortSignal?: AbortSignal,
+  trustedConfigKbIds?: readonly string[],
 ): Promise<{
   initialHits: InitialKbHit[];
   initialGraph: ExploreKbGraphResult;
 }> {
+  // targetKbIds are pre-authorized via filterAccessibleKbIds, so omit userId
+  // to avoid filtering out shared KB documents owned by the KB owner.
   const safeExplore = (exploreQuery?: string, padWithCatalog?: boolean) =>
     exploreKbGraph({
       kbIds: targetKbIds,
-      userId,
       ...(exploreQuery ? { query: exploreQuery } : {}),
       ...(padWithCatalog ? { padWithCatalog: true } : {}),
     }).catch((err) => {
@@ -120,7 +122,15 @@ async function prefetchKbContext(
   }
 
   const [initialHits, initialGraph] = await Promise.all([
-    hybridSearch(kbTarget, query, userId, 5, undefined, abortSignal),
+    hybridSearch(
+      kbTarget,
+      query,
+      userId,
+      5,
+      undefined,
+      abortSignal,
+      trustedConfigKbIds,
+    ),
     safeExplore(),
   ]);
 
@@ -138,18 +148,28 @@ async function prefetchKbContext(
 export async function runKbSubagent(
   params: RunKbSubagentParams,
 ): Promise<RunKbSubagentResult> {
-  const { query, targetKbIds, userId, model, contextWindow, abortSignal } =
-    params;
+  const {
+    query,
+    targetKbIds,
+    userId,
+    model,
+    contextWindow,
+    abortSignal,
+    trustedConfigKbIds,
+  } = params;
 
   const isFileReadMode = env.RAG_MODE === "file_read";
-  const ownedKbIds = await filterOwnedKbIds(userId, targetKbIds);
-  if (ownedKbIds.length === 0) {
+  const effectiveKbIds = await filterAccessibleKbIds(
+    userId,
+    targetKbIds,
+    trustedConfigKbIds,
+  );
+  if (effectiveKbIds.length === 0) {
     return {
       results: [],
       relatedDocuments: [],
     };
   }
-  const effectiveKbIds = ownedKbIds;
 
   const kbTarget =
     effectiveKbIds.length === 1 ? effectiveKbIds[0] : effectiveKbIds;
@@ -161,6 +181,7 @@ export async function runKbSubagent(
     query,
     userId,
     abortSignal,
+    trustedConfigKbIds,
   );
 
   const collectedCitations = new Map<
@@ -221,6 +242,7 @@ export async function runKbSubagent(
     isFileReadMode,
     contextWindow,
     abortSignal,
+    trustedConfigKbIds,
     docNodeMap,
     relatedDocMap,
     addCitation,

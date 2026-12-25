@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { skillFileSchema, skillSchema } from "@/schemas/skill/skill";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Represents a reference or helper file bundled alongside a skill's SKILL.md body.
@@ -17,7 +18,9 @@ export type SkillBundledFile = z.infer<typeof skillFileSchema>;
  * @see {@link schemas/skill/skill.ts} for Zod schema validation
  * @author Maruf Bepary
  */
-export type Skill = z.infer<typeof skillSchema>;
+export type Skill = z.infer<typeof skillSchema> & {
+  access?: SharedAccess;
+};
 
 /**
  * Lightweight summary of an available skill used in system prompt catalogs.

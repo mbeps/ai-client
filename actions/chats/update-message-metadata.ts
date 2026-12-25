@@ -1,11 +1,12 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { MAX_MESSAGE_METADATA_LENGTH } from "@/schemas/chat/chat";
@@ -13,7 +14,7 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 /**
- * Updates message metadata after validating user ownership of chat.
+ * Updates message metadata after verifying editor or owner access on the chat.
  *
  * @param messageId - Message identifier to update
  * @param metadata - New metadata JSON string or null
@@ -48,20 +49,29 @@ export const updateMessageMetadata = defineAction(
       });
     }
 
-    // Ensure the message belongs to a chat owned by the user
     const [row] = await db
       .select({
         messageId: message.id,
+        chatId: message.chatId,
       })
       .from(message)
-      .innerJoin(chat, eq(message.chatId, chat.id))
-      .where(and(eq(message.id, messageId), eq(chat.userId, session.user.id)));
+      .where(eq(message.id, messageId));
 
     if (!row) {
       return fail({
-        code: ERROR_CODE.UNAUTHORIZED,
-        message: "Unauthorized",
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
       });
+    }
+
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      row.chatId,
+      "update",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     await db.update(message).set({ metadata }).where(eq(message.id, messageId));

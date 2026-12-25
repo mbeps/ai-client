@@ -1,8 +1,13 @@
+import type { SharedAccess } from "@/types/sharing/shared-access";
+
 /** Props for {@link WorkflowEditorHeader}. */
 export interface WorkflowEditorHeaderProps {
   isNew: boolean;
   name: string;
   nodeCount: number;
+  access?: SharedAccess;
+  canRun?: boolean;
+  canSave?: boolean;
   runDialogOpen: boolean;
   onRunDialogOpenChange: (open: boolean) => void;
   requiresFileUpload: boolean;

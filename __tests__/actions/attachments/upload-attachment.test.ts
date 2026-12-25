@@ -69,6 +69,16 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const mockLockAndCheck = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock("@/lib/storage/current-user-storage", () => ({
   isCurrentUserStorageFull: vi.fn().mockResolvedValue(false),
@@ -111,7 +121,11 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.delete.mockReturnValue(chainable);
-    chainable.for.mockResolvedValue([{ chatUserId: "user-1" }]);
+    chainable.for.mockResolvedValue([{ chatId: "chat-1" }]);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     chainable.transaction.mockImplementation(
       async (cb: (tx: unknown) => unknown) => cb(chainable),
     );
@@ -223,7 +237,11 @@ describe("uploadAttachment — DB-first ordering with compensation (T2.5)", () =
       }),
     });
 
-    chainable.for.mockResolvedValueOnce([{ chatUserId: "other-user" }]);
+    chainable.for.mockResolvedValueOnce([{ chatId: "chat-other" }]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res2 = await uploadAttachment(makeFormData());
     expect(res2).toEqual({
       ok: false,

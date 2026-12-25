@@ -11,6 +11,7 @@ import {
   Network,
   Settings,
   Shield,
+  Users,
   Wrench,
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
@@ -42,12 +43,15 @@ import {
 import { SkillsConfigTab } from "@/components/shared/skills-config-tab";
 import { SubagentsConfigTab } from "@/components/shared/subagents-config-tab";
 import { ToolsConfigTab } from "@/components/shared/tools-config-tab";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { can } from "@/lib/permissions/can";
 import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
@@ -150,6 +154,8 @@ function useProjectChats(projectId: string) {
 type ProjectPageTabsProps = {
   projectId: string;
   projectName: string;
+  isOwner: boolean;
+  canUpdate: boolean;
   tab: string;
   onTabChange: (tab: string) => void;
   projectChats: ReturnType<typeof useProjectChats>;
@@ -173,6 +179,8 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
   const {
     projectId,
     projectName,
+    isOwner,
+    canUpdate,
     tab,
     onTabChange,
     projectChats,
@@ -184,25 +192,28 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
   } = props;
 
   const agents = useAppStore((state) => state.agents);
-  return (
-    <SidebarTabs value={tab} onValueChange={onTabChange} className="w-full">
-      <SidebarTabsList
-        items={[
-          {
-            value: "chats",
-            label: "Chats",
-            icon: <MessageSquare className="mr-2 h-4 w-4" />,
-          },
+  const tabItems = [
+    {
+      value: "chats",
+      label: "Chats",
+      icon: <MessageSquare className="mr-2 h-4 w-4" />,
+    },
+    ...(isOwner
+      ? [
           {
             value: "knowledge",
             label: "Knowledge",
             icon: <Library className="mr-2 h-4 w-4" />,
           },
-          {
-            value: "memory",
-            label: "Memory",
-            icon: <Brain className="mr-2 h-4 w-4" />,
-          },
+        ]
+      : []),
+    {
+      value: "memory",
+      label: "Memory",
+      icon: <Brain className="mr-2 h-4 w-4" />,
+    },
+    ...(canUpdate
+      ? [
           {
             value: "prompt",
             label: "Prompt",
@@ -213,6 +224,10 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
             label: "Settings",
             icon: <Settings className="mr-2 h-4 w-4" />,
           },
+        ]
+      : []),
+    ...(isOwner
+      ? [
           {
             value: "tools",
             label: "Tools",
@@ -229,12 +244,29 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
             icon: <Network className="mr-2 h-4 w-4" />,
           },
           {
+            value: "sharing",
+            label: "Sharing",
+            icon: <Users className="mr-2 h-4 w-4" />,
+          },
+          {
             value: "danger",
             label: "Danger Zone",
             icon: <Shield className="mr-2 h-4 w-4" />,
           },
-        ]}
-      />
+        ]
+      : []),
+  ];
+  const resolvedTab = tabItems.some((item) => item.value === tab)
+    ? tab
+    : "chats";
+
+  return (
+    <SidebarTabs
+      value={resolvedTab}
+      onValueChange={onTabChange}
+      className="w-full"
+    >
+      <SidebarTabsList items={tabItems} />
 
       <SidebarTabsContent value="chats">
         <EntityChatsTab
@@ -357,16 +389,24 @@ function ProjectPageTabs(props: ProjectPageTabsProps) {
         />
       </SidebarTabsContent>
 
-      <SidebarTabsContent value="danger">
-        <DangerZoneCard
-          description="Irreversible actions for this project."
-          consequences="Deleting this project will permanently remove it. Chats will be dissociated but not deleted. This action cannot be undone."
-          confirmTitle={`Delete "${projectName}"?`}
-          confirmDescription="This will permanently delete this project. Associated chats and data will remain accessible. This action cannot be undone."
-          onDelete={deletion.handleDelete}
-          isDeleting={deletion.deleting}
-        />
-      </SidebarTabsContent>
+      {isOwner && (
+        <SidebarTabsContent value="sharing">
+          <SharingPanel kind="project" id={projectId} />
+        </SidebarTabsContent>
+      )}
+
+      {isOwner && (
+        <SidebarTabsContent value="danger">
+          <DangerZoneCard
+            description="Irreversible actions for this project."
+            consequences="Deleting this project will permanently remove it. Chats will be dissociated but not deleted. This action cannot be undone."
+            confirmTitle={`Delete "${projectName}"?`}
+            confirmDescription="This will permanently delete this project. Associated chats and data will remain accessible. This action cannot be undone."
+            onDelete={deletion.handleDelete}
+            isDeleting={deletion.deleting}
+          />
+        </SidebarTabsContent>
+      )}
     </SidebarTabs>
   );
 }
@@ -429,6 +469,8 @@ export default function ProjectPage() {
     notFound();
   }
 
+  const router = useRouter();
+  const loadProjects = useAppStore((state) => state.loadProjects);
   const { project, mcpServers, skills, normalizedKnowledgebases, isLoading } =
     useProjectPageResources(projectId);
 
@@ -452,20 +494,41 @@ export default function ProjectPage() {
     notFound();
   }
 
+  const role = project.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "project", "update");
+  const canUse = can(role, "project", "use");
+
   return (
     <PageContainer className="space-y-6">
       <EntityDetailHeader
         icon={<FolderKanban className="text-primary h-8 w-8" />}
         title={project.name}
         description={project.description}
-        actionLabel="New Chat"
-        actionIcon={<MessageSquarePlus className="h-4 w-4" />}
-        onAction={projectChats.handleNewChat}
+        actionLabel={canUse ? "New Chat" : undefined}
+        actionIcon={
+          canUse ? <MessageSquarePlus className="h-4 w-4" /> : undefined
+        }
+        onAction={canUse ? projectChats.handleNewChat : undefined}
       />
+
+      {!isOwner && project.access && (
+        <SharedResourceBanner
+          kind="project"
+          id={projectId}
+          access={project.access}
+          onLeft={() => {
+            void loadProjects();
+            router.push(ROUTES.PROJECTS.path);
+          }}
+        />
+      )}
 
       <ProjectPageTabs
         projectId={projectId}
         projectName={project.name}
+        isOwner={isOwner}
+        canUpdate={canUpdate}
         tab={tab}
         onTabChange={setTab}
         projectChats={projectChats}

@@ -45,4 +45,10 @@ export type Message = Omit<
    * Empty array if no attachments; undefined if not yet loaded from database.
    */
   attachments?: Attachment[];
+
+  /**
+   * Author user ID for user messages in collaborative chats.
+   * Null or undefined for legacy rows (treated as chat owner) or deleted users.
+   */
+  authorUserId?: string | null;
 };

@@ -49,6 +49,21 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
+
 const mockParser = vi.hoisted(() => ({
   createSkillZip: vi.fn().mockReturnValue(Buffer.from("fake-zip-binary")),
   extractSkillFromZip: vi.fn().mockReturnValue({
@@ -82,6 +97,7 @@ vi.mock("@/lib/skills/sanitize-skill-slug", () => ({
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { SKILL_BODY_MAX_BYTES, SKILL_BUNDLE_MAX_BYTES } from "@/config/skills";
@@ -113,7 +129,23 @@ const SAMPLE_SKILL = {
 
 describe("Agent Skill Server Actions", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mockParser.createSkillZip.mockReturnValue(Buffer.from("fake-zip-binary"));
+    mockParser.extractSkillFromZip.mockReturnValue({
+      name: "zip-skill",
+      displayName: "Zip Skill",
+      description: "Extracted from zip",
+      content: "# Zip Skill",
+      files: [],
+    });
+    mockParser.parseSkillMarkdown.mockReturnValue({
+      name: "md-skill",
+      displayName: "MD Skill",
+      description: "Extracted from MD",
+      content: "# MD Skill",
+      files: [],
+    });
+    mockParser.sanitizeSkillSlug.mockImplementation((slug: string) => slug);
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
@@ -129,6 +161,15 @@ describe("Agent Skill Server Actions", () => {
     chainable.transaction.mockImplementation(
       async (fn: (tx: typeof chainable) => Promise<unknown>) => fn(chainable),
     );
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    mockListSharedRows.mockResolvedValue([]);
+    vi.mocked(requireSession).mockResolvedValue({
+      user: { id: "user-1", name: "Test User", email: "test@example.com" },
+      session: { id: "session-1" },
+    } as Awaited<ReturnType<typeof requireSession>>);
   });
 
   describe("createSkill", () => {
@@ -240,6 +281,62 @@ describe("Agent Skill Server Actions", () => {
         error: expect.objectContaining({ code: "NOT_FOUND", message: "Not Found" }),
       });
     });
+
+    it("returns requireAccess error when caller lacks read permission", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+
+      const res = await getSkill(SKILL_ID);
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+    });
+
+    it("returns shared skill with owner name and access metadata for non-owners", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "viewer", ownerId: "owner-2" },
+      });
+      chainable.where
+        .mockReturnValueOnce(chainable)
+        .mockResolvedValueOnce([{ name: "Alex" }]);
+      chainable.limit.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2" },
+      ]);
+
+      const res = await getSkill(SKILL_ID);
+      expect(res).toEqual({
+        ok: true,
+        value: expect.objectContaining({
+          id: SKILL_ID,
+          access: { role: "viewer", ownerId: "owner-2", ownerName: "Alex" },
+        }),
+      });
+    });
+
+    it("falls back ownerName to 'Unknown' when owner row is missing", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+      chainable.where
+        .mockReturnValueOnce(chainable)
+        .mockResolvedValueOnce([]);
+      chainable.limit.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2" },
+      ]);
+
+      const res = await getSkill(SKILL_ID);
+      expect(res).toEqual({
+        ok: true,
+        value: expect.objectContaining({
+          access: { role: "editor", ownerId: "owner-2", ownerName: "Unknown" },
+        }),
+      });
+    });
   });
 
   describe("listSkills", () => {
@@ -286,6 +383,20 @@ describe("Agent Skill Server Actions", () => {
         ok: false,
         error: expect.objectContaining({ code: "NOT_FOUND", message: "Not Found" }),
       });
+    });
+
+    it("returns FORBIDDEN when a non-owner attempts to toggle a shared skill", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+
+      const res = await toggleSkillEnabled(SKILL_ID, false);
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+      expect(chainable.update).not.toHaveBeenCalled();
     });
   });
 
@@ -406,6 +517,25 @@ describe("Agent Skill Server Actions", () => {
       expect(chainable.returning).not.toHaveBeenCalled();
     });
 
+    it("ignores keys explicitly set to undefined when checking editor field allowlist", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+      chainable.limit.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2" },
+      ]);
+      chainable.returning.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2", displayName: "Edited" },
+      ]);
+
+      const res = await updateSkill(SKILL_ID, {
+        displayName: "Edited",
+        enabled: undefined,
+      });
+      expect(res.ok).toBe(true);
+    });
+
     it("returns 'Not Found' when the write returns no row", async () => {
       chainable.limit.mockResolvedValueOnce([SAMPLE_SKILL]);
       chainable.returning.mockResolvedValueOnce([]);
@@ -415,6 +545,54 @@ describe("Agent Skill Server Actions", () => {
         ok: false,
         error: expect.objectContaining({ code: "NOT_FOUND", message: "Not Found" }),
       });
+    });
+
+    it("returns requireAccess error when caller lacks update permission", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+
+      const res = await updateSkill(SKILL_ID, { displayName: "Nope" });
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+    });
+
+    it("rejects owner-only fields when an editor updates a shared skill", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+
+      const res = await updateSkill(SKILL_ID, {
+        displayName: "Allowed",
+        enabled: false,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("FORBIDDEN");
+      }
+    });
+
+    it("allows an editor to update allowlisted content fields against ownerId", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+      chainable.limit.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2" },
+      ]);
+      chainable.returning.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2", displayName: "Edited" },
+      ]);
+
+      const res = await updateSkill(SKILL_ID, {
+        displayName: "Edited",
+        content: "Updated instructions",
+      });
+      expect(res.ok).toBe(true);
     });
   });
 
@@ -501,6 +679,25 @@ describe("Agent Skill Server Actions", () => {
       expect(res).toEqual({
         ok: false,
         error: expect.objectContaining({ code: "NOT_FOUND", message: "Not Found" }),
+      });
+    });
+
+    it("returns FORBIDDEN when a non-owner attempts to export a shared skill", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: "owner-2" },
+      });
+      chainable.where
+        .mockReturnValueOnce(chainable)
+        .mockResolvedValueOnce([{ name: "Alex" }]);
+      chainable.limit.mockResolvedValueOnce([
+        { ...SAMPLE_SKILL, userId: "owner-2" },
+      ]);
+
+      const res = await exportSkillZip(SKILL_ID);
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
       });
     });
   });

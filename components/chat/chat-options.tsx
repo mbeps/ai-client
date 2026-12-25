@@ -7,6 +7,8 @@ import {
   FileText,
   FolderOutput,
   GitFork,
+  LogOut,
+  Share2,
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -14,18 +16,21 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
 import { MoveChatDialog } from "@/components/shared/move-chat-dialog";
+import { ShareChatDialog } from "@/components/sharing/share-chat-dialog";
+import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { getChatHref } from "@/lib/chat/get-chat-href";
 import { exportChatToMarkdown } from "@/lib/data-transfer/export-chat-markdown";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
+import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
 /**
- * Options menu for a chat, providing Rename, Move, and Delete actions.
- * Shares logic between the ChatCard and the global header.
- * Automatically handles navigation to the chat list after deletion.
+ * Options menu for a chat, role-gated by `chat.access?.role ?? "owner"`.
+ * Owners see Share, Rename, Move, Export, and Delete; non-owners see
+ * role-permitted actions plus Duplicate to my chats and Leave share.
  *
  * @param props.chat - The chat entity to manage.
  */
@@ -42,7 +47,23 @@ export function ChatOptions({
 }) {
   const router = useRouter();
   const [showMove, setShowMove] = useState(false);
+  const [showShare, setShowShare] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
+  const { leaveShare, isLeaving } = useLeaveShare({
+    kind: "chat",
+    id: chat.id,
+    label: "chat",
+    onLeft: () => {
+      router.push(redirectPath);
+      router.refresh();
+    },
+  });
+
+  const role = chat.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "chat", "update");
+  const canDelete = can(role, "chat", "delete");
+  const canShare = can(role, "chat", "share");
 
   const renameChatDb = useAppStore((state) => state.renameChatDb);
   const deleteChatDb = useAppStore((state) => state.deleteChatDb);
@@ -83,11 +104,24 @@ export function ChatOptions({
   });
 
   const items = [
-    {
-      label: "Rename",
-      icon: <Edit2 className="mr-2 h-4 w-4" />,
-      onClick: () => setShowRename(true),
-    },
+    ...(canShare && !chat.workflowId
+      ? [
+          {
+            label: "Share",
+            icon: <Share2 className="mr-2 h-4 w-4" />,
+            onClick: () => setShowShare(true),
+          },
+        ]
+      : []),
+    ...(canUpdate
+      ? [
+          {
+            label: "Rename",
+            icon: <Edit2 className="mr-2 h-4 w-4" />,
+            onClick: () => setShowRename(true),
+          },
+        ]
+      : []),
     ...(chat.workflowId
       ? []
       : [
@@ -101,48 +135,71 @@ export function ChatOptions({
               ]
             : []),
           {
-            label: "Duplicate Chat",
+            label: isOwner ? "Duplicate Chat" : "Duplicate to my chats",
             icon: <Copy className="mr-2 h-4 w-4" />,
             onClick: () => void handleDuplicate(),
             disabled: isDuplicating,
           },
-          {
-            label: "Move Chat",
-            icon: <FolderOutput className="mr-2 h-4 w-4" />,
-            onClick: () => setShowMove(true),
-          },
-          {
-            label: "Export Chat",
-            icon: <Download className="mr-2 h-4 w-4" />,
-            subItems: [
-              {
-                label: "JSON",
-                mobileLabel: "Export as JSON",
-                icon: <FileJson className="mr-2 h-4 w-4" />,
-                onClick: () =>
-                  void exportEntityToJson(
-                    { sections: ["chats"], filters: { chatIds: [chat.id] } },
-                    "chat",
-                    chat.title,
-                  ),
-              },
-              {
-                label: "Markdown",
-                mobileLabel: "Export as Markdown",
-                icon: <FileText className="mr-2 h-4 w-4" />,
-                onClick: () => void exportChatToMarkdown(chat.id, chat.title),
-              },
-            ],
-          },
+          ...(isOwner
+            ? [
+                {
+                  label: "Move Chat",
+                  icon: <FolderOutput className="mr-2 h-4 w-4" />,
+                  onClick: () => setShowMove(true),
+                },
+                {
+                  label: "Export Chat",
+                  icon: <Download className="mr-2 h-4 w-4" />,
+                  subItems: [
+                    {
+                      label: "JSON",
+                      mobileLabel: "Export as JSON",
+                      icon: <FileJson className="mr-2 h-4 w-4" />,
+                      onClick: () =>
+                        void exportEntityToJson(
+                          {
+                            sections: ["chats"],
+                            filters: { chatIds: [chat.id] },
+                          },
+                          "chat",
+                          chat.title,
+                        ),
+                    },
+                    {
+                      label: "Markdown",
+                      mobileLabel: "Export as Markdown",
+                      icon: <FileText className="mr-2 h-4 w-4" />,
+                      onClick: () =>
+                        void exportChatToMarkdown(chat.id, chat.title),
+                    },
+                  ],
+                },
+              ]
+            : []),
         ]),
-
-    {
-      label: "Delete Chat",
-      icon: <Trash2 className="mr-2 h-4 w-4" />,
-      onClick: () => setShowDelete(true),
-      isDestructive: true,
-      separator: true,
-    },
+    ...(!isOwner
+      ? [
+          {
+            label: "Leave share",
+            icon: <LogOut className="mr-2 h-4 w-4" />,
+            onClick: () => void leaveShare(),
+            disabled: isLeaving,
+            isDestructive: true,
+            separator: true,
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            label: "Delete Chat",
+            icon: <Trash2 className="mr-2 h-4 w-4" />,
+            onClick: () => setShowDelete(true),
+            isDestructive: true,
+            separator: true,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -164,13 +221,21 @@ export function ChatOptions({
         deleteTitle="Delete Chat"
         trigger={trigger}
       />
-      {!chat.workflowId && (
-        <MoveChatDialog
-          isOpen={showMove}
-          onClose={() => setShowMove(false)}
-          chatId={chat.id}
-          currentProjectId={chat.projectId}
-        />
+      {!chat.workflowId && isOwner && (
+        <>
+          <MoveChatDialog
+            isOpen={showMove}
+            onClose={() => setShowMove(false)}
+            chatId={chat.id}
+            currentProjectId={chat.projectId}
+          />
+          <ShareChatDialog
+            chatId={chat.id}
+            chatTitle={chat.title}
+            open={showShare}
+            onOpenChange={setShowShare}
+          />
+        </>
       )}
     </>
   );

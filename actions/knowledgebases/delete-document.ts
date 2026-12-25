@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { cleanupDeletedKbDocuments } from "@/lib/storage/delete-kb-documents";
@@ -42,12 +43,7 @@ export const deleteDocument = defineAction(
     const [doc] = await db
       .select()
       .from(kbDocument)
-      .where(
-        and(
-          eq(kbDocument.id, validated.documentId),
-          eq(kbDocument.userId, session.user.id),
-        ),
-      );
+      .where(eq(kbDocument.id, validated.documentId));
 
     if (!doc) {
       return fail({
@@ -56,14 +52,17 @@ export const deleteDocument = defineAction(
       });
     }
 
-    await db
-      .delete(kbDocument)
-      .where(
-        and(
-          eq(kbDocument.id, validated.documentId),
-          eq(kbDocument.userId, session.user.id),
-        ),
-      );
+    const kbAccess = await requireAccess(
+      session.user.id,
+      "knowledgebase",
+      doc.kbId,
+      "update",
+    );
+    if (!kbAccess.ok) {
+      return kbAccess;
+    }
+
+    await db.delete(kbDocument).where(eq(kbDocument.id, validated.documentId));
 
     await cleanupDeletedKbDocuments([doc]);
 

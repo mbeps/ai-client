@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { chat, message } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -11,6 +11,7 @@ import {
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { forkChatSchema } from "@/schemas/chat/chat";
@@ -49,6 +50,7 @@ function collectAncestorChain(
 /**
  * Forks a chat from a specific persisted message, copying the exact ancestor
  * chain up to that message and linking both chats into a shared fork group.
+ * Non-owners fork into their own independent chat without mutating the source chat.
  */
 export const forkChat = defineAction(
   async (input: {
@@ -68,11 +70,22 @@ export const forkChat = defineAction(
 
     const { chatId, messageId, title } = parsed.data;
 
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      chatId,
+      "read",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
+    }
+    const isOwner = accessResult.value.role === "owner";
+
     return db.transaction(async (tx) => {
       const [sourceChat] = await tx
         .select()
         .from(chat)
-        .where(and(eq(chat.id, chatId), eq(chat.userId, session.user.id)))
+        .where(eq(chat.id, chatId))
         .for("share");
 
       if (!sourceChat) {
@@ -102,8 +115,10 @@ export const forkChat = defineAction(
         });
       }
 
-      const forkGroupId = sourceChat.forkGroupId ?? crypto.randomUUID();
-      if (!sourceChat.forkGroupId) {
+      const forkGroupId = isOwner
+        ? (sourceChat.forkGroupId ?? crypto.randomUUID())
+        : null;
+      if (isOwner && !sourceChat.forkGroupId && forkGroupId) {
         await tx
           .update(chat)
           .set({ forkGroupId })

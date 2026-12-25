@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { promptModeSchema, promptSchema } from "@/schemas/prompt/prompt";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /** Controls which global prompt shortcuts are available within an owner scope. */
 export type PromptMode = z.output<typeof promptModeSchema>;
@@ -15,4 +16,6 @@ export type PromptMode = z.output<typeof promptModeSchema>;
  * @see {@link types/prompt/prompt-row.ts} for database representation
  * @author Maruf Bepary
  */
-export type Prompt = z.infer<typeof promptSchema>;
+export type Prompt = z.infer<typeof promptSchema> & {
+  access?: SharedAccess;
+};

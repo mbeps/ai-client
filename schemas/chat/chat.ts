@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
+import { ROLES } from "@/config/permissions";
 import { PROMPTS } from "@/config/prompts";
 import { tryParseJson } from "@/lib/app-tools/normalise-tool-input";
 import {
@@ -139,6 +140,13 @@ export const chatSchema = z.object({
   createdAt: dateField.optional(),
   updatedAt: z.date(),
   currentLeafId: idField.nullable(),
+  access: z
+    .object({
+      role: z.enum([...ROLES, "owner"]),
+      ownerId: z.string(),
+      ownerName: z.string(),
+    })
+    .optional(),
 });
 
 /**

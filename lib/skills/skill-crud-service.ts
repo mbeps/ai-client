@@ -11,6 +11,7 @@ import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWo
 import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { listSharedRows } from "@/lib/permissions/list-shared-rows";
 import { assertNameAvailable } from "@/lib/skills/skill-name-availability";
 import { resolveSkillRow } from "@/lib/skills/skill-service";
 import type { createSkillSchema } from "@/schemas/skill/skill";
@@ -30,11 +31,24 @@ import type { SkillRow } from "@/types/skill/skill-row";
  * @author Maruf Bepary
  */
 export async function listSkillsForUser(userId: string): Promise<SkillRow[]> {
-  return db
-    .select()
-    .from(skill)
-    .where(eq(skill.userId, userId))
-    .orderBy(desc(skill.updatedAt)) as Promise<SkillRow[]>;
+  const [ownRows, sharedRows] = await Promise.all([
+    db
+      .select()
+      .from(skill)
+      .where(eq(skill.userId, userId))
+      .orderBy(desc(skill.updatedAt)) as Promise<SkillRow[]>,
+    listSharedRows("skill", userId),
+  ]);
+
+  return [
+    ...ownRows,
+    ...sharedRows.map(({ entity, access }) => ({
+      ...(entity as unknown as SkillRow),
+      access,
+    })),
+  ].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  );
 }
 
 /**

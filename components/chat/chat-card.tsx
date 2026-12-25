@@ -5,6 +5,7 @@ import { MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { ChatOptions } from "@/components/chat/chat-options";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { getChatHref } from "@/lib/chat/get-chat-href";
 import type { Chat } from "@/types/chat/chat";
@@ -56,9 +57,16 @@ export function ChatCard({ chat, onViewForks }: ChatCardProps) {
             <MessageSquare className="text-primary h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="truncate leading-tight font-semibold">
-              {chat.title}
-            </h3>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate leading-tight font-semibold">
+                {chat.title}
+              </h3>
+              {chat.access && (
+                <Badge variant="secondary" className="shrink-0 text-[10px]">
+                  Shared by {chat.access.ownerName}
+                </Badge>
+              )}
+            </div>
             <p className="text-muted-foreground truncate text-xs">
               <span>
                 {chat.projectId

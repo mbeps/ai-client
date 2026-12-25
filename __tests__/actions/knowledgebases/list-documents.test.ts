@@ -23,6 +23,15 @@ vi.mock("@/drizzle/db", () => ({
     select: mockDbSelect,
   },
 }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -50,10 +59,9 @@ describe("listDocuments", () => {
   });
 
   it("returns NOT_FOUND error when knowledgebase is not found or not owned by user", async () => {
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([]),
-      }),
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
     });
 
     const result = await listDocuments(KB_ID);
@@ -64,13 +72,6 @@ describe("listDocuments", () => {
   });
 
   it("computes relationCount from inbound and outbound edges in kbDocumentRelation", async () => {
-    // 1. KB check query
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([{ id: KB_ID }]),
-      }),
-    });
-
     const mockDocs = [
       {
         id: "doc-1",
@@ -158,12 +159,6 @@ describe("listDocuments", () => {
   });
 
   it("handles empty relations list by returning relationCount 0 for all documents", async () => {
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValueOnce({
-        where: vi.fn().mockResolvedValueOnce([{ id: KB_ID }]),
-      }),
-    });
-
     const mockDocs = [
       {
         id: "doc-1",

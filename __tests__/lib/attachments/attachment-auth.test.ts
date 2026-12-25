@@ -23,6 +23,11 @@ const chainable = vi.hoisted(() => {
   return c;
 });
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -68,6 +73,66 @@ describe("requireUserAttachment auth guard", () => {
 
   it("throws 'Not Found' when attachment does not exist or belongs to another user", async () => {
     chainable.where.mockResolvedValueOnce([]);
+
+    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+  });
+
+  it("allows a non-uploader when they have read access to the attachment's chat", async () => {
+    const mockRow = {
+      id: VALID_UUID,
+      userId: "user-other",
+      messageId: "msg-1",
+      name: "shared.pdf",
+      mimeType: "application/pdf",
+      size: 512,
+      key: "attachments/user-other/shared.pdf",
+    };
+    chainable.where
+      .mockResolvedValueOnce([mockRow])
+      .mockResolvedValueOnce([{ chatId: "chat-shared" }]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "user-other" },
+    });
+
+    const result = await requireUserAttachment(VALID_UUID);
+    expect(result).toEqual({ userId: "user-1", attachment: mockRow });
+    expect(mockRequireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "chat",
+      "chat-shared",
+      "read",
+    );
+  });
+
+  it("throws 'Not Found' for a non-uploader when attachment has no messageId", async () => {
+    chainable.where.mockResolvedValueOnce([
+      { id: VALID_UUID, userId: "user-other", messageId: null },
+    ]);
+
+    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+  });
+
+  it("throws 'Not Found' for a non-uploader when parent message is missing", async () => {
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: VALID_UUID, userId: "user-other", messageId: "msg-missing" },
+      ])
+      .mockResolvedValueOnce([]);
+
+    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+  });
+
+  it("throws 'Not Found' for a non-uploader without read access to the chat", async () => {
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: VALID_UUID, userId: "user-other", messageId: "msg-1" },
+      ])
+      .mockResolvedValueOnce([{ chatId: "chat-private" }]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
   });
