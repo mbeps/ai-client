@@ -3,6 +3,7 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import * as graphPersistence from "@/lib/workflows/workflow-graph-persistence";
 
 const {
+  mockRequireAccess,
   mockInsertReturning,
   mockInsertValues,
   mockUpdateReturning,
@@ -17,6 +18,7 @@ const {
   mockWithSubagentLinkLock,
   mockDb,
 } = vi.hoisted(() => {
+  const mockRequireAccess = vi.fn();
   const mockInsertReturning = vi.fn();
   const mockInsertValues = vi.fn(() => ({ returning: mockInsertReturning }));
   const mockUpdateReturning = vi.fn();
@@ -41,6 +43,7 @@ const {
     ),
   };
   return {
+    mockRequireAccess,
     mockInsertReturning,
     mockInsertValues,
     mockUpdateReturning,
@@ -58,6 +61,9 @@ const {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: mockDb }));
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: (...args: unknown[]) => mockRequireAccess(...args),
+}));
 vi.mock("@/lib/workflows/assert-workflow-agents-owned", () => ({
   assertWorkflowAgentsOwned: (...args: unknown[]) =>
     mockAssertWorkflowAgentsOwned(...args),
@@ -121,6 +127,10 @@ const SAMPLE_WF = {
 describe("workflow-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: USER_ID },
+    });
     mockAssertWorkflowAgentsOwned.mockResolvedValue(true);
     mockAssertWorkflowKbsOwned.mockResolvedValue(true);
     mockValidateTargetSubagentIds.mockResolvedValue({ ok: true, value: true });
@@ -745,6 +755,92 @@ describe("workflow-service", () => {
         undefined,
         mockDb,
       );
+    });
+
+    it("enforces editor permissions and unchanged node references for non-owners", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+      });
+      const denied = await updateWorkflowForUser("editor-1", WF_ID, {
+        name: "Nope",
+      });
+      expect(denied).toEqual({
+        ok: false,
+        error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+      });
+
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: USER_ID },
+      });
+      const badField = await updateWorkflowForUser("editor-1", WF_ID, {
+        modelId: "other-model",
+      });
+      expect(badField.ok).toBe(false);
+      if (!badField.ok) {
+        expect(badField.error.code).toBe(ERROR_CODE.FORBIDDEN);
+        expect(badField.error.message).toContain("modelId");
+      }
+
+      const existingNode = {
+        id: NODE_A,
+        type: "ai_step" as const,
+        name: "Step",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "ai_step" as const,
+          variableName: "s1",
+          agentId: SUB_ID,
+          prompt: "Old",
+          mcpServerIds: [],
+          toolIds: [],
+          requiresReview: false,
+        },
+      };
+
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: USER_ID },
+      });
+      mockSelectWhere.mockResolvedValueOnce([existingNode]);
+      const badRef = await updateWorkflowForUser("editor-1", WF_ID, {
+        nodes: [
+          {
+            ...existingNode,
+            data: {
+              ...existingNode.data,
+              agentId: "44444444-4444-4444-8444-444444444444",
+            },
+          },
+        ],
+        edges: [],
+      });
+      expect(badRef.ok).toBe(false);
+      if (!badRef.ok) {
+        expect(badRef.error.code).toBe(ERROR_CODE.FORBIDDEN);
+      }
+
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: USER_ID },
+      });
+      mockSelectWhere
+        .mockResolvedValueOnce([existingNode])
+        .mockResolvedValueOnce([]);
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
+      const okEdit = await updateWorkflowForUser("editor-1", WF_ID, {
+        name: "Renamed by editor",
+        nodes: [
+          {
+            ...existingNode,
+            data: { ...existingNode.data, prompt: "New prompt" },
+          },
+        ],
+        edges: [],
+      });
+      expect(okEdit.ok).toBe(true);
+      expect(mockSyncWorkflowSchedules).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,12 +1,13 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
@@ -38,10 +39,20 @@ export const renameWorkflow = defineAction(
       });
     }
 
+    const accessRes = await requireAccess(
+      session.user.id,
+      "workflow",
+      id,
+      "update",
+    );
+    if (!accessRes.ok) {
+      return accessRes;
+    }
+
     const [updated] = await db
       .update(workflow)
       .set({ name: parsed.data.name, updatedAt: new Date() })
-      .where(and(eq(workflow.id, id), eq(workflow.userId, session.user.id)))
+      .where(eq(workflow.id, id))
       .returning();
 
     if (!updated) {

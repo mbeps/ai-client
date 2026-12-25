@@ -4,10 +4,11 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
-import { workflow, workflowRun } from "@/drizzle/schemas/workflow-schema";
+import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { createWorkflowRunSchema } from "@/schemas/workflows/workflow";
@@ -39,19 +40,14 @@ export const createWorkflowRun = defineAction(
     }
     const validated = parsed.data;
 
-    const workflows = await db
-      .select({ id: workflow.id })
-      .from(workflow)
-      .where(
-        and(
-          eq(workflow.id, validated.workflowId),
-          eq(workflow.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-
-    if (!workflows[0]) {
-      return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });
+    const accessRes = await requireAccess(
+      session.user.id,
+      "workflow",
+      validated.workflowId,
+      "use",
+    );
+    if (!accessRes.ok) {
+      return accessRes;
     }
 
     const uniqueAttachmentIds = [...new Set(validated.inputAttachmentIds)];

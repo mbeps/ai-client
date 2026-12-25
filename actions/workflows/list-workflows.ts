@@ -5,48 +5,92 @@ import { db } from "@/drizzle/db";
 import { workflow, workflowNode } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { defineAction } from "@/lib/factories/define-action";
+import { listSharedRows } from "@/lib/permissions/list-shared-rows";
 import { ok } from "@/lib/result/ok";
+import type { WorkflowRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 import type { WorkflowItem } from "@/types/workflows/workflow";
 
 /**
- * Lists all workflows owned by the authenticated user enriched with node counts and trigger flags.
+ * Lists all workflows owned by or shared with the authenticated user,
+ * enriched with node counts and trigger flags. Shared rows carry `access`
+ * and never include `webhookSecret`.
  */
 export const listWorkflows = defineAction(
   async (): Promise<Result<WorkflowItem[], CommonError>> => {
     const session = await requireSession();
 
-    const rows = await db
-      .select({
-        id: workflow.id,
-        userId: workflow.userId,
-        name: workflow.name,
-        description: workflow.description,
-        globalContext: workflow.globalContext,
-        modelId: workflow.modelId,
-        reasoningEffort: workflow.reasoningEffort,
-        tools: workflow.tools,
-        skillMode: workflow.skillMode,
-        skillIds: workflow.skillIds,
-        knowledgeBaseIds: workflow.knowledgeBaseIds,
-        subagentIds: workflow.subagentIds,
-        requiresFileUpload: workflow.requiresFileUpload,
-        canvasConfig: workflow.canvasConfig,
-        approvalConfig: workflow.approvalConfig,
-        createdAt: workflow.createdAt,
-        updatedAt: workflow.updatedAt,
-      })
-      .from(workflow)
-      .where(eq(workflow.userId, session.user.id))
-      .orderBy(desc(workflow.updatedAt))
-      .limit(200);
+    const [ownRows, sharedRows] = await Promise.all([
+      db
+        .select({
+          id: workflow.id,
+          userId: workflow.userId,
+          name: workflow.name,
+          description: workflow.description,
+          globalContext: workflow.globalContext,
+          modelId: workflow.modelId,
+          reasoningEffort: workflow.reasoningEffort,
+          tools: workflow.tools,
+          skillMode: workflow.skillMode,
+          skillIds: workflow.skillIds,
+          knowledgeBaseIds: workflow.knowledgeBaseIds,
+          subagentIds: workflow.subagentIds,
+          requiresFileUpload: workflow.requiresFileUpload,
+          canvasConfig: workflow.canvasConfig,
+          approvalConfig: workflow.approvalConfig,
+          createdAt: workflow.createdAt,
+          updatedAt: workflow.updatedAt,
+        })
+        .from(workflow)
+        .where(eq(workflow.userId, session.user.id))
+        .orderBy(desc(workflow.updatedAt))
+        .limit(200),
+      listSharedRows("workflow", session.user.id),
+    ]);
 
-    if (rows.length === 0) {
+    const combined: Array<{
+      row: Omit<WorkflowRow, "webhookSecret">;
+      access?: SharedAccess;
+    }> = [
+      ...ownRows.map((row) => ({ row })),
+      ...sharedRows.map(({ entity, access }) => {
+        const wf = entity as unknown as WorkflowRow;
+        return {
+          row: {
+            id: wf.id,
+            userId: wf.userId,
+            name: wf.name,
+            description: wf.description,
+            globalContext: wf.globalContext,
+            modelId: wf.modelId,
+            reasoningEffort: wf.reasoningEffort,
+            tools: wf.tools,
+            skillMode: wf.skillMode,
+            skillIds: wf.skillIds,
+            knowledgeBaseIds: wf.knowledgeBaseIds,
+            subagentIds: wf.subagentIds,
+            requiresFileUpload: wf.requiresFileUpload,
+            canvasConfig: wf.canvasConfig,
+            approvalConfig: wf.approvalConfig,
+            createdAt: wf.createdAt,
+            updatedAt: wf.updatedAt,
+          },
+          access,
+        };
+      }),
+    ].sort(
+      (a, b) =>
+        new Date(b.row.updatedAt).getTime() -
+        new Date(a.row.updatedAt).getTime(),
+    );
+
+    if (combined.length === 0) {
       return ok([]);
     }
 
-    const workflowIds = rows.map((r) => r.id);
+    const workflowIds = combined.map((c) => c.row.id);
     const nodeMeta = await db
       .select({ workflowId: workflowNode.workflowId, type: workflowNode.type })
       .from(workflowNode)
@@ -76,7 +120,7 @@ export const listWorkflows = defineAction(
     }
 
     return ok(
-      rows.map((row) => {
+      combined.map(({ row, access }) => {
         const meta = metaMap.get(row.id);
         return {
           id: row.id,
@@ -98,6 +142,7 @@ export const listWorkflows = defineAction(
           hasManualTrigger: meta?.hasManual ?? false,
           hasWebhookTrigger: meta?.hasWebhook ?? false,
           hasScheduleTrigger: meta?.hasSchedule ?? false,
+          ...(access ? { access } : {}),
           createdAt: new Date(row.createdAt),
           updatedAt: new Date(row.updatedAt),
         };

@@ -13,6 +13,7 @@ import { updateBulkToolSelection } from "@/lib/update-bulk-tool-selection";
 import type { UseWorkflowEditorParams } from "@/types/components/workflows/editor/use-workflow-editor";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { SkillMode } from "@/types/schemas/skill/skill-config";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
@@ -102,6 +103,7 @@ export function useWorkflowEditorForm({
     DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   );
   const [webhookSecret, setWebhookSecret] = useState<string | null>(null);
+  const [access, setAccess] = useState<SharedAccess | undefined>(undefined);
   const [initialGraph] = useState(() =>
     isNew ? createInitialGraph() : { nodes: [], edges: [] },
   );
@@ -127,6 +129,7 @@ export function useWorkflowEditorForm({
           return;
         }
         if (mounted) {
+          setAccess(res.value.access);
           hydrateWorkflowFormState(res.value, {
             setName,
             setDescription,
@@ -218,6 +221,8 @@ export function useWorkflowEditorForm({
     setApprovalConfig,
     webhookSecret,
     setWebhookSecret,
+    access,
+    setAccess,
     nodes,
     setNodes,
     edges,

@@ -1764,4 +1764,48 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       expect(withFallback.contextEntry).toEqual({ foo: "bar" });
     }
   });
+
+  it("falls back to actor default chat model when shared workflow owner modelId fails on if_condition", async () => {
+    mockResolveProvider.mockRejectedValueOnce(new Error("Model not found"));
+    mockResolveDefaultChatProvider.mockResolvedValueOnce({
+      modelId: "actor-default",
+      sdkProvider: { chat: (id: string) => ({ modelId: id }) },
+    });
+
+    await expect(
+      executeSingleWorkflowNode({
+        runId: "run-1",
+        userId: "actor-1",
+        node: {
+          id: "cond-shared",
+          type: "if_condition",
+          name: "If",
+          position: { x: 0, y: 0 },
+          data: {
+            kind: "if_condition",
+            variableName: "c1",
+            evaluationMode: "llm",
+            logic: "and",
+            rules: [],
+            modelId: "owner-only-model",
+          },
+        },
+        stepIndex: 0,
+        allNodes: [],
+        workflowRow: { ...baseWorkflowRow, userId: "owner-1" },
+        initialData: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        activeWorkbookFilePath: null,
+        dryRun: false,
+        emit: vi.fn().mockResolvedValue(undefined),
+      }),
+    ).rejects.toThrow();
+
+    expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith(
+      "actor-1",
+      "low",
+    );
+  });
 });

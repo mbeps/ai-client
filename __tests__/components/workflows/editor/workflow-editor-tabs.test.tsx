@@ -202,7 +202,8 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
     expect(screen.getByText("Danger Zone")).toBeInTheDocument();
     expect(screen.getByTestId("mock-workflow-canvas")).toBeInTheDocument();
 
-    expect(screen.getAllByRole("tab")).toHaveLength(10);
+    expect(screen.getAllByRole("tab")).toHaveLength(11);
+    expect(screen.getByRole("tab", { name: "Sharing" })).toBeInTheDocument();
   });
 
   it("omits runs and destructive actions from the new workflow drawer", () => {

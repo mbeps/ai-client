@@ -12,8 +12,11 @@ import {
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { assertWorkflowNodeReferencesUnchanged } from "@/lib/workflows/assert-node-references-unchanged";
 import { assertWorkflowAgentsOwned } from "@/lib/workflows/assert-workflow-agents-owned";
 import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owned";
 import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
@@ -196,6 +199,25 @@ export async function updateWorkflowForUser(
   }
   const validated = parsed.data;
 
+  const accessRes = await requireAccess(userId, "workflow", id, "update");
+  if (!accessRes.ok) {
+    return accessRes;
+  }
+  const isOwner = accessRes.value.role === "owner";
+
+  const values = buildWorkflowUpdateValues(validated);
+  if (!isOwner) {
+    const { updatedAt: _updatedAt, ...nonGraphFields } = values;
+    const fieldCheck = checkPermittedFields(
+      "workflow",
+      accessRes.value.role,
+      nonGraphFields,
+    );
+    if (!fieldCheck.ok) {
+      return fieldCheck;
+    }
+  }
+
   if (validated.nodes !== undefined) {
     const graphCheck = validateWorkflowGraphInput(
       validated.nodes,
@@ -213,48 +235,66 @@ export async function updateWorkflowForUser(
     }
   }
 
-  if (
-    !(await assertWorkflowKbsOwned(
-      userId,
-      validated.knowledgeBaseIds,
-      validated.nodes,
-    ))
-  ) {
-    return fail({
-      code: ERROR_CODE.FORBIDDEN,
-      message: "One or more knowledge bases are not accessible",
-    });
+  if (isOwner) {
+    if (
+      !(await assertWorkflowKbsOwned(
+        userId,
+        validated.knowledgeBaseIds,
+        validated.nodes,
+      ))
+    ) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: "One or more knowledge bases are not accessible",
+      });
+    }
+
+    if (!(await assertWorkflowAgentsOwned(userId, validated.nodes))) {
+      return fail({
+        code: ERROR_CODE.FORBIDDEN,
+        message: "One or more agents are not accessible",
+      });
+    }
   }
 
-  if (!(await assertWorkflowAgentsOwned(userId, validated.nodes))) {
-    return fail({
-      code: ERROR_CODE.FORBIDDEN,
-      message: "One or more agents are not accessible",
-    });
-  }
+  const persistUpdate = async (
+    tx: SubagentLinkTx,
+  ): Promise<Result<WorkflowRow | undefined, CommonError>> => {
+    const existingNodes =
+      validated.nodes !== undefined
+        ? await tx
+            .select()
+            .from(workflowNode)
+            .where(eq(workflowNode.workflowId, id))
+        : [];
 
-  const values = buildWorkflowUpdateValues(validated);
+    if (!isOwner && validated.nodes !== undefined) {
+      const refCheck = assertWorkflowNodeReferencesUnchanged(
+        existingNodes,
+        validated.nodes,
+      );
+      if (!refCheck.ok) {
+        return refCheck;
+      }
+    }
 
-  const persistUpdate = async (tx: SubagentLinkTx) => {
     const [updated] = await tx
       .update(workflow)
       .set(values)
-      .where(and(eq(workflow.id, id), eq(workflow.userId, userId)))
+      .where(
+        isOwner
+          ? and(eq(workflow.id, id), eq(workflow.userId, userId))
+          : eq(workflow.id, id),
+      )
       .returning();
 
-    if (!updated) return undefined;
+    if (!updated) return ok(undefined);
 
     if (validated.nodes !== undefined) {
-      const [existingNodes, existingEdges] = await Promise.all([
-        tx
-          .select({ id: workflowNode.id })
-          .from(workflowNode)
-          .where(eq(workflowNode.workflowId, updated.id)),
-        tx
-          .select({ id: workflowEdge.id })
-          .from(workflowEdge)
-          .where(eq(workflowEdge.workflowId, updated.id)),
-      ]);
+      const existingEdges = await tx
+        .select({ id: workflowEdge.id })
+        .from(workflowEdge)
+        .where(eq(workflowEdge.workflowId, updated.id));
       const remapped = remapWorkflowGraphIds(
         validated.nodes,
         validated.edges ?? [],
@@ -276,10 +316,12 @@ export async function updateWorkflowForUser(
         .where(eq(workflowNode.workflowId, updated.id));
 
       await insertWorkflowGraph(tx, updated.id, nextNodes, nextEdges);
-      await syncWorkflowSchedules(tx, updated.id, nextNodes);
+      if (isOwner) {
+        await syncWorkflowSchedules(tx, updated.id, nextNodes);
+      }
     }
 
-    return updated;
+    return ok(updated);
   };
 
   const allSubagentIds = collectAllWorkflowSubagentIds(
@@ -287,7 +329,7 @@ export async function updateWorkflowForUser(
     validated.nodes,
   );
   let row: WorkflowRow | undefined;
-  if (allSubagentIds.length > 0) {
+  if (isOwner && allSubagentIds.length > 0) {
     const txResult = await withSubagentLinkLock(userId, async (tx) => {
       const linkCheck = await validateTargetSubagentIds(
         userId,
@@ -296,12 +338,14 @@ export async function updateWorkflowForUser(
         tx,
       );
       if (!linkCheck.ok) return linkCheck;
-      return ok(await persistUpdate(tx));
+      return persistUpdate(tx);
     });
     if (!txResult.ok) return txResult;
     row = txResult.value;
   } else {
-    row = await db.transaction(async (tx) => persistUpdate(tx));
+    const txResult = await db.transaction(async (tx) => persistUpdate(tx));
+    if (!txResult.ok) return txResult;
+    row = txResult.value;
   }
 
   if (!row) {

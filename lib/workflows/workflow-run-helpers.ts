@@ -39,14 +39,19 @@ async function resolveNodeChatModel(params: {
   const targetModelId = nodeModelId || workflowRow.modelId;
   const targetEffort =
     nodeReasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
+  const isSharedWorkflow = Boolean(
+    workflowRow.userId && workflowRow.userId !== userId,
+  );
+  const resolveDefault = () =>
+    (targetEffort
+      ? resolveDefaultChatProvider(userId, targetEffort)
+      : resolveDefaultChatProvider(userId)
+    ).catch(() => null);
   const resolved = targetModelId
-    ? await resolveProvider(userId, targetModelId, targetEffort).catch(
-        () => null,
+    ? await resolveProvider(userId, targetModelId, targetEffort).catch(() =>
+        isSharedWorkflow ? resolveDefault() : null,
       )
-    : await (targetEffort
-        ? resolveDefaultChatProvider(userId, targetEffort)
-        : resolveDefaultChatProvider(userId)
-      ).catch(() => null);
+    : await resolveDefault();
   return resolved?.sdkProvider?.chat && resolved.modelId
     ? resolved.sdkProvider.chat(resolved.modelId)
     : undefined;
@@ -76,10 +81,11 @@ async function executeAiStepNodeWrapper(
     startedAt,
   } = params;
 
+  const configOwnerId = workflowRow.userId ?? userId;
   let linkedAgent: Agent | null = null;
   if (node.data.agentId) {
     const [resolvedAgent] = await resolveLinkedSubagents(
-      userId,
+      configOwnerId,
       [node.data.agentId],
       { allowUnlinkable: true },
     );
@@ -114,6 +120,7 @@ async function executeAiStepNodeWrapper(
 
   const wfCtx = await loadWorkflowContext({
     userId,
+    ownerId: configOwnerId,
     workflowRow,
     nodes: allNodes,
     modelOverride: effective.modelId,

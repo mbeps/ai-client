@@ -3,6 +3,7 @@ import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { SkillMode } from "@/types/schemas/skill/skill-config";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 import type { Skill } from "@/types/skill/skill";
 import type {
   WorkflowCanvasConfig,
@@ -17,6 +18,7 @@ export interface WorkflowEditorTabsListProps {
   isNew: boolean;
   nodeCount: number;
   runCount: number;
+  access?: SharedAccess;
 }
 
 /** Props for {@link WorkflowEditorTabs}. */
@@ -25,6 +27,7 @@ export interface WorkflowEditorTabsProps {
   onActiveTabChange: (tab: string) => void;
   isNew: boolean;
   workflowId: string;
+  access?: SharedAccess;
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
   onNodesChange: (nodes: WorkflowNode[]) => void;
