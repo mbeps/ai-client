@@ -66,6 +66,7 @@ const mockAbortRegistry = vi.hoisted(() => ({
   register: vi.fn(),
   abort: vi.fn().mockReturnValue(true),
   delete: vi.fn(),
+  getInitiatorUserId: vi.fn().mockReturnValue(undefined),
 }));
 
 vi.mock("@/lib/chat/chat-abort-registry", () => ({
@@ -78,6 +79,10 @@ vi.mock("@/lib/auth/require-session", () => ({
     user: { id: "user-test-123", name: "Test User", email: "test@example.com" },
     session: { id: "session-1" },
   }),
+}));
+
+vi.mock("@/lib/storage/storage-quota", () => ({
+  isUserStorageFull: vi.fn().mockResolvedValue(false),
 }));
 
 vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
@@ -123,6 +128,15 @@ vi.mock("@/lib/chat/load-thread-from-db", () => ({
   loadThreadFromDb: vi.fn().mockResolvedValue([]),
 }));
 
+const mockGetAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/get-access", () => ({
+  getAccess: mockGetAccess,
+}));
+
+vi.mock("@/lib/chat/resolve-ui-template", () => ({
+  loadEnabledUiTemplateSummaries: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/lib/chat/register-mcp-tools", () => ({
   registerMcpTools: vi.fn().mockResolvedValue({ mcpTools: {}, mcpCleanup: vi.fn() }),
 }));
@@ -140,6 +154,9 @@ const TEST_USER_ID = "user-test-123";
 describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    chainable.where.mockImplementation(() => chainable);
+    chainable.limit.mockImplementation(() => Promise.resolve([]));
+    chainable.returning.mockImplementation(() => Promise.resolve([]));
     mockLoadChatContext.mockResolvedValue({
       chatRow: { id: TEST_CHAT_ID, projectId: null, assistantId: null, knowledgebaseId: null },
       projectRow: null,
@@ -156,10 +173,8 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
   });
 
   it("1. deleteChat verifies ownership atomically and aborts stream upon deletion", async () => {
-    chainable.limit.mockResolvedValueOnce([{ id: TEST_CHAT_ID }]); // findOwnedChat
-    chainable.where
-      .mockReturnValueOnce(chainable)
-      .mockResolvedValueOnce([]); // keys query inside tx
+    mockGetAccess.mockResolvedValueOnce({ role: "owner", ownerId: TEST_USER_ID });
+    chainable.where.mockResolvedValueOnce([]); // keys query inside tx
     chainable.returning.mockResolvedValueOnce([{ id: TEST_CHAT_ID }]); // delete chat query
 
     await deleteChat(TEST_CHAT_ID);
@@ -175,7 +190,7 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
   });
 
   it("2. deleteChat returns 'Not Found' error and does not abort stream on unauthorized or missing chat", async () => {
-    chainable.limit.mockResolvedValueOnce([]); // findOwnedChat -> missing
+    mockGetAccess.mockResolvedValueOnce(null);
 
     const res = await deleteChat(TEST_CHAT_ID);
     expect(res).toEqual({
@@ -241,7 +256,6 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
     (fkViolationError as any).code = "23503";
 
     chainable.limit
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "user-msg-1" }])
       .mockResolvedValueOnce([]);
     chainable.returning.mockRejectedValueOnce(fkViolationError);
