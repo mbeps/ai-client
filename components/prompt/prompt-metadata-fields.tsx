@@ -14,7 +14,10 @@ import type { PromptMetadataFieldsProps } from "@/types/components/prompt/prompt
 /**
  * Shared Title and Slash Command Shortcut form fields for prompt creation and editing.
  */
-export function PromptMetadataFields({ form }: PromptMetadataFieldsProps) {
+export function PromptMetadataFields({
+  form,
+  disabled = false,
+}: PromptMetadataFieldsProps) {
   return (
     <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
       <FormField
@@ -24,7 +27,11 @@ export function PromptMetadataFields({ form }: PromptMetadataFieldsProps) {
           <FormItem>
             <FormLabel>Title</FormLabel>
             <FormControl>
-              <Input placeholder="Code Review Expert" {...field} />
+              <Input
+                placeholder="Code Review Expert"
+                disabled={disabled}
+                {...field}
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -44,6 +51,7 @@ export function PromptMetadataFields({ form }: PromptMetadataFieldsProps) {
                 <Input
                   placeholder="brief"
                   className="rounded-l-none font-mono"
+                  disabled={disabled}
                   {...field}
                 />
               </div>

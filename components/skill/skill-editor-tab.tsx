@@ -36,6 +36,7 @@ export function SkillEditorTab({
   isSkillMd,
   onSave,
   isSaving,
+  disabled = false,
 }: SkillEditorTabProps) {
   return (
     <div className="space-y-6">
@@ -48,14 +49,16 @@ export function SkillEditorTab({
           </p>
         </div>
 
-        <Button onClick={onSave} disabled={isSaving} size="sm">
-          <LoadingSwap isLoading={isSaving}>
-            <div className="flex items-center">
-              <Save className="mr-2 h-4 w-4" />
-              Save Changes
-            </div>
-          </LoadingSwap>
-        </Button>
+        {!disabled && (
+          <Button onClick={onSave} disabled={isSaving} size="sm">
+            <LoadingSwap isLoading={isSaving}>
+              <div className="flex items-center">
+                <Save className="mr-2 h-4 w-4" />
+                Save Changes
+              </div>
+            </LoadingSwap>
+          </Button>
+        )}
       </div>
 
       {/* Directory picker at the top */}
@@ -78,34 +81,42 @@ export function SkillEditorTab({
       />
 
       {/* Full-width file editor below directory picker */}
-      <SkillFileEditor
-        key={selectedFilePath}
-        filePath={selectedFilePath}
-        content={activeContent}
-        onChangeContent={onChangeContent}
-        onRename={
-          !isSkillMd && onRequestRenameFile
-            ? () => onRequestRenameFile(selectedFilePath)
-            : undefined
-        }
-        onMove={
-          !isSkillMd && onRequestMoveFile
-            ? () => onRequestMoveFile(selectedFilePath)
-            : undefined
-        }
-        onDelete={!isSkillMd ? () => onDeleteFile(selectedFilePath) : undefined}
-      />
-
-      <div className="flex items-center gap-3 pt-2">
-        <Button onClick={onSave} disabled={isSaving}>
-          <LoadingSwap isLoading={isSaving}>
-            <div className="flex items-center">
-              <Save className="mr-2 h-4 w-4" />
-              Save Changes
-            </div>
-          </LoadingSwap>
-        </Button>
+      <div className={disabled ? "pointer-events-none opacity-80" : ""}>
+        <SkillFileEditor
+          key={selectedFilePath}
+          filePath={selectedFilePath}
+          content={activeContent}
+          onChangeContent={onChangeContent}
+          onRename={
+            !disabled && !isSkillMd && onRequestRenameFile
+              ? () => onRequestRenameFile(selectedFilePath)
+              : undefined
+          }
+          onMove={
+            !disabled && !isSkillMd && onRequestMoveFile
+              ? () => onRequestMoveFile(selectedFilePath)
+              : undefined
+          }
+          onDelete={
+            !disabled && !isSkillMd
+              ? () => onDeleteFile(selectedFilePath)
+              : undefined
+          }
+        />
       </div>
+
+      {!disabled && (
+        <div className="flex items-center gap-3 pt-2">
+          <Button onClick={onSave} disabled={isSaving}>
+            <LoadingSwap isLoading={isSaving}>
+              <div className="flex items-center">
+                <Save className="mr-2 h-4 w-4" />
+                Save Changes
+              </div>
+            </LoadingSwap>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

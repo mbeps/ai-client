@@ -28,4 +28,5 @@ export interface SkillEditorTabProps {
   isSkillMd: boolean;
   onSave: () => Promise<void> | void;
   isSaving: boolean;
+  disabled?: boolean;
 }

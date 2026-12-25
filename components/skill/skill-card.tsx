@@ -8,6 +8,7 @@ import { deleteSkill } from "@/actions/skills/delete-skill";
 import { toggleSkillEnabled } from "@/actions/skills/toggle-skill";
 import { EntityCardActions } from "@/components/shared/entity-card-actions";
 import { formatEntityScopeLabel } from "@/components/shared/format-entity-scope-label";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -44,6 +45,7 @@ export function SkillCard({ skill }: SkillCardProps) {
 
   const detailUrl = ROUTES.SETTINGS.SKILLS.detail(skill.id);
   const scopeLabel = formatEntityScopeLabel(skill, projects, agents);
+  const isOwner = !skill.access || skill.access.role === "owner";
 
   const handleToggle = async (checked: boolean) => {
     setIsToggling(true);
@@ -117,6 +119,7 @@ export function SkillCard({ skill }: SkillCardProps) {
           >
             <span className="truncate">{scopeLabel}</span>
           </Badge>
+          <SharedByBadge access={skill.access} />
           {skill.files && skill.files.length > 0 && (
             <Badge
               variant="outline"
@@ -134,21 +137,23 @@ export function SkillCard({ skill }: SkillCardProps) {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="flex items-center">
-                <Switch
-                  checked={skill.enabled}
-                  onCheckedChange={handleToggle}
-                  disabled={isToggling}
-                  aria-label="Toggle skill"
-                />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              {skill.enabled ? "Disable skill" : "Enable skill"}
-            </TooltipContent>
-          </Tooltip>
+          {isOwner && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="flex items-center">
+                  <Switch
+                    checked={skill.enabled}
+                    onCheckedChange={handleToggle}
+                    disabled={isToggling}
+                    aria-label="Toggle skill"
+                  />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                {skill.enabled ? "Disable skill" : "Enable skill"}
+              </TooltipContent>
+            </Tooltip>
+          )}
 
           <EntityCardActions
             detailUrl={detailUrl}
@@ -160,6 +165,7 @@ export function SkillCard({ skill }: SkillCardProps) {
             }"? This action cannot be undone.`}
             onConfirmDelete={handleDelete}
             isDeleting={isDeleting}
+            hideDelete={!isOwner}
           />
         </div>
       </div>

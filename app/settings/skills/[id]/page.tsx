@@ -1,7 +1,14 @@
 "use client";
 
-import { Download, FileCode, Globe, Settings, Shield } from "lucide-react";
-import { notFound, useParams } from "next/navigation";
+import {
+  Download,
+  FileCode,
+  Globe,
+  Settings,
+  Shield,
+  Users,
+} from "lucide-react";
+import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
@@ -11,15 +18,19 @@ import {
   SidebarTabsContent,
   SidebarTabsList,
 } from "@/components/shared/sidebar-tabs";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { SkillDetailsTab } from "@/components/skill/skill-details-tab";
 import { SkillEditorTab } from "@/components/skill/skill-editor-tab";
 import { SkillExportTab } from "@/components/skill/skill-export-tab";
 import { SkillScopeTab } from "@/components/skill/skill-scope-tab";
 import { useSkillEditor } from "@/components/skill/use-skill-editor";
+import { ROUTES } from "@/config/routes";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
+import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Skill } from "@/types/skill/skill";
 
@@ -37,6 +48,8 @@ function SkillDetailPageContent({
   skillId: string;
   skill: Skill;
 }) {
+  const router = useRouter();
+  const loadSkills = useAppStore((state) => state.loadSkills);
   const [tab, setTab] = useQueryState(
     "tab",
     parseAsString.withDefault("details").withOptions({
@@ -59,6 +72,18 @@ function SkillDetailPageContent({
 
   const [exportingJson, setExportingJson] = useState(false);
 
+  const role = skill.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "skill", "update");
+  const activeTab =
+    !isOwner &&
+    (tab === "scope" ||
+      tab === "export" ||
+      tab === "sharing" ||
+      tab === "danger")
+      ? "details"
+      : tab;
+
   const handleExportJson = async () => {
     setExportingJson(true);
     try {
@@ -74,7 +99,19 @@ function SkillDetailPageContent({
 
   return (
     <PageContainer variant="default" className="space-y-6">
-      <SidebarTabs value={tab} onValueChange={setTab} className="w-full">
+      {!isOwner && skill.access && (
+        <SharedResourceBanner
+          kind="skill"
+          id={skill.id}
+          access={skill.access}
+          onLeft={() => {
+            void loadSkills();
+            router.push(ROUTES.SETTINGS.SKILLS.path);
+          }}
+        />
+      )}
+
+      <SidebarTabs value={activeTab} onValueChange={setTab} className="w-full">
         <SidebarTabsList
           items={[
             {
@@ -87,21 +124,30 @@ function SkillDetailPageContent({
               label: "Editor",
               icon: <FileCode className="mr-2 h-4 w-4" />,
             },
-            {
-              value: "scope",
-              label: "Scope",
-              icon: <Globe className="mr-2 h-4 w-4" />,
-            },
-            {
-              value: "export",
-              label: "Export",
-              icon: <Download className="mr-2 h-4 w-4" />,
-            },
-            {
-              value: "danger",
-              label: "Danger Zone",
-              icon: <Shield className="mr-2 h-4 w-4" />,
-            },
+            ...(isOwner
+              ? [
+                  {
+                    value: "scope",
+                    label: "Scope",
+                    icon: <Globe className="mr-2 h-4 w-4" />,
+                  },
+                  {
+                    value: "sharing",
+                    label: "Sharing",
+                    icon: <Users className="mr-2 h-4 w-4" />,
+                  },
+                  {
+                    value: "export",
+                    label: "Export",
+                    icon: <Download className="mr-2 h-4 w-4" />,
+                  },
+                  {
+                    value: "danger",
+                    label: "Danger Zone",
+                    icon: <Shield className="mr-2 h-4 w-4" />,
+                  },
+                ]
+              : []),
           ]}
         />
 
@@ -123,6 +169,8 @@ function SkillDetailPageContent({
             }
             onSave={() => handleSave()}
             isSaving={savingSettings}
+            disabled={!canUpdate}
+            isOwner={isOwner}
           />
         </SidebarTabsContent>
 
@@ -150,44 +198,57 @@ function SkillDetailPageContent({
             isSkillMd={directory.isSkillMd}
             onSave={() => handleSave()}
             isSaving={savingSettings}
+            disabled={!canUpdate}
           />
         </SidebarTabsContent>
 
-        <SidebarTabsContent value="scope" className="w-full flex-1">
-          <SkillScopeTab
-            projectIds={form.projectIds}
-            onProjectIdsChange={(ids) =>
-              setForm((prev) => ({ ...prev, projectIds: ids }))
-            }
-            agentIds={form.agentIds}
-            onAgentIdsChange={(ids) =>
-              setForm((prev) => ({ ...prev, agentIds: ids }))
-            }
-            onSave={() => handleSave()}
-            isSaving={savingSettings}
-          />
-        </SidebarTabsContent>
+        {isOwner && (
+          <SidebarTabsContent value="scope" className="w-full flex-1">
+            <SkillScopeTab
+              projectIds={form.projectIds}
+              onProjectIdsChange={(ids) =>
+                setForm((prev) => ({ ...prev, projectIds: ids }))
+              }
+              agentIds={form.agentIds}
+              onAgentIdsChange={(ids) =>
+                setForm((prev) => ({ ...prev, agentIds: ids }))
+              }
+              onSave={() => handleSave()}
+              isSaving={savingSettings}
+            />
+          </SidebarTabsContent>
+        )}
 
-        <SidebarTabsContent value="export" className="w-full flex-1">
-          <SkillExportTab
-            onExport={handleExport}
-            isExporting={exporting}
-            onExportJson={handleExportJson}
-            isExportingJson={exportingJson}
-            skillName={form.displayName || form.name}
-          />
-        </SidebarTabsContent>
+        {isOwner && (
+          <SidebarTabsContent value="sharing" className="w-full flex-1">
+            <SharingPanel kind="skill" id={skillId} />
+          </SidebarTabsContent>
+        )}
 
-        <SidebarTabsContent value="danger" className="w-full flex-1">
-          <DangerZoneCard
-            description="Irreversible actions for this agent skill."
-            consequences="Deleting this skill will permanently remove it from your skills library. This action cannot be undone."
-            confirmTitle={`Delete "${form.displayName || form.name}"?`}
-            confirmDescription="This will permanently delete the agent skill. This cannot be undone."
-            onDelete={handleDelete}
-            isDeleting={deleting}
-          />
-        </SidebarTabsContent>
+        {isOwner && (
+          <SidebarTabsContent value="export" className="w-full flex-1">
+            <SkillExportTab
+              onExport={handleExport}
+              isExporting={exporting}
+              onExportJson={handleExportJson}
+              isExportingJson={exportingJson}
+              skillName={form.displayName || form.name}
+            />
+          </SidebarTabsContent>
+        )}
+
+        {isOwner && (
+          <SidebarTabsContent value="danger" className="w-full flex-1">
+            <DangerZoneCard
+              description="Irreversible actions for this agent skill."
+              consequences="Deleting this skill will permanently remove it from your skills library. This action cannot be undone."
+              confirmTitle={`Delete "${form.displayName || form.name}"?`}
+              confirmDescription="This will permanently delete the agent skill. This cannot be undone."
+              onDelete={handleDelete}
+              isDeleting={deleting}
+            />
+          </SidebarTabsContent>
+        )}
       </SidebarTabs>
     </PageContainer>
   );

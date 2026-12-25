@@ -10,4 +10,5 @@ export interface PromptContentTabProps {
   form: UseFormReturn<PromptFormValues>;
   placeholderContent?: string;
   isSubmitting?: boolean;
+  disabled?: boolean;
 }

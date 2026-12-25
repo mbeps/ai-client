@@ -75,6 +75,21 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
+
 import { createPrompt } from "@/actions/prompts/create-prompt";
 import { deletePrompt } from "@/actions/prompts/delete-prompt";
 import { listPrompts } from "@/actions/prompts/list-prompts";
@@ -124,6 +139,11 @@ beforeEach(() => {
       userAgent: null,
     },
   } as Awaited<ReturnType<typeof requireSession>>);
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
+  mockListSharedRows.mockResolvedValue([]);
 });
 
 // ── createPrompt ──────────────────────────────────────────────────────────────
@@ -314,11 +334,23 @@ describe("createPrompt", () => {
 
 // ── listPrompts ───────────────────────────────────────────────────────────────
 describe("listPrompts", () => {
-  it("returns all prompts for the user", async () => {
+  it("returns all prompts for the user including shared prompts", async () => {
+    const sharedRow = {
+      ...PROMPT_ROW,
+      id: "prompt-2",
+      userId: "user-2",
+      updatedAt: new Date("2024-01-02"),
+    };
+    const access = { role: "viewer" as const, ownerId: "user-2", ownerName: "Alex" };
     chainable.orderBy.mockResolvedValueOnce([PROMPT_ROW]);
+    mockListSharedRows.mockResolvedValueOnce([{ entity: sharedRow, access }]);
     const result = await listPrompts();
-    expect(result).toEqual({ ok: true, value: [PROMPT_ROW] });
+    expect(result).toEqual({
+      ok: true,
+      value: [{ ...sharedRow, access }, PROMPT_ROW],
+    });
     expect(chainable.select).toHaveBeenCalledOnce();
+    expect(mockListSharedRows).toHaveBeenCalledWith("prompt", "user-1");
   });
 
   it("returns an empty array when user has no prompts", async () => {

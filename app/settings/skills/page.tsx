@@ -4,6 +4,10 @@ import { BrainCircuit, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
+import {
+  type ResourceScope,
+  ScopeFilterTabs,
+} from "@/components/sharing/scope-filter-tabs";
 import { SkillCard } from "@/components/skill/skill-card";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
@@ -12,6 +16,7 @@ import { sortByName } from "@/lib/sort-by-name";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 const SCOPE_FILTERS = ["all", "global", "project", "agent"] as const;
+const OWNERSHIP_FILTERS = ["all", "mine", "shared"] as const;
 
 /**
  * Agent Skills listing page.
@@ -26,6 +31,13 @@ export default function SkillsPage() {
   const [scopeFilter, setScopeFilter] = useQueryState(
     "scope",
     parseAsStringLiteral(SCOPE_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
+  const [ownershipFilter, setOwnershipFilter] = useQueryState(
+    "ownership",
+    parseAsStringLiteral(OWNERSHIP_FILTERS).withDefault("all").withOptions({
       shallow: true,
       history: "replace",
     }),
@@ -67,27 +79,37 @@ export default function SkillsPage() {
         </div>
       }
       extraFilters={
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {SCOPE_FILTERS.map((s) => (
-            <Button
-              key={s}
-              size="sm"
-              variant={scopeFilter === s ? "default" : "outline"}
-              className="h-8 text-xs capitalize"
-              onClick={() => setScopeFilter(s)}
-            >
-              {s === "all"
-                ? "All"
-                : s === "global"
-                  ? "Global"
-                  : s === "project"
-                    ? "Projects"
-                    : "Agents"}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <ScopeFilterTabs
+            value={ownershipFilter}
+            onValueChange={(next: ResourceScope) => setOwnershipFilter(next)}
+          />
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {SCOPE_FILTERS.map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={scopeFilter === s ? "default" : "outline"}
+                className="h-8 text-xs capitalize"
+                onClick={() => setScopeFilter(s)}
+              >
+                {s === "all"
+                  ? "All"
+                  : s === "global"
+                    ? "Global"
+                    : s === "project"
+                      ? "Projects"
+                      : "Agents"}
+              </Button>
+            ))}
+          </div>
         </div>
       }
       customFilterFn={(s) => {
+        const isShared = Boolean(s.access && s.access.role !== "owner");
+        if (ownershipFilter === "mine" && isShared) return false;
+        if (ownershipFilter === "shared" && !isShared) return false;
+
         const agentIds = s.agentIds ?? [];
         const isGlobal =
           (!s.projectIds || s.projectIds.length === 0) && agentIds.length === 0;

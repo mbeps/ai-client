@@ -14,4 +14,6 @@ export interface SkillDetailsTabProps {
   onEnabledChange: (value: boolean) => void;
   onSave: () => Promise<void> | void;
   isSaving: boolean;
+  disabled?: boolean;
+  isOwner?: boolean;
 }

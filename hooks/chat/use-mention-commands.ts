@@ -138,19 +138,33 @@ function mapMcpPromptToMentionItem(mcp: DiscoveredPrompt): MentionPromptItem {
   };
 }
 
+function isSharedEntity(item: {
+  access?: { role: string; ownerName: string };
+}): boolean {
+  return Boolean(item.access && item.access.role !== "owner");
+}
+
+function sortOwnFirst<
+  T extends { access?: { role: string; ownerName: string } },
+>(items: T[]): T[] {
+  return [...items].sort(
+    (a, b) => Number(isSharedEntity(a)) - Number(isSharedEntity(b)),
+  );
+}
+
 function filterSkillMentions(
   skills: Skill[],
   skillScopeContext: SkillScopeContext | undefined,
   q: string,
 ): MentionSkillItem[] {
-  return filterAccessibleSkills(skills, skillScopeContext ?? {})
-    .filter(
+  return sortOwnFirst(
+    filterAccessibleSkills(skills, skillScopeContext ?? {}).filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.displayName.toLowerCase().includes(q) ||
         s.description?.toLowerCase().includes(q),
-    )
-    .map((s): MentionSkillItem => ({ ...s, isSkill: true, isMcp: false }));
+    ),
+  ).map((s): MentionSkillItem => ({ ...s, isSkill: true, isMcp: false }));
 }
 
 function filterPromptMentions(
@@ -160,13 +174,13 @@ function filterPromptMentions(
   selectedServerIds: Set<string> | undefined,
   q: string,
 ): MentionPromptItem[] {
-  const local = filterAccessiblePrompts(prompts, promptScopeContext ?? {})
-    .filter(
+  const local = sortOwnFirst(
+    filterAccessiblePrompts(prompts, promptScopeContext ?? {}).filter(
       (p) =>
         p.shortcut.toLowerCase().includes(q) ||
         p.title.toLowerCase().includes(q),
-    )
-    .map((p): MentionPromptItem => ({ ...p, isMcp: false, isSkill: false }));
+    ),
+  ).map((p): MentionPromptItem => ({ ...p, isMcp: false, isSkill: false }));
 
   const mcp = mcpPrompts
     .filter((p) => {

@@ -5,6 +5,8 @@ import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { updateSkillForUser } from "@/lib/skills/skill-crud-service";
@@ -15,8 +17,8 @@ import type { Result } from "@/types/result";
 import type { SkillRow } from "@/types/skill/skill-row";
 
 /**
- * Updates an existing Agent Skill for the authenticated user.
- * Validates slug uniqueness if name is modified, and entity ownership if scoped.
+ * Updates an existing Agent Skill accessible with `update` permission.
+ * Owners may update all fields; editors may update only allowlisted content fields.
  *
  * @param id - UUID of the skill to update
  * @param data - Partial skill update payload
@@ -45,9 +47,34 @@ export const updateSkill = defineAction(
       });
     }
 
+    const accessRes = await requireAccess(
+      session.user.id,
+      "skill",
+      validatedId.data,
+      "update",
+    );
+    if (!accessRes.ok) {
+      return accessRes;
+    }
+
+    const patch: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(validatedData.data)) {
+      if (value !== undefined) {
+        patch[key] = value;
+      }
+    }
+    const permitted = checkPermittedFields(
+      "skill",
+      accessRes.value.role,
+      patch,
+    );
+    if (!permitted.ok) {
+      return permitted;
+    }
+
     try {
       const row = await updateSkillForUser(
-        session.user.id,
+        accessRes.value.ownerId,
         validatedId.data,
         validatedData.data,
       );

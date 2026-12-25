@@ -4,6 +4,7 @@ import { z } from "zod";
 import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import { db } from "@/drizzle/db";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { formatBundledFilesSection } from "@/lib/skills/format-active-skill";
 import type { SkillToolScopeContext } from "@/types/lib/chat/register-skill-tool";
 
@@ -36,7 +37,7 @@ export function registerSkillTool(
       execute: async ({ skillName }) => {
         const cleanSlug = skillName.toLowerCase().trim();
         const conditions = [
-          eq(skill.userId, userId),
+          accessibleWhere("skill", userId, "use"),
           eq(skill.name, cleanSlug),
           eq(skill.enabled, true),
         ];
@@ -62,6 +63,7 @@ export function registerSkillTool(
           .select()
           .from(skill)
           .where(and(...conditions))
+          .orderBy(sql`case when ${skill.userId} = ${userId} then 0 else 1 end`)
           .limit(1);
 
         if (!found) {
