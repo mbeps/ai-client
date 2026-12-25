@@ -10,6 +10,8 @@ export interface HandleStepArtifactOutputParams {
   userId: string;
   runId: string;
   stepArtifact: Record<string, unknown> | null;
+  persistedAttachmentIds?: string[];
+  hasPersistedSpreadsheet?: boolean;
   stepHasSpreadsheetMutations: boolean;
   activeWorkbookFilePath: string | null;
   currentOutputAttachmentIds: string[];

@@ -7,6 +7,8 @@ import {
 
 const mockRequireSession = vi.fn();
 const mockIsBlockedUrl = vi.fn();
+const mockSweepOrphanedAttachmentKeys = vi.fn();
+const mockValidateTargetSubagentIds = vi.fn();
 
 const state = {
   selectQueue: [] as unknown[][],
@@ -21,6 +23,7 @@ function makeSelectChain() {
   const rows = state.selectQueue.shift() ?? [];
   const chain: Record<string, unknown> = {
     from: () => chain,
+    innerJoin: () => chain,
     where: () => chain,
     then: (resolve: (val: unknown) => unknown) => resolve(rows),
   };
@@ -72,6 +75,16 @@ vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
   isBlockedUrl: (url: string) => mockIsBlockedUrl(url),
 }));
 
+vi.mock("@/lib/storage/sweep-orphaned-attachment-keys", () => ({
+  sweepOrphanedAttachmentKeys: (keys: string[]) =>
+    mockSweepOrphanedAttachmentKeys(keys),
+}));
+
+vi.mock("@/lib/agents/validate-subagent-links", () => ({
+  validateTargetSubagentIds: (...args: unknown[]) =>
+    mockValidateTargetSubagentIds(...args),
+}));
+
 vi.mock("@/lib/providers/to-encrypted-provider-values", () => ({
   toEncryptedProviderValues: (input: {
     apiKey?: string | null;
@@ -99,7 +112,8 @@ vi.mock("@/drizzle/db", () => ({
 import { importData } from "@/actions/data-transfer/import-data";
 
 const pushEmptyOwnedSets = () => {
-  state.selectQueue.push([], [], [], [], []);
+  // 6 owned sets (kbs, projects, agents, skills, prompts, mcpServers) + existing models
+  state.selectQueue.push([], [], [], [], [], [], []);
 };
 
 describe("actions/data-transfer/import-data", () => {
@@ -115,6 +129,11 @@ describe("actions/data-transfer/import-data", () => {
     state.throwOnTx = null;
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
     mockIsBlockedUrl.mockResolvedValue(false);
+    mockSweepOrphanedAttachmentKeys.mockResolvedValue(undefined);
+    mockValidateTargetSubagentIds.mockResolvedValue({
+      ok: true,
+      value: undefined,
+    });
   });
 
   it("rejects blocked SSRF URLs on providers and MCP servers", async () => {
@@ -184,9 +203,11 @@ describe("actions/data-transfer/import-data", () => {
   });
 
   it("imports all 11 sections with create + cross-entity FK remapping + built-in subagents", async () => {
-    // 5 owned sets: kbIds, projectIds, agentIds, skillIds, promptIds
+    // 6 owned sets + existing models: kbIds, projectIds, agentIds, skillIds, promptIds, mcpServerIds, existingModelKeyToId
     state.selectQueue.push(
       [{ id: "kb-owned" }],
+      [],
+      [],
       [],
       [],
       [],
@@ -441,6 +462,8 @@ describe("actions/data-transfer/import-data", () => {
       [], // agentIds
       [], // skillIds
       [], // promptIds
+      [], // mcpServerIds
+      [], // existing models
       [], // existing memories
     );
 
@@ -470,6 +493,8 @@ describe("actions/data-transfer/import-data", () => {
       [], // agentIds
       [], // skillIds
       [], // promptIds
+      [], // mcpServerIds
+      [], // existing models
       [{ id: "p1", name: "OpenAI", baseUrl: "https://api.openai.com/v1", apiKey: "enc-keep", headers: "hdr-keep", requiresKey: true, isEnabled: true }],
       [], // models
       [{ id: "set-1", globalSystemPrompt: "Old", memoryEnabled: true, defaultAutoApprove: false, internalToolApprovals: null }],
@@ -483,6 +508,7 @@ describe("actions/data-transfer/import-data", () => {
       [{ id: "wf-1", name: "WF", modelId: "keep-wf-model", skillIds: ["sk-old"], subagentIds: ["a-old"], webhookSecret: "wh-sec" }],
       [], // workflowSchedules (syncWorkflowSchedules on overwrite)
       [{ id: "c-1", title: "Chat" }],
+      [{ key: "s3/chat-overwrite-1" }], // existing chat attachments collected before delete
     );
 
     const res = await importData({
@@ -519,6 +545,9 @@ describe("actions/data-transfer/import-data", () => {
       expect(res.value.counts.workflows.updated).toBe(1);
       expect(res.value.counts.chats.updated).toBe(1);
     }
+    expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "s3/chat-overwrite-1",
+    ]);
   });
 
   it("handles skip strategy across all entity sections and dryRun rollback", async () => {
@@ -528,6 +557,8 @@ describe("actions/data-transfer/import-data", () => {
       [], // agentIds
       [], // skillIds
       [], // promptIds
+      [], // mcpServerIds
+      [], // existing models
       [{ id: "set-1" }],
       [{ id: "proj-1", name: "Proj" }],
       [{ id: "ag-1", name: "Agent" }],
@@ -583,6 +614,8 @@ describe("actions/data-transfer/import-data", () => {
       [{ id: "ag-existing" }],
       [{ id: "sk-existing" }],
       [{ id: "pr-existing" }],
+      [{ id: "mcp-existing" }],
+      [{ id: "existing-m-1", modelId: "gpt-4o", providerName: "OpenAI" }],
       [{ id: "proj-existing", name: "Proj" }], // existing projects
       [{ id: "ag-existing", name: "Agent" }], // existing agents
       [{ id: "sk-existing", name: "sk" }], // existing skills
@@ -642,10 +675,13 @@ describe("actions/data-transfer/import-data", () => {
       [],
       [],
       [],
+      [],
+      [],
       [{ id: "proj-1", name: "Proj" }],
       [{ id: "ag-1", name: "Agent", modelId: null }],
       [{ id: "wf-1", name: "WF", modelId: null, skillIds: ["keep-sk"], subagentIds: ["keep-ag"] }],
       [{ id: "c-1", title: "Chat" }],
+      [], // existing chat attachments on overwrite
     );
 
     const partialResA = await importData({
@@ -665,6 +701,8 @@ describe("actions/data-transfer/import-data", () => {
 
     // Partial selection overwrite of projects WITHOUT agents/skills/prompts
     state.selectQueue.push(
+      [],
+      [],
       [],
       [],
       [],
@@ -693,6 +731,8 @@ describe("actions/data-transfer/import-data", () => {
       [],
       [],
       [],
+      [],
+      [],
       [{ id: "sk-1", name: "sk" }],
       [{ id: "pr-1", shortcut: "s" }],
     );
@@ -713,6 +753,8 @@ describe("actions/data-transfer/import-data", () => {
 
     // Skip without incoming.id
     state.selectQueue.push(
+      [],
+      [],
       [],
       [],
       [],
@@ -749,6 +791,8 @@ describe("actions/data-transfer/import-data", () => {
       [],
       [],
       [],
+      [],
+      [],
       [], // settings (no existing row)
       [{ id: "proj-1", name: "Proj" }],
       [{ id: "ag-1", name: "Agent" }],
@@ -773,5 +817,124 @@ describe("actions/data-transfer/import-data", () => {
       conflictStrategy: "overwrite",
     });
     expect(fullLinkOverwrite.ok).toBe(true);
+  });
+
+  it("rejects imported workflows linking an Orchestrator Agent and does not sweep on rollback or dryRun", async () => {
+    mockValidateTargetSubagentIds.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "INVALID_INPUT",
+        message: 'Agent "Orch" is an Orchestrator Agent',
+      },
+    });
+    state.selectQueue.push(
+      [], // kbIds
+      [], // projectIds
+      [], // agentIds
+      [], // skillIds
+      [], // promptIds
+      [], // mcpServerIds
+      [], // existing models
+      [], // existing workflows
+      [{ id: "c-1", title: "Chat" }], // existing chats
+      [{ key: "s3/must-not-sweep" }], // existing chat attachments
+    );
+
+    const failRes = await importData({
+      payload: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: now,
+        workflows: [
+          {
+            name: "Bad WF",
+            nodes: [
+              {
+                id: "n1",
+                type: "ai_step",
+                name: "Step",
+                position: { x: 0, y: 0 },
+                data: {
+                  kind: "ai_step",
+                  variableName: "s1",
+                  prompt: "Run",
+                  mcpServerIds: [],
+                  toolIds: [],
+                  subagentIds: ["builtin:researcher"],
+                  requiresReview: false,
+                },
+              },
+            ],
+            edges: [],
+          },
+        ],
+        chats: [{ title: "Chat", messages: [] }],
+      },
+      conflictStrategy: "overwrite",
+    });
+
+    expect(failRes.ok).toBe(false);
+    if (!failRes.ok) {
+      expect(failRes.error.code).toBe("INVALID_INPUT");
+      expect(failRes.error.message).toContain("Bad WF");
+    }
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
+
+    // dryRun chat overwrite must not sweep S3 keys either
+    state.selectQueue.push(
+      [], // kbIds
+      [], // projectIds
+      [], // agentIds
+      [], // skillIds
+      [], // promptIds
+      [], // mcpServerIds
+      [], // existing models
+      [{ id: "c-1", title: "Chat" }], // existing chats
+      [{ key: "s3/dry-run-key" }], // existing chat attachments
+    );
+    const dryRes = await importData({
+      payload: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: now,
+        chats: [{ title: "Chat", messages: [] }],
+      },
+      conflictStrategy: "overwrite",
+      dryRun: true,
+    });
+    expect(dryRes.ok).toBe(true);
+    expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
+  });
+
+  it("rejects modelRef on non-model workflow nodes while allowing it on ai_step, if_condition, and filter", async () => {
+    const res = await importData({
+      payload: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: now,
+        workflows: [
+          {
+            name: "Invalid Node",
+            nodes: [
+              {
+                id: "n1",
+                type: "manual_trigger",
+                name: "Start",
+                position: { x: 0, y: 0 },
+                data: {
+                  kind: "manual_trigger",
+                  variableName: "start",
+                  modelRef: { providerName: "OpenAI", modelId: "gpt-4o" },
+                } as unknown as { kind: "manual_trigger"; variableName: string },
+              },
+            ],
+            edges: [],
+          },
+        ],
+      },
+      conflictStrategy: "skip",
+    });
+
+    expect(res.ok).toBe(false);
   });
 });

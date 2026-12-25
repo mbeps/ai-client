@@ -121,6 +121,7 @@ async function executeAiStepNodeWrapper(
   const wfCtx = await loadWorkflowContext({
     userId,
     ownerId: configOwnerId,
+    runId,
     workflowRow,
     nodes: allNodes,
     modelOverride: effective.modelId,

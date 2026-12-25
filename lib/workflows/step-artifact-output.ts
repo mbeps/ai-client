@@ -72,12 +72,18 @@ export async function handleStepArtifactOutput(
     emit,
   } = params;
 
-  let currentOutputIds = [...currentOutputAttachmentIds];
+  let currentOutputIds = Array.from(
+    new Set([
+      ...currentOutputAttachmentIds,
+      ...(params.persistedAttachmentIds ?? []),
+    ]),
+  );
   let currentRows = [...currentAttachmentRows];
   let currentWorkbookPath = activeWorkbookFilePath;
   let artifact = stepArtifact;
-  let stepOutputAttachmentId: string | undefined;
-  let stepPersistedSpreadsheetOutput = false;
+  let stepOutputAttachmentId: string | undefined =
+    params.persistedAttachmentIds?.at(-1);
+  let stepPersistedSpreadsheetOutput = Boolean(params.hasPersistedSpreadsheet);
 
   const hasValidArtifact =
     artifact !== null &&

@@ -415,6 +415,8 @@ export async function executeAiStepNode(
       userId,
       runId,
       stepArtifact: turn.stepArtifact,
+      persistedAttachmentIds: turn.persistedAttachmentIds,
+      hasPersistedSpreadsheet: turn.hasPersistedSpreadsheet,
       stepHasSpreadsheetMutations: turn.stepHasSpreadsheetMutations,
       activeWorkbookFilePath: turn.activeWorkbookFilePath,
       currentOutputAttachmentIds,

@@ -2,10 +2,11 @@ import crypto from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { LINKABLE_BUILT_IN_AGENT_IDS } from "@/config/built-in-agents";
 import { agent } from "@/drizzle/schemas/agent-schema";
-import { chat, message } from "@/drizzle/schemas/chat-schema";
+import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import {
   workflow,
   workflowEdge,
@@ -15,8 +16,10 @@ import { resolveModelRef } from "@/lib/data-transfer/import-entities";
 import {
   remapChatMessages,
   remapIds,
+  remapToolIds,
   resolveConflictName,
 } from "@/lib/data-transfer/import-helpers";
+import { normalizeWorkflowNodeData } from "@/lib/data-transfer/normalize-workflow-node-data";
 import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import type {
   ImportContext,
@@ -31,7 +34,6 @@ import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
   type WorkflowNode,
-  type WorkflowNodeData,
   type WorkflowNodeType,
 } from "@/types/workflows/workflow";
 
@@ -54,7 +56,7 @@ export async function importWorkflows(
   ctx: ImportContext,
   workflows: NonNullable<DataExportPayload["workflows"]>,
   selected: Set<DataTransferSection>,
-): Promise<void> {
+): Promise<Array<{ name: string; subagentIds: string[] }>> {
   const existingWorkflows = await ctx.tx
     .select()
     .from(workflow)
@@ -62,6 +64,8 @@ export async function importWorkflows(
   const byName = new Map(existingWorkflows.map((w) => [w.name, w]));
   const usedNames = new Set(existingWorkflows.map((w) => w.name));
   const subagentFallback = buildSubagentFallbackSet(ctx.owned.agentIds);
+  const pendingSubagentChecks: Array<{ name: string; subagentIds: string[] }> =
+    [];
   let skippedEdges = 0;
 
   for (const incoming of workflows) {
@@ -101,7 +105,11 @@ export async function importWorkflows(
             : null
           : resolvedModelId,
       reasoningEffort: incoming.reasoningEffort ?? null,
-      tools: incoming.tools ?? [],
+      tools: remapToolIds(
+        incoming.tools,
+        ctx.maps.mcpServerIdMap,
+        ctx.owned.mcpServerIds,
+      ),
       skillMode: incoming.skillMode ?? "dynamic",
       skillIds,
       knowledgeBaseIds: kbIds,
@@ -143,21 +151,39 @@ export async function importWorkflows(
 
     const nodeIdMap = new Map<string, string>();
     const syncedNodes: WorkflowNode[] = [];
+    const collectedSubagentIds = new Set<string>(subagentIds);
     if (incoming.nodes && incoming.nodes.length > 0) {
       const nodeRows = incoming.nodes.map((n) => {
         const newId = crypto.randomUUID();
         nodeIdMap.set(n.id, newId);
+        const normalizedData = normalizeWorkflowNodeData(
+          n.data as unknown as Record<string, unknown>,
+          ctx,
+          subagentFallback,
+          `workflow "${incoming.name}" node "${n.name}" model`,
+        );
+        if (normalizedData.kind === "ai_step" && normalizedData.subagentIds) {
+          for (const id of normalizedData.subagentIds) {
+            collectedSubagentIds.add(id);
+          }
+        }
         return {
           id: newId,
           workflowId: targetWorkflowId,
           type: n.type as WorkflowNodeType,
           name: n.name,
           position: n.position,
-          data: n.data as unknown as WorkflowNodeData,
+          data: normalizedData,
         };
       });
       await ctx.tx.insert(workflowNode).values(nodeRows);
       syncedNodes.push(...nodeRows);
+    }
+    if (collectedSubagentIds.size > 0) {
+      pendingSubagentChecks.push({
+        name: incoming.name,
+        subagentIds: Array.from(collectedSubagentIds),
+      });
     }
     if (isOverwrite || syncedNodes.length > 0) {
       await syncWorkflowSchedules(ctx.tx, targetWorkflowId, syncedNodes);
@@ -201,6 +227,7 @@ export async function importWorkflows(
       `Skipped ${skippedEdges} invalid, duplicate, or self-loop workflow edge(s).`,
     );
   }
+  return pendingSubagentChecks;
 }
 
 export async function importChats(
@@ -260,6 +287,15 @@ export async function importChats(
     );
 
     if (isOverwrite && existing) {
+      const existingAttachments = await ctx.tx
+        .select({ key: attachment.key })
+        .from(attachment)
+        .innerJoin(message, eq(attachment.messageId, message.id))
+        .where(eq(message.chatId, existing.id));
+      for (const row of existingAttachments) {
+        ctx.orphanedAttachmentKeys.push(row.key);
+      }
+
       await ctx.tx
         .update(chat)
         .set({
@@ -271,6 +307,9 @@ export async function importChats(
           updatedAt: new Date(),
         })
         .where(eq(chat.id, existing.id));
+      await ctx.tx
+        .delete(subagentScratchpad)
+        .where(eq(subagentScratchpad.chatId, existing.id));
       await ctx.tx.delete(message).where(eq(message.chatId, existing.id));
       ctx.counts.chats.updated += 1;
     } else {

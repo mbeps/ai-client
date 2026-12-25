@@ -33,9 +33,48 @@ export function formatDerivedChatTitle(
   return `${sourceTitle.slice(0, maxBaseLength)}${suffix}`;
 }
 
+function remapAttachmentIdsInToolResults(
+  value: unknown,
+  attachmentIdMap: Map<string, string>,
+): unknown {
+  if (value === null || value === undefined) {
+    return value;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trimStart();
+    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return value;
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return JSON.stringify(
+        remapAttachmentIdsInToolResults(parsed, attachmentIdMap),
+      );
+    } catch {
+      return value;
+    }
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      remapAttachmentIdsInToolResults(item, attachmentIdMap),
+    );
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (key === "attachmentId" && typeof val === "string") {
+        out[key] = attachmentIdMap.get(val) ?? val;
+      } else {
+        out[key] = remapAttachmentIdsInToolResults(val, attachmentIdMap);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 function remapMessageMetadata(
   raw: string | null,
   idMap: Map<string, string>,
+  attachmentIdMap: Map<string, string>,
 ): string | null {
   if (!raw) return null;
   try {
@@ -53,6 +92,13 @@ function remapMessageMetadata(
       } else {
         delete obj.parentUserMessageId;
       }
+    }
+
+    if (attachmentIdMap.size > 0 && "toolResults" in obj) {
+      obj.toolResults = remapAttachmentIdsInToolResults(
+        obj.toolResults,
+        attachmentIdMap,
+      );
     }
 
     return JSON.stringify(obj);
@@ -136,13 +182,27 @@ export async function cloneChatWithMessages(
     return insertedChat as ChatRow;
   }
 
+  const sourceMessageIds = sourceMessages.map((msg) => msg.id);
+
+  // Pre-fetch and assign cloned attachment UUIDs before mapping message metadata
+  // so toolResults.attachmentId stays linked; insert rows after messages for FK integrity.
+  const sourceAttachments = await tx
+    .select()
+    .from(attachment)
+    .where(inArray(attachment.messageId, sourceMessageIds));
+
+  const attachmentIdMap = new Map<string, string>();
+  for (const att of sourceAttachments) {
+    attachmentIdMap.set(att.id, crypto.randomUUID());
+  }
+
   const clonedMessages = sourceMessages.map((msg) => ({
     id: idMap.get(msg.id) as string,
     chatId: newChatId,
     role: msg.role,
     content: msg.content,
     parentId: msg.parentId ? (idMap.get(msg.parentId) ?? null) : null,
-    metadata: remapMessageMetadata(msg.metadata, idMap),
+    metadata: remapMessageMetadata(msg.metadata, idMap, attachmentIdMap),
     createdAt: msg.createdAt,
     updatedAt: msg.updatedAt,
   }));
@@ -151,16 +211,9 @@ export async function cloneChatWithMessages(
     tx.insert(message).values(batch),
   );
 
-  const sourceMessageIds = sourceMessages.map((msg) => msg.id);
-
-  const sourceAttachments = await tx
-    .select()
-    .from(attachment)
-    .where(inArray(attachment.messageId, sourceMessageIds));
-
   if (sourceAttachments.length > 0) {
     const clonedAttachments = sourceAttachments.map((att) => ({
-      id: crypto.randomUUID(),
+      id: attachmentIdMap.get(att.id) as string,
       messageId: att.messageId ? (idMap.get(att.messageId) ?? null) : null,
       workflowRunId: null,
       userId,

@@ -485,6 +485,8 @@ export async function importMcpServers(
   for (const incoming of servers) {
     const existing = byName.get(incoming.name);
     if (existing && ctx.strategy === "skip") {
+      recordIdMapping(ctx.maps.mcpServerIdMap, incoming.id, existing.id);
+      ctx.owned.mcpServerIds.add(existing.id);
       ctx.counts.mcpServers.skipped += 1;
       continue;
     }
@@ -509,6 +511,8 @@ export async function importMcpServers(
           updatedAt: new Date(),
         })
         .where(eq(mcpServer.id, existing.id));
+      recordIdMapping(ctx.maps.mcpServerIdMap, incoming.id, existing.id);
+      ctx.owned.mcpServerIds.add(existing.id);
       ctx.counts.mcpServers.updated += 1;
     } else {
       const name = usedNames.has(incoming.name)
@@ -520,6 +524,8 @@ export async function importMcpServers(
         .values({ userId: ctx.userId, name, ...baseVals })
         .returning();
       byName.set(name, created);
+      recordIdMapping(ctx.maps.mcpServerIdMap, incoming.id, created.id);
+      ctx.owned.mcpServerIds.add(created.id);
       ctx.counts.mcpServers.created += 1;
     }
   }

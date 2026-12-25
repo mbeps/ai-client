@@ -72,6 +72,100 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     });
   });
 
+  it("collectStepTurnOutputs collects persistedAttachmentIds and detects spreadsheet refs across resumed and live turns", async () => {
+    const emit = vi.fn();
+    const out = await collectStepTurnOutputs({
+      steps: [
+        {
+          toolCalls: [
+            { toolCallId: "t2", toolName: "download_file", input: {} },
+            { toolCallId: "t3", toolName: "export_pdf", input: {} },
+          ],
+          toolResults: [
+            {
+              toolCallId: "t2",
+              toolName: "download_file",
+              output: {
+                s3Persisted: true,
+                attachmentId: "att-xlsx",
+                filename: "report.xlsx",
+              },
+            },
+            {
+              toolCallId: "t3",
+              toolName: "export_pdf",
+              output: {
+                s3Persisted: true,
+                attachmentId: "  ",
+              },
+            },
+          ],
+        },
+      ],
+      resumedResults: [
+        {
+          toolCallId: "t1",
+          toolName: "export_img",
+          args: {},
+          result: {
+            s3Persisted: true,
+            attachmentId: "att-img",
+            filename: "chart.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          toolCallId: "t0",
+          toolName: "export_csv",
+          args: {},
+          result: {
+            s3Persisted: true,
+            attachmentId: "att-csv",
+            mimeType: "text/csv",
+          },
+        },
+      ],
+      toolSourceMap: {
+        download_file: "ExcelMCP",
+        export_pdf: "PdfMCP",
+        export_img: "ImgMCP",
+        export_csv: "CsvMCP",
+      },
+      nodeId: "n1",
+      initialWorkbookFilePath: null,
+      emit,
+    });
+
+    expect(out.persistedAttachmentIds).toEqual([
+      "att-img",
+      "att-csv",
+      "att-xlsx",
+    ]);
+    expect(out.hasPersistedSpreadsheet).toBe(true);
+
+    const nonSheet = await collectStepTurnOutputs({
+      steps: [
+        {
+          toolCalls: [{ toolCallId: "t1", toolName: "export_img", input: {} }],
+          toolResults: [
+            {
+              toolCallId: "t1",
+              toolName: "export_img",
+              output: { s3Persisted: true, attachmentId: "att-png" },
+            },
+          ],
+        },
+      ],
+      resumedResults: [],
+      toolSourceMap: { export_img: "ImgMCP" },
+      nodeId: "n1",
+      initialWorkbookFilePath: null,
+      emit,
+    });
+    expect(nonSheet.persistedAttachmentIds).toEqual(["att-png"]);
+    expect(nonSheet.hasPersistedSpreadsheet).toBe(false);
+  });
+
   it("extractResumedToolResults reconstructs Round 1 tool calls and unwrapped outputs", () => {
     expect(extractResumedToolResults(undefined)).toEqual([]);
     const results = extractResumedToolResults([

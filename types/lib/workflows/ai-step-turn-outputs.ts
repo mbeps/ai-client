@@ -5,5 +5,7 @@ export interface StepTurnOutputs {
   stepHasSpreadsheetMutations: boolean;
   activeWorkbookFilePath: string | null;
   stepArtifact: Record<string, unknown> | null;
+  persistedAttachmentIds: string[];
+  hasPersistedSpreadsheet: boolean;
   toolCalls: ToolCallState[];
 }

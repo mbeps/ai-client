@@ -577,4 +577,25 @@ describe("loadWorkflowContext", () => {
     );
     expect(res.resolvedProvider?.modelId).toBe("gpt-4o");
   });
+
+  it("wraps MCP tools with workflow file persistence when runId is provided", async () => {
+    const rawTool = { execute: vi.fn().mockResolvedValue({ ok: true }) };
+    mockRegisterMcpTools.mockResolvedValueOnce({
+      mcpTools: { export_xlsx: rawTool },
+      toolSourceMap: { export_xlsx: "ExcelMCP" },
+      toolServerIdMap: { export_xlsx: "srv-1" },
+      toolRawNameMap: { export_xlsx: "export_xlsx" },
+      mcpCleanup: vi.fn(),
+    });
+
+    const res = await loadWorkflowContext({
+      userId: "user-1",
+      runId: "run-42",
+      workflowRow: { id: "wf-1", name: "Flow" },
+      nodes: [],
+    });
+
+    expect(res.mcpTools.export_xlsx).not.toBe(rawTool);
+    expect(typeof res.mcpTools.export_xlsx?.execute).toBe("function");
+  });
 });

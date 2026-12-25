@@ -232,7 +232,7 @@ describe("ingestDocument", () => {
     );
   });
 
-  it("ingests document successfully and keeps knowledgebase indexing when other in-flight docs remain", async () => {
+  it("ingests document successfully and leaves knowledgebase status untouched when other in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -261,14 +261,19 @@ describe("ingestDocument", () => {
     await ingestDocument("doc-1", "user-1");
 
     expect(ingestDocumentPipelineMock).toHaveBeenCalledOnce();
-    expect(chainableUpdate.set).toHaveBeenCalledWith(
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({
         indexStatus: "indexing",
       }),
     );
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexStatus: "ready",
+      }),
+    );
   });
 
-  it("handles rate limit error and keeps knowledgebase indexing when in-flight docs remain", async () => {
+  it("handles rate limit error and skips knowledgebase update when in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -306,9 +311,9 @@ describe("ingestDocument", () => {
         status: "failed",
       }),
     );
-    expect(chainableUpdate.set).toHaveBeenCalledWith(
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({
-        indexStatus: "indexing",
+        indexStatus: expect.anything(),
       }),
     );
   });

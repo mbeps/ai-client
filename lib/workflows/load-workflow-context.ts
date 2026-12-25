@@ -14,6 +14,7 @@ import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-prov
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { resolveUserToolPolicies } from "@/lib/chat/resolve-user-tool-policies";
+import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
 import { getLogger } from "@/lib/logger";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
@@ -57,6 +58,8 @@ interface LoadWorkflowContextArgs {
   userId: string;
   /** Workflow owner whose config (KBs, skills, linked subagents) is resolved. Defaults to `userId`. */
   ownerId?: string;
+  /** Active workflow run ID used to persist MCP-generated files directly to S3. */
+  runId?: string;
   workflowRow: {
     id: string;
     name: string;
@@ -196,6 +199,7 @@ function hasInteractiveUiNode(
 export async function loadWorkflowContext({
   userId,
   ownerId,
+  runId,
   workflowRow,
   nodes,
   modelOverride,
@@ -311,12 +315,22 @@ export async function loadWorkflowContext({
   ]);
 
   const {
-    mcpTools,
+    mcpTools: rawMcpTools,
     toolSourceMap,
     toolServerIdMap,
     toolRawNameMap,
     mcpCleanup,
   } = registeredMcp;
+
+  const mcpTools = runId
+    ? wrapToolMapWithFilePersistence(rawMcpTools, {
+        userId,
+        owner: { kind: "workflow", runId },
+        s3Prefix: "workflow-outputs",
+        stagedAttachmentIds: [],
+        stagedAttachmentKeys: [],
+      })
+    : rawMcpTools;
 
   const canvasEnabled = workflowRow.canvasConfig?.enabled ?? true;
   const anyNodeRequestsArtifact = nodes.some(

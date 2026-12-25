@@ -1,43 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as xlsx from "xlsx";
 
-const { mockLog, mockExtractBinaryFilePayload, mockPersistWorkflowArtifact } =
-  vi.hoisted(() => ({
-    mockLog: {
-      warn: vi.fn(),
-      info: vi.fn(),
-      error: vi.fn(),
-      debug: vi.fn(),
-    },
-    mockExtractBinaryFilePayload: vi.fn(),
-    mockPersistWorkflowArtifact: vi.fn(),
-  }));
+const { mockLog, mockDownloadObject } = vi.hoisted(() => ({
+  mockLog: {
+    warn: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+  mockDownloadObject: vi.fn(),
+}));
 
 vi.mock("@/lib/logger", () => ({
   getLogger: vi.fn(() => mockLog),
   logger: mockLog,
 }));
 
-vi.mock("@/lib/attachments/file-payload-extractor", () => ({
-  extractBinaryFilePayload: mockExtractBinaryFilePayload,
-}));
-
-vi.mock("@/lib/workflows/persist-artifact", () => ({
-  persistWorkflowArtifact: mockPersistWorkflowArtifact,
+vi.mock("@/lib/storage/download-object", () => ({
+  downloadObject: mockDownloadObject,
 }));
 
 import { applyDownloadFallbackIfMutated } from "@/lib/workflows/step-workbook-fallback";
 import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-workbook-fallback";
 
-function makeValidXlsxBase64(): string {
+function makeValidXlsxBuffer(): Buffer {
   const wb = xlsx.utils.book_new();
   const ws = xlsx.utils.aoa_to_sheet([
     ["Name", "Value"],
     ["Alpha", 42],
   ]);
   xlsx.utils.book_append_sheet(wb, ws, "Sheet1");
-  const buf = xlsx.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
-  return buf.toString("base64");
+  return xlsx.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+function makePersistedRef(overrides: Record<string, unknown> = {}) {
+  return {
+    attachmentId: "att-1",
+    filename: "custom.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    size: 123,
+    key: "workflow-outputs/user-1/att-1-custom.xlsx",
+    s3Persisted: true,
+    ...overrides,
+  };
 }
 
 function makeBaseParams(
@@ -53,7 +59,7 @@ function makeBaseParams(
     defaultFilename: "default.xlsx",
     runMcpTools: {
       download_file: {
-        execute: vi.fn().mockResolvedValue({ content: "ok" }),
+        execute: vi.fn().mockResolvedValue(makePersistedRef()),
       },
     },
     runToolSourceMap: {
@@ -74,6 +80,7 @@ function makeBaseParams(
 describe("applyDownloadFallbackIfMutated", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDownloadObject.mockResolvedValue(makeValidXlsxBuffer());
   });
 
   it("returns null when shouldTry is false or currentWorkbookPath is null", async () => {
@@ -105,16 +112,8 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(result).toBeNull();
   });
 
-  it("resolves regex-matched download tool when preferred names are absent", async () => {
-    const execute = vi.fn().mockResolvedValue({ raw: true });
-    mockExtractBinaryFilePayload.mockReturnValue({
-      base64: makeValidXlsxBase64(),
-      filename: "custom.xlsx",
-    });
-    mockPersistWorkflowArtifact.mockResolvedValue({
-      attachmentRow: { id: "att-1", name: "custom.xlsx" },
-      outputAttachmentIds: ["att-1"],
-    });
+  it("resolves regex-matched download tool, reads S3 preview buffer, and applies PersistedToolFileRef", async () => {
+    const execute = vi.fn().mockResolvedValue(makePersistedRef());
 
     const result = await applyDownloadFallbackIfMutated(
       makeBaseParams({
@@ -137,6 +136,9 @@ describe("applyDownloadFallbackIfMutated", () => {
         messages: [],
       }),
     );
+    expect(mockDownloadObject).toHaveBeenCalledWith(
+      "workflow-outputs/user-1/att-1-custom.xlsx",
+    );
     expect(result).not.toBeNull();
     expect(result?.artifact).toEqual(
       expect.objectContaining({
@@ -148,53 +150,71 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(result?.currentOutputIds).toEqual(["att-0", "att-1"]);
   });
 
-  it("returns null when extractBinaryFilePayload or persistWorkflowArtifact returns null", async () => {
-    mockExtractBinaryFilePayload.mockReturnValueOnce(null);
+  it("returns null when download tool does not return a valid PersistedToolFileRef", async () => {
     expect(
-      await applyDownloadFallbackIfMutated(makeBaseParams()),
+      await applyDownloadFallbackIfMutated(
+        makeBaseParams({
+          runMcpTools: {
+            download_file: { execute: vi.fn().mockResolvedValue(null) },
+          },
+        }),
+      ),
     ).toBeNull();
-
-    mockExtractBinaryFilePayload.mockReturnValueOnce({
-      base64: makeValidXlsxBase64(),
-      filename: "",
-    });
-    mockPersistWorkflowArtifact.mockResolvedValueOnce(null);
     expect(
-      await applyDownloadFallbackIfMutated(makeBaseParams()),
+      await applyDownloadFallbackIfMutated(
+        makeBaseParams({
+          runMcpTools: {
+            download_file: {
+              execute: vi.fn().mockResolvedValue({ file_content: "raw" }),
+            },
+          },
+        }),
+      ),
     ).toBeNull();
-    expect(mockPersistWorkflowArtifact).toHaveBeenCalledWith(
-      expect.objectContaining({ filename: "default.xlsx" }),
-      "user-1",
-      "run-1",
-    );
+    expect(
+      await applyDownloadFallbackIfMutated(
+        makeBaseParams({
+          runMcpTools: {
+            download_file: {
+              execute: vi
+                .fn()
+                .mockResolvedValue({ s3Persisted: true, attachmentId: 123 }),
+            },
+          },
+        }),
+      ),
+    ).toBeNull();
   });
 
-  it("keeps existing params.artifact when already present", async () => {
-    const existingArtifact = { id: "existing", type: "spreadsheet", content: "{}" };
-    mockExtractBinaryFilePayload.mockReturnValue({
-      base64: makeValidXlsxBase64(),
-      filename: "out.xlsx",
-    });
-    mockPersistWorkflowArtifact.mockResolvedValue({
-      attachmentRow: { id: "att-2", name: "out.xlsx" },
-      outputAttachmentIds: ["att-2"],
-    });
+  it("falls back to defaultFilename when ref.filename is empty", async () => {
+    const result = await applyDownloadFallbackIfMutated(
+      makeBaseParams({
+        runMcpTools: {
+          download_file: {
+            execute: vi.fn().mockResolvedValue(makePersistedRef({ filename: "" })),
+          },
+        },
+      }),
+    );
+    expect(result?.currentRows[0]?.name).toBe("default.xlsx");
+  });
+
+  it("keeps existing params.artifact without downloading S3 preview", async () => {
+    const existingArtifact = {
+      id: "existing",
+      type: "spreadsheet",
+      content: "{}",
+    };
 
     const result = await applyDownloadFallbackIfMutated(
       makeBaseParams({ artifact: existingArtifact }),
     );
     expect(result?.artifact).toBe(existingArtifact);
+    expect(mockDownloadObject).not.toHaveBeenCalled();
   });
 
   it("logs warning and returns null artifact when workbook parsing fails", async () => {
-    mockExtractBinaryFilePayload.mockReturnValue({
-      base64: Buffer.from("PK\x03\x04corrupt").toString("base64"),
-      filename: "bad.xlsx",
-    });
-    mockPersistWorkflowArtifact.mockResolvedValue({
-      attachmentRow: { id: "att-3", name: "bad.xlsx" },
-      outputAttachmentIds: ["att-3"],
-    });
+    mockDownloadObject.mockResolvedValueOnce(Buffer.from("PK\x03\x04corrupt"));
 
     const result = await applyDownloadFallbackIfMutated(makeBaseParams());
     expect(mockLog.warn).toHaveBeenCalledWith(
@@ -228,16 +248,11 @@ describe("applyDownloadFallbackIfMutated", () => {
   });
 
   it("rejects prefixed ZIP / oversized ZIP payloads via assertZipBufferWithinBounds before xlsx.read", async () => {
-    const validXlsx = Buffer.from(makeValidXlsxBase64(), "base64");
-    const prefixedZip = Buffer.concat([Buffer.from("GARBAGE"), validXlsx]);
-    mockExtractBinaryFilePayload.mockReturnValue({
-      base64: prefixedZip.toString("base64"),
-      filename: "prefixed.xlsx",
-    });
-    mockPersistWorkflowArtifact.mockResolvedValue({
-      attachmentRow: { id: "att-pref", name: "prefixed.xlsx" },
-      outputAttachmentIds: ["att-pref"],
-    });
+    const prefixedZip = Buffer.concat([
+      Buffer.from("GARBAGE"),
+      makeValidXlsxBuffer(),
+    ]);
+    mockDownloadObject.mockResolvedValueOnce(prefixedZip);
 
     const result = await applyDownloadFallbackIfMutated(makeBaseParams());
     expect(result?.artifact).toBeNull();

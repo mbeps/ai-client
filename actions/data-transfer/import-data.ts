@@ -3,10 +3,14 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
+import { aiModel } from "@/drizzle/schemas/ai-model-schema";
+import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
+import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
+import { validateTargetSubagentIds } from "@/lib/agents/validate-subagent-links";
 import { requireSession } from "@/lib/auth/require-session";
 import {
   importAgents,
@@ -32,6 +36,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
 import {
   DATA_TRANSFER_SECTIONS,
   importDataInputSchema,
@@ -53,6 +58,8 @@ class DryRunSentinel extends Error {
     super("DRY_RUN_ROLLBACK");
   }
 }
+
+class InvalidSubagentLinkError extends Error {}
 
 async function checkBlockedUrls(
   selected: Set<DataTransferSection>,
@@ -78,26 +85,55 @@ async function checkBlockedUrls(
   return results.find((r) => r.blocked);
 }
 
+async function loadExistingModelKeyToId(
+  tx: DbTransaction,
+  userId: string,
+): Promise<Map<string, string>> {
+  const rows = await tx
+    .select({
+      id: aiModel.id,
+      modelId: aiModel.modelId,
+      providerName: aiProvider.name,
+    })
+    .from(aiModel)
+    .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
+    .where(eq(aiModel.userId, userId));
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    map.set(`${row.providerName}::${row.modelId}`, row.id);
+  }
+  return map;
+}
+
 async function loadOwnedEntitySets(tx: DbTransaction, userId: string) {
-  const [kbs, projects, agents, skills, prompts] = await Promise.all([
-    tx
-      .select({ id: knowledgebase.id })
-      .from(knowledgebase)
-      .where(eq(knowledgebase.userId, userId)),
-    tx
-      .select({ id: project.id })
-      .from(project)
-      .where(eq(project.userId, userId)),
-    tx.select({ id: agent.id }).from(agent).where(eq(agent.userId, userId)),
-    tx.select({ id: skill.id }).from(skill).where(eq(skill.userId, userId)),
-    tx.select({ id: prompt.id }).from(prompt).where(eq(prompt.userId, userId)),
-  ]);
+  const [kbs, projects, agents, skills, prompts, mcpServers] =
+    await Promise.all([
+      tx
+        .select({ id: knowledgebase.id })
+        .from(knowledgebase)
+        .where(eq(knowledgebase.userId, userId)),
+      tx
+        .select({ id: project.id })
+        .from(project)
+        .where(eq(project.userId, userId)),
+      tx.select({ id: agent.id }).from(agent).where(eq(agent.userId, userId)),
+      tx.select({ id: skill.id }).from(skill).where(eq(skill.userId, userId)),
+      tx
+        .select({ id: prompt.id })
+        .from(prompt)
+        .where(eq(prompt.userId, userId)),
+      tx
+        .select({ id: mcpServer.id })
+        .from(mcpServer)
+        .where(eq(mcpServer.userId, userId)),
+    ]);
   return {
     kbIds: new Set(kbs.map((r) => r.id)),
     projectIds: new Set(projects.map((r) => r.id)),
     agentIds: new Set(agents.map((r) => r.id)),
     skillIds: new Set(skills.map((r) => r.id)),
     promptIds: new Set(prompts.map((r) => r.id)),
+    mcpServerIds: new Set(mcpServers.map((r) => r.id)),
   };
 }
 
@@ -132,10 +168,14 @@ export const importData = defineAction(
 
     const counts = createEmptyImportCounts();
     const warnings: string[] = [];
+    const orphanedAttachmentKeys: string[] = [];
 
     try {
       await db.transaction(async (tx) => {
-        const owned = await loadOwnedEntitySets(tx, userId);
+        const [owned, existingModelKeyToId] = await Promise.all([
+          loadOwnedEntitySets(tx, userId),
+          loadExistingModelKeyToId(tx, userId),
+        ]);
         const ctx: ImportContext = {
           tx,
           userId,
@@ -144,13 +184,15 @@ export const importData = defineAction(
           warnings,
           owned,
           strippedKbRefs: 0,
+          orphanedAttachmentKeys,
           maps: {
             projectIdMap: new Map(),
             agentIdMap: new Map(),
             skillIdMap: new Map(),
             promptIdMap: new Map(),
             chatIdMap: new Map(),
-            modelKeyToId: new Map(),
+            mcpServerIdMap: new Map(),
+            modelKeyToId: existingModelKeyToId,
           },
         };
 
@@ -194,9 +236,10 @@ export const importData = defineAction(
         if (selected.has("uiTemplates") && payload.uiTemplates) {
           await importUiTemplates(ctx, payload.uiTemplates);
         }
-        if (selected.has("workflows") && payload.workflows) {
-          await importWorkflows(ctx, payload.workflows, selected);
-        }
+        const pendingWorkflowSubagentChecks =
+          selected.has("workflows") && payload.workflows
+            ? await importWorkflows(ctx, payload.workflows, selected)
+            : [];
         const pendingForkRefs =
           selected.has("chats") && payload.chats
             ? await importChats(ctx, payload.chats)
@@ -210,6 +253,22 @@ export const importData = defineAction(
           forkRefs: pendingForkRefs,
         });
 
+        // Validate workflow subagent links AFTER applyCrossEntityLinks persists agent.subagentIds
+        // so newly imported Orchestrator Agents cannot bypass the 2-layer depth cap.
+        for (const check of pendingWorkflowSubagentChecks) {
+          const linkCheck = await validateTargetSubagentIds(
+            userId,
+            check.subagentIds,
+            undefined,
+            tx,
+          );
+          if (!linkCheck.ok) {
+            throw new InvalidSubagentLinkError(
+              `Workflow "${check.name}": ${linkCheck.error.message}`,
+            );
+          }
+        }
+
         if (ctx.strippedKbRefs > 0) {
           warnings.push(
             `Removed ${ctx.strippedKbRefs} unowned knowledge base reference(s).`,
@@ -218,7 +277,10 @@ export const importData = defineAction(
         if (dryRun) throw new DryRunSentinel();
       });
     } catch (err) {
-      if (err instanceof SkillBundleBudgetError) {
+      if (
+        err instanceof SkillBundleBudgetError ||
+        err instanceof InvalidSubagentLinkError
+      ) {
         return fail({
           code: ERROR_CODE.INVALID_INPUT,
           message: err.message,
@@ -227,6 +289,10 @@ export const importData = defineAction(
       if (!(err instanceof DryRunSentinel)) {
         throw err;
       }
+    }
+
+    if (!dryRun && orphanedAttachmentKeys.length > 0) {
+      await sweepOrphanedAttachmentKeys(orphanedAttachmentKeys);
     }
 
     return ok({ dryRun, counts, warnings });

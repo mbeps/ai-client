@@ -192,6 +192,30 @@ const exportedWorkflowEdgeSchema = z.object({
   targetHandle: z.string().min(1).optional(),
 });
 
+const exportedWorkflowNodeSchema = workflowNodeSchema
+  .and(
+    z.object({
+      data: z.object({
+        modelRef: portableModelRefSchema.nullable().optional(),
+      }),
+    }),
+  )
+  .superRefine((node, ctx) => {
+    if (
+      node.data.modelRef !== undefined &&
+      node.type !== "ai_step" &&
+      node.type !== "if_condition" &&
+      node.type !== "filter"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["data", "modelRef"],
+        message:
+          "modelRef is only supported on ai_step, if_condition, and filter nodes",
+      });
+    }
+  });
+
 const exportedWorkflowSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().min(1).max(200),
@@ -207,7 +231,7 @@ const exportedWorkflowSchema = z.object({
   requiresFileUpload: z.boolean().optional(),
   canvasConfig: workflowCanvasConfigSchema.optional(),
   approvalConfig: workflowApprovalConfigSchema.optional(),
-  nodes: z.array(workflowNodeSchema).max(100).optional(),
+  nodes: z.array(exportedWorkflowNodeSchema).max(100).optional(),
   edges: z.array(exportedWorkflowEdgeSchema).max(250).optional(),
 });
 

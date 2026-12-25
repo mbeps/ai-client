@@ -94,6 +94,42 @@ export function remapIds(
 }
 
 /**
+ * Remaps `${serverId}:tool:${name}` MCP tool identifiers using the transaction's
+ * server ID map, preserving `internal:tool:*` and `system:tool:*` entries and
+ * stripping references to unowned/unmapped MCP servers.
+ */
+export function remapToolIds(
+  toolIds: readonly string[] | undefined,
+  mcpServerIdMap: Map<string, string>,
+  ownedMcpServerIds: Set<string>,
+): string[] {
+  if (!toolIds || toolIds.length === 0) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const id of toolIds) {
+    const sep = id.indexOf(":tool:");
+    let next = id;
+    if (sep !== -1) {
+      const prefix = id.slice(0, sep);
+      const name = id.slice(sep + 6);
+      if (prefix !== "internal" && prefix !== "system") {
+        const mapped =
+          mcpServerIdMap.get(prefix) ??
+          (ownedMcpServerIds.has(prefix) ? prefix : undefined);
+        if (!mapped) continue;
+        next = `${mapped}:tool:${name}`;
+      }
+    }
+    if (!seen.has(next)) {
+      seen.add(next);
+      result.push(next);
+    }
+  }
+  return result;
+}
+
+/**
  * Assigns fresh message IDs for an imported chat while preserving branching `parentId`
  * links and resolving `currentLeafId` (falling back to the newest message or `null`).
  */

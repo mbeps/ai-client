@@ -274,4 +274,26 @@ describe("handleStepArtifactOutput", () => {
     expect(res.success).toBe(false);
     expect(res.activeWorkbookFilePath).toBe("/tmp/book.xlsx");
   });
+
+  it("accepts persistedAttachmentIds and hasPersistedSpreadsheet from wrapped MCP calls without invoking fallback", async () => {
+    const res = await handleStepArtifactOutput(
+      makeBaseParams({
+        persistedAttachmentIds: ["att-0", "att-mcp-1"],
+        hasPersistedSpreadsheet: true,
+        stepHasSpreadsheetMutations: true,
+      }),
+    );
+
+    expect(res).toEqual({
+      success: true,
+      stepArtifact: null,
+      stepOutputAttachmentId: "att-mcp-1",
+      currentOutputAttachmentIds: ["att-0", "att-mcp-1"],
+      currentAttachmentRows: [],
+      activeWorkbookFilePath: "/tmp/book.xlsx",
+    });
+    expect(mockApplyDownloadFallbackIfMutated).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldTry: false }),
+    );
+  });
 });

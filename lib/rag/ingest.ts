@@ -19,7 +19,9 @@ import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
 
 /**
  * Synchronizes the parent knowledgebase index status based on in-flight documents.
- * Transitions to "indexing" if any document is pending/processing; otherwise "ready".
+ * Never touches "stale" (model-switch reindex required) and never downgrades "ready"
+ * to "indexing" during single-document uploads; transitions "indexing" -> "ready"
+ * only when no documents remain pending/processing.
  *
  * @param kbId - Knowledge base identifier
  */
@@ -37,15 +39,23 @@ export async function syncKnowledgebaseIndexStatus(
     )
     .limit(1);
 
-  const nextKbStatus = remaining.length > 0 ? "indexing" : "ready";
+  if (remaining.length > 0) {
+    return;
+  }
+
   await db
     .update(knowledgebase)
     .set({
-      indexStatus: nextKbStatus,
+      indexStatus: "ready",
       lastIndexedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(knowledgebase.id, kbId));
+    .where(
+      and(
+        eq(knowledgebase.id, kbId),
+        eq(knowledgebase.indexStatus, "indexing"),
+      ),
+    );
 }
 
 const NON_RETRIABLE_INGEST_CODES = new Set<string>([

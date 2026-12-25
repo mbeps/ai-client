@@ -46,13 +46,19 @@ export function wrapToolMapWithFilePersistence(
         const filename = extracted.filename || `${toolName}-output.bin`;
         const fileBuffer = Buffer.from(extracted.base64, extracted.encoding);
 
+        const owner =
+          ctx.owner?.kind === "workflow"
+            ? { kind: "workflow" as const, runId: ctx.owner.runId }
+            : { kind: "chat" as const, messageId: null };
+        const s3Prefix = ctx.s3Prefix ?? "agent-outputs";
+
         const persisted = await persistToolFile({
           userId: ctx.userId,
-          owner: { kind: "chat", messageId: null },
+          owner,
           fileBuffer,
           filename,
           mimeType: extracted.mimeType,
-          s3Prefix: "agent-outputs",
+          s3Prefix,
         });
 
         if (!persisted.ok) {

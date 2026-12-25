@@ -54,6 +54,7 @@ function makeCtx(
       promptIds: new Set<string>(),
       agentIds: new Set<string>(),
       projectIds: new Set<string>(),
+      mcpServerIds: new Set<string>(),
     },
     maps: {
       modelKeyToId: new Map<string, string>(),
@@ -62,9 +63,11 @@ function makeCtx(
       agentIdMap: new Map<string, string>(),
       projectIdMap: new Map<string, string>(),
       chatIdMap: new Map<string, string>(),
+      mcpServerIdMap: new Map<string, string>(),
     },
     warnings: [],
     strippedKbRefs: 0,
+    orphanedAttachmentKeys: [],
     counts: {
       workflows: { created: 0, updated: 0, skipped: 0 },
       chats: { created: 0, updated: 0, skipped: 0 },

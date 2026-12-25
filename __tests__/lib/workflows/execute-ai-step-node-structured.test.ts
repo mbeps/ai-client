@@ -47,6 +47,8 @@ vi.mock("@/lib/workflows/ai-step-turn-outputs", () => ({
     stepArtifact: null,
     stepHasSpreadsheetMutations: false,
     activeWorkbookFilePath: null,
+    persistedAttachmentIds: [],
+    hasPersistedSpreadsheet: false,
     toolCalls: [{ toolCallId: "tc-1", toolName: "search", state: "result" }],
   }),
   classifyAiStepError: (err: unknown) => ({
@@ -317,6 +319,8 @@ describe("executeAiStepNode (structured output)", () => {
       stepArtifact: null,
       stepHasSpreadsheetMutations: false,
       activeWorkbookFilePath: null,
+      persistedAttachmentIds: [],
+      hasPersistedSpreadsheet: false,
     });
     mockGenerateStructuredObject.mockResolvedValueOnce({ total: 1 });
 
@@ -355,6 +359,8 @@ describe("executeAiStepNode (structured output)", () => {
       stepArtifact: null,
       stepHasSpreadsheetMutations: false,
       activeWorkbookFilePath: null,
+      persistedAttachmentIds: [],
+      hasPersistedSpreadsheet: false,
     });
     mockGenerateStructuredObject.mockResolvedValueOnce({ total: 2 });
 

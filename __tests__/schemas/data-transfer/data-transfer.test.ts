@@ -236,4 +236,90 @@ describe("schemas/data-transfer/data-transfer", () => {
     });
     expect(parsed.conflictStrategy).toBe("skip");
   });
+
+  it("allows modelRef on ai_step, if_condition, and filter nodes and rejects it on other node kinds", () => {
+    const modelRef = { providerName: "OpenAI", modelId: "gpt-4o" };
+    const valid = dataExportPayloadSchema.safeParse({
+      format: DATA_TRANSFER_FORMAT,
+      version: "1",
+      exportedAt: now,
+      workflows: [
+        {
+          name: "With Model Refs",
+          nodes: [
+            {
+              id: "n1",
+              type: "ai_step",
+              name: "Step",
+              position: { x: 0, y: 0 },
+              data: {
+                kind: "ai_step",
+                variableName: "s1",
+                prompt: "Run",
+                mcpServerIds: [],
+                toolIds: [],
+                requiresReview: false,
+                modelRef,
+              },
+            },
+            {
+              id: "n2",
+              type: "if_condition",
+              name: "Cond",
+              position: { x: 1, y: 0 },
+              data: {
+                kind: "if_condition",
+                variableName: "c1",
+                evaluationMode: "llm",
+                logic: "and",
+                rules: [],
+                modelRef,
+              },
+            },
+            {
+              id: "n3",
+              type: "filter",
+              name: "Filter",
+              position: { x: 2, y: 0 },
+              data: {
+                kind: "filter",
+                variableName: "f1",
+                itemsTemplate: "{{items}}",
+                evaluationMode: "llm",
+                logic: "and",
+                rules: [],
+                modelRef,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = dataExportPayloadSchema.safeParse({
+      format: DATA_TRANSFER_FORMAT,
+      version: "1",
+      exportedAt: now,
+      workflows: [
+        {
+          name: "Bad Model Ref",
+          nodes: [
+            {
+              id: "n1",
+              type: "manual_trigger",
+              name: "Start",
+              position: { x: 0, y: 0 },
+              data: {
+                kind: "manual_trigger",
+                variableName: "start",
+                modelRef,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(invalid.success).toBe(false);
+  });
 });

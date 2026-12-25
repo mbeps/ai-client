@@ -332,6 +332,22 @@ describe("actions/data-transfer export actions", () => {
         position: { x: 0, y: 0 },
         data: { kind: "manual_trigger", variableName: "start" },
       },
+      {
+        id: "n3",
+        workflowId: "wf1",
+        type: "ai_step",
+        name: "Analyze",
+        position: { x: 1, y: 0 },
+        data: {
+          kind: "ai_step",
+          variableName: "analyze",
+          prompt: "Go",
+          modelId: "m-1",
+          mcpServerIds: [],
+          toolIds: [],
+          requiresReview: false,
+        },
+      },
     ]);
     // workflow edges
     mockSelectQueue.push([
@@ -344,11 +360,7 @@ describe("actions/data-transfer export actions", () => {
         targetHandle: "main",
       },
     ]);
-    // workflow buildModelRefMap
-    mockSelectQueue.push([
-      { id: "m-1", modelId: "gpt-4o", providerName: "OpenRouter" },
-    ]);
-    // chat messages
+    // chat messages (runs concurrently before workflow buildModelRefMap resolves after nodes+edges)
     mockSelectQueue.push([
       {
         id: "msg1",
@@ -359,6 +371,10 @@ describe("actions/data-transfer export actions", () => {
         metadata: null,
         createdAt: now,
       },
+    ]);
+    // workflow buildModelRefMap
+    mockSelectQueue.push([
+      { id: "m-1", modelId: "gpt-4o", providerName: "OpenRouter" },
     ]);
 
     const res = await exportData({
@@ -402,6 +418,10 @@ describe("actions/data-transfer export actions", () => {
           { key: "Content-Type", value: "application/json" },
         ]);
       }
+      expect(res.value.workflows?.[0].nodes?.[2]?.data).toMatchObject({
+        kind: "ai_step",
+        modelRef: { providerName: "OpenRouter", modelId: "gpt-4o" },
+      });
       expect(res.value.providers?.[0].apiKey).toBeNull();
       expect(res.value.providers?.[0].models[1].modelType).toBe("chat");
       expect(res.value.providers?.[0].models[1].reasoningEffortFormat).toBe(
