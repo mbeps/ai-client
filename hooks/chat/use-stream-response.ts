@@ -28,6 +28,7 @@ import { executeStopStream } from "@/hooks/chat/stream/use-stream-stop";
 import { useStreamWatchdog } from "@/hooks/chat/stream/use-stream-watchdog";
 import { useApiError } from "@/hooks/use-api-error";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { Attachment } from "@/types/attachment/attachment";
 import type { ToolResult } from "@/types/chat/tool-result";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
@@ -103,8 +104,10 @@ export function useStreamResponse(
   const syncFromDb = useCallback(async () => {
     if (!isChatInStore(chatId)) return false;
 
+    const epoch = getHydrationEpoch();
     try {
       const res = await getChat(chatId);
+      if (getHydrationEpoch() !== epoch) return false;
       if (!res.ok) {
         handleSyncError(res.error, setChatNotFound, resetStreamingState);
         return false;
@@ -167,6 +170,7 @@ export function useStreamResponse(
         return true;
       }
     } catch (err) {
+      if (getHydrationEpoch() !== epoch) return false;
       handleSyncError(err, setChatNotFound, resetStreamingState);
     }
     return false;

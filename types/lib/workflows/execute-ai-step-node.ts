@@ -6,7 +6,10 @@ import type { WorkflowApprovalResume } from "@/types/lib/workflows/workflow-tool
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
-import type { PendingApproval } from "@/types/tool/approval";
+import type {
+  PendingApproval,
+  ToolPermissionMode,
+} from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import type {
@@ -38,6 +41,9 @@ export interface ExecuteAiStepNodeParams {
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  autoApprovedMcpToolsByServer?: Record<string, string[]>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
   kbContext: string;
   skillCatalog: SkillSummary[];
   preloadedSkills: SkillRow[];

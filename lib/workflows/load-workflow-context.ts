@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { env } from "@/config/env";
+import { isInternalToolBlocked } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { db } from "@/drizzle/db";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -12,6 +13,7 @@ import { registerUiTemplateTool } from "@/lib/chat/register-ui-template-tool";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
+import { resolveUserToolPolicies } from "@/lib/chat/resolve-user-tool-policies";
 import { getLogger } from "@/lib/logger";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
@@ -247,6 +249,12 @@ export async function loadWorkflowContext({
       linkedSubagentsPromise,
     ]);
 
+  // Capabilities (tool approvals & blocklists) always resolve under the acting user.
+  const toolPolicies = await resolveUserToolPolicies({
+    userId,
+    servers: allServers,
+  });
+
   const rawStepKbIds =
     nodeOverride?.knowledgeBaseIds && nodeOverride.knowledgeBaseIds.length > 0
       ? nodeOverride.knowledgeBaseIds
@@ -320,29 +328,46 @@ export async function loadWorkflowContext({
           n.data.canvasMode !== "inherit")),
   );
   const effectiveArtifactToolSelected =
-    canvasEnabled ||
-    (workflowRow.tools || []).includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
-    anyNodeRequestsArtifact;
+    (canvasEnabled ||
+      (workflowRow.tools || []).includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
+      anyNodeRequestsArtifact) &&
+    !isInternalToolBlocked(
+      "manage_artifact",
+      toolPolicies.internalToolOverrides,
+    );
 
   if (effectiveArtifactToolSelected) {
     Object.assign(mcpTools, registerArtifactTool(userId));
     toolSourceMap.manage_artifact = "Internal";
   }
 
-  const availableUiTemplates: UiTemplateSummary[] = hasInteractiveUiNode(
-    nodes,
-    workflowRow,
-    stepToolIds,
-  )
-    ? await loadEnabledUiTemplateSummaries(userId)
-    : [];
+  const uiTemplateBlocked =
+    isInternalToolBlocked(
+      "interactive_ui",
+      toolPolicies.internalToolOverrides,
+    ) ||
+    isInternalToolBlocked(
+      "load_ui_template",
+      toolPolicies.internalToolOverrides,
+    );
+
+  const availableUiTemplates: UiTemplateSummary[] =
+    !uiTemplateBlocked && hasInteractiveUiNode(nodes, workflowRow, stepToolIds)
+      ? await loadEnabledUiTemplateSummaries(userId)
+      : [];
 
   if (capTools && availableUiTemplates.length > 0) {
     Object.assign(mcpTools, registerUiTemplateTool(userId));
     toolSourceMap.load_ui_template = "Internal";
   }
 
-  if (readyStepKbIds.length > 0) {
+  if (
+    readyStepKbIds.length > 0 &&
+    !isInternalToolBlocked(
+      "search_knowledge_base",
+      toolPolicies.internalToolOverrides,
+    )
+  ) {
     const kbSubagentConfig =
       typeof resolvedProvider?.sdkProvider?.chat === "function" &&
       resolvedProvider?.modelId
@@ -376,6 +401,9 @@ export async function loadWorkflowContext({
     toolSourceMap,
     toolServerIdMap,
     toolRawNameMap,
+    internalToolOverrides: toolPolicies.internalToolOverrides,
+    autoApprovedMcpToolsByServer: toolPolicies.autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer: toolPolicies.blockedMcpToolsByServer,
     mcpCleanup,
   };
 }

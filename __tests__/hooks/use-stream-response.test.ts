@@ -3563,5 +3563,56 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       expect(rOrphan.current.assistantMessageId).toBe("asst-orphan");
       unmountOrphan();
     });
+
+    it("discards syncFromDb responses and errors when hydration epoch advances mid-flight", async () => {
+      vi.useFakeTimers();
+      const { clearHydrationState } = await import(
+        "@/lib/store/hydrated-resources"
+      );
+      mockStoreState.chats = {
+        "chat-epoch": {
+          id: "chat-epoch",
+          currentLeafId: "u-e",
+          messages: { "u-e": { id: "u-e", role: "user", content: "hi" } },
+        },
+      };
+
+      const { result, rerender, unmount } = renderHook(() =>
+        useStreamResponse("chat-epoch"),
+      );
+
+      await act(async () => {
+        await result.current.streamResponse("u-e", "hi", null, [], "gpt-4o");
+      });
+
+      await act(async () => {
+        realtimeState.messages = {
+          ...realtimeState.messages,
+          delta: [{ data: { type: "start", messageId: "ast-epoch" } }],
+        };
+        rerender();
+      });
+
+      mockGetChat.mockImplementationOnce(async () => {
+        clearHydrationState();
+        return { ok: true, value: { id: "chat-epoch", messages: [] } };
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(result.current.isLoading).toBe(true);
+
+      mockGetChat.mockImplementationOnce(async () => {
+        clearHydrationState();
+        throw new Error("stale sync err");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(result.current.isLoading).toBe(true);
+
+      vi.useRealTimers();
+      unmount();
+    });
   });
 });

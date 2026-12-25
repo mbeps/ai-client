@@ -1,11 +1,22 @@
 import type { ModelMessage, ToolSet } from "ai";
 import { buildToolApproval } from "@/config/tool-approval";
-import type { PendingApproval, ToolApprovalMap } from "@/types/tool/approval";
+import type {
+  PendingApproval,
+  ToolApprovalMap,
+  ToolPermissionMode,
+} from "@/types/tool/approval";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
   WorkflowApprovalConfig,
 } from "@/types/workflows/workflow";
+
+/** Optional per-user tool policy maps applied when resolving workflow approval modes. */
+interface WorkflowToolApprovalPolicies {
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  autoApprovedMcpToolsByServer?: Record<string, string[]>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
+}
 
 function isAutoApprovedTool(
   autoSet: Set<string>,
@@ -29,9 +40,30 @@ function isAutoApprovedTool(
   return false;
 }
 
+function isToolBlockedByUserPolicy(
+  name: string,
+  serverId: string | undefined,
+  rawName: string | undefined,
+  policies: WorkflowToolApprovalPolicies | undefined,
+): boolean {
+  if (!policies) return false;
+  if (!serverId) {
+    return policies.internalToolOverrides?.[name] === "block";
+  }
+  const blocked = policies.blockedMcpToolsByServer?.[serverId];
+  if (!blocked) return false;
+  const effectiveRaw = rawName ?? name;
+  return (
+    blocked.includes(effectiveRaw) ||
+    blocked.includes(name) ||
+    blocked.includes("*")
+  );
+}
+
 /**
  * Resolves the effective per-tool approval map for an AI step node by combining
- * node-level override (`inherit` / `auto` / `ask`) with workflow-level `approvalConfig`.
+ * node-level override (`inherit` / `auto` / `ask`), workflow-level `approvalConfig`,
+ * and acting-user tool policies (internal overrides + MCP auto-approve/block lists).
  */
 export function resolveWorkflowToolApprovalMap(
   toolNames: readonly string[],
@@ -40,13 +72,20 @@ export function resolveWorkflowToolApprovalMap(
   toolSourceMap: Record<string, string>,
   toolServerIdMap?: Record<string, string>,
   toolRawNameMap?: Record<string, string>,
+  policies?: WorkflowToolApprovalPolicies,
 ): ToolApprovalMap {
   const effectiveMode =
     !nodeMode || nodeMode === "inherit"
       ? approvalConfig.toolApprovalMode
       : nodeMode;
 
-  const map = buildToolApproval(toolNames, effectiveMode);
+  const map = buildToolApproval(toolNames, effectiveMode, {
+    internalToolOverrides: policies?.internalToolOverrides,
+    autoApprovedMcpToolsByServer: policies?.autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer: policies?.blockedMcpToolsByServer,
+    toolServerIdMap,
+    toolRawNameMap,
+  });
 
   if (effectiveMode === "ask" && "delegate_task" in map) {
     map.delegate_task = "user-approval";
@@ -55,6 +94,16 @@ export function resolveWorkflowToolApprovalMap(
   if (effectiveMode === "ask" && approvalConfig.autoApprovedTools.length > 0) {
     const autoSet = new Set(approvalConfig.autoApprovedTools);
     for (const name of toolNames) {
+      if (
+        isToolBlockedByUserPolicy(
+          name,
+          toolServerIdMap?.[name],
+          toolRawNameMap?.[name],
+          policies,
+        )
+      ) {
+        continue;
+      }
       if (
         isAutoApprovedTool(
           autoSet,

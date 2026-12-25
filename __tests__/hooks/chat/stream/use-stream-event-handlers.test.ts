@@ -299,4 +299,60 @@ describe("useStreamEventHandlers", () => {
     expect(mockGetChat).toHaveBeenCalledTimes(2);
     expect(mockUpsertChat).toHaveBeenCalledTimes(2);
   });
+
+  it("discards compacted and rejoin finish responses when hydration epoch advances mid-flight", async () => {
+    const { clearHydrationState } = await import(
+      "@/lib/store/hydrated-resources"
+    );
+    const params = createParams();
+
+    // 1. compacted event
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      return { ok: true, value: { id: "chat-1" } };
+    });
+    const { result } = renderHook(() => useStreamEventHandlers(params));
+    await act(async () => {
+      await result.current.handleStreamEvent({ type: "compacted" } as any);
+    });
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+
+    // 2. rejoin finish success
+    const { useAppStore } = await import("@/lib/store/use-app-store");
+    vi.mocked(useAppStore.getState).mockReturnValue({
+      upsertChat: mockUpsertChat,
+      chats: { "chat-1": { id: "chat-1" } },
+    } as any);
+    params.streamRefs.pendingRef.current.userMessageId = null;
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      return { ok: true, value: { id: "chat-1", messages: [] } };
+    });
+    await act(async () => {
+      await result.current.handleStreamEvent({
+        type: "finish",
+        messageId: "a1",
+        usage: {},
+      } as any);
+    });
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+
+    // 3. rejoin finish catch
+    const { isAccessOrNotFoundError } = await import(
+      "@/hooks/chat/stream/use-stream-db-sync"
+    );
+    vi.mocked(isAccessOrNotFoundError).mockClear();
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      throw new Error("stale rejoin boom");
+    });
+    await act(async () => {
+      await result.current.handleStreamEvent({
+        type: "finish",
+        messageId: "a2",
+        usage: {},
+      } as any);
+    });
+    expect(isAccessOrNotFoundError).not.toHaveBeenCalled();
+  });
 });

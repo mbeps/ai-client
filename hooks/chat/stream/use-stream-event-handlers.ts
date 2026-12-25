@@ -16,6 +16,7 @@ import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event"
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
 import { getLogger } from "@/lib/logger";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
@@ -107,8 +108,10 @@ async function executeRejoinFinish(
   const chatExists = Boolean(useAppStore.getState().chats?.[chatId]);
   if (!chatId || !chatExists) return;
 
+  const epoch = getHydrationEpoch();
   try {
     const res = await getChat(chatId);
+    if (getHydrationEpoch() !== epoch) return;
     if (!res.ok) {
       if (!isAccessOrNotFoundError(res.error)) {
         log.error("Failed to refetch chat on rejoin finish", {
@@ -135,6 +138,7 @@ async function executeRejoinFinish(
       }
     }
   } catch (err) {
+    if (getHydrationEpoch() !== epoch) return;
     if (!isAccessOrNotFoundError(err)) {
       log.error("Failed to refetch chat on rejoin finish", { error: err });
     }
@@ -294,7 +298,9 @@ export function useStreamEventHandlers(params: {
         toast.success("Conversation compacted", {
           id: `auto-compact-${chatId}`,
         });
+        const epoch = getHydrationEpoch();
         const res = await getChat(chatId);
+        if (getHydrationEpoch() !== epoch) return;
         if (res.ok && res.value) {
           useAppStore.getState().upsertChat(buildChatFromRows(res.value));
         }

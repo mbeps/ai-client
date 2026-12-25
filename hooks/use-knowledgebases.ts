@@ -3,22 +3,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { getLogger } from "@/lib/logger";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { KnowledgebaseWithCount } from "@/types/actions/knowledgebases/list-knowledgebases";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
 const log = getLogger(["app", "knowledgebases"]);
 
+let inFlightEpoch = getHydrationEpoch();
 let inFlightKnowledgebases: Promise<KnowledgebaseWithCount[] | null> | null =
   null;
+
+/**
+ * Clears any pending deduplicated knowledge base fetch on sign-out.
+ */
+export function clearKnowledgebasesInFlightCache(): void {
+  inFlightKnowledgebases = null;
+  inFlightEpoch = getHydrationEpoch();
+}
 
 function fetchKnowledgebasesDeduped(): Promise<
   KnowledgebaseWithCount[] | null
 > {
+  const epoch = getHydrationEpoch();
+  if (epoch !== inFlightEpoch) {
+    inFlightKnowledgebases = null;
+    inFlightEpoch = epoch;
+  }
   if (inFlightKnowledgebases) {
     return inFlightKnowledgebases;
   }
   inFlightKnowledgebases = listKnowledgebases()
     .then((res) => {
+      if (getHydrationEpoch() !== epoch) {
+        return null;
+      }
       if (res.ok) {
         return res.value;
       }
@@ -28,11 +46,16 @@ function fetchKnowledgebasesDeduped(): Promise<
       return null;
     })
     .catch((error) => {
+      if (getHydrationEpoch() !== epoch) {
+        return null;
+      }
       log.error("[useKnowledgebases] Failed to load knowledgebases", { error });
       return null;
     })
     .finally(() => {
-      inFlightKnowledgebases = null;
+      if (getHydrationEpoch() === epoch) {
+        inFlightKnowledgebases = null;
+      }
     });
   return inFlightKnowledgebases;
 }
@@ -75,18 +98,19 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
   }, [knowledgebases]);
 
   const refresh = useCallback(async () => {
+    const epoch = getHydrationEpoch();
     if (!hasLoadedRef.current) {
       setIsLoading(true);
     }
     try {
       const value = await fetchKnowledgebasesDeduped();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || getHydrationEpoch() !== epoch) return;
       hasLoadedRef.current = true;
       if (value) {
         setKnowledgebases(value);
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && getHydrationEpoch() === epoch) {
         setIsLoading(false);
       }
     }

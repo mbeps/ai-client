@@ -166,5 +166,50 @@ describe("useKnowledgebases hook", () => {
       expect(h2.result.current.isLoading).toBe(false);
     });
   });
+
+  it("discards stale results and clears in-flight cache when hydration epoch advances", async () => {
+    const { clearHydrationState } = await import(
+      "@/lib/store/hydrated-resources"
+    );
+    const { clearKnowledgebasesInFlightCache } = await import(
+      "@/hooks/use-knowledgebases"
+    );
+
+    let resolveStaleOk!: (val: any) => void;
+    vi.mocked(listKnowledgebases).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStaleOk = resolve;
+        }),
+    );
+
+    const hook = renderHook(() => useKnowledgebases());
+    clearHydrationState();
+    await act(async () => {
+      resolveStaleOk({
+        ok: true,
+        value: [{ id: "kb-old", name: "Old", description: null, documentCount: 0 }],
+      });
+    });
+    expect(hook.result.current.knowledgebases).toEqual([]);
+
+    // Epoch mismatch on catch path
+    let rejectStale!: (err: Error) => void;
+    vi.mocked(listKnowledgebases).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectStale = reject;
+        }),
+    );
+    const hook2 = renderHook(() => useKnowledgebases());
+    clearHydrationState();
+    await act(async () => {
+      rejectStale(new Error("stale err"));
+    });
+    expect(hook2.result.current.knowledgebases).toEqual([]);
+
+    // Explicit clear resets in-flight promise
+    clearKnowledgebasesInFlightCache();
+  });
 });
 

@@ -1,5 +1,6 @@
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { env } from "@/config/env";
+import { isInternalToolBlocked } from "@/config/tool-approval";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
@@ -76,6 +77,9 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     kbContext,
     skillCatalog,
     preloadedSkills,
@@ -115,6 +119,9 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     userId,
     skillCatalog,
     activeWorkbookFilePath,
@@ -145,6 +152,11 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     toolSourceMap,
     toolServerIdMap,
     toolRawNameMap,
+    {
+      internalToolOverrides,
+      autoApprovedMcpToolsByServer,
+      blockedMcpToolsByServer,
+    },
   );
 
   const fileContext =
@@ -177,11 +189,13 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     availableUiTemplates: params.availableUiTemplates,
   });
 
-  const interactiveUiEnabled = isStepInteractiveUiEnabled(
-    data,
-    { tools: effectiveTools ?? workflow.tools },
-    canvasPolicy,
-  );
+  const interactiveUiEnabled =
+    !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
+    isStepInteractiveUiEnabled(
+      data,
+      { tools: effectiveTools ?? workflow.tools },
+      canvasPolicy,
+    );
 
   const hasDeniedDecision = Boolean(
     approvalResume?.decisions.some((d) => !d.approved),

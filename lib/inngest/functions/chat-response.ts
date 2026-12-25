@@ -4,7 +4,6 @@ import { env } from "@/config/env";
 import {
   buildToolApproval,
   isInternalToolBlocked,
-  parseInternalToolApprovals,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { db } from "@/drizzle/db";
@@ -29,13 +28,13 @@ import {
   prepareChatMessages,
 } from "@/lib/chat/prepare-chat-messages";
 import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
+import { resolveUserToolPolicies } from "@/lib/chat/resolve-user-tool-policies";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { chatChannel } from "@/lib/inngest/chat-channel";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
-import { buildMcpToolPolicyMaps } from "@/lib/inngest/chat-response/build-mcp-tool-policy-maps";
 import { buildStreamExecutionConfig } from "@/lib/inngest/chat-response/chat-execution-config/build-stream-execution-config";
 import { extractFileAttachments } from "@/lib/inngest/chat-response/chat-execution-config/extract-file-attachments";
 import { handleChatGenerationError } from "@/lib/inngest/chat-response/chat-execution-config/handle-chat-generation-error";
@@ -53,8 +52,8 @@ import { getLogger } from "@/lib/logger";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import { wrapSubagentToolsWithApproval } from "@/lib/subagents/wrap-subagent-tools-with-approval";
-import { getUserSettingsByUserId } from "@/lib/user/get-user-settings-by-id";
 import { buildWorkflowBuilderSystemPrompt } from "@/lib/workflows/build-workflow-builder-prompt";
+import type { UserToolPolicies } from "@/types/lib/chat/resolve-user-tool-policies";
 import type { ExecutionAccumulator } from "@/types/lib/inngest/chat-response/stream-pipeline";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { ApprovalMode, PendingApproval } from "@/types/tool/approval";
@@ -243,7 +242,7 @@ function createSubagentToolWrapper(params: {
   userMessageId: string;
   resolvedModelId: string;
   resolvedApprovalMode: ApprovalMode;
-  internalToolOverrides: ReturnType<typeof parseInternalToolApprovals>;
+  internalToolOverrides: UserToolPolicies["internalToolOverrides"];
   autoApprovedMcpToolsByServer: Record<string, string[]>;
   blockedMcpToolsByServer: Record<string, string[]>;
   toolSourceMap: Record<string, string>;
@@ -316,19 +315,16 @@ function createSubagentToolWrapper(params: {
       getNextRound: params.getNextRound,
       maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,
       refreshApprovalMap: async () => {
-        const [latestSettings, latestServers] = await Promise.all([
-          getUserSettingsByUserId(params.userId),
-          loadUserEnabledMcpServers(params.userId),
-        ]);
-        const latestOverrides = parseInternalToolApprovals(
-          latestSettings?.internalToolApprovals,
-        );
-        const latestPolicies = buildMcpToolPolicyMaps(latestServers, undefined);
+        const latestServers = await loadUserEnabledMcpServers(params.userId);
+        const latestPolicies = await resolveUserToolPolicies({
+          userId: params.userId,
+          servers: latestServers,
+        });
         return buildToolApproval(
           Object.keys(workerTools),
           params.resolvedApprovalMode,
           {
-            internalToolOverrides: latestOverrides,
+            internalToolOverrides: latestPolicies.internalToolOverrides,
             autoApprovedMcpToolsByServer:
               latestPolicies.autoApprovedMcpToolsByServer,
             blockedMcpToolsByServer: latestPolicies.blockedMcpToolsByServer,
@@ -596,11 +592,16 @@ export const generateChatResponse = inngest.createFunction(
       }
 
       const fileAttachments = extractFileAttachments(thread);
-      const internalToolOverrides = parseInternalToolApprovals(
-        userSettings?.internalToolApprovals,
-      );
-      const { autoApprovedMcpToolsByServer, blockedMcpToolsByServer } =
-        buildMcpToolPolicyMaps(ctx.servers, ctx.subagentServers);
+      const {
+        internalToolOverrides,
+        autoApprovedMcpToolsByServer,
+        blockedMcpToolsByServer,
+      } = await resolveUserToolPolicies({
+        userId,
+        userSettings,
+        servers: ctx.servers,
+        subagentServers: ctx.subagentServers,
+      });
       const resolvedApprovalMode: ApprovalMode =
         approvalMode ?? (userSettings?.defaultAutoApprove ? "auto" : "ask");
 

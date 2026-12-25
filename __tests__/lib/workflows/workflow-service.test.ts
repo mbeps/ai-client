@@ -842,5 +842,82 @@ describe("workflow-service", () => {
       expect(okEdit.ok).toBe(true);
       expect(mockSyncWorkflowSchedules).not.toHaveBeenCalled();
     });
+
+    it("restores stored raw http_request headers and redacts webhookSecret on non-owner saves", async () => {
+      const { REDACTED_HEADER_VALUE } = await import(
+        "@/config/workflow-redaction"
+      );
+      const existingHttpNode = {
+        id: NODE_A,
+        type: "http_request" as const,
+        name: "Secret API",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "http_request" as const,
+          variableName: "api",
+          method: "POST" as const,
+          url: "https://api.example.com/hook",
+          headers: [{ key: "Authorization", value: "Bearer top-secret" }],
+        },
+      };
+      const existingAiNode = {
+        id: NODE_B,
+        type: "ai_step" as const,
+        name: "Step",
+        position: { x: 200, y: 0 },
+        data: {
+          kind: "ai_step" as const,
+          variableName: "step1",
+          prompt: "Old prompt",
+          mcpServerIds: [],
+          toolIds: [],
+          requiresReview: false,
+        },
+      };
+
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: USER_ID },
+      });
+      mockSelectWhere
+        .mockResolvedValueOnce([existingHttpNode, existingAiNode])
+        .mockResolvedValueOnce([]);
+      mockUpdateReturning.mockResolvedValueOnce([
+        { ...SAMPLE_WF, webhookSecret: "owner-webhook-secret" },
+      ]);
+
+      const res = await updateWorkflowForUser("editor-1", WF_ID, {
+        nodes: [
+          {
+            ...existingHttpNode,
+            data: {
+              ...existingHttpNode.data,
+              headers: [{ key: "Authorization", value: REDACTED_HEADER_VALUE }],
+            },
+          },
+          {
+            ...existingAiNode,
+            data: { ...existingAiNode.data, prompt: "Updated prompt" },
+          },
+        ],
+        edges: [],
+      });
+
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.value.webhookSecret).toBeNull();
+      }
+      const insertedNodeCall = mockInsertValues.mock.calls.find(
+        (call) =>
+          Array.isArray(call[0]) &&
+          call[0].some((n: { id?: string }) => n.id === NODE_A),
+      );
+      const savedHttp = (insertedNodeCall?.[0] as Array<{ id: string; data: { headers: Array<{ key: string; value: string }> } }>).find(
+        (n) => n.id === NODE_A,
+      );
+      expect(savedHttp?.data.headers).toEqual([
+        { key: "Authorization", value: "Bearer top-secret" },
+      ]);
+    });
   });
 });

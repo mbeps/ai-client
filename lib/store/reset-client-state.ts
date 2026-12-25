@@ -1,6 +1,7 @@
 "use client";
 
 import { clearAllInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
+import { clearKnowledgebasesInFlightCache } from "@/hooks/use-knowledgebases";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
 import { clearHydrationState } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -20,6 +21,7 @@ export function resetClientState(): void {
   useAppStore.getState().resetEntityState();
   useAppStore.getState().resetChatState();
   clearHydrationState();
+  clearKnowledgebasesInFlightCache();
   invalidateProviderRegistryCache(undefined, { silent: true });
   useChatToolsStore.getState().clearAll();
   useChatToolsStore.persist?.clearStorage?.();

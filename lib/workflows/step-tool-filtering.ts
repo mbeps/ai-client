@@ -1,5 +1,9 @@
 import type { ToolSet } from "ai";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
+import {
+  INTERNAL_TOOL_NAMES,
+  isInternalToolBlocked,
+} from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
@@ -14,13 +18,16 @@ import {
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
+import { resolveWorkflowToolApprovalMap } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/db/chat-schema";
 import type { FilterStepToolsParams } from "@/types/lib/workflows/step-tool-filtering";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ToolPermissionMode } from "@/types/tool/approval";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
+  WorkflowApprovalConfig,
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
 
@@ -186,8 +193,37 @@ function isToolAllowed(
   });
 }
 
+function isBlockedByUserPolicy(
+  toolName: string,
+  source: string | undefined,
+  serverId: string | undefined,
+  rawName: string | undefined,
+  internalToolOverrides:
+    | Record<string, ToolPermissionMode | undefined>
+    | undefined,
+  blockedMcpToolsByServer: Record<string, string[]> | undefined,
+): boolean {
+  const isInternal =
+    source === "Internal" ||
+    source === "System" ||
+    (!serverId && INTERNAL_TOOL_NAMES.has(toolName));
+  if (isInternal) {
+    return isInternalToolBlocked(toolName, internalToolOverrides);
+  }
+  if (!serverId) return false;
+  const blockedList = blockedMcpToolsByServer?.[serverId];
+  if (!blockedList) return false;
+  const effectiveRaw = rawName ?? toolName;
+  return (
+    blockedList.includes(effectiveRaw) ||
+    blockedList.includes(toolName) ||
+    blockedList.includes("*")
+  );
+}
+
 function registerStepSubagentTool(params: {
   step: AiStepNodeData;
+  approvalConfig?: WorkflowApprovalConfig;
   allowedToolIds: Set<string>;
   linkedSubagents?: Agent[];
   resolvedProvider?: ResolvedProvider;
@@ -197,9 +233,14 @@ function registerStepSubagentTool(params: {
   filteredTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  autoApprovedMcpToolsByServer?: Record<string, string[]>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
 }): void {
   const {
     step,
+    approvalConfig,
     allowedToolIds,
     linkedSubagents,
     resolvedProvider,
@@ -209,12 +250,17 @@ function registerStepSubagentTool(params: {
     filteredTools,
     runToolSourceMap,
     runToolServerIdMap,
+    runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
   } = params;
 
   const hasStepSubagents = Boolean(
     step.subagentIds && step.subagentIds.length > 0,
   );
   if (
+    isInternalToolBlocked("delegate_task", internalToolOverrides) ||
     !(
       allowedToolIds.has(INTERNAL_TOOL_IDS.DELEGATE_TASK) || hasStepSubagents
     ) ||
@@ -225,32 +271,78 @@ function registerStepSubagentTool(params: {
     return;
   }
 
+  const effectiveMode =
+    !step.toolApprovalMode || step.toolApprovalMode === "inherit"
+      ? (approvalConfig?.toolApprovalMode ?? "auto")
+      : step.toolApprovalMode;
+
   filteredTools.delegate_task = createSubagentDispatchTool({
     defaultModel: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
     availableTools: { ...filteredTools },
     allowedSubagents: linkedSubagents,
+    internalToolOverrides,
     resolveModelById: createSubagentModelResolver(userId),
-    buildIsolatedTools: (agent) =>
-      filterToolsForAgent(
-        Object.fromEntries(
-          Object.entries({ ...runMcpTools, ...filteredTools }).filter(
-            ([toolName]) =>
-              toolName !== "search_knowledge_base" &&
-              !(dryRun && isSpreadsheetMutationTool(toolName)),
-          ),
+    buildIsolatedTools: (agent) => {
+      const candidateTools = Object.fromEntries(
+        Object.entries({ ...runMcpTools, ...filteredTools }).filter(
+          ([toolName]) =>
+            toolName !== "search_knowledge_base" &&
+            !(dryRun && isSpreadsheetMutationTool(toolName)) &&
+            !isBlockedByUserPolicy(
+              toolName,
+              runToolSourceMap[toolName],
+              runToolServerIdMap?.[toolName],
+              runToolRawNameMap?.[toolName],
+              internalToolOverrides,
+              blockedMcpToolsByServer,
+            ),
         ),
+      );
+      const isolated = filterToolsForAgent(
+        candidateTools,
         agent.tools,
         agent.knowledgebaseIds,
         {
           toolSourceMap: runToolSourceMap,
           toolServerIdMap: runToolServerIdMap,
         },
-      ),
+      );
+      if (effectiveMode !== "ask") {
+        return isolated;
+      }
+      // Workflow subagents execute inside a single step without pause/resume,
+      // so strip any tool requiring user approval (fail-closed).
+      const approvalMap = resolveWorkflowToolApprovalMap(
+        Object.keys(isolated),
+        step.toolApprovalMode,
+        approvalConfig ?? {
+          defaultReviewGate: "none",
+          toolApprovalMode: "ask",
+          autoApprovedTools: [],
+        },
+        runToolSourceMap,
+        runToolServerIdMap,
+        runToolRawNameMap,
+        {
+          internalToolOverrides,
+          autoApprovedMcpToolsByServer,
+          blockedMcpToolsByServer,
+        },
+      );
+      return Object.fromEntries(
+        Object.entries(isolated).filter(
+          ([toolName]) => approvalMap[toolName] !== "user-approval",
+        ),
+      );
+    },
     buildKnowledgebaseTools: (kbIds) =>
-      registerKnowledgebaseTool(kbIds, true, userId, {
-        model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-        contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
-      }),
+      isInternalToolBlocked("search_knowledge_base", internalToolOverrides)
+        ? {}
+        : registerKnowledgebaseTool(kbIds, true, userId, {
+            model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+            contextWindow:
+              resolvedProvider.modelRow?.contextWindow ?? undefined,
+          }),
   });
 }
 
@@ -320,6 +412,9 @@ export function filterStepTools(params: FilterStepToolsParams): {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     userId,
     skillCatalog,
     activeWorkbookFilePath,
@@ -348,6 +443,24 @@ export function filterStepTools(params: FilterStepToolsParams): {
   ]);
 
   const filteredEntries = Object.entries(runMcpTools).filter(([toolName]) => {
+    const source = runToolSourceMap[toolName];
+    const resolvedServerId =
+      runToolServerIdMap?.[toolName] ?? serverIdByName.get(source);
+    const rawName = runToolRawNameMap?.[toolName];
+
+    // Enforce user blocklists before `isToolAllowed` (which short-circuits KB search).
+    if (
+      isBlockedByUserPolicy(
+        toolName,
+        source,
+        resolvedServerId,
+        rawName,
+        internalToolOverrides,
+        blockedMcpToolsByServer,
+      )
+    ) {
+      return false;
+    }
     if (dryRun && isSpreadsheetMutationTool(toolName)) {
       return false;
     }
@@ -359,17 +472,19 @@ export function filterStepTools(params: FilterStepToolsParams): {
     }
     return isToolAllowed(
       toolName,
-      runToolSourceMap[toolName],
+      source,
       stepServerNames,
       allowedToolIds,
-      runToolServerIdMap?.[toolName] ??
-        serverIdByName.get(runToolSourceMap[toolName]),
-      runToolRawNameMap?.[toolName],
+      resolvedServerId,
+      rawName,
     );
   });
 
   const filteredTools = Object.fromEntries(filteredEntries);
-  if (skillCatalog.length > 0) {
+  if (
+    skillCatalog.length > 0 &&
+    !isInternalToolBlocked("load_skill", internalToolOverrides)
+  ) {
     Object.assign(
       filteredTools,
       registerSkillTool(userId, {
@@ -377,7 +492,10 @@ export function filterStepTools(params: FilterStepToolsParams): {
       }),
     );
   }
-  if (allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL)) {
+  if (
+    allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL) &&
+    !isInternalToolBlocked("manage_skill", internalToolOverrides)
+  ) {
     Object.assign(
       filteredTools,
       registerManageSkillTool(userId, { deferLoading: false }),
@@ -386,6 +504,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
 
   registerStepSubagentTool({
     step,
+    approvalConfig: workflowRow.approvalConfig,
     allowedToolIds,
     linkedSubagents,
     resolvedProvider,
@@ -395,6 +514,10 @@ export function filterStepTools(params: FilterStepToolsParams): {
     filteredTools,
     runToolSourceMap,
     runToolServerIdMap,
+    runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
   });
 
   const maps = buildStepToolMaps({

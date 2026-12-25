@@ -654,4 +654,163 @@ describe("step-tool-filtering", () => {
     expect(structuredStep.filteredTools.load_ui_template).toBeUndefined();
     expect(structuredStep.filteredTools.manage_artifact).toBeUndefined();
   });
+
+  it("enforces user blocklists before isToolAllowed and strips approval-gated tools from ask-mode subagents", async () => {
+    mockCreateSubagentDispatchTool.mockClear();
+
+    const baseStep = {
+      kind: "ai_step" as const,
+      variableName: "s1",
+      prompt: "Run",
+      mcpServerIds: ["srv-1"],
+      toolIds: [],
+      subagentIds: ["agent-1"],
+      toolApprovalMode: "ask" as const,
+      requiresReview: false,
+    };
+
+    const res = filterStepTools({
+      step: baseStep,
+      workflowRow: {
+        tools: [
+          INTERNAL_TOOL_IDS.MANAGE_SKILL,
+          INTERNAL_TOOL_IDS.DELEGATE_TASK,
+          "srv-1:tool:auto_raw",
+          "srv-1:tool:gated_raw",
+        ],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"] },
+      },
+      allServers: [{ id: "srv-1", name: "Srv1" }],
+      runMcpTools: {
+        search_knowledge_base: { execute: vi.fn() },
+        blocked_mcp: { execute: vi.fn() },
+        gated_mcp: { execute: vi.fn() },
+        auto_mcp: { execute: vi.fn() },
+        unlisted_srv_tool: { execute: vi.fn() },
+      },
+      runToolSourceMap: {
+        search_knowledge_base: "System",
+        blocked_mcp: "Srv1",
+        gated_mcp: "Srv1",
+        auto_mcp: "Srv1",
+        unlisted_srv_tool: "UnknownSrv",
+      },
+      runToolServerIdMap: {
+        blocked_mcp: "srv-1",
+        gated_mcp: "srv-1",
+        auto_mcp: "srv-1",
+      },
+      runToolRawNameMap: {
+        blocked_mcp: "blocked_raw",
+        gated_mcp: "gated_raw",
+        auto_mcp: "auto_raw",
+      },
+      internalToolOverrides: {
+        search_knowledge_base: "block",
+        load_skill: "block",
+        manage_skill: "block",
+      },
+      autoApprovedMcpToolsByServer: { "srv-1": ["auto_raw"] },
+      blockedMcpToolsByServer: { "srv-1": ["blocked_raw"] },
+      userId: "u1",
+      skillCatalog: [{ id: "sk-1", name: "skill-1", description: "d" } as any],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      linkedSubagents: [
+        {
+          id: "agent-1",
+          name: "Worker",
+          tools: [],
+          knowledgebaseIds: ["kb-1"],
+          guardrails: {
+            maxSteps: 3,
+            isolateTools: true,
+            scratchpadAccess: "read-write",
+          },
+        } as any,
+      ],
+      resolvedProvider: {
+        modelId: "m1",
+        sdkProvider: { chat: vi.fn(() => "model") },
+        modelRow: { contextWindow: 8000 },
+      } as any,
+    });
+
+    // Blocked internal & MCP tools removed before isToolAllowed
+    expect(res.filteredTools.search_knowledge_base).toBeUndefined();
+    expect(res.filteredTools.blocked_mcp).toBeUndefined();
+    expect(res.filteredTools.load_skill).toBeUndefined();
+    expect(res.filteredTools.manage_skill).toBeUndefined();
+    expect(res.filteredTools.auto_mcp).toBeDefined();
+    expect(res.filteredTools.delegate_task).toBeDefined();
+
+    // Verify subagent builder enforces fail-closed approval stripping in ask mode
+    const dispatchArgs = mockCreateSubagentDispatchTool.mock.calls[0]?.[0];
+    expect(dispatchArgs?.internalToolOverrides).toEqual({
+      search_knowledge_base: "block",
+      load_skill: "block",
+      manage_skill: "block",
+    });
+    const isolated = await dispatchArgs?.buildIsolatedTools?.({
+      id: "agent-1",
+      name: "Worker",
+      tools: [
+        "srv-1:tool:blocked_mcp",
+        "srv-1:tool:gated_mcp",
+        "srv-1:tool:auto_mcp",
+      ],
+      knowledgebaseIds: [],
+    } as any);
+    expect(isolated?.blocked_mcp).toBeUndefined();
+    expect(isolated?.gated_mcp).toBeUndefined();
+    expect(isolated?.auto_mcp).toBeDefined();
+
+    const kbTools = await dispatchArgs?.buildKnowledgebaseTools?.(["kb-1"]);
+    expect(kbTools).toEqual({});
+
+    // Also verifies delegate_task itself is skipped when blocked
+    const delegateBlocked = filterStepTools({
+      step: baseStep,
+      workflowRow: {
+        tools: [INTERNAL_TOOL_IDS.DELEGATE_TASK],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"] },
+      },
+      allServers: [],
+      runMcpTools: {},
+      runToolSourceMap: {},
+      internalToolOverrides: { delegate_task: "block" },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+      linkedSubagents: [{ id: "agent-1", name: "W", tools: [], knowledgebaseIds: [] } as any],
+      resolvedProvider: {
+        modelId: "m1",
+        sdkProvider: { chat: vi.fn(() => "model") },
+      } as any,
+    });
+    expect(delegateBlocked.filteredTools.delegate_task).toBeUndefined();
+
+    // Falls back to runtime toolName when runToolRawNameMap is omitted
+    const blockedWithoutRawMap = filterStepTools({
+      step: { ...baseStep, subagentIds: [] },
+      workflowRow: {
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: { enabled: true, allowedTypes: ["markdown"] },
+      },
+      allServers: [{ id: "srv-1", name: "Srv1" }],
+      runMcpTools: { danger_tool: { execute: vi.fn() } },
+      runToolSourceMap: { danger_tool: "Srv1" },
+      runToolServerIdMap: { danger_tool: "srv-1" },
+      blockedMcpToolsByServer: { "srv-1": ["danger_tool"] },
+      userId: "u1",
+      skillCatalog: [],
+      activeWorkbookFilePath: null,
+      currentAttachmentRows: [],
+    });
+    expect(blockedWithoutRawMap.filteredTools.danger_tool).toBeUndefined();
+  });
 });

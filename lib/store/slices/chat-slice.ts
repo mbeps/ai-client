@@ -13,6 +13,7 @@ import { updateMessageMetadata as updateMessageMetadataAction } from "@/actions/
 import { stripDeletedFileRefs } from "@/lib/chat/strip-deleted-file-refs";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { buildChatAfterSubtreeRemoval } from "@/lib/store/slices/chat/build-chat-after-subtree-removal";
 import { buildChatWithCurrentLeaf } from "@/lib/store/slices/chat/build-chat-with-current-leaf";
 import { buildChatWithInsertedMessage } from "@/lib/store/slices/chat/build-chat-with-inserted-message";
@@ -129,18 +130,22 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     if (!chat) return;
 
     const { newLeafId } = buildChatAfterSubtreeRemoval(chat, messageId);
+    const epoch = getHydrationEpoch();
 
     const previousChat = get().chats[chatId];
     get().deleteMessage(chatId, messageId);
     try {
       const res = await deleteMessageAction(chatId, messageId, newLeafId);
+      if (getHydrationEpoch() !== epoch) return;
       if (res?.ok === false) {
         throw new Error(res.error?.message || "Failed to delete message");
       }
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, chatId, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
       throw error;
     }
   },
@@ -210,6 +215,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       },
     }));
 
+    const epoch = getHydrationEpoch();
     try {
       const res = await deleteChatFileAction({
         chatId,
@@ -217,17 +223,21 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         attachmentId: target.attachmentId,
         url: target.url,
       });
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         rollbackMessages();
       }
       return res;
     } catch (error) {
-      rollbackMessages();
+      if (getHydrationEpoch() === epoch) {
+        rollbackMessages();
+      }
       return toInternalError(error, "Failed to delete file");
     }
   },
 
   setCurrentLeafDb: async (chatId, leafId) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[chatId];
     set((state) => {
       const chat = state.chats[chatId];
@@ -241,6 +251,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     });
     try {
       const res = await updateCurrentLeafAction(chatId, leafId);
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
@@ -248,9 +259,11 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, chatId, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to switch message branch");
     }
   },
@@ -275,6 +288,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   updateMessageMetadataDb: async (chatId, messageId, metadata) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[chatId];
     set((state) => {
       const chat = state.chats[chatId];
@@ -294,6 +308,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     });
     try {
       const res = await updateMessageMetadataAction(messageId, metadata);
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
@@ -301,9 +316,11 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, chatId, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to update message metadata");
     }
   },
@@ -347,6 +364,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   renameChatDb: async (id, title) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[id];
     set((state) => {
       const chat = state.chats[id];
@@ -360,6 +378,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     });
     try {
       const res = await renameChatAction(id, title);
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, id, previousChat),
@@ -367,14 +386,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, id, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, id, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to rename chat");
     }
   },
 
   moveChatDb: async (id, projectId) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[id];
     set((state) => {
       const chat = state.chats[id];
@@ -388,6 +410,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     });
     try {
       const res = await moveChatAction(id, projectId);
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, id, previousChat),
@@ -395,14 +418,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, id, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, id, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to move chat");
     }
   },
 
   createChatDb: async (title, projectId, assistantId) => {
+    const epoch = getHydrationEpoch();
     const res = await createChat(title, projectId, assistantId);
     const row =
       res && typeof res === "object" && "ok" in res
@@ -421,15 +447,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
           "Failed to create chat",
       );
     }
+    if (getHydrationEpoch() !== epoch) return row.id;
     const newChat = buildNewChatFromRow(row);
     set((state) => ({ chats: { ...state.chats, [row.id]: newChat } }));
     return row.id;
   },
 
   forkChatDb: async (chatId, messageId, title) => {
+    const epoch = getHydrationEpoch();
     try {
       const res = await forkChatAction({ chatId, messageId, title });
-      if (res.ok) {
+      if (res.ok && getHydrationEpoch() === epoch) {
         const newChat = buildNewChatFromRow(res.value);
         set((state) => ({
           chats: { ...state.chats, [res.value.id]: newChat },
@@ -442,9 +470,10 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   duplicateChatDb: async (chatId, title) => {
+    const epoch = getHydrationEpoch();
     try {
       const res = await duplicateChatAction({ chatId, title });
-      if (res.ok) {
+      if (res.ok && getHydrationEpoch() === epoch) {
         const newChat = buildNewChatFromRow(res.value);
         set((state) => ({
           chats: { ...state.chats, [res.value.id]: newChat },
@@ -457,6 +486,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
   },
 
   deleteChatDb: async (chatId) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[chatId];
     set((state) => {
       const { [chatId]: removed, ...rest } = state.chats;
@@ -464,6 +494,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     });
     try {
       const res = await deleteChat(chatId);
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
@@ -473,14 +504,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, chatId, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to delete chat");
     }
   },
 
   setKnowledgebaseDb: async (chatId, kbId) => {
+    const epoch = getHydrationEpoch();
     const previousChat = get().chats[chatId];
     set((state) => {
       const chat = state.chats[chatId];
@@ -497,6 +531,7 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
         chatId,
         knowledgebaseId: kbId,
       });
+      if (getHydrationEpoch() !== epoch) return res;
       if (res?.ok === false) {
         set((state) => ({
           chats: createChatRollbackState(state.chats, chatId, previousChat),
@@ -504,9 +539,11 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
       }
       return res;
     } catch (error) {
-      set((state) => ({
-        chats: createChatRollbackState(state.chats, chatId, previousChat),
-      }));
+      if (getHydrationEpoch() === epoch) {
+        set((state) => ({
+          chats: createChatRollbackState(state.chats, chatId, previousChat),
+        }));
+      }
       return toInternalError(error, "Failed to update knowledge base");
     }
   },

@@ -12,8 +12,14 @@ import { sendEmailVerificationEmail } from "@/lib/emails/email-verification";
 import { sendPasswordResetEmail } from "@/lib/emails/password-reset-email";
 import { sendWelcomeEmail } from "@/lib/emails/welcome-email";
 import { getLogger } from "@/lib/logger";
+import { collectUserExternalRefs } from "@/lib/user/collect-user-external-refs";
+import { purgeUserExternalData } from "@/lib/user/purge-user-external-data";
+import type { UserExternalRefsSnapshot } from "@/types/lib/user/user-external-refs";
 
 const log = getLogger(["app", "lib", "auth"]);
+// Better Auth's beforeDelete/afterDelete callbacks share no return value, so
+// snapshots are handed off in-memory per userId and always cleared in `finally`.
+const pendingUserExternalRefs = new Map<string, UserExternalRefsSnapshot>();
 
 /**
  * Better Auth server instance for all authentication operations. **SERVER-ONLY** — never import in client components.
@@ -35,6 +41,25 @@ export const auth = betterAuth({
       enabled: true,
       sendDeleteAccountVerification: async ({ user, url }) => {
         await sendDeleteAccountVerificationEmail({ user, url });
+      },
+      beforeDelete: async (user) => {
+        try {
+          const snapshot = await collectUserExternalRefs(user.id);
+          pendingUserExternalRefs.set(user.id, snapshot);
+        } catch (err) {
+          pendingUserExternalRefs.delete(user.id);
+          throw err;
+        }
+      },
+      afterDelete: async (user) => {
+        const snapshot = pendingUserExternalRefs.get(user.id);
+        try {
+          if (snapshot) {
+            await purgeUserExternalData(snapshot);
+          }
+        } finally {
+          pendingUserExternalRefs.delete(user.id);
+        }
       },
     },
     additionalFields: {
