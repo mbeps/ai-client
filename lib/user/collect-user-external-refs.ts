@@ -82,40 +82,50 @@ export async function collectUserExternalRefs(
   const ownedWorkflowIds = ownedWorkflows.map((w) => w.id);
   const kbIds = ownedKbs.map((k) => k.id);
 
-  const [activeWorkflowRuns, kbDocs] = await Promise.all([
-    db
-      .select({ id: workflowRun.id })
-      .from(workflowRun)
-      .where(
-        and(
-          inArray(workflowRun.status, ACTIVE_WORKFLOW_RUN_STATUSES),
-          ownedWorkflowIds.length > 0
-            ? or(
-                eq(workflowRun.userId, userId),
-                inArray(workflowRun.workflowId, ownedWorkflowIds),
-              )
-            : eq(workflowRun.userId, userId),
+  const [activeWorkflowRuns, ownedWorkflowChatAttachments, kbDocs] =
+    await Promise.all([
+      db
+        .select({ id: workflowRun.id })
+        .from(workflowRun)
+        .where(
+          and(
+            inArray(workflowRun.status, ACTIVE_WORKFLOW_RUN_STATUSES),
+            ownedWorkflowIds.length > 0
+              ? or(
+                  eq(workflowRun.userId, userId),
+                  inArray(workflowRun.workflowId, ownedWorkflowIds),
+                )
+              : eq(workflowRun.userId, userId),
+          ),
         ),
-      ),
-    kbIds.length > 0
-      ? db
-          .select({
-            id: kbDocument.id,
-            kbId: kbDocument.kbId,
-            s3Key: kbDocument.s3Key,
-            mimeType: kbDocument.mimeType,
-            status: kbDocument.status,
-          })
-          .from(kbDocument)
-          .where(inArray(kbDocument.kbId, kbIds))
-      : Promise.resolve([]),
-  ]);
+      ownedWorkflowIds.length > 0
+        ? db
+            .selectDistinct({ key: attachment.key })
+            .from(attachment)
+            .innerJoin(message, eq(attachment.messageId, message.id))
+            .innerJoin(chat, eq(message.chatId, chat.id))
+            .where(inArray(chat.workflowId, ownedWorkflowIds))
+        : Promise.resolve([]),
+      kbIds.length > 0
+        ? db
+            .select({
+              id: kbDocument.id,
+              kbId: kbDocument.kbId,
+              s3Key: kbDocument.s3Key,
+              mimeType: kbDocument.mimeType,
+              status: kbDocument.status,
+            })
+            .from(kbDocument)
+            .where(inArray(kbDocument.kbId, kbIds))
+        : Promise.resolve([]),
+    ]);
 
   const attachmentKeys = [
     ...new Set([
       ...directAttachments.map((a) => a.key),
       ...ownedChatAttachments.map((a) => a.key),
       ...ownedWorkflowAttachments.map((a) => a.key),
+      ...ownedWorkflowChatAttachments.map((a) => a.key),
     ]),
   ];
 

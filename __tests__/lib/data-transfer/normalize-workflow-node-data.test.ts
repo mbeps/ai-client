@@ -160,6 +160,7 @@ describe("normalizeWorkflowNodeData", () => {
         kind: "ai_step",
         variableName: "s5",
         prompt: "No agent",
+        modelId: "stale-model-uuid",
         mcpServerIds: [],
         toolIds: [],
         requiresReview: false,
@@ -169,6 +170,7 @@ describe("normalizeWorkflowNodeData", () => {
       "step 5",
     );
     expect(noAgent.kind === "ai_step" && noAgent.agentId).toBeUndefined();
+    expect(noAgent.kind === "ai_step" && noAgent.modelId).toBeUndefined();
   });
 
   it("resolves modelRef on if_condition and filter nodes and leaves non-model nodes untouched", () => {

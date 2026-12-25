@@ -80,7 +80,7 @@ export const ingestKbDocumentFunction = inngest.createFunction(
     triggers: [{ event: "knowledgebase/document.ingest" }],
   },
   async ({ event, step, attempt }) => {
-    const { documentId, userId } = event.data;
+    const { documentId, userId, kbId } = event.data;
     const markFailedOnRetriableError = (attempt ?? 0) >= 2;
 
     const stage = await step.run("extract-and-embed", async () => {
@@ -102,25 +102,40 @@ export const ingestKbDocumentFunction = inngest.createFunction(
       return { success: true, documentId, deleted: true };
     }
 
-    await step.run("metadata-relations-and-finalize", async () => {
-      log.info(
-        "Starting metadata-relations-and-finalize for document {documentId}",
-        { documentId, userId },
-      );
+    const finalizeResult = await step.run(
+      "metadata-relations-and-finalize",
+      async () => {
+        log.info(
+          "Starting metadata-relations-and-finalize for document {documentId}",
+          { documentId, userId },
+        );
 
-      try {
-        await ingestDocumentFinalizeStage(documentId, userId, stage, {
-          markFailedOnRetriableError,
+        let result: { deleted: boolean };
+        try {
+          result = await ingestDocumentFinalizeStage(
+            documentId,
+            userId,
+            stage,
+            {
+              markFailedOnRetriableError,
+              kbId,
+            },
+          );
+        } catch (err) {
+          rethrowNonRetriable(err);
+        }
+
+        log.info("Completed durable ingestion for document {documentId}", {
+          documentId,
+          userId,
         });
-      } catch (err) {
-        rethrowNonRetriable(err);
-      }
+        return result;
+      },
+    );
 
-      log.info("Completed durable ingestion for document {documentId}", {
-        documentId,
-        userId,
-      });
-    });
+    if (finalizeResult?.deleted) {
+      return { success: true, documentId, deleted: true };
+    }
 
     return { success: true, documentId };
   },

@@ -56,6 +56,7 @@ describe("collectUserExternalRefs", () => {
       )
       .mockReturnValueOnce(makeChain([{ id: "tr-1" }]))
       .mockReturnValueOnce(makeChain([{ id: "run-1" }]))
+      .mockReturnValueOnce(makeChain([{ key: "collab/wf-chat-1" }]))
       .mockReturnValueOnce(
         makeChain([
           {
@@ -83,7 +84,13 @@ describe("collectUserExternalRefs", () => {
 
     expect(snapshot).toEqual({
       userId: "user-a",
-      attachmentKeys: ["u/a1", "shared/k1", "collab/c1", "collab/w1"],
+      attachmentKeys: [
+        "u/a1",
+        "shared/k1",
+        "collab/c1",
+        "collab/w1",
+        "collab/wf-chat-1",
+      ],
       kbIds: ["kb-1", "kb-2"],
       kbS3Keys: ["kb/doc-1.pdf", "kb/doc-1.pdf.extracted.md", "kb/doc-2.txt"],
       activeChatIds: ["chat-2"],

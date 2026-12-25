@@ -39,4 +39,5 @@ export type IngestExtractStageResult =
       deterministicToc: KbTocEntry[];
       deterministicDocType: KbDocumentType;
       deterministicSummary: string;
+      s3Key?: string;
     };

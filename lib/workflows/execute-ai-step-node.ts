@@ -306,6 +306,7 @@ export async function executeAiStepNode(
     nodeName,
     stepIndex,
     userId,
+    configOwnerId,
     data,
     workflow,
     runMcpTools,
@@ -447,7 +448,7 @@ export async function executeAiStepNode(
       !prepared.isStructured &&
       prepared.interactiveUiEnabled &&
       result.text?.includes("$use")
-        ? await expandUiTemplateSnapshots(userId, result.text)
+        ? await expandUiTemplateSnapshots(configOwnerId ?? userId, result.text)
         : undefined;
 
     const structuredOutput = prepared.isStructured

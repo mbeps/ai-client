@@ -82,6 +82,7 @@ describe("KB Inngest Functions", () => {
           data: {
             documentId: "doc-1",
             userId: "user-1",
+            kbId: "kb-1",
           },
         },
         step: mockStep,
@@ -106,9 +107,43 @@ describe("KB Inngest Functions", () => {
         "doc-1",
         "user-1",
         stageResult,
-        { markFailedOnRetriableError: false },
+        { markFailedOnRetriableError: false, kbId: "kb-1" },
       );
       expect(result).toEqual({ success: true, documentId: "doc-1" });
+    });
+
+    it("returns deleted: true when step 2 detects concurrent deletion", async () => {
+      const stageResult = {
+        deleted: false as const,
+        ragMode: "hybrid" as const,
+        chunkCount: 2,
+        tokenCount: 10,
+        truncated: false,
+        metadataSample: "[Chunk 0]\nhello",
+        deterministicToc: [],
+        deterministicDocType: "general" as const,
+        deterministicSummary: "hello",
+      };
+      mockIngestDocumentExtractStage.mockResolvedValueOnce(stageResult);
+      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ deleted: true });
+
+      const fn = (ingestKbDocumentFunction as any).fn;
+      const result = await fn({
+        event: {
+          data: {
+            documentId: "doc-del-s2",
+            userId: "user-1",
+            kbId: "kb-1",
+          },
+        },
+        step: mockStep,
+      });
+
+      expect(result).toEqual({
+        success: true,
+        documentId: "doc-del-s2",
+        deleted: true,
+      });
     });
 
     it("skips step 2 when step 1 detects concurrent deletion", async () => {

@@ -109,6 +109,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
           and(
             eq(workflowTranslation.id, data.translationId),
             ne(workflowTranslation.status, "completed"),
+            ne(workflowTranslation.status, "failed"),
           ),
         );
       if (data.attachmentS3Key) {
@@ -294,9 +295,10 @@ export const executeTranslationWorkflow = inngest.createFunction(
           message: errorMessage,
           code: appErr.code,
         });
+        throw error;
       }
 
-      throw error;
+      return { success: false, cancelled: true, translationId };
     } finally {
       abortHandle.release();
       if (attachmentS3Key) {

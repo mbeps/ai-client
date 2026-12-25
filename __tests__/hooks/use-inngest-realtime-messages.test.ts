@@ -164,4 +164,46 @@ describe("useInngestRealtimeMessages", () => {
     });
     expect(onAccessDenied).toHaveBeenCalledTimes(1);
   });
+
+  it("ignores stale access-denied rejection after switching channels", async () => {
+    const onAccessDenied = vi.fn();
+    let rejectFirst!: (err: Error) => void;
+    const firstToken = vi.fn(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
+    );
+
+    const { rerender } = renderHook(
+      ({ channelKey, token }) =>
+        useInngestRealtimeMessages({
+          channelKey,
+          channel: {} as any,
+          topics: ["stream"] as const,
+          token,
+          enabled: true,
+          onEvent: vi.fn(),
+          onAccessDenied,
+        }),
+      { initialProps: { channelKey: "ch-1", token: firstToken } },
+    );
+
+    const inFlightCall = mockRealtimeState.lastOptions?.token();
+
+    rerender({
+      channelKey: "ch-2",
+      token: vi.fn().mockResolvedValue("tok-2"),
+    });
+
+    await act(async () => {
+      rejectFirst(
+        Object.assign(new Error("Forbidden"), { code: ERROR_CODE.FORBIDDEN }),
+      );
+      await expect(inFlightCall).rejects.toThrow("Forbidden");
+    });
+
+    expect(onAccessDenied).not.toHaveBeenCalled();
+    expect(mockRealtimeState.lastOptions?.enabled).toBe(true);
+  });
 });

@@ -427,21 +427,23 @@ export async function exportWorkflowsSection(
     requiresFileUpload: w.requiresFileUpload,
     canvasConfig: w.canvasConfig as WorkflowCanvasConfig,
     approvalConfig: w.approvalConfig as WorkflowApprovalConfig,
-    // Strip webhookSecret and sensitive http_request header values on export.
+    // Strip webhookSecret, sensitive http_request header values, and raw modelId on export.
     nodes: (nodesByWorkflow.get(w.id) ?? []).map((n) => {
       const sanitized = stripSensitiveNodeHeaders(n.data);
       const nodeModelId = getNodeModelId(sanitized);
       const nodeModelRef = nodeModelId
         ? toPortableModelRef(nodeModelId, modelRefMap)
         : null;
+      const { modelId: _rawModelId, ...rest } =
+        sanitized as typeof sanitized & {
+          modelId?: string;
+        };
       return {
         id: n.id,
         type: n.type,
         name: n.name,
         position: n.position,
-        data: nodeModelRef
-          ? { ...sanitized, modelRef: nodeModelRef }
-          : sanitized,
+        data: nodeModelId ? { ...rest, modelRef: nodeModelRef } : rest,
       };
     }) as NonNullable<DataExportPayload["workflows"]>[number]["nodes"],
     edges: (edgesByWorkflow.get(w.id) ?? []).map((e) => ({

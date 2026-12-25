@@ -315,7 +315,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     );
   });
 
-  it("skips emitting duplicate error when translation was already marked failed", async () => {
+  it("skips emitting duplicate error and returns cancelled when translation was already marked failed", async () => {
     chainable.returning
       .mockResolvedValueOnce([{ id: "trans-already-failed" }])
       .mockResolvedValueOnce([]);
@@ -336,7 +336,11 @@ describe("executeTranslationWorkflow Inngest Function", () => {
           },
         },
       }),
-    ).rejects.toThrow("Aborted mid-stream");
+    ).resolves.toEqual({
+      success: false,
+      cancelled: true,
+      translationId: "trans-already-failed",
+    });
 
     const errorCalls = (inngest.realtime.publish as any).mock.calls.filter(
       (call: any[]) => call[1]?.type === "error",

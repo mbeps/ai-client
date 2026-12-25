@@ -9,6 +9,7 @@ import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeIngestErrorMessage } from "@/lib/error/normalize-ingest-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { toAppError } from "@/lib/error/to-app-error";
+import { getLogger } from "@/lib/logger";
 import {
   ingestDocumentPipeline,
   runExtractAndEmbedStage,
@@ -18,9 +19,14 @@ import {
   buildFailedIngestSteps,
   createInitialIngestSteps,
 } from "@/lib/rag/ingest-steps";
+import { getExtractedSidecarKey } from "@/lib/rag/ocr-sidecar-key";
+import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
+import { deleteObject } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
 import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
 import type { IngestExtractStageResult } from "@/types/lib/rag/extract-document-metadata";
+
+const log = getLogger(["app", "rag", "ingest"]);
 
 /**
  * Synchronizes the parent knowledgebase index status based on in-flight documents.
@@ -169,15 +175,45 @@ export async function ingestDocumentFinalizeStage(
   documentId: string,
   userId: string,
   stage: Extract<IngestExtractStageResult, { deleted: false }>,
-  options?: { markFailedOnRetriableError?: boolean },
-): Promise<void> {
+  options?: {
+    markFailedOnRetriableError?: boolean;
+    kbId?: string;
+    s3Key?: string;
+  },
+): Promise<{ deleted: boolean }> {
   const [doc] = await db
     .select()
     .from(kbDocument)
     .where(and(eq(kbDocument.id, documentId), eq(kbDocument.userId, userId)));
 
   if (!doc) {
-    return;
+    await deletePointsByDocumentId(documentId).catch((err) => {
+      log.warn(
+        "Failed to delete Qdrant points after concurrent deletion (documentId: {documentId}): {error}",
+        {
+          documentId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    });
+    const sidecarSourceKey = options?.s3Key ?? stage.s3Key;
+    if (sidecarSourceKey) {
+      const sidecarKey = getExtractedSidecarKey(sidecarSourceKey);
+      await deleteObject(sidecarKey).catch((err) => {
+        log.warn(
+          "Failed to delete OCR sidecar after concurrent deletion (documentId: {documentId}, key: {key}): {error}",
+          {
+            documentId,
+            key: sidecarKey,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+      });
+    }
+    if (options?.kbId) {
+      await syncKnowledgebaseIndexStatus(options.kbId);
+    }
+    return { deleted: true };
   }
 
   let activeStep: KbIngestStepId = "metadata";
@@ -195,6 +231,7 @@ export async function ingestDocumentFinalizeStage(
       markFailedOnRetriableError: options?.markFailedOnRetriableError ?? true,
     });
   }
+  return { deleted: false };
 }
 
 /**

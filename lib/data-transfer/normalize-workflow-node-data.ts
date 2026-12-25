@@ -34,6 +34,8 @@ export function normalizeWorkflowNodeData(
         label,
       );
       data.modelId = resolved ?? undefined;
+    } else {
+      data.modelId = undefined;
     }
   }
 

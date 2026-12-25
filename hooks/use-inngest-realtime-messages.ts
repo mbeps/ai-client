@@ -46,6 +46,9 @@ export function useInngestRealtimeMessages<
   const onAccessDeniedRef = useRef(onAccessDenied);
   onAccessDeniedRef.current = onAccessDenied;
 
+  const currentChannelKeyRef = useRef(channelKey);
+  currentChannelKeyRef.current = channelKey;
+
   const lastProcessedIndexRef = useRef(0);
   const processedMessagesRef = useRef<WeakSet<object>>(new WeakSet());
   const prevChannelKeyRef = useRef(channelKey);
@@ -57,7 +60,12 @@ export function useInngestRealtimeMessages<
     try {
       return await token();
     } catch (err: unknown) {
-      if (onAccessDeniedRef.current && isAccessOrNotFoundError(err)) {
+      // Ignore rejections from a channel the user has already switched away from.
+      if (
+        currentChannelKeyRef.current === channelKey &&
+        onAccessDeniedRef.current &&
+        isAccessOrNotFoundError(err)
+      ) {
         setBlockedChannelKey(channelKey);
         onAccessDeniedRef.current();
       }

@@ -37,6 +37,20 @@ vi.mock("@/lib/rag/ingest-pipeline", () => ({
   runMetadataAndFinalizeStage: runMetadataAndFinalizeStageMock,
 }));
 
+const deletePointsByDocumentIdMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({
+  deletePointsByDocumentId: deletePointsByDocumentIdMock,
+}));
+
+const deleteObjectMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: deleteObjectMock,
+}));
+
 const isRateLimitErrorMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/error/is-rate-limit-error", () => ({
   isRateLimitError: isRateLimitErrorMock,
@@ -539,15 +553,59 @@ describe("ingestDocument", () => {
     });
 
     it("skips finalize stage when doc was deleted and runs finalize + error handling when present", async () => {
-      // Missing doc -> no-op
+      // Missing doc -> cleans Qdrant points, OCR sidecar, syncs KB status, returns { deleted: true }
+      dbMock.select
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockResolvedValue([]),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        });
+      const chainableDeleteSyncUpdate = {
+        set: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(undefined),
+      };
+      dbMock.update.mockReturnValue(chainableDeleteSyncUpdate);
+      deletePointsByDocumentIdMock.mockRejectedValueOnce(new Error("Qdrant down"));
+      deleteObjectMock.mockRejectedValueOnce("non-error sidecar failure");
+      await expect(
+        ingestDocumentFinalizeStage("doc-gone", "user-1", stageOutput, {
+          kbId: "kb-1",
+          s3Key: "kb/doc.pdf",
+        }),
+      ).resolves.toEqual({ deleted: true });
+      expect(deletePointsByDocumentIdMock).toHaveBeenCalledWith("doc-gone");
+      expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc.pdf.extracted.md");
+      expect(runMetadataAndFinalizeStageMock).not.toHaveBeenCalled();
+
+      // Missing doc with non-Error Qdrant failure and Error sidecar failure (no kbId/options.s3Key)
       dbMock.select.mockReturnValueOnce({
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockResolvedValue([]),
       });
+      deletePointsByDocumentIdMock.mockRejectedValueOnce("qdrant string");
+      deleteObjectMock.mockRejectedValueOnce(new Error("S3 sidecar fail"));
       await expect(
-        ingestDocumentFinalizeStage("doc-gone", "user-1", stageOutput),
-      ).resolves.toBeUndefined();
-      expect(runMetadataAndFinalizeStageMock).not.toHaveBeenCalled();
+        ingestDocumentFinalizeStage("doc-gone-2", "user-1", {
+          ...stageOutput,
+          s3Key: "kb/doc2.pdf",
+        }),
+      ).resolves.toEqual({ deleted: true });
+      expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc2.pdf.extracted.md");
+
+      // Missing doc with neither options.s3Key nor stage.s3Key skips sidecar deletion
+      dbMock.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([]),
+      });
+      deletePointsByDocumentIdMock.mockResolvedValueOnce(undefined);
+      await expect(
+        ingestDocumentFinalizeStage("doc-gone-3", "user-1", stageOutput),
+      ).resolves.toEqual({ deleted: true });
+      expect(deleteObjectMock).toHaveBeenCalledTimes(2);
 
       // Success path
       const chainableUpdate = {
@@ -573,7 +631,7 @@ describe("ingestDocument", () => {
       );
       await expect(
         ingestDocumentFinalizeStage("doc-s1", "user-1", stageOutput),
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ deleted: false });
       expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
 
       // Failure path

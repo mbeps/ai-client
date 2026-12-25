@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { getChatRealtimeToken } from "@/actions/chats/chat-realtime-token";
-import { isAccessOrNotFoundError } from "@/hooks/chat/stream/use-stream-db-sync";
 import { useInngestRealtimeMessages } from "@/hooks/use-inngest-realtime-messages";
 import { chatChannel } from "@/lib/inngest/chat-channel";
 import type { ChatStreamEvent } from "@/types/chat/chat-stream-event";
@@ -34,13 +33,13 @@ export function useStreamRealtimeChannel(
     if (!chatId) throw new Error("No chatId");
     const res = await getChatRealtimeToken(chatId);
     if (!res.ok) {
-      if (isAccessOrNotFoundError(res.error)) {
-        handleAccessDenied();
-      }
-      throw new Error(res.error.message);
+      // Preserve error.code so useInngestRealtimeMessages handles denial once.
+      throw Object.assign(new Error(res.error.message), {
+        code: res.error.code,
+      });
     }
     return res.value;
-  }, [chatId, handleAccessDenied]);
+  }, [chatId]);
 
   return useInngestRealtimeMessages<
     ChatStreamEvent,

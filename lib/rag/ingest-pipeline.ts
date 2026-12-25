@@ -309,6 +309,7 @@ export async function runExtractAndEmbedStage(
     deterministicSummary: needsMetadata
       ? firstNonEmpty.trim().slice(0, 350)
       : "",
+    s3Key: doc.s3Key,
   };
 }
 
