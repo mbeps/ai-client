@@ -98,6 +98,11 @@ vi.mock("@/lib/rag/qdrant/upsert-chunk-points", () => ({ upsertChunkPoints: upse
 const extractDocumentMetadataMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/extract-document-metadata", () => ({
   extractDocumentMetadata: extractDocumentMetadataMock,
+  buildDeterministicToc: vi.fn(() => []),
+  inferDocumentType: vi.fn(() => "general"),
+  sampleChunksText: vi.fn((chunks: string[]) =>
+    chunks.map((c, i) => `[Chunk ${i}]\n${c}\n\n`).join(""),
+  ),
 }));
 
 const generateDocumentRelationsMock = vi.hoisted(() => vi.fn());
@@ -240,7 +245,8 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
       expect.objectContaining({
         documentName: "test.pdf",
-        chunks: ["hello"],
+        chunkCount: 1,
+        metadataSample: "[Chunk 0]\nhello\n\n",
         userId: "user-1",
       }),
     );
@@ -298,6 +304,19 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     const setArg = chainable.set.mock.calls.at(-1)![0];
     expect(setArg.truncated).toBe(false);
     expect(setArg.statusMessage).toBeNull();
+  });
+
+  it("handles whitespace-only chunks when computing deterministic summary", async () => {
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("some text");
+    vi.mocked(chunkText).mockReturnValue(["   "]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
+    expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
+      expect.objectContaining({ deterministicSummary: "" }),
+    );
   });
 
   it("handles document deleted concurrently before chunk persistence gracefully", async () => {
@@ -410,6 +429,13 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
         uploading: { status: "completed" },
         extracting: { status: "completed" },
         embedding: { status: "loading" },
+        metadata: { status: "pending" },
+        relations: { status: "pending" },
+      },
+      {
+        uploading: { status: "completed" },
+        extracting: { status: "completed" },
+        embedding: { status: "completed" },
         metadata: { status: "pending" },
         relations: { status: "pending" },
       },
@@ -545,7 +571,8 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
       expect.objectContaining({
         documentName: "test.pdf",
-        chunks: ["chunk-1", "chunk-2"],
+        chunkCount: 2,
+        metadataSample: "[Chunk 0]\nchunk-1\n\n[Chunk 1]\nchunk-2\n\n",
         userId: "user-1",
       }),
     );

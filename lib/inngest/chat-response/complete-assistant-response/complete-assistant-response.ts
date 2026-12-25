@@ -9,6 +9,7 @@ import { getLogger } from "@/lib/logger";
 import type { CompleteAssistantResponseParams } from "@/types/chat/complete-assistant-response-params";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
+const MAX_FINISH_UI_SNAPSHOTS_BYTES = 256 * 1024;
 
 /**
  * Executes download fallback, builds metadata, persists assistant message, and emits finish event.
@@ -120,10 +121,22 @@ export async function completeAssistantResponse(
     return;
   }
 
+  const serializedUiSnapshots =
+    uiSnapshots && Object.keys(uiSnapshots).length > 0
+      ? JSON.stringify(uiSnapshots)
+      : undefined;
+  const finishUiSnapshots =
+    serializedUiSnapshots &&
+    Buffer.byteLength(serializedUiSnapshots, "utf8") <=
+      MAX_FINISH_UI_SNAPSHOTS_BYTES
+      ? uiSnapshots
+      : undefined;
+
   await emit({
     type: "finish",
     finishReason,
     usage,
+    ...(finishUiSnapshots ? { uiSnapshots: finishUiSnapshots } : {}),
   });
 
   log.info(

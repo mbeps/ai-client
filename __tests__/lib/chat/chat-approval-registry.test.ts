@@ -32,8 +32,9 @@ describe("chatApprovalRegistry", () => {
     expect(chatApprovalRegistry.has("msg-a")).toBe(false);
 
     const map = await promise;
-    expect(map.get("app-1")).toBe(true);
-    expect(map.get("app-2")).toBe(false);
+    expect(map).toBeInstanceOf(Map);
+    expect((map as Map<string, boolean>).get("app-1")).toBe(true);
+    expect((map as Map<string, boolean>).get("app-2")).toBe(false);
   });
 
   it("resolve returns false when no waiter is registered for the message", () => {
@@ -92,7 +93,7 @@ describe("chatApprovalRegistry", () => {
       chatApprovalRegistry.resolve("msg-a", [{ approvalId: "app-2", approved: true }]),
     ).toBe(true);
     const map2 = await p2;
-    expect(map2.get("app-2")).toBe(true);
+    expect((map2 as Map<string, boolean>).get("app-2")).toBe(true);
   });
 
   it("rejects immediately when abortSignal is already aborted", async () => {
@@ -163,7 +164,7 @@ describe("chatApprovalRegistry", () => {
       chatApprovalRegistry.resolve("msg-a", [{ approvalId: "app-2", approved: true }]),
     ).toBe(true);
     const map2 = await p2;
-    expect(map2.get("app-2")).toBe(true);
+    expect((map2 as Map<string, boolean>).get("app-2")).toBe(true);
     expect(chatApprovalRegistry.has("msg-a")).toBe(true);
 
     // Aborting ac1 rejects only p1
@@ -199,6 +200,29 @@ describe("chatApprovalRegistry", () => {
     await promise;
 
     expect(() => ac.abort()).not.toThrow();
+  });
+
+  it("resolves with 'timeout' and removes waiter when timeoutMs elapses", async () => {
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      const promise = chatApprovalRegistry.waitForDecisions(
+        "msg-timeout",
+        ["app-t"],
+        ac.signal,
+        500,
+      );
+
+      expect(chatApprovalRegistry.has("msg-timeout")).toBe(true);
+      vi.advanceTimersByTime(499);
+      expect(chatApprovalRegistry.has("msg-timeout")).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      await expect(promise).resolves.toBe("timeout");
+      expect(chatApprovalRegistry.has("msg-timeout")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reuses the same globalThis instance across module reloads outside test env", async () => {

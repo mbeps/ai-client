@@ -75,9 +75,9 @@ async function executeAiStepNodeWrapper(
     contextData,
     inputAttachmentIds,
     outputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
     dryRun,
+    kbContextByKey,
     emit,
     approvalResume,
     startedAt,
@@ -116,15 +116,14 @@ async function executeAiStepNodeWrapper(
       : inputAttachmentIds;
   const { attachmentRows, fileContext } =
     stageIds.length > 0
-      ? await buildFileContext(stageIds, userId, {
-          includePresignedUrls: !activeWorkbookFilePath,
-        })
+      ? await buildFileContext(stageIds, userId)
       : { attachmentRows: [], fileContext: "" };
 
   const wfCtx = await loadWorkflowContext({
     userId,
     ownerId: configOwnerId,
     runId,
+    prefetchedKbContextByKey: kbContextByKey,
     workflowRow,
     nodes: allNodes,
     modelOverride: effective.modelId,
@@ -170,7 +169,6 @@ async function executeAiStepNodeWrapper(
       linkedSubagents: wfCtx.linkedSubagents,
       currentAttachmentRows: attachmentRows,
       currentOutputAttachmentIds: outputAttachmentIds,
-      activeWorkbookFilePath,
       activeArtifact,
       dryRun,
       abortSignal,
@@ -210,7 +208,6 @@ async function executeAiStepNodeWrapper(
         outputAttachmentId: aiRes.outputAttachmentId,
       },
       outputAttachmentIds: aiRes.currentOutputAttachmentIds,
-      activeWorkbookFilePath: aiRes.activeWorkbookFilePath,
       activeArtifact:
         workflowRow.canvasConfig?.sharedCanvas !== false
           ? (aiRes.artifact ?? activeArtifact ?? null)
@@ -249,7 +246,6 @@ export async function executeSingleWorkflowNode(
     initialData,
     contextData,
     outputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
     dryRun,
     emit,
@@ -297,7 +293,6 @@ export async function executeSingleWorkflowNode(
         activeHandles: ["main"],
         contextEntry: seed,
         outputAttachmentIds,
-        activeWorkbookFilePath,
         activeArtifact,
         nodeState: {
           status: "completed",
@@ -327,7 +322,6 @@ export async function executeSingleWorkflowNode(
         activeHandles: ["main"],
         contextEntry: httpResponse,
         outputAttachmentIds,
-        activeWorkbookFilePath,
         activeArtifact,
         nodeState: {
           status: "completed",
@@ -365,7 +359,6 @@ export async function executeSingleWorkflowNode(
           reasoning: condRes.reasoning,
         },
         outputAttachmentIds,
-        activeWorkbookFilePath,
         activeArtifact,
         nodeState: {
           status: "completed",
@@ -406,7 +399,6 @@ export async function executeSingleWorkflowNode(
           reasoning: filterRes.reasoning,
         },
         outputAttachmentIds,
-        activeWorkbookFilePath,
         activeArtifact,
         nodeState: {
           status: "completed",
@@ -447,7 +439,6 @@ export async function executeSingleWorkflowNode(
           state: renderRes.state,
         },
         outputAttachmentIds: renderRes.currentOutputAttachmentIds,
-        activeWorkbookFilePath,
         activeArtifact:
           workflowRow.canvasConfig?.sharedCanvas !== false
             ? renderRes.artifact

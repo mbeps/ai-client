@@ -106,7 +106,6 @@ export async function handleStepArtifactOutput(
         stepArtifact: artifact,
         currentOutputAttachmentIds: currentOutputIds,
         currentAttachmentRows: currentRows,
-        activeWorkbookFilePath: currentWorkbookPath,
       };
     }
     if (persistResult.persisted) {
@@ -159,7 +158,6 @@ export async function handleStepArtifactOutput(
       stepArtifact: artifact,
       currentOutputAttachmentIds: currentOutputIds,
       currentAttachmentRows: currentRows,
-      activeWorkbookFilePath: currentWorkbookPath,
     };
   }
 
@@ -169,6 +167,5 @@ export async function handleStepArtifactOutput(
     stepOutputAttachmentId,
     currentOutputAttachmentIds: currentOutputIds,
     currentAttachmentRows: currentRows,
-    activeWorkbookFilePath: currentWorkbookPath,
   };
 }

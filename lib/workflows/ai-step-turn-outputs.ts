@@ -73,20 +73,12 @@ export async function collectStepTurnOutputs(params: {
   }>;
   toolSourceMap: Record<string, string>;
   nodeId: string;
-  initialWorkbookFilePath: string | null;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
 }): Promise<StepTurnOutputs> {
-  const {
-    steps,
-    resumedResults,
-    toolSourceMap,
-    nodeId,
-    initialWorkbookFilePath,
-    emit,
-  } = params;
+  const { steps, resumedResults, toolSourceMap, nodeId, emit } = params;
 
   let stepHasSpreadsheetMutations = false;
-  let activeWorkbookFilePath = initialWorkbookFilePath;
+  let activeWorkbookFilePath: string | null = null;
   let stepArtifact: Record<string, unknown> | null = null;
   let hasPersistedSpreadsheet = false;
   const persistedAttachmentIdSet = new Set<string>();

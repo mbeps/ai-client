@@ -202,6 +202,7 @@ function executeStandardFinish(params: {
     usage: params.event.usage,
     finishReason: params.event.finishReason,
     durationMs,
+    uiSnapshots: params.event.uiSnapshots,
   });
 
   params.addMessage(params.chatId, {

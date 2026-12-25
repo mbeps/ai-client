@@ -1,5 +1,4 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { env } from "@/config/env";
 import { isInternalToolBlocked } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { db } from "@/drizzle/db";
@@ -15,14 +14,12 @@ import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { loadEnabledUiTemplateSummaries } from "@/lib/chat/resolve-ui-template";
 import { resolveUserToolPolicies } from "@/lib/chat/resolve-user-tool-policies";
 import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
-import { getLogger } from "@/lib/logger";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
-import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
-import { hybridSearch } from "@/lib/rag/hybrid-search";
 import {
   filterSkillRowsForScope,
   resolveContextSkills,
 } from "@/lib/skills/resolve-context-skills";
+import { fetchWorkflowKbContext } from "@/lib/workflows/fetch-workflow-kb-context";
 import {
   isStepInteractiveUiEnabled,
   resolveEffectiveCanvasMode,
@@ -39,8 +36,6 @@ import {
   type WorkflowCanvasConfig,
   type WorkflowNode,
 } from "@/types/workflows/workflow";
-
-const log = getLogger(["app", "workflows", "context"]);
 
 interface NodeContextOverride {
   agentId?: string;
@@ -60,6 +55,8 @@ interface LoadWorkflowContextArgs {
   ownerId?: string;
   /** Active workflow run ID used to persist MCP-generated files directly to S3. */
   runId?: string;
+  /** Durable KB context map pre-computed once in `initialize-workflow-run`. */
+  prefetchedKbContextByKey?: Record<string, string>;
   workflowRow: {
     id: string;
     name: string;
@@ -128,48 +125,6 @@ async function resolveReadyOwnedKbIds(
   return new Set(rows.map((r) => r.id));
 }
 
-async function fetchWorkflowKbContext(params: {
-  userId: string;
-  workflowRow: LoadWorkflowContextArgs["workflowRow"];
-  readyKbIds: string[];
-}): Promise<string> {
-  const { userId, workflowRow, readyKbIds } = params;
-  if (readyKbIds.length === 0) return "";
-  try {
-    if (env.RAG_MODE === "file_read") {
-      const graph = await exploreKbGraph({ kbIds: readyKbIds, userId });
-      if (graph.documents.length > 0) {
-        const lines = graph.documents.map(
-          (d) => `- "${d.name}" (${d.documentType}): ${d.summary}`,
-        );
-        return `\n\nKnowledge Base Document Catalog:\n${lines.join("\n")}`;
-      }
-      return "";
-    }
-
-    const query =
-      workflowRow.globalContext || workflowRow.description || workflowRow.name;
-    const allChunks = await hybridSearch(
-      readyKbIds,
-      query,
-      userId,
-      env.TRANSFORM_TOP_K,
-    );
-    if (allChunks.length > 0) {
-      return (
-        "\n\nKnowledge Base Context:\n" +
-        allChunks.map((c) => c.content).join("\n---\n")
-      );
-    }
-  } catch (err) {
-    log.warn("KB retrieval failed for workflow {workflowId}: {error}", {
-      workflowId: workflowRow.id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-  return "";
-}
-
 function hasInteractiveUiNode(
   nodes: WorkflowNode[],
   workflowRow: LoadWorkflowContextArgs["workflowRow"],
@@ -200,6 +155,7 @@ export async function loadWorkflowContext({
   userId,
   ownerId,
   runId,
+  prefetchedKbContextByKey,
   workflowRow,
   nodes,
   modelOverride,
@@ -303,12 +259,21 @@ export async function loadWorkflowContext({
     mcpCleanup: async () => {},
   };
 
+  const stepKbKey = [...new Set(readyStepKbIds)].sort().join(",");
+  const kbContextPromise =
+    stepKbKey === ""
+      ? Promise.resolve("")
+      : prefetchedKbContextByKey &&
+          Object.hasOwn(prefetchedKbContextByKey, stepKbKey)
+        ? Promise.resolve(prefetchedKbContextByKey[stepKbKey]!)
+        : fetchWorkflowKbContext({
+            userId: configOwnerId,
+            workflowRow,
+            readyKbIds: readyStepKbIds,
+          });
+
   const [kbContext, registeredMcp] = await Promise.all([
-    fetchWorkflowKbContext({
-      userId: configOwnerId,
-      workflowRow,
-      readyKbIds: readyStepKbIds,
-    }),
+    kbContextPromise,
     capTools
       ? registerMcpTools(serversToConnect)
       : Promise.resolve(emptyToolsResult),

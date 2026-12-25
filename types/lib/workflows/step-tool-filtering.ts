@@ -1,6 +1,5 @@
 import type { ToolSet } from "ai";
 import type { Agent } from "@/types/agent/agent";
-import type { Attachment } from "@/types/db/chat-schema";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { ToolPermissionMode } from "@/types/tool/approval";
@@ -31,8 +30,6 @@ export interface FilterStepToolsParams {
   /** Workflow owner whose config (skills, KBs) is resolved. Defaults to `userId`. */
   configOwnerId?: string;
   skillCatalog: SkillSummary[];
-  activeWorkbookFilePath: string | null;
-  currentAttachmentRows: Attachment[];
   dryRun?: boolean;
   linkedSubagents?: Agent[];
   resolvedProvider?: ResolvedProvider;

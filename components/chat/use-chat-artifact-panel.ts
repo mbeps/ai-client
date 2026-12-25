@@ -296,12 +296,15 @@ function buildStreamingMermaidArtifacts(
   closedMermaidBlocksKey: string,
   existingArtifacts: ArtifactData[],
   seenIds: Set<string>,
+  streamingMessageId?: string | null,
 ): ArtifactData[] {
   if (!closedMermaidBlocksKey) return EMPTY_ARTIFACTS;
   const blocks = JSON.parse(closedMermaidBlocksKey) as string[];
   const result: ArtifactData[] = [];
   blocks.forEach((content, i) => {
-    const id = `streaming-mermaid-${i}`;
+    const id = streamingMessageId
+      ? `${streamingMessageId}-mermaid-${i}`
+      : `streaming-mermaid-${i}`;
     const alreadyExists =
       seenIds.has(id) ||
       existingArtifacts.some((a) => a.content.trim() === content);
@@ -311,7 +314,7 @@ function buildStreamingMermaidArtifacts(
         type: "mermaid",
         title: i === 0 ? "Mermaid Diagram" : `Mermaid Diagram ${i + 1}`,
         content,
-        messageId: "streaming",
+        messageId: streamingMessageId ?? "streaming",
       });
     }
   });
@@ -438,6 +441,7 @@ export function useChatArtifactPanel(
     messageId: string,
     metadata: string,
   ) => Promise<Result<unknown, CommonError> | undefined> | undefined,
+  streamingMessageId?: string | null,
 ) {
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -507,12 +511,14 @@ export function useChatArtifactPanel(
       closedMermaidBlocksKey,
       existing,
       persistedArtifacts.seenIds,
+      streamingMessageId,
     );
   }, [
     closedMermaidBlocksKey,
     persistedArtifacts.artifacts,
     persistedArtifacts.seenIds,
     streamingToolArtifacts,
+    streamingMessageId,
   ]);
 
   const allArtifacts = useMemo(() => {
@@ -543,8 +549,11 @@ export function useChatArtifactPanel(
     [allArtifacts],
   );
 
-  // Sync open tabs when artifacts appear, grow, or get pruned
-  if (allArtifacts.length !== prevArtifactsLength) {
+  // Sync open tabs when artifacts appear, grow, or any open non-system tab disappears
+  const hasStaleOpenTab = openTabIds.some(
+    (id) => !isSystemTabId(id) && !artifactById.has(id),
+  );
+  if (allArtifacts.length !== prevArtifactsLength || hasStaleOpenTab) {
     const systemOpenIds = openTabIds.filter(isSystemTabId);
     const validOpenIds = openTabIds.filter(
       (id) => isSystemTabId(id) || artifactById.has(id),

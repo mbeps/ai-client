@@ -26,5 +26,10 @@ export type ChatStreamEvent =
     }
   | { type: "compacting" }
   | { type: "compacted" }
-  | { type: "finish"; finishReason?: string; usage?: unknown }
+  | {
+      type: "finish";
+      finishReason?: string;
+      usage?: unknown;
+      uiSnapshots?: Record<string, string>;
+    }
   | { type: "error"; message: string; code?: string };

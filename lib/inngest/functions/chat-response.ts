@@ -295,6 +295,8 @@ function createSubagentToolWrapper(params: {
           chatId: params.chatId,
           content: params.accumulator.accumulatedText,
           metadata,
+          userId: params.userId,
+          attachmentIds: params.accumulator.stagedAttachmentIds,
         });
         if (updated) {
           params.assistantRowState.persisted = true;
@@ -306,11 +308,48 @@ function createSubagentToolWrapper(params: {
           content: params.accumulator.accumulatedText,
           parentId: params.userMessageId,
           metadata,
+          userId: params.userId,
+          attachmentIds: params.accumulator.stagedAttachmentIds,
         });
         if (!created) {
           throw new Error("Failed to persist pending approvals");
         }
         params.assistantRowState.persisted = true;
+      },
+      onApprovalTimeout: async (approvals) => {
+        const timedOutIds = new Set(approvals.map((a) => a.approvalId));
+        await db.transaction(async (tx) => {
+          const [row] = await tx
+            .select({ metadata: message.metadata })
+            .from(message)
+            .where(
+              and(
+                eq(message.id, params.assistantMessageId),
+                eq(message.chatId, params.chatId),
+              ),
+            )
+            .limit(1)
+            .for("update");
+          if (!row?.metadata) return;
+          const parsed = JSON.parse(row.metadata) as Record<string, unknown>;
+          const existing = Array.isArray(parsed.pendingApprovals)
+            ? (parsed.pendingApprovals as Array<{ approvalId?: string }>)
+            : [];
+          const remaining = existing.filter(
+            (a) => !a.approvalId || !timedOutIds.has(a.approvalId),
+          );
+          if (remaining.length === existing.length) return;
+          await tx
+            .update(message)
+            .set({
+              metadata: JSON.stringify({
+                ...parsed,
+                pendingApprovals: remaining,
+              }),
+              updatedAt: new Date(),
+            })
+            .where(eq(message.id, params.assistantMessageId));
+        });
       },
       getNextRound: params.getNextRound,
       maxRounds: env.CHAT_MAX_APPROVAL_ROUNDS,

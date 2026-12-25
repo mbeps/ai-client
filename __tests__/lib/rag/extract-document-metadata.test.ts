@@ -605,4 +605,27 @@ describe("buildDeterministicToc", () => {
     expect(meta.tableOfContents.length).toBeGreaterThan(1);
     expect(meta.tableOfContents.some((e) => e.chunkEndIndex === 9)).toBe(true);
   });
+
+  it("supports precomputed deterministic inputs and metadataSample without raw chunks", async () => {
+    generateTextMock.mockRejectedValueOnce(new Error("offline"));
+    const meta = await extractDocumentMetadata({
+      documentName: "precomputed.md",
+      chunkCount: 3,
+      metadataSample: "[Chunk 0]\nsample",
+      deterministicDocType: "policy",
+      deterministicSummary: "pre summary",
+      deterministicToc: [
+        { title: "Pre", chunkStartIndex: 0, chunkEndIndex: 2 },
+      ],
+      userId: "u-1",
+    });
+    expect(meta).toEqual({
+      documentType: "policy",
+      summary: "pre summary",
+      keyEntities: [],
+      tableOfContents: [
+        { title: "Pre", chunkStartIndex: 0, chunkEndIndex: 2 },
+      ],
+    });
+  });
 });

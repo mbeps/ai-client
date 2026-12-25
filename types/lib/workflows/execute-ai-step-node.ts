@@ -52,7 +52,6 @@ export interface ExecuteAiStepNodeParams {
   linkedSubagents: Agent[];
   currentAttachmentRows: Attachment[];
   currentOutputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
   abortSignal?: AbortSignal;
@@ -75,7 +74,6 @@ export type ExecuteAiStepNodeResult =
       outputAttachmentId?: string;
       currentOutputAttachmentIds: string[];
       currentAttachmentRows: Attachment[];
-      activeWorkbookFilePath: string | null;
       toolCalls: ToolCallState[];
     }
   | {

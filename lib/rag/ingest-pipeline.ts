@@ -8,7 +8,12 @@ import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error"
 import { getLogger } from "@/lib/logger";
 import { chunkText } from "@/lib/rag/chunk-text";
 import { embedDocuments } from "@/lib/rag/embed-documents";
-import { extractDocumentMetadata } from "@/lib/rag/extract-document-metadata";
+import {
+  buildDeterministicToc,
+  extractDocumentMetadata,
+  inferDocumentType,
+  sampleChunksText,
+} from "@/lib/rag/extract-document-metadata";
 import {
   extractTextFromBuffer,
   MAX_DOCUMENT_CHARS_LIMIT,
@@ -33,7 +38,10 @@ import type {
   KbIngestStepId,
   KbIngestStepsState,
 } from "@/types/knowledgebase/kb-ingest-steps";
-import type { ExtractedDocumentMetadata } from "@/types/lib/rag/extract-document-metadata";
+import type {
+  ExtractedDocumentMetadata,
+  IngestExtractStageResult,
+} from "@/types/lib/rag/extract-document-metadata";
 
 const log = getLogger(["app", "rag", "pipeline"]);
 
@@ -215,30 +223,20 @@ async function runEmbeddingStage(
   return true;
 }
 
+const MAX_CHECKPOINTED_TOC_ENTRIES = 64;
+
 /**
- * Shared mode-aware ingestion pipeline (`hybrid` | `vector` | `file_read`):
- * extract text → chunk text → [embed + Qdrant] → [extract metadata/TOC + relations] → mark doc ready.
- * Used by both ingestDocument (single upload) and reindexKnowledgebase (per-doc loop).
- *
- * Catches LLM metadata and relationship generation errors gracefully, falling back to deterministic
- * headings and excerpts so indexing is never blocked by provider failures.
- *
- * @param doc - Fetched kbDocument row to ingest
- * @param buffer - File content fetched from S3 storage
- * @param userId - User ID for per-user embedding and chat provider resolution
- * @param providedKbName - Optional knowledge base display name override
- * @param onStepChange - Optional callback invoked as each pipeline step starts
- * @returns Chunk and token counts of the newly ingested chunks
- * @throws {RagExtractionEmptyError} When the file contains no extractable text
- * @author Maruf Bepary
+ * Step 1 of the durable `kb-ingest` pipeline: extract text (with OCR fallback),
+ * chunk, embed, and upsert Qdrant points. Returns only a compact (<20 KB) summary
+ * so large documents never exceed Inngest's step-output serialization limit.
  */
-export async function ingestDocumentPipeline(
+export async function runExtractAndEmbedStage(
   doc: KbDocumentRow,
   buffer: Buffer,
   userId: string,
   providedKbName?: string,
   onStepChange?: (step: KbIngestStepId) => void,
-): Promise<{ chunkCount: number; tokenCount: number }> {
+): Promise<IngestExtractStageResult> {
   const ragMode = env.RAG_MODE;
   log.debug("Ingesting document (id: {docId}, name: {name}, mode: {ragMode})", {
     docId: doc.id,
@@ -257,7 +255,6 @@ export async function ingestDocumentPipeline(
     );
   }
 
-  // Truncation detected when extraction hit the character limit
   const truncated = text.length >= MAX_DOCUMENT_CHARS_LIMIT;
   const chunks = chunkText(text);
 
@@ -279,17 +276,69 @@ export async function ingestDocumentPipeline(
     );
     if (!persisted) {
       await deleteSidecarBestEffort(doc.s3Key, doc.id);
-      return { chunkCount: 0, tokenCount: 0 };
+      return { deleted: true };
     }
     steps = { ...steps, embedding: { status: "completed" } };
+    await persistIngestSteps(doc.id, steps);
   } else if (!(await documentExists(doc.id))) {
     log.info(
       "Document or Knowledge Base deleted concurrently; skipping metadata persistence",
       { documentId: doc.id, kbId: doc.kbId },
     );
     await deleteSidecarBestEffort(doc.s3Key, doc.id);
-    return { chunkCount: 0, tokenCount: 0 };
+    return { deleted: true };
   }
+
+  const tokenCount = chunks.reduce((s, c) => s + Math.round(c.length / 4), 0);
+  const firstNonEmpty = chunks.find((c) => c.trim().length > 0) ?? "";
+  const needsMetadata = ragMode !== "vector" && chunks.length > 0;
+
+  return {
+    deleted: false,
+    ragMode,
+    chunkCount: chunks.length,
+    tokenCount,
+    truncated,
+    metadataSample: needsMetadata ? sampleChunksText(chunks) : "",
+    deterministicToc: needsMetadata
+      ? buildDeterministicToc(chunks).slice(0, MAX_CHECKPOINTED_TOC_ENTRIES)
+      : [],
+    deterministicDocType: needsMetadata
+      ? inferDocumentType(doc.name, chunks)
+      : "general",
+    deterministicSummary: needsMetadata
+      ? firstNonEmpty.trim().slice(0, 350)
+      : "",
+  };
+}
+
+/**
+ * Step 2 of the durable `kb-ingest` pipeline: extracts LLM metadata using the
+ * compact pre-computed sample/fallbacks, generates document relations, and marks
+ * the document `ready`.
+ */
+export async function runMetadataAndFinalizeStage(
+  doc: KbDocumentRow,
+  stage: Extract<IngestExtractStageResult, { deleted: false }>,
+  userId: string,
+  onStepChange?: (step: KbIngestStepId) => void,
+): Promise<{ chunkCount: number; tokenCount: number }> {
+  const {
+    ragMode,
+    chunkCount,
+    tokenCount,
+    truncated,
+    metadataSample,
+    deterministicToc,
+    deterministicDocType,
+    deterministicSummary,
+  } = stage;
+
+  let steps = createInitialIngestSteps({
+    uploading: { status: "completed" },
+    extracting: { status: "completed" },
+    ...(ragMode !== "file_read" ? { embedding: { status: "completed" } } : {}),
+  });
 
   let metadata: ExtractedDocumentMetadata = DEFAULT_DOCUMENT_METADATA;
   if (ragMode !== "vector") {
@@ -300,7 +349,11 @@ export async function ingestDocumentPipeline(
     let metadataError: string | undefined;
     metadata = await extractDocumentMetadata({
       documentName: doc.name,
-      chunks,
+      chunkCount,
+      metadataSample,
+      deterministicToc,
+      deterministicDocType,
+      deterministicSummary,
       userId,
       kbId: doc.kbId,
       onFallback: (reason) => {
@@ -355,15 +408,12 @@ export async function ingestDocumentPipeline(
     };
   }
 
-  const tokenCount = chunks.reduce((s, c) => s + Math.round(c.length / 4), 0);
-
-  // Update document: ready (after relations finish so polling sees complete metadata + edges)
   const updatedRows = await db
     .update(kbDocument)
     .set({
       status: "ready",
       statusMessage: truncated ? "Content truncated during extraction." : null,
-      chunkCount: chunks.length,
+      chunkCount,
       tokenCount,
       truncated,
       ...(ragMode !== "vector"
@@ -405,10 +455,35 @@ export async function ingestDocumentPipeline(
     {
       docId: doc.id,
       ragMode,
-      chunkCount: chunks.length,
+      chunkCount,
       tokenCount,
     },
   );
 
-  return { chunkCount: chunks.length, tokenCount };
+  return { chunkCount, tokenCount };
+}
+
+/**
+ * Shared mode-aware ingestion pipeline (`hybrid` | `vector` | `file_read`):
+ * extract text → chunk text → [embed + Qdrant] → [extract metadata/TOC + relations] → mark doc ready.
+ * Used by both ingestDocument (single upload) and reindexKnowledgebase (per-doc loop).
+ */
+export async function ingestDocumentPipeline(
+  doc: KbDocumentRow,
+  buffer: Buffer,
+  userId: string,
+  providedKbName?: string,
+  onStepChange?: (step: KbIngestStepId) => void,
+): Promise<{ chunkCount: number; tokenCount: number }> {
+  const stage = await runExtractAndEmbedStage(
+    doc,
+    buffer,
+    userId,
+    providedKbName,
+    onStepChange,
+  );
+  if (stage.deleted) {
+    return { chunkCount: 0, tokenCount: 0 };
+  }
+  return runMetadataAndFinalizeStage(doc, stage, userId, onStepChange);
 }

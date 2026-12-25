@@ -578,4 +578,80 @@ describe("wrapSubagentToolsWithApproval", () => {
     await expect(pAllow).resolves.toEqual({ ok: true });
     expect(refreshApprovalMap).toHaveBeenCalledTimes(1);
   });
+
+  it("clears pending approvals and resolves with timeout error when approval wait times out", async () => {
+    const gatedExec = vi.fn();
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const persistPendingApprovals = vi.fn().mockResolvedValue(undefined);
+    const onApprovalTimeout = vi.fn().mockResolvedValue(undefined);
+    const spy = vi
+      .spyOn(chatApprovalRegistry, "waitForDecisions")
+      .mockResolvedValueOnce("timeout");
+
+    try {
+      const wrapped = wrapSubagentToolsWithApproval({
+        workerTools: { gated_tool: { execute: gatedExec } },
+        toolApprovalMap: { gated_tool: "user-approval" },
+        subagentId: "agent-1",
+        subagentName: "Researcher",
+        toolSourceMap: {},
+        toolServerIdMap: {},
+        assistantMessageId: "msg-timeout",
+        abortSignal: new AbortController().signal,
+        emit,
+        persistPendingApprovals,
+        onApprovalTimeout,
+        getNextRound: () => 2,
+        maxRounds: 10,
+      });
+
+      const result = await wrapped.gated_tool.execute(
+        {},
+        { toolCallId: "tc-t" },
+      );
+      expect(result).toEqual({ error: "Approval timed out" });
+      expect(onApprovalTimeout).toHaveBeenCalledWith(
+        [expect.objectContaining({ toolCallId: "tc-t", toolName: "gated_tool" })],
+        2,
+      );
+      expect(gatedExec).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("still resolves with timeout error when onApprovalTimeout rejects", async () => {
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const persistPendingApprovals = vi.fn().mockResolvedValue(undefined);
+    const onApprovalTimeout = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("DB error"));
+    const spy = vi
+      .spyOn(chatApprovalRegistry, "waitForDecisions")
+      .mockResolvedValueOnce("timeout");
+
+    try {
+      const wrapped = wrapSubagentToolsWithApproval({
+        workerTools: { gated_tool: { execute: vi.fn() } },
+        toolApprovalMap: { gated_tool: "user-approval" },
+        subagentId: "agent-1",
+        subagentName: "Researcher",
+        toolSourceMap: {},
+        toolServerIdMap: {},
+        assistantMessageId: "msg-timeout-err",
+        abortSignal: new AbortController().signal,
+        emit,
+        persistPendingApprovals,
+        onApprovalTimeout,
+        getNextRound: () => 1,
+        maxRounds: 10,
+      });
+
+      await expect(
+        wrapped.gated_tool.execute({}, { toolCallId: "tc-te" }),
+      ).resolves.toEqual({ error: "Approval timed out" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

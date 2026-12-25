@@ -75,6 +75,7 @@ export function wrapSubagentToolsWithApproval(
     abortSignal,
     emit,
     persistPendingApprovals,
+    onApprovalTimeout,
     getNextRound,
     maxRounds,
     refreshApprovalMap,
@@ -91,7 +92,8 @@ export function wrapSubagentToolsWithApproval(
 
     const approvals = batch.map((entry) => entry.approval);
 
-    let decisions: Map<string, boolean> | null;
+    let activeRound = 0;
+    let decisions: Map<string, boolean> | "timeout" | null;
     try {
       decisions = await runWithAssistantApprovalLock(
         assistantMessageId,
@@ -101,6 +103,7 @@ export function wrapSubagentToolsWithApproval(
           if (round > maxRounds) {
             return null;
           }
+          activeRound = round;
 
           const approvalIds = approvals.map((a) => a.approvalId);
           const decisionPromise = chatApprovalRegistry.waitForDecisions(
@@ -135,6 +138,18 @@ export function wrapSubagentToolsWithApproval(
     if (decisions === null) {
       for (const entry of batch) {
         entry.resolve({ error: "Maximum tool approval rounds exceeded" });
+      }
+      return;
+    }
+
+    if (decisions === "timeout") {
+      try {
+        await onApprovalTimeout?.(approvals, activeRound);
+      } catch {
+        // Best-effort DB cleanup; still resolve tool calls so the step finishes cleanly.
+      }
+      for (const entry of batch) {
+        entry.resolve({ error: "Approval timed out" });
       }
       return;
     }

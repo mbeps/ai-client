@@ -1,7 +1,6 @@
 "use client";
 
-import { useRealtime } from "inngest/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { getWorkflowRunRealtimeToken } from "@/actions/workflow-runs/get-workflow-run-realtime-token";
@@ -15,7 +14,7 @@ import { applyToolCallToNode } from "@/components/workflows/run/apply-tool-call-
 import { applyToolResultToNode } from "@/components/workflows/run/apply-tool-result-to-node";
 import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { useApiError } from "@/hooks/use-api-error";
-import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
+import { useInngestRealtimeMessages } from "@/hooks/use-inngest-realtime-messages";
 import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
 import type { UseWorkflowRunStreamParams } from "@/types/components/workflows/run/use-workflow-run-stream";
 import type {
@@ -23,6 +22,8 @@ import type {
   WorkflowRunItem,
 } from "@/types/workflows/workflow";
 import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
+
+const WORKFLOW_RUN_TOPICS = ["progress"] as const;
 
 function reduceWorkflowStreamEvent(
   event: WorkflowStreamEvent,
@@ -171,8 +172,6 @@ export function useWorkflowRunStream({
   const { handleApiError } = useApiError();
   const [streamError, setStreamError] = useState<string | null>(null);
   const activeNodeRef = useRef<string | null>(null);
-  const processedMessagesRef = useRef(new WeakSet<object>());
-  const prevRunIdRef = useRef(runId);
   const hasStartedRef = useRef(false);
   const autoStartAttemptedRef = useRef(false);
   const currentRunIdRef = useRef(runId);
@@ -188,7 +187,6 @@ export function useWorkflowRunStream({
   useEffect(() => {
     void runId;
     activeNodeRef.current = null;
-    processedMessagesRef.current = new WeakSet();
     hasStartedRef.current = false;
     autoStartAttemptedRef.current = false;
     setStreamError(null);
@@ -241,16 +239,41 @@ export function useWorkflowRunStream({
     return res.value;
   }, [runId]);
 
-  const apiBaseUrl = useMemo(() => getRealtimeApiBaseUrl(), []);
+  const handleStreamEvent = useCallback(
+    (event: WorkflowStreamEvent) => {
+      reduceWorkflowStreamEvent(
+        event,
+        activeNodeRef,
+        setRun,
+        setNodeStates,
+        setSelectedNodeId,
+        setIsArtifactOpen,
+        loadAttachmentUrls,
+        setStreamError,
+        handleApiError,
+      );
+    },
+    [
+      setRun,
+      setNodeStates,
+      setSelectedNodeId,
+      setIsArtifactOpen,
+      loadAttachmentUrls,
+      handleApiError,
+    ],
+  );
 
-  const { messages, error, connectionStatus } = useRealtime({
+  const { error, connectionStatus } = useInngestRealtimeMessages<
+    WorkflowStreamEvent,
+    ReturnType<typeof workflowRunChannel>,
+    readonly ["progress"]
+  >({
+    channelKey: runId,
     channel: runId ? workflowRunChannel({ runId }) : undefined,
-    topics: ["progress"] as const,
+    topics: WORKFLOW_RUN_TOPICS,
     token: fetchToken,
     enabled: Boolean(runId && isExecutionActive),
-    historyLimit: null,
-    pauseOnHidden: false,
-    apiBaseUrl,
+    onEvent: handleStreamEvent,
   });
 
   const reconcileFromDb = useCallback(async (): Promise<boolean> => {
@@ -317,40 +340,6 @@ export function useWorkflowRunStream({
       clearInterval(timer);
     };
   }, [isExecutionActive, runId, connectionStatus, reconcileFromDb]);
-
-  useEffect(() => {
-    if (prevRunIdRef.current !== runId) {
-      prevRunIdRef.current = runId;
-      processedMessagesRef.current = new WeakSet();
-    }
-    for (const msg of messages.all) {
-      if (!msg || typeof msg !== "object") continue;
-      if (processedMessagesRef.current.has(msg)) continue;
-      processedMessagesRef.current.add(msg);
-      if (msg.data) {
-        reduceWorkflowStreamEvent(
-          msg.data as WorkflowStreamEvent,
-          activeNodeRef,
-          setRun,
-          setNodeStates,
-          setSelectedNodeId,
-          setIsArtifactOpen,
-          loadAttachmentUrls,
-          setStreamError,
-          handleApiError,
-        );
-      }
-    }
-  }, [
-    runId,
-    messages.all,
-    setRun,
-    setNodeStates,
-    setSelectedNodeId,
-    setIsArtifactOpen,
-    loadAttachmentUrls,
-    handleApiError,
-  ]);
 
   return { streamError, retryStart };
 }

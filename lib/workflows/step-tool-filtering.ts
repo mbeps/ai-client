@@ -353,7 +353,6 @@ function buildStepToolMaps(params: {
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
-  shouldPruneUploadFile: boolean;
 }) {
   const {
     filteredEntries,
@@ -361,7 +360,6 @@ function buildStepToolMaps(params: {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
-    shouldPruneUploadFile,
   } = params;
 
   const toolSourceMap = Object.fromEntries(
@@ -382,13 +380,6 @@ function buildStepToolMaps(params: {
     if (runToolRawNameMap?.[toolName]) {
       toolRawNameMap[toolName] = runToolRawNameMap[toolName];
     }
-  }
-
-  if (shouldPruneUploadFile && "upload_file" in filteredTools) {
-    delete filteredTools.upload_file;
-    delete toolSourceMap.upload_file;
-    delete toolServerIdMap.upload_file;
-    delete toolRawNameMap.upload_file;
   }
 
   return { toolSourceMap, toolServerIdMap, toolRawNameMap };
@@ -419,8 +410,6 @@ export function filterStepTools(params: FilterStepToolsParams): {
     userId,
     configOwnerId,
     skillCatalog,
-    activeWorkbookFilePath,
-    currentAttachmentRows,
     dryRun,
     linkedSubagents,
     resolvedProvider,
@@ -529,11 +518,6 @@ export function filterStepTools(params: FilterStepToolsParams): {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
-    shouldPruneUploadFile: Boolean(
-      workflowRow.requiresFileUpload &&
-        activeWorkbookFilePath &&
-        currentAttachmentRows.length <= 1,
-    ),
   });
 
   return {
@@ -544,16 +528,12 @@ export function filterStepTools(params: FilterStepToolsParams): {
 }
 
 /**
- * Builds the file context prompt block for a workflow node from active staged workbooks or attachments.
+ * Builds the file context prompt block for a workflow node from current attachments.
  */
 export async function resolveStepFileContext(
-  activeWorkbookFilePath: string | null,
   currentAttachmentRows: Attachment[],
   userId: string,
 ): Promise<string> {
-  if (activeWorkbookFilePath) {
-    return `A staged file is already loaded in the MCP session for this run. Reuse this exact file path for subsequent tool operations: ${activeWorkbookFilePath}. Do not call upload_file again unless explicitly instructed to switch source files.`;
-  }
   if (currentAttachmentRows.length > 0) {
     const { fileContext } = await buildFileContext(
       currentAttachmentRows.map((r) => r.id),

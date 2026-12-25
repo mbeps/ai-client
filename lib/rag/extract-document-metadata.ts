@@ -55,7 +55,7 @@ const METADATA_SYSTEM_PROMPT =
 /**
  * Heuristically infers the document category from file name and leading content.
  */
-function inferDocumentType(
+export function inferDocumentType(
   documentName: string,
   chunks: string[],
 ): KbDocumentType {
@@ -199,7 +199,7 @@ function sanitizeTocEntries(
 /**
  * Samples tagged chunks up to the character budget for LLM analysis.
  */
-function sampleChunksText(chunks: string[]): string {
+export function sampleChunksText(chunks: string[]): string {
   let sampled = "";
   for (let i = 0; i < chunks.length; i++) {
     const chunkTag = `[Chunk ${i}]\n${chunks[i]}\n\n`;
@@ -222,11 +222,18 @@ function sampleChunksText(chunks: string[]): string {
 export async function extractDocumentMetadata({
   documentName,
   chunks,
+  chunkCount,
+  metadataSample,
+  deterministicToc: providedToc,
+  deterministicDocType: providedDocType,
+  deterministicSummary: providedSummary,
   userId,
   kbId,
   onFallback,
 }: ExtractDocumentMetadataParams): Promise<ExtractedDocumentMetadata> {
-  if (chunks.length === 0) {
+  const sourceChunks = chunks ?? [];
+  const resolvedChunkCount = chunkCount ?? sourceChunks.length;
+  if (resolvedChunkCount === 0) {
     return {
       documentType: "general",
       summary: "",
@@ -235,14 +242,16 @@ export async function extractDocumentMetadata({
     };
   }
 
-  const deterministicDocType = inferDocumentType(documentName, chunks);
-  const deterministicToc = buildDeterministicToc(chunks);
-  const firstNonEmpty = chunks.find((c) => c.trim().length > 0) ?? "";
-  const deterministicSummary = firstNonEmpty.trim().slice(0, 350);
+  const deterministicDocType =
+    providedDocType ?? inferDocumentType(documentName, sourceChunks);
+  const deterministicToc = providedToc ?? buildDeterministicToc(sourceChunks);
+  const firstNonEmpty = sourceChunks.find((c) => c.trim().length > 0) ?? "";
+  const deterministicSummary =
+    providedSummary ?? firstNonEmpty.trim().slice(0, 350);
 
   try {
     const resolved = await resolveKbModelProvider(userId, kbId);
-    const sampledText = sampleChunksText(chunks);
+    const sampledText = metadataSample ?? sampleChunksText(sourceChunks);
     const data = await generateStructuredObject({
       model: resolved.sdkProvider.chat(resolved.modelId),
       schema: kbDocumentMetadataSchema,
@@ -257,7 +266,7 @@ export async function extractDocumentMetadata({
 
     const sanitizedToc = sanitizeTocEntries(
       data.tableOfContents,
-      chunks.length,
+      resolvedChunkCount,
     );
     let finalToc: KbTocEntry[];
     if (sanitizedToc.length === 0) {
@@ -267,7 +276,7 @@ export async function extractDocumentMetadata({
         (max, entry) => Math.max(max, entry.chunkEndIndex),
         0,
       );
-      if (maxCoveredEnd < chunks.length - 1) {
+      if (maxCoveredEnd < resolvedChunkCount - 1) {
         const tailEntries = deterministicToc.filter(
           (entry) => entry.chunkEndIndex > maxCoveredEnd,
         );

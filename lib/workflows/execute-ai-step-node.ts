@@ -84,7 +84,6 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     preloadedSkills,
     linkedSubagents,
     currentAttachmentRows,
-    activeWorkbookFilePath,
     activeArtifact,
     dryRun,
     approvalResume,
@@ -124,8 +123,6 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     userId,
     configOwnerId,
     skillCatalog,
-    activeWorkbookFilePath,
-    currentAttachmentRows,
     dryRun,
     linkedSubagents,
     resolvedProvider,
@@ -160,13 +157,9 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
   );
 
   const fileContext =
-    activeWorkbookFilePath || params.fileContext === undefined
-      ? await resolveStepFileContext(
-          activeWorkbookFilePath,
-          currentAttachmentRows,
-          userId,
-        )
-      : params.fileContext;
+    params.fileContext !== undefined
+      ? params.fileContext
+      : await resolveStepFileContext(currentAttachmentRows, userId);
 
   const baseSystemPrompt = buildStepSystemPrompt({
     compiledPrompt,
@@ -319,7 +312,6 @@ export async function executeAiStepNode(
     runToolSourceMap,
     currentAttachmentRows,
     currentOutputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
     abortSignal,
     emit,
@@ -359,7 +351,6 @@ export async function executeAiStepNode(
         artifact: null,
         currentOutputAttachmentIds,
         currentAttachmentRows,
-        activeWorkbookFilePath,
         toolCalls: [],
       };
     }
@@ -414,7 +405,6 @@ export async function executeAiStepNode(
       resumedResults: extractResumedToolResults(approvalResume?.messages),
       toolSourceMap: prepared.toolSourceMap,
       nodeId,
-      initialWorkbookFilePath: activeWorkbookFilePath,
       emit,
     });
 
@@ -483,7 +473,6 @@ export async function executeAiStepNode(
       outputAttachmentId: persisted.stepOutputAttachmentId,
       currentOutputAttachmentIds: persisted.currentOutputAttachmentIds,
       currentAttachmentRows: persisted.currentAttachmentRows,
-      activeWorkbookFilePath: persisted.activeWorkbookFilePath,
       toolCalls: turn.toolCalls,
     };
   } catch (err) {

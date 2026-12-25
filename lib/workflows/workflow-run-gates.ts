@@ -373,7 +373,6 @@ export async function executeNodeWithGates(
       nodeState: WorkflowNodeRunState;
       contextEntry: unknown;
       outputAttachmentIds: string[];
-      activeWorkbookFilePath: string | null;
       activeArtifact: ArtifactData | null;
     }
   | { status: "cancelled" }
@@ -503,7 +502,6 @@ export async function executeNodeWithGates(
     nodeState: outcome.nodeState,
     contextEntry: outcome.contextEntry,
     outputAttachmentIds: outcome.outputAttachmentIds,
-    activeWorkbookFilePath: outcome.activeWorkbookFilePath,
     activeArtifact: outcome.activeArtifact ?? activeArtifact,
   };
 }

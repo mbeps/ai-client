@@ -29,5 +29,4 @@ export interface HandleStepArtifactOutputResult {
   stepOutputAttachmentId?: string;
   currentOutputAttachmentIds: string[];
   currentAttachmentRows: Attachment[];
-  activeWorkbookFilePath: string | null;
 }

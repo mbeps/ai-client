@@ -34,7 +34,6 @@ export type NodeStepOutcome =
       nodeState: WorkflowNodeRunState;
       contextEntry: unknown;
       outputAttachmentIds: string[];
-      activeWorkbookFilePath: string | null;
       activeArtifact?: ArtifactData | null;
     }
   | {
@@ -54,6 +53,8 @@ export interface WorkflowExecutionContext {
   initialData: Record<string, unknown>;
   inputAttachmentIds: string[];
   dryRun: boolean;
+  /** Pre-computed KB context strings keyed by sorted ready KB IDs. */
+  kbContextByKey?: Record<string, string>;
   emit: (data: WorkflowStreamEvent) => Promise<void>;
 }
 
@@ -61,7 +62,6 @@ export interface WorkflowExecutionContext {
 export interface WorkflowMutableState {
   contextData: Record<string, unknown>;
   outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
   activeArtifact?: ArtifactData | null;
   nodeStates?: Record<string, WorkflowNodeRunState>;
 }

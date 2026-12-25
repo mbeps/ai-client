@@ -66,7 +66,6 @@ type LoopIterationOutcome =
       status: "completed";
       result: unknown;
       outputAttachmentIds: string[];
-      activeWorkbookFilePath: string | null;
       activeArtifact: ArtifactData | null;
     }
   | { status: "cancelled" }
@@ -80,7 +79,6 @@ async function executeLoopIteration(params: {
   index: number;
   total: number;
   outputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
   activeArtifact: ArtifactData | null;
 }): Promise<LoopIterationOutcome> {
   const {
@@ -91,7 +89,6 @@ async function executeLoopIteration(params: {
     index,
     total,
     outputAttachmentIds: initialOutputs,
-    activeWorkbookFilePath: initialWorkbook,
     activeArtifact: initialArtifact,
   } = params;
   const {
@@ -106,12 +103,12 @@ async function executeLoopIteration(params: {
     contextData,
     inputAttachmentIds,
     dryRun,
+    kbContextByKey,
     nodeStates,
     emit,
   } = loopParams;
 
   let outputAttachmentIds = initialOutputs;
-  let activeWorkbookFilePath = initialWorkbook;
   let activeArtifact = initialArtifact;
 
   const iterContextData: Record<string, unknown> = {
@@ -172,9 +169,9 @@ async function executeLoopIteration(params: {
       contextData: iterContextData,
       inputAttachmentIds,
       outputAttachmentIds,
-      activeWorkbookFilePath,
       activeArtifact,
       dryRun,
+      kbContextByKey,
       nodeStates,
       emit,
       stepIdPrefix: `loop-${node.id}-iter-${index}-`,
@@ -194,7 +191,6 @@ async function executeLoopIteration(params: {
       value: bodyOutcome.contextEntry,
     });
     outputAttachmentIds = bodyOutcome.outputAttachmentIds;
-    activeWorkbookFilePath = bodyOutcome.activeWorkbookFilePath;
     activeArtifact = bodyOutcome.activeArtifact ?? activeArtifact;
   }
 
@@ -206,7 +202,6 @@ async function executeLoopIteration(params: {
       item,
     ),
     outputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
   };
 }
@@ -219,7 +214,6 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
   | {
       status: "completed";
       outputAttachmentIds: string[];
-      activeWorkbookFilePath: string | null;
       activeArtifact: ArtifactData | null;
     }
   | { status: "cancelled" }
@@ -238,7 +232,7 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
     emit,
   } = params;
 
-  let { outputAttachmentIds, activeWorkbookFilePath, activeArtifact } = params;
+  let { outputAttachmentIds, activeArtifact } = params;
   const loopData = node.data;
 
   const itemsResult = resolveLoopItems(loopData, initialData, contextData);
@@ -286,7 +280,6 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
       index: i,
       total: slicedItems.length,
       outputAttachmentIds,
-      activeWorkbookFilePath,
       activeArtifact,
     });
     if (iterOutcome.status === "cancelled") {
@@ -297,7 +290,6 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
     }
     results.push(iterOutcome.result);
     outputAttachmentIds = iterOutcome.outputAttachmentIds;
-    activeWorkbookFilePath = iterOutcome.activeWorkbookFilePath;
     activeArtifact = iterOutcome.activeArtifact;
   }
 
@@ -354,7 +346,6 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
   return {
     status: "completed",
     outputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
   };
 }

@@ -6,13 +6,32 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
-import { ingestDocument, syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
+import {
+  ingestDocumentExtractStage,
+  ingestDocumentFinalizeStage,
+  syncKnowledgebaseIndexStatus,
+} from "@/lib/rag/ingest";
 
 const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
+function rethrowNonRetriable(err: unknown): never {
+  const appErr = toAppError(err);
+  if (
+    appErr.code === ERROR_CODE.NOT_FOUND ||
+    appErr.code === ERROR_CODE.RAG_EXTRACTION_EMPTY ||
+    appErr.code === ERROR_CODE.PROVIDER_NOT_CONFIGURED ||
+    appErr.code === ERROR_CODE.INVALID_API_KEY ||
+    appErr.code === ERROR_CODE.FILE_TOO_LARGE
+  ) {
+    throw new NonRetriableError(appErr.message, { cause: err });
+  }
+  throw err;
+}
+
 /**
- * Inngest durable function ingesting a single knowledge base document.
- * Checkpoints extraction, chunking, and embedding creation.
+ * Inngest durable function ingesting a single knowledge base document in 2 bounded
+ * checkpointed steps (`extract-and-embed` -> `metadata-relations-and-finalize`)
+ * with per-user concurrency limiting.
  *
  * @author Maruf Bepary
  */
@@ -20,6 +39,7 @@ export const ingestKbDocumentFunction = inngest.createFunction(
   {
     id: "ingest-kb-document",
     singleton: { key: "event.data.documentId", mode: "skip" },
+    concurrency: [{ key: "event.data.userId", limit: 3 }],
     retries: 2,
     cancelOn: [
       {
@@ -61,29 +81,39 @@ export const ingestKbDocumentFunction = inngest.createFunction(
   },
   async ({ event, step, attempt }) => {
     const { documentId, userId } = event.data;
+    const markFailedOnRetriableError = (attempt ?? 0) >= 2;
 
-    await step.run("ingest-document-pipeline", async () => {
-      log.info("Starting durable ingestion for document {documentId}", {
+    const stage = await step.run("extract-and-embed", async () => {
+      log.info("Starting extract-and-embed for document {documentId}", {
         documentId,
         userId,
       });
 
       try {
-        await ingestDocument(documentId, userId, {
-          markFailedOnRetriableError: (attempt ?? 0) >= 2,
+        return await ingestDocumentExtractStage(documentId, userId, {
+          markFailedOnRetriableError,
         });
       } catch (err) {
-        const appErr = toAppError(err);
-        if (
-          appErr.code === ERROR_CODE.NOT_FOUND ||
-          appErr.code === ERROR_CODE.RAG_EXTRACTION_EMPTY ||
-          appErr.code === ERROR_CODE.PROVIDER_NOT_CONFIGURED ||
-          appErr.code === ERROR_CODE.INVALID_API_KEY ||
-          appErr.code === ERROR_CODE.FILE_TOO_LARGE
-        ) {
-          throw new NonRetriableError(appErr.message, { cause: err });
-        }
-        throw err;
+        rethrowNonRetriable(err);
+      }
+    });
+
+    if (stage.deleted) {
+      return { success: true, documentId, deleted: true };
+    }
+
+    await step.run("metadata-relations-and-finalize", async () => {
+      log.info(
+        "Starting metadata-relations-and-finalize for document {documentId}",
+        { documentId, userId },
+      );
+
+      try {
+        await ingestDocumentFinalizeStage(documentId, userId, stage, {
+          markFailedOnRetriableError,
+        });
+      } catch (err) {
+        rethrowNonRetriable(err);
       }
 
       log.info("Completed durable ingestion for document {documentId}", {

@@ -452,6 +452,86 @@ describe("complete-assistant-response", () => {
       );
       expect(mockPersistResponse).not.toHaveBeenCalled();
     });
+
+    it("includes uiSnapshots on finish event when present and within byte cap, omits when oversized", async () => {
+      const expandMod = await import("@/lib/chat/expand-ui-template-snapshots");
+      const spy = vi.spyOn(expandMod, "expandUiTemplateSnapshots");
+      const emit = vi.fn().mockResolvedValue(undefined);
+      const smallSnapshots = { card: '{"root":"x"}' };
+      spy.mockResolvedValueOnce(smallSnapshots);
+
+      await completeAssistantResponse({
+        userId: "user-ui",
+        chatId: "chat-ui-1",
+        assistantMessageId: "asst-ui-1",
+        userMessageId: "msg-ui-1",
+        accumulatedText: "Here is UI $use",
+        accumulatedReasoning: "",
+        resolvedModelId: "gpt-4o",
+        completedTools: [],
+        toolSourceMap: {},
+        safeFinishReason: Promise.resolve("stop"),
+        safeUsage: Promise.resolve({ totalTokens: 10 }),
+        abortSignal: new AbortController().signal,
+        emit,
+      });
+
+      expect(emit).toHaveBeenCalledWith({
+        type: "finish",
+        finishReason: "stop",
+        usage: { totalTokens: 10 },
+        uiSnapshots: smallSnapshots,
+      });
+
+      emit.mockClear();
+      spy.mockResolvedValueOnce({ huge: "x".repeat(300 * 1024) });
+      await completeAssistantResponse({
+        userId: "user-ui",
+        chatId: "chat-ui-2",
+        assistantMessageId: "asst-ui-2",
+        userMessageId: "msg-ui-2",
+        accumulatedText: "Huge UI $use",
+        accumulatedReasoning: "",
+        resolvedModelId: "gpt-4o",
+        completedTools: [],
+        toolSourceMap: {},
+        safeFinishReason: Promise.resolve("stop"),
+        safeUsage: Promise.resolve(undefined),
+        abortSignal: new AbortController().signal,
+        emit,
+      });
+
+      expect(emit).toHaveBeenCalledWith({
+        type: "finish",
+        finishReason: "stop",
+        usage: undefined,
+      });
+
+      emit.mockClear();
+      spy.mockResolvedValueOnce({});
+      await completeAssistantResponse({
+        userId: "user-ui",
+        chatId: "chat-ui-3",
+        assistantMessageId: "asst-ui-3",
+        userMessageId: "msg-ui-3",
+        accumulatedText: "Empty snapshots",
+        accumulatedReasoning: "",
+        resolvedModelId: "gpt-4o",
+        completedTools: [],
+        toolSourceMap: {},
+        safeFinishReason: Promise.resolve("stop"),
+        safeUsage: Promise.resolve(undefined),
+        abortSignal: new AbortController().signal,
+        emit,
+      });
+      expect(emit).toHaveBeenCalledWith({
+        type: "finish",
+        finishReason: "stop",
+        usage: undefined,
+      });
+
+      spy.mockRestore();
+    });
   });
 });
 

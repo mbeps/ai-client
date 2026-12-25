@@ -458,5 +458,67 @@ describe("useChatArtifactPanel", () => {
     expect(result.current.isArtifactOpen).toBe(false);
     expect(result.current.artifactIndex).toBe(-1);
   });
+
+  it("uses streamingMessageId for Mermaid IDs and reconciles stale open non-system tabs", () => {
+    const mermaidContent = "```mermaid\ngraph TD;\nA-->B;\n```";
+    const updateMessageMetadataDb = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ thread, streamingContent, streamingMessageId }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          [],
+          streamingContent,
+          updateMessageMetadataDb,
+          streamingMessageId,
+        ),
+      {
+        initialProps: {
+          thread: [] as any[],
+          streamingContent: mermaidContent as string | null,
+          streamingMessageId: "asst-42" as string | null,
+        },
+      },
+    );
+
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-42-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-42-mermaid-0");
+
+    // Replacing a streaming artifact ID with a persisted ID of the same list length keeps the tab open
+    rerender({
+      thread: [
+        {
+          id: "asst-42",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-42-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-42-mermaid-0");
+
+    // Different persisted artifact ID replacing a stale streaming ID (same length: 1 -> 1) reconciles openTabIds
+    rerender({
+      thread: [
+        {
+          id: "asst-99",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-99-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-99-mermaid-0");
+  });
 });
 

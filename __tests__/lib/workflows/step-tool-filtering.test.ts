@@ -109,7 +109,7 @@ describe("step-tool-filtering", () => {
 
     expect(filteredTools.read_sheet).toBeDefined();
     expect(filteredTools.write_cell).toBeUndefined();
-    expect(filteredTools.upload_file).toBeUndefined();
+    expect(filteredTools.upload_file).toBeDefined();
     expect(filteredTools.other_srv_tool).toBeUndefined();
     expect(filteredTools.search_knowledge_base).toBeDefined();
     expect(filteredTools.delegate_task).toBeDefined();
@@ -293,14 +293,11 @@ describe("step-tool-filtering", () => {
     expect(kbNoCtx.search_knowledge_base).toBeDefined();
   });
 
-  it("resolves step file context for active workbook or attachments", async () => {
-    expect(await resolveStepFileContext("/tmp/wb.xlsx", [], "u1")).toContain(
-      "/tmp/wb.xlsx",
-    );
+  it("resolves step file context from attachments", async () => {
     expect(
-      await resolveStepFileContext(null, [{ id: "a1" } as any], "u1"),
+      await resolveStepFileContext([{ id: "a1" } as any], "u1"),
     ).toBe("Loaded file ctx");
-    expect(await resolveStepFileContext(null, [], "u1")).toBe("");
+    expect(await resolveStepFileContext([], "u1")).toBe("");
   });
 
   it("registers delegate_task when step.subagentIds is configured even without explicit DELEGATE_TASK toolId", () => {
