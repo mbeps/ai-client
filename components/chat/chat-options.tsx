@@ -14,13 +14,12 @@ import {
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { removeShare } from "@/actions/sharing/remove-share";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
 import { MoveChatDialog } from "@/components/shared/move-chat-dialog";
 import { ShareChatDialog } from "@/components/sharing/share-chat-dialog";
+import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
-import { authClient } from "@/lib/auth/auth-client";
 import { getChatHref } from "@/lib/chat/get-chat-href";
 import { exportChatToMarkdown } from "@/lib/data-transfer/export-chat-markdown";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
@@ -47,11 +46,18 @@ export function ChatOptions({
   onViewForks?: () => void;
 }) {
   const router = useRouter();
-  const { data: session } = authClient.useSession();
   const [showMove, setShowMove] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const { leaveShare, isLeaving } = useLeaveShare({
+    kind: "chat",
+    id: chat.id,
+    label: "chat",
+    onLeft: () => {
+      router.push(redirectPath);
+      router.refresh();
+    },
+  });
 
   const role = chat.access?.role ?? "owner";
   const isOwner = role === "owner";
@@ -76,28 +82,6 @@ export function ChatOptions({
       }
     } finally {
       setIsDuplicating(false);
-    }
-  };
-
-  const handleLeaveShare = async () => {
-    const userId = session?.user?.id;
-    if (!userId || isLeaving) return;
-    setIsLeaving(true);
-    try {
-      const res = await removeShare({
-        kind: "chat",
-        id: chat.id,
-        granteeId: userId,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to leave chat");
-        return;
-      }
-      toast.success("Left shared chat");
-      router.push(redirectPath);
-      router.refresh();
-    } finally {
-      setIsLeaving(false);
     }
   };
 
@@ -198,7 +182,7 @@ export function ChatOptions({
           {
             label: "Leave share",
             icon: <LogOut className="mr-2 h-4 w-4" />,
-            onClick: () => void handleLeaveShare(),
+            onClick: () => void leaveShare(),
             disabled: isLeaving,
             isDestructive: true,
             separator: true,

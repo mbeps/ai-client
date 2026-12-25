@@ -6,15 +6,13 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { KnowledgebaseCard } from "@/components/knowledgebase/knowledgebase-card";
 import { NoModelsAlertBanner } from "@/components/shared/no-models-alert-banner";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
-import {
-  type ResourceScope,
-  ScopeFilterTabs,
-} from "@/components/sharing/scope-filter-tabs";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useRagConfig } from "@/hooks/use-rag-config";
 import { useUserModels } from "@/hooks/use-user-models";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 const SCOPE_OPTIONS = ["all", "mine", "shared"] as const;
 

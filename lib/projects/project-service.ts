@@ -215,13 +215,10 @@ export async function updateProjectForUser(
     return access;
   }
 
-  const definedFields = Object.fromEntries(
-    Object.entries(validatedData).filter(([, value]) => value !== undefined),
-  );
   const fieldsCheck = checkPermittedFields(
     "project",
     access.value.role,
-    definedFields,
+    validatedData,
   );
   if (!fieldsCheck.ok) {
     return fieldsCheck;

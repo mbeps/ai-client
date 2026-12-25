@@ -146,7 +146,11 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
       <SidebarTabsList items={tabItems} />
 
       <SidebarTabsContent value="documents" className="space-y-4">
-        <KbStatsCards kb={kb} documents={documents} onReindex={onReindex} />
+        <KbStatsCards
+          kb={kb}
+          documents={documents}
+          onReindex={isOwner ? onReindex : undefined}
+        />
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -166,6 +170,7 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
           <DocumentList
             documents={displayDocuments}
             onDeleted={onDocumentDeleted}
+            canDelete={canUpdate}
           />
         </div>
       </SidebarTabsContent>
@@ -183,15 +188,17 @@ function KnowledgebasePageTabs(props: KnowledgebasePageTabsProps) {
             onNameChange={settings.setName}
             description={settings.description}
             onDescriptionChange={settings.setDescription}
-            metadataModelId={settings.metadataModelId}
-            onMetadataModelChange={settings.setMetadataModelId}
-            chatModels={chatModels}
+            metadataModelId={isOwner ? settings.metadataModelId : undefined}
+            onMetadataModelChange={
+              isOwner ? settings.setMetadataModelId : undefined
+            }
+            chatModels={isOwner ? chatModels : []}
             globalKbModelLabel={globalKbModelLabel}
             onSave={settings.handleSaveSettings}
             isSaving={settings.isSaving}
             embeddingModelLabel={embeddingModelLabel}
             kb={kb}
-            onReindex={onReindex}
+            onReindex={isOwner ? onReindex : undefined}
             ragMode={ragMode}
           />
         </SidebarTabsContent>

@@ -60,6 +60,7 @@ const STATUS_CONFIG = {
 interface DocumentListProps {
   documents: KbDocumentRow[];
   onDeleted: (documentId: string) => void;
+  canDelete?: boolean;
 }
 
 /**
@@ -156,7 +157,11 @@ function DocumentDetailsContent({ doc }: { doc: KbDocumentRow }) {
  * @returns List of document items or empty state message
  * @author Maruf Bepary
  */
-export function DocumentList({ documents, onDeleted }: DocumentListProps) {
+export function DocumentList({
+  documents,
+  onDeleted,
+  canDelete = true,
+}: DocumentListProps) {
   const [isPending, startTransition] = useTransition();
 
   function handleDelete(documentId: string) {
@@ -243,21 +248,23 @@ export function DocumentList({ documents, onDeleted }: DocumentListProps) {
               >
                 <DocumentDetailsContent doc={doc} />
               </ResponsiveDetails>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 shrink-0"
-                    aria-label={`Delete ${doc.name}`}
-                    disabled={isPending || !doc.s3Key}
-                    onClick={() => handleDelete(doc.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{`Delete`}</TooltipContent>
-              </Tooltip>
+              {canDelete && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 shrink-0"
+                      aria-label={`Delete ${doc.name}`}
+                      disabled={isPending || !doc.s3Key}
+                      onClick={() => handleDelete(doc.id)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{`Delete`}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
           </li>
         );

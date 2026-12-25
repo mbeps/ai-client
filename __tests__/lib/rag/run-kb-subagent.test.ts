@@ -61,11 +61,11 @@ vi.mock("@/drizzle/db", () => ({
   db: mockDb,
 }));
 
-const mockFilterOwnedKbIds = vi.hoisted(() =>
+const mockFilterAccessibleKbIds = vi.hoisted(() =>
   vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 );
-vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
-  filterOwnedKbIds: mockFilterOwnedKbIds,
+vi.mock("@/lib/knowledgebase/filter-accessible-kb-ids", () => ({
+  filterAccessibleKbIds: mockFilterAccessibleKbIds,
 }));
 
 import { runKbSubagent } from "@/lib/rag/run-kb-subagent";
@@ -74,7 +74,7 @@ describe("runKbSubagent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockEnv.RAG_MODE = "hybrid";
-    mockFilterOwnedKbIds.mockImplementation(
+    mockFilterAccessibleKbIds.mockImplementation(
       async (_userId: string, kbIds: string[]) => kbIds,
     );
   });
@@ -150,6 +150,7 @@ describe("runKbSubagent", () => {
       "architecture",
       "user-1",
       5,
+      undefined,
       undefined,
       undefined,
     );
@@ -923,7 +924,7 @@ describe("runKbSubagent", () => {
 
   it("in file_read mode returns empty results when no targetKbIds are owned by userId", async () => {
     mockEnv.RAG_MODE = "file_read";
-    mockFilterOwnedKbIds.mockResolvedValueOnce([]);
+    mockFilterAccessibleKbIds.mockResolvedValueOnce([]);
 
     const result = await runKbSubagent({
       query: "secret",
@@ -932,7 +933,11 @@ describe("runKbSubagent", () => {
       model: { modelId: "test-model" },
     });
 
-    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", ["kb-foreign"]);
+    expect(mockFilterAccessibleKbIds).toHaveBeenCalledWith(
+      "user-1",
+      ["kb-foreign"],
+      undefined,
+    );
     expect(mockExploreKbGraph).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
     expect(result).toEqual({ results: [], relatedDocuments: [] });
@@ -1013,7 +1018,7 @@ describe("runKbSubagent", () => {
 
   it("filters foreign KB IDs unconditionally in hybrid mode before prefetching", async () => {
     mockEnv.RAG_MODE = "hybrid";
-    mockFilterOwnedKbIds.mockResolvedValueOnce(["kb-owned"]);
+    mockFilterAccessibleKbIds.mockResolvedValueOnce(["kb-owned"]);
     mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
@@ -1023,10 +1028,11 @@ describe("runKbSubagent", () => {
       userId: "user-1",
     });
 
-    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", [
-      "kb-owned",
-      "kb-foreign",
-    ]);
+    expect(mockFilterAccessibleKbIds).toHaveBeenCalledWith(
+      "user-1",
+      ["kb-owned", "kb-foreign"],
+      undefined,
+    );
     expect(mockHybridSearch).toHaveBeenCalledWith(
       "kb-owned",
       "architecture",
@@ -1034,17 +1040,17 @@ describe("runKbSubagent", () => {
       5,
       undefined,
       undefined,
+      undefined,
     );
     expect(mockExploreKbGraph).toHaveBeenCalledWith({
       kbIds: ["kb-owned"],
-      userId: "user-1",
     });
     expect(res.results).toHaveLength(1);
   });
 
   it("returns empty results immediately in hybrid mode when no target KBs are owned", async () => {
     mockEnv.RAG_MODE = "hybrid";
-    mockFilterOwnedKbIds.mockResolvedValueOnce([]);
+    mockFilterAccessibleKbIds.mockResolvedValueOnce([]);
 
     const res = await runKbSubagent({
       query: "secret",
@@ -1053,14 +1059,18 @@ describe("runKbSubagent", () => {
       model: { modelId: "test-model" } as any,
     });
 
-    expect(mockFilterOwnedKbIds).toHaveBeenCalledWith("user-1", ["kb-foreign"]);
+    expect(mockFilterAccessibleKbIds).toHaveBeenCalledWith(
+      "user-1",
+      ["kb-foreign"],
+      undefined,
+    );
     expect(mockHybridSearch).not.toHaveBeenCalled();
     expect(mockExploreKbGraph).not.toHaveBeenCalled();
     expect(mockGenerateText).not.toHaveBeenCalled();
     expect(res).toEqual({ results: [], relatedDocuments: [] });
   });
 
-  it("forwards userId to exploreKbGraph inside the explore_kb_graph tool", async () => {
+  it("forwards pre-authorized kbIds to exploreKbGraph without userId inside the explore_kb_graph tool", async () => {
     mockEnv.RAG_MODE = "hybrid";
     mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
     mockExploreKbGraph
@@ -1081,7 +1091,6 @@ describe("runKbSubagent", () => {
 
     expect(mockExploreKbGraph).toHaveBeenNthCalledWith(2, {
       kbIds: ["kb-1"],
-      userId: "user-1",
       query: "auth",
       startDocId: undefined,
       depth: undefined,

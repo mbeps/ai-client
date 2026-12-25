@@ -20,6 +20,6 @@ export interface KbSettingsTabProps {
   isSaving?: boolean;
   embeddingModelLabel: string;
   kb: KnowledgebaseRow;
-  onReindex: () => Promise<void> | void;
+  onReindex?: () => Promise<void> | void;
   ragMode?: RagMode;
 }

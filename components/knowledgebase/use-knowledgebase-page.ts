@@ -339,12 +339,13 @@ export function useKnowledgebaseSettings(
 
   const handleSaveSettings = async () => {
     if (!kb) return;
+    const isOwner = (kb.access?.role ?? "owner") === "owner";
     setIsSaving(true);
     try {
       const res = await updateKnowledgebase(kb.id, {
         name,
         description,
-        metadataModelId,
+        ...(isOwner ? { metadataModelId } : {}),
       });
       if (!res.ok) {
         toast.error(res.error.message || "Failed to save settings");

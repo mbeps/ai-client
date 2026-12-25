@@ -12,4 +12,6 @@ export interface KnowledgebaseSubagentConfig {
   model?: LanguageModel;
   /** Maximum token context window of the model for context budget enforcement. */
   contextWindow?: number;
+  /** Owner-configured KB IDs already authorized via parent project/agent/chat config. */
+  trustedConfigKbIds?: readonly string[];
 }

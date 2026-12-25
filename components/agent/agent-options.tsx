@@ -9,16 +9,13 @@ import {
   Settings2,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 import { deleteAgent } from "@/actions/agents/delete-agent";
 import { renameAgent } from "@/actions/agents/rename-agent";
-import { removeShare } from "@/actions/sharing/remove-share";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
+import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
 import { useEntityOptions } from "@/hooks/use-entity-options";
-import { authClient } from "@/lib/auth/auth-client";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -35,8 +32,12 @@ export function AgentOptions({ agent }: { agent: Agent }) {
   const createNewChat = useCreateChat();
   const loadAgents = useAppStore((state) => state.loadAgents);
   const deleteAgentFromStore = useAppStore((state) => state.deleteAgent);
-  const { data: session } = authClient.useSession();
-  const [isLeaving, setIsLeaving] = useState(false);
+  const { leaveShare, isLeaving } = useLeaveShare({
+    kind: "agent",
+    id: agent.id,
+    label: "agent",
+    onLeft: () => void loadAgents(),
+  });
 
   const role: Role = agent.access?.role ?? "owner";
   const isOwner = role === "owner";
@@ -69,27 +70,6 @@ export function AgentOptions({ agent }: { agent: Agent }) {
   });
 
   const canChat = agent.id !== "builtin:kb-reader" && canUse;
-
-  const handleLeave = async () => {
-    const userId = session?.user?.id;
-    if (!userId || isLeaving) return;
-    setIsLeaving(true);
-    try {
-      const res = await removeShare({
-        kind: "agent",
-        id: agent.id,
-        granteeId: userId,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to leave agent");
-        return;
-      }
-      toast.success("Left shared agent");
-      await loadAgents();
-    } finally {
-      setIsLeaving(false);
-    }
-  };
 
   const items = [
     ...(canChat
@@ -146,7 +126,7 @@ export function AgentOptions({ agent }: { agent: Agent }) {
           {
             label: isLeaving ? "Leaving..." : "Leave share",
             icon: <LogOut className="mr-2 h-4 w-4" />,
-            onClick: () => void handleLeave(),
+            onClick: () => void leaveShare(),
             isDestructive: true,
           },
         ]

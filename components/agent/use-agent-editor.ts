@@ -113,26 +113,33 @@ export function useAgentEditor(agentId: string, agent?: Agent) {
     saving,
     handleSaveDetails: () => {
       if (!formState.name.trim()) return;
+      const isOwner = (agent?.access?.role ?? "owner") === "owner";
       return savePatch(
         {
           name: formState.name.trim(),
           description: formState.description.trim(),
-          modelId: formState.modelId,
           reasoningEffort: formState.modelId ? formState.reasoningEffort : null,
+          ...(isOwner ? { modelId: formState.modelId } : {}),
         },
         "Agent details saved",
       );
     },
-    handleSavePrompts: () =>
-      savePatch(
+    handleSavePrompts: () => {
+      const isOwner = (agent?.access?.role ?? "owner") === "owner";
+      return savePatch(
         {
           prompt: formState.prompt,
           subagentPrompt: formState.subagentPrompt,
-          promptMode: formState.promptMode,
-          promptIds: Array.from(formState.selectedPromptIds),
+          ...(isOwner
+            ? {
+                promptMode: formState.promptMode,
+                promptIds: Array.from(formState.selectedPromptIds),
+              }
+            : {}),
         },
         "Prompts saved",
-      ),
+      );
+    },
     handleSaveTools: () =>
       savePatch({ tools: Array.from(formState.selectedTools) }, "Tools saved"),
     handleSaveKbs: () =>

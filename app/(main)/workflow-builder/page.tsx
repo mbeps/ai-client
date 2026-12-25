@@ -5,12 +5,12 @@ import { getWorkflowRun } from "@/actions/workflow-runs/get-workflow-run";
 import { listWorkflows } from "@/actions/workflows/list-workflows";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
-import type { ResourceScope } from "@/components/sharing/scope-filter-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WorkflowCard } from "@/components/workflows/editor/workflow-card";
 import { WorkflowScopeFilter } from "@/components/workflows/editor/workflow-scope-filter";
 import { ROUTES } from "@/config/routes";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 /**
  * Visual DAG Workflows directory page listing all accessible (owned and shared) workflows.

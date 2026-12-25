@@ -1,4 +1,3 @@
-// ── env must be mocked before any module that reads it ──────────────────────
 vi.mock("@/config/env", () => ({
   env: {
     DATABASE_URL: "postgresql://test:test@localhost:5432/test",
@@ -18,13 +17,23 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "where", "update", "set", "returning"]) {
+  for (const m of ["update", "set", "where", "returning"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "user", ownerId: "owner-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -42,17 +51,17 @@ const KB_ID = "22222222-2222-4222-8222-222222222222";
 describe("updateChatKnowledgebase action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    chainable.select.mockReturnValue(chainable);
-    chainable.from.mockReturnValue(chainable);
     chainable.update.mockReturnValue(chainable);
     chainable.set.mockReturnValue(chainable);
+    chainable.where.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "user", ownerId: "owner-1" },
+    });
   });
 
-  it("successfully updates knowledgebase when valid kb is owned by user", async () => {
-    // kb lookup returns row
-    chainable.where.mockResolvedValueOnce([{ id: KB_ID }]);
-    // chat update returning returns updated row
+  it("successfully updates knowledgebase when user holds use access on shared or owned KB", async () => {
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_ID }]);
 
     const res = await updateChatKnowledgebase({
@@ -60,13 +69,16 @@ describe("updateChatKnowledgebase action", () => {
       knowledgebaseId: KB_ID,
     });
     expect(res).toEqual({ ok: true, value: undefined });
-
-    expect(chainable.select).toHaveBeenCalled();
+    expect(mockRequireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "knowledgebase",
+      KB_ID,
+      "use",
+    );
     expect(chainable.update).toHaveBeenCalled();
   });
 
-  it("successfully sets knowledgebase to null without querying knowledgebase table", async () => {
-    // chat update returning returns updated row
+  it("successfully sets knowledgebase to null without checking KB access", async () => {
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_ID }]);
 
     const res = await updateChatKnowledgebase({
@@ -74,13 +86,15 @@ describe("updateChatKnowledgebase action", () => {
       knowledgebaseId: null,
     });
     expect(res).toEqual({ ok: true, value: undefined });
-
-    expect(chainable.select).not.toHaveBeenCalled();
+    expect(mockRequireAccess).not.toHaveBeenCalled();
     expect(chainable.update).toHaveBeenCalled();
   });
 
-  it("throws 'Not Found' when knowledgebase does not exist or not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns access error when user lacks use access on knowledgebase", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await updateChatKnowledgebase({
       chatId: CHAT_ID,
@@ -93,7 +107,6 @@ describe("updateChatKnowledgebase action", () => {
   });
 
   it("throws 'Not Found' when chat update does not return any row", async () => {
-    chainable.where.mockResolvedValueOnce([{ id: KB_ID }]);
     chainable.returning.mockResolvedValueOnce([]);
 
     const res = await updateChatKnowledgebase({
@@ -114,4 +127,3 @@ describe("updateChatKnowledgebase action", () => {
     }
   });
 });
-

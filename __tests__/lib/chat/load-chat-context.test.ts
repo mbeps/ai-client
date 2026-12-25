@@ -883,4 +883,164 @@ describe("loadChatContext KB ownership", () => {
     expect(ctx.projectRow).toBeNull();
     expect(ctx.agentRow).toBeNull();
   });
+
+  it("isolates actor overrides (selectedAgentId, selectedKbIds, selectedSubagentIds) and strips unshared project skill config", async () => {
+    const { getAccess } = await import("@/lib/permissions/get-access");
+    const { accessibleWhere } = await import(
+      "@/lib/permissions/accessible-where"
+    );
+    const { retrieveRelevantMemories } = await import(
+      "@/lib/memory/retrieve-relevant-memories"
+    );
+    vi.mocked(getAccess)
+      .mockResolvedValueOnce({ role: "viewer", ownerId: "owner-proj" })
+      .mockResolvedValueOnce(null);
+
+    chainable.__queueWhere([
+      {
+        id: "chat-shared",
+        projectId: "proj-unshared",
+        agentId: null,
+        knowledgebaseId: null,
+        workflowId: null,
+        projectTableId: "proj-unshared",
+        projectUserId: "owner-proj",
+        projectGlobalPrompt: "Secret",
+        projectKnowledgebaseId: "kb-secret",
+        projectSkillMode: "specific",
+        projectSkillIds: ["sk-secret"],
+        projectSubagentIds: ["sub-secret"],
+        projectMemoryEnabled: true,
+        projectAutoSaveMemory: true,
+      },
+    ]);
+    chainable.__queueWhere([
+      {
+        id: "agent-owner-private",
+        userId: "owner-1",
+        name: "Private Agent",
+        prompt: "Secret",
+        skillMode: "dynamic",
+        skillIds: [],
+        knowledgebaseIds: ["kb-owner-private"],
+        subagentIds: [],
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([{ id: "kb-actor", indexStatus: "ready" }]); // selectedKbIds
+    chainable.__queueWhere([]); // actor skills
+    chainable.__queueWhere([]); // owner skills (projectOwnerId = owner-1 !== actor-1)
+    chainable.__queueWhere([]); // selectedSubagentIds resolved under actor-1
+
+    const ctx = await loadChatContext(
+      "chat-shared",
+      "actor-1",
+      undefined,
+      ["kb-actor"],
+      "agent-owner-private",
+      undefined,
+      ["custom-sub-1"],
+      undefined,
+      "owner-1",
+    );
+
+    expect(ctx.projectRow).toBeNull();
+    expect(ctx.agentRow).toBeNull();
+    expect(ctx.skillMode).toBe("dynamic");
+    expect(ctx.skillIds).toEqual([]);
+    expect(ctx.configKbIds).toEqual([]);
+    expect(ctx.activeKbIds).toEqual(["kb-actor"]);
+    expect(accessibleWhere).toHaveBeenCalledWith(
+      "knowledgebase",
+      "actor-1",
+      "use",
+    );
+    expect(accessibleWhere).toHaveBeenCalledWith("agent", "actor-1", "use");
+    expect(retrieveRelevantMemories).toHaveBeenCalledWith("actor-1", {
+      projectId: null,
+      memoryEnabled: undefined,
+    });
+  });
+
+  it("includes owner-configured skills in specific mode without leaking unshared owner skills into catalog", async () => {
+    const { getAccess } = await import("@/lib/permissions/get-access");
+    vi.mocked(getAccess).mockResolvedValueOnce({
+      role: "user",
+      ownerId: "owner-1",
+    });
+
+    chainable.__queueWhere([
+      {
+        id: "chat-shared-skills",
+        projectId: "proj-shared",
+        agentId: null,
+        knowledgebaseId: null,
+        workflowId: null,
+        projectTableId: "proj-shared",
+        projectUserId: "owner-1",
+        projectGlobalPrompt: "Prompt",
+        projectKnowledgebaseId: null,
+        projectSkillMode: "specific",
+        projectSkillIds: ["sk-cfg"],
+        projectSubagentIds: [],
+        projectMemoryEnabled: true,
+        projectAutoSaveMemory: true,
+      },
+    ]);
+    chainable.__queueWhere([]); // personal mcp servers
+    chainable.__queueWhere([]); // installed mcp servers
+    chainable.__queueWhere([
+      {
+        id: "sk-actor",
+        name: "actor-skill",
+        displayName: "Actor Skill",
+        description: "Actor",
+        content: "A",
+      },
+    ]); // actorSkills
+    chainable.__queueWhere([
+      {
+        id: "sk-cfg",
+        name: "cfg-skill",
+        displayName: "Config Skill",
+        description: "Configured",
+        content: "C",
+      },
+      {
+        id: "sk-private",
+        name: "private-skill",
+        displayName: "Private Skill",
+        description: "Secret",
+        content: "S",
+      },
+      {
+        id: "sk-actor",
+        name: "actor-skill",
+        displayName: "Actor Skill",
+        description: "Actor",
+        content: "A",
+      },
+    ]); // ownerSkills
+
+    const ctx = await loadChatContext(
+      "chat-shared-skills",
+      "actor-1",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "owner-1",
+    );
+
+    expect(ctx.selectedSkills.map((s) => s.id)).toEqual(["sk-cfg"]);
+    expect(ctx.availableSkills.map((s) => s.name)).toEqual(["actor-skill"]);
+    expect(ctx.userSkills?.map((s) => s.id)).toEqual([
+      "sk-actor",
+      "sk-cfg",
+      "sk-private",
+    ]);
+  });
 });

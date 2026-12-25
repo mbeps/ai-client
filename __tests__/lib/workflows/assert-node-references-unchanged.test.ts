@@ -450,4 +450,63 @@ describe("assertWorkflowNodeReferencesUnchanged", () => {
       ).ok,
     ).toBe(false);
   });
+
+  it("rejects deleting an existing node with non-empty references but allows deleting plain nodes", () => {
+    const withRef = assertWorkflowNodeReferencesUnchanged(
+      [makeAiNode("n1", { agentId: "agent-1" })],
+      [],
+    );
+    expect(withRef).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Forbidden Fields: node references",
+      },
+    });
+
+    const plain = assertWorkflowNodeReferencesUnchanged(
+      [makeAiNode("n1")],
+      [],
+    );
+    expect(plain).toEqual({ ok: true, value: true });
+  });
+
+  it("compares schedule_trigger fields deterministically regardless of key order", () => {
+    const existing: WorkflowNode[] = [
+      {
+        id: "s1",
+        type: "schedule_trigger",
+        name: "Schedule",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "schedule_trigger",
+          variableName: "sched",
+          cronExpression: "0 9 * * *",
+          timezone: "UTC",
+          enabled: true,
+          samplePayload: undefined,
+        },
+      },
+    ];
+    const next: WorkflowNode[] = [
+      {
+        id: "s1",
+        type: "schedule_trigger",
+        name: "Schedule",
+        position: { x: 10, y: 10 },
+        data: {
+          enabled: true,
+          timezone: "UTC",
+          cronExpression: "0 9 * * *",
+          variableName: "sched",
+          kind: "schedule_trigger",
+          samplePayload: "",
+        },
+      },
+    ];
+    expect(assertWorkflowNodeReferencesUnchanged(existing, next)).toEqual({
+      ok: true,
+      value: true,
+    });
+  });
 });

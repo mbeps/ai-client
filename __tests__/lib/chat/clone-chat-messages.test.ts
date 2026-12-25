@@ -1,4 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+const { mockGetAccess } = vi.hoisted(() => ({
+  mockGetAccess: vi.fn(),
+}));
+
+vi.mock("@/lib/permissions/get-access", () => ({
+  getAccess: mockGetAccess,
+}));
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cloneChatWithMessages,
   formatDerivedChatTitle,
@@ -96,6 +104,11 @@ describe("formatDerivedChatTitle", () => {
 });
 
 describe("cloneChatWithMessages", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetAccess.mockResolvedValue(null);
+  });
+
   it("clones an empty chat without querying attachments or scratchpads", async () => {
     const { tx, insertedChats, insertedBatches } = createMockTx();
 
@@ -287,5 +300,61 @@ describe("cloneChatWithMessages", () => {
     expect(insertedBatches).toHaveLength(2);
     expect(insertedBatches[0]).toHaveLength(500);
     expect(insertedBatches[1]).toHaveLength(1);
+  });
+
+  it("nulls unshared parent references on cross-owner clone while keeping usable and built-in refs", async () => {
+    mockGetAccess.mockImplementation(
+      async (_userId: string, kind: string, id: string) => {
+        if (kind === "project" && id === "proj-shared") {
+          return { role: "user", ownerId: "owner-1" };
+        }
+        if (kind === "knowledgebase" && id === "kb-viewer-only") {
+          return { role: "viewer", ownerId: "owner-1" };
+        }
+        return null;
+      },
+    );
+
+    const { tx } = createMockTx();
+    const res1 = await cloneChatWithMessages({
+      tx,
+      userId: "actor-1",
+      sourceChat: makeChatRow({
+        userId: "owner-1",
+        projectId: "proj-shared",
+        agentId: "builtin:researcher",
+        knowledgebaseId: "kb-viewer-only",
+      }),
+      sourceMessages: [],
+      currentLeafSourceId: null,
+      title: "Shared Fork",
+      forkedFromChatId: null,
+      forkedFromMessageId: null,
+      forkGroupId: null,
+    });
+    expect(res1.projectId).toBe("proj-shared");
+    expect(res1.agentId).toBe("builtin:researcher");
+    expect(res1.knowledgebaseId).toBeNull();
+
+    const { tx: tx2 } = createMockTx();
+    const res2 = await cloneChatWithMessages({
+      tx: tx2,
+      userId: "actor-1",
+      sourceChat: makeChatRow({
+        userId: "owner-1",
+        projectId: null,
+        agentId: "private-agent",
+        knowledgebaseId: null,
+      }),
+      sourceMessages: [],
+      currentLeafSourceId: null,
+      title: "Null Refs Fork",
+      forkedFromChatId: null,
+      forkedFromMessageId: null,
+      forkGroupId: null,
+    });
+    expect(res2.projectId).toBeNull();
+    expect(res2.agentId).toBeNull();
+    expect(res2.knowledgebaseId).toBeNull();
   });
 });

@@ -5,14 +5,12 @@ import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { ProjectCard } from "@/components/project/project-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
-import {
-  type ResourceScope,
-  ScopeFilterTabs,
-} from "@/components/sharing/scope-filter-tabs";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 const SCOPE_OPTIONS = ["all", "mine", "shared"] as const;
 

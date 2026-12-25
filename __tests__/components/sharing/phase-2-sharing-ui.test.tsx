@@ -89,7 +89,7 @@ describe("Phase 2 sharing UI components", () => {
       );
       expect(
         screen.getByText(
-          "You can use this resource in your chats, but cannot modify its settings.",
+          "You can use this resource, but cannot modify its settings.",
         ),
       ).toBeInTheDocument();
 

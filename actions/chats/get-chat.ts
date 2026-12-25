@@ -10,6 +10,7 @@ import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -50,11 +51,17 @@ export const getChat = defineAction(
       .from(chat)
       .leftJoin(
         project,
-        and(eq(chat.projectId, project.id), eq(project.userId, ownerId)),
+        and(
+          eq(chat.projectId, project.id),
+          accessibleWhere("project", ownerId, "read"),
+        ),
       )
       .leftJoin(
         agent,
-        and(eq(chat.agentId, agent.id), eq(agent.userId, ownerId)),
+        and(
+          eq(chat.agentId, agent.id),
+          accessibleWhere("agent", ownerId, "read"),
+        ),
       )
       .leftJoin(user, eq(user.id, chat.userId))
       .where(eq(chat.id, chatId));

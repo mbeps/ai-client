@@ -16,16 +16,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ROLES } from "@/config/permissions";
+import { GRANT_ROLE_LABELS, ROLES } from "@/config/permissions";
 import type { ShareGrantee } from "@/types/actions/sharing/share-grantee";
 import type { GrantRole } from "@/types/sharing/grant-role";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
-
-const ROLE_LABELS: Record<GrantRole, string> = {
-  viewer: "Viewer",
-  user: "User",
-  editor: "Editor",
-};
 
 interface SharingPanelProps {
   kind: ResourceKind;
@@ -42,25 +36,43 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<GrantRole>("viewer");
   const [isAdding, setIsAdding] = useState(false);
-  const [busyGranteeId, setBusyGranteeId] = useState<string | null>(null);
+  const [busyGranteeIds, setBusyGranteeIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
-  const fetchShares = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await listShares({ kind, id });
-      if (res.ok) {
-        setGrantees(res.value);
+  const setGranteeBusy = useCallback((granteeId: string, busy: boolean) => {
+    setBusyGranteeIds((prev) => {
+      const next = new Set(prev);
+      if (busy) {
+        next.add(granteeId);
       } else {
-        toast.error(res.error.message || "Failed to load shares");
+        next.delete(granteeId);
       }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [kind, id]);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
-    void fetchShares();
-  }, [fetchShares]);
+    let cancelled = false;
+    setIsLoading(true);
+    void listShares({ kind, id })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setGrantees(res.value);
+        } else {
+          toast.error(res.error.message || "Failed to load shares");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, id]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,7 +105,7 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
   };
 
   const handleRoleChange = async (granteeId: string, nextRole: GrantRole) => {
-    setBusyGranteeId(granteeId);
+    setGranteeBusy(granteeId, true);
     try {
       const res = await updateShareRole({
         kind,
@@ -112,12 +124,12 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
       );
       toast.success("Role updated");
     } finally {
-      setBusyGranteeId(null);
+      setGranteeBusy(granteeId, false);
     }
   };
 
   const handleRemove = async (granteeId: string) => {
-    setBusyGranteeId(granteeId);
+    setGranteeBusy(granteeId, true);
     try {
       const res = await removeShare({ kind, id, granteeId });
       if (!res.ok) {
@@ -127,7 +139,7 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
       setGrantees((prev) => prev.filter((g) => g.granteeId !== granteeId));
       toast.success("Access removed");
     } finally {
-      setBusyGranteeId(null);
+      setGranteeBusy(granteeId, false);
     }
   };
 
@@ -157,7 +169,7 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
           <SelectContent>
             {ROLES.map((r) => (
               <SelectItem key={r} value={r}>
-                {ROLE_LABELS[r]}
+                {GRANT_ROLE_LABELS[r]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -183,7 +195,7 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
       ) : (
         <ul className="divide-y rounded-md border">
           {grantees.map((grantee) => {
-            const isBusy = busyGranteeId === grantee.granteeId;
+            const isBusy = busyGranteeIds.has(grantee.granteeId);
             return (
               <li
                 key={grantee.granteeId}
@@ -217,7 +229,7 @@ export function SharingPanel({ kind, id }: SharingPanelProps) {
                     <SelectContent>
                       {ROLES.map((r) => (
                         <SelectItem key={r} value={r}>
-                          {ROLE_LABELS[r]}
+                          {GRANT_ROLE_LABELS[r]}
                         </SelectItem>
                       ))}
                     </SelectContent>

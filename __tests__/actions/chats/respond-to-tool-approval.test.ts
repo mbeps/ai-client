@@ -294,6 +294,7 @@ describe("respondToToolApproval action", () => {
       name: "chat/approval.respond",
       data: {
         chatId: VALID_CHAT_ID,
+        chatOwnerId: "user-1",
         userId: "user-1",
         userName: "Test User",
         userEmail: "test@example.com",

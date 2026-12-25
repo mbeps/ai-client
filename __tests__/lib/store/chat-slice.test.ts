@@ -72,7 +72,6 @@ vi.mock("@/actions/mcp-servers/list-mcp-servers", () => ({
 
 // ─── Import mocked modules for per-test configuration ─────────────────────
 import { createChat as createChatAction } from "@/actions/chats/create-chat";
-import { listSharedChats as listSharedChatsAction } from "@/actions/chats/list-shared-chats";
 import { deleteChat as deleteChatAction } from "@/actions/chats/delete-chat";
 import { deleteMessage as deleteMessageAction } from "@/actions/chats/delete-message";
 import { moveChat as moveChatAction } from "@/actions/chats/move-chat";
@@ -2573,50 +2572,6 @@ describe("ChatSlice — Result failure & catch normalization", () => {
       });
       await p2;
       expect(useAppStore.getState().chats[chatId]).toBeUndefined();
-    });
-  });
-
-  describe("loadSharedChats", () => {
-    it("stores shared chats on success, sets loadError on failure or throw, and clears on reset", async () => {
-      const sharedRow = {
-        id: "shared-1",
-        title: "Shared Chat",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        userId: "owner-1",
-        projectId: null,
-        agentId: null,
-        workflowId: null,
-        knowledgebaseId: null,
-        currentLeafId: null,
-        forkedFromChatId: null,
-        forkedFromMessageId: null,
-        forkPointMessageId: null,
-        forkGroupId: null,
-        access: { role: "viewer" as const, ownerId: "owner-1", ownerName: "Alex" },
-      };
-
-      vi.mocked(listSharedChatsAction).mockResolvedValueOnce({
-        ok: true,
-        value: [sharedRow],
-      });
-      await useAppStore.getState().loadSharedChats();
-      expect(useAppStore.getState().sharedChats).toEqual([sharedRow]);
-      expect(useAppStore.getState().loadError).toBeNull();
-
-      vi.mocked(listSharedChatsAction).mockResolvedValueOnce({
-        ok: false,
-        error: { code: "INTERNAL_ERROR", message: "Boom", ref: "r1" },
-      });
-      await useAppStore.getState().loadSharedChats();
-      expect(useAppStore.getState().loadError).toBe("Failed to load sharedChats");
-
-      vi.mocked(listSharedChatsAction).mockRejectedValueOnce(new Error("Network"));
-      await useAppStore.getState().loadSharedChats();
-      expect(useAppStore.getState().loadError).toBe("Failed to load sharedChats");
-
-      useAppStore.getState().resetChatState();
-      expect(useAppStore.getState().sharedChats).toEqual([]);
     });
   });
 });

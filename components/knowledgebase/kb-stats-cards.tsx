@@ -84,7 +84,7 @@ export function KbStatsCards({ kb, documents, onReindex }: KbStatsCardsProps) {
               <CardTitle className="text-xl font-bold capitalize">
                 {kb.indexStatus}
               </CardTitle>
-              {kb.indexStatus === "stale" && (
+              {kb.indexStatus === "stale" && onReindex && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button

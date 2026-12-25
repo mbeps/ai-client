@@ -2016,7 +2016,7 @@ describe("useMentionCommands", () => {
             title: "Shared Brief",
             shortcut: "brief",
             content: "shared",
-            access: { role: "viewer", ownerId: "u2", ownerName: "Alex" },
+            access: { role: "user", ownerId: "u2", ownerName: "Alex" },
           },
           {
             id: "pr-own",

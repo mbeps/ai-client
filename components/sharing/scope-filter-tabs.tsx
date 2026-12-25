@@ -1,8 +1,7 @@
 "use client";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-export type ResourceScope = "all" | "mine" | "shared";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 interface ScopeFilterTabsProps {
   value: ResourceScope;

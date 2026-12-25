@@ -96,10 +96,23 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
   const isOwner = role === "owner";
   const canEdit = can(role, "workflow", "update");
   const canRun = can(role, "workflow", "use");
+  const visibleTabs = [
+    "canvas",
+    "context",
+    ...(isOwner
+      ? ["knowledge", "tools", "canvas-config", "skills", "subagents"]
+      : []),
+    ...(!isNew && canRun ? ["runs"] : []),
+    "settings",
+    ...(!isNew && isOwner ? ["sharing", "danger"] : []),
+  ];
+  const resolvedActiveTab = visibleTabs.includes(activeTab)
+    ? activeTab
+    : "canvas";
 
   return (
     <SidebarTabs
-      value={activeTab}
+      value={resolvedActiveTab}
       onValueChange={onActiveTabChange}
       className="h-full w-full flex-1 gap-0 max-lg:min-h-0 md:gap-0 max-lg:[&>[data-slot=tabs-content]]:min-h-0 max-lg:[&>[data-slot=tabs-content]]:self-stretch"
     >
@@ -131,9 +144,13 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
           onRequiresFileUploadChange={onRequiresFileUploadChange}
           readOnly={!canEdit}
           isNew={isNew}
-          onBeforeBuilderChatSend={onBeforeBuilderChatSend}
-          onCreateDraftForBuilderChat={onCreateDraftForBuilderChat}
-          onWorkflowMutated={onWorkflowMutated}
+          onBeforeBuilderChatSend={
+            isOwner ? onBeforeBuilderChatSend : undefined
+          }
+          onCreateDraftForBuilderChat={
+            isOwner ? onCreateDraftForBuilderChat : undefined
+          }
+          onWorkflowMutated={isOwner ? onWorkflowMutated : undefined}
           panelMode={panelMode}
           onPanelModeChange={onPanelModeChange}
           mcpServers={mcpServers}

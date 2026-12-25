@@ -24,7 +24,9 @@ export function checkPermittedFields<T extends Record<string, unknown>>(
 
   const allowed: readonly string[] =
     role === "editor" ? EDITOR_FIELDS[kind] : [];
-  const rejected = Object.keys(data).filter((key) => !allowed.includes(key));
+  const rejected = Object.entries(data)
+    .filter(([key, value]) => value !== undefined && !allowed.includes(key))
+    .map(([key]) => key);
   if (rejected.length > 0) {
     return fail({
       code: ERROR_CODE.FORBIDDEN,

@@ -57,16 +57,10 @@ export const updateSkill = defineAction(
       return accessRes;
     }
 
-    const patch: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(validatedData.data)) {
-      if (value !== undefined) {
-        patch[key] = value;
-      }
-    }
     const permitted = checkPermittedFields(
       "skill",
       accessRes.value.role,
-      patch,
+      validatedData.data,
     );
     if (!permitted.ok) {
       return permitted;

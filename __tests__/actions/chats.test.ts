@@ -23,6 +23,9 @@ const mockRequireAccess = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/require-access", () => ({
   requireAccess: mockRequireAccess,
 }));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
 
 // ── chainable DB mock ─────────────────────────────────────────────────────────
 const chainable = vi.hoisted(() => {
@@ -847,10 +850,11 @@ describe("updateChatKnowledgebase", () => {
   const CHAT_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
   const KB_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
 
-  it("updates knowledgebaseId when KB is owned by user", async () => {
-    chainable.where
-      .mockResolvedValueOnce([{ id: KB_UUID }])
-      .mockImplementationOnce(() => chainable);
+  it("updates knowledgebaseId when KB is usable by user", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     chainable.returning.mockResolvedValueOnce([{ id: CHAT_UUID }]);
 
     const res = await updateChatKnowledgebase({
@@ -860,8 +864,11 @@ describe("updateChatKnowledgebase", () => {
     expect(res).toEqual({ ok: true, value: undefined });
   });
 
-  it("returns NOT_FOUND when knowledgebase is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns NOT_FOUND when knowledgebase is not usable by user", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await updateChatKnowledgebase({
       chatId: CHAT_UUID,

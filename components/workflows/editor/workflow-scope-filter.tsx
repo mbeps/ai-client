@@ -1,11 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import {
-  type ResourceScope,
-  ScopeFilterTabs,
-} from "@/components/sharing/scope-filter-tabs";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { ROUTES } from "@/config/routes";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 interface WorkflowScopeFilterProps {
   value: ResourceScope;

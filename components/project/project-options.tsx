@@ -1,14 +1,11 @@
 "use client";
 import { Download, Edit2, LogOut, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { renameProject } from "@/actions/projects/rename-project";
-import { removeShare } from "@/actions/sharing/remove-share";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
+import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
-import { authClient } from "@/lib/auth/auth-client";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -24,8 +21,12 @@ import type { Role } from "@/types/sharing/role";
  */
 export function ProjectOptions({ project }: { project: Project }) {
   const loadProjects = useAppStore((state) => state.loadProjects);
-  const { data: session } = authClient.useSession();
-  const [isLeaving, setIsLeaving] = useState(false);
+  const { leaveShare, isLeaving } = useLeaveShare({
+    kind: "project",
+    id: project.id,
+    label: "project",
+    onLeft: () => void loadProjects(),
+  });
 
   const role: Role = project.access?.role ?? "owner";
   const isOwner = role === "owner";
@@ -49,27 +50,6 @@ export function ProjectOptions({ project }: { project: Project }) {
     useRouterRefresh: true,
     onAfterMutation: loadProjects,
   });
-
-  const handleLeave = async () => {
-    const userId = session?.user?.id;
-    if (!userId || isLeaving) return;
-    setIsLeaving(true);
-    try {
-      const res = await removeShare({
-        kind: "project",
-        id: project.id,
-        granteeId: userId,
-      });
-      if (!res.ok) {
-        toast.error(res.error.message || "Failed to leave project");
-        return;
-      }
-      toast.success("Left shared project");
-      await loadProjects();
-    } finally {
-      setIsLeaving(false);
-    }
-  };
 
   const items = [
     ...(canUpdate
@@ -107,7 +87,7 @@ export function ProjectOptions({ project }: { project: Project }) {
           {
             label: isLeaving ? "Leaving..." : "Leave share",
             icon: <LogOut className="mr-2 h-4 w-4" />,
-            onClick: () => void handleLeave(),
+            onClick: () => void leaveShare(),
             isDestructive: true,
           },
         ]),

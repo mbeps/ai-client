@@ -234,7 +234,31 @@ export default function AgentDetailPage() {
         </Alert>
       )}
 
-      <SidebarTabs value={activeTab} onValueChange={setTab}>
+      <SidebarTabs
+        value={
+          (isOwner
+            ? [
+                "chats",
+                ...AGENT_CONFIG_TABS.map((t) => t.value),
+                "sharing",
+                "danger",
+              ]
+            : [
+                "chats",
+                ...AGENT_CONFIG_TABS.filter(
+                  (t) =>
+                    t.value !== "tools" &&
+                    t.value !== "knowledgebases" &&
+                    t.value !== "skills" &&
+                    t.value !== "subagents",
+                ).map((t) => t.value),
+              ]
+          ).includes(activeTab)
+            ? activeTab
+            : "chats"
+        }
+        onValueChange={setTab}
+      >
         <SidebarTabsList
           items={[
             {
@@ -242,7 +266,15 @@ export default function AgentDetailPage() {
               label: "Chats",
               icon: <MessageSquare className="h-4 w-4" />,
             },
-            ...AGENT_CONFIG_TABS,
+            ...(isOwner
+              ? AGENT_CONFIG_TABS
+              : AGENT_CONFIG_TABS.filter(
+                  (t) =>
+                    t.value !== "tools" &&
+                    t.value !== "knowledgebases" &&
+                    t.value !== "skills" &&
+                    t.value !== "subagents",
+                )),
             ...(isOwner
               ? [
                   {

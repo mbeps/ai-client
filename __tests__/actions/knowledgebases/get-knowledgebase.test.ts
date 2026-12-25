@@ -147,7 +147,7 @@ describe("getKnowledgebase action", () => {
         access: {
           role: "editor",
           ownerId: "owner-1",
-          ownerName: "Deleted user",
+          ownerName: "Unknown",
         },
       },
     });

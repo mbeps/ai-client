@@ -500,4 +500,24 @@ describe("hybridSearch", () => {
       controller.signal,
     );
   });
+
+  it("allows owner-configured KBs passed via trustedConfigKbIds", async () => {
+    setupKbMock([{ id: "kb-cfg", userId: "owner-1", indexStatus: "ready" }]);
+    embedQueryMock.mockResolvedValue([0.1]);
+    searchSemanticVectorsMock.mockResolvedValue([]);
+    searchKeywordChunksMock.mockResolvedValue([]);
+    applyRRFMock.mockReturnValue([]);
+
+    const result = await hybridSearch(
+      "kb-cfg",
+      "config query",
+      "actor-1",
+      5,
+      undefined,
+      undefined,
+      ["kb-cfg"],
+    );
+    expect(result).toEqual([]);
+    expect(embedQueryMock).toHaveBeenCalledWith("config query", "owner-1");
+  });
 });

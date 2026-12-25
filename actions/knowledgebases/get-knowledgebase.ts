@@ -81,7 +81,7 @@ export const getKnowledgebase = defineAction(
         access: {
           role: accessRes.value.role,
           ownerId: accessRes.value.ownerId,
-          ownerName: owner?.name ?? "Deleted user",
+          ownerName: owner?.name ?? "Unknown",
         },
       });
     }

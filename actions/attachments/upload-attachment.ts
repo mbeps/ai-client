@@ -21,6 +21,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -149,13 +150,25 @@ export const uploadAttachment = defineAction(
       }
 
       const [messageOwner] = await tx
-        .select({ chatUserId: chat.userId })
+        .select({ chatId: message.chatId })
         .from(message)
         .innerJoin(chat, eq(message.chatId, chat.id))
         .where(eq(message.id, validatedMessageId))
         .for("update");
 
-      if (!messageOwner || messageOwner.chatUserId !== session.user.id) {
+      if (!messageOwner) {
+        return fail({
+          code: ERROR_CODE.FORBIDDEN,
+          message: "Forbidden",
+        });
+      }
+      const chatAccess = await requireAccess(
+        session.user.id,
+        "chat",
+        messageOwner.chatId,
+        "use",
+      );
+      if (!chatAccess.ok) {
         return fail({
           code: ERROR_CODE.FORBIDDEN,
           message: "Forbidden",

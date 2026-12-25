@@ -6,11 +6,18 @@ import type { prompt } from "@/drizzle/schemas/prompt-schema";
 import type { skill } from "@/drizzle/schemas/skill-schema";
 import type { workflow } from "@/drizzle/schemas/workflow-schema";
 import type { Action } from "@/types/sharing/action";
+import type { GrantRole } from "@/types/sharing/grant-role";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
 import type { Role } from "@/types/sharing/role";
 
 /** Grantable roles, lowest to highest. `owner` is implicit and never stored. */
 export const ROLES = ["viewer", "user", "editor"] as const;
+
+export const GRANT_ROLE_LABELS: Record<GrantRole, string> = {
+  viewer: "Viewer",
+  user: "User",
+  editor: "Editor",
+};
 
 export const ACTIONS = ["read", "use", "update", "delete", "share"] as const;
 

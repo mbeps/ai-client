@@ -227,13 +227,10 @@ export async function updateAgentForUser(
     return access;
   }
 
-  const definedFields = Object.fromEntries(
-    Object.entries(validatedData).filter(([, value]) => value !== undefined),
-  );
   const fieldsCheck = checkPermittedFields(
     "agent",
     access.value.role,
-    definedFields,
+    validatedData,
   );
   if (!fieldsCheck.ok) {
     return fieldsCheck;

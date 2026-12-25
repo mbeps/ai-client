@@ -44,4 +44,28 @@ describe("checkPermittedFields", () => {
       value: {},
     });
   });
+
+  it("ignores undefined values but still rejects explicit null on forbidden fields", () => {
+    expect(
+      checkPermittedFields("project", "editor", {
+        name: "A",
+        tools: undefined,
+      }),
+    ).toEqual({
+      ok: true,
+      value: { name: "A", tools: undefined },
+    });
+
+    const nullResult = checkPermittedFields("project", "editor", {
+      name: "A",
+      knowledgebaseId: null,
+    });
+    expect(nullResult).toEqual({
+      ok: false,
+      error: {
+        code: "FORBIDDEN",
+        message: "Forbidden Fields: knowledgebaseId",
+      },
+    });
+  });
 });

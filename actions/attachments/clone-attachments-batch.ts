@@ -12,6 +12,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CloneAttachmentResult } from "@/types/actions/attachments/clone-attachments-batch";
@@ -63,7 +64,7 @@ export const cloneAttachmentsBatch = defineAction(
     const userId = session.user.id;
 
     return db.transaction(async (tx) => {
-      // 1. Verify source attachments exist and are owned by user (locked FOR SHARE)
+      // 1. Verify source attachments exist and are owned by user or readable via their chat (locked FOR SHARE)
       const sources = await tx
         .select({
           id: attachment.id,
@@ -73,8 +74,10 @@ export const cloneAttachmentsBatch = defineAction(
           size: attachment.size,
           extractedText: attachment.extractedText,
           ownerId: attachment.userId,
+          chatId: message.chatId,
         })
         .from(attachment)
+        .leftJoin(message, eq(attachment.messageId, message.id))
         .where(inArray(attachment.id, uniqueSourceIds))
         .orderBy(asc(attachment.id))
         .for("share");
@@ -86,8 +89,27 @@ export const cloneAttachmentsBatch = defineAction(
         });
       }
 
+      const checkedSourceChats = new Map<string, boolean>();
       for (const source of sources) {
-        if (source.ownerId !== userId) {
+        if (source.ownerId === userId) continue;
+        if (!source.chatId) {
+          return fail({
+            code: ERROR_CODE.FORBIDDEN,
+            message: "Forbidden",
+          });
+        }
+        let canRead = checkedSourceChats.get(source.chatId);
+        if (canRead === undefined) {
+          const readAccess = await requireAccess(
+            userId,
+            "chat",
+            source.chatId,
+            "read",
+          );
+          canRead = readAccess.ok;
+          checkedSourceChats.set(source.chatId, canRead);
+        }
+        if (!canRead) {
           return fail({
             code: ERROR_CODE.FORBIDDEN,
             message: "Forbidden",
@@ -95,9 +117,9 @@ export const cloneAttachmentsBatch = defineAction(
         }
       }
 
-      // 2. Verify target message exists and is owned by user (locked FOR UPDATE)
+      // 2. Verify target message exists and user holds "use" access on its chat (locked FOR UPDATE)
       const [target] = await tx
-        .select({ chatUserId: chat.userId })
+        .select({ chatId: message.chatId })
         .from(message)
         .innerJoin(chat, eq(message.chatId, chat.id))
         .where(eq(message.id, parsedTarget.data))
@@ -109,7 +131,13 @@ export const cloneAttachmentsBatch = defineAction(
           message: "Target message not found",
         });
       }
-      if (target.chatUserId !== userId) {
+      const targetAccess = await requireAccess(
+        userId,
+        "chat",
+        target.chatId,
+        "use",
+      );
+      if (!targetAccess.ok) {
         return fail({
           code: ERROR_CODE.FORBIDDEN,
           message: "Forbidden",

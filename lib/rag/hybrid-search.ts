@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/config/env";
 import { RAG_CONFIG } from "@/config/rag";
 import { db } from "@/drizzle/db";
@@ -50,6 +50,7 @@ export async function hybridSearch(
   topK = env.RAG_TOP_K,
   documentIds?: string[],
   abortSignal?: AbortSignal,
+  trustedConfigKbIds?: readonly string[],
 ): Promise<ChunkResult[]> {
   if (topK <= 0) {
     return [];
@@ -68,7 +69,12 @@ export async function hybridSearch(
     return [];
   }
 
-  // 1. Check if all requested KBs are accessible ("use") and ready
+  const accessFilter =
+    trustedConfigKbIds && trustedConfigKbIds.length > 0
+      ? sql`(${accessibleWhere("knowledgebase", userId, "use")} or ${inArray(knowledgebase.id, [...trustedConfigKbIds])})`
+      : accessibleWhere("knowledgebase", userId, "use");
+
+  // 1. Check if all requested KBs are accessible ("use" or trusted config) and ready
   const kbs = await db
     .select({
       id: knowledgebase.id,
@@ -76,12 +82,7 @@ export async function hybridSearch(
       indexStatus: knowledgebase.indexStatus,
     })
     .from(knowledgebase)
-    .where(
-      and(
-        inArray(knowledgebase.id, kbIds),
-        accessibleWhere("knowledgebase", userId, "use"),
-      ),
-    );
+    .where(and(inArray(knowledgebase.id, kbIds), accessFilter));
 
   if (kbs.length !== kbIds.length) {
     throw new Error("Knowledge base not found");

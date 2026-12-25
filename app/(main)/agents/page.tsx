@@ -5,16 +5,14 @@ import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { AgentCard } from "@/components/agent/agent-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
-import {
-  type ResourceScope,
-  ScopeFilterTabs,
-} from "@/components/sharing/scope-filter-tabs";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 const AGENT_FILTER_TABS = [
   "all",

@@ -55,6 +55,63 @@ function hasNonEmptyNodeReferences(node: WorkflowNode): boolean {
   }
 }
 
+type ScheduleTriggerData = Extract<
+  WorkflowNode["data"],
+  { kind: "schedule_trigger" }
+>;
+
+function isScheduleTriggerUnchanged(
+  existing: ScheduleTriggerData,
+  next: ScheduleTriggerData,
+): boolean {
+  return (
+    existing.variableName === next.variableName &&
+    existing.cronExpression === next.cronExpression &&
+    existing.timezone === next.timezone &&
+    existing.enabled === next.enabled &&
+    (existing.samplePayload ?? "") === (next.samplePayload ?? "")
+  );
+}
+
+function forbiddenFields(field: string): Result<true, CommonError> {
+  return fail({
+    code: ERROR_CODE.FORBIDDEN,
+    message: `Forbidden Fields: ${field}`,
+  });
+}
+
+function checkNodeReferenceChange(
+  existing: WorkflowNode | undefined,
+  nextNode: WorkflowNode,
+): Result<true, CommonError> {
+  if (nextNode.data.kind === "schedule_trigger") {
+    if (
+      existing?.data.kind !== "schedule_trigger" ||
+      !isScheduleTriggerUnchanged(existing.data, nextNode.data)
+    ) {
+      return forbiddenFields("schedule_trigger");
+    }
+    return ok(true);
+  }
+
+  if (!existing) {
+    return hasNonEmptyNodeReferences(nextNode)
+      ? forbiddenFields("node references")
+      : ok(true);
+  }
+
+  if (existing.type !== nextNode.type) {
+    return hasNonEmptyNodeReferences(existing) ||
+      hasNonEmptyNodeReferences(nextNode)
+      ? forbiddenFields("node references")
+      : ok(true);
+  }
+
+  return serializeNodeReferences(existing) !== serializeNodeReferences(nextNode)
+    ? forbiddenFields("node references")
+    : ok(true);
+}
+
 /**
  * Ensures non-owner workflow editors do not add, remove, or alter owner-scoped
  * references (agents, models, MCP servers, tools, KBs, skills, subagents) or
@@ -65,70 +122,23 @@ export function assertWorkflowNodeReferencesUnchanged(
   nextNodes: WorkflowNode[],
 ): Result<true, CommonError> {
   const existingById = new Map(existingNodes.map((n) => [n.id, n]));
-  const seenExistingScheduleIds = new Set<string>();
+  const nextIds = new Set(nextNodes.map((n) => n.id));
+
+  for (const nextNode of nextNodes) {
+    const check = checkNodeReferenceChange(
+      existingById.get(nextNode.id),
+      nextNode,
+    );
+    if (!check.ok) return check;
+  }
 
   for (const existing of existingNodes) {
+    if (nextIds.has(existing.id)) continue;
     if (existing.data.kind === "schedule_trigger") {
-      seenExistingScheduleIds.add(existing.id);
+      return forbiddenFields("schedule_trigger");
     }
-  }
-
-  const nextScheduleIds = new Set<string>();
-  for (const nextNode of nextNodes) {
-    const existing = existingById.get(nextNode.id);
-    if (nextNode.data.kind === "schedule_trigger") {
-      nextScheduleIds.add(nextNode.id);
-      if (
-        existing?.data.kind !== "schedule_trigger" ||
-        JSON.stringify(existing.data) !== JSON.stringify(nextNode.data)
-      ) {
-        return fail({
-          code: ERROR_CODE.FORBIDDEN,
-          message: "Forbidden Fields: schedule_trigger",
-        });
-      }
-      continue;
-    }
-
-    if (!existing) {
-      if (hasNonEmptyNodeReferences(nextNode)) {
-        return fail({
-          code: ERROR_CODE.FORBIDDEN,
-          message: "Forbidden Fields: node references",
-        });
-      }
-      continue;
-    }
-
-    if (existing.type !== nextNode.type) {
-      if (
-        hasNonEmptyNodeReferences(existing) ||
-        hasNonEmptyNodeReferences(nextNode)
-      ) {
-        return fail({
-          code: ERROR_CODE.FORBIDDEN,
-          message: "Forbidden Fields: node references",
-        });
-      }
-      continue;
-    }
-
-    if (
-      serializeNodeReferences(existing) !== serializeNodeReferences(nextNode)
-    ) {
-      return fail({
-        code: ERROR_CODE.FORBIDDEN,
-        message: "Forbidden Fields: node references",
-      });
-    }
-  }
-
-  for (const scheduleId of seenExistingScheduleIds) {
-    if (!nextScheduleIds.has(scheduleId)) {
-      return fail({
-        code: ERROR_CODE.FORBIDDEN,
-        message: "Forbidden Fields: schedule_trigger",
-      });
+    if (hasNonEmptyNodeReferences(existing)) {
+      return forbiddenFields("node references");
     }
   }
 

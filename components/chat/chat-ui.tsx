@@ -139,7 +139,10 @@ export function ChatUI({
     (state) => state.updateMessageMetadataDb,
   );
   const chat = resolveActiveChat(storeChat, initialChat, storeKey, hasHydrated);
-  const isViewer = chat?.access ? !can(chat.access.role, "chat", "use") : false;
+  const chatRole = chat?.access?.role ?? "owner";
+  const isOwner = chatRole === "owner";
+  const canUpdate = can(chatRole, "chat", "update");
+  const isViewer = !can(chatRole, "chat", "use");
 
   useResourceHydration([
     "mcpServers",
@@ -529,9 +532,9 @@ export function ChatUI({
                     <MessageThread
                       thread={thread}
                       chat={chat}
-                      onEdit={handleEdit}
-                      onDelete={handleDelete}
-                      onRegenerate={handleRegenerate}
+                      onEdit={isViewer ? undefined : handleEdit}
+                      onDelete={canUpdate ? handleDelete : undefined}
+                      onRegenerate={isViewer ? undefined : handleRegenerate}
                       onFork={canOpenForks ? handleForkMessage : undefined}
                       isForking={isForking}
                       isStreaming={isLoading}
@@ -624,7 +627,7 @@ export function ChatUI({
                     initialReasoningEffort={initialReasoningEffort}
                     initialApprovalMode={effectiveInitialApprovalMode}
                     onKnowledgebaseChange={
-                      activeChatId ? handleKbChange : undefined
+                      isOwner && activeChatId ? handleKbChange : undefined
                     }
                     onSelectionsChange={handleComposerSelectionsChange}
                     thread={thread}

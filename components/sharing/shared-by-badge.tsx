@@ -2,15 +2,9 @@
 
 import { Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { GRANT_ROLE_LABELS } from "@/config/permissions";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/types/sharing/role";
 import type { SharedAccess } from "@/types/sharing/shared-access";
-
-const ROLE_LABELS: Record<Exclude<Role, "owner">, string> = {
-  viewer: "Viewer",
-  user: "User",
-  editor: "Editor",
-};
 
 interface SharedByBadgeProps {
   access?: SharedAccess;
@@ -30,7 +24,7 @@ export function SharedByBadge({ access, className }: SharedByBadgeProps) {
       className={cn("inline-flex items-center gap-1 text-[10px]", className)}
     >
       <Users className="h-2.5 w-2.5" />
-      Shared by {access.ownerName} · {ROLE_LABELS[access.role]}
+      Shared by {access.ownerName} · {GRANT_ROLE_LABELS[access.role]}
     </Badge>
   );
 }

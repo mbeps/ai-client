@@ -9,5 +9,5 @@ import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 export interface KbStatsCardsProps {
   kb: KnowledgebaseRow;
   documents: KbDocumentRow[];
-  onReindex: () => Promise<void> | void;
+  onReindex?: () => Promise<void> | void;
 }

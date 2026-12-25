@@ -174,6 +174,7 @@ export const respondToToolApproval = defineAction(
       return {
         kind: "dispatch-inngest" as const,
         chatId: row.chatId,
+        ownerId: accessResult.value.ownerId,
         meta,
         accepted,
       };
@@ -195,6 +196,7 @@ export const respondToToolApproval = defineAction(
       name: "chat/approval.respond",
       data: {
         chatId: txOutcome.chatId,
+        chatOwnerId: txOutcome.ownerId,
         userId: session.user.id,
         userName: session.user.name,
         userEmail: session.user.email,
