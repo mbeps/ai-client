@@ -55,6 +55,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/file.xlsx",
         name: "file.xlsx",
         mimeType:
@@ -88,6 +89,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/report.md",
         name: "report.md",
         mimeType: "text/markdown",
@@ -110,6 +112,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/widget.html",
         name: "widget.html",
         mimeType: "text/html",
@@ -132,6 +135,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/diag.mmd",
         name: "diag.mmd",
         mimeType: "text/plain",
@@ -154,6 +158,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/data.json",
         name: "data.json",
         mimeType: "application/json",
@@ -174,6 +179,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/photo.png",
         name: "photo.png",
         mimeType: "image/png",
@@ -194,6 +200,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/document.pdf",
         name: "document.pdf",
         mimeType: "application/pdf",
@@ -213,6 +220,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/icon.svg",
         name: "icon.svg",
         mimeType: "text/plain",
@@ -233,6 +241,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/photo.webp",
         name: "photo.webp",
         mimeType: "application/octet-stream",
@@ -255,6 +264,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/voice.mp3",
         name: "voice.mp3",
         mimeType: "audio/mpeg",
@@ -273,6 +283,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/archive",
         name: "archive",
         mimeType: "application/zip",
@@ -292,6 +303,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/config",
         name: "config",
         mimeType: "application/json",
@@ -312,6 +324,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/notes.txt",
         name: "notes.txt",
         mimeType: null,
@@ -328,7 +341,7 @@ describe("getAttachmentArtifact action", () => {
     expect(result.content).toBe("plain notes");
   });
 
-  it("returns NOT_FOUND if attachment not found or owned by different user", async () => {
+  it("returns NOT_FOUND if attachment does not exist", async () => {
     chainable.where.mockResolvedValueOnce([]);
 
     const res = await getAttachmentArtifact(VALID_UUID);
@@ -357,6 +370,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/vector.svg",
         name: "vector.svg",
         mimeType: "image/svg+xml",
@@ -378,6 +392,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/spoofed.png",
         name: "spoofed.png",
         mimeType: "image/svg+xml",
@@ -396,6 +411,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/fenced.json",
         name: "fenced.json",
         mimeType: "application/json",
@@ -416,6 +432,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/bomb.xlsx",
         name: "bomb.xlsx",
         mimeType:
@@ -443,6 +460,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/corrupt.xls",
         name: "corrupt.xls",
         mimeType: "application/vnd.ms-excel",
@@ -466,6 +484,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/huge.txt",
         name: "huge.txt",
         mimeType: "text/plain",
@@ -485,6 +504,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/photo.jpg",
         name: "photo.jpg",
         mimeType: "application/octet-stream",
@@ -505,6 +525,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/missing.txt",
         name: "missing.txt",
         mimeType: "text/plain",
@@ -526,6 +547,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/sparse.csv",
         name: "sparse.csv",
         mimeType: "text/csv",
@@ -550,6 +572,7 @@ describe("getAttachmentArtifact action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "workflow-outputs/user-1/step-1-output.ui.json",
         name: "step-1-output.ui.json",
         mimeType: "application/json",

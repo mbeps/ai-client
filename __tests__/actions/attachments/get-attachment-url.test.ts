@@ -58,6 +58,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/file.txt",
         name: "file.txt",
         mimeType: "text/plain",
@@ -86,6 +87,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/cover.png",
         name: "cover.png",
         mimeType: "image/png",
@@ -114,6 +116,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/cover.png",
         name: "cover.png",
         mimeType: "image/png",
@@ -147,7 +150,7 @@ describe("getAttachmentUrl action", () => {
     });
   });
 
-  it("returns 'Not Found' if attachment does not exist or user does not own it", async () => {
+  it("returns 'Not Found' if attachment does not exist", async () => {
     chainable.where.mockResolvedValueOnce([]);
 
     const res = await getAttachmentUrl(VALID_UUID);

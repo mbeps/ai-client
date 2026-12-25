@@ -214,13 +214,17 @@ describe("createChat", () => {
   it("binds projectId and assistantId when provided", async () => {
     const PROJ_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
     const AGENT_UUID = "f47ac10b-58cc-4372-a567-0e02b2c3d480";
-    chainable.where
-      .mockResolvedValueOnce([{ id: PROJ_UUID }])
-      .mockResolvedValueOnce([{ id: AGENT_UUID }]);
     chainable.returning.mockResolvedValueOnce([
       { ...CHAT_ROW, projectId: PROJ_UUID, agentId: AGENT_UUID },
     ]);
-    await createChat("My Chat", PROJ_UUID, AGENT_UUID);
+    const result = await createChat("My Chat", PROJ_UUID, AGENT_UUID);
+    expect(result.ok).toBe(true);
+    expect(mockRequireAccess).toHaveBeenNthCalledWith(
+      1, "user-1", "project", PROJ_UUID, "use",
+    );
+    expect(mockRequireAccess).toHaveBeenNthCalledWith(
+      2, "user-1", "agent", AGENT_UUID, "use",
+    );
     expect(chainable.values).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: PROJ_UUID,
@@ -235,11 +239,14 @@ describe("createChat", () => {
     ]);
     const res = await createChat("My Chat", undefined, "builtin:researcher");
     expect(res.ok).toBe(true);
-    expect(chainable.select).not.toHaveBeenCalled();
+    expect(mockRequireAccess).not.toHaveBeenCalled();
   });
 
-  it("returns NOT_FOUND when projectId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns NOT_FOUND when the project is inaccessible", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await createChat(
       "My Chat",
       "f47ac10b-58cc-4372-a567-0e02b2c3d479",
@@ -251,8 +258,11 @@ describe("createChat", () => {
     expect(chainable.insert).not.toHaveBeenCalled();
   });
 
-  it("returns NOT_FOUND when non-builtin agentId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns NOT_FOUND when the non-builtin agent is inaccessible", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await createChat(
       "My Chat",
       undefined,
@@ -487,19 +497,22 @@ describe("moveChat", () => {
 
   it("moves the chat to a project and returns the updated row", async () => {
     const updated = { ...CHAT_ROW, projectId: PROJ_UUID };
-    chainable.where
-      .mockResolvedValueOnce([{ id: PROJ_UUID }])
-      .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([updated]);
     const result = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(result).toEqual({ ok: true, value: updated });
+    expect(mockRequireAccess).toHaveBeenCalledWith(
+      "user-1", "project", PROJ_UUID, "use",
+    );
     expect(chainable.set).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: PROJ_UUID }),
     );
   });
 
-  it("returns NOT_FOUND when target projectId is not owned by user", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+  it("returns NOT_FOUND when the target project is inaccessible", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({
       ok: false,
@@ -522,9 +535,6 @@ describe("moveChat", () => {
   });
 
   it("returns NOT_FOUND when row is missing", async () => {
-    chainable.where
-      .mockResolvedValueOnce([{ id: PROJ_UUID }])
-      .mockImplementationOnce(() => chainable);
     chainable.returning.mockResolvedValueOnce([]);
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({
