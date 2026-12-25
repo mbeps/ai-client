@@ -33,7 +33,7 @@ export const toggleMcpServerPublic = defineAction(
     if (!parsedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid server ID",
+        message: "Invalid Server ID",
       });
     }
 

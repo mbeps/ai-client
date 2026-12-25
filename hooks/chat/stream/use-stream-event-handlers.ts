@@ -1,10 +1,7 @@
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { getChat } from "@/actions/chats/get-chat";
-import {
-  findMatchingAssistantMessage,
-  isAccessOrNotFoundError,
-} from "@/hooks/chat/stream/use-stream-db-sync";
+import { findMatchingAssistantMessage } from "@/hooks/chat/stream/use-stream-db-sync";
 import {
   clearInflightState,
   saveInflightState,
@@ -15,6 +12,7 @@ import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
+import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
 import { getLogger } from "@/lib/logger";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";

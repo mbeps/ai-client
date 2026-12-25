@@ -610,10 +610,9 @@ describe("wrapSubagentToolsWithApproval", () => {
         { toolCallId: "tc-t" },
       );
       expect(result).toEqual({ error: "Approval timed out" });
-      expect(onApprovalTimeout).toHaveBeenCalledWith(
-        [expect.objectContaining({ toolCallId: "tc-t", toolName: "gated_tool" })],
-        2,
-      );
+      expect(onApprovalTimeout).toHaveBeenCalledWith([
+        expect.objectContaining({ toolCallId: "tc-t", toolName: "gated_tool" }),
+      ]);
       expect(gatedExec).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();

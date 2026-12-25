@@ -14,6 +14,7 @@ import {
 } from "@/drizzle/schemas/workflow-schema";
 import { resolveModelRef } from "@/lib/data-transfer/import-entities";
 import {
+  filterOwnedKbIds,
   remapChatMessages,
   remapIds,
   remapToolIds,
@@ -74,11 +75,7 @@ export async function importWorkflows(
       ctx.counts.workflows.skipped += 1;
       continue;
     }
-    const kbIds = (incoming.knowledgeBaseIds ?? []).filter((id) => {
-      if (ctx.owned.kbIds.has(id)) return true;
-      ctx.strippedKbRefs += 1;
-      return false;
-    });
+    const kbIds = filterOwnedKbIds(incoming.knowledgeBaseIds, ctx);
     const isOverwrite = Boolean(existing && ctx.strategy === "overwrite");
     const resolvedModelId = resolveModelRef(
       incoming.modelRef,

@@ -1,6 +1,10 @@
 import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { resolveModelRef } from "@/lib/data-transfer/import-entities";
-import { remapIds, remapToolIds } from "@/lib/data-transfer/import-helpers";
+import {
+  filterOwnedKbIds,
+  remapIds,
+  remapToolIds,
+} from "@/lib/data-transfer/import-helpers";
 import type { ImportContext } from "@/types/lib/data-transfer/import-entities";
 import type { PortableModelRef } from "@/types/schemas/data-transfer/data-transfer";
 import type { WorkflowNodeData } from "@/types/workflows/workflow";
@@ -61,11 +65,7 @@ export function normalizeWorkflowNodeData(
       );
     }
     if (data.knowledgeBaseIds) {
-      data.knowledgeBaseIds = data.knowledgeBaseIds.filter((id) => {
-        if (ctx.owned.kbIds.has(id)) return true;
-        ctx.strippedKbRefs += 1;
-        return false;
-      });
+      data.knowledgeBaseIds = filterOwnedKbIds(data.knowledgeBaseIds, ctx);
     }
     data.mcpServerIds = remapIds(
       data.mcpServerIds,

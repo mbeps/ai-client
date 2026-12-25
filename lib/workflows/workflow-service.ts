@@ -70,17 +70,19 @@ function restoreStoredHttpHeaders(
       existingHeadersById.set(node.id, node.data.headers);
     }
   }
-  return nextNodes.map((node) =>
-    node.data.kind === "http_request" && node.data.headers.length > 0
-      ? {
-          ...node,
-          data: {
-            ...node.data,
-            headers: existingHeadersById.get(node.id)!,
-          },
-        }
-      : node,
-  );
+  return nextNodes.map((node) => {
+    if (node.data.kind !== "http_request" || node.data.headers.length === 0) {
+      return node;
+    }
+    const storedHeaders = existingHeadersById.get(node.id);
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        headers: storedHeaders ?? node.data.headers,
+      },
+    };
+  });
 }
 
 function buildWorkflowUpdateValues(

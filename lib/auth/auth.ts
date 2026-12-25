@@ -17,8 +17,10 @@ import { purgeUserExternalData } from "@/lib/user/purge-user-external-data";
 import type { UserExternalRefsSnapshot } from "@/types/lib/user/user-external-refs";
 
 const log = getLogger(["app", "lib", "auth"]);
-// Better Auth's beforeDelete/afterDelete callbacks share no return value, so
-// snapshots are handed off in-memory per userId and always cleared in `finally`.
+// ponytail: Better Auth's beforeDelete/afterDelete share no return value, so
+// snapshots are handed off in-memory per userId and cleared in `finally`
+// (ceiling: a failed beforeDelete->afterDelete handoff retains 1 entry until
+// process restart; upgrade to a short-lived TTL table or Redis key if needed).
 const pendingUserExternalRefs = new Map<string, UserExternalRefsSnapshot>();
 
 /**

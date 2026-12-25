@@ -2,13 +2,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import {
   ingestDocumentExtractStage,
   ingestDocumentFinalizeStage,
+  NON_RETRIABLE_INGEST_CODES,
   syncKnowledgebaseIndexStatus,
 } from "@/lib/rag/ingest";
 
@@ -16,13 +16,7 @@ const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
 function rethrowNonRetriable(err: unknown): never {
   const appErr = toAppError(err);
-  if (
-    appErr.code === ERROR_CODE.NOT_FOUND ||
-    appErr.code === ERROR_CODE.RAG_EXTRACTION_EMPTY ||
-    appErr.code === ERROR_CODE.PROVIDER_NOT_CONFIGURED ||
-    appErr.code === ERROR_CODE.INVALID_API_KEY ||
-    appErr.code === ERROR_CODE.FILE_TOO_LARGE
-  ) {
+  if (NON_RETRIABLE_INGEST_CODES.has(appErr.code)) {
     throw new NonRetriableError(appErr.message, { cause: err });
   }
   throw err;

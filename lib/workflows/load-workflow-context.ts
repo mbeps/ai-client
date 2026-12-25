@@ -293,8 +293,6 @@ export async function loadWorkflowContext({
         userId,
         owner: { kind: "workflow", runId },
         s3Prefix: "workflow-outputs",
-        stagedAttachmentIds: [],
-        stagedAttachmentKeys: [],
       })
     : rawMcpTools;
 

@@ -2,7 +2,7 @@
 
 import { useRealtime } from "inngest/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isAccessOrNotFoundError } from "@/hooks/chat/stream/use-stream-db-sync";
+import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
 import type { UseInngestRealtimeMessagesParams } from "@/types/hooks/use-inngest-realtime-messages";
 

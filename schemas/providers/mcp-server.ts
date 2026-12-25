@@ -12,7 +12,6 @@ export const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
  * `ALLOW_PRIVATE_NETWORK_MCP=true` is honored without leaking server env to browsers).
  * Headers optional for custom authentication (Bearer tokens, API keys, etc.).
  * isPublic flag controls whether server is shared with other users.
- * URL validated to reject localhost, 127.0.0.1, and internal addresses (10.0.0.0/8, etc.).
  * Use with createMcpServer and updateMcpServer server actions to persist tool provider configurations.
  *
  * @see {@link lib/mcp/}} for MCP server creation/update actions

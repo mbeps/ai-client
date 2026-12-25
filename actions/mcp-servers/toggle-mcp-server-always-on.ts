@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, not, or } from "drizzle-orm";
+import { and, eq, not } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { findInstalledPublicServerForUpdate } from "@/lib/mcp/find-installed-public-server";
 import { mapInstalledMcpServerRow } from "@/lib/mcp/map-installed-mcp-server-row";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
@@ -36,7 +37,7 @@ export const toggleMcpServerAlwaysOn = defineAction(
     if (!parsedId.success) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid server or installation ID",
+        message: "Invalid Server ID",
       });
     }
     const validId = parsedId.data;
@@ -61,24 +62,11 @@ export const toggleMcpServerAlwaysOn = defineAction(
     }
 
     const installedResult = await db.transaction(async (tx) => {
-      const [target] = await tx
-        .select({
-          installId: userMcpServerInstall.id,
-          source: mcpServer,
-        })
-        .from(userMcpServerInstall)
-        .innerJoin(mcpServer, eq(userMcpServerInstall.serverId, mcpServer.id))
-        .where(
-          and(
-            eq(userMcpServerInstall.userId, session.user.id),
-            eq(mcpServer.isPublic, true),
-            or(
-              eq(userMcpServerInstall.id, validId),
-              eq(userMcpServerInstall.serverId, validId),
-            ),
-          ),
-        )
-        .limit(1);
+      const target = await findInstalledPublicServerForUpdate(
+        tx,
+        session.user.id,
+        validId,
+      );
 
       if (!target) {
         return null;

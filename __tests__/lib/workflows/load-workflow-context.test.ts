@@ -598,4 +598,39 @@ describe("loadWorkflowContext", () => {
     expect(res.mcpTools.export_xlsx).not.toBe(rawTool);
     expect(typeof res.mcpTools.export_xlsx?.execute).toBe("function");
   });
+
+  it("reuses prefetchedKbContextByKey when present and falls back to fetch when missing", async () => {
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
+      }),
+    });
+
+    const hitRes = await loadWorkflowContext({
+      userId: "user-1",
+      prefetchedKbContextByKey: { "kb-1": "Prefetched KB body" },
+      workflowRow: { id: "wf-1", name: "Flow", knowledgeBaseIds: ["kb-1"] },
+      nodes: [],
+    });
+
+    expect(hitRes.kbContext).toBe("Prefetched KB body");
+
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
+      }),
+    });
+    mockHybridSearch.mockResolvedValueOnce([
+      { content: "Fetched fallback body", filename: "a.md", score: 0.9 },
+    ]);
+
+    const missRes = await loadWorkflowContext({
+      userId: "user-1",
+      prefetchedKbContextByKey: { "kb-other": "Other" },
+      workflowRow: { id: "wf-1", name: "Flow", knowledgeBaseIds: ["kb-1"] },
+      nodes: [],
+    });
+
+    expect(missRes.kbContext).toContain("Fetched fallback body");
+  });
 });

@@ -24,6 +24,7 @@ const chainable = vi.hoisted(() => {
     "innerJoin",
     "leftJoin",
     "limit",
+    "for",
     "insert",
     "values",
     "update",
@@ -44,6 +45,8 @@ const chainable = vi.hoisted(() => {
     "from",
     "innerJoin",
     "leftJoin",
+    "limit",
+    "for",
     "insert",
     "values",
     "update",
@@ -95,7 +98,8 @@ beforeEach(() => {
   chainable.select.mockReturnValue(chainable);
   chainable.from.mockReturnValue(chainable);
   chainable.innerJoin.mockReturnValue(chainable);
-  chainable.limit.mockResolvedValue([]);
+  chainable.limit.mockImplementation(() => chainable);
+  chainable.for.mockResolvedValue([]);
   chainable.where.mockImplementation(() => chainable);
   chainable.orderBy.mockImplementation(() => Promise.resolve([]));
   chainable.returning.mockResolvedValue([]);
@@ -237,7 +241,7 @@ const VALID_SERVER_UUID = "11111111-1111-4111-8111-111111111111";
 
 describe("updateInstalledServerHeaders", () => {
   it("updates subscriber headers for user_mcp_server_install and encrypts them", async () => {
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: "install-1" }]);
@@ -255,7 +259,7 @@ describe("updateInstalledServerHeaders", () => {
   });
 
   it("sets headers to null when empty/whitespace and clearHeaders is true", async () => {
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
@@ -269,7 +273,7 @@ describe("updateInstalledServerHeaders", () => {
   });
 
   it("updates subscriber OAuth credentials and clears stale mcpOAuthCredential (UG-13)", async () => {
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
@@ -287,7 +291,7 @@ describe("updateInstalledServerHeaders", () => {
   });
 
   it("returns NOT_FOUND without mutating install or OAuth credentials when source server is private", async () => {
-    chainable.limit.mockResolvedValueOnce([]);
+    chainable.for.mockResolvedValueOnce([]);
     const res = await updateInstalledServerHeaders(
       VALID_SERVER_UUID,
       '{"x":"1"}',
@@ -318,7 +322,7 @@ describe("updateInstalledServerHeaders", () => {
     expect(badOAuth.ok).toBe(false);
     if (!badOAuth.ok) expect(badOAuth.error.code).toBe("INVALID_INPUT");
 
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
@@ -333,7 +337,7 @@ describe("updateInstalledServerHeaders", () => {
       expect.objectContaining({ oauthClientSecret: null }),
     );
 
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([{ id: "install-1", serverId: VALID_SERVER_UUID }]);
@@ -348,7 +352,7 @@ describe("updateInstalledServerHeaders", () => {
       expect.objectContaining({ oauthClientId: null }),
     );
 
-    chainable.limit.mockResolvedValueOnce([
+    chainable.for.mockResolvedValueOnce([
       { installId: "install-1", serverId: VALID_SERVER_UUID },
     ]);
     chainable.returning.mockResolvedValueOnce([]);

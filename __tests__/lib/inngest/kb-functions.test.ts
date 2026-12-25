@@ -17,6 +17,13 @@ const mockSyncKnowledgebaseIndexStatus = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/ingest", () => ({
   ingestDocumentExtractStage: mockIngestDocumentExtractStage,
   ingestDocumentFinalizeStage: mockIngestDocumentFinalizeStage,
+  NON_RETRIABLE_INGEST_CODES: new Set([
+    "NOT_FOUND",
+    "RAG_EXTRACTION_EMPTY",
+    "PROVIDER_NOT_CONFIGURED",
+    "INVALID_API_KEY",
+    "FILE_TOO_LARGE",
+  ]),
   syncKnowledgebaseIndexStatus: mockSyncKnowledgebaseIndexStatus,
 }));
 

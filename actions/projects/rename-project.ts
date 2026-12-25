@@ -32,20 +32,14 @@ export const renameProject = defineAction(
   ): Promise<Result<ProjectRow, CommonError>> => {
     const session = await requireSession();
 
-    const idParsed = z.uuid().safeParse(id);
-    if (!idParsed.success) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid entity ID format",
-      });
-    }
+    const validId = z.uuid().parse(id);
 
     const validatedName = renameProjectSchema.shape.name.parse(name);
 
     const access = await requireAccess(
       session.user.id,
       "project",
-      idParsed.data,
+      validId,
       "update",
     );
     if (!access.ok) return access;
@@ -53,7 +47,7 @@ export const renameProject = defineAction(
     const [updated] = await db
       .update(project)
       .set({ name: validatedName, updatedAt: new Date() })
-      .where(eq(project.id, idParsed.data))
+      .where(eq(project.id, validId))
       .returning();
 
     if (!updated) {
@@ -63,8 +57,8 @@ export const renameProject = defineAction(
       });
     }
 
-    log.info("Renamed entity (id: {id})", {
-      id: idParsed.data,
+    log.info("Renamed project (id: {id})", {
+      id: validId,
       userId: session.user.id,
     });
 

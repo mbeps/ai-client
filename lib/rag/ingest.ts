@@ -69,7 +69,7 @@ export async function syncKnowledgebaseIndexStatus(
     );
 }
 
-const NON_RETRIABLE_INGEST_CODES = new Set<string>([
+export const NON_RETRIABLE_INGEST_CODES = new Set<string>([
   ERROR_CODE.NOT_FOUND,
   ERROR_CODE.RAG_EXTRACTION_EMPTY,
   ERROR_CODE.PROVIDER_NOT_CONFIGURED,

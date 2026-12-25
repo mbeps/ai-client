@@ -38,20 +38,14 @@ export const renameAgent = defineAction(
       });
     }
 
-    const idParsed = z.uuid().safeParse(id);
-    if (!idParsed.success) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid entity ID format",
-      });
-    }
+    const validId = z.uuid().parse(id);
 
     const validatedName = renameAgentSchema.shape.name.parse(name);
 
     const access = await requireAccess(
       session.user.id,
       "agent",
-      idParsed.data,
+      validId,
       "update",
     );
     if (!access.ok) return access;
@@ -59,7 +53,7 @@ export const renameAgent = defineAction(
     const [updated] = await db
       .update(agent)
       .set({ name: validatedName, updatedAt: new Date() })
-      .where(eq(agent.id, idParsed.data))
+      .where(eq(agent.id, validId))
       .returning();
 
     if (!updated) {
@@ -69,8 +63,8 @@ export const renameAgent = defineAction(
       });
     }
 
-    log.info("Renamed entity (id: {id})", {
-      id: idParsed.data,
+    log.info("Renamed agent (id: {id})", {
+      id: validId,
       userId: session.user.id,
     });
 

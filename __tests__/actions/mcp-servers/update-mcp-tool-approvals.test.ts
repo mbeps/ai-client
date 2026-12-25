@@ -17,7 +17,9 @@ const {
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
   const mockSelectLimit = vi.fn();
   const mockSelectWhere = vi.fn();
-  const mockSelectInnerJoin = vi.fn(() => ({ where: () => ({ limit: mockSelectLimit }) }));
+  const mockSelectInnerJoin = vi.fn(() => ({
+    where: () => ({ limit: () => ({ for: mockSelectLimit }) }),
+  }));
   const mockSelectFrom = vi.fn(() => ({
     where: mockSelectWhere,
     innerJoin: mockSelectInnerJoin,

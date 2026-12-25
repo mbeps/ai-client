@@ -93,7 +93,7 @@ export const deletePrompt = defineAction(
       });
     }
 
-    log.info("Deleted entities (count: {deletedCount})", {
+    log.info("Deleted prompts (count: {deletedCount})", {
       deletedCount: deleted.length,
       userId: session.user.id,
     });

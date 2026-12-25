@@ -31,6 +31,7 @@ const chainable = vi.hoisted(() => {
     "innerJoin",
     "where",
     "limit",
+    "for",
     "insert",
     "values",
     "update",
@@ -235,7 +236,7 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([]) // personal update
         .mockResolvedValueOnce([toggledInstall]); // install update
-      chainable.limit.mockResolvedValueOnce([
+      chainable.for.mockResolvedValueOnce([
         { installId: INST_UUID_1, source: sourceServer },
       ]);
 
@@ -255,7 +256,7 @@ describe("mcp server personal actions", () => {
 
     it("returns Not Found without mutating install when source server is missing or private", async () => {
       chainable.returning.mockResolvedValueOnce([]);
-      chainable.limit.mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([]);
 
       const res = await toggleMcpServer(MISSING_UUID);
       expect(res.ok).toBe(false);
@@ -270,7 +271,7 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
-      chainable.limit.mockResolvedValueOnce([
+      chainable.for.mockResolvedValueOnce([
         { installId: INST_UUID_1, source: { id: SRC_UUID_1, userId: "a", name: "C", url: "https://x" } },
       ]);
 
@@ -318,7 +319,7 @@ describe("mcp server personal actions", () => {
 
     it("returns Not Found without mutating install when no public install matches", async () => {
       chainable.returning.mockResolvedValueOnce([]);
-      chainable.limit.mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([]);
 
       await expect(toggleMcpServerAlwaysOn(MISSING_UUID)).resolves.toEqual({
         ok: false,
@@ -329,7 +330,7 @@ describe("mcp server personal actions", () => {
 
     it("returns Not Found when install update races and returns empty", async () => {
       chainable.returning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-      chainable.limit.mockResolvedValueOnce([
+      chainable.for.mockResolvedValueOnce([
         { installId: INST_UUID_1, source: { id: SRC_UUID_1, userId: "pub", name: "C", url: "https://x" } },
       ]);
 
@@ -364,7 +365,7 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([toggledInstall]);
-      chainable.limit.mockResolvedValueOnce([
+      chainable.for.mockResolvedValueOnce([
         { installId: INST_UUID_1, source: sourceServer },
       ]);
 
@@ -409,7 +410,7 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([toggledInstall]);
-      chainable.limit.mockResolvedValueOnce([
+      chainable.for.mockResolvedValueOnce([
         {
           installId: INST_UUID_1,
           source: { id: SRC_UUID_1, userId, name: "Community Tool", url: "https://example.com" },

@@ -116,6 +116,12 @@ function forbiddenFields(field: string): Result<true, CommonError> {
   });
 }
 
+function nodeReferenceLabel(node: WorkflowNode): string {
+  return node.data.kind === "http_request"
+    ? "http_request headers"
+    : "node references";
+}
+
 function checkNodeReferenceChange(
   existing: WorkflowNode | undefined,
   nextNode: WorkflowNode,
@@ -142,11 +148,7 @@ function checkNodeReferenceChange(
 
   if (!existing) {
     return hasNonEmptyNodeReferences(nextNode)
-      ? forbiddenFields(
-          nextNode.data.kind === "http_request"
-            ? "http_request headers"
-            : "node references",
-        )
+      ? forbiddenFields(nodeReferenceLabel(nextNode))
       : ok(true);
   }
 
@@ -201,11 +203,7 @@ export function assertWorkflowNodeReferencesUnchanged(
       return forbiddenFields("webhook_trigger");
     }
     if (hasNonEmptyNodeReferences(existing)) {
-      return forbiddenFields(
-        existing.data.kind === "http_request"
-          ? "http_request headers"
-          : "node references",
-      );
+      return forbiddenFields(nodeReferenceLabel(existing));
     }
   }
 

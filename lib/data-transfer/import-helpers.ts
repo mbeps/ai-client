@@ -71,6 +71,22 @@ export function resolveConflictName(
 }
 
 /**
+ * Filters knowledge base IDs to those owned by the importing user, incrementing
+ * `ctx.strippedKbRefs` for each removed foreign or missing reference.
+ */
+export function filterOwnedKbIds(
+  ids: readonly string[] | undefined,
+  ctx: { owned: { kbIds: Set<string> }; strippedKbRefs: number },
+): string[] {
+  if (!ids || ids.length === 0) return [];
+  return ids.filter((id) => {
+    if (ctx.owned.kbIds.has(id)) return true;
+    ctx.strippedKbRefs += 1;
+    return false;
+  });
+}
+
+/**
  * Remaps an array of foreign IDs using the transaction's ID map.
  * Optionally preserves IDs already present in `validFallbackSet` and deduplicates.
  */

@@ -1,5 +1,6 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
+import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
 import { downloadObject } from "@/lib/storage/download-object";
@@ -11,11 +12,9 @@ import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-wor
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
 
 function extractPersistedFileRef(raw: unknown): PersistedToolFileRef | null {
-  if (!raw || typeof raw !== "object") return null;
-  const record = raw as Record<string, unknown>;
-  if (record.s3Persisted !== true) return null;
+  const record = parsePersistedToolFileRef(raw);
   if (
-    typeof record.attachmentId !== "string" ||
+    !record ||
     typeof record.key !== "string" ||
     typeof record.filename !== "string" ||
     typeof record.mimeType !== "string" ||

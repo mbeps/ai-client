@@ -28,6 +28,9 @@ vi.mock("@/hooks/chat/stream/use-stream-inflight-state", () => ({
 
 vi.mock("@/hooks/chat/stream/use-stream-db-sync", () => ({
   findMatchingAssistantMessage: vi.fn(),
+}));
+
+vi.mock("@/lib/error/is-access-or-not-found-error", () => ({
   isAccessOrNotFoundError: vi.fn(),
 }));
 
@@ -339,7 +342,7 @@ describe("useStreamEventHandlers", () => {
 
     // 3. rejoin finish catch
     const { isAccessOrNotFoundError } = await import(
-      "@/hooks/chat/stream/use-stream-db-sync"
+      "@/lib/error/is-access-or-not-found-error"
     );
     vi.mocked(isAccessOrNotFoundError).mockClear();
     mockGetChat.mockImplementationOnce(async () => {

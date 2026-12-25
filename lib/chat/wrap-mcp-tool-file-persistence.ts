@@ -75,8 +75,8 @@ export function wrapToolMapWithFilePersistence(
           };
         }
 
-        ctx.stagedAttachmentIds.push(persisted.attachmentRow.id);
-        ctx.stagedAttachmentKeys.push(persisted.key);
+        ctx.stagedAttachmentIds?.push(persisted.attachmentRow.id);
+        ctx.stagedAttachmentKeys?.push(persisted.key);
 
         return buildPersistedFileRef({
           attachmentId: persisted.attachmentRow.id,

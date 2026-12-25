@@ -94,7 +94,7 @@ export const deleteProject = defineAction(
       });
     }
 
-    log.info("Deleted entities (count: {deletedCount})", {
+    log.info("Deleted projects (count: {deletedCount})", {
       deletedCount: deleted.length,
       userId: session.user.id,
     });

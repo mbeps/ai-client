@@ -1,13 +1,13 @@
 import { toast } from "sonner";
 import { persistMessage } from "@/actions/chats/persist-message";
 import { ROUTES } from "@/config/routes";
-import { isAccessOrNotFoundError } from "@/hooks/chat/stream/use-stream-db-sync";
 import {
   buildMetadata,
   resolveContent,
 } from "@/hooks/chat/stream/use-stream-prompt-content";
 import { resetStreamRefs } from "@/hooks/chat/stream/use-stream-state-hooks";
 import { processAttachments } from "@/lib/chat/attachments/process-attachments";
+import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
 import { getLogger } from "@/lib/logger";
 import type {
   StreamRefsObject,

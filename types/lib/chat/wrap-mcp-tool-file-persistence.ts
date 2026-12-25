@@ -3,6 +3,6 @@ export interface ToolFilePersistenceContext {
   userId: string;
   owner?: { kind: "chat" } | { kind: "workflow"; runId: string };
   s3Prefix?: "agent-outputs" | "workflow-outputs";
-  stagedAttachmentIds: string[];
-  stagedAttachmentKeys: string[];
+  stagedAttachmentIds?: string[];
+  stagedAttachmentKeys?: string[];
 }

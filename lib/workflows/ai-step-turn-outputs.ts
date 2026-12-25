@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { getExtension } from "@/lib/chat/downloads/download-type-inference";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
@@ -17,14 +18,10 @@ const SPREADSHEET_EXTS = new Set(["xlsx", "xls", "csv", "ods"]);
 function extractPersistedFileMeta(
   payload: unknown,
 ): { attachmentId: string; filename?: string; mimeType?: string } | null {
-  if (!payload || typeof payload !== "object") return null;
-  const record = payload as Record<string, unknown>;
-  if (record.s3Persisted !== true) return null;
-  if (typeof record.attachmentId !== "string" || !record.attachmentId.trim()) {
-    return null;
-  }
+  const record = parsePersistedToolFileRef(payload);
+  if (!record) return null;
   return {
-    attachmentId: record.attachmentId.trim(),
+    attachmentId: record.attachmentId,
     filename: typeof record.filename === "string" ? record.filename : undefined,
     mimeType: typeof record.mimeType === "string" ? record.mimeType : undefined,
   };

@@ -1,5 +1,8 @@
 import type { ModelMessage, ToolSet } from "ai";
-import { buildToolApproval } from "@/config/tool-approval";
+import {
+  buildToolApproval,
+  isToolBlockedByUserPolicy,
+} from "@/config/tool-approval";
 import type {
   PendingApproval,
   ToolApprovalMap,
@@ -40,26 +43,6 @@ function isAutoApprovedTool(
   return false;
 }
 
-function isToolBlockedByUserPolicy(
-  name: string,
-  serverId: string | undefined,
-  rawName: string | undefined,
-  policies: WorkflowToolApprovalPolicies | undefined,
-): boolean {
-  if (!policies) return false;
-  if (!serverId) {
-    return policies.internalToolOverrides?.[name] === "block";
-  }
-  const blocked = policies.blockedMcpToolsByServer?.[serverId];
-  if (!blocked) return false;
-  const effectiveRaw = rawName ?? name;
-  return (
-    blocked.includes(effectiveRaw) ||
-    blocked.includes(name) ||
-    blocked.includes("*")
-  );
-}
-
 /**
  * Resolves the effective per-tool approval map for an AI step node by combining
  * node-level override (`inherit` / `auto` / `ask`), workflow-level `approvalConfig`,
@@ -95,12 +78,15 @@ export function resolveWorkflowToolApprovalMap(
     const autoSet = new Set(approvalConfig.autoApprovedTools);
     for (const name of toolNames) {
       if (
-        isToolBlockedByUserPolicy(
-          name,
-          toolServerIdMap?.[name],
-          toolRawNameMap?.[name],
-          policies,
-        )
+        policies &&
+        isToolBlockedByUserPolicy({
+          toolName: name,
+          source: toolSourceMap[name],
+          serverId: toolServerIdMap?.[name],
+          rawName: toolRawNameMap?.[name],
+          internalToolOverrides: policies.internalToolOverrides,
+          blockedMcpToolsByServer: policies.blockedMcpToolsByServer,
+        })
       ) {
         continue;
       }

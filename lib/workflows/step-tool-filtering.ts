@@ -1,8 +1,8 @@
 import type { ToolSet } from "ai";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
 import {
-  INTERNAL_TOOL_NAMES,
   isInternalToolBlocked,
+  isToolBlockedByUserPolicy,
 } from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
@@ -193,34 +193,6 @@ function isToolAllowed(
   });
 }
 
-function isBlockedByUserPolicy(
-  toolName: string,
-  source: string | undefined,
-  serverId: string | undefined,
-  rawName: string | undefined,
-  internalToolOverrides:
-    | Record<string, ToolPermissionMode | undefined>
-    | undefined,
-  blockedMcpToolsByServer: Record<string, string[]> | undefined,
-): boolean {
-  const isInternal =
-    source === "Internal" ||
-    source === "System" ||
-    (!serverId && INTERNAL_TOOL_NAMES.has(toolName));
-  if (isInternal) {
-    return isInternalToolBlocked(toolName, internalToolOverrides);
-  }
-  if (!serverId) return false;
-  const blockedList = blockedMcpToolsByServer?.[serverId];
-  if (!blockedList) return false;
-  const effectiveRaw = rawName ?? toolName;
-  return (
-    blockedList.includes(effectiveRaw) ||
-    blockedList.includes(toolName) ||
-    blockedList.includes("*")
-  );
-}
-
 function registerStepSubagentTool(params: {
   step: AiStepNodeData;
   approvalConfig?: WorkflowApprovalConfig;
@@ -296,14 +268,14 @@ function registerStepSubagentTool(params: {
         ([toolName]) =>
           toolName !== "search_knowledge_base" &&
           !(dryRun && isSpreadsheetMutationTool(toolName)) &&
-          !isBlockedByUserPolicy(
+          !isToolBlockedByUserPolicy({
             toolName,
-            runToolSourceMap[toolName],
-            resolveServerId(toolName),
-            runToolRawNameMap?.[toolName],
+            source: runToolSourceMap[toolName],
+            serverId: resolveServerId(toolName),
+            rawName: runToolRawNameMap?.[toolName],
             internalToolOverrides,
             blockedMcpToolsByServer,
-          ),
+          }),
       );
       const candidateTools = Object.fromEntries(candidateEntries);
 
@@ -469,14 +441,14 @@ export function filterStepTools(params: FilterStepToolsParams): {
 
     // Enforce user blocklists before `isToolAllowed` (which short-circuits KB search).
     if (
-      isBlockedByUserPolicy(
+      isToolBlockedByUserPolicy({
         toolName,
         source,
-        resolvedServerId,
+        serverId: resolvedServerId,
         rawName,
         internalToolOverrides,
         blockedMcpToolsByServer,
-      )
+      })
     ) {
       return false;
     }

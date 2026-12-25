@@ -6,7 +6,6 @@ import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { AppException } from "@/lib/error/app-exception";
 import { toAppError } from "@/lib/error/to-app-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { resolveEmbeddingProvider } from "@/lib/providers/resolve-embedding-provider";
@@ -37,9 +36,6 @@ export const createKnowledgebase = defineAction(
         await resolveEmbeddingProvider(session.user.id);
       } catch (err) {
         unstable_rethrow(err);
-        if (err instanceof AppException) {
-          return fail(err.error);
-        }
         return fail(toAppError(err));
       }
     }

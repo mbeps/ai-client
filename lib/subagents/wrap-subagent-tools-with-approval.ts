@@ -95,7 +95,6 @@ export function wrapSubagentToolsWithApproval(
 
     const approvals = batch.map((entry) => entry.approval);
 
-    let activeRound = 0;
     let decisions: Map<string, boolean> | "timeout" | null;
     try {
       decisions = await runWithAssistantApprovalLock(
@@ -106,7 +105,6 @@ export function wrapSubagentToolsWithApproval(
           if (round > maxRounds) {
             return null;
           }
-          activeRound = round;
 
           const approvalIds = approvals.map((a) => a.approvalId);
           const decisionPromise = chatApprovalRegistry.waitForDecisions(
@@ -147,7 +145,7 @@ export function wrapSubagentToolsWithApproval(
 
     if (decisions === "timeout") {
       try {
-        await onApprovalTimeout?.(approvals, activeRound);
+        await onApprovalTimeout?.(approvals);
       } catch (err) {
         // Best-effort DB cleanup; still resolve tool calls so the step finishes cleanly.
         log.warn("Subagent onApprovalTimeout cleanup failed: {error}", {
