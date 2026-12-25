@@ -8,6 +8,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { user } from "@/drizzle/schemas/auth-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import {
@@ -86,6 +87,10 @@ export const message = pgTable(
     // Tree traversal (parentId/childrenIds) is handled at the application layer.
     parentId: text("parent_id"),
     metadata: text("metadata"),
+    // Who wrote a user message in a shared chat; null means the chat owner (legacy rows) or a deleted user.
+    authorUserId: text("author_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
     ...timestampColumns(),
   },
   (table) => [
