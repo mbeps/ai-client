@@ -234,6 +234,7 @@ function registerStepSubagentTool(params: {
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
+  serverIdByName: Map<string, string>;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
   autoApprovedMcpToolsByServer?: Record<string, string[]>;
   blockedMcpToolsByServer?: Record<string, string[]>;
@@ -251,6 +252,7 @@ function registerStepSubagentTool(params: {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    serverIdByName,
     internalToolOverrides,
     autoApprovedMcpToolsByServer,
     blockedMcpToolsByServer,
@@ -283,28 +285,54 @@ function registerStepSubagentTool(params: {
     internalToolOverrides,
     resolveModelById: createSubagentModelResolver(userId),
     buildIsolatedTools: (agent) => {
-      const candidateTools = Object.fromEntries(
-        Object.entries({ ...runMcpTools, ...filteredTools }).filter(
-          ([toolName]) =>
-            toolName !== "search_knowledge_base" &&
-            !(dryRun && isSpreadsheetMutationTool(toolName)) &&
-            !isBlockedByUserPolicy(
-              toolName,
-              runToolSourceMap[toolName],
-              runToolServerIdMap?.[toolName],
-              runToolRawNameMap?.[toolName],
-              internalToolOverrides,
-              blockedMcpToolsByServer,
-            ),
-        ),
+      const resolveServerId = (toolName: string): string | undefined =>
+        runToolServerIdMap?.[toolName] ??
+        serverIdByName.get(runToolSourceMap[toolName]);
+
+      const candidateEntries = Object.entries({
+        ...runMcpTools,
+        ...filteredTools,
+      }).filter(
+        ([toolName]) =>
+          toolName !== "search_knowledge_base" &&
+          !(dryRun && isSpreadsheetMutationTool(toolName)) &&
+          !isBlockedByUserPolicy(
+            toolName,
+            runToolSourceMap[toolName],
+            resolveServerId(toolName),
+            runToolRawNameMap?.[toolName],
+            internalToolOverrides,
+            blockedMcpToolsByServer,
+          ),
       );
+      const candidateTools = Object.fromEntries(candidateEntries);
+
+      const isolatedToolSourceMap: Record<string, string> = {
+        ...runToolSourceMap,
+      };
+      for (const internalTool of ["load_skill", "manage_skill"]) {
+        if (internalTool in candidateTools) {
+          isolatedToolSourceMap[internalTool] = "Internal";
+        }
+      }
+
+      const isolatedToolServerIdMap: Record<string, string> = {
+        ...runToolServerIdMap,
+      };
+      for (const [toolName] of candidateEntries) {
+        const resolvedServerId = resolveServerId(toolName);
+        if (resolvedServerId) {
+          isolatedToolServerIdMap[toolName] = resolvedServerId;
+        }
+      }
+
       const isolated = filterToolsForAgent(
         candidateTools,
         agent.tools,
         agent.knowledgebaseIds,
         {
-          toolSourceMap: runToolSourceMap,
-          toolServerIdMap: runToolServerIdMap,
+          toolSourceMap: isolatedToolSourceMap,
+          toolServerIdMap: isolatedToolServerIdMap,
         },
       );
       if (effectiveMode !== "ask") {
@@ -320,8 +348,8 @@ function registerStepSubagentTool(params: {
           toolApprovalMode: "ask",
           autoApprovedTools: [],
         },
-        runToolSourceMap,
-        runToolServerIdMap,
+        isolatedToolSourceMap,
+        isolatedToolServerIdMap,
         runToolRawNameMap,
         {
           internalToolOverrides,
@@ -507,6 +535,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    serverIdByName,
     internalToolOverrides,
     autoApprovedMcpToolsByServer,
     blockedMcpToolsByServer,

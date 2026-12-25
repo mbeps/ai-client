@@ -117,6 +117,7 @@ import { embedDocuments } from "@/lib/rag/embed-documents";
 import { extractDocumentMetadata } from "@/lib/rag/extract-document-metadata";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
 import { generateDocumentRelations } from "@/lib/rag/generate-document-relations";
+import { buildDeterministicToc } from "@/lib/rag/extract-document-metadata";
 import { ingestDocumentPipeline } from "@/lib/rag/ingest-pipeline";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 
@@ -613,6 +614,30 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(upsertChunkPointsMock).not.toHaveBeenCalled();
     expect(extractDocumentMetadataMock).not.toHaveBeenCalled();
     expect(generateDocumentRelationsMock).not.toHaveBeenCalled();
+  });
+
+  it("truncates long TOC titles and evenly samples head-to-tail when TOC exceeds 64 entries", async () => {
+    mockEnv.RAG_MODE = "file_read";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("long doc");
+    vi.mocked(chunkText).mockReturnValue(["chunk-0"]);
+    vi.mocked(buildDeterministicToc).mockReturnValueOnce(
+      Array.from({ length: 70 }, (_, i) => ({
+        title:
+          i === 0 ? `Section ${i}` : `Section ${i} ${"x".repeat(140)}`,
+        chunkStartIndex: i,
+        chunkEndIndex: i,
+      })),
+    );
+
+    chainable.where.mockResolvedValue([{ id: "doc-1" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
+
+    const callArg = extractDocumentMetadataMock.mock.calls.at(-1)?.[0];
+    expect(callArg.deterministicToc).toHaveLength(64);
+    expect(callArg.deterministicToc[0].title.length).toBeLessThanOrEqual(120);
+    expect(callArg.deterministicToc[0].title).toContain("Section 0");
+    expect(callArg.deterministicToc[63].title).toContain("Section 69");
   });
 
   it("records metadata/relations errors in file_read mode while keeping embedding pending", async () => {

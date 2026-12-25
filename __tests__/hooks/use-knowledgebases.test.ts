@@ -128,6 +128,42 @@ describe("useKnowledgebases hook", () => {
     expect(hydratedResources.has("knowledgebases")).toBe(false);
   });
 
+  it("resets hasSettled when enabled toggles from false to true while unhydrated", async () => {
+    let resolveLoad!: (val: any) => void;
+    vi.mocked(listKnowledgebases).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useKnowledgebases({ enabled }),
+      { initialProps: { enabled: false } },
+    );
+
+    expect(result.current.isLoading).toBe(false);
+
+    rerender({ enabled: true });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(true);
+    });
+
+    await act(async () => {
+      resolveLoad({ ok: true, value: [] });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    // Toggling false -> true while already hydrated keeps isLoading false immediately
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    expect(result.current.isLoading).toBe(false);
+  });
+
   it("does not flip isLoading back to true on subsequent refresh and marks hydrated on success", async () => {
     vi.mocked(listKnowledgebases).mockResolvedValueOnce({
       ok: true,

@@ -17,8 +17,9 @@ export async function fetchWorkflowKbContext(params: {
     globalContext?: string | null;
   };
   readyKbIds: string[];
+  throwOnError?: boolean;
 }): Promise<string> {
-  const { userId, workflowRow, readyKbIds } = params;
+  const { userId, workflowRow, readyKbIds, throwOnError } = params;
   if (readyKbIds.length === 0) return "";
   try {
     if (env.RAG_MODE === "file_read") {
@@ -51,6 +52,9 @@ export async function fetchWorkflowKbContext(params: {
       workflowId: workflowRow.id,
       error: err instanceof Error ? err.message : String(err),
     });
+    if (throwOnError) {
+      throw err;
+    }
   }
   return "";
 }

@@ -625,9 +625,11 @@ describe("wrapSubagentToolsWithApproval", () => {
     const persistPendingApprovals = vi.fn().mockResolvedValue(undefined);
     const onApprovalTimeout = vi
       .fn()
-      .mockRejectedValueOnce(new Error("DB error"));
+      .mockRejectedValueOnce(new Error("DB error"))
+      .mockRejectedValueOnce("non-error timeout failure");
     const spy = vi
       .spyOn(chatApprovalRegistry, "waitForDecisions")
+      .mockResolvedValueOnce("timeout")
       .mockResolvedValueOnce("timeout");
 
     try {
@@ -649,6 +651,9 @@ describe("wrapSubagentToolsWithApproval", () => {
 
       await expect(
         wrapped.gated_tool.execute({}, { toolCallId: "tc-te" }),
+      ).resolves.toEqual({ error: "Approval timed out" });
+      await expect(
+        wrapped.gated_tool.execute({}, { toolCallId: "tc-te-2" }),
       ).resolves.toEqual({ error: "Approval timed out" });
     } finally {
       spy.mockRestore();

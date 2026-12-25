@@ -197,7 +197,8 @@ function sanitizeTocEntries(
 }
 
 /**
- * Samples tagged chunks up to the character budget for LLM analysis.
+ * Samples tagged chunks up to the 12,000-character budget (up to ~48 KB in UTF-8)
+ * for LLM analysis and compact Inngest step checkpointing.
  */
 export function sampleChunksText(chunks: string[]): string {
   let sampled = "";

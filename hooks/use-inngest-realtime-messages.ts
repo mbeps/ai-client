@@ -86,13 +86,12 @@ export function useInngestRealtimeMessages<
   });
 
   useEffect(() => {
-    if (prevChannelKeyRef.current === channelKey) return;
-    prevChannelKeyRef.current = channelKey;
-    lastProcessedIndexRef.current = 0;
-    processedMessagesRef.current = new WeakSet();
-  }, [channelKey]);
+    if (prevChannelKeyRef.current !== channelKey) {
+      prevChannelKeyRef.current = channelKey;
+      lastProcessedIndexRef.current = 0;
+      processedMessagesRef.current = new WeakSet();
+    }
 
-  useEffect(() => {
     const all = realtime.messages.all;
     if (all && all.length > 0) {
       if (all.length < lastProcessedIndexRef.current) {
@@ -113,7 +112,7 @@ export function useInngestRealtimeMessages<
     if (delta && delta.length > 0) {
       processBatch(delta, processedMessagesRef.current, onEventRef.current);
     }
-  }, [realtime.messages.all, realtime.messages.delta]);
+  }, [channelKey, realtime.messages.all, realtime.messages.delta]);
 
   return realtime;
 }

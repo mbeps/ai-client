@@ -25,7 +25,6 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
-import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { inFlightHydrations } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
@@ -63,6 +62,22 @@ const ROUTE_LABELS: Record<string, string> = {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+async function fetchRegistryOrThrow<T>(
+  key: "providers" | "models",
+  fetcher: () => Promise<
+    { ok: true; value: T } | { ok: false; error: { message?: string } }
+  >,
+  errorMessage: string,
+): Promise<T> {
+  return fetchProviderRegistryWithCache(key, async () => {
+    const res = await fetcher();
+    if (!res.ok) {
+      throw new Error(res.error.message || errorMessage);
+    }
+    return res.value;
+  });
+}
+
 const DYNAMIC_SEGMENT_RESOLVERS: Record<
   string,
   (segment: string) => Promise<string | null>
@@ -82,34 +97,19 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
     return res.ok && res.value ? res.value.name : null;
   },
   providers: async (segment) => {
-    const cached = getProviderRegistryCachedData<AiProviderRow[]>("providers", {
-      silent: true,
-    });
-    const list =
-      cached ??
-      (await fetchProviderRegistryWithCache("providers", async () => {
-        const res = await listProviders();
-        if (!res.ok) {
-          throw new Error(res.error.message || "Failed to load providers");
-        }
-        return res.value;
-      }));
+    const list = await fetchRegistryOrThrow<AiProviderRow[]>(
+      "providers",
+      listProviders,
+      "Failed to load providers",
+    );
     return list.find((p) => p.id === segment)?.name ?? null;
   },
   models: async (segment) => {
-    const cached = getProviderRegistryCachedData<AiModelWithProvider[]>(
+    const list = await fetchRegistryOrThrow<AiModelWithProvider[]>(
       "models",
-      { silent: true },
+      listModels,
+      "Failed to load models",
     );
-    const list =
-      cached ??
-      (await fetchProviderRegistryWithCache("models", async () => {
-        const res = await listModels();
-        if (!res.ok) {
-          throw new Error(res.error.message || "Failed to load models");
-        }
-        return res.value;
-      }));
     const model = list.find((item) => item.id === segment);
     return model ? model.label || model.modelId : null;
   },

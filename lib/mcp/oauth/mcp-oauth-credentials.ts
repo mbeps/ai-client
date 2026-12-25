@@ -3,10 +3,14 @@ import { db as defaultDb } from "@/drizzle/db";
 import { mcpOAuthCredential } from "@/drizzle/schemas/mcp-server-schema";
 import { decryptStoredField } from "@/lib/encryption/decrypt-stored-field";
 import { encrypt } from "@/lib/encryption/encrypt";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
+import { getLogger } from "@/lib/logger";
 import type {
   DecryptedMcpOAuthCredential,
   SaveMcpOAuthCredentialInput,
 } from "@/types/lib/mcp/oauth/mcp-oauth-credentials";
+
+const log = getLogger(["app", "mcp", "oauth", "credentials"]);
 
 type Database = Pick<
   typeof defaultDb,
@@ -269,25 +273,36 @@ export async function invalidateMcpOAuthTokensIfMatching(
       expectedAccessToken !== undefined ||
       expectedRefreshToken !== undefined
     ) {
-      const currentAccess = decryptStoredField(
-        row.accessToken,
-        `mcpOAuthCredential.${row.id}.accessToken`,
-      );
-      const currentRefresh = decryptStoredField(
-        row.refreshToken,
-        `mcpOAuthCredential.${row.id}.refreshToken`,
-      );
-      if (
-        expectedAccessToken !== undefined &&
-        currentAccess !== expectedAccessToken
-      ) {
-        return;
-      }
-      if (
-        expectedRefreshToken !== undefined &&
-        currentRefresh !== expectedRefreshToken
-      ) {
-        return;
+      try {
+        const currentAccess = decryptStoredField(
+          row.accessToken,
+          `mcpOAuthCredential.${row.id}.accessToken`,
+        );
+        const currentRefresh = decryptStoredField(
+          row.refreshToken,
+          `mcpOAuthCredential.${row.id}.refreshToken`,
+        );
+        if (
+          expectedAccessToken !== undefined &&
+          currentAccess !== expectedAccessToken
+        ) {
+          return;
+        }
+        if (
+          expectedRefreshToken !== undefined &&
+          currentRefresh !== expectedRefreshToken
+        ) {
+          return;
+        }
+      } catch (err) {
+        if (!(err instanceof ProviderKeyCorruptedError)) {
+          throw err;
+        }
+        // Unreadable ciphertext can never be matched or refreshed; proceed to clear it.
+        log.warn(
+          "Clearing corrupted MCP OAuth tokens for user {userId} server {serverId}",
+          { userId, serverId },
+        );
       }
     }
 

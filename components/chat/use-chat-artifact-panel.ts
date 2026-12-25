@@ -555,9 +555,27 @@ export function useChatArtifactPanel(
   );
   if (allArtifacts.length !== prevArtifactsLength || hasStaleOpenTab) {
     const systemOpenIds = openTabIds.filter(isSystemTabId);
-    const validOpenIds = openTabIds.filter(
-      (id) => isSystemTabId(id) || artifactById.has(id),
-    );
+    const mermaidArtifacts = allArtifacts.filter((a) => a.type === "mermaid");
+    let nextActiveTabId = activeTabId;
+    const migratedIds: string[] = [];
+    for (const id of openTabIds) {
+      if (isSystemTabId(id) || artifactById.has(id)) {
+        if (!migratedIds.includes(id)) migratedIds.push(id);
+        continue;
+      }
+      // Migrate ephemeral `streaming-mermaid-<i>` tabs to their persisted artifact ID.
+      const match = /^streaming-mermaid-(\d+)$/.exec(id);
+      if (match) {
+        const persisted = mermaidArtifacts[Number(match[1])];
+        if (persisted && !migratedIds.includes(persisted.id)) {
+          migratedIds.push(persisted.id);
+          if (nextActiveTabId === id) {
+            nextActiveTabId = persisted.id;
+          }
+        }
+      }
+    }
+    const validOpenIds = migratedIds;
     setPrevArtifactsLength(allArtifacts.length);
 
     if (allArtifacts.length === 0) {
@@ -579,15 +597,20 @@ export function useChatArtifactPanel(
       setOpenTabIds(nextOpenIds);
       setActiveTabId(latestId);
       setIsArtifactOpen(true);
-    } else if (validOpenIds.length !== openTabIds.length) {
+    } else if (
+      validOpenIds.length !== openTabIds.length ||
+      validOpenIds.some((id, idx) => id !== openTabIds[idx])
+    ) {
       if (validOpenIds.length === 0) {
         const fallbackId = allArtifacts[allArtifacts.length - 1].id;
         setOpenTabIds([fallbackId]);
         setActiveTabId(fallbackId);
       } else {
         setOpenTabIds(validOpenIds);
-        if (!activeTabId || !validOpenIds.includes(activeTabId)) {
+        if (!nextActiveTabId || !validOpenIds.includes(nextActiveTabId)) {
           setActiveTabId(validOpenIds[validOpenIds.length - 1]);
+        } else if (nextActiveTabId !== activeTabId) {
+          setActiveTabId(nextActiveTabId);
         }
       }
     }

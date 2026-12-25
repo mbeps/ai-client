@@ -224,6 +224,39 @@ async function runEmbeddingStage(
 }
 
 const MAX_CHECKPOINTED_TOC_ENTRIES = 64;
+const MAX_CHECKPOINTED_TOC_TITLE_CHARS = 120;
+
+function compactDeterministicToc(
+  toc: ReturnType<typeof buildDeterministicToc>,
+  docId: string,
+) {
+  const truncatedTitles = toc.map((entry) =>
+    entry.title.length > MAX_CHECKPOINTED_TOC_TITLE_CHARS
+      ? {
+          ...entry,
+          title: entry.title.slice(0, MAX_CHECKPOINTED_TOC_TITLE_CHARS),
+        }
+      : entry,
+  );
+  if (truncatedTitles.length <= MAX_CHECKPOINTED_TOC_ENTRIES) {
+    return truncatedTitles;
+  }
+  // Sample evenly from head to tail so late sections remain represented in the checkpoint.
+  log.warn(
+    "Deterministic TOC exceeded {max} entries ({total}); sampling evenly for checkpoint",
+    {
+      docId,
+      max: MAX_CHECKPOINTED_TOC_ENTRIES,
+      total: truncatedTitles.length,
+    },
+  );
+  const lastIdx = truncatedTitles.length - 1;
+  const maxSlot = MAX_CHECKPOINTED_TOC_ENTRIES - 1;
+  return Array.from(
+    { length: MAX_CHECKPOINTED_TOC_ENTRIES },
+    (_, slot) => truncatedTitles[Math.round((slot / maxSlot) * lastIdx)],
+  );
+}
 
 /**
  * Step 1 of the durable `kb-ingest` pipeline: extract text (with OCR fallback),
@@ -301,7 +334,7 @@ export async function runExtractAndEmbedStage(
     truncated,
     metadataSample: needsMetadata ? sampleChunksText(chunks) : "",
     deterministicToc: needsMetadata
-      ? buildDeterministicToc(chunks).slice(0, MAX_CHECKPOINTED_TOC_ENTRIES)
+      ? compactDeterministicToc(buildDeterministicToc(chunks), doc.id)
       : [],
     deterministicDocType: needsMetadata
       ? inferDocumentType(doc.name, chunks)

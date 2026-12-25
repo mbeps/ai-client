@@ -1,7 +1,10 @@
 import type { ToolSet } from "ai";
 import { chatApprovalRegistry } from "@/lib/chat/chat-approval-registry";
+import { getLogger } from "@/lib/logger";
 import type { WrapSubagentToolsWithApprovalParams } from "@/types/lib/subagents/wrap-subagent-tools-with-approval";
 import type { PendingApproval } from "@/types/tool/approval";
+
+const log = getLogger(["app", "subagents", "approval"]);
 
 interface QueuedSubagentApproval {
   approval: PendingApproval;
@@ -145,8 +148,11 @@ export function wrapSubagentToolsWithApproval(
     if (decisions === "timeout") {
       try {
         await onApprovalTimeout?.(approvals, activeRound);
-      } catch {
+      } catch (err) {
         // Best-effort DB cleanup; still resolve tool calls so the step finishes cleanly.
+        log.warn("Subagent onApprovalTimeout cleanup failed: {error}", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
       for (const entry of batch) {
         entry.resolve({ error: "Approval timed out" });

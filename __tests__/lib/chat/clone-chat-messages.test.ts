@@ -451,4 +451,50 @@ describe("cloneChatWithMessages", () => {
     expect(clonedMeta.toolResults[3].result).toBe("{not valid json");
     expect(clonedMeta.toolResults[4].result).toBeNull();
   });
+
+  it("preserves exact JSON formatting when toolResults contains no remapped attachmentIds", async () => {
+    const unchangedJson = '{ "note":  "keep spacing", "id": "other" }';
+    const sourceMessages = [
+      makeMessageRow({
+        id: "m1",
+        role: "assistant",
+        metadata: JSON.stringify({
+          toolResults: [{ toolName: "echo", result: unchangedJson }],
+        }),
+      }),
+    ];
+
+    const { tx, insertedBatches } = createMockTx({
+      attachments: [
+        {
+          id: "att-1",
+          messageId: "m1",
+          workflowRunId: null,
+          userId: "user-1",
+          name: "doc.txt",
+          mimeType: "text/plain",
+          size: 10,
+          key: "s3/doc",
+          extractedText: null,
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+        },
+      ],
+    });
+
+    await cloneChatWithMessages({
+      tx,
+      userId: "user-1",
+      sourceChat: makeChatRow(),
+      sourceMessages,
+      currentLeafSourceId: "m1",
+      title: "Clone Unchanged JSON",
+      forkedFromChatId: null,
+      forkedFromMessageId: null,
+      forkGroupId: null,
+    });
+
+    const msgBatch = insertedBatches[0] as Array<Record<string, unknown>>;
+    const clonedMeta = JSON.parse(msgBatch[0].metadata as string);
+    expect(clonedMeta.toolResults[0].result).toBe(unchangedJson);
+  });
 });

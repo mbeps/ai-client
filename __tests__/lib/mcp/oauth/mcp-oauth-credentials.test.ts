@@ -304,6 +304,75 @@ describe("mcp-oauth-credentials", () => {
       );
     });
 
+    it("clears corrupted ciphertext tokens instead of throwing ProviderKeyCorruptedError", async () => {
+      const whereUpdate = vi.fn().mockResolvedValue(undefined);
+      const setUpdate = vi.fn().mockReturnValue({ where: whereUpdate });
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  id: "cred-corrupt",
+                  accessToken: "not-valid-ciphertext",
+                  refreshToken: "also-invalid",
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: vi.fn().mockReturnValue({ set: setUpdate }),
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await invalidateMcpOAuthTokensIfMatching(mockDb, {
+        userId: "user-1",
+        serverId: "srv-1",
+        expectedAccessToken: "stale-access",
+      });
+
+      expect(setUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessToken: null,
+          refreshToken: null,
+          accessTokenExpiresAt: null,
+        }),
+      );
+    });
+
+    it("rethrows unexpected non-corruption errors during token comparison", async () => {
+      const updateFn = vi.fn();
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              for: vi.fn().mockResolvedValue([
+                {
+                  id: "cred-err",
+                  // Getter triggers an unexpected TypeError/Error inside try block
+                  get accessToken(): string {
+                    throw new Error("DB row access error");
+                  },
+                  refreshToken: null,
+                },
+              ]),
+            }),
+          }),
+        }),
+        update: updateFn,
+      };
+      mockDb.transaction = vi.fn(async (cb: any) => cb(tx));
+
+      await expect(
+        invalidateMcpOAuthTokensIfMatching(mockDb, {
+          userId: "user-1",
+          serverId: "srv-1",
+          expectedAccessToken: "stale-access",
+        }),
+      ).rejects.toThrow("DB row access error");
+      expect(updateFn).not.toHaveBeenCalled();
+    });
+
     it("uses AND semantics: non-rotating { old_at, same_rt } does NOT wipe { new_at, same_rt }", async () => {
       const updateFn = vi.fn();
       const tx = {

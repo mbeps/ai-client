@@ -5,7 +5,7 @@ import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { fetchWorkflowKbContext } from "@/lib/workflows/fetch-workflow-kb-context";
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
-function buildKbSetKey(ids: readonly string[]): string {
+export function buildKbSetKey(ids: readonly string[]): string {
   return [...new Set(ids.filter(Boolean))].sort().join(",");
 }
 
@@ -88,14 +88,24 @@ export async function prefetchWorkflowKbContexts(params: {
 
   const entries = await Promise.all(
     Array.from(uniqueReadySets.entries()).map(async ([key, readyKbIds]) => {
-      const ctx = await fetchWorkflowKbContext({
-        userId: ownerId,
-        workflowRow,
-        readyKbIds,
-      });
-      return [key, ctx] as const;
+      try {
+        const ctx = await fetchWorkflowKbContext({
+          userId: ownerId,
+          workflowRow,
+          readyKbIds,
+          throwOnError: true,
+        });
+        return [key, ctx] as const;
+      } catch {
+        // Omit transient failures so `loadWorkflowContext` retries on step execution.
+        return null;
+      }
     }),
   );
 
-  return Object.fromEntries(entries);
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is readonly [string, string] => entry !== null,
+    ),
+  );
 }

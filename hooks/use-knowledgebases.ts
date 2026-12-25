@@ -32,11 +32,21 @@ export function useKnowledgebases(options?: { enabled?: boolean }) {
     () => !enabled || hydratedResources.has("knowledgebases"),
   );
   const sawHydratingRef = useRef(false);
+  const prevEnabledRef = useRef(enabled);
 
   useEffect(() => {
     if (!enabled) {
+      prevEnabledRef.current = false;
+      sawHydratingRef.current = false;
       setHasSettled(true);
       return;
+    }
+    if (!prevEnabledRef.current) {
+      prevEnabledRef.current = true;
+      sawHydratingRef.current = false;
+      if (!hydratedResources.has("knowledgebases")) {
+        setHasSettled(false);
+      }
     }
     if (isHydrating) {
       sawHydratingRef.current = true;

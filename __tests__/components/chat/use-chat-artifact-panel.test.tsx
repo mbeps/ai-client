@@ -520,5 +520,66 @@ describe("useChatArtifactPanel", () => {
     expect(result.current.allArtifacts[0]?.id).toBe("asst-99-mermaid-0");
     expect(result.current.activeTabId).toBe("asst-99-mermaid-0");
   });
+
+  it("migrates ephemeral streaming-mermaid-0 tab to persisted artifact ID when another tab is open", () => {
+    const mermaidContent = "```mermaid\ngraph TD\nA-->B\n```";
+    const updateMessageMetadataDb = vi.fn();
+    const otherMsg = createArtifactMessage("msg-0", "art-other", "Doc 0");
+
+    const { result, rerender } = renderHook(
+      ({ thread, streamingContent, streamingMessageId }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          [],
+          streamingContent,
+          updateMessageMetadataDb,
+          streamingMessageId,
+        ),
+      {
+        initialProps: {
+          thread: [otherMsg] as any[],
+          streamingContent: null as string | null,
+          streamingMessageId: null as string | null,
+        },
+      },
+    );
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual(["art-other"]);
+
+    rerender({
+      thread: [otherMsg],
+      streamingContent: mermaidContent,
+      streamingMessageId: null,
+    });
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "art-other",
+      "streaming-mermaid-0",
+    ]);
+    expect(result.current.activeTabId).toBe("streaming-mermaid-0");
+
+    rerender({
+      thread: [
+        otherMsg,
+        {
+          id: "asst-final",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "art-other",
+      "asst-final-mermaid-0",
+    ]);
+    expect(result.current.activeTabId).toBe("asst-final-mermaid-0");
+  });
 });
 

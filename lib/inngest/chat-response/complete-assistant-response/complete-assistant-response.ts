@@ -125,12 +125,23 @@ export async function completeAssistantResponse(
     uiSnapshots && Object.keys(uiSnapshots).length > 0
       ? JSON.stringify(uiSnapshots)
       : undefined;
+  const uiSnapshotsBytes = serializedUiSnapshots
+    ? Buffer.byteLength(serializedUiSnapshots, "utf8")
+    : 0;
   const finishUiSnapshots =
-    serializedUiSnapshots &&
-    Buffer.byteLength(serializedUiSnapshots, "utf8") <=
-      MAX_FINISH_UI_SNAPSHOTS_BYTES
+    serializedUiSnapshots && uiSnapshotsBytes <= MAX_FINISH_UI_SNAPSHOTS_BYTES
       ? uiSnapshots
       : undefined;
+  if (serializedUiSnapshots && !finishUiSnapshots) {
+    log.warn(
+      "Dropping finish uiSnapshots exceeding byte cap (messageId: {assistantMessageId}, bytes: {bytes}, max: {max})",
+      {
+        assistantMessageId,
+        bytes: uiSnapshotsBytes,
+        max: MAX_FINISH_UI_SNAPSHOTS_BYTES,
+      },
+    );
+  }
 
   await emit({
     type: "finish",

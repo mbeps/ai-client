@@ -20,6 +20,7 @@ import {
   resolveContextSkills,
 } from "@/lib/skills/resolve-context-skills";
 import { fetchWorkflowKbContext } from "@/lib/workflows/fetch-workflow-kb-context";
+import { buildKbSetKey } from "@/lib/workflows/prefetch-workflow-kb-contexts";
 import {
   isStepInteractiveUiEnabled,
   resolveEffectiveCanvasMode,
@@ -259,7 +260,7 @@ export async function loadWorkflowContext({
     mcpCleanup: async () => {},
   };
 
-  const stepKbKey = [...new Set(readyStepKbIds)].sort().join(",");
+  const stepKbKey = buildKbSetKey(readyStepKbIds);
   const kbContextPromise =
     stepKbKey === ""
       ? Promise.resolve("")

@@ -77,6 +77,42 @@ describe("fetchWorkflowKbContext & prefetchWorkflowKbContexts", () => {
     expect(
       await fetchWorkflowKbContext({ userId: "u1", workflowRow: wf, readyKbIds: ["kb-1"] }),
     ).toBe("");
+
+    mockExploreKbGraph.mockRejectedValueOnce(new Error("Transient Qdrant"));
+    await expect(
+      fetchWorkflowKbContext({
+        userId: "u1",
+        workflowRow: wf,
+        readyKbIds: ["kb-1"],
+        throwOnError: true,
+      }),
+    ).rejects.toThrow("Transient Qdrant");
+  });
+
+  it("omits keys whose prefetch throws so step execution can retry", async () => {
+    mockDbWhere.mockResolvedValueOnce([{ id: "kb-ok" }, { id: "kb-fail" }]);
+    mockHybridSearch
+      .mockResolvedValueOnce([{ content: "ok chunk" }])
+      .mockRejectedValueOnce(new Error("Transient failure"));
+
+    const result = await prefetchWorkflowKbContexts({
+      ownerId: "u1",
+      workflowRow: { id: "wf-1", name: "WF", knowledgeBaseIds: ["kb-ok"] },
+      nodes: [
+        {
+          id: "n1",
+          type: "ai_step",
+          name: "Step 1",
+          position: { x: 0, y: 0 },
+          data: { kind: "ai_step", knowledgeBaseIds: ["kb-fail"] },
+        } as any,
+      ],
+    });
+
+    expect(result).toEqual({
+      "kb-ok": "\n\nKnowledge Base Context:\nok chunk",
+    });
+    expect(Object.hasOwn(result, "kb-fail")).toBe(false);
   });
 
   it("prefetchWorkflowKbContexts deduplicates workflow, step-override, and linked-agent KB sets", async () => {

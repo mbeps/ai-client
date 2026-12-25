@@ -36,39 +36,57 @@ export function formatDerivedChatTitle(
 function remapAttachmentIdsInToolResults(
   value: unknown,
   attachmentIdMap: Map<string, string>,
-): unknown {
+): { value: unknown; changed: boolean } {
   if (value === null || value === undefined) {
-    return value;
+    return { value, changed: false };
   }
   if (typeof value === "string") {
     const trimmed = value.trimStart();
-    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return value;
+    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+      return { value, changed: false };
+    }
     try {
       const parsed = JSON.parse(value) as unknown;
-      return JSON.stringify(
-        remapAttachmentIdsInToolResults(parsed, attachmentIdMap),
-      );
+      const inner = remapAttachmentIdsInToolResults(parsed, attachmentIdMap);
+      return inner.changed
+        ? { value: JSON.stringify(inner.value), changed: true }
+        : { value, changed: false };
     } catch {
-      return value;
+      return { value, changed: false };
     }
   }
   if (Array.isArray(value)) {
-    return value.map((item) =>
-      remapAttachmentIdsInToolResults(item, attachmentIdMap),
-    );
+    let changed = false;
+    const mapped = value.map((item) => {
+      const inner = remapAttachmentIdsInToolResults(item, attachmentIdMap);
+      if (inner.changed) changed = true;
+      return inner.value;
+    });
+    return changed
+      ? { value: mapped, changed: true }
+      : { value, changed: false };
   }
   if (typeof value === "object") {
+    let changed = false;
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (key === "attachmentId" && typeof val === "string") {
-        out[key] = attachmentIdMap.get(val) ?? val;
+        const remapped = attachmentIdMap.get(val);
+        if (remapped !== undefined && remapped !== val) {
+          out[key] = remapped;
+          changed = true;
+        } else {
+          out[key] = val;
+        }
       } else {
-        out[key] = remapAttachmentIdsInToolResults(val, attachmentIdMap);
+        const inner = remapAttachmentIdsInToolResults(val, attachmentIdMap);
+        if (inner.changed) changed = true;
+        out[key] = inner.value;
       }
     }
-    return out;
+    return changed ? { value: out, changed: true } : { value, changed: false };
   }
-  return value;
+  return { value, changed: false };
 }
 
 function remapMessageMetadata(
@@ -95,10 +113,13 @@ function remapMessageMetadata(
     }
 
     if (attachmentIdMap.size > 0 && "toolResults" in obj) {
-      obj.toolResults = remapAttachmentIdsInToolResults(
+      const remapped = remapAttachmentIdsInToolResults(
         obj.toolResults,
         attachmentIdMap,
       );
+      if (remapped.changed) {
+        obj.toolResults = remapped.value;
+      }
     }
 
     return JSON.stringify(obj);
