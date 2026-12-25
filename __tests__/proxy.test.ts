@@ -22,6 +22,11 @@ vi.mock("@/lib/storage/storage-quota", async (importOriginal) => {
 import { auth } from "@/lib/auth/auth";
 
 describe("Next.js proxy middleware", () => {
+  const session = {
+    user: { id: "user-1", email: "test@example.com" },
+    session: { id: "session-1" },
+  } as NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
+
   it("bypasses /api/inngest without requiring an authenticated session", async () => {
     const req = new NextRequest("http://localhost:3000/api/inngest");
     const res = await proxy(req);
@@ -71,10 +76,7 @@ describe("Next.js proxy middleware", () => {
   });
 
   it("allows authenticated requests through on protected routes", async () => {
-    vi.mocked(auth.api.getSession).mockResolvedValueOnce({
-      user: { id: "user-1", email: "test@example.com" },
-      session: { id: "session-1" },
-    } as any);
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
 
     const req = new NextRequest("http://localhost:3000/dashboard");
     const res = await proxy(req);
@@ -128,12 +130,7 @@ describe("Next.js proxy middleware", () => {
     expect(matcherRegex.test("/api/chat")).toBe(true);
   });
 
-  it("redirects GET page requests to /settings/storage when full, allows exempt routes, and fails open on DB error", async () => {
-    const session = {
-      user: { id: "user-1", email: "test@example.com" },
-      session: { id: "session-1" },
-    } as any;
-
+  it("redirects GET page requests to /settings/storage when full and allows exempt routes", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
     mockIsUserStorageFull.mockResolvedValueOnce(true);
     const redirected = await proxy(new NextRequest("http://localhost:3000/chats"));
@@ -154,13 +151,21 @@ describe("Next.js proxy middleware", () => {
       new NextRequest("http://localhost:3000/chats", { method: "POST" }),
     );
     expect(postRes.status).toBe(200);
-
-    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
-    mockIsUserStorageFull.mockRejectedValueOnce(new Error("DB down"));
-    const failOpenRes = await proxy(
-      new NextRequest("http://localhost:3000/chats"),
-    );
-    expect(failOpenRes.status).toBe(200);
   });
+
+  it.each([
+    { kind: "an Error", error: new Error("DB down") },
+    { kind: "a non-Error value", error: "DB down" },
+  ])(
+    "allows authenticated requests through when the quota check throws $kind",
+    async ({ error }) => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+      mockIsUserStorageFull.mockRejectedValueOnce(error);
+
+      const response = await proxy(new NextRequest("http://localhost:3000/chats"));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
 });
 
