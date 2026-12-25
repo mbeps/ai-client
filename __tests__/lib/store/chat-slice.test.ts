@@ -25,6 +25,9 @@ vi.mock("@/lib/auth/auth", () => ({ auth: {} }));
 vi.mock("@/actions/chats/create-chat", () => ({
   createChat: vi.fn(),
 }));
+vi.mock("@/actions/chats/list-shared-chats", () => ({
+  listSharedChats: vi.fn(),
+}));
 vi.mock("@/actions/chats/delete-chat", () => ({
   deleteChat: vi.fn().mockResolvedValue(undefined),
 }));

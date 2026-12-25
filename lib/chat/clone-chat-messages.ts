@@ -1,11 +1,26 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { isBuiltInAgentId } from "@/config/built-in-agents";
 import { attachment, chat, message } from "@/drizzle/schemas/chat-schema";
 import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
+import { can } from "@/lib/permissions/can";
+import { getAccess } from "@/lib/permissions/get-access";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { CloneChatWithMessagesParams } from "@/types/lib/chat/clone-chat-messages";
+import type { ResourceKind } from "@/types/sharing/resource-kind";
 
 const INSERT_CHUNK_SIZE = 500;
 const MAX_CHAT_TITLE_LENGTH = 255;
+
+async function keepIfUsable(
+  userId: string,
+  kind: ResourceKind,
+  id: string | null,
+): Promise<string | null> {
+  if (!id) return null;
+  if (kind === "agent" && isBuiltInAgentId(id)) return id;
+  const access = await getAccess(userId, kind, id);
+  return access && can(access.role, kind, "use") ? id : null;
+}
 
 /**
  * Formats a derived chat title (e.g. fork or copy) while respecting the 255-char limit.
@@ -87,6 +102,15 @@ export async function cloneChatWithMessages(
     ? (idMap.get(forkedFromMessageId) ?? null)
     : null;
 
+  const isCrossOwner = sourceChat.userId !== userId;
+  const [projectId, agentId, knowledgebaseId] = isCrossOwner
+    ? await Promise.all([
+        keepIfUsable(userId, "project", sourceChat.projectId),
+        keepIfUsable(userId, "agent", sourceChat.agentId),
+        keepIfUsable(userId, "knowledgebase", sourceChat.knowledgebaseId),
+      ])
+    : [sourceChat.projectId, sourceChat.agentId, sourceChat.knowledgebaseId];
+
   const now = new Date();
   const [insertedChat] = await tx
     .insert(chat)
@@ -94,9 +118,9 @@ export async function cloneChatWithMessages(
       id: newChatId,
       title,
       userId,
-      projectId: sourceChat.projectId,
-      agentId: sourceChat.agentId,
-      knowledgebaseId: sourceChat.knowledgebaseId,
+      projectId,
+      agentId,
+      knowledgebaseId,
       workflowId: null,
       currentLeafId,
       forkedFromChatId,

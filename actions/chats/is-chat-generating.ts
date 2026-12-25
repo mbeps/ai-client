@@ -2,10 +2,10 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -14,7 +14,7 @@ const log = getLogger(["app", "actions", "chats"]);
 
 /**
  * Checks whether an Inngest background generation job is currently running
- * or queued for the specified chat and authenticated user.
+ * or queued for the specified chat across any collaborator.
  *
  * Used on client mount/rejoin to determine if a stream should be re-attached
  * after a page refresh.
@@ -30,8 +30,13 @@ export const isChatGenerating = defineAction(
     try {
       const session = await requireSession();
 
-      const chatRow = await findOwnedChat(chatId, session.user.id);
-      if (!chatRow) {
+      const accessResult = await requireAccess(
+        session.user.id,
+        "chat",
+        chatId,
+        "read",
+      );
+      if (!accessResult.ok) {
         return ok(false);
       }
 
@@ -43,6 +48,7 @@ export const isChatGenerating = defineAction(
         status: ["RUNNING", "QUEUED"],
         limit: 5,
         chatId,
+        anyUser: true,
       });
 
       if (!result.jobs || result.jobs.length === 0) {

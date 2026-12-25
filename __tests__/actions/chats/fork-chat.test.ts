@@ -3,11 +3,13 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 
 const {
   mockRequireSession,
+  mockRequireAccess,
   mockTransaction,
   mockCloneChatWithMessages,
   mockLoggerInfo,
 } = vi.hoisted(() => ({
   mockRequireSession: vi.fn(),
+  mockRequireAccess: vi.fn(),
   mockTransaction: vi.fn(),
   mockCloneChatWithMessages: vi.fn(),
   mockLoggerInfo: vi.fn(),
@@ -15,6 +17,9 @@ const {
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
+}));
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 vi.mock("@/lib/chat/clone-chat-messages", async (importOriginal) => {
   const actual =
@@ -86,12 +91,56 @@ describe("forkChat", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("returns INVALID_INPUT for malformed IDs", async () => {
     const res = await forkChat({ chatId: "bad", messageId: MSG_1 });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+  });
+
+  it("returns NOT_FOUND when access is denied", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+    const res = await forkChat({ chatId: CHAT_ID, messageId: MSG_1 });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.NOT_FOUND);
+  });
+
+  it("does not mutate source forkGroupId when a non-owner forks a shared chat", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "owner-1" },
+    });
+    const { updatedSets } = setupTx({
+      sourceChat: {
+        id: CHAT_ID,
+        title: "Shared",
+        workflowId: null,
+        forkGroupId: null,
+      },
+      messages: [{ id: MSG_1, parentId: null, role: "user", content: "hi" }],
+    });
+    mockCloneChatWithMessages.mockResolvedValue({
+      id: "viewer-fork",
+      title: "Shared (Fork)",
+    });
+
+    const res = await forkChat({ chatId: CHAT_ID, messageId: MSG_1 });
+    expect(res.ok).toBe(true);
+    expect(updatedSets).toHaveLength(0);
+    expect(mockCloneChatWithMessages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        forkGroupId: null,
+      }),
+    );
   });
 
   it("returns NOT_FOUND when source chat does not exist", async () => {

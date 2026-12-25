@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockFindOwnedChat = vi.hoisted(() => vi.fn());
+const mockRequireAccess = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 
 vi.mock("@/lib/auth/require-session", () => ({
@@ -26,20 +26,26 @@ describe("Chat Realtime Token Action", () => {
 
   describe("getChatRealtimeToken", () => {
     it("returns NOT_FOUND when user is unauthorized or chat does not belong to user", async () => {
-      mockFindOwnedChat.mockResolvedValueOnce(null);
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
 
       const res = await getChatRealtimeToken("chat-123");
       expect(res).toEqual({
         ok: false,
         error: expect.objectContaining({
           code: "NOT_FOUND",
-          message: "Chat not found or access denied",
+          message: "Not Found",
         }),
       });
     });
 
     it("returns subscription token when chat is owned by user", async () => {
-      mockFindOwnedChat.mockResolvedValueOnce({ id: "chat-123" });
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "owner", ownerId: "user-1" },
+      });
 
       const token = await getChatRealtimeToken("chat-123");
       expect(token).toEqual({

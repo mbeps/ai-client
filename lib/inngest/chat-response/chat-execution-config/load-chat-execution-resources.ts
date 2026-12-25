@@ -63,6 +63,7 @@ export async function loadChatExecutionResources(
         params.selectedSkillIds,
         params.selectedSubagentIds,
         memoryEnabledPromise,
+        params.chatOwnerId,
       ),
       loadThreadFromDb(params.chatId, params.userMessageId, params.userId),
     ]);

@@ -8,10 +8,10 @@ import { subagentScratchpad } from "@/drizzle/schemas/subagent-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
@@ -56,13 +56,15 @@ export const deleteMessage = defineAction(
     const validatedMessageId = parsedMessageId.data;
     const validatedNewLeafId = parsedNewLeafId.data;
 
-    // Verify chat ownership
-    const chatRow = await findOwnedChat(validatedChatId, session.user.id);
-    if (!chatRow) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
+    // Verify editor or owner access on the chat
+    const accessResult = await requireAccess(
+      session.user.id,
+      "chat",
+      validatedChatId,
+      "update",
+    );
+    if (!accessResult.ok) {
+      return accessResult;
     }
 
     if (chatAbortRegistry.has(validatedChatId)) {
@@ -150,9 +152,7 @@ export const deleteMessage = defineAction(
       await tx
         .update(chat)
         .set({ currentLeafId: validatedNewLeafId, updatedAt: new Date() })
-        .where(
-          and(eq(chat.id, validatedChatId), eq(chat.userId, session.user.id)),
-        );
+        .where(eq(chat.id, validatedChatId));
 
       return ok({
         keys: keys.map((k) => k.key),

@@ -32,7 +32,6 @@ interface ToolState {
 
 async function fetchReadyDocRecord(
   documentId: string,
-  userId: string,
   effectiveKbIds: string[],
 ) {
   const [foundDoc] = await db
@@ -41,7 +40,6 @@ async function fetchReadyDocRecord(
     .where(
       and(
         eq(kbDocument.id, documentId),
-        eq(kbDocument.userId, userId),
         inArray(kbDocument.kbId, effectiveKbIds),
         eq(kbDocument.status, "ready"),
       ),
@@ -57,11 +55,7 @@ async function ensureDocumentS3Meta(
   const cached = state.s3MetaCache.get(documentId);
   if (cached) return cached;
 
-  const foundDoc = await fetchReadyDocRecord(
-    documentId,
-    ctx.userId,
-    ctx.effectiveKbIds,
-  );
+  const foundDoc = await fetchReadyDocRecord(documentId, ctx.effectiveKbIds);
   if (!foundDoc?.s3Key) return null;
 
   const meta: DocumentS3Meta = {
@@ -81,11 +75,7 @@ async function resolveDocNode(
   const existing = ctx.docNodeMap.get(documentId);
   if (existing) return existing;
 
-  const foundDoc = await fetchReadyDocRecord(
-    documentId,
-    ctx.userId,
-    ctx.effectiveKbIds,
-  );
+  const foundDoc = await fetchReadyDocRecord(documentId, ctx.effectiveKbIds);
   if (!foundDoc) return null;
 
   if (foundDoc.s3Key) {
@@ -221,7 +211,6 @@ export function buildKbSubagentTools(ctx: KbSubagentToolsContext): ToolSet {
       execute: async (args) => {
         const graphResult = await exploreKbGraph({
           kbIds: ctx.effectiveKbIds,
-          userId: ctx.userId,
           query: args.query,
           startDocId: args.startDocId,
           depth: args.depth,
@@ -348,6 +337,7 @@ export function buildKbSubagentTools(ctx: KbSubagentToolsContext): ToolSet {
           args.limit ?? 5,
           args.documentIds,
           ctx.abortSignal,
+          ctx.trustedConfigKbIds,
         );
         for (const hit of hits) {
           ctx.addCitation(hit);

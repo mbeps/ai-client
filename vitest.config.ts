@@ -23,17 +23,14 @@ export default defineConfig({
       reporter: ["text", "lcov", "json"],
       reportsDirectory: "coverage",
       exclude: [
-        "drizzle/**",
         "**/node_modules/**",
         "**/.next/**",
         "**/migrations/**",
         "app/**",
         "components/**",
-        "types/**",
+        "types/**", // irrelevant 
         "scripts/**",
         "proxy.ts",
-        "models.ts",
-        "config/env.ts",
         "lib/auth/auth.ts",
         "lib/auth/client.ts",
       ],

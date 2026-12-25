@@ -7,7 +7,7 @@ import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { requireOwnedKb } from "@/lib/rag/require-owned-kb";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
@@ -39,7 +39,12 @@ export const getKnowledgebaseGraph = defineAction(
 
     const session = await requireSession();
 
-    const kbRes = await requireOwnedKb(kbId, session.user.id);
+    const kbRes = await requireAccess(
+      session.user.id,
+      "knowledgebase",
+      kbId,
+      "read",
+    );
     if (!kbRes.ok) {
       return kbRes;
     }

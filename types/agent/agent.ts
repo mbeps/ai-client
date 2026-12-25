@@ -2,6 +2,7 @@ import type { AgentGuardrails } from "@/types/config/agent-guardrails";
 import type { PromptMode } from "@/types/prompt/prompt";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { SkillMode } from "@/types/schemas/skill/skill-config";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Unified AI Agent domain entity.
@@ -27,6 +28,7 @@ export interface Agent {
   isBuiltIn?: boolean;
   isOrchestrator?: boolean;
   usedByCount?: number;
+  access?: SharedAccess;
   createdAt: Date;
   updatedAt: Date;
 }

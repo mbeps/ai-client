@@ -20,6 +20,19 @@ vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),
 }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
@@ -133,6 +146,11 @@ const AGENT_ROW = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
+  mockListSharedRows.mockResolvedValue([]);
   chainable.select.mockReturnValue(chainable);
   chainable.from.mockReturnValue(chainable);
   chainable.innerJoin.mockReturnValue(chainable);
@@ -482,6 +500,41 @@ describe("listAgents", () => {
     if (res.ok) {
       expect(res.value[0].usedByCount).toBe(0);
       expect(res.value[1].usedByCount).toBe(2);
+    }
+  });
+
+  it("includes shared agents with access metadata and zero usedByCount", async () => {
+    const sharedAgent = {
+      ...AGENT_ROW,
+      id: "shared-agent-1",
+      userId: "owner-1",
+      updatedAt: new Date("2026-01-02T00:00:00.000Z"),
+    };
+    const access = {
+      role: "user" as const,
+      ownerId: "owner-1",
+      ownerName: "Alex",
+    };
+    chainable.orderBy.mockResolvedValueOnce([
+      { ...AGENT_ROW, updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+    ]);
+    chainable.where
+      .mockImplementationOnce(() => chainable)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    mockListSharedRows.mockResolvedValueOnce([
+      { entity: sharedAgent, access },
+    ]);
+
+    const res = await listAgents();
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value[0]).toMatchObject({
+        id: "shared-agent-1",
+        access,
+        usedByCount: 0,
+      });
     }
   });
 });

@@ -8,6 +8,15 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -88,6 +97,19 @@ describe("deleteDocument", () => {
 
     const result = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
     expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it("returns access error when caller lacks update access on the KB", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+
+    const result = await deleteDocument({ kbId: KB_ID, documentId: DOC_ID });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
   });
 
   it("skips sidecar deletion for non-PDF documents", async () => {

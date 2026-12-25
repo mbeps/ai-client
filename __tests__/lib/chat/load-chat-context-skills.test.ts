@@ -30,6 +30,17 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+vi.mock("@/lib/permissions/accessible-where", () => ({
+  accessibleWhere: vi.fn(() => true),
+}));
+vi.mock("@/lib/permissions/get-access", () => ({
+  getAccess: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/lib/memory/retrieve-relevant-memories", () => ({
+  retrieveRelevantMemories: vi
+    .fn()
+    .mockResolvedValue({ global: [], project: [] }),
+}));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadChatContext } from "@/lib/chat/load-chat-context";
@@ -89,6 +100,7 @@ describe("loadChatContext skill configuration", () => {
     // 2. Assistant row (assistant wins)
     chainable.__queueWhere([
       {
+        userId: "user-1",
         prompt: null,
         skillMode: "specific",
         skillIds: ["sk-3"],
@@ -124,7 +136,7 @@ describe("loadChatContext skill configuration", () => {
         projectSkillIds: ["sk-1"],
       },
     ]);
-    chainable.__queueWhere([{ prompt: null }]); // assistant row without skill config
+    chainable.__queueWhere([{ userId: "user-1", prompt: null }]); // assistant row without skill config
     chainable.__queueWhere([]); // personal mcp servers
     chainable.__queueWhere([]); // installed mcp servers
     chainable.__queueWhere([SKILL_ONE, SKILL_TWO]); // user skills
@@ -286,6 +298,7 @@ describe("loadChatContext skill configuration", () => {
     chainable.__queueWhere([
       {
         id: "orch-1",
+        userId: "user-1",
         prompt: null,
         skillMode: "dynamic",
         skillIds: [],

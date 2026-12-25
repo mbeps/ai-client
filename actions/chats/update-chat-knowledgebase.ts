@@ -4,10 +4,10 @@ import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
-import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { updateChatKnowledgebaseSchema } from "@/schemas/chat/chat";
@@ -38,21 +38,14 @@ export const updateChatKnowledgebase = defineAction(
     const validated = parsed.data;
 
     if (validated.knowledgebaseId) {
-      const [kb] = await db
-        .select({ id: knowledgebase.id })
-        .from(knowledgebase)
-        .where(
-          and(
-            eq(knowledgebase.id, validated.knowledgebaseId),
-            eq(knowledgebase.userId, session.user.id),
-          ),
-        );
-
-      if (!kb) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Not Found",
-        });
+      const kbAccess = await requireAccess(
+        session.user.id,
+        "knowledgebase",
+        validated.knowledgebaseId,
+        "use",
+      );
+      if (!kbAccess.ok) {
+        return kbAccess;
       }
     }
 

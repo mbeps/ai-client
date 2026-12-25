@@ -58,6 +58,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/file.txt",
         name: "file.txt",
         mimeType: "text/plain",
@@ -86,6 +87,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/cover.png",
         name: "cover.png",
         mimeType: "image/png",
@@ -114,6 +116,7 @@ describe("getAttachmentUrl action", () => {
     chainable.where.mockResolvedValueOnce([
       {
         id: VALID_UUID,
+        userId: "user-1",
         key: "attachments/user-1/cover.png",
         name: "cover.png",
         mimeType: "image/png",

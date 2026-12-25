@@ -11,6 +11,11 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: requireSessionMock,
 }));
 
+const requireAccessMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: requireAccessMock,
+}));
+
 const deleteResourceWithUnbindMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db/delete-resource-with-unbind", () => ({
   deleteResourceWithUnbind: deleteResourceWithUnbindMock,
@@ -528,6 +533,23 @@ describe("entity factories", () => {
       if (!resCustomRenameEmptyPath.ok) {
         expect(resCustomRenameEmptyPath.error.issues).toEqual(["Name empty path"]);
       }
+    });
+
+    it("returns access error when kind is configured and requireAccess denies", async () => {
+      requireAccessMock.mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+      });
+      const renameAction = renameEntityFactory({
+        table: mockTable,
+        kind: "project",
+      });
+      const result = await renameAction(validUuid, "Renamed");
+      expect(result).toEqual({
+        ok: false,
+        error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+      });
+      expect(dbUpdateMock).not.toHaveBeenCalled();
     });
   });
 

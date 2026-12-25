@@ -31,6 +31,11 @@ const chainable = vi.hoisted(() => {
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
+
 import {
   createSkillForUser,
   deleteSkillsForUser,
@@ -79,6 +84,7 @@ beforeEach(() => {
   chainable.orderBy.mockResolvedValue([row]);
   chainable.delete.mockReturnValue(chainable);
   chainable.where.mockReturnValue(chainable);
+  mockListSharedRows.mockResolvedValue([]);
 });
 
 describe("getSkillForUser", () => {
@@ -97,8 +103,25 @@ describe("getSkillForUser", () => {
 });
 
 describe("listSkillsForUser", () => {
-  it("returns the rows for the user", async () => {
-    expect(await listSkillsForUser("user-1")).toHaveLength(1);
+  it("returns the rows for the user including shared skills sorted by updatedAt desc", async () => {
+    const olderOwn = { ...row, id: "own-1", updatedAt: new Date("2024-01-01") };
+    const newerShared = {
+      ...row,
+      id: "shared-1",
+      userId: "user-2",
+      updatedAt: new Date("2024-01-02"),
+    };
+    const access = {
+      role: "user" as const,
+      ownerId: "user-2",
+      ownerName: "Alex",
+    };
+    chainable.orderBy.mockResolvedValueOnce([olderOwn]);
+    mockListSharedRows.mockResolvedValueOnce([{ entity: newerShared, access }]);
+
+    const result = await listSkillsForUser("user-1");
+    expect(result).toEqual([{ ...newerShared, access }, olderOwn]);
+    expect(mockListSharedRows).toHaveBeenCalledWith("skill", "user-1");
   });
 });
 

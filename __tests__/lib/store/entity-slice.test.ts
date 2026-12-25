@@ -203,13 +203,14 @@ describe("EntitySlice — Projects", () => {
   describe("loadProjects", () => {
     it("replaces projects with rows from server action", async () => {
       vi.mocked(listProjectsAction).mockResolvedValueOnce([
-        makeProjectRow("p1", "Alpha"),
+        { ...makeProjectRow("p1", "Alpha"), access: { level: "edit" } } as any,
         makeProjectRow("p2", "Beta"),
       ]);
       await useAppStore.getState().loadProjects();
       const projects = useAppStore.getState().projects;
       expect(projects).toHaveLength(2);
       expect(projects[0].name).toBe("Alpha");
+      expect((projects[0] as any).access).toEqual({ level: "edit" });
     });
   });
 });
@@ -228,7 +229,8 @@ describe("EntitySlice — Agents", () => {
           reasoningEffort: "high",
           subagentIds: ["builtin:researcher"],
           usedByCount: 0,
-        }),
+          access: { level: "edit" },
+        } as any),
       ] as any);
       await useAppStore.getState().loadAgents();
       const agents = useAppStore.getState().agents;
@@ -237,6 +239,7 @@ describe("EntitySlice — Agents", () => {
       expect(agents[0].reasoningEffort).toBe("high");
       expect(agents[0].isOrchestrator).toBe(true);
       expect(agents[0].isBuiltIn).toBe(false);
+      expect((agents[0] as any).access).toEqual({ level: "edit" });
       expect(agents.some((a) => a.id === "builtin:researcher" && a.isBuiltIn)).toBe(
         true,
       );

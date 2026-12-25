@@ -6,4 +6,5 @@ import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
  */
 export interface PromptMetadataFieldsProps {
   form: UseFormReturn<PromptFormValues>;
+  disabled?: boolean;
 }

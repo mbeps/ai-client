@@ -82,7 +82,7 @@ describe("ChatsClient", () => {
     expect(screen.getByTestId("chat-card-c-workflow")).toBeInTheDocument();
     expect(screen.getByTestId("chat-card-c-standalone")).toBeInTheDocument();
 
-    const trigger = screen.getByRole("combobox");
+    const trigger = screen.getByRole("combobox", { name: "Chat filter" });
     await user.click(trigger);
     await user.click(screen.getByRole("option", { name: "In Workflows" }));
 
@@ -140,7 +140,7 @@ describe("ChatsClient", () => {
 
     render(<ChatsClient initialChats={agentChats} />);
 
-    const trigger = screen.getByRole("combobox");
+    const trigger = screen.getByRole("combobox", { name: "Chat filter" });
     await user.click(trigger);
     await user.click(screen.getByRole("option", { name: "With Agents" }));
 
@@ -159,6 +159,42 @@ describe("ChatsClient", () => {
     expect(
       screen.queryByTestId("chat-card-c-legacy-assistant"),
     ).not.toBeInTheDocument();
+  });
+
+  it("filters between My Chats, Shared with me, and All scopes", async () => {
+    const user = userEvent.setup();
+    const sharedChat: Chat = {
+      id: "c-shared",
+      title: "Shared Design Review",
+      updatedAt: new Date("2026-11-26T10:00:00Z"),
+      messages: {},
+      currentLeafId: null,
+      access: { role: "viewer", ownerId: "owner-2", ownerName: "Alex" },
+    };
+    render(
+      <ChatsClient
+        initialChats={sampleChats}
+        initialSharedChats={[sharedChat]}
+      />,
+    );
+
+    expect(screen.getByTestId("chat-card-c-standalone")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-shared"),
+    ).not.toBeInTheDocument();
+
+    const scopeTrigger = screen.getByRole("combobox", { name: "Chat scope" });
+    await user.click(scopeTrigger);
+    await user.click(screen.getByRole("option", { name: "Shared with me" }));
+    expect(screen.getByTestId("chat-card-c-shared")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-card-c-standalone"),
+    ).not.toBeInTheDocument();
+
+    await user.click(scopeTrigger);
+    await user.click(screen.getByRole("option", { name: "All" }));
+    expect(screen.getByTestId("chat-card-c-shared")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-card-c-standalone")).toBeInTheDocument();
   });
 
   it("renders empty state after hydration when all chats are deleted from store instead of resurrecting initialChats", () => {

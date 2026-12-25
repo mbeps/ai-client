@@ -50,6 +50,7 @@ export interface BuildOrchestratorToolSetParams {
       autoSaveMemory?: boolean;
     } | null;
     activeKbIds?: string[];
+    configKbIds?: string[];
     kbIsReady?: boolean;
     availableSkills: SkillSummary[];
     userSkills?: SkillRow[];

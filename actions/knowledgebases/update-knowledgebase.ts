@@ -1,13 +1,15 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { defineAction } from "@/lib/factories/define-action";
+import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -70,6 +72,25 @@ export const updateKnowledgebase = defineAction(
 
     const session = await requireSession();
 
+    const access = await requireAccess(
+      session.user.id,
+      "knowledgebase",
+      validatedId,
+      "update",
+    );
+    if (!access.ok) {
+      return access;
+    }
+
+    const fieldsCheck = checkPermittedFields(
+      "knowledgebase",
+      access.value.role,
+      updateValues,
+    );
+    if (!fieldsCheck.ok) {
+      return fieldsCheck;
+    }
+
     if (validatedData.metadataModelId) {
       const model = await findOwnedEnabledModel(
         session.user.id,
@@ -89,7 +110,7 @@ export const updateKnowledgebase = defineAction(
     const [row] = await db
       .update(knowledgebase)
       .set(updateValues)
-      .where(whereOwner(knowledgebase, validatedId, session.user.id))
+      .where(eq(knowledgebase.id, validatedId))
       .returning();
 
     if (!row) {

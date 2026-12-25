@@ -19,12 +19,20 @@ const EVENT_DEREF_CONCURRENCY = 10;
 function buildRunsUrl(
   baseUrl: string,
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
+  options?: {
+    status?: JobStatus[];
+    limit?: number;
+    chatId?: string;
+    anyUser?: boolean;
+  },
 ): URL {
   const url = new URL(`${baseUrl}/v2/runs`);
-  const query = options?.chatId
-    ? `event.data.userId == ${JSON.stringify(userId)} && event.data.chatId == ${JSON.stringify(options.chatId)}`
-    : `event.data.userId == ${JSON.stringify(userId)}`;
+  const query =
+    options?.anyUser && options?.chatId
+      ? `event.data.chatId == ${JSON.stringify(options.chatId)}`
+      : options?.chatId
+        ? `event.data.userId == ${JSON.stringify(userId)} && event.data.chatId == ${JSON.stringify(options.chatId)}`
+        : `event.data.userId == ${JSON.stringify(userId)}`;
   url.searchParams.set("query", query);
   url.searchParams.set("limit", String(options?.limit ?? 20));
 
@@ -112,7 +120,12 @@ async function buildJobItem(
  */
 export async function fetchUserInngestRuns(
   userId: string,
-  options?: { status?: JobStatus[]; limit?: number; chatId?: string },
+  options?: {
+    status?: JobStatus[];
+    limit?: number;
+    chatId?: string;
+    anyUser?: boolean;
+  },
 ): Promise<ListJobsResult> {
   try {
     log.debug("Fetching Inngest runs for app", {
@@ -147,12 +160,21 @@ export async function fetchUserInngestRuns(
       Promise<{ data?: Record<string, unknown>; name?: string } | null>
     >();
 
+    const tenantFilter =
+      options?.anyUser && options?.chatId ? undefined : userId;
     const jobResults: Array<JobItem | null> = [];
     for (let i = 0; i < runs.length; i += EVENT_DEREF_CONCURRENCY) {
       const batch = runs.slice(i, i + EVENT_DEREF_CONCURRENCY);
       const batchResults = await Promise.all(
         batch.map((run) =>
-          buildJobItem(run, baseUrl, userId, headers, signal, eventCache),
+          buildJobItem(
+            run,
+            baseUrl,
+            tenantFilter ?? "",
+            headers,
+            signal,
+            eventCache,
+          ),
         ),
       );
       jobResults.push(...batchResults);

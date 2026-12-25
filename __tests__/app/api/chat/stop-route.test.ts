@@ -26,12 +26,24 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
 }));
 
-const mockFindOwnedChat = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111" }),
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-123" },
+  }),
+);
+const mockGetInitiatorUserId = vi.hoisted(() =>
+  vi.fn<() => string | undefined>(() => undefined),
 );
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
+vi.mock("@/lib/chat/chat-abort-registry", () => ({
+  chatAbortRegistry: {
+    getInitiatorUserId: mockGetInitiatorUserId,
+  },
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -56,9 +68,11 @@ describe("DELETE /api/chat/stop", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockFindOwnedChat.mockResolvedValue({
-      id: "11111111-1111-4111-8111-111111111111",
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-123" },
     });
+    mockGetInitiatorUserId.mockReturnValue(undefined);
   });
 
   it("returns 429 when rate limited and 413 when payload exceeds 4 KB", async () => {
@@ -127,7 +141,10 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockFindOwnedChat.mockResolvedValueOnce(null);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {
@@ -189,7 +206,7 @@ describe("DELETE /api/chat/stop", () => {
       user: { id: "user-123" },
       session: { id: "session-123" },
     } as any);
-    mockFindOwnedChat.mockRejectedValueOnce(new Error("DB failure"));
+    mockRequireAccess.mockRejectedValueOnce(new Error("DB failure"));
 
     const validChatId = "11111111-1111-4111-8111-111111111111";
     const req = new Request("http://localhost:3000/api/chat/stop", {

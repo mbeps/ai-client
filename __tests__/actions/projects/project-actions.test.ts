@@ -40,6 +40,19 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
 
 vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: vi.fn(async (_userId: string, kbIds: string[]) => kbIds),

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
 const mockRequireSession = vi.hoisted(() => vi.fn());
 const mockSelectLimit = vi.hoisted(() => vi.fn());
 const mockLoadThreadFromDb = vi.hoisted(() => vi.fn());
@@ -54,6 +59,10 @@ describe("compactChat action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
     mockLoadThreadFromDb.mockResolvedValue([
       { id: "m1", role: "user", content: "hi" },
       { id: "m2", role: "assistant", content: "hello" },
@@ -78,6 +87,18 @@ describe("compactChat action", () => {
   });
 
   it("returns NOT_FOUND when chat does not exist", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+    const res = await compactChat({ chatId: VALID_CHAT_ID });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.NOT_FOUND);
+    }
+  });
+
+  it("returns NOT_FOUND when chat row disappears after access check", async () => {
     mockSelectLimit.mockResolvedValueOnce([]);
     const res = await compactChat({ chatId: VALID_CHAT_ID });
     expect(res.ok).toBe(false);

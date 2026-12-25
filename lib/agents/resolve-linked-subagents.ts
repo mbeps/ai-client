@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {
   getBuiltInAgentById,
@@ -7,6 +7,7 @@ import {
 } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 
@@ -82,7 +83,10 @@ export async function resolveLinkedSubagents(
       .select()
       .from(agent)
       .where(
-        and(inArray(agent.id, customIds), eq(agent.userId, userId)),
+        and(
+          inArray(agent.id, customIds),
+          accessibleWhere("agent", userId, "use"),
+        ),
       )) as AgentRow[];
     for (const row of rows) {
       const entity = mapAgentRowToEntity(row);

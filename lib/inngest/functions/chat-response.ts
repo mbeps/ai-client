@@ -459,6 +459,7 @@ export const generateChatResponse = inngest.createFunction(
   async ({ event }) => {
     const isApprovalResume = event.name === "chat/approval.respond";
     const { chatId, userId, userName, userEmail } = event.data;
+    const chatOwnerId: string = event.data.chatOwnerId ?? userId;
 
     let userMessageId: string = event.data.userMessageId ?? "";
     let model: string | undefined = event.data.model;
@@ -480,7 +481,7 @@ export const generateChatResponse = inngest.createFunction(
     let parkedApprovals: PendingApproval[] = [];
 
     const { controller: abortController, release: releaseAbortController } =
-      chatAbortRegistry.register(chatId);
+      chatAbortRegistry.register(chatId, userId);
 
     const ch = chatChannel({ chatId });
     const emit = createStreamEmitter(abortController.signal, ch.stream);
@@ -543,6 +544,7 @@ export const generateChatResponse = inngest.createFunction(
       const { userSettings, resolved, workerResolved, ctx, thread } =
         await loadChatExecutionResources({
           userId,
+          chatOwnerId,
           chatId,
           userMessageId,
           model,

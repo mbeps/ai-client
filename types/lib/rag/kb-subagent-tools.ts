@@ -24,6 +24,7 @@ export interface KbSubagentToolsContext {
   isFileReadMode: boolean;
   contextWindow?: number;
   abortSignal?: AbortSignal;
+  trustedConfigKbIds?: readonly string[];
   docNodeMap: Map<string, KbGraphDocumentNode>;
   relatedDocMap: Map<string, KbSubagentRelatedDoc>;
   addCitation: (hit: KbSubagentCitationInput) => void;

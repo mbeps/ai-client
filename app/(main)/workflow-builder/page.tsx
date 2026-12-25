@@ -8,13 +8,15 @@ import { PageContainer } from "@/components/shared/page-container";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WorkflowCard } from "@/components/workflows/editor/workflow-card";
+import { WorkflowScopeFilter } from "@/components/workflows/editor/workflow-scope-filter";
 import { ROUTES } from "@/config/routes";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 /**
- * Visual DAG Workflows directory page listing all user-owned workflows.
+ * Visual DAG Workflows directory page listing all accessible (owned and shared) workflows.
  */
 export default async function WorkflowsPage(props?: {
-  searchParams?: Promise<{ runId?: string }>;
+  searchParams?: Promise<{ runId?: string; scope?: string }>;
 }) {
   const searchParams = await props?.searchParams;
   if (searchParams?.runId) {
@@ -29,8 +31,20 @@ export default async function WorkflowsPage(props?: {
     }
   }
 
+  const scope: ResourceScope =
+    searchParams?.scope === "mine" || searchParams?.scope === "shared"
+      ? searchParams.scope
+      : "all";
+
   const res = await listWorkflows();
-  const workflows = res.ok ? res.value : [];
+  const allWorkflows = res.ok ? res.value : [];
+  const workflows = allWorkflows.filter((wf) =>
+    scope === "mine"
+      ? !wf.access
+      : scope === "shared"
+        ? Boolean(wf.access)
+        : true,
+  );
 
   return (
     <PageContainer className="space-y-6">
@@ -70,6 +84,8 @@ export default async function WorkflowsPage(props?: {
         </div>
       ) : (
         <>
+          <WorkflowScopeFilter value={scope} />
+
           <div className="grid grid-cols-1 gap-4">
             {workflows.map((wf) => (
               <WorkflowCard key={wf.id} workflow={wf} />

@@ -10,13 +10,23 @@ vi.mock("@/config/env", () => ({
 
 const chainable = vi.hoisted(() => {
   const c = {} as Record<string, ReturnType<typeof vi.fn>>;
-  for (const m of ["select", "from", "innerJoin", "where", "orderBy", "for", "insert", "values", "returning", "transaction"]) {
+  for (const m of ["select", "from", "innerJoin", "leftJoin", "where", "orderBy", "for", "insert", "values", "returning", "transaction"]) {
     c[m] = vi.fn().mockImplementation(() => c);
   }
   return c;
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -42,12 +52,17 @@ describe("cloneAttachmentsBatch action", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.innerJoin.mockReturnValue(chainable);
+    chainable.leftJoin.mockReturnValue(chainable);
     chainable.orderBy.mockReturnValue(chainable);
     chainable.for.mockReturnValue(chainable);
     chainable.insert.mockReturnValue(chainable);
     chainable.values.mockReturnValue(chainable);
     chainable.returning.mockReturnValue(chainable);
     chainable.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => cb(chainable));
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
   });
 
   it("returns early when given an empty input array", async () => {
@@ -133,7 +148,11 @@ describe("cloneAttachmentsBatch action", () => {
           ownerId: "user-1",
         },
       ])
-      .mockResolvedValueOnce([{ chatUserId: "other-user" }]);
+      .mockResolvedValueOnce([{ chatId: "chat-other" }]);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
 
     const res = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(res).toEqual({
@@ -171,7 +190,7 @@ describe("cloneAttachmentsBatch action", () => {
           ownerId: "user-1",
         },
       ])
-      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+      .mockResolvedValueOnce([{ chatId: "chat-1" }]);
 
     chainable.returning.mockResolvedValueOnce([clonedRow]);
 
@@ -227,7 +246,7 @@ describe("cloneAttachmentsBatch action", () => {
           ownerId: "user-1",
         },
       ])
-      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+      .mockResolvedValueOnce([{ chatId: "chat-1" }]);
     chainable.returning.mockResolvedValueOnce([clonedRow]);
 
     const result = await cloneAttachmentsBatch(["att-1", "att-1"], "msg-1");
@@ -256,7 +275,7 @@ describe("cloneAttachmentsBatch action", () => {
           ownerId: "user-1",
         },
       ])
-      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+      .mockResolvedValueOnce([{ chatId: "chat-1" }]);
 
     const resTotal = await cloneAttachmentsBatch(["att-1"], "msg-1");
     expect(resTotal).toEqual({
@@ -285,7 +304,7 @@ describe("cloneAttachmentsBatch action", () => {
           ownerId: "user-1",
         },
       ])
-      .mockResolvedValueOnce([{ chatUserId: "user-1" }]);
+      .mockResolvedValueOnce([{ chatId: "chat-1" }]);
 
     const resImages = await cloneAttachmentsBatch(["att-img"], "msg-1");
     expect(resImages).toEqual({
@@ -293,6 +312,84 @@ describe("cloneAttachmentsBatch action", () => {
       error: expect.objectContaining({
         code: "INVALID_INPUT",
         message: "Maximum 3 images allowed per message",
+      }),
+    });
+  });
+
+  it("allows cloning source attachments from a readable shared chat (caching per chat) and rejects unreadable ones", async () => {
+    chainable.for
+      .mockResolvedValueOnce([
+        {
+          id: "att-1",
+          key: "a.txt",
+          name: "a.txt",
+          mimeType: "text/plain",
+          size: 10,
+          extractedText: "a",
+          ownerId: "owner-1",
+          chatId: "shared-chat-1",
+        },
+        {
+          id: "att-2",
+          key: "b.txt",
+          name: "b.txt",
+          mimeType: "text/plain",
+          size: 20,
+          extractedText: "b",
+          ownerId: "owner-1",
+          chatId: "shared-chat-1",
+        },
+      ])
+      .mockResolvedValueOnce([{ chatId: "shared-chat-1" }]);
+    chainable.where
+      .mockReturnValueOnce(chainable)
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
+    chainable.returning.mockResolvedValueOnce([
+      { id: "new-1" },
+      { id: "new-2" },
+    ]);
+
+    const okRes = await cloneAttachmentsBatch(["att-1", "att-2"], "msg-1");
+    expect(okRes.ok).toBe(true);
+    expect(mockRequireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "chat",
+      "shared-chat-1",
+      "read",
+    );
+    expect(mockRequireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "chat",
+      "shared-chat-1",
+      "use",
+    );
+
+    // Unreadable shared chat source
+    chainable.for.mockResolvedValueOnce([
+      {
+        id: "att-3",
+        key: "c.txt",
+        name: "c.txt",
+        mimeType: "text/plain",
+        size: 10,
+        extractedText: null,
+        ownerId: "owner-2",
+        chatId: "private-chat",
+      },
+    ]);
+    chainable.where.mockReturnValueOnce(chainable);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+
+    const deniedRes = await cloneAttachmentsBatch(["att-3"], "msg-1");
+    expect(deniedRes).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "FORBIDDEN",
+        message: "Forbidden",
       }),
     });
   });

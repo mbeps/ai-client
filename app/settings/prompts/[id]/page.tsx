@@ -8,6 +8,7 @@ import {
   Globe,
   Settings,
   Shield,
+  Users,
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
@@ -29,12 +30,16 @@ import {
   SidebarTabsContent,
   SidebarTabsList,
 } from "@/components/shared/sidebar-tabs";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
+import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { Form } from "@/components/ui/form";
 import { PROMPTS } from "@/config/prompts";
 import { ROUTES } from "@/config/routes";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 
@@ -118,6 +123,18 @@ export default function PromptDetailPage() {
     notFound();
   }
 
+  const role = prompt.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "prompt", "update");
+  const activeTab =
+    !isOwner &&
+    (tab === "scope" ||
+      tab === "export" ||
+      tab === "sharing" ||
+      tab === "danger")
+      ? "details"
+      : tab;
+
   const handleSave = async (values: PromptFormValues) => {
     setSavingSettings(true);
     try {
@@ -128,7 +145,14 @@ export default function PromptDetailPage() {
         projectIds: values.projectIds,
         agentIds: values.agentIds,
       };
-      const res = await updatePrompt(promptId, trimmedValues);
+      const payload = isOwner
+        ? trimmedValues
+        : {
+            title: trimmedValues.title,
+            shortcut: trimmedValues.shortcut,
+            content: trimmedValues.content,
+          };
+      const res = await updatePrompt(promptId, payload);
       if (!res.ok) {
         toast.error(res.error.message || "Failed to save prompt");
         return;
@@ -169,74 +193,127 @@ export default function PromptDetailPage() {
         icon={<Command className="text-primary h-8 w-8" />}
         title={prompt.title}
         description={`Edit shortcut: ${prompt.shortcut}`}
+        action={!isOwner ? <SharedByBadge access={prompt.access} /> : undefined}
       />
 
+      {!isOwner && prompt.access && (
+        <div className="mt-4">
+          <SharedResourceBanner
+            kind="prompt"
+            id={prompt.id}
+            access={prompt.access}
+            onLeft={() => {
+              void loadPrompts();
+              router.push(ROUTES.SETTINGS.PROMPTS.path);
+            }}
+          />
+        </div>
+      )}
+
       <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(handleSave, () =>
-            toast.error("Please check the prompt fields on each tab"),
-          )}
+        <SidebarTabs
+          value={activeTab}
+          onValueChange={setTab}
+          className="mt-6 w-full"
         >
-          <SidebarTabs
-            value={tab}
-            onValueChange={setTab}
-            className="mt-6 w-full"
-          >
-            <SidebarTabsList
-              items={[
-                {
-                  value: "details",
-                  label: "Details",
-                  icon: <Settings className="mr-2 h-4 w-4" />,
-                },
-                {
-                  value: "content",
-                  label: "Prompt",
-                  icon: <FileText className="mr-2 h-4 w-4" />,
-                },
-                {
-                  value: "scope",
-                  label: "Scope",
-                  icon: <Globe className="mr-2 h-4 w-4" />,
-                },
-                {
-                  value: "export",
-                  label: "Export",
-                  icon: <Download className="mr-2 h-4 w-4" />,
-                },
-                {
-                  value: "danger",
-                  label: "Danger Zone",
-                  icon: <Shield className="mr-2 h-4 w-4" />,
-                },
-              ]}
-            />
+          <SidebarTabsList
+            items={[
+              {
+                value: "details",
+                label: "Details",
+                icon: <Settings className="mr-2 h-4 w-4" />,
+              },
+              {
+                value: "content",
+                label: "Prompt",
+                icon: <FileText className="mr-2 h-4 w-4" />,
+              },
+              ...(isOwner
+                ? [
+                    {
+                      value: "scope",
+                      label: "Scope",
+                      icon: <Globe className="mr-2 h-4 w-4" />,
+                    },
+                    {
+                      value: "sharing",
+                      label: "Sharing",
+                      icon: <Users className="mr-2 h-4 w-4" />,
+                    },
+                    {
+                      value: "export",
+                      label: "Export",
+                      icon: <Download className="mr-2 h-4 w-4" />,
+                    },
+                    {
+                      value: "danger",
+                      label: "Danger Zone",
+                      icon: <Shield className="mr-2 h-4 w-4" />,
+                    },
+                  ]
+                : []),
+            ]}
+          />
 
-            <SidebarTabsContent value="details">
-              <PromptDetailsTab form={form} isSubmitting={savingSettings} />
-            </SidebarTabsContent>
+          <SidebarTabsContent value="details">
+            <form
+              onSubmit={form.handleSubmit(handleSave, () =>
+                toast.error("Please check the prompt fields on each tab"),
+              )}
+            >
+              <PromptDetailsTab
+                form={form}
+                isSubmitting={savingSettings}
+                disabled={!canUpdate}
+              />
+            </form>
+          </SidebarTabsContent>
 
-            <SidebarTabsContent value="content">
+          <SidebarTabsContent value="content">
+            <form
+              onSubmit={form.handleSubmit(handleSave, () =>
+                toast.error("Please check the prompt fields on each tab"),
+              )}
+            >
               <PromptContentTab
                 form={form}
                 placeholderContent={
                   PROMPTS.UI.EXAMPLES.PROMPT_CONTENT_PLACEHOLDER_EDIT
                 }
                 isSubmitting={savingSettings}
+                disabled={!canUpdate}
               />
-            </SidebarTabsContent>
+            </form>
+          </SidebarTabsContent>
 
+          {isOwner && (
             <SidebarTabsContent value="scope">
-              <PromptScopeTab form={form} isSubmitting={savingSettings} />
+              <form
+                onSubmit={form.handleSubmit(handleSave, () =>
+                  toast.error("Please check the prompt fields on each tab"),
+                )}
+              >
+                <PromptScopeTab form={form} isSubmitting={savingSettings} />
+              </form>
             </SidebarTabsContent>
+          )}
 
+          {isOwner && (
+            <SidebarTabsContent value="sharing">
+              <SharingPanel kind="prompt" id={prompt.id} />
+            </SidebarTabsContent>
+          )}
+
+          {isOwner && (
             <SidebarTabsContent value="export">
               <PromptExportTab
                 promptId={prompt.id}
                 promptTitle={prompt.title}
               />
             </SidebarTabsContent>
+          )}
 
+          {isOwner && (
             <SidebarTabsContent value="danger">
               <DangerZoneCard
                 description="Irreversible actions for this prompt."
@@ -247,8 +324,8 @@ export default function PromptDetailPage() {
                 isDeleting={deleting}
               />
             </SidebarTabsContent>
-          </SidebarTabs>
-        </form>
+          )}
+        </SidebarTabs>
       </Form>
     </PageContainer>
   );

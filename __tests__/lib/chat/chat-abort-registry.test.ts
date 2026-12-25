@@ -139,8 +139,10 @@ describe("chatAbortRegistry", () => {
   describe("has", () => {
     it("returns true when a controller is registered and active", () => {
       expect(chatAbortRegistry.has("chat-a")).toBe(false);
-      chatAbortRegistry.register("chat-a");
+      expect(chatAbortRegistry.getInitiatorUserId("chat-a")).toBeUndefined();
+      chatAbortRegistry.register("chat-a", "user-1");
       expect(chatAbortRegistry.has("chat-a")).toBe(true);
+      expect(chatAbortRegistry.getInitiatorUserId("chat-a")).toBe("user-1");
     });
 
     it("returns false after controller is aborted or deleted", () => {

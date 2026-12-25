@@ -28,24 +28,37 @@ import type { Chat } from "@/types/chat/chat";
  */
 interface ChatsClientProps {
   initialChats: Chat[];
+  initialSharedChats?: Chat[];
 }
 
 const CHAT_FILTERS = ["all", "project", "agent", "workflow", "none"] as const;
+const CHAT_SCOPES = ["mine", "shared", "all"] as const;
 
 /**
  * Client-side component for the chat list page.
  * Manages search, filtering, and optimistic updates via the Zustand store.
  * Uses the shared ResourceListPage for a consistent layout.
  *
- * @param props.initialChats - The list of chats from the server.
+ * @param props.initialChats - The list of owned chats from the server.
+ * @param props.initialSharedChats - The list of chats shared with the user.
  */
-export function ChatsClient({ initialChats }: ChatsClientProps) {
+export function ChatsClient({
+  initialChats,
+  initialSharedChats = [],
+}: ChatsClientProps) {
   const { chats: storeChats, upsertChats } = useAppStore(
     useShallow((s) => ({ chats: s.chats, upsertChats: s.upsertChats })),
   );
   const [filter, setFilter] = useQueryState(
     "filter",
     parseAsStringLiteral(CHAT_FILTERS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
+  const [scope, setScope] = useQueryState(
+    "scope",
+    parseAsStringLiteral(CHAT_SCOPES).withDefault("mine").withOptions({
       shallow: true,
       history: "replace",
     }),
@@ -60,8 +73,14 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
   }, [initialChats, upsertChats]);
 
   const storeChatValues = Object.values(storeChats);
-  const allChats =
+  const ownChats =
     hasHydrated || storeChatValues.length > 0 ? storeChatValues : initialChats;
+  const allChats =
+    scope === "mine"
+      ? ownChats
+      : scope === "shared"
+        ? initialSharedChats
+        : [...ownChats, ...initialSharedChats];
 
   const customFilterFn = (chat: Chat) => {
     const resolvedAgentId = chat.agentId;
@@ -87,10 +106,18 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
         renderCard={(chat) => (
           <ChatCard
             chat={chat}
-            onViewForks={chat.workflowId ? undefined : () => setForksChat(chat)}
+            onViewForks={
+              chat.workflowId || chat.access
+                ? undefined
+                : () => setForksChat(chat)
+            }
           />
         )}
-        emptyStateMessage="No chats yet. Start a new conversation from the home page."
+        emptyStateMessage={
+          scope === "shared"
+            ? "No chats have been shared with you yet."
+            : "No chats yet. Start a new conversation from the home page."
+        }
         searchPlaceholder="Search chats..."
         action={
           <Button asChild className="w-full md:w-auto">
@@ -108,27 +135,54 @@ export function ChatsClient({ initialChats }: ChatsClientProps) {
         }
         customFilterFn={customFilterFn}
         extraFilters={
-          <Select
-            value={filter}
-            onValueChange={(value) => {
-              if (
-                CHAT_FILTERS.includes(value as (typeof CHAT_FILTERS)[number])
-              ) {
-                setFilter(value as (typeof CHAT_FILTERS)[number]);
-              }
-            }}
-          >
-            <SelectTrigger className="w-full md:w-[180px]">
-              <SelectValue placeholder="Filter" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Chats</SelectItem>
-              <SelectItem value="project">In Projects</SelectItem>
-              <SelectItem value="agent">With Agents</SelectItem>
-              <SelectItem value="workflow">In Workflows</SelectItem>
-              <SelectItem value="none">Standalone</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
+            <Select
+              value={scope}
+              onValueChange={(value) => {
+                if (
+                  CHAT_SCOPES.includes(value as (typeof CHAT_SCOPES)[number])
+                ) {
+                  setScope(value as (typeof CHAT_SCOPES)[number]);
+                }
+              }}
+            >
+              <SelectTrigger
+                className="w-full md:w-[150px]"
+                aria-label="Chat scope"
+              >
+                <SelectValue placeholder="Scope" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mine">My Chats</SelectItem>
+                <SelectItem value="shared">Shared with me</SelectItem>
+                <SelectItem value="all">All</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={filter}
+              onValueChange={(value) => {
+                if (
+                  CHAT_FILTERS.includes(value as (typeof CHAT_FILTERS)[number])
+                ) {
+                  setFilter(value as (typeof CHAT_FILTERS)[number]);
+                }
+              }}
+            >
+              <SelectTrigger
+                className="w-full md:w-[180px]"
+                aria-label="Chat filter"
+              >
+                <SelectValue placeholder="Filter" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Chats</SelectItem>
+                <SelectItem value="project">In Projects</SelectItem>
+                <SelectItem value="agent">With Agents</SelectItem>
+                <SelectItem value="workflow">In Workflows</SelectItem>
+                <SelectItem value="none">Standalone</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         }
       />
       {forksChat && (

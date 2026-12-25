@@ -3,6 +3,7 @@ import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { ArtifactType } from "@/types/config/artifacts";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
 import type { SkillMode } from "@/types/schemas/skill/skill-config";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
@@ -388,6 +389,8 @@ export interface WorkflowItem {
   hasManualTrigger?: boolean;
   hasWebhookTrigger?: boolean;
   hasScheduleTrigger?: boolean;
+  /** Present only when accessed via a share grant; absent for owned workflows. */
+  access?: SharedAccess;
   createdAt: Date;
   updatedAt: Date;
 }

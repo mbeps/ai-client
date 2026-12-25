@@ -1,20 +1,24 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { NoModelsAlertBanner } from "@/components/shared/no-models-alert-banner";
 import { PageContainer } from "@/components/shared/page-container";
+import { SharedResourceBanner } from "@/components/sharing/shared-resource-banner";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { useWorkflowEditor } from "@/components/workflows/editor/use-workflow-editor";
 import { WorkflowEditorHeader } from "@/components/workflows/editor/workflow-editor-header";
 import { WorkflowEditorTabs } from "@/components/workflows/editor/workflow-editor-tabs";
+import { ROUTES } from "@/config/routes";
 import { useApiError } from "@/hooks/use-api-error";
+import { can } from "@/lib/permissions/can";
 
 /**
  * Full-width visual DAG workflow editor page supporting creation, graph editing, and execution.
  */
 export default function WorkflowEditorPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params.id as string;
   const isNew = id === "new";
   const { handleApiError } = useApiError();
@@ -34,6 +38,12 @@ export default function WorkflowEditorPage() {
   );
 
   const editor = useWorkflowEditor({ id, isNew, handleApiError });
+  const role = editor.access?.role ?? "owner";
+  const canEdit = can(role, "workflow", "update");
+  const canRun = can(role, "workflow", "use");
+  const isSharedWithMe = Boolean(
+    !isNew && editor.access && editor.access.role !== "owner",
+  );
 
   if (editor.isLoading) {
     return <EntityDetailSkeleton />;
@@ -50,6 +60,9 @@ export default function WorkflowEditorPage() {
         isNew={isNew}
         name={editor.name}
         nodeCount={editor.nodes.length}
+        access={editor.access}
+        canRun={canRun}
+        canSave={canEdit}
         runDialogOpen={editor.runDialogOpen}
         onRunDialogOpenChange={editor.setRunDialogOpen}
         requiresFileUpload={editor.requiresFileUpload}
@@ -67,6 +80,17 @@ export default function WorkflowEditorPage() {
         disabledSave={editor.isSaving || editor.hasNoModels}
       />
 
+      {isSharedWithMe && editor.access && (
+        <div className="px-6 pt-3">
+          <SharedResourceBanner
+            kind="workflow"
+            id={id}
+            access={editor.access}
+            onLeft={() => router.push(ROUTES.WORKFLOWS.AUTOMATIONS.path)}
+          />
+        </div>
+      )}
+
       {editor.hasNoModels && (
         <div className="px-6 pt-3">
           <NoModelsAlertBanner message="No chat models configured. Configure a provider before running AI workflow nodes." />
@@ -78,6 +102,7 @@ export default function WorkflowEditorPage() {
         onActiveTabChange={setActiveTab}
         isNew={isNew}
         workflowId={id}
+        access={editor.access}
         nodes={editor.nodes}
         edges={editor.edges}
         onNodesChange={editor.setNodes}

@@ -9,4 +9,5 @@ import type { PromptFormValues } from "@/types/components/prompt/prompt-form";
 export interface PromptDetailsTabProps {
   form: UseFormReturn<PromptFormValues>;
   isSubmitting?: boolean;
+  disabled?: boolean;
 }

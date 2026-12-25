@@ -39,6 +39,15 @@ const chainable = vi.hoisted(() => {
 });
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn().mockResolvedValue({
@@ -173,6 +182,21 @@ describe("ingestKbDocument action", () => {
       statusMessage: "Prev err",
       ingestSteps: snapshotSteps,
       updatedAt: expect.any(Date),
+    });
+  });
+
+  it("returns access error when caller lacks update access on the KB", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+
+    const result = await ingestKbDocument(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
     });
   });
 });

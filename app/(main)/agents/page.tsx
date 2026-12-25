@@ -5,12 +5,14 @@ import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { AgentCard } from "@/components/agent/agent-card";
 import { ResourceListPage } from "@/components/shared/resource-list-page";
+import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Agent } from "@/types/agent/agent";
+import type { ResourceScope } from "@/types/sharing/resource-scope";
 
 const AGENT_FILTER_TABS = [
   "all",
@@ -19,6 +21,8 @@ const AGENT_FILTER_TABS = [
   "leaf",
   "built-in",
 ] as const;
+
+const SCOPE_OPTIONS = ["all", "mine", "shared"] as const;
 
 type AgentFilterTab = (typeof AGENT_FILTER_TABS)[number];
 
@@ -58,6 +62,13 @@ export default function AgentsPage() {
       history: "replace",
     }),
   );
+  const [scope, setScope] = useQueryState(
+    "scope",
+    parseAsStringLiteral(SCOPE_OPTIONS).withDefault("all").withOptions({
+      shallow: true,
+      history: "replace",
+    }),
+  );
 
   return (
     <ResourceListPage
@@ -70,21 +81,35 @@ export default function AgentsPage() {
       searchPlaceholder="Search agents..."
       isLoading={isLoading && agents.length === 0}
       extraFilters={
-        <Tabs
-          className="max-md:max-w-full max-md:min-w-0"
-          value={filterTab}
-          onValueChange={(v) => setFilterTab(v as AgentFilterTab)}
-        >
-          <TabsList className="max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="my">My Agents</TabsTrigger>
-            <TabsTrigger value="orchestrators">Orchestrators</TabsTrigger>
-            <TabsTrigger value="leaf">Subagents</TabsTrigger>
-            <TabsTrigger value="built-in">Built-in</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-wrap items-center gap-2">
+          <ScopeFilterTabs
+            value={scope}
+            onValueChange={(next: ResourceScope) => void setScope(next)}
+          />
+          <Tabs
+            className="max-md:max-w-full max-md:min-w-0"
+            value={filterTab}
+            onValueChange={(v) => setFilterTab(v as AgentFilterTab)}
+          >
+            <TabsList className="max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="my">My Agents</TabsTrigger>
+              <TabsTrigger value="orchestrators">Orchestrators</TabsTrigger>
+              <TabsTrigger value="leaf">Subagents</TabsTrigger>
+              <TabsTrigger value="built-in">Built-in</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       }
-      customFilterFn={(agent) => matchesAgentFilter(agent, filterTab)}
+      customFilterFn={(agent) => {
+        const matchesScope =
+          scope === "mine"
+            ? !agent.access && !agent.isBuiltIn
+            : scope === "shared"
+              ? Boolean(agent.access)
+              : true;
+        return matchesScope && matchesAgentFilter(agent, filterTab);
+      }}
       action={
         <Button asChild className="w-full md:w-auto">
           <Link href={ROUTES.AGENTS.new}>

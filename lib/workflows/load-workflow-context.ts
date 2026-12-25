@@ -51,7 +51,10 @@ interface NodeContextOverride {
 }
 
 interface LoadWorkflowContextArgs {
+  /** Acting user running the workflow (models, MCP servers, artifacts, UI templates). */
   userId: string;
+  /** Workflow owner whose config (KBs, skills, linked subagents) is resolved. Defaults to `userId`. */
+  ownerId?: string;
   workflowRow: {
     id: string;
     name: string;
@@ -190,17 +193,23 @@ function hasInteractiveUiNode(
  */
 export async function loadWorkflowContext({
   userId,
+  ownerId,
   workflowRow,
   nodes,
   modelOverride,
   nodeOverride,
 }: LoadWorkflowContextArgs) {
+  const configOwnerId = ownerId ?? userId;
   const model = modelOverride ?? workflowRow.modelId ?? null;
   const reasoningEffort =
     nodeOverride?.reasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
 
   const providerPromise = model
-    ? resolveProvider(userId, model, reasoningEffort)
+    ? configOwnerId !== userId
+      ? resolveProvider(userId, model, reasoningEffort).catch(() =>
+          resolveDefaultChatProvider(userId, reasoningEffort),
+        )
+      : resolveProvider(userId, model, reasoningEffort)
     : resolveDefaultChatProvider(userId, reasoningEffort);
 
   const skillMode: SkillMode =
@@ -218,7 +227,7 @@ export async function loadWorkflowContext({
           .select()
           .from(skill)
           .where(
-            and(eq(skill.userId, userId), eq(skill.enabled, true)),
+            and(eq(skill.userId, configOwnerId), eq(skill.enabled, true)),
           ) as Promise<SkillRow[]>);
 
   const effectiveSubagentIds =
@@ -227,7 +236,7 @@ export async function loadWorkflowContext({
       : workflowRow.subagentIds;
   const linkedSubagentsPromise =
     effectiveSubagentIds && effectiveSubagentIds.length > 0
-      ? resolveLinkedSubagents(userId, effectiveSubagentIds)
+      ? resolveLinkedSubagents(configOwnerId, effectiveSubagentIds)
       : Promise.resolve([] as Agent[]);
 
   const [allServers, resolvedProvider, userSkills, rawLinkedSubagents] =
@@ -242,7 +251,7 @@ export async function loadWorkflowContext({
     nodeOverride?.knowledgeBaseIds && nodeOverride.knowledgeBaseIds.length > 0
       ? nodeOverride.knowledgeBaseIds
       : (workflowRow.knowledgeBaseIds ?? []);
-  const readyOwnedKbSet = await resolveReadyOwnedKbIds(userId, [
+  const readyOwnedKbSet = await resolveReadyOwnedKbIds(configOwnerId, [
     ...rawStepKbIds,
     ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
   ]);
@@ -284,7 +293,7 @@ export async function loadWorkflowContext({
 
   const [kbContext, registeredMcp] = await Promise.all([
     fetchWorkflowKbContext({
-      userId,
+      userId: configOwnerId,
       workflowRow,
       readyKbIds: readyStepKbIds,
     }),
@@ -345,7 +354,12 @@ export async function loadWorkflowContext({
         : undefined;
     Object.assign(
       mcpTools,
-      registerKnowledgebaseTool(readyStepKbIds, true, userId, kbSubagentConfig),
+      registerKnowledgebaseTool(
+        readyStepKbIds,
+        true,
+        configOwnerId,
+        kbSubagentConfig,
+      ),
     );
     toolSourceMap.search_knowledge_base = "System";
   }

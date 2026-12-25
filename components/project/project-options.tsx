@@ -1,26 +1,36 @@
 "use client";
-import { Download, Edit2, Trash2 } from "lucide-react";
+import { Download, Edit2, LogOut, Trash2 } from "lucide-react";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { renameProject } from "@/actions/projects/rename-project";
 import { BaseEntityOptions } from "@/components/shared/base-entity-options";
+import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
+import { can } from "@/lib/permissions/can";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Project } from "@/types/project/project";
+import type { Role } from "@/types/sharing/role";
 
 /**
- * Dropdown/Drawer menu with Rename and Delete options for projects.
- * Uses useEntityOptions hook for shared dialog state and direct Server Actions for mutations.
- * Responsive design: renders as Popover on desktop, Drawer on mobile via useIsMobile.
+ * Dropdown/Drawer menu with role-gated actions for projects.
+ * Owners see Rename, Export, and Delete; editors see Rename and Leave share;
+ * viewers and users see Leave share.
  *
- * @param props.project - Project entity with id and name.
- * @returns Menu with action items, rename dialog, and delete confirmation dialog.
- * @see useEntityOptions for dialog and action state management.
- * @see ResponsiveMenu for responsive menu wrapper.
+ * @param props.project - Project entity with id, name, and optional shared access.
  */
 export function ProjectOptions({ project }: { project: Project }) {
   const loadProjects = useAppStore((state) => state.loadProjects);
+  const { leaveShare, isLeaving } = useLeaveShare({
+    kind: "project",
+    id: project.id,
+    label: "project",
+    onLeft: () => void loadProjects(),
+  });
+
+  const role: Role = project.access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canUpdate = can(role, "project", "update");
 
   const {
     isMobile,
@@ -42,27 +52,45 @@ export function ProjectOptions({ project }: { project: Project }) {
   });
 
   const items = [
-    {
-      label: "Rename Project",
-      icon: <Edit2 className="mr-2 h-4 w-4" />,
-      onClick: () => setShowRename(true),
-    },
-    {
-      label: "Export Project",
-      icon: <Download className="mr-2 h-4 w-4" />,
-      onClick: () =>
-        void exportEntityToJson(
-          { sections: ["projects"], filters: { projectIds: [project.id] } },
-          "project",
-          project.name,
-        ),
-    },
-    {
-      label: "Delete Project",
-      icon: <Trash2 className="mr-2 h-4 w-4" />,
-      onClick: () => setShowDelete(true),
-      isDestructive: true,
-    },
+    ...(canUpdate
+      ? [
+          {
+            label: "Rename Project",
+            icon: <Edit2 className="mr-2 h-4 w-4" />,
+            onClick: () => setShowRename(true),
+          },
+        ]
+      : []),
+    ...(isOwner
+      ? [
+          {
+            label: "Export Project",
+            icon: <Download className="mr-2 h-4 w-4" />,
+            onClick: () =>
+              void exportEntityToJson(
+                {
+                  sections: ["projects"],
+                  filters: { projectIds: [project.id] },
+                },
+                "project",
+                project.name,
+              ),
+          },
+          {
+            label: "Delete Project",
+            icon: <Trash2 className="mr-2 h-4 w-4" />,
+            onClick: () => setShowDelete(true),
+            isDestructive: true,
+          },
+        ]
+      : [
+          {
+            label: isLeaving ? "Leaving..." : "Leave share",
+            icon: <LogOut className="mr-2 h-4 w-4" />,
+            onClick: () => void leaveShare(),
+            isDestructive: true,
+          },
+        ]),
   ];
 
   return (

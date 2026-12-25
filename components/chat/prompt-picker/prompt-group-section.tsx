@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { SharedByBadge } from "@/components/sharing/shared-by-badge";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,9 @@ export function PromptCardItem({
             </Badge>
           )}
         </div>
+        {!item.isMcp && "access" in item && item.access && (
+          <SharedByBadge access={item.access} />
+        )}
         {"description" in item && item.description ? (
           <p className="text-muted-foreground line-clamp-2 text-xs">
             {item.description}

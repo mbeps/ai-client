@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { MAX_IMAGE_SIZE_BYTES } from "@/config/attachments";
 import { db } from "@/drizzle/db";
 import { attachment, message } from "@/drizzle/schemas/chat-schema";
 import { classifyAttachmentType } from "@/lib/attachments/classify-attachment-type";
-import { findOwnedChat } from "@/lib/chat/find-owned-chat";
 import { ChatNotFoundError } from "@/lib/chat/load-chat-context";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { downloadObject } from "@/lib/storage/download-object";
 import { getPresignedUrl } from "@/lib/storage/get-presigned-url";
 import type {
@@ -39,10 +39,10 @@ export async function loadThreadFromDb(
 ): Promise<ThreadMessage[]> {
   const resolveImages = options?.resolveImages ?? true;
 
-  // 1. Ownership check — a missing row means "not yours or doesn't exist"
-  const chatRow = await findOwnedChat(chatId, userId);
+  // 1. Access check — caller needs read access to the chat
+  const accessResult = await requireAccess(userId, "chat", chatId, "read");
 
-  if (!chatRow) throw new ChatNotFoundError(chatId);
+  if (!accessResult.ok) throw new ChatNotFoundError(chatId);
 
   // 2. All messages for the chat (branch walk happens in memory)
   const rows = await db
@@ -75,7 +75,7 @@ export async function loadThreadFromDb(
   }
   branch.reverse();
 
-  // 4. Attachments for branch messages, scoped to the requesting user
+  // 4. Attachments for all branch messages (chat read access already verified)
   const messageIds = branch.map((m) => m.id);
   const attRows = await db
     .select({
@@ -87,12 +87,7 @@ export async function loadThreadFromDb(
       extractedText: attachment.extractedText,
     })
     .from(attachment)
-    .where(
-      and(
-        inArray(attachment.messageId, messageIds),
-        eq(attachment.userId, userId),
-      ),
-    );
+    .where(inArray(attachment.messageId, messageIds));
 
   const roleByMessageId = new Map(branch.map((m) => [m.id, m.role]));
   const byMessage = new Map<string, ThreadAttachment[]>();

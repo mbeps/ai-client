@@ -20,6 +20,10 @@ export async function abortChatStream(
   chatId: string,
   userId: string,
 ): Promise<boolean> {
+  // Capture initiator before abort() deletes the entry so Inngest cancelOn matches
+  // even when a chat owner or editor stops a collaborator's active run.
+  const cancelUserId = chatAbortRegistry.getInitiatorUserId(chatId) ?? userId;
+
   // 1. Immediately abort the active stream in Node.js (< 1ms)
   const abortedLocally = chatAbortRegistry.abort(chatId);
 
@@ -42,7 +46,7 @@ export async function abortChatStream(
   try {
     await inngest.send({
       name: "chat/response.cancel",
-      data: { chatId, userId },
+      data: { chatId, userId: cancelUserId },
     });
   } catch (inngestErr) {
     log.warn("Failed to send cancel event to Inngest: {err}", {

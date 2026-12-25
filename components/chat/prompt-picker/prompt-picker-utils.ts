@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions/can";
 import type {
   PromptGroup,
   PromptScopeContext,
@@ -31,6 +32,9 @@ export function filterAccessiblePrompts(
   const allowedSet = new Set(allowedPromptIds);
 
   return prompts.filter((p) => {
+    if (p.access && !can(p.access.role, "prompt", "use")) {
+      return false;
+    }
     const targetAgentIds = p.agentIds ?? [];
     const isProjectScoped = Boolean(
       projectId && p.projectIds?.includes(projectId),

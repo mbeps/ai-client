@@ -332,6 +332,7 @@ describe("loadChatExecutionResources", () => {
       undefined,
       ["sub-1"],
       expect.any(Promise),
+      undefined,
     );
     const passedMemoryEnabled = mockLoadChatContext.mock.calls[0][7] as Promise<boolean>;
     await expect(passedMemoryEnabled).resolves.toBe(false);

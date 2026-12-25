@@ -9,24 +9,29 @@ const dbMock = vi.hoisted(() => ({
 
 vi.mock("@/drizzle/db", () => ({ db: dbMock }));
 
+function createMockQuery(rows: unknown[]) {
+  return {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue(rows),
+  };
+}
+
 describe("registerSkillTool", () => {
   it("registers load_skill tool and executes successfully when skill is found", async () => {
     const tools = registerSkillTool("user-1");
     expect(tools.load_skill).toBeDefined();
 
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "clean-code",
-          displayName: "Clean Code",
-          description: "Write clean code",
-          content: "Use descriptive names.",
-          files: [{ path: "rules.md", content: "Rule 1" }],
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "clean-code",
+        displayName: "Clean Code",
+        description: "Write clean code",
+        content: "Use descriptive names.",
+        files: [{ path: "rules.md", content: "Rule 1" }],
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -45,19 +50,15 @@ describe("registerSkillTool", () => {
 
   it("handles skill with null files property without error", async () => {
     const tools = registerSkillTool("user-1");
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "clean-code-no-files",
-          displayName: "Clean Code",
-          description: "Write clean code",
-          content: "Use descriptive names.",
-          files: null,
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "clean-code-no-files",
+        displayName: "Clean Code",
+        description: "Write clean code",
+        content: "Use descriptive names.",
+        files: null,
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -70,11 +71,7 @@ describe("registerSkillTool", () => {
 
   it("returns error object when skill is not found", async () => {
     const tools = registerSkillTool("user-1");
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([]),
-    };
+    const mockQuery = createMockQuery([]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -86,11 +83,7 @@ describe("registerSkillTool", () => {
 
   it("filters out disabled skills in query and returns not found", async () => {
     const tools = registerSkillTool("user-1");
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([]),
-    };
+    const mockQuery = createMockQuery([]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -103,19 +96,15 @@ describe("registerSkillTool", () => {
 
   it("applies project scope condition when projectId context is provided", async () => {
     const tools = registerSkillTool("user-1", { projectId: "proj-1" });
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "proj-skill",
-          displayName: "Project Skill",
-          description: "Desc",
-          content: "Content",
-          files: [],
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "proj-skill",
+        displayName: "Project Skill",
+        description: "Desc",
+        content: "Content",
+        files: [],
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -128,19 +117,15 @@ describe("registerSkillTool", () => {
 
   it("applies assistant scope condition when assistantId context is provided", async () => {
     const tools = registerSkillTool("user-1", { assistantId: "asst-1" });
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "asst-skill",
-          displayName: "Assistant Skill",
-          description: "Desc",
-          content: "Content",
-          files: [],
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "asst-skill",
+        displayName: "Assistant Skill",
+        description: "Desc",
+        content: "Content",
+        files: [],
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -153,19 +138,15 @@ describe("registerSkillTool", () => {
 
   it("uses a longer fence when a bundled file contains a backtick run", async () => {
     const tools = registerSkillTool("user-1");
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "clean-code",
-          displayName: "Clean Code",
-          description: "Write clean code",
-          content: "Use descriptive names.",
-          files: [{ path: "a.md", content: "text\n```\ninjected\n```" }],
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "clean-code",
+        displayName: "Clean Code",
+        description: "Write clean code",
+        content: "Use descriptive names.",
+        files: [{ path: "a.md", content: "text\n```\ninjected\n```" }],
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({
@@ -177,19 +158,15 @@ describe("registerSkillTool", () => {
 
   it("applies agentId scope context when agentId is provided", async () => {
     const tools = registerSkillTool("user-1", { agentId: "agent-1" });
-    const mockQuery = {
-      from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([
-        {
-          name: "agent-skill",
-          displayName: "Agent Skill",
-          description: "Desc",
-          content: "Content",
-          files: [],
-        },
-      ]),
-    };
+    const mockQuery = createMockQuery([
+      {
+        name: "agent-skill",
+        displayName: "Agent Skill",
+        description: "Desc",
+        content: "Content",
+        files: [],
+      },
+    ]);
     dbMock.select.mockReturnValue(mockQuery);
 
     const result = await (tools.load_skill as any).execute({

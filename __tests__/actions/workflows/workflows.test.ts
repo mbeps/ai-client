@@ -7,6 +7,16 @@ vi.mock("@/lib/auth/require-session", () => ({
   requireSession: mockRequireSession,
 }));
 
+const mockRequireAccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+
+const mockListSharedRows = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
+
 const mockFilterOwnedKbIds = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/knowledgebase/filter-owned-kb-ids", () => ({
   filterOwnedKbIds: mockFilterOwnedKbIds,
@@ -134,6 +144,11 @@ describe("Workflow Server Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    mockListSharedRows.mockResolvedValue([]);
     mockFilterOwnedKbIds.mockResolvedValue([]);
     mockValidateTargetSubagentIds.mockResolvedValue({ ok: true, value: undefined });
     mockWithSubagentLinkLock.mockImplementation(
@@ -603,5 +618,80 @@ describe("Workflow Server Actions", () => {
         initialData: { huge: "x".repeat(256 * 1024 + 1) },
       }).success,
     ).toBe(false);
+  });
+
+  it("enforces sharing access checks and strips webhookSecret for non-owners", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+    expect(await getWorkflow(WF_ID)).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "owner-1" },
+    });
+    mockSelectWhere
+      .mockResolvedValueOnce([{ ...sampleRow, userId: "owner-1" }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ name: "Alex" }]);
+    const sharedGet = await getWorkflow(WF_ID);
+    expect(sharedGet.ok).toBe(true);
+    if (sharedGet.ok) {
+      expect(sharedGet.value.webhookSecret).toBeNull();
+      expect(sharedGet.value.access).toEqual({
+        role: "viewer",
+        ownerId: "owner-1",
+        ownerName: "Alex",
+      });
+    }
+
+    mockSelectLimit.mockResolvedValueOnce([]);
+    mockListSharedRows.mockResolvedValueOnce([
+      {
+        entity: { ...sampleRow, userId: "owner-1" },
+        access: { role: "user", ownerId: "owner-1", ownerName: "Alex" },
+      },
+    ]);
+    mockSelectWhere.mockResolvedValueOnce([]);
+    const sharedList = await listWorkflows();
+    expect(sharedList.ok).toBe(true);
+    if (sharedList.ok) {
+      expect(sharedList.value).toHaveLength(1);
+      expect(sharedList.value[0].access).toEqual({
+        role: "user",
+        ownerId: "owner-1",
+        ownerName: "Alex",
+      });
+      expect("webhookSecret" in sharedList.value[0]).toBe(false);
+    }
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer", ownerId: "owner-missing" },
+    });
+    mockSelectWhere
+      .mockResolvedValueOnce([{ ...sampleRow, userId: "owner-missing" }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const unknownOwnerGet = await getWorkflow(WF_ID);
+    expect(unknownOwnerGet.ok).toBe(true);
+    if (unknownOwnerGet.ok) {
+      expect(unknownOwnerGet.value.access?.ownerName).toBe("Unknown");
+    }
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
+    expect(await renameWorkflow(WF_ID, { name: "No" })).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
   });
 });

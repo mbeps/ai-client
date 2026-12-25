@@ -54,4 +54,6 @@ export interface RunKbSubagentParams {
   contextWindow?: number;
   /** Optional cancellation signal to terminate subagent execution. */
   abortSignal?: AbortSignal;
+  /** Owner-configured KB IDs already authorized via parent project/agent/chat config. */
+  trustedConfigKbIds?: readonly string[];
 }

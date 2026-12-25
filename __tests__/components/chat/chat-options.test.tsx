@@ -7,9 +7,12 @@ import { exportEntityToJson } from "@/lib/data-transfer/export-entity";
 import type { Chat } from "@/types/chat/chat";
 
 const mockPush = vi.fn();
+const mockRefresh = vi.fn();
 const mockRenameChatDb = vi.fn();
 const mockDeleteChatDb = vi.fn();
 const mockDuplicateChatDb = vi.fn();
+const mockRemoveShare = vi.fn();
+let mockSessionUserId: string | undefined = "owner-1";
 const mockSetShowRename = vi.fn();
 const mockSetShowDelete = vi.fn();
 let mockIsMobile = false;
@@ -19,7 +22,34 @@ let lastEntityOptions: {
 } | null = null;
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+}));
+
+vi.mock("@/lib/auth/auth-client", () => ({
+  authClient: {
+    useSession: () => ({
+      data: mockSessionUserId ? { user: { id: mockSessionUserId } } : null,
+    }),
+  },
+}));
+
+vi.mock("@/actions/sharing/remove-share", () => ({
+  removeShare: (...args: unknown[]) => mockRemoveShare(...args),
+}));
+
+vi.mock("@/components/sharing/share-chat-dialog", () => ({
+  ShareChatDialog: ({
+    open,
+    onOpenChange,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) =>
+    open ? (
+      <button type="button" onClick={() => onOpenChange(false)}>
+        Close Share Dialog
+      </button>
+    ) : null,
 }));
 
 vi.mock("sonner", () => ({
@@ -83,6 +113,7 @@ describe("components/chat/chat-options", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsMobile = false;
+    mockSessionUserId = "owner-1";
   });
 
   it("shows an Export Chat submenu on desktop with JSON and Markdown options", async () => {
@@ -189,6 +220,95 @@ describe("components/chat/chat-options", () => {
     await user.click(screen.getByRole("button", { name: "My Chat" }));
     await user.click(screen.getByRole("menuitem", { name: /delete chat/i }));
     expect(mockSetShowDelete).toHaveBeenCalledWith(true);
+  });
+
+  it("opens ShareChatDialog for owners and hides it for workflow chats", async () => {
+    const user = userEvent.setup();
+    render(<ChatOptions chat={baseChat} />);
+
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    await user.click(screen.getByRole("menuitem", { name: /^share$/i }));
+    await user.click(screen.getByRole("button", { name: "Close Share Dialog" }));
+  });
+
+  it("gates menu items for shared viewers and editors and handles leave share", async () => {
+    const user = userEvent.setup();
+    const { toast } = await import("sonner");
+    mockSessionUserId = "grantee-1";
+
+    const viewerChat: Chat = {
+      ...baseChat,
+      access: { role: "viewer", ownerId: "owner-1", ownerName: "Alex" },
+    };
+    const { rerender } = render(<ChatOptions chat={viewerChat} />);
+
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    expect(
+      screen.queryByRole("menuitem", { name: /^share$/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /rename/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /move chat/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /export chat/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /delete chat/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /duplicate to my chats/i }),
+    ).toBeInTheDocument();
+
+    mockRemoveShare.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Leave failed" },
+    });
+    await user.click(screen.getByRole("menuitem", { name: /leave share/i }));
+    expect(toast.error).toHaveBeenCalledWith("Leave failed");
+
+    mockRemoveShare.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "" },
+    });
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    await user.click(screen.getByRole("menuitem", { name: /leave share/i }));
+    expect(toast.error).toHaveBeenCalledWith("Failed to leave chat");
+
+    mockRemoveShare.mockResolvedValueOnce({ ok: true, value: undefined });
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    await user.click(screen.getByRole("menuitem", { name: /leave share/i }));
+    expect(mockRemoveShare).toHaveBeenLastCalledWith({
+      kind: "chat",
+      id: "chat-1",
+      granteeId: "grantee-1",
+    });
+    expect(toast.success).toHaveBeenCalledWith("Left shared chat");
+    expect(mockPush).toHaveBeenCalledWith("/chats");
+    expect(mockRefresh).toHaveBeenCalled();
+
+    // Missing session user id skips removeShare
+    mockSessionUserId = undefined;
+    rerender(<ChatOptions chat={viewerChat} />);
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    await user.click(screen.getByRole("menuitem", { name: /leave share/i }));
+    expect(mockRemoveShare).toHaveBeenCalledTimes(3);
+
+    // Editor can rename but cannot delete or share
+    const editorChat: Chat = {
+      ...baseChat,
+      access: { role: "editor", ownerId: "owner-1", ownerName: "Alex" },
+    };
+    rerender(<ChatOptions chat={editorChat} />);
+    await user.click(screen.getByRole("button", { name: "My Chat" }));
+    expect(
+      screen.getByRole("menuitem", { name: /rename/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /delete chat/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows an error toast when duplicate fails and ignores concurrent clicks", async () => {

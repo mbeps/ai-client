@@ -24,6 +24,7 @@ export function PromptContentTab({
   form,
   placeholderContent = PROMPTS.UI.EXAMPLES.PROMPT_CONTENT_PLACEHOLDER_EDIT,
   isSubmitting,
+  disabled = false,
 }: PromptContentTabProps) {
   return (
     <div className="space-y-6">
@@ -41,12 +42,14 @@ export function PromptContentTab({
           <FormItem>
             <FormLabel>Instructions</FormLabel>
             <FormControl>
-              <MarkdownTabEditor
-                placeholder={placeholderContent}
-                value={field.value}
-                onChange={field.onChange}
-                minHeight="min-h-[300px]"
-              />
+              <div className={disabled ? "pointer-events-none opacity-80" : ""}>
+                <MarkdownTabEditor
+                  placeholder={placeholderContent}
+                  value={field.value}
+                  onChange={field.onChange}
+                  minHeight="min-h-[300px]"
+                />
+              </div>
             </FormControl>
             <FormDescription>
               The instructions that will be injected into your chat.
@@ -56,19 +59,21 @@ export function PromptContentTab({
         )}
       />
 
-      <div className="flex items-center gap-3 pt-2">
-        <Button
-          type="submit"
-          disabled={isSubmitting || !form.formState.isDirty}
-        >
-          <LoadingSwap isLoading={Boolean(isSubmitting)}>
-            <div className="flex items-center">
-              <Save className="mr-2 h-4 w-4" />
-              Save Changes
-            </div>
-          </LoadingSwap>
-        </Button>
-      </div>
+      {!disabled && (
+        <div className="flex items-center gap-3 pt-2">
+          <Button
+            type="submit"
+            disabled={isSubmitting || !form.formState.isDirty}
+          >
+            <LoadingSwap isLoading={Boolean(isSubmitting)}>
+              <div className="flex items-center">
+                <Save className="mr-2 h-4 w-4" />
+                Save Changes
+              </div>
+            </LoadingSwap>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

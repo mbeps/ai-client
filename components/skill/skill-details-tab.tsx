@@ -27,6 +27,8 @@ export function SkillDetailsTab({
   onEnabledChange,
   onSave,
   isSaving,
+  disabled = false,
+  isOwner = true,
 }: SkillDetailsTabProps) {
   const handleSlugChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const sanitized = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -55,6 +57,7 @@ export function SkillDetailsTab({
             id="skill-enabled-switch"
             checked={enabled}
             onCheckedChange={onEnabledChange}
+            disabled={disabled || !isOwner}
             aria-label="Enable skill"
           />
           <Label
@@ -75,6 +78,7 @@ export function SkillDetailsTab({
             value={displayName}
             onChange={(e) => onDisplayNameChange(e.target.value)}
             placeholder={name || "Skill Name"}
+            disabled={disabled}
             aria-label="Skill name"
             className="w-full"
           />
@@ -90,6 +94,7 @@ export function SkillDetailsTab({
               value={name}
               onChange={handleSlugChange}
               placeholder="skill-slug"
+              disabled={disabled || !isOwner}
               aria-label="Skill ID"
               className="max-w-xs font-mono text-sm"
             />
@@ -115,22 +120,25 @@ export function SkillDetailsTab({
             maxLength={SKILL_DESCRIPTION_MAX_LENGTH}
             rows={3}
             placeholder="Add a description for what this skill does and when to use it..."
+            disabled={disabled}
             aria-label="Skill description"
             className="text-muted-foreground resize-none text-sm"
           />
         </div>
       </div>
 
-      <div className="flex items-center gap-3 pt-2">
-        <Button onClick={onSave} disabled={isSaving}>
-          <LoadingSwap isLoading={isSaving}>
-            <div className="flex items-center">
-              <Save className="mr-2 h-4 w-4" />
-              Save Changes
-            </div>
-          </LoadingSwap>
-        </Button>
-      </div>
+      {!disabled && (
+        <div className="flex items-center gap-3 pt-2">
+          <Button onClick={onSave} disabled={isSaving}>
+            <LoadingSwap isLoading={isSaving}>
+              <div className="flex items-center">
+                <Save className="mr-2 h-4 w-4" />
+                Save Changes
+              </div>
+            </LoadingSwap>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

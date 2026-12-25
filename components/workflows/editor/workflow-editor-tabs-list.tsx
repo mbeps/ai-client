@@ -9,21 +9,28 @@ import {
   Network,
   Settings,
   Shield,
+  Users,
   Workflow,
   Wrench,
 } from "lucide-react";
 import { SidebarTabsList } from "@/components/shared/sidebar-tabs";
 import { Badge } from "@/components/ui/badge";
+import { can } from "@/lib/permissions/can";
 import type { WorkflowEditorTabsListProps } from "@/types/components/workflows/editor/workflow-editor-tabs-list";
 
 /**
- * Vertical sidebar tab trigger rail for the ten-tab DAG workflow studio.
+ * Vertical sidebar tab trigger rail for the DAG workflow studio.
  */
 export function WorkflowEditorTabsList({
   isNew,
   nodeCount,
   runCount,
+  access,
 }: WorkflowEditorTabsListProps) {
+  const role = access?.role ?? "owner";
+  const isOwner = role === "owner";
+  const canRun = can(role, "workflow", "use");
+
   return (
     <SidebarTabsList
       className="max-h-full overflow-y-auto max-lg:justify-start"
@@ -47,32 +54,36 @@ export function WorkflowEditorTabsList({
           label: "Global Context",
           icon: <FileText className="mr-2 h-4 w-4" />,
         },
-        {
-          value: "knowledge",
-          label: "Knowledge Bases",
-          icon: <Database className="mr-2 h-4 w-4" />,
-        },
-        {
-          value: "tools",
-          label: "Tools",
-          icon: <Wrench className="mr-2 h-4 w-4" />,
-        },
-        {
-          value: "canvas-config",
-          label: "Canvas",
-          icon: <LayoutPanelLeft className="mr-2 h-4 w-4" />,
-        },
-        {
-          value: "skills",
-          label: "Skills",
-          icon: <BrainCircuit className="mr-2 h-4 w-4" />,
-        },
-        {
-          value: "subagents",
-          label: "Subagents",
-          icon: <Network className="mr-2 h-4 w-4" />,
-        },
-        ...(!isNew
+        ...(isOwner
+          ? [
+              {
+                value: "knowledge",
+                label: "Knowledge Bases",
+                icon: <Database className="mr-2 h-4 w-4" />,
+              },
+              {
+                value: "tools",
+                label: "Tools",
+                icon: <Wrench className="mr-2 h-4 w-4" />,
+              },
+              {
+                value: "canvas-config",
+                label: "Canvas",
+                icon: <LayoutPanelLeft className="mr-2 h-4 w-4" />,
+              },
+              {
+                value: "skills",
+                label: "Skills",
+                icon: <BrainCircuit className="mr-2 h-4 w-4" />,
+              },
+              {
+                value: "subagents",
+                label: "Subagents",
+                icon: <Network className="mr-2 h-4 w-4" />,
+              },
+            ]
+          : []),
+        ...(!isNew && canRun
           ? [
               {
                 value: "runs",
@@ -95,8 +106,13 @@ export function WorkflowEditorTabsList({
           label: "Settings",
           icon: <Settings className="mr-2 h-4 w-4" />,
         },
-        ...(!isNew
+        ...(!isNew && isOwner
           ? [
+              {
+                value: "sharing",
+                label: "Sharing",
+                icon: <Users className="mr-2 h-4 w-4" />,
+              },
               {
                 value: "danger",
                 label: "Danger Zone",

@@ -7,6 +7,8 @@ import { prompt } from "@/drizzle/schemas/prompt-schema";
 import { whereOwner } from "@/lib/db/where-owner";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
+import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import {
@@ -146,31 +148,46 @@ export async function updatePromptForUser(
   }
   const validatedData = dataParsed.data;
 
+  const accessRes = await requireAccess(
+    userId,
+    "prompt",
+    validatedId,
+    "update",
+  );
+  if (!accessRes.ok) {
+    return accessRes;
+  }
+
   const projectIds = validatedData.projectIds
     ? [...new Set(validatedData.projectIds)]
     : undefined;
   const agentIds = validatedData.agentIds
     ? [...new Set(validatedData.agentIds)]
     : undefined;
+
+  const patch: Record<string, unknown> = {};
+  if (validatedData.title !== undefined) patch.title = validatedData.title;
+  if (validatedData.shortcut !== undefined)
+    patch.shortcut = validatedData.shortcut;
+  if (validatedData.content !== undefined)
+    patch.content = validatedData.content;
+  if (projectIds !== undefined) patch.projectIds = projectIds;
+  if (agentIds !== undefined) patch.agentIds = agentIds;
+
+  const permitted = checkPermittedFields("prompt", accessRes.value.role, patch);
+  if (!permitted.ok) {
+    return permitted;
+  }
+
   const scopeCheck = await verifyOwnedScopeIds(userId, projectIds, agentIds);
   if (!scopeCheck.ok) {
     return scopeCheck;
   }
 
-  const updateValues: Record<string, unknown> = { updatedAt: new Date() };
-  if (validatedData.title !== undefined)
-    updateValues.title = validatedData.title;
-  if (validatedData.shortcut !== undefined)
-    updateValues.shortcut = validatedData.shortcut;
-  if (validatedData.content !== undefined)
-    updateValues.content = validatedData.content;
-  if (projectIds !== undefined) updateValues.projectIds = projectIds;
-  if (agentIds !== undefined) updateValues.agentIds = agentIds;
-
   const [row] = await db
     .update(prompt)
-    .set(updateValues)
-    .where(whereOwner(prompt, validatedId, userId))
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(prompt.id, validatedId))
     .returning();
 
   if (!row) {

@@ -79,6 +79,21 @@ vi.mock("@/lib/auth/require-session", () => ({
   }),
 }));
 
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  }),
+);
+const mockListSharedRows = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
+vi.mock("@/lib/permissions/list-shared-rows", () => ({
+  listSharedRows: mockListSharedRows,
+}));
+
 import { createSkill } from "@/actions/skills/create-skill";
 import { deleteSkill } from "@/actions/skills/delete-skill";
 import { getSkill } from "@/actions/skills/get-skill";
@@ -134,6 +149,11 @@ beforeEach(() => {
       userAgent: null,
     },
   } as Awaited<ReturnType<typeof requireSession>>);
+  mockRequireAccess.mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-1" },
+  });
+  mockListSharedRows.mockResolvedValue([]);
 });
 
 describe("createSkill", () => {

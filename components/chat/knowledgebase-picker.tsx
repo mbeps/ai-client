@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
+import { can } from "@/lib/permissions/can";
 import { cn } from "@/lib/utils";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 
@@ -69,8 +70,9 @@ export function KnowledgebasePicker({
     () =>
       knowledgebases.filter(
         (kb) =>
-          kb.name.toLowerCase().includes(search.toLowerCase()) ||
-          kb.description?.toLowerCase().includes(search.toLowerCase()),
+          (!kb.access || can(kb.access.role, "knowledgebase", "use")) &&
+          (kb.name.toLowerCase().includes(search.toLowerCase()) ||
+            kb.description?.toLowerCase().includes(search.toLowerCase())),
       ),
     [knowledgebases, search],
   );

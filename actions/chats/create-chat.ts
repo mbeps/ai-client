@@ -1,14 +1,12 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import { agent } from "@/drizzle/schemas/agent-schema";
 import { chat } from "@/drizzle/schemas/chat-schema";
-import { project } from "@/drizzle/schemas/project-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { createChatSchema } from "@/schemas/chat/chat";
@@ -55,35 +53,26 @@ export const createChat = defineAction(
     const resolvedAgentId = validated.agentId ?? null;
 
     if (validated.projectId) {
-      const [ownedProject] = await db
-        .select({ id: project.id })
-        .from(project)
-        .where(
-          and(
-            eq(project.id, validated.projectId),
-            eq(project.userId, session.user.id),
-          ),
-        );
-      if (!ownedProject) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Project not found",
-        });
+      const projectAccess = await requireAccess(
+        session.user.id,
+        "project",
+        validated.projectId,
+        "use",
+      );
+      if (!projectAccess.ok) {
+        return projectAccess;
       }
     }
 
     if (resolvedAgentId && !resolvedAgentId.startsWith("builtin:")) {
-      const [ownedAgent] = await db
-        .select({ id: agent.id })
-        .from(agent)
-        .where(
-          and(eq(agent.id, resolvedAgentId), eq(agent.userId, session.user.id)),
-        );
-      if (!ownedAgent) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Agent not found",
-        });
+      const agentAccess = await requireAccess(
+        session.user.id,
+        "agent",
+        resolvedAgentId,
+        "use",
+      );
+      if (!agentAccess.ok) {
+        return agentAccess;
       }
     }
 

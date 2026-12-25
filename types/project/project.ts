@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { projectSchema } from "@/schemas/project/project";
+import type { SharedAccess } from "@/types/sharing/shared-access";
 
 /**
  * Represents a workspace that groups related chats with shared system prompts and knowledge bases.
@@ -13,4 +14,6 @@ import type { projectSchema } from "@/schemas/project/project";
  * @see {@link types/chat/chat-row.ts} for chats grouped under this project
  * @author Maruf Bepary
  */
-export type Project = z.infer<typeof projectSchema>;
+export type Project = z.infer<typeof projectSchema> & {
+  access?: SharedAccess;
+};

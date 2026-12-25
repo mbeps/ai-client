@@ -22,7 +22,9 @@ export interface WorkflowStepTools {
 export type WorkflowRunExecutionRow = Omit<
   WorkflowRow,
   "userId" | "webhookSecret" | "createdAt" | "updatedAt"
->;
+> & {
+  userId?: string;
+};
 
 /** Outcome of executing a single node inside a durable Inngest `step.run`. */
 export type NodeStepOutcome =

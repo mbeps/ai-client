@@ -15,6 +15,7 @@ vi.mock("@/lib/inngest/run-service/cancel-inngest-run", () => ({
 // Mock chat abort registry
 const mockChatAbortRegistry = vi.hoisted(() => ({
   abort: vi.fn().mockReturnValue(true),
+  getInitiatorUserId: vi.fn<() => string | undefined>(() => undefined),
 }));
 vi.mock("@/lib/chat/chat-abort-registry", () => ({
   chatAbortRegistry: mockChatAbortRegistry,
@@ -38,12 +39,15 @@ const mockUpdateWhere = vi.hoisted(() =>
 const mockUpdateSet = vi.hoisted(() => vi.fn().mockReturnValue({ where: mockUpdateWhere }));
 const mockUpdate = vi.hoisted(() => vi.fn().mockReturnValue({ set: mockUpdateSet }));
 
-const mockFindOwnedChat = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ id: "chat-xyz" }),
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    ok: true,
+    value: { role: "owner", ownerId: "user-123" },
+  }),
 );
 
-vi.mock("@/lib/chat/find-owned-chat", () => ({
-  findOwnedChat: mockFindOwnedChat,
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
 }));
 
 vi.mock("@/drizzle/db", () => ({
@@ -60,7 +64,11 @@ describe("cancelJob Server Action", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFindOwnedChat.mockResolvedValue({ id: "chat-xyz" });
+    mockRequireAccess.mockResolvedValue({
+      ok: true,
+      value: { role: "owner", ownerId: "user-123" },
+    });
+    mockChatAbortRegistry.getInitiatorUserId.mockReturnValue(undefined);
     mockRequireSession.mockResolvedValue({
       user: mockUser,
       session: { id: "session-abc" },
@@ -159,8 +167,26 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({ ok: true, value: { success: true } });
     });
 
+    it("returns FORBIDDEN when a user-role collaborator tries to cancel another user's run", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "user", ownerId: "owner-1" },
+      });
+      mockChatAbortRegistry.getInitiatorUserId.mockReturnValueOnce("other-user");
+
+      const result = await cancelJob("run-123", { chatId: "shared-chat" });
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "FORBIDDEN" }),
+      });
+      expect(mockChatAbortRegistry.abort).not.toHaveBeenCalled();
+    });
+
     it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
-      mockFindOwnedChat.mockResolvedValueOnce(null);
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
       const result = await cancelJob("run-123", { chatId: "foreign-chat" });
 
       expect(result).toEqual({
@@ -229,8 +255,26 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({ ok: true, value: { success: true } });
     });
 
+    it("returns FORBIDDEN when a user-role collaborator tries to cancel another user's run", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "user", ownerId: "owner-1" },
+      });
+      mockChatAbortRegistry.getInitiatorUserId.mockReturnValueOnce("other-user");
+
+      const result = await cancelJob("run-123", { chatId: "shared-chat" });
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "FORBIDDEN" }),
+      });
+      expect(mockChatAbortRegistry.abort).not.toHaveBeenCalled();
+    });
+
     it("returns NOT_FOUND and does not abort when chatId is not owned by user", async () => {
-      mockFindOwnedChat.mockResolvedValueOnce(null);
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
       const result = await cancelJob("run-123", { chatId: "foreign-chat" });
 
       expect(result).toEqual({
