@@ -570,4 +570,41 @@ describe("renameAgent", () => {
       value: { ...AGENT_ROW, name: "Renamed" },
     });
   });
+
+  it("returns INVALID_INPUT for malformed agent ID", async () => {
+    const res = await renameAgent("not-a-uuid", "Renamed");
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+  });
+
+  it("returns INVALID_INPUT for invalid agent name", async () => {
+    const res = await renameAgent(AGENT_ID, "");
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+    });
+  });
+
+  it("propagates access error when requireAccess fails", async () => {
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
+    const res = await renameAgent(AGENT_ID, "Renamed");
+    expect(res).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Forbidden" },
+    });
+  });
+
+  it("returns NOT_FOUND when agent row is missing on update", async () => {
+    chainable.returning.mockResolvedValueOnce([]);
+    const res = await renameAgent(AGENT_ID, "Renamed");
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: ERROR_CODE.NOT_FOUND }),
+    });
+  });
 });

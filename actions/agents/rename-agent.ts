@@ -1,25 +1,26 @@
 "use server";
 
+import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { isBuiltInAgentId } from "@/config/built-in-agents";
+import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { renameEntityFactory } from "@/lib/factories/rename-entity-factory";
+import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 import { renameAgentSchema } from "@/schemas/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
-const renameCustomAgent = renameEntityFactory<AgentRow>({
-  table: agent,
-  nameSchema: renameAgentSchema.shape.name,
-  kind: "agent",
-});
+const log = getLogger(["app", "actions", "agents"]);
 
 /**
- * Renames a custom Agent owned by the authenticated user.
+ * Renames a custom Agent after verifying update access.
  * Rejects attempts to rename read-only built-in system agents.
  *
  * @param id - UUID of the custom agent to rename.
@@ -29,13 +30,50 @@ const renameCustomAgent = renameEntityFactory<AgentRow>({
 export const renameAgent = defineAction(
   async (id: string, name: string): Promise<Result<AgentRow, CommonError>> => {
     // Authenticate first so anonymous callers cannot probe built-in IDs.
-    await requireSession();
+    const session = await requireSession();
     if (isBuiltInAgentId(id)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: "Built-in agents cannot be modified",
       });
     }
-    return renameCustomAgent(id, name);
+
+    const idParsed = z.uuid().safeParse(id);
+    if (!idParsed.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid entity ID format",
+      });
+    }
+
+    const validatedName = renameAgentSchema.shape.name.parse(name);
+
+    const access = await requireAccess(
+      session.user.id,
+      "agent",
+      idParsed.data,
+      "update",
+    );
+    if (!access.ok) return access;
+
+    const [updated] = await db
+      .update(agent)
+      .set({ name: validatedName, updatedAt: new Date() })
+      .where(eq(agent.id, idParsed.data))
+      .returning();
+
+    if (!updated) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
+
+    log.info("Renamed entity (id: {id})", {
+      id: idParsed.data,
+      userId: session.user.id,
+    });
+
+    return ok(updated as AgentRow);
   },
 );

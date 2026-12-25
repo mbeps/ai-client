@@ -97,6 +97,8 @@ import { deleteDocument } from "@/actions/knowledgebases/delete-document";
 import { listDocuments } from "@/actions/knowledgebases/list-documents";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
 
 const KB_ID = "44444444-4444-4444-8444-444444444444";
@@ -327,6 +329,55 @@ describe("knowledgebase documents and CRUD actions", () => {
 
       expect(resolveEmbeddingMock).not.toHaveBeenCalled();
       expect(result).toEqual({ ok: true, value: createdKb });
+    });
+
+    it("returns INVALID_INPUT when input fails schema validation", async () => {
+      const result = await createKnowledgebase({
+        name: "",
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+      });
+      expect(chainable.insert).not.toHaveBeenCalled();
+    });
+
+    it("returns AppException error when resolveEmbeddingProvider throws AppException", async () => {
+      resolveEmbeddingMock.mockRejectedValueOnce(
+        new AppException({
+          code: ERROR_CODE.CONFIG_ERROR,
+          message: "No embedding provider configured",
+        }),
+      );
+
+      const result = await createKnowledgebase({
+        name: "New KB",
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: ERROR_CODE.CONFIG_ERROR,
+          message: "No embedding provider configured",
+        },
+      });
+    });
+
+    it("maps generic errors from resolveEmbeddingProvider via toAppError", async () => {
+      resolveEmbeddingMock.mockRejectedValueOnce(new Error("Embedding failure"));
+
+      const result = await createKnowledgebase({
+        name: "New KB",
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: ERROR_CODE.INTERNAL,
+          message: expect.any(String),
+        }),
+      });
     });
   });
 

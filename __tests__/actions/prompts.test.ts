@@ -383,13 +383,28 @@ describe("deletePrompt", () => {
     expect(chainable.update).toHaveBeenCalledTimes(2);
   });
 
+  it("returns deletedCount 0 for an empty ID array", async () => {
+    const res = await deletePrompt([]);
+    expect(res).toEqual({ ok: true, value: { deletedCount: 0 } });
+    expect(chainable.transaction).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_INPUT for malformed IDs", async () => {
+    const res = await deletePrompt(["not-a-uuid"]);
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "INVALID_INPUT" }),
+    });
+  });
+
   it("returns NOT_FOUND when prompt does not exist or is not owned", async () => {
     chainable.returning.mockResolvedValueOnce([]);
-    const res = await deletePrompt(VALID_UUID);
+    const res = await deletePrompt([VALID_UUID]);
     expect(res).toEqual({
       ok: false,
       error: expect.objectContaining({ code: "NOT_FOUND" }),
     });
+    expect(chainable.update).not.toHaveBeenCalled();
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
