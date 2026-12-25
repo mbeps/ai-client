@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { encrypt } from "@/lib/encryption/encrypt";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/auth", () => ({
@@ -208,7 +209,7 @@ describe("GET /api/mcp/oauth/callback", () => {
       id: "inst-1",
       enabled: true,
       oauthClientId: "install-client-id",
-      oauthClientSecret: "install-client-secret",
+      oauthClientSecret: encrypt("install-client-secret"),
     });
     mcpAuthMock.mockResolvedValueOnce("AUTHORIZED");
 

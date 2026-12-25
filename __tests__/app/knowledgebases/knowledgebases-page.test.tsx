@@ -1,7 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithNuqs as render } from "@/__tests__/test-utils/nuqs-wrapper";
 import KnowledgebasesPage from "@/app/(main)/knowledgebases/page";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
+import { useAppStore } from "@/lib/store/use-app-store";
 
 const mockListKnowledgebases = vi.hoisted(() => vi.fn());
 const mockGetRagConfig = vi.hoisted(() => vi.fn());
@@ -28,6 +30,8 @@ vi.mock("@/components/knowledgebase/knowledgebase-card", () => ({
 describe("KnowledgebasesPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearHydrationState();
+    useAppStore.getState().resetEntityState();
     mockListKnowledgebases.mockResolvedValue({ ok: true, value: [] });
     mockGetRagConfig.mockResolvedValue({
       ok: true,
@@ -79,27 +83,31 @@ describe("KnowledgebasesPage", () => {
         }),
     );
 
-    const { container } = render(<KnowledgebasesPage />);
-    expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
+    render(<KnowledgebasesPage />);
+    expect(screen.getByTestId("resource-list-skeleton")).toBeInTheDocument();
 
-    resolveList({
-      ok: true,
-      value: [
-        {
-          id: "kb-1",
-          name: "My KB",
-          description: "Desc",
-          documentCount: 0,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          userId: "u1",
-        },
-      ],
+    await act(async () => {
+      resolveList({
+        ok: true,
+        value: [
+          {
+            id: "kb-1",
+            name: "My KB",
+            description: "Desc",
+            documentCount: 0,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            userId: "u1",
+          },
+        ],
+      });
     });
 
     await waitFor(() => {
       expect(screen.getByText("My KB")).toBeInTheDocument();
     });
-    expect(container.querySelector(".animate-pulse")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("resource-list-skeleton"),
+    ).not.toBeInTheDocument();
   });
 });

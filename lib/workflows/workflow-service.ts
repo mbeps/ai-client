@@ -75,11 +75,15 @@ function restoreStoredHttpHeaders(
       return node;
     }
     const storedHeaders = existingHeadersById.get(node.id);
+    /* v8 ignore next 3 -- assertWorkflowNodeReferencesUnchanged guarantees matching http_request headers */
+    if (!storedHeaders) {
+      return node;
+    }
     return {
       ...node,
       data: {
         ...node.data,
-        headers: storedHeaders ?? node.data.headers,
+        headers: storedHeaders,
       },
     };
   });
