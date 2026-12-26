@@ -35,6 +35,7 @@ const URL_TABS = [
   TAB_VALUES.FORGOT_PASSWORD,
 ] as const;
 
+/** Tab values synced to the URL query parameter on the login page. */
 type UrlTab = (typeof URL_TABS)[number];
 
 /**
@@ -77,6 +78,7 @@ export default function LoginPage() {
     setShowEmailVerification(true);
   }
 
+  /** Updates the active login tab, syncing URL-backed tabs while keeping email verification local. */
   function handleTabChange(next: string) {
     if (next === TAB_VALUES.EMAIL_VERIFICATION) {
       setShowEmailVerification(true);

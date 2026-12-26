@@ -52,6 +52,7 @@ export function ResetPasswordForm() {
 
   const { isSubmitting } = form.formState;
 
+  /** Submits the new password with the URL token and redirects to login on success. */
   async function handleResetPassword(data: ResetPasswordFormValues) {
     if (token == null) return;
 

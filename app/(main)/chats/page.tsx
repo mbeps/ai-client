@@ -4,6 +4,7 @@ import { ChatsClient } from "@/app/(main)/chats/_components/chats-client";
 import type { Chat } from "@/types/chat/chat";
 import type { ChatRow } from "@/types/chat/chat-row";
 
+/** Converts a database `ChatRow` into the client-side `Chat` shape. */
 function mapChatRow(row: ChatRow): Chat {
   return {
     id: row.id,

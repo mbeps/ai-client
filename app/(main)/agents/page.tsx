@@ -24,8 +24,10 @@ const AGENT_FILTER_TABS = [
 
 const SCOPE_OPTIONS = ["all", "mine", "shared"] as const;
 
+/** Allowed role filter tab values on the agents listing page. */
 type AgentFilterTab = (typeof AGENT_FILTER_TABS)[number];
 
+/** Returns whether an agent matches the selected role filter tab. */
 function matchesAgentFilter(agent: Agent, filter: AgentFilterTab): boolean {
   switch (filter) {
     case "my":
