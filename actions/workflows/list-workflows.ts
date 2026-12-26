@@ -55,31 +55,28 @@ export const listWorkflows = defineAction(
       access?: SharedAccess;
     }> = [
       ...ownRows.map((row) => ({ row })),
-      ...sharedRows.map(({ entity, access }) => {
-        const wf = entity as unknown as WorkflowRow;
-        return {
-          row: {
-            id: wf.id,
-            userId: wf.userId,
-            name: wf.name,
-            description: wf.description,
-            globalContext: wf.globalContext,
-            modelId: wf.modelId,
-            reasoningEffort: wf.reasoningEffort,
-            tools: wf.tools,
-            skillMode: wf.skillMode,
-            skillIds: wf.skillIds,
-            knowledgeBaseIds: wf.knowledgeBaseIds,
-            subagentIds: wf.subagentIds,
-            requiresFileUpload: wf.requiresFileUpload,
-            canvasConfig: wf.canvasConfig,
-            approvalConfig: wf.approvalConfig,
-            createdAt: wf.createdAt,
-            updatedAt: wf.updatedAt,
-          },
-          access,
-        };
-      }),
+      ...sharedRows.map(({ entity, access }) => ({
+        row: {
+          id: entity.id,
+          userId: entity.userId,
+          name: entity.name,
+          description: entity.description,
+          globalContext: entity.globalContext,
+          modelId: entity.modelId,
+          reasoningEffort: entity.reasoningEffort,
+          tools: entity.tools,
+          skillMode: entity.skillMode,
+          skillIds: entity.skillIds,
+          knowledgeBaseIds: entity.knowledgeBaseIds,
+          subagentIds: entity.subagentIds,
+          requiresFileUpload: entity.requiresFileUpload,
+          canvasConfig: entity.canvasConfig,
+          approvalConfig: entity.approvalConfig,
+          createdAt: entity.createdAt,
+          updatedAt: entity.updatedAt,
+        },
+        access,
+      })),
     ].sort(
       (a, b) =>
         new Date(b.row.updatedAt).getTime() -

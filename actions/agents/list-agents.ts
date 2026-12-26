@@ -10,7 +10,6 @@ import { defineAction } from "@/lib/factories/define-action";
 import { listSharedRows } from "@/lib/permissions/list-shared-rows";
 import { ok } from "@/lib/result/ok";
 import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
-import type { AgentRow } from "@/types/agent/agent-row";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -81,14 +80,11 @@ export const listAgents = defineAction(
         ...row,
         usedByCount: usageCounts.get(row.id) ?? 0,
       })),
-      ...sharedRows.map(({ entity, access }) => {
-        const row = entity as unknown as AgentRow;
-        return {
-          ...row,
-          access,
-          usedByCount: 0,
-        };
-      }),
+      ...sharedRows.map(({ entity, access }) => ({
+        ...entity,
+        access,
+        usedByCount: 0,
+      })),
     ].sort(
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),

@@ -21,7 +21,7 @@ export const listSharedChats = defineAction(
 
     const rows = shared
       .map(({ entity, access }) => ({
-        ...(entity as unknown as ChatRow),
+        ...entity,
         access,
       }))
       .filter((row) => row.workflowId === null)
