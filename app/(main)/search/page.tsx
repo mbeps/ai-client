@@ -3,7 +3,7 @@ import { listChats } from "@/actions/chats/list-chats";
 import { listProjects } from "@/actions/projects/list-projects";
 import { SearchClient } from "@/app/(main)/search/_components/search-client";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
-import { mapAgentRowToEntity } from "@/lib/agents/resolve-linked-subagents";
+import { mapAgentRowToEntity } from "@/lib/agents/map-agent-row";
 import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { ProjectRow } from "@/types/project/project-row";

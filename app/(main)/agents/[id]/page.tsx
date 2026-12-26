@@ -11,10 +11,9 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { deleteAgent } from "@/actions/agents/delete-agent";
-import { listChats } from "@/actions/chats/list-chats";
 import {
   AGENT_CONFIG_TABS,
   AgentConfigTabPanels,
@@ -37,38 +36,11 @@ import { Button } from "@/components/ui/button";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
+import { useEntityChats } from "@/hooks/chat/use-entity-chats";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { can } from "@/lib/permissions/can";
-import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
-
-/**
- * Loads chats once when the store is empty and returns this agent's chats
- * matching `searchQuery`, newest first.
- */
-function useAgentChats(agentId: string, searchQuery: string) {
-  const chats = useAppStore((state) => state.chats);
-  const loadChats = useAppStore((state) => state.loadChats);
-
-  useEffect(() => {
-    if (Object.keys(useAppStore.getState().chats).length === 0) {
-      listChats()
-        .then((res) => {
-          if (res.ok) loadChats(res.value, []);
-        })
-        .catch(() => {});
-    }
-  }, [loadChats]);
-
-  return useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    const list = Object.values(chats).filter(
-      (c) => c.agentId === agentId && c.title.toLowerCase().includes(q),
-    );
-    return sortByUpdatedAt(list);
-  }, [chats, agentId, searchQuery]);
-}
 
 /** Deletes the agent, syncs the store, and returns to the agents list. */
 function useAgentDeletion(agentId: string) {
@@ -167,7 +139,11 @@ export default function AgentDetailPage() {
     handleSaveGuardrails,
   } = useAgentEditor(agentId, agent);
 
-  const filteredChats = useAgentChats(agentId, searchQuery);
+  const matchAgent = useCallback(
+    (c: { agentId?: string | null }) => c.agentId === agentId,
+    [agentId],
+  );
+  const filteredChats = useEntityChats(matchAgent, searchQuery);
   const { deleting, handleDelete } = useAgentDeletion(agentId);
 
   if (!agent) {

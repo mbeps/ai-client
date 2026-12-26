@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
 import { toggleMcpServerAlwaysOn } from "@/actions/mcp-servers/toggle-mcp-server-always-on";
@@ -23,6 +23,7 @@ import { ResourceList } from "@/components/mcp/resource-list";
 import { ServerSettings } from "@/components/mcp/server-settings";
 import { ServerSharingTab } from "@/components/mcp/server-sharing-tab";
 import { ToolList } from "@/components/mcp/tool-list";
+import { useMcpOAuthCallbackToast } from "@/components/mcp/use-mcp-oauth-callback-toast";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/shared/page-container";
 import {
@@ -77,38 +78,7 @@ export default function McpServerPage() {
 
   const [isToggling, setIsToggling] = useState(false);
   const isTogglingRef = useRef(false);
-  const handledOAuthQueryRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const search = window.location.search;
-    if (!search || handledOAuthQueryRef.current === search) return;
-    const params = new URLSearchParams(search);
-    const oauthStatus = params.get("oauth");
-    const oauthError = params.get("error");
-    const errorDescription = params.get("error_description");
-    const ref = params.get("ref");
-    if (!oauthStatus && !oauthError && !errorDescription && !ref) return;
-
-    handledOAuthQueryRef.current = search;
-    if (oauthStatus === "connected") {
-      toast.success("OAuth 2.1 connected successfully!");
-    } else if (oauthError) {
-      const detail = errorDescription || oauthError;
-      toast.error(
-        `OAuth connection failed: ${detail}${ref ? ` (Ref: ${ref})` : ""}`,
-      );
-    }
-
-    params.delete("oauth");
-    params.delete("error");
-    params.delete("error_description");
-    params.delete("ref");
-    const nextSearch = params.toString();
-    const basePath = ROUTES.SETTINGS.CONNECTORS.detail(serverId);
-    router.replace(nextSearch ? `${basePath}?${nextSearch}` : basePath, {
-      scroll: false,
-    });
-  }, [router, serverId]);
+  useMcpOAuthCallbackToast(ROUTES.SETTINGS.CONNECTORS.detail(serverId));
 
   if (!server) {
     if (isWaitingForRefresh) {

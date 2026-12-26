@@ -149,7 +149,7 @@ describe("useMentionCommands", () => {
     it("starts with openTrigger=null", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
       expect(result.current.openTrigger).toBeNull();
     });
@@ -157,7 +157,7 @@ describe("useMentionCommands", () => {
     it("starts with no selected prompt or assistant", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
       expect(result.current.selectedPrompts).toEqual([]);
       expect(result.current.selectedAssistant).toBeNull();
@@ -166,7 +166,7 @@ describe("useMentionCommands", () => {
     it("starts with an empty filteredItems list", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
       expect(result.current.filteredItems).toHaveLength(0);
     });
@@ -174,7 +174,7 @@ describe("useMentionCommands", () => {
     it("initializes selectedPrompt from local prompt id", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, "p1"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: "p1" }),
       );
       expect(result.current.selectedPrompts).toEqual([
         expect.objectContaining({ id: "p1", isMcp: false }),
@@ -195,7 +195,7 @@ describe("useMentionCommands", () => {
 
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, "mcp:srv-1:mcp-test"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: "mcp:srv-1:mcp-test" }),
       );
       expect(result.current.selectedPrompts).toEqual([
         expect.objectContaining({ id: "mcp:srv-1:mcp-test", isMcp: true }),
@@ -205,7 +205,7 @@ describe("useMentionCommands", () => {
     it("returns null for unknown initialSelectedPromptId", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, "non-existent-prompt"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: "non-existent-prompt" }),
       );
       expect(result.current.selectedPrompts).toEqual([]);
     });
@@ -213,7 +213,7 @@ describe("useMentionCommands", () => {
     it("initializes selectedAssistant from assistant id", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, undefined, "a1"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedAssistantId: "a1" }),
       );
       expect(result.current.selectedAssistant).toEqual(SAMPLE_ASSISTANTS[0]);
     });
@@ -221,7 +221,7 @@ describe("useMentionCommands", () => {
     it("returns null for unknown initialSelectedAssistantId", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, undefined, "unknown-asst"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedAssistantId: "unknown-asst" }),
       );
       expect(result.current.selectedAssistant).toBeNull();
     });
@@ -230,7 +230,7 @@ describe("useMentionCommands", () => {
       useAppStore.setState({ agents: [] });
       const setInput = vi.fn();
       const { result, rerender } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, undefined, "a1"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedAssistantId: "a1" }),
       );
       expect(result.current.selectedAssistant).toBeNull();
 
@@ -247,7 +247,7 @@ describe("useMentionCommands", () => {
     it("opens command palette when input starts with /", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -260,7 +260,7 @@ describe("useMentionCommands", () => {
     it("shows all accessible items when query is empty (/)", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -275,7 +275,7 @@ describe("useMentionCommands", () => {
     it("filters prompts by shortcut match", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -291,19 +291,7 @@ describe("useMentionCommands", () => {
     it.each(["@", "#", "\\"])("does not open command palette for %s", (char) => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -319,7 +307,7 @@ describe("useMentionCommands", () => {
     it("opens / even when activeChatAssistantId is set, but omits assistants", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, "some-id"),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: "some-id" }),
       );
 
       act(() => {
@@ -333,7 +321,7 @@ describe("useMentionCommands", () => {
     it("filters assistants by name match via /", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -349,7 +337,7 @@ describe("useMentionCommands", () => {
     it("filters knowledgebases by name match via /", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, undefined, undefined, true, undefined, undefined, undefined, SAMPLE_KNOWLEDGEBASES),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -365,7 +353,7 @@ describe("useMentionCommands", () => {
     it("filters knowledgebases by description match via /", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, undefined, undefined, true, undefined, undefined, undefined, SAMPLE_KNOWLEDGEBASES),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -383,7 +371,7 @@ describe("useMentionCommands", () => {
     it("removes the / trigger and sets selectedPrompt", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/sum", setInput, textareaRef),
+        useMentionCommands({ input: "/sum", setInput, textareaRef }),
       );
 
       act(() => {
@@ -402,7 +390,7 @@ describe("useMentionCommands", () => {
     it("removes the / trigger and sets selectedAssistant", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/code", setInput, textareaRef),
+        useMentionCommands({ input: "/code", setInput, textareaRef }),
       );
 
       act(() => {
@@ -422,19 +410,7 @@ describe("useMentionCommands", () => {
       const setInput = vi.fn();
       const onSelectKnowledgebase = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/proj",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          onSelectKnowledgebase,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "/proj", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, onSelectKnowledgebase, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -463,17 +439,7 @@ describe("useMentionCommands", () => {
       };
 
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/code",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          onSelectSkill,
-        ),
+        useMentionCommands({ input: "/code", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, onSelectSkill }),
       );
 
       act(() => {
@@ -498,7 +464,7 @@ describe("useMentionCommands", () => {
 
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/sum", setInput, ref),
+        useMentionCommands({ input: "/sum", setInput, textareaRef: ref }),
       );
 
       act(() => {
@@ -518,7 +484,7 @@ describe("useMentionCommands", () => {
     it("does nothing if openTrigger is null", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -533,7 +499,7 @@ describe("useMentionCommands", () => {
     it("returns false if openTrigger is null", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       let handled = false;
@@ -546,7 +512,7 @@ describe("useMentionCommands", () => {
     it("navigates down and wraps around with ArrowDown", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -564,7 +530,7 @@ describe("useMentionCommands", () => {
     it("navigates up and wraps around with ArrowUp", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -581,7 +547,7 @@ describe("useMentionCommands", () => {
     it("selects current item with Enter", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/sum", setInput, textareaRef),
+        useMentionCommands({ input: "/sum", setInput, textareaRef }),
       );
 
       act(() => {
@@ -601,7 +567,7 @@ describe("useMentionCommands", () => {
     it("closes the palette with Escape", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -620,7 +586,7 @@ describe("useMentionCommands", () => {
     it("returns false for unhandled keys", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -657,7 +623,7 @@ describe("useMentionCommands", () => {
       useAppStore.setState({ skills: sampleSkills as any });
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -671,7 +637,7 @@ describe("useMentionCommands", () => {
     it("does not open trigger when preceded by non-whitespace character", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -684,7 +650,7 @@ describe("useMentionCommands", () => {
     it("closes trigger when newline exists after trigger", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -697,7 +663,7 @@ describe("useMentionCommands", () => {
     it("closes trigger after space following a non-type-filter mention token", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -710,7 +676,7 @@ describe("useMentionCommands", () => {
     it("returns empty array for unknown openTrigger", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -745,16 +711,7 @@ describe("useMentionCommands", () => {
       const setInput = vi.fn();
       const selectedServerIds = new Set(["s1"]);
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          selectedServerIds,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, selectedServerIds }),
       );
 
       act(() => {
@@ -771,16 +728,7 @@ describe("useMentionCommands", () => {
       const setInput = vi.fn();
       const selectedServerIds = new Set<string>();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          selectedServerIds,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, selectedServerIds }),
       );
 
       act(() => {
@@ -794,7 +742,7 @@ describe("useMentionCommands", () => {
     it("shows all MCP prompts if selectedServerIds is not provided (backward compatibility)", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -844,7 +792,7 @@ describe("useMentionCommands", () => {
       });
       const setInput = vi.fn();
       const { result, rerender } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -893,7 +841,7 @@ describe("useMentionCommands", () => {
       });
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -920,7 +868,7 @@ describe("useMentionCommands", () => {
     it("treats a missing selectionStart as cursor position 0", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -937,7 +885,7 @@ describe("useMentionCommands", () => {
     it("does not edit the input when the trigger is absent from the text before the cursor", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("no trigger here", setInput, textareaRef),
+        useMentionCommands({ input: "no trigger here", setInput, textareaRef }),
       );
 
       act(() => {
@@ -957,7 +905,7 @@ describe("useMentionCommands", () => {
     it("does nothing on ArrowDown/ArrowUp when filtered list is empty", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/zzz", setInput, textareaRef),
+        useMentionCommands({ input: "/zzz", setInput, textareaRef }),
       );
 
       act(() => {
@@ -977,18 +925,7 @@ describe("useMentionCommands", () => {
       const onSelectSkill = vi.fn();
       const onSelectKnowledgebase = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          onSelectSkill,
-          onSelectKnowledgebase,
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, onSelectSkill, onSelectKnowledgebase }),
       );
 
       act(() => {
@@ -1009,7 +946,7 @@ describe("useMentionCommands", () => {
     it("consumes Enter without selecting when the filtered list is empty", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/zzz", setInput, textareaRef),
+        useMentionCommands({ input: "/zzz", setInput, textareaRef }),
       );
 
       act(() => {
@@ -1034,7 +971,7 @@ describe("useMentionCommands", () => {
     it("hydrates one entry per id when initialSelectedPromptId is an array", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, ["p1", "p2"]),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: ["p1", "p2"] }),
       );
 
       expect(result.current.selectedPrompts.map((p) => p.id)).toEqual([
@@ -1051,13 +988,7 @@ describe("useMentionCommands", () => {
     it("skips ids that resolve to neither a local nor an MCP prompt", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          ["p1", "missing", "mcp:unknown-server:unknown-prompt"],
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: ["p1", "missing", "mcp:unknown-server:unknown-prompt"] }),
       );
 
       expect(result.current.selectedPrompts.map((p) => p.id)).toEqual(["p1"]);
@@ -1068,7 +999,7 @@ describe("useMentionCommands", () => {
     it("clears the whole selection when passed []", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, ["p1", "p2"]),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: ["p1", "p2"] }),
       );
       expect(result.current.selectedPrompts).toHaveLength(2);
 
@@ -1082,7 +1013,7 @@ describe("useMentionCommands", () => {
     it("replaces the selection with the array passed", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef, null, ["p1", "p2"]),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: ["p1", "p2"] }),
       );
       expect(result.current.selectedPrompts).toHaveLength(2);
 
@@ -1112,7 +1043,7 @@ describe("useMentionCommands", () => {
       });
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -1137,13 +1068,7 @@ describe("useMentionCommands", () => {
     it("appends a new prompt to an existing selection", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/trans",
-          setInput,
-          textareaRef,
-          null,
-          "p1",
-        ),
+        useMentionCommands({ input: "/trans", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: "p1" }),
       );
       expect(result.current.selectedPrompts.map((p) => p.id)).toEqual(["p1"]);
 
@@ -1164,13 +1089,7 @@ describe("useMentionCommands", () => {
     it("keeps the selection unchanged when the prompt is already selected", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/sum",
-          setInput,
-          textareaRef,
-          null,
-          "p1",
-        ),
+        useMentionCommands({ input: "/sum", setInput, textareaRef, activeChatAssistantId: null, initialSelectedPromptId: "p1" }),
       );
       expect(result.current.selectedPrompts.map((p) => p.id)).toEqual(["p1"]);
 
@@ -1195,19 +1114,7 @@ describe("useMentionCommands", () => {
       const onSelectSkill = vi.fn();
       const onSelectKnowledgebase = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "!bang",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          onSelectSkill,
-          onSelectKnowledgebase,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "!bang", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, onSelectSkill, onSelectKnowledgebase, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       // The hook types openTrigger as "/" | "@" | "#" | null, so an unknown
@@ -1270,20 +1177,7 @@ describe("useMentionCommands", () => {
     it("filters slash command suggestions using promptScopeContext in a project chat", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { projectId: "proj-1", promptMode: "all" },
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, promptScopeContext: { projectId: "proj-1", promptMode: "all" } }),
       );
 
       act(() => {
@@ -1300,20 +1194,7 @@ describe("useMentionCommands", () => {
     it("filters out global prompts when promptMode is none", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { projectId: "proj-1", promptMode: "none" },
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, promptScopeContext: { projectId: "proj-1", promptMode: "none" } }),
       );
 
       act(() => {
@@ -1365,21 +1246,7 @@ describe("useMentionCommands", () => {
     it("filters slash command skill suggestions using skillScopeContext in a project chat", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { projectId: "proj-1", skillMode: "dynamic" },
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, skillScopeContext: { projectId: "proj-1", skillMode: "dynamic" } }),
       );
 
       act(() => {
@@ -1396,21 +1263,7 @@ describe("useMentionCommands", () => {
     it("returns no skills when skillMode is none", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { projectId: "proj-1", skillMode: "none" },
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, skillScopeContext: { projectId: "proj-1", skillMode: "none" } }),
       );
 
       act(() => {
@@ -1437,19 +1290,7 @@ describe("useMentionCommands", () => {
 
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -1484,19 +1325,7 @@ describe("useMentionCommands", () => {
 
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -1514,19 +1343,7 @@ describe("useMentionCommands", () => {
     it("omits assistants from / results when activeChatAssistantId is set", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          setInput,
-          textareaRef,
-          "a1",
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: "a1", canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -1576,19 +1393,7 @@ describe("useMentionCommands", () => {
 
         const setInput = vi.fn();
         const { result } = renderHook(() =>
-          useMentionCommands(
-            "",
-            setInput,
-            textareaRef,
-            null,
-            undefined,
-            undefined,
-            true,
-            undefined,
-            undefined,
-            undefined,
-            SAMPLE_KNOWLEDGEBASES,
-          ),
+          useMentionCommands({ input: "", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
         );
 
         act(() => {
@@ -1625,7 +1430,7 @@ describe("useMentionCommands", () => {
 
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("", setInput, textareaRef),
+        useMentionCommands({ input: "", setInput, textareaRef }),
       );
 
       act(() => {
@@ -1650,19 +1455,7 @@ describe("useMentionCommands", () => {
       };
 
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          onSelectSkill,
-          onSelectKnowledgebase,
-          SAMPLE_KNOWLEDGEBASES,
-        ),
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, onSelectSkill, onSelectKnowledgebase, knowledgebases: SAMPLE_KNOWLEDGEBASES }),
       );
 
       act(() => {
@@ -1711,23 +1504,7 @@ describe("useMentionCommands", () => {
         isAction: true as const,
       };
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/summarize",
-          vi.fn(),
-          { current: null },
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [sampleAction as any],
-          onSelectAction,
-        ),
+        useMentionCommands({ input: "/summarize", setInput: vi.fn(), textareaRef: { current: null }, actions: [sampleAction as any], onSelectAction }),
       );
 
       act(() => {
@@ -1745,14 +1522,7 @@ describe("useMentionCommands", () => {
       useAppStore.setState({ agents: [] });
 
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          vi.fn(),
-          createRef<HTMLTextAreaElement>(),
-          null,
-          undefined,
-          "a1",
-        ),
+        useMentionCommands({ input: "", setInput: vi.fn(), textareaRef: createRef<HTMLTextAreaElement>(), activeChatAssistantId: null, initialSelectedAssistantId: "a1" }),
       );
 
       expect(result.current.selectedAssistant).toBeNull();
@@ -1782,13 +1552,7 @@ describe("useMentionCommands", () => {
       useAppStore.setState({ prompts: [] });
 
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "",
-          vi.fn(),
-          createRef<HTMLTextAreaElement>(),
-          null,
-          ["p1"],
-        ),
+        useMentionCommands({ input: "", setInput: vi.fn(), textareaRef: createRef<HTMLTextAreaElement>(), activeChatAssistantId: null, initialSelectedPromptId: ["p1"] }),
       );
 
       expect(result.current.selectedPrompts).toEqual([]);
@@ -1804,7 +1568,7 @@ describe("useMentionCommands", () => {
       useAppStore.setState({ prompts: SAMPLE_PROMPTS as any });
 
       const { result } = renderHook(() =>
-        useMentionCommands("", vi.fn(), createRef<HTMLTextAreaElement>(), null, []),
+        useMentionCommands({ input: "", setInput: vi.fn(), textareaRef: createRef<HTMLTextAreaElement>(), activeChatAssistantId: null, initialSelectedPromptId: [] }),
       );
 
       expect(result.current.selectedPrompts).toEqual([]);
@@ -1812,7 +1576,7 @@ describe("useMentionCommands", () => {
 
     it("does not treat Object.prototype keys like /toString or /constructor as type filters", () => {
       const { result } = renderHook(() =>
-        useMentionCommands("", vi.fn(), textareaRef),
+        useMentionCommands({ input: "", setInput: vi.fn(), textareaRef }),
       );
 
       act(() => {
@@ -1833,7 +1597,7 @@ describe("useMentionCommands", () => {
     it("inserts formatted slash tokens for skills, MCP prompts, and title-fallback prompts and skips whitespace names", () => {
       const setInput = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands("/", setInput, textareaRef),
+        useMentionCommands({ input: "/", setInput, textareaRef }),
       );
 
       act(() => {
@@ -1899,23 +1663,7 @@ describe("useMentionCommands", () => {
       const setInput = vi.fn();
       const onSelectAction = vi.fn();
       const { result } = renderHook(() =>
-        useMentionCommands(
-          "/",
-          setInput,
-          textareaRef,
-          null,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          undefined,
-          undefined,
-          SAMPLE_KNOWLEDGEBASES,
-          undefined,
-          undefined,
-          undefined,
-          onSelectAction,
-          [
+        useMentionCommands({ input: "/", setInput, textareaRef, activeChatAssistantId: null, canMentionAssistant: true, knowledgebases: SAMPLE_KNOWLEDGEBASES, onSelectAction, attachments: [
             {
               id: "att-1",
               type: "document",
@@ -1927,8 +1675,7 @@ describe("useMentionCommands", () => {
               isMcp: false,
               source: "current",
             },
-          ],
-        ),
+          ] }),
       );
 
       act(() => {
@@ -2028,7 +1775,7 @@ describe("useMentionCommands", () => {
       });
 
       const { result } = renderHook(() =>
-        useMentionCommands("", vi.fn(), textareaRef),
+        useMentionCommands({ input: "", setInput: vi.fn(), textareaRef }),
       );
 
       act(() => {

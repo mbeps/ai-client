@@ -15,6 +15,7 @@ import { applyToolResultToNode } from "@/components/workflows/run/apply-tool-res
 import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-to-workflow-run";
 import { useApiError } from "@/hooks/use-api-error";
 import { useInngestRealtimeMessages } from "@/hooks/use-inngest-realtime-messages";
+import { useRealtimeReconciliation } from "@/hooks/use-realtime-reconciliation";
 import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
 import type { UseWorkflowRunStreamParams } from "@/types/components/workflows/run/use-workflow-run-stream";
 import type {
@@ -304,42 +305,20 @@ export function useWorkflowRunStream({
     return false;
   }, [runId, setRun, setNodeStates, loadAttachmentUrls]);
 
-  useEffect(() => {
-    if (!error || !isExecutionActive) return;
-    let cancelled = false;
-    void reconcileFromDb().then((settled) => {
-      if (cancelled || settled) return;
-      const errMsg =
-        error instanceof Error ? error.message : "Workflow stream error";
-      setStreamError(errMsg);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [error, isExecutionActive, reconcileFromDb]);
+  const handleUnsettledError = useCallback((err: unknown) => {
+    setStreamError(
+      err instanceof Error ? err.message : "Workflow stream error",
+    );
+  }, []);
 
-  useEffect(() => {
-    if (!isExecutionActive || !runId) return;
-    let cancelled = false;
-    let inFlight = false;
-
-    const runCheck = () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-      void reconcileFromDb().finally(() => {
-        inFlight = false;
-      });
-    };
-
-    if (connectionStatus === "open") {
-      runCheck();
-    }
-    const timer = setInterval(runCheck, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [isExecutionActive, runId, connectionStatus, reconcileFromDb]);
+  useRealtimeReconciliation({
+    active: isExecutionActive,
+    entityId: runId,
+    connectionStatus,
+    error,
+    reconcileFromDb,
+    onUnsettledError: handleUnsettledError,
+  });
 
   return { streamError, retryStart };
 }

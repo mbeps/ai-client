@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { filterAccessiblePrompts } from "@/components/chat/prompt-picker/prompt-picker-utils";
 import { BUILT_IN_KB_READER_ID } from "@/config/built-in-agents";
 import {
@@ -33,6 +26,7 @@ import type {
   MentionSkillItem,
   MentionTrigger,
   MentionTypeFilter,
+  UseMentionCommandsOptions,
 } from "@/types/hooks/chat/use-mention-commands";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
@@ -260,24 +254,24 @@ function filterAttachmentMentions(
 
 const EMPTY_KBS: Knowledgebase[] = [];
 
-export function useMentionCommands(
-  input: string,
-  setInput: (value: string) => void,
-  textareaRef: RefObject<HTMLTextAreaElement | null>,
-  activeChatAssistantId?: string | null,
-  initialSelectedPromptId?: string | string[],
-  initialSelectedAssistantId?: string,
-  canMentionAssistant: boolean = true,
-  selectedServerIds?: Set<string>,
-  onSelectSkill?: (skill: Skill) => void,
-  onSelectKnowledgebase?: (kb: Knowledgebase) => void,
-  knowledgebases?: Knowledgebase[],
-  promptScopeContext?: PromptScopeContext,
-  skillScopeContext?: SkillScopeContext,
-  actions?: MentionActionItem[],
-  onSelectAction?: (action: MentionActionItem) => void,
-  attachments?: MentionAttachmentItem[],
-) {
+export function useMentionCommands({
+  input,
+  setInput,
+  textareaRef,
+  activeChatAssistantId,
+  initialSelectedPromptId,
+  initialSelectedAssistantId,
+  canMentionAssistant = true,
+  selectedServerIds,
+  onSelectSkill,
+  onSelectKnowledgebase,
+  knowledgebases,
+  promptScopeContext,
+  skillScopeContext,
+  actions,
+  onSelectAction,
+  attachments,
+}: UseMentionCommandsOptions) {
   const prompts = useAppStore((state) => state.prompts);
   const agents = useAppStore((state) => state.agents);
   const skills = useAppStore((state) => state.skills);

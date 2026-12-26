@@ -16,15 +16,8 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import {
-  type ComponentProps,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { toast } from "sonner";
-import { listChats } from "@/actions/chats/list-chats";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { ProjectKnowledgebaseTab } from "@/components/project/project-knowledgebase-tab";
 import { ProjectMemoryTab } from "@/components/project/project-memory-tab";
@@ -48,11 +41,11 @@ import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { EntityDetailSkeleton } from "@/components/skeletons/entity-detail-skeleton";
 import { ROUTES } from "@/config/routes";
 import { useCreateChat } from "@/hooks/chat/use-create-chat";
+import { useEntityChats } from "@/hooks/chat/use-entity-chats";
 import { useEntityDetailRefresh } from "@/hooks/use-entity-detail-refresh";
 import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { can } from "@/lib/permissions/can";
-import { sortByUpdatedAt } from "@/lib/sort-by-updated-at";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { toggleSetItem } from "@/lib/toggle-set-item";
 
@@ -101,8 +94,6 @@ function useProjectDeletion(projectId: string) {
  * @author Maruf Bepary
  */
 function useProjectChats(projectId: string) {
-  const allChats = useAppStore((state) => state.chats);
-  const loadChats = useAppStore((state) => state.loadChats);
   const createNewChat = useCreateChat();
   const [searchQuery, setSearchQuery] = useQueryState(
     "q",
@@ -111,30 +102,11 @@ function useProjectChats(projectId: string) {
       history: "replace",
     }),
   );
-  const hasFetchedRef = useRef(false);
-  const hasAnyChats = Object.keys(allChats).length > 0;
-
-  const chats = useMemo(() => {
-    return Object.values(allChats).filter((c) => c.projectId === projectId);
-  }, [allChats, projectId]);
-
-  // Load chats once on mount only when global chat store is empty
-  useEffect(() => {
-    if (!hasAnyChats && !hasFetchedRef.current) {
-      hasFetchedRef.current = true;
-      listChats().then((res) => {
-        if (res.ok) loadChats(res.value, []);
-      });
-    }
-  }, [hasAnyChats, loadChats]);
-
-  const filteredChats = useMemo(() => {
-    return sortByUpdatedAt(
-      chats.filter((chat) =>
-        chat.title.toLowerCase().includes(searchQuery.toLowerCase()),
-      ),
-    );
-  }, [chats, searchQuery]);
+  const matchProject = useCallback(
+    (c: { projectId?: string | null }) => c.projectId === projectId,
+    [projectId],
+  );
+  const filteredChats = useEntityChats(matchProject, searchQuery);
 
   const handleNewChat = () => createNewChat("New Chat", projectId);
 
