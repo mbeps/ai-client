@@ -61,9 +61,9 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     mockDeleteObject.mockResolvedValue(undefined);
 
     mockStreamText.mockReturnValue({
-      textStream: (async function* () {
-        yield "Ciao ";
-        yield "mondo!";
+      stream: (async function* () {
+        yield { type: "text-delta", text: "Ciao " };
+        yield { type: "text-delta", text: "mondo!" };
       })(),
     });
   });
@@ -116,10 +116,10 @@ describe("executeTranslationWorkflow Inngest Function", () => {
 
   it("coalesces rapid text chunks within 40ms window", async () => {
     mockStreamText.mockReturnValue({
-      textStream: (async function* () {
-        yield "Chunk 1 ";
-        yield "Chunk 2 ";
-        yield "Chunk 3";
+      stream: (async function* () {
+        yield { type: "text-delta", text: "Chunk 1 " };
+        yield { type: "text-delta", text: "Chunk 2 " };
+        yield { type: "text-delta", text: "Chunk 3" };
       })(),
     });
 
@@ -146,7 +146,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
 
   it("handles empty stream without emitting text-delta", async () => {
     mockStreamText.mockReturnValue({
-      textStream: (async function* () {})(),
+      stream: (async function* () {})(),
     });
 
     const fn = (executeTranslationWorkflow as any).fn;
@@ -644,6 +644,82 @@ describe("executeTranslationWorkflow Inngest Function", () => {
         },
       },
     });
+  });
+
+  it("marks translation failed when result.stream emits an error chunk", async () => {
+    mockStreamText.mockReturnValueOnce({
+      stream: (async function* () {
+        yield { type: "text-delta", text: "Partial " };
+        yield { type: "error", error: new Error("upstream stream error") };
+      })(),
+    });
+    const fn = (executeTranslationWorkflow as any).fn;
+
+    await expect(
+      fn({
+        event: {
+          data: {
+            translationId: "trans-stream-err",
+            userId: "user-1",
+            sourceLanguage: "English",
+            targetLanguage: "French",
+            sourceText: "Hello",
+          },
+        },
+      }),
+    ).rejects.toThrow("upstream stream error");
+
+    expect(chainable.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" }),
+    );
+
+    mockStreamText.mockReturnValueOnce({
+      stream: (async function* () {
+        yield { type: "start" };
+        yield { type: "error" };
+      })(),
+    });
+    await expect(
+      fn({
+        event: {
+          data: {
+            translationId: "trans-stream-err-empty",
+            userId: "user-1",
+            sourceLanguage: "English",
+            targetLanguage: "French",
+            sourceText: "Hello",
+          },
+        },
+      }),
+    ).rejects.toThrow("Translation stream failed");
+  });
+
+  it("marks translation failed when abortSignal is aborted before stream completes", async () => {
+    mockStreamText.mockImplementationOnce(({ abortSignal }: any) => {
+      // Simulate abort occurring during stream consumption without yielding an error part
+      const stream = (async function* () {
+        yield { type: "text-delta", text: "Partial" };
+      })();
+      if (abortSignal) {
+        Object.defineProperty(abortSignal, "aborted", { value: true });
+      }
+      return { stream };
+    });
+    const fn = (executeTranslationWorkflow as any).fn;
+
+    await expect(
+      fn({
+        event: {
+          data: {
+            translationId: "trans-stream-abort",
+            userId: "user-1",
+            sourceLanguage: "English",
+            targetLanguage: "French",
+            sourceText: "Hello",
+          },
+        },
+      }),
+    ).rejects.toThrow("Translation aborted");
   });
 });
 

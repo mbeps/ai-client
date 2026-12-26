@@ -425,6 +425,9 @@ export async function executeAiStepNode(
       runMcpTools,
       runToolSourceMap,
       stepServerNames: prepared.stepServerNames,
+      enforcedTools: prepared.enforcedTools,
+      approvalMap: prepared.approvalMap,
+      abortSignal,
       emit,
     });
 

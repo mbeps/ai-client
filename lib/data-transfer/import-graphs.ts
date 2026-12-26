@@ -123,7 +123,8 @@ export async function importWorkflows(
         .update(workflow)
         .set({
           ...baseVals,
-          webhookSecret: existing.webhookSecret,
+          webhookSecret:
+            existing.webhookSecret ?? crypto.randomBytes(32).toString("hex"),
           updatedAt: new Date(),
         })
         .where(eq(workflow.id, existing.id));
@@ -139,7 +140,12 @@ export async function importWorkflows(
       usedNames.add(name);
       const [created] = await ctx.tx
         .insert(workflow)
-        .values({ userId: ctx.userId, name, ...baseVals })
+        .values({
+          userId: ctx.userId,
+          name,
+          ...baseVals,
+          webhookSecret: crypto.randomBytes(32).toString("hex"),
+        })
         .returning();
       byName.set(name, created);
       targetWorkflowId = created.id;

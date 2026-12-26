@@ -147,22 +147,45 @@ function buildIsolatedSubagentTools(params: {
     targetAgent.knowledgebaseIds,
     { toolServerIdMap, toolSourceMap },
   );
-  const hasAgentAvailableSkills =
+  const scopedUserSkills =
+    userSkills !== undefined
+      ? filterSkillRowsForScope(userSkills, {
+          projectId,
+          agentId: targetAgent.id,
+        })
+      : [];
+  const resolvedAgentSkills =
     userSkills !== undefined
       ? resolveContextSkills({
           skillMode: targetAgent.skillMode,
           skillIds: targetAgent.skillIds ?? [],
-          userSkills: filterSkillRowsForScope(userSkills, {
-            projectId,
-            agentId: targetAgent.id,
-          }),
-        }).availableSkills.length > 0
+          userSkills: scopedUserSkills,
+        }).availableSkills
+      : [];
+  const hasAgentAvailableSkills =
+    userSkills !== undefined
+      ? resolvedAgentSkills.length > 0
       : Boolean(targetAgent.skillIds?.length) || hasAvailableSkills;
+  const resolvedSkillNames = new Set(resolvedAgentSkills.map((s) => s.name));
+  const trustedConfigSkillIds = scopedUserSkills
+    .filter(
+      (s) =>
+        resolvedSkillNames.has(s.name) &&
+        (targetAgent.skillIds?.includes(s.id) ||
+          targetAgent.skillIds?.includes(s.name)),
+    )
+    .map((s) => s.id);
   const agentSkillTools =
     !isInternalToolBlocked("load_skill", internalToolOverrides) &&
     targetAgent.skillMode !== "none" &&
     hasAgentAvailableSkills
-      ? registerSkillTool(userId, { projectId, agentId: targetAgent.id })
+      ? registerSkillTool(userId, {
+          projectId,
+          agentId: targetAgent.id,
+          ...(trustedConfigSkillIds.length > 0
+            ? { trustedConfigSkillIds }
+            : {}),
+        })
       : {};
   return { ...filtered, ...agentSkillTools };
 }
@@ -170,6 +193,7 @@ function buildIsolatedSubagentTools(params: {
 async function buildSubagentKbTools(params: {
   kbIds: string[];
   userId: string;
+  kbOwnerId?: string;
   kbSubagentModel: LanguageModel;
   kbSubagentContextWindow?: number;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
@@ -183,13 +207,14 @@ async function buildSubagentKbTools(params: {
   ) {
     return {};
   }
+  const ownerId = params.kbOwnerId ?? params.userId;
   const readyRows = await db
     .select({ id: knowledgebase.id })
     .from(knowledgebase)
     .where(
       and(
         inArray(knowledgebase.id, params.kbIds),
-        eq(knowledgebase.userId, params.userId),
+        eq(knowledgebase.userId, ownerId),
         eq(knowledgebase.indexStatus, "ready"),
       ),
     );
@@ -200,6 +225,7 @@ async function buildSubagentKbTools(params: {
   return registerKnowledgebaseTool(readyKbIds, true, params.userId, {
     model: params.kbSubagentModel,
     contextWindow: params.kbSubagentContextWindow,
+    trustedConfigKbIds: readyKbIds,
   });
 }
 
@@ -249,10 +275,11 @@ function buildSubagentDispatchTools(params: {
           toolSourceMap: params.toolSourceMap,
           internalToolOverrides: params.internalToolOverrides,
         }),
-      buildKnowledgebaseTools: (kbIds) =>
+      buildKnowledgebaseTools: (kbIds, targetAgent) =>
         buildSubagentKbTools({
           kbIds,
           userId: params.userId,
+          kbOwnerId: targetAgent.userId ?? params.userId,
           kbSubagentModel: params.kbSubagentModel,
           kbSubagentContextWindow: params.kbSubagentContextWindow,
           internalToolOverrides: params.internalToolOverrides,

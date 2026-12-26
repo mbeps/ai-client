@@ -215,7 +215,7 @@ describe("chat-synthesis-pass", () => {
 
     it("deduplicates completedTools by toolCallId and gates artifactTools when manage_artifact requires approval", async () => {
       mockStreamText.mockReturnValue({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Done" };
         })(),
       });
@@ -250,6 +250,35 @@ describe("chat-synthesis-pass", () => {
 
     it("returns empty array from buildCompletedToolsMessages when tools list is empty", () => {
       expect(buildCompletedToolsMessages([])).toEqual([]);
+    });
+
+    it("catches synthState.streamError thrown during synthesis fallback pass", async () => {
+      mockStreamText.mockReturnValueOnce({
+        stream: (async function* () {})(),
+      });
+      mockConsumeModelStream.mockResolvedValueOnce({
+        accumulatedText: "partial",
+        accumulatedReasoning: "",
+        aborted: false,
+        pendingApprovals: [],
+        streamError: new Error("synth stream failure"),
+      });
+
+      const res = await runSynthesisFallbackPass({
+        chatId: "chat-synth-err",
+        finalMessages: [{ role: "user", content: "hi" }],
+        completedTools: [],
+        hasArtifactTool: false,
+        artifactTools: {},
+        resolved: { sdkProvider: { chat: vi.fn().mockReturnValue("m") } },
+        resolvedModelId: "gpt-4o",
+        abortController: new AbortController(),
+        systemPrompt: "System",
+        emit: vi.fn(),
+        toolSourceMap: {},
+      });
+
+      expect(res).toEqual({ text: "", reasoning: "" });
     });
   });
 });

@@ -179,4 +179,57 @@ describe("compactChat action", () => {
       expect(res.error.code).toBe(ERROR_CODE.INTERNAL);
     }
   });
+
+  it("converts AppException, ProviderKeyCorruptedError, and ProviderNotConfiguredError from provider resolution", async () => {
+    const { ProviderKeyCorruptedError } = await import(
+      "@/lib/error/provider-key-corrupted-error"
+    );
+    const { ProviderNotConfiguredError } = await import(
+      "@/lib/error/provider-not-configured-error"
+    );
+
+    mockSelectLimit.mockResolvedValueOnce([{ id: VALID_CHAT_ID, currentLeafId: "m2" }]);
+    mockResolveDefaultChatProvider.mockRejectedValueOnce(
+      new AppException({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Provider not found",
+      }),
+    );
+    expect((await compactChat({ chatId: VALID_CHAT_ID })).ok).toBe(false);
+
+    mockSelectLimit.mockResolvedValueOnce([{ id: VALID_CHAT_ID, currentLeafId: "m2" }]);
+    mockResolveDefaultChatProvider.mockRejectedValueOnce(
+      new ProviderKeyCorruptedError(),
+    );
+    const corrupted = await compactChat({ chatId: VALID_CHAT_ID });
+    expect(corrupted.ok).toBe(false);
+    if (!corrupted.ok) expect(corrupted.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
+
+    mockSelectLimit.mockResolvedValueOnce([{ id: VALID_CHAT_ID, currentLeafId: "m2" }]);
+    mockResolveDefaultChatProvider.mockRejectedValueOnce(
+      new ProviderNotConfiguredError(),
+    );
+    const unconfigured = await compactChat({ chatId: VALID_CHAT_ID });
+    expect(unconfigured.ok).toBe(false);
+    if (!unconfigured.ok) {
+      expect(unconfigured.error.code).toBe(ERROR_CODE.PROVIDER_NOT_CONFIGURED);
+    }
+
+    mockSelectLimit.mockResolvedValueOnce([{ id: VALID_CHAT_ID, currentLeafId: "m2" }]);
+    mockResolveDefaultChatProvider.mockRejectedValueOnce(new Error("boom"));
+    const unexpected = await compactChat({ chatId: VALID_CHAT_ID });
+    expect(unexpected.ok).toBe(false);
+    if (!unexpected.ok) expect(unexpected.error.code).toBe(ERROR_CODE.INTERNAL);
+  });
+
+  it("enforces RATE_LIMIT when checkRateLimit denies", async () => {
+    const rateLimit = await import("@/lib/rate-limit");
+    const spy = vi
+      .spyOn(rateLimit, "checkRateLimit")
+      .mockReturnValueOnce({ allowed: false, retryAfterSeconds: 12 });
+    const res = await compactChat({ chatId: VALID_CHAT_ID });
+    spy.mockRestore();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.RATE_LIMIT);
+  });
 });

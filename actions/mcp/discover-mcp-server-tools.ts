@@ -2,7 +2,9 @@
 
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { discoverToolsAndResources } from "@/lib/mcp/discover-tools-and-resources";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
@@ -59,9 +61,19 @@ export const discoverMcpServerTools = defineAction(
       });
     }
 
-    const discovered = await discoverToolsAndResources(
-      mcpServerRowToConfig(resolved.row, session.user.id),
-    );
-    return ok(discovered);
+    try {
+      const discovered = await discoverToolsAndResources(
+        mcpServerRowToConfig(resolved.row, session.user.id),
+      );
+      return ok(discovered);
+    } catch (error) {
+      if (error instanceof AppException) {
+        return fail(error.error);
+      }
+      if (error instanceof ProviderKeyCorruptedError) {
+        return fail({ code: error.code, message: error.message });
+      }
+      throw error;
+    }
   },
 );

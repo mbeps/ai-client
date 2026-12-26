@@ -428,9 +428,23 @@ export async function loadChatContext(
     chatSkillIds: selectedSkillIds,
   });
 
+  const linkedSubagentIds = new Set(linkedSubagents.map((s) => s.id));
+  const linkedSubagentSkillRefs = new Set(
+    linkedSubagents.flatMap((s) => s.skillIds ?? []),
+  );
   const userSkills =
     skillOwnerId !== userId
-      ? mergeSkillsById(actorSkills, ownerSkills)
+      ? mergeSkillsById(
+          actorSkills,
+          ownerSkills.filter(
+            (s) =>
+              (skillMode === "specific" &&
+                (skillIds.includes(s.id) || skillIds.includes(s.name))) ||
+              (s.agentIds ?? []).some((id) => linkedSubagentIds.has(id)) ||
+              linkedSubagentSkillRefs.has(s.id) ||
+              linkedSubagentSkillRefs.has(s.name),
+          ),
+        )
       : actorSkills;
 
   return {

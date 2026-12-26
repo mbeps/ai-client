@@ -2,6 +2,7 @@ import { REDACTED_HEADER_VALUE } from "@/config/workflow-redaction";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { redactUrlCredentials } from "@/lib/workflows/redact-url-credentials";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { WorkflowNode } from "@/types/workflows/workflow";
@@ -99,7 +100,12 @@ function isHttpRequestProtectedUnchanged(
   if (existing.headers.length !== next.headers.length) {
     return false;
   }
-  if (existing.headers.length > 0 && existing.url !== next.url) {
+  const redactedUrl = redactUrlCredentials(existing.url);
+  if (redactedUrl !== existing.url) {
+    if (next.url !== redactedUrl) {
+      return false;
+    }
+  } else if (existing.headers.length > 0 && existing.url !== next.url) {
     return false;
   }
   return existing.headers.every(

@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -10,6 +11,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { createInitialIngestSteps } from "@/lib/rag/ingest-steps";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CommonError } from "@/types/error/common-error";
@@ -35,6 +37,17 @@ const ingestKbDocumentSchema = z.object({
 export const ingestKbDocument = defineAction(
   async (documentId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
+    const { allowed, retryAfterSeconds } = checkRateLimit(
+      `kb-ingest:${session.user.id}`,
+      env.RATE_LIMIT_UPLOAD_RPM,
+    );
+    if (!allowed) {
+      return fail({
+        code: ERROR_CODE.RATE_LIMIT,
+        message: `Too many requests. Please try again in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
+      });
+    }
 
     // 1. Validate Input
     const validation = ingestKbDocumentSchema.safeParse({ documentId });

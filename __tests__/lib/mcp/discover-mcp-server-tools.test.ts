@@ -209,4 +209,61 @@ describe("discoverMcpServerTools", () => {
     }
     expect(discoverToolsAndResourcesMock).not.toHaveBeenCalled();
   });
+
+  it("converts AppException and ProviderKeyCorruptedError and rethrows unexpected errors", async () => {
+    const { AppException } = await import("@/lib/error/app-exception");
+    const { ERROR_CODE } = await import("@/lib/error/error-code");
+    const { ProviderKeyCorruptedError } = await import(
+      "@/lib/error/provider-key-corrupted-error"
+    );
+
+    const serverRow = {
+      id: SRV_UUID_1,
+      userId: "user-1",
+      name: "Owned",
+      url: "http://localhost:8080/sse",
+      transport: "sse",
+      authType: "none",
+      headers: null,
+      enabled: true,
+      isPublic: false,
+    };
+    const mockSelect = () => ({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([serverRow]),
+    });
+    const mockSelectEmpty = () => ({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([]),
+    });
+
+    dbMock.select
+      .mockReturnValueOnce(mockSelect())
+      .mockReturnValueOnce(mockSelectEmpty());
+    discoverToolsAndResourcesMock.mockRejectedValueOnce(
+      new AppException({ code: ERROR_CODE.FORBIDDEN, message: "Blocked" }),
+    );
+    expect(await discoverMcpServerTools(SRV_UUID_1)).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Blocked" },
+    });
+
+    dbMock.select
+      .mockReturnValueOnce(mockSelect())
+      .mockReturnValueOnce(mockSelectEmpty());
+    discoverToolsAndResourcesMock.mockRejectedValueOnce(
+      new ProviderKeyCorruptedError(),
+    );
+    const corrupt = await discoverMcpServerTools(SRV_UUID_1);
+    expect(corrupt.ok).toBe(false);
+    if (!corrupt.ok) expect(corrupt.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
+
+    dbMock.select
+      .mockReturnValueOnce(mockSelect())
+      .mockReturnValueOnce(mockSelectEmpty());
+    discoverToolsAndResourcesMock.mockRejectedValueOnce(new Error("boom"));
+    const unexpected = await discoverMcpServerTools(SRV_UUID_1);
+    expect(unexpected.ok).toBe(false);
+    if (!unexpected.ok) expect(unexpected.error.code).toBe(ERROR_CODE.INTERNAL);
+  });
 });

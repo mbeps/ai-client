@@ -3,7 +3,9 @@
 import { z } from "zod";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { requireSession } from "@/lib/auth/require-session";
+import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
@@ -108,6 +110,12 @@ export const getMcpPrompt = defineAction(
 
       return ok(promptResult);
     } catch (error) {
+      if (error instanceof AppException) {
+        return fail(error.error);
+      }
+      if (error instanceof ProviderKeyCorruptedError) {
+        return fail({ code: error.code, message: error.message });
+      }
       log.error("Error in getMcpPrompt: {error}", {
         error: error instanceof Error ? error.message : String(error),
         userId: session?.user?.id,

@@ -76,7 +76,7 @@ export async function executeModelStreamPipeline(options: {
   const safeUsage = Promise.resolve(result.usage).catch(() => undefined);
 
   const streamState = await consumeModelStream(
-    result.fullStream,
+    result.stream,
     abortController.signal,
     emit,
     toolSourceMap,
@@ -96,6 +96,10 @@ export async function executeModelStreamPipeline(options: {
     log.info("Stream loop aborted by user (chatId: {chatId})", { chatId });
     await persistAbortedResponse();
     return;
+  }
+
+  if (streamState.streamError !== undefined) {
+    throw streamState.streamError;
   }
 
   if (streamState.pendingApprovals.length > 0) {

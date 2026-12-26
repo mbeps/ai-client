@@ -649,6 +649,8 @@ describe("qdrant-client", () => {
       expect(mockQdrantConstructor).toHaveBeenCalledWith({
         url: "http://localhost:6333",
         apiKey: "my-api-key",
+        timeout: 15_000,
+        checkCompatibility: false,
       });
     });
 

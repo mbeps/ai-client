@@ -1,7 +1,5 @@
 import { DEFAULT_LINKABLE_BUILT_IN_AGENTS } from "@/config/built-in-agents";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
-import { extractReasoningFromDelta } from "@/lib/chat/stream/reasoning-normalizing-fetch";
-import { toAppError } from "@/lib/error/to-app-error";
 import { resolveTargetAgent } from "@/lib/subagents/subagent-dispatch-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { ConsumeModelStreamResult } from "@/types/chat/chat-response-types";
@@ -351,13 +349,6 @@ async function handleNonDeltaChunk(
     await handleToolOutputDeniedChunk(chunk, state);
   } else if (chunk.type === "tool-approval-request") {
     await handleToolApprovalRequestChunk(chunk, state);
-  } else if (chunk.type === "error") {
-    const appErr = toAppError(chunk.error);
-    await state.emit({
-      type: "error",
-      message: appErr.message,
-      code: appErr.code,
-    });
   }
 }
 
@@ -493,6 +484,8 @@ export async function consumeModelStream(
     approvalContext,
   };
 
+  let streamError: unknown;
+
   for await (const chunk of fullStream) {
     if (abortSignal.aborted) {
       await ctx.flushDeltas();
@@ -512,14 +505,13 @@ export async function consumeModelStream(
       await handleStreamTextDelta(chunk.text ?? "", ctx);
     } else if (chunk.type === "reasoning-delta") {
       await handleStreamReasoningDelta(chunk.text ?? "", ctx);
+    } else if (chunk.type === "error") {
+      // Defer error emission to the caller so cleanup and single-emit handling run once.
+      streamError = chunk.error ?? new Error("Model stream error");
+      break;
     } else {
-      const directReasoning = extractReasoningFromDelta(chunk);
-      if (directReasoning) {
-        await handleStreamReasoningDelta(directReasoning, ctx);
-      } else {
-        await ctx.flushDeltas();
-        await handleNonDeltaChunk(chunk, consumerState);
-      }
+      await ctx.flushDeltas();
+      await handleNonDeltaChunk(chunk, consumerState);
     }
   }
 
@@ -531,5 +523,6 @@ export async function consumeModelStream(
     accumulatedReasoning: ctx.accumulatedReasoning,
     aborted: false,
     pendingApprovals: consumerState.pendingApprovals,
+    ...(streamError !== undefined ? { streamError } : {}),
   };
 }

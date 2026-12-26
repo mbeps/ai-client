@@ -138,6 +138,10 @@ describe("applyDownloadFallbackIfMutated", () => {
     );
     expect(mockDownloadObject).toHaveBeenCalledWith(
       "workflow-outputs/user-1/att-1-custom.xlsx",
+      {
+        maxBytes: 50 * 1024 * 1024,
+        signal: undefined,
+      },
     );
     expect(result).not.toBeNull();
     expect(result?.artifact).toEqual(
@@ -259,6 +263,40 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(mockLog.warn).toHaveBeenCalledWith(
       "Failed to build spreadsheet artifact from downloaded workbook",
       expect.objectContaining({ stepIndex: 0 }),
+    );
+  });
+
+  it("skips download fallback when tool is excluded from enforcedTools or gated by user-approval", async () => {
+    const execute = vi.fn().mockResolvedValue(makePersistedRef());
+    expect(
+      await applyDownloadFallbackIfMutated(
+        makeBaseParams({
+          runMcpTools: { download_file: { execute } },
+          enforcedTools: {},
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await applyDownloadFallbackIfMutated(
+        makeBaseParams({
+          runMcpTools: { download_file: { execute } },
+          approvalMap: { download_file: "user-approval" },
+        }),
+      ),
+    ).toBeNull();
+    expect(execute).not.toHaveBeenCalled();
+
+    const controller = new AbortController();
+    const okRes = await applyDownloadFallbackIfMutated(
+      makeBaseParams({
+        runMcpTools: { download_file: { execute } },
+        abortSignal: controller.signal,
+      }),
+    );
+    expect(okRes).not.toBeNull();
+    expect(execute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ abortSignal: controller.signal }),
     );
   });
 });

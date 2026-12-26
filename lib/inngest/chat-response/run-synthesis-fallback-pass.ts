@@ -62,12 +62,15 @@ export async function runSynthesisFallbackPass(
       stopWhen: isStepCount(3),
     });
     const synthState = await consumeModelStream(
-      synthResult.fullStream,
+      synthResult.stream,
       abortController.signal,
       emit,
       toolSourceMap,
       completedTools,
     );
+    if (synthState.streamError !== undefined) {
+      throw synthState.streamError;
+    }
     return {
       text: synthState.accumulatedText,
       reasoning: synthState.accumulatedReasoning,

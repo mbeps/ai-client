@@ -174,5 +174,16 @@ describe("reindexKnowledgebase action", () => {
     });
     expect(chainable.transaction).not.toHaveBeenCalled();
   });
+
+  it("enforces RATE_LIMIT when checkRateLimit denies", async () => {
+    const rateLimit = await import("@/lib/rate-limit");
+    const spy = vi
+      .spyOn(rateLimit, "checkRateLimit")
+      .mockReturnValueOnce({ allowed: false, retryAfterSeconds: 20 });
+    const result = await reindexKnowledgebase(KB_ID);
+    spy.mockRestore();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("RATE_LIMIT");
+  });
 });
 

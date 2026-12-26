@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { REDACTED_HEADER_VALUE } from "@/config/workflow-redaction";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { assertWorkflowNodeReferencesUnchanged } from "@/lib/workflows/assert-node-references-unchanged";
 import type { WorkflowNode } from "@/types/workflows/workflow";
@@ -77,6 +78,54 @@ describe("assertWorkflowNodeReferencesUnchanged", () => {
       ok: true,
       value: true,
     });
+  });
+
+  it("locks credential-bearing http_request URLs to their redacted form even without headers", () => {
+    const existing: WorkflowNode[] = [
+      {
+        id: "h1",
+        type: "http_request",
+        name: "HTTP",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "http_request",
+          variableName: "h1",
+          method: "GET",
+          url: "https://api.example.com/data?api_key=secret",
+          headers: [],
+        },
+      },
+    ];
+    const tampered: WorkflowNode[] = [
+      {
+        ...existing[0]!,
+        data: {
+          ...existing[0]!.data,
+          kind: "http_request",
+          method: "GET",
+          url: "https://api.example.com/data?api_key=attacker",
+          headers: [],
+        },
+      },
+    ];
+    expect(assertWorkflowNodeReferencesUnchanged(existing, tampered).ok).toBe(
+      false,
+    );
+    const roundTripped: WorkflowNode[] = [
+      {
+        ...existing[0]!,
+        data: {
+          ...existing[0]!.data,
+          kind: "http_request",
+          method: "GET",
+          url: `https://api.example.com/data?api_key=${REDACTED_HEADER_VALUE}`,
+          headers: [],
+        },
+      },
+    ];
+    expect(assertWorkflowNodeReferencesUnchanged(existing, roundTripped).ok).toBe(
+      true,
+    );
   });
 
   it("allows adding a new node with no references and plain nodes", () => {

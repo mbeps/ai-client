@@ -364,6 +364,9 @@ describe("loadWorkflowContext", () => {
       "Flow",
       "u1",
       expect.any(Number),
+      undefined,
+      undefined,
+      ["node-kb"],
     );
     expect(res.kbContext).toContain("Node KB chunk");
 

@@ -1040,7 +1040,6 @@ describe("loadChatContext KB ownership", () => {
     expect(ctx.userSkills?.map((s) => s.id)).toEqual([
       "sk-actor",
       "sk-cfg",
-      "sk-private",
     ]);
   });
 });

@@ -10,6 +10,7 @@ const log = getLogger(["app", "workflows", "context"]);
  */
 export async function fetchWorkflowKbContext(params: {
   userId: string;
+  actorId?: string;
   workflowRow: {
     id: string;
     name: string;
@@ -19,7 +20,7 @@ export async function fetchWorkflowKbContext(params: {
   readyKbIds: string[];
   throwOnError?: boolean;
 }): Promise<string> {
-  const { userId, workflowRow, readyKbIds, throwOnError } = params;
+  const { userId, actorId, workflowRow, readyKbIds, throwOnError } = params;
   if (readyKbIds.length === 0) return "";
   try {
     if (env.RAG_MODE === "file_read") {
@@ -38,8 +39,11 @@ export async function fetchWorkflowKbContext(params: {
     const allChunks = await hybridSearch(
       readyKbIds,
       query,
-      userId,
+      actorId ?? userId,
       env.TRANSFORM_TOP_K,
+      undefined,
+      undefined,
+      readyKbIds,
     );
     if (allChunks.length > 0) {
       return (

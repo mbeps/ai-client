@@ -17,7 +17,7 @@ export const mcpAuthTypeSchema = z.enum(["none", "headers", "oauth"]);
  * @see {@link lib/mcp/}} for MCP server creation/update actions
  * @author Maruf Bepary
  */
-const SENSITIVE_QUERY_PARAM_NAMES = new Set([
+export const SENSITIVE_QUERY_PARAM_NAMES = new Set([
   "api_key",
   "apikey",
   "token",

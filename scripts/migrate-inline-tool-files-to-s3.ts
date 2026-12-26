@@ -75,7 +75,7 @@ async function migrateMessageRow(
 
     const matchingArgs = findMatchingArgs(toolCalls, entry.toolCallId);
     const extracted = extractBinaryFilePayload(entry.result, matchingArgs);
-    if (!extracted) continue;
+    if (!extracted || extracted.kind === "oversized") continue;
 
     const fileBuffer = Buffer.from(extracted.base64, extracted.encoding);
     const toolName =

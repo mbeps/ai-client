@@ -1,12 +1,12 @@
 import { type JSONValue, tool } from "ai";
 import { z } from "zod";
-import { INSPECT_ACTIONS } from "@/config/internal-tool-options";
-import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import {
-  getWorkspaceResource,
+  INSPECT_ACTIONS,
   INSPECTABLE_RESOURCES,
-  listWorkspaceResource,
-} from "@/lib/app-tools/inspect-workspace-queries";
+} from "@/config/internal-tool-options";
+import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
+import { listWorkspaceResourceItems } from "@/lib/app-tools/inspect-workspace-list";
+import { getWorkspaceResource } from "@/lib/app-tools/inspect-workspace-queries";
 import { normaliseToolInput } from "@/lib/app-tools/normalise-tool-input";
 
 const MAX_INSPECT_MODEL_OUTPUT_CHARS = 8_000;
@@ -74,7 +74,7 @@ export function registerInspectWorkspaceTool(
       execute: async (input) => {
         try {
           if (input.action === "list") {
-            const items = await listWorkspaceResource(
+            const items = await listWorkspaceResourceItems(
               userId,
               input.resource,
               input.limit,

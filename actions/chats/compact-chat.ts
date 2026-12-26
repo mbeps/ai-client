@@ -1,6 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { chat } from "@/drizzle/schemas/chat-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -11,8 +12,11 @@ import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-prov
 import { resolveProvider } from "@/lib/chat/resolve-provider";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
+import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { requireAccess } from "@/lib/permissions/require-access";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { compactChatSchema } from "@/schemas/chat/chat";
@@ -24,6 +28,17 @@ import { compactChatSchema } from "@/schemas/chat/chat";
  */
 export const compactChat = defineAction(async (rawInput: unknown) => {
   const session = await requireSession();
+  const { allowed, retryAfterSeconds } = checkRateLimit(
+    `compact:${session.user.id}`,
+    env.RATE_LIMIT_CHAT_RPM,
+  );
+  if (!allowed) {
+    return fail({
+      code: ERROR_CODE.RATE_LIMIT,
+      message: `Too many requests. Please try again in ${retryAfterSeconds}s.`,
+      retryAfterSeconds,
+    });
+  }
   const parsed = compactChatSchema.safeParse(rawInput);
 
   if (!parsed.success) {
@@ -75,9 +90,23 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
     { resolveImages: false },
   );
 
-  const resolved = modelId
-    ? await resolveProvider(session.user.id, modelId)
-    : await resolveDefaultChatProvider(session.user.id);
+  let resolved: Awaited<ReturnType<typeof resolveProvider>>;
+  try {
+    resolved = modelId
+      ? await resolveProvider(session.user.id, modelId)
+      : await resolveDefaultChatProvider(session.user.id);
+  } catch (err) {
+    if (err instanceof AppException) {
+      return fail(err.error);
+    }
+    if (
+      err instanceof ProviderKeyCorruptedError ||
+      err instanceof ProviderNotConfiguredError
+    ) {
+      return fail({ code: err.code, message: err.message });
+    }
+    throw err;
+  }
 
   let result: Awaited<ReturnType<typeof compactChatThread>>;
   try {

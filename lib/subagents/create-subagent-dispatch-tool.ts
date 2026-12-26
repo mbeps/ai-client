@@ -140,7 +140,7 @@ async function assembleWorkerTools({
   const targetKbIds = targetAgent.knowledgebaseIds;
   const agentKbTools =
     targetKbIds.length > 0 && buildKnowledgebaseTools
-      ? await buildKnowledgebaseTools(targetKbIds)
+      ? await buildKnowledgebaseTools(targetKbIds, targetAgent)
       : {};
   const rawWorkerTools = { ...baseFilteredTools, ...agentKbTools };
 
@@ -224,8 +224,14 @@ async function* runSubagentSynthesisFallback(params: {
     : [];
   let synthText = "";
   let lastSynthYield = -Infinity;
-  for await (const delta of synthResult.textStream) {
-    synthText += delta;
+  for await (const part of synthResult.stream) {
+    if (part.type === "error") {
+      throw part.error ?? new Error("Subagent synthesis stream failed");
+    }
+    if (part.type !== "text-delta" || typeof part.text !== "string") {
+      continue;
+    }
+    synthText += part.text;
     state.lastChunk = {
       ...state.lastChunk,
       parts: [
@@ -238,6 +244,9 @@ async function* runSubagentSynthesisFallback(params: {
       lastSynthYield = now;
       yield state.lastChunk;
     }
+  }
+  if (abortSignal?.aborted) {
+    throw new Error("Subagent synthesis aborted");
   }
   if (synthText.trim()) {
     state.lastChunk = {

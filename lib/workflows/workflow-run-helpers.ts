@@ -311,6 +311,7 @@ export async function executeSingleWorkflowNode(
         data: node.data,
         context: contextData,
         dryRun,
+        abortSignal,
       });
       const httpResponse = {
         status: httpRes.status,

@@ -199,4 +199,17 @@ describe("ingestKbDocument action", () => {
       error: { code: "FORBIDDEN", message: "Forbidden" },
     });
   });
+
+  it("enforces RATE_LIMIT when checkRateLimit denies", async () => {
+    const rateLimit = await import("@/lib/rate-limit");
+    const spy = vi
+      .spyOn(rateLimit, "checkRateLimit")
+      .mockReturnValueOnce({ allowed: false, retryAfterSeconds: 15 });
+    const result = await ingestKbDocument(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    spy.mockRestore();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("RATE_LIMIT");
+  });
 });

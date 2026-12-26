@@ -855,9 +855,12 @@ describe("subagent-dispatch-tool", () => {
       vi.mocked(aiModule.readUIMessageStream).mockReturnValue(mockStreamAsyncIterator() as any);
 
       vi.mocked(aiModule.streamText).mockReturnValue({
-        textStream: (async function* () {
-          yield "STATUS: DONE\n\n";
-          yield "Synthesized findings from scratchpad.";
+        stream: (async function* () {
+          yield { type: "text-delta", text: "STATUS: DONE\n\n" };
+          yield {
+            type: "text-delta",
+            text: "Synthesized findings from scratchpad.",
+          };
         })(),
         usage: Promise.resolve({ inputTokens: 40, outputTokens: 15, totalTokens: 55 }),
         finishReason: Promise.resolve("stop"),
@@ -940,8 +943,8 @@ describe("subagent-dispatch-tool", () => {
       );
 
       vi.mocked(aiModule.streamText).mockReturnValue({
-        textStream: (async function* () {
-          yield "STATUS: DONE";
+        stream: (async function* () {
+          yield { type: "text-delta", text: "STATUS: DONE" };
         })(),
         usage: Promise.reject(new Error("synth usage err")),
         finishReason: Promise.reject(new Error("synth finish err")),
@@ -978,8 +981,8 @@ describe("subagent-dispatch-tool", () => {
       );
 
       vi.mocked(aiModule.streamText).mockReturnValue({
-        textStream: (async function* () {
-          yield "   ";
+        stream: (async function* () {
+          yield { type: "text-delta", text: "   " };
         })(),
         usage: Promise.resolve(undefined),
         finishReason: Promise.resolve(undefined),
@@ -1020,8 +1023,8 @@ describe("subagent-dispatch-tool", () => {
       );
 
       vi.mocked(aiModule.streamText).mockReturnValue({
-        textStream: (async function* () {
-          yield "Done";
+        stream: (async function* () {
+          yield { type: "text-delta", text: "Done" };
         })(),
         usage: Promise.resolve({ promptTokens: 3 }),
         finishReason: Promise.resolve("stop"),
@@ -1058,8 +1061,8 @@ describe("subagent-dispatch-tool", () => {
       );
 
       vi.mocked(aiModule.streamText).mockReturnValue({
-        textStream: (async function* () {
-          yield "Done";
+        stream: (async function* () {
+          yield { type: "text-delta", text: "Done" };
         })(),
         usage: Promise.resolve({ totalTokens: 2 }),
         finishReason: Promise.resolve("stop"),
@@ -1394,8 +1397,11 @@ describe("subagent-dispatch-tool", () => {
         };
         vi.mocked(aiModule.readUIMessageStream).mockReturnValue(mockStreamAsyncIterator() as any);
         (vi.mocked(aiModule.streamText) as any).mockReturnValue({
-          textStream: (async function* () {
-            yield "STATUS: DONE\n\nSynthesized from responseMessages";
+          stream: (async function* () {
+            yield {
+              type: "text-delta",
+              text: "STATUS: DONE\n\nSynthesized from responseMessages",
+            };
           })(),
           usage: Promise.resolve({}),
           finishReason: Promise.resolve("stop"),
@@ -1636,8 +1642,8 @@ describe("subagent-dispatch-tool", () => {
         );
         vi.mocked(aiModule.streamText).mockClear();
         vi.mocked(aiModule.streamText).mockReturnValueOnce({
-          textStream: (async function* () {
-            yield "STATUS: DONE";
+          stream: (async function* () {
+            yield { type: "text-delta", text: "STATUS: DONE" };
           })(),
           usage: Promise.resolve({ inputTokens: 5, outputTokens: 5 }),
           finishReason: Promise.resolve("stop"),

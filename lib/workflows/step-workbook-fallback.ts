@@ -1,5 +1,6 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
@@ -30,9 +31,13 @@ async function buildWorkbookFallbackArtifact(
   stepIndex: number,
   stepName: string,
   attachmentName: string,
+  abortSignal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const buf = await downloadObject(s3Key);
+    const buf = await downloadObject(s3Key, {
+      maxBytes: MAX_SPREADSHEET_SIZE_BYTES,
+      signal: abortSignal,
+    });
     assertZipBufferWithinBounds(buf);
     const wb = xlsx.read(buf, { type: "buffer" });
     const sheets = wb.SheetNames.map((name) => {
@@ -105,12 +110,20 @@ export async function applyDownloadFallbackIfMutated(
   );
   if (!downloadToolName) return null;
 
+  if (
+    (params.enforcedTools && !(downloadToolName in params.enforcedTools)) ||
+    params.approvalMap?.[downloadToolName] === "user-approval"
+  ) {
+    return null;
+  }
+
   const downloadTool = params.runMcpTools[downloadToolName]!;
 
   const toolOptions: ToolExecutionOptions<unknown> = {
     toolCallId: `fallback-${params.stepIndex}`,
     messages: [],
     context: undefined,
+    ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
   };
 
   try {
@@ -144,6 +157,7 @@ export async function applyDownloadFallbackIfMutated(
           params.stepIndex,
           params.stepName,
           attachmentRow.name,
+          params.abortSignal,
         );
 
     const applied = params.applyPersistedOutput(

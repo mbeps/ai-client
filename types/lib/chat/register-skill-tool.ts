@@ -6,4 +6,5 @@
 export interface SkillToolScopeContext {
   projectId?: string | null;
   agentId?: string | null;
+  trustedConfigSkillIds?: readonly string[];
 }

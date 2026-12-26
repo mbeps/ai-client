@@ -43,6 +43,7 @@ describe("extractBinaryFilePayload", () => {
         mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       expect(result).toEqual({
+        kind: "file",
         base64: VALID_BASE64,
         encoding: "base64",
         filename: "report.xlsx",
@@ -59,6 +60,7 @@ describe("extractBinaryFilePayload", () => {
         filename: "safe.bin",
       }),
     ).toEqual({
+      kind: "file",
       base64: urlSafe,
       encoding: "base64url",
       filename: "safe.bin",
@@ -104,6 +106,7 @@ describe("extractBinaryFilePayload", () => {
         file_path: "C:\\exports\\summary.pdf",
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "summary.pdf",
@@ -116,6 +119,7 @@ describe("extractBinaryFilePayload", () => {
         { file_path: "/work/from-args.xlsx" },
       ),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "from-args.xlsx",
@@ -132,6 +136,7 @@ describe("extractBinaryFilePayload", () => {
       }),
     );
     expect(result).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "data.csv",
@@ -152,6 +157,7 @@ describe("extractBinaryFilePayload", () => {
         ],
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "nested.xlsx",
@@ -166,6 +172,7 @@ describe("extractBinaryFilePayload", () => {
         ],
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "chart.png",
@@ -177,6 +184,7 @@ describe("extractBinaryFilePayload", () => {
         content: [{ type: "image", data: VALID_BASE64 }],
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: undefined,
@@ -197,6 +205,7 @@ describe("extractBinaryFilePayload", () => {
         ],
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: undefined,
@@ -213,6 +222,7 @@ describe("extractBinaryFilePayload", () => {
         },
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: "structured.xlsx",
@@ -227,6 +237,7 @@ describe("extractBinaryFilePayload", () => {
         filename: "   ",
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: undefined,
@@ -238,6 +249,7 @@ describe("extractBinaryFilePayload", () => {
         file_path: "///",
       }),
     ).toEqual({
+      kind: "file",
       base64: VALID_BASE64,
       encoding: "base64",
       filename: undefined,
@@ -265,5 +277,21 @@ describe("extractBinaryFilePayload", () => {
         ],
       }),
     ).toBeNull();
+  });
+
+  it("flags oversized base64 payloads as { kind: 'oversized' } across record, data, and image blocks", () => {
+    const oversized = "A".repeat(70_000_000);
+    expect(
+      extractBinaryFilePayload({ file_content: oversized, filename: "big.bin" }),
+    ).toEqual({ kind: "oversized", filename: "big.bin" });
+    expect(
+      extractBinaryFilePayload({ data: oversized, filename: "big-data.bin" }),
+    ).toEqual({ kind: "oversized", filename: "big-data.bin" });
+    expect(
+      extractBinaryFilePayload({
+        filename: "big.png",
+        content: [{ type: "image", data: oversized }],
+      }),
+    ).toEqual({ kind: "oversized", filename: "big.png" });
   });
 });

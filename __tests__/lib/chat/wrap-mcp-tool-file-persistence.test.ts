@@ -203,6 +203,47 @@ describe("wrapToolMapWithFilePersistence", () => {
     expect(callArg.fileBuffer.equals(original)).toBe(true);
   });
 
+  it("returns structured oversized error without decoding when extractor flags oversized base64", async () => {
+    const hugeBase64 = "A".repeat(70_000_000);
+    const wrapped = wrapToolMapWithFilePersistence(
+      {
+        export_bin: makeTool(
+          vi.fn().mockResolvedValue({
+            file_content: hugeBase64,
+            filename: "huge.xlsx",
+          }),
+        ),
+      },
+      {
+        userId: "user-1",
+        stagedAttachmentIds: [],
+        stagedAttachmentKeys: [],
+      },
+    );
+
+    const out = await wrapped.export_bin.execute!({}, TOOL_OPTS);
+    expect(out).toEqual({
+      error: "Generated file exceeds the maximum allowed size",
+      reason: "oversized",
+      filename: "huge.xlsx",
+    });
+    expect(mockPersistToolFile).not.toHaveBeenCalled();
+
+    const wrappedNoName = wrapToolMapWithFilePersistence(
+      {
+        export_bin: makeTool(
+          vi.fn().mockResolvedValue({ file_content: hugeBase64 }),
+        ),
+      },
+      { userId: "user-1", stagedAttachmentIds: [], stagedAttachmentKeys: [] },
+    );
+    expect(await wrappedNoName.export_bin.execute!({}, TOOL_OPTS)).toEqual({
+      error: "Generated file exceeds the maximum allowed size",
+      reason: "oversized",
+      filename: "export_bin-output.bin",
+    });
+  });
+
   it("falls back to toolName-output.bin and args path when filename/file_path omitted in result", async () => {
     mockPersistToolFile.mockResolvedValueOnce({
       ok: true,

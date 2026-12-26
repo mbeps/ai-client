@@ -42,6 +42,13 @@ export function wrapToolMapWithFilePersistence(
 
         const extracted = extractBinaryFilePayload(result, args);
         if (!extracted) return result;
+        if (extracted.kind === "oversized") {
+          return {
+            error: "Generated file exceeds the maximum allowed size",
+            reason: "oversized",
+            filename: extracted.filename || `${toolName}-output.bin`,
+          };
+        }
 
         const filename = extracted.filename || `${toolName}-output.bin`;
         const fileBuffer = Buffer.from(extracted.base64, extracted.encoding);

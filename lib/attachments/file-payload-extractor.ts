@@ -1,5 +1,6 @@
+import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
 import { normaliseToolPayload } from "@/lib/workflows/normalise-tool-payload";
-import type { ExtractedBinaryFilePayload } from "@/types/lib/attachments/file-payload-extractor";
+import type { BinaryFilePayloadResult } from "@/types/lib/attachments/file-payload-extractor";
 
 const BASE64_KEYS = [
   "file_content",
@@ -22,11 +23,14 @@ const STANDARD_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const URL_SAFE_BASE64_RE = /^[A-Za-z0-9-_]+={0,2}$/;
 const KEBAB_SLUG_RE = /^[a-z-]+$/;
 const MIN_BASE64_LENGTH = 20;
+const MAX_BASE64_LENGTH =
+  Math.ceil((MAX_SPREADSHEET_SIZE_BYTES * 4) / 3) + 1024;
 
 function cleanBase64(
   raw: string,
-): { base64: string; encoding: "base64" | "base64url" } | null {
+): { base64: string; encoding: "base64" | "base64url" } | "oversized" | null {
   if (raw.length < MIN_BASE64_LENGTH) return null;
+  if (raw.length > MAX_BASE64_LENGTH) return "oversized";
   const clean = raw.replace(/[\r\n\s]/g, "");
   if (clean.length < MIN_BASE64_LENGTH || clean.length % 4 === 1) return null;
   if (clean.includes("=") && clean.length % 4 !== 0) return null;
@@ -85,7 +89,7 @@ function extractFromRecord(
   record: Record<string, unknown>,
   parentRecord: Record<string, unknown> | undefined,
   argsRecord: Record<string, unknown> | undefined,
-): ExtractedBinaryFilePayload | null {
+): BinaryFilePayloadResult | null {
   const filename =
     findFilename(record) ??
     findFilename(parentRecord) ??
@@ -96,7 +100,8 @@ function extractFromRecord(
     const val = record[key];
     if (typeof val === "string") {
       const decoded = cleanBase64(val);
-      if (decoded) return { ...decoded, filename, mimeType };
+      if (decoded === "oversized") return { kind: "oversized", filename };
+      if (decoded) return { kind: "file", ...decoded, filename, mimeType };
     }
   }
 
@@ -105,7 +110,8 @@ function extractFromRecord(
     hasFileIndications(record, argsRecord)
   ) {
     const decoded = cleanBase64(record.data);
-    if (decoded) return { ...decoded, filename, mimeType };
+    if (decoded === "oversized") return { kind: "oversized", filename };
+    if (decoded) return { kind: "file", ...decoded, filename, mimeType };
   }
 
   return null;
@@ -114,7 +120,7 @@ function extractFromRecord(
 function extractFromMcpContent(
   record: Record<string, unknown>,
   argsRecord: Record<string, unknown> | undefined,
-): ExtractedBinaryFilePayload | null {
+): BinaryFilePayloadResult | null {
   if (!Array.isArray(record.content)) return null;
 
   for (const item of record.content) {
@@ -128,11 +134,14 @@ function extractFromMcpContent(
     }
 
     if (block.type === "image" && typeof block.data === "string") {
+      const filename = findFilename(record) ?? findFilename(argsRecord);
       const decoded = cleanBase64(block.data);
+      if (decoded === "oversized") return { kind: "oversized", filename };
       if (decoded) {
         return {
+          kind: "file",
           ...decoded,
-          filename: findFilename(record) ?? findFilename(argsRecord),
+          filename,
           mimeType: findString(block, MIME_KEYS) ?? "image/png",
         };
       }
@@ -162,12 +171,12 @@ function extractFromMcpContent(
  *
  * @param payload - Raw tool result object or JSON string
  * @param toolArgs - Optional tool invocation arguments for fallback filename/indications
- * @returns Normalized base64 payload with optional filename and MIME type, or null
+ * @returns Normalized base64 payload, oversized marker, or null
  */
 export function extractBinaryFilePayload(
   payload: unknown,
   toolArgs?: unknown,
-): ExtractedBinaryFilePayload | null {
+): BinaryFilePayloadResult | null {
   const normalised = normaliseToolPayload(payload);
   if (!normalised || typeof normalised !== "object") return null;
 

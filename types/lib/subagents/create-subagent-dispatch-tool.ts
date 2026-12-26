@@ -18,7 +18,10 @@ export interface CreateSubagentDispatchToolParams {
     reasoningEffort?: string | null,
   ) => Promise<LanguageModel | undefined> | LanguageModel | undefined;
   buildIsolatedTools?: (agent: Agent) => Promise<ToolSet> | ToolSet;
-  buildKnowledgebaseTools?: (kbIds: string[]) => Promise<ToolSet> | ToolSet;
+  buildKnowledgebaseTools?: (
+    kbIds: string[],
+    targetAgent: Agent,
+  ) => Promise<ToolSet> | ToolSet;
   resolveSkillPromptSections?: (
     targetAgent: Agent,
   ) => Promise<string[]> | string[];

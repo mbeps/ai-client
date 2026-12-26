@@ -193,6 +193,30 @@ describe("executeHttpRequestNode", () => {
       dryRun: true,
     });
     expect(textRes.data).toBe("plain text ok");
+
+    const controller = new AbortController();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("ok", {
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+      }),
+    );
+    const abortedRes = await executeHttpRequestNode({
+      runId: "run-1",
+      nodeId: "http-abort",
+      data: {
+        kind: "http_request",
+        variableName: "httpAbort",
+        method: "GET",
+        url: "https://api.example.com/ping",
+        headers: [],
+      },
+      context: {},
+      dryRun: false,
+      abortSignal: controller.signal,
+    });
+    expect(abortedRes.data).toBe("ok");
   });
 
   it("throws NonRetriableError on 4xx (except 408/429) and retriable Error on 429/5xx", async () => {

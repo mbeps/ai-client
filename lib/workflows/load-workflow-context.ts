@@ -269,6 +269,7 @@ export async function loadWorkflowContext({
         ? Promise.resolve(prefetchedKbContextByKey[stepKbKey]!)
         : fetchWorkflowKbContext({
             userId: configOwnerId,
+            actorId: userId,
             workflowRow,
             readyKbIds: readyStepKbIds,
           });
@@ -353,16 +354,12 @@ export async function loadWorkflowContext({
             model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
             contextWindow:
               resolvedProvider.modelRow?.contextWindow ?? undefined,
+            trustedConfigKbIds: readyStepKbIds,
           }
-        : undefined;
+        : { trustedConfigKbIds: readyStepKbIds };
     Object.assign(
       mcpTools,
-      registerKnowledgebaseTool(
-        readyStepKbIds,
-        true,
-        configOwnerId,
-        kbSubagentConfig,
-      ),
+      registerKnowledgebaseTool(readyStepKbIds, true, userId, kbSubagentConfig),
     );
     toolSourceMap.search_knowledge_base = "System";
   }

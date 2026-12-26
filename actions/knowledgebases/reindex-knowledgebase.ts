@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
@@ -8,6 +9,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { idField } from "@/schemas/shared-fields";
@@ -39,6 +41,17 @@ export const reindexKnowledgebase = defineAction(
     }
 
     const session = await requireSession();
+    const { allowed, retryAfterSeconds } = checkRateLimit(
+      `kb-reindex:${session.user.id}`,
+      env.RATE_LIMIT_CHAT_RPM,
+    );
+    if (!allowed) {
+      return fail({
+        code: ERROR_CODE.RATE_LIMIT,
+        message: `Too many requests. Please try again in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
+      });
+    }
 
     // 1. Lock KB, verify ownership & in-flight docs, and mark indexing atomically
     const txResult = await db.transaction(async (tx) => {

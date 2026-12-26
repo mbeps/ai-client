@@ -710,4 +710,15 @@ describe("Workflow Run Server Actions", () => {
       "workflow-inputs/user-1/a.xlsx",
     ]);
   });
+
+  it("enforces RATE_LIMIT in startWorkflowRunAction", async () => {
+    const rateLimit = await import("@/lib/rate-limit");
+    const spy = vi
+      .spyOn(rateLimit, "checkRateLimit")
+      .mockReturnValueOnce({ allowed: false, retryAfterSeconds: 5 });
+    const res = await startWorkflowRunAction(RUN_ID);
+    spy.mockRestore();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe(ERROR_CODE.RATE_LIMIT);
+  });
 });
