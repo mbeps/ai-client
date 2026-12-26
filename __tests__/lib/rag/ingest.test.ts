@@ -6,7 +6,6 @@ import { ERROR_CODE } from "@/lib/error/error-code";
 import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
 import {
-  ingestDocument,
   ingestDocumentExtractStage,
   ingestDocumentFinalizeStage,
   syncKnowledgebaseIndexStatus,
@@ -28,11 +27,9 @@ vi.mock("@/lib/storage/s3-instance", () => ({
   s3Client: s3ClientMock,
 }));
 
-const ingestDocumentPipelineMock = vi.hoisted(() => vi.fn());
 const runExtractAndEmbedStageMock = vi.hoisted(() => vi.fn());
 const runMetadataAndFinalizeStageMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/ingest-pipeline", () => ({
-  ingestDocumentPipeline: ingestDocumentPipelineMock,
   runExtractAndEmbedStage: runExtractAndEmbedStageMock,
   runMetadataAndFinalizeStage: runMetadataAndFinalizeStageMock,
 }));
@@ -69,7 +66,7 @@ function createMockS3Body(bytes: Uint8Array) {
   };
 }
 
-describe("ingestDocument", () => {
+describe("ingest stages & failure handling", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -81,7 +78,7 @@ describe("ingestDocument", () => {
     };
     dbMock.select.mockReturnValue(mockSelect);
 
-    await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow(
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
       NonRetriableError,
     );
   });
@@ -93,9 +90,9 @@ describe("ingestDocument", () => {
     };
     dbMock.select.mockReturnValue(mockSelect);
 
-    await expect(ingestDocument("doc-1", "other-user")).rejects.toBeInstanceOf(
-      NonRetriableError,
-    );
+    await expect(
+      ingestDocumentExtractStage("doc-1", "other-user"),
+    ).rejects.toBeInstanceOf(NonRetriableError);
   });
 
   it("passes KB_CONFIG.MAX_FILE_SIZE_BYTES to downloadObject and marks failed on FILE_TOO_LARGE", async () => {
@@ -125,7 +122,9 @@ describe("ingestDocument", () => {
     isRateLimitErrorMock.mockReturnValue(false);
 
     await expect(
-      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+      ingestDocumentExtractStage("doc-1", "user-1", {
+        markFailedOnRetriableError: false,
+      }),
     ).rejects.toBeInstanceOf(AppException);
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
@@ -149,11 +148,15 @@ describe("ingestDocument", () => {
     s3ClientMock.send.mockResolvedValue({
       Body: createMockS3Body(new Uint8Array([1, 2, 3])),
     });
-    ingestDocumentPipelineMock.mockRejectedValueOnce(new Error("Transient 503"));
+    runExtractAndEmbedStageMock.mockRejectedValueOnce(
+      new Error("Transient 503"),
+    );
     isRateLimitErrorMock.mockReturnValue(false);
 
     await expect(
-      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+      ingestDocumentExtractStage("doc-1", "user-1", {
+        markFailedOnRetriableError: false,
+      }),
     ).rejects.toThrow("Transient 503");
 
     expect(chainableUpdate.set).not.toHaveBeenCalledWith(
@@ -184,13 +187,15 @@ describe("ingestDocument", () => {
     s3ClientMock.send.mockResolvedValue({
       Body: createMockS3Body(new Uint8Array([1])),
     });
-    ingestDocumentPipelineMock.mockRejectedValueOnce(
+    runExtractAndEmbedStageMock.mockRejectedValueOnce(
       new RagExtractionEmptyError("Empty"),
     );
     isRateLimitErrorMock.mockReturnValue(false);
 
     await expect(
-      ingestDocument("doc-1", "user-1", { markFailedOnRetriableError: false }),
+      ingestDocumentExtractStage("doc-1", "user-1", {
+        markFailedOnRetriableError: false,
+      }),
     ).rejects.toBeInstanceOf(RagExtractionEmptyError);
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
@@ -219,7 +224,7 @@ describe("ingestDocument", () => {
     );
   });
 
-  it("ingests document successfully and updates knowledgebase status to ready when no in-flight docs remain", async () => {
+  it("finalizes document successfully and updates knowledgebase status to ready when no in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -239,15 +244,24 @@ describe("ingestDocument", () => {
     };
     dbMock.update.mockReturnValue(chainableUpdate);
 
-    s3ClientMock.send.mockResolvedValue({
-      Body: createMockS3Body(new Uint8Array([1, 2, 3])),
+    runMetadataAndFinalizeStageMock.mockResolvedValue({
+      chunkCount: 1,
+      tokenCount: 10,
     });
 
-    ingestDocumentPipelineMock.mockResolvedValue(undefined);
+    await ingestDocumentFinalizeStage("doc-1", "user-1", {
+      deleted: false,
+      ragMode: "hybrid",
+      chunkCount: 1,
+      tokenCount: 10,
+      truncated: false,
+      metadataSample: "",
+      deterministicToc: [],
+      deterministicDocType: "general",
+      deterministicSummary: "",
+    });
 
-    await ingestDocument("doc-1", "user-1");
-
-    expect(ingestDocumentPipelineMock).toHaveBeenCalledOnce();
+    expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
         indexStatus: "ready",
@@ -255,7 +269,7 @@ describe("ingestDocument", () => {
     );
   });
 
-  it("ingests document successfully and leaves knowledgebase status untouched when other in-flight docs remain", async () => {
+  it("finalizes document successfully and leaves knowledgebase status untouched when other in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -275,15 +289,24 @@ describe("ingestDocument", () => {
     };
     dbMock.update.mockReturnValue(chainableUpdate);
 
-    s3ClientMock.send.mockResolvedValue({
-      Body: createMockS3Body(new Uint8Array([1, 2, 3])),
+    runMetadataAndFinalizeStageMock.mockResolvedValue({
+      chunkCount: 1,
+      tokenCount: 10,
     });
 
-    ingestDocumentPipelineMock.mockResolvedValue(undefined);
+    await ingestDocumentFinalizeStage("doc-1", "user-1", {
+      deleted: false,
+      ragMode: "hybrid",
+      chunkCount: 1,
+      tokenCount: 10,
+      truncated: false,
+      metadataSample: "",
+      deterministicToc: [],
+      deterministicDocType: "general",
+      deterministicSummary: "",
+    });
 
-    await ingestDocument("doc-1", "user-1");
-
-    expect(ingestDocumentPipelineMock).toHaveBeenCalledOnce();
+    expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
     expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({
         indexStatus: "indexing",
@@ -321,11 +344,11 @@ describe("ingestDocument", () => {
     });
 
     const rateLimitErr = new Error("Rate limit");
-    ingestDocumentPipelineMock.mockRejectedValue(rateLimitErr);
+    runExtractAndEmbedStageMock.mockRejectedValueOnce(rateLimitErr);
     isRateLimitErrorMock.mockReturnValue(true);
     normalizeRateLimitMessageMock.mockReturnValue("Normalized rate limit error");
 
-    await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow(
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
       RateLimitError,
     );
 
@@ -366,10 +389,10 @@ describe("ingestDocument", () => {
     });
 
     const genericErr = new Error("Pipeline corruption");
-    ingestDocumentPipelineMock.mockRejectedValue(genericErr);
+    runExtractAndEmbedStageMock.mockRejectedValueOnce(genericErr);
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow(
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
       "Pipeline corruption",
     );
 
@@ -412,10 +435,10 @@ describe("ingestDocument", () => {
     const tokenErr = new Error(
       'HTTP 400: {"message":"Embedding input has 531 tokens, exceeding the model maximum of 512.","type":"invalid_request_error","code":400,"param":null,"object":"error"}',
     );
-    ingestDocumentPipelineMock.mockRejectedValue(tokenErr);
+    runExtractAndEmbedStageMock.mockRejectedValueOnce(tokenErr);
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow();
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow();
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -426,7 +449,7 @@ describe("ingestDocument", () => {
     );
   });
 
-  it("marks the active failed step in ingestSteps when pipeline fails during embedding", async () => {
+  it("marks the active failed step in ingestSteps when extract stage fails during embedding", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -450,7 +473,7 @@ describe("ingestDocument", () => {
       Body: createMockS3Body(new Uint8Array([1])),
     });
 
-    ingestDocumentPipelineMock.mockImplementationOnce(
+    runExtractAndEmbedStageMock.mockImplementationOnce(
       async (_doc, _buf, _userId, _kbName, onStepChange) => {
         onStepChange?.("extracting");
         onStepChange?.("embedding");
@@ -459,7 +482,7 @@ describe("ingestDocument", () => {
     );
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocument("doc-1", "user-1")).rejects.toThrow(
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
       "Embedding API down",
     );
 

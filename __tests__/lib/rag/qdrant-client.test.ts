@@ -33,7 +33,14 @@ vi.mock("@qdrant/js-client-rest", () => {
   };
 });
 
-import { clearCollectionCache } from "@/lib/rag/qdrant/clear-collection-cache";
+import { qdrantState } from "@/lib/rag/qdrant/qdrant-state";
+
+function clearCollectionCache(): void {
+  qdrantState.verifiedCollections.clear();
+  qdrantState.bm25UnsupportedCollections.clear();
+  qdrantState.pendingCollectionEnsures.clear();
+  qdrantState.client = null;
+}
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
 import { deletePointsByKbIds } from "@/lib/rag/qdrant/delete-points-by-kb-ids";
 import { ensureQdrantCollection } from "@/lib/rag/qdrant/ensure-qdrant-collection";

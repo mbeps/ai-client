@@ -5,7 +5,6 @@ import {
   descriptionField,
   emailField,
   idField,
-  jsonObjectSchema,
   nameField,
   passwordField,
   renameSchema,
@@ -63,19 +62,6 @@ describe("schemas/shared-fields", () => {
 
     expect(dateField.safeParse("2025-01-01").success).toBe(true);
     expect(dateField.safeParse(new Date()).success).toBe(true);
-  });
-
-  it("validates jsonObjectSchema with valid objects, arrays, primitives, and invalid json", () => {
-    expect(jsonObjectSchema.safeParse('{"key": "value"}').success).toBe(true);
-    // Arrays should fail
-    expect(jsonObjectSchema.safeParse('["a", "b"]').success).toBe(false);
-    // Null should fail
-    expect(jsonObjectSchema.safeParse("null").success).toBe(false);
-    // Primitives should fail
-    expect(jsonObjectSchema.safeParse('"string"').success).toBe(false);
-    expect(jsonObjectSchema.safeParse("123").success).toBe(false);
-    // Invalid JSON should fail
-    expect(jsonObjectSchema.safeParse("{invalid").success).toBe(false);
   });
 });
 

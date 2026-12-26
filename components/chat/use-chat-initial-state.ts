@@ -142,15 +142,6 @@ function resolveInitialSkillIds(
 }
 
 /**
- * Resolves initial reasoning effort from the thread's last user message or defaults to 'medium'.
- */
-export function resolveInitialReasoningEffort(
-  thread: Message[],
-): ReasoningEffort {
-  return extractThreadInitialMetadata(thread).reasoningEffort ?? "medium";
-}
-
-/**
  * Resolves initial chat config in a single reverse pass over the thread.
  */
 export function resolveInitialChatConfig(
