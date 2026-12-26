@@ -76,6 +76,9 @@ const providerBaseUrlSchema = z
     }
   }, "Provider URL must use http(s) without credentials");
 
+/**
+ * Returns true if the string contains any ASCII control character (`<= 0x1F` or `0x7F`).
+ */
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
