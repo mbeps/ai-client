@@ -19,6 +19,7 @@ import { withTimeout } from "@/lib/mcp/with-timeout";
 
 const log = getLogger(["app", "api", "mcp", "oauth", "callback"]);
 
+/** Strips control characters and angle brackets from OAuth error descriptions and caps length at 200 chars. */
 function sanitizeErrorDescription(raw: string): string {
   let out = "";
   for (let i = 0; i < raw.length && out.length < 200; i++) {
