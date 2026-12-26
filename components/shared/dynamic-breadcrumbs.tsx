@@ -37,7 +37,6 @@ const ROUTE_LABELS: Record<string, string> = {
   chats: "Chats",
   projects: "Projects",
   agents: "Agents",
-  assistants: "Assistants",
   knowledgebases: "Knowledge Bases",
   tools: "Tools",
   skills: "Skills",

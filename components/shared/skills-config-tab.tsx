@@ -58,7 +58,6 @@ const MODE_OPTIONS: SelectionModeOption<SkillMode>[] = [
 export function SkillsConfigTab({
   projectId,
   agentId,
-  assistantId,
   skillMode,
   onSkillModeChange,
   selectedSkillIds,
@@ -73,7 +72,7 @@ export function SkillsConfigTab({
   className,
   disabled = false,
 }: SkillsConfigTabProps) {
-  const scopedAgentId = agentId ?? assistantId;
+  const scopedAgentId = agentId;
 
   const entitySkills = useMemo(() => {
     return skills.filter((s) => {

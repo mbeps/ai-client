@@ -9,9 +9,9 @@ import { isCurrentUserStorageFull } from "@/lib/storage/current-user-storage";
  * Authentication-guarded layout for all protected main app routes.
  * Renders sidebar navigation and entity options header within AuthenticatedLayout.
  * Requires active session — redirects unauthenticated users to login.
- * Route group: /chats, /assistants, /projects, /settings.
+ * Route group: /chats, /agents, /projects, /settings.
  *
- * @param children - Route content (chats, assistants, projects, etc.).
+ * @param children - Route content (chats, agents, projects, etc.).
  * @author Maruf Bepary
  * @see {@link AuthenticatedLayout} for session validation and auth guards.
  */
