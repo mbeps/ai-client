@@ -6,6 +6,9 @@ import { invalidateProviderCache } from "@/lib/providers/invalidate-provider-cac
 import type { UseProvidersResult } from "@/types/hooks/use-providers";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 
+/**
+ * Loads the current user's AI providers via the `listProviders` server action.
+ */
 async function fetchProviders(): Promise<AiProviderRow[]> {
   const res = await listProviders();
   if (!res.ok) throw new Error(res.error.message);

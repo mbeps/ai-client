@@ -6,6 +6,10 @@ import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-erro
 import { getRealtimeApiBaseUrl } from "@/lib/inngest/realtime-url";
 import type { UseInngestRealtimeMessagesParams } from "@/types/hooks/use-inngest-realtime-messages";
 
+/**
+ * Forwards unseen object messages from a realtime batch to `onEvent`,
+ * tracking processed references in `processedSet` to prevent duplicates.
+ */
 function processBatch<TEvent>(
   batch: readonly unknown[],
   processedSet: WeakSet<object>,

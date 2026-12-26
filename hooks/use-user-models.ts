@@ -14,6 +14,9 @@ import type {
   ReasoningEffortFormat,
 } from "@/types/schemas/providers/provider-registry";
 
+/**
+ * Fetches user-accessible models from the models API and revives date fields.
+ */
 async function fetchModels(): Promise<AiModelWithProvider[]> {
   const response = await fetch(ROUTES.API.MODELS.path, {
     method: "GET",
