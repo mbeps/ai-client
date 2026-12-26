@@ -72,6 +72,22 @@ const baseSkillFields = {
 export const createSkillSchema = z.object(baseSkillFields);
 
 /**
+ * Validation schema for the create skill form.
+ * Keeps defaults compatible with 3-arg `useForm<Input, undefined, Output>`.
+ *
+ * @author Maruf Bepary
+ */
+export const createSkillFormSchema = z.object({
+  name: createSkillSchema.shape.name,
+  displayName: createSkillSchema.shape.displayName,
+  description: createSkillSchema.shape.description,
+  content: createSkillSchema.shape.content,
+  enabled: z.boolean().default(true),
+  projectIds: z.array(z.string()).default([]),
+  agentIds: z.array(z.string()).default([]),
+});
+
+/**
  * Validates partial skill updates.
  * projectIds and agentIds arrays scope the skill to specific projects and/or agents.
  *

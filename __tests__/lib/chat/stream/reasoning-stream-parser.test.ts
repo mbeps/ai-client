@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createInlineReasoningMiddleware,
   createInlineReasoningParser,
+  INTERNAL_THINK_CLOSE,
+  INTERNAL_THINK_OPEN,
 } from "@/lib/chat/stream/inline-reasoning-parser";
 import {
   createReasoningNormalizingFetch,
@@ -353,10 +355,10 @@ describe("createReasoningNormalizingFetch", () => {
     });
 
     const text = await res.text();
-    expect(text).toContain("<think>");
+    expect(text).toContain(INTERNAL_THINK_OPEN);
     expect(text).toContain("Step 1");
     expect(text).toContain(" and 2.");
-    expect(text).toContain("</think>");
+    expect(text).toContain(INTERNAL_THINK_CLOSE);
     expect(text).toContain("Answer");
   });
 
@@ -384,9 +386,9 @@ describe("createReasoningNormalizingFetch", () => {
     });
 
     const text = await res.text();
-    expect(text).toContain("<think>");
+    expect(text).toContain(INTERNAL_THINK_OPEN);
     expect(text).toContain("Step 1");
-    expect(text).toContain("</think>");
+    expect(text).toContain(INTERNAL_THINK_CLOSE);
     expect(text).toContain("Answer part 1");
     expect(text).toContain(" and part 2");
   });
@@ -560,7 +562,7 @@ describe("createReasoningNormalizingFetch", () => {
       method: "POST",
     });
     const data = await res.json();
-    expect(data.choices[0].message.content).toBe("<think>My thoughts</think>\nFinal answer");
+    expect(data.choices[0].message.content).toBe(`${INTERNAL_THINK_OPEN}My thoughts${INTERNAL_THINK_CLOSE}\nFinal answer`);
   });
 
   it("skips <think> injection on application/json responses when request sets response_format", async () => {
@@ -624,8 +626,8 @@ describe("createReasoningNormalizingFetch", () => {
     const customFetch = createReasoningNormalizingFetch({ baseFetch: mockFetch });
     const res = await customFetch("https://api.openai.com/v1/chat/completions");
     const text = await res.text();
-    expect(text).toContain("<think>Thought without close");
-    expect(text).toContain("</think>");
+    expect(text).toContain(`${INTERNAL_THINK_OPEN}Thought without close`);
+    expect(text).toContain(INTERNAL_THINK_CLOSE);
   });
 
   it("handles SSE cancelation", async () => {
@@ -676,8 +678,8 @@ describe("createReasoningNormalizingFetch", () => {
     expect(res.headers.get("content-encoding")).toBeNull();
 
     const text = await res.text();
-    expect(text).toContain("<think>Step 1");
-    expect(text).toContain("</think>Answer");
+    expect(text).toContain(`${INTERNAL_THINK_OPEN}Step 1`);
+    expect(text).toContain(`${INTERNAL_THINK_CLOSE}Answer`);
   });
 
   it("preserves concurrent delta.content when reasoning is in the same SSE delta", async () => {
@@ -694,7 +696,7 @@ describe("createReasoningNormalizingFetch", () => {
     });
     const res = await customFetch("https://api.openai.com/v1/chat/completions");
     const text = await res.text();
-    expect(text).toContain("<think>Thought</think>Reply");
+    expect(text).toContain(`${INTERNAL_THINK_OPEN}Thought${INTERNAL_THINK_CLOSE}Reply`);
   });
 
   it("closes </think> before delta.tool_calls when reasoning is open", async () => {
@@ -712,7 +714,7 @@ describe("createReasoningNormalizingFetch", () => {
     });
     const res = await customFetch("https://api.openai.com/v1/chat/completions");
     const text = await res.text();
-    const closeIdx = text.indexOf("</think>");
+    const closeIdx = text.indexOf(INTERNAL_THINK_CLOSE);
     const toolIdx = text.indexOf("tool_calls");
     expect(closeIdx).toBeGreaterThan(-1);
     expect(closeIdx).toBeLessThan(toolIdx);
@@ -743,7 +745,7 @@ describe("createReasoningNormalizingFetch", () => {
     expect(res.headers.get("content-length")).toBeNull();
     expect(res.headers.get("content-encoding")).toBeNull();
     const data = await res.json();
-    expect(data.choices[0].message.content).toBe("<think>Think</think>\nOk");
+    expect(data.choices[0].message.content).toBe(`${INTERNAL_THINK_OPEN}Think${INTERNAL_THINK_CLOSE}\nOk`);
   });
 
   it("skips /embeddings requests without modifying body or response", async () => {
@@ -932,7 +934,7 @@ describe("createInlineReasoningMiddleware", () => {
 
     const sseRes = await customFetch("https://api.example.com/v1/chat/completions");
     const sseText = await sseRes.text();
-    expect(sseText).toContain("<think>Thinking");
-    expect(sseText).toContain("</think>");
+    expect(sseText).toContain(`${INTERNAL_THINK_OPEN}Thinking`);
+    expect(sseText).toContain(INTERNAL_THINK_CLOSE);
   });
 });

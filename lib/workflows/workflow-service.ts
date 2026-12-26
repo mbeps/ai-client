@@ -19,6 +19,7 @@ import { ok } from "@/lib/result/ok";
 import { assertWorkflowNodeReferencesUnchanged } from "@/lib/workflows/assert-node-references-unchanged";
 import { assertWorkflowAgentsOwned } from "@/lib/workflows/assert-workflow-agents-owned";
 import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owned";
+import { redactUrlCredentials } from "@/lib/workflows/redact-url-credentials";
 import { redactWorkflowForRole } from "@/lib/workflows/redact-workflow-for-role";
 import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import {
@@ -54,36 +55,38 @@ function collectAllWorkflowSubagentIds(
 }
 
 /**
- * Restores stored raw `http_request` header values for non-owner saves after
- * `assertWorkflowNodeReferencesUnchanged` has verified keys and sentinels match 1:1.
+ * Restores stored raw `http_request` header values and credential-bearing URLs
+ * for non-owner saves after `assertWorkflowNodeReferencesUnchanged` has verified
+ * keys and sentinels match 1:1.
  */
 function restoreStoredHttpHeaders(
   existingNodes: WorkflowNode[],
   nextNodes: WorkflowNode[],
 ): WorkflowNode[] {
-  const existingHeadersById = new Map<
+  const existingHttpById = new Map<
     string,
-    Extract<WorkflowNode["data"], { kind: "http_request" }>["headers"]
+    Extract<WorkflowNode["data"], { kind: "http_request" }>
   >();
   for (const node of existingNodes) {
-    if (node.data.kind === "http_request" && node.data.headers.length > 0) {
-      existingHeadersById.set(node.id, node.data.headers);
+    if (node.data.kind === "http_request") {
+      existingHttpById.set(node.id, node.data);
     }
   }
   return nextNodes.map((node) => {
-    if (node.data.kind !== "http_request" || node.data.headers.length === 0) {
+    if (node.data.kind !== "http_request") {
       return node;
     }
-    const storedHeaders = existingHeadersById.get(node.id);
-    /* v8 ignore next 3 -- assertWorkflowNodeReferencesUnchanged guarantees matching http_request headers */
-    if (!storedHeaders) {
+    const stored = existingHttpById.get(node.id);
+    if (!stored) {
       return node;
     }
+    const hasRedactedUrl = redactUrlCredentials(stored.url) !== stored.url;
     return {
       ...node,
       data: {
         ...node.data,
-        headers: storedHeaders,
+        url: hasRedactedUrl ? stored.url : node.data.url,
+        headers: stored.headers.length > 0 ? stored.headers : node.data.headers,
       },
     };
   });

@@ -1,16 +1,13 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
+import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { buildServerConfig } from "@/lib/mcp/build-server-config";
+import { hasReachedMcpServerLimit } from "@/lib/mcp/has-reached-mcp-server-limit";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fail } from "@/lib/result/fail";
@@ -40,21 +37,7 @@ export const createMcpServer = defineAction(
       });
     }
 
-    const [ownedRows, installedRows] = await Promise.all([
-      db
-        .select({ id: mcpServer.id })
-        .from(mcpServer)
-        .where(eq(mcpServer.userId, session.user.id)),
-      db
-        .select({ id: userMcpServerInstall.id })
-        .from(userMcpServerInstall)
-        .where(eq(userMcpServerInstall.userId, session.user.id)),
-    ]);
-
-    if (
-      ownedRows.length + installedRows.length >=
-      MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER
-    ) {
+    if (await hasReachedMcpServerLimit(session.user.id)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: `Maximum of ${MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER} MCP servers per user reached`,

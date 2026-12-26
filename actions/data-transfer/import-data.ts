@@ -1,6 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { env } from "@/config/env";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
@@ -34,12 +35,14 @@ import {
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { sweepOrphanedAttachmentKeys } from "@/lib/storage/sweep-orphaned-attachment-keys";
 import {
   DATA_TRANSFER_SECTIONS,
   importDataInputSchema,
+  MAX_IMPORT_FILE_BYTES,
 } from "@/schemas/data-transfer/data-transfer";
 import { SkillBundleBudgetError } from "@/schemas/skill/skill-file";
 import type { DbTransaction } from "@/types/db/db-transaction";
@@ -147,10 +150,29 @@ export const importData = defineAction(
     input: ImportDataInput,
   ): Promise<Result<ImportDataSummary, CommonError>> => {
     const session = await requireSession();
+    const userId = session.user.id;
+    const { allowed, retryAfterSeconds } = checkRateLimit(
+      `import:${userId}`,
+      env.RATE_LIMIT_CHAT_RPM,
+    );
+    if (!allowed) {
+      return fail({
+        code: ERROR_CODE.RATE_LIMIT,
+        message: `Too many requests. Please try again in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
+      });
+    }
+    if (
+      Buffer.byteLength(JSON.stringify(input), "utf8") > MAX_IMPORT_FILE_BYTES
+    ) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Import payload exceeds the maximum allowed size",
+      });
+    }
     const parsed = importDataInputSchema.parse(input);
     const { payload, conflictStrategy } = parsed;
     const dryRun = Boolean(parsed.dryRun);
-    const userId = session.user.id;
 
     const selected = new Set(
       parsed.sections && parsed.sections.length > 0

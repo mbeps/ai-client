@@ -57,13 +57,13 @@ vi.mock("@/lib/storage/s3-instance", () => ({
 const pipelineMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/rag/ingest-pipeline", () => ({
-  ingestDocumentPipeline: pipelineMock,
+  runExtractAndEmbedStage: pipelineMock,
 }));
 
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reindexKnowledgebase } from "@/actions/knowledgebases/reindex-knowledgebase";
-import { ingestDocument } from "@/lib/rag/ingest";
+import { ingestDocumentExtractStage } from "@/lib/rag/ingest";
 
 function fakeS3Body() {
   return {
@@ -100,33 +100,14 @@ describe("ingestion routes through shared pipeline (T3.5)", () => {
     sendMock.mockResolvedValue({ Body: fakeS3Body() });
   });
 
-  it("ingestDocument fetches S3 file and calls the pipeline with doc + buffer + userId", async () => {
+  it("ingestDocumentExtractStage fetches S3 file and calls runExtractAndEmbedStage with doc + buffer + userId", async () => {
     const doc = makeDoc();
-    // call 1: doc select (terminates at .where); call 2: processing update
-    // (.where); then pipeline; then stale select (terminates at .limit);
-    // then KB update (.where)
-    let whereCall = 0;
-    chainable.where.mockImplementation(() => {
-      whereCall++;
-      if (whereCall === 1) return Promise.resolve([doc]);
-      return Promise.resolve([]);
-    });
-    // The stale-docs select chains .where(...).limit(1): where() must return a
-    // thenable that ALSO exposes .limit. A plain Promise lacks .limit, so the
-    // mock returns an object that is both awaitable and chainable.
-    const staleResult = [{ id: "chunk-1" }];
-    const whereWithLimit = Object.assign(Promise.resolve(staleResult), {
-      limit: chainable.limit,
-    });
-    chainable.limit.mockReturnValue(Promise.resolve(staleResult));
-    let whereCall2 = 0;
-    chainable.where.mockImplementation(() => {
-      whereCall2++;
-      if (whereCall2 === 1) return Promise.resolve([doc]);
-      return whereWithLimit;
-    });
+    // call 1: doc select (terminates at .where); call 2: processing update (.where); then stage
+    chainable.where
+      .mockResolvedValueOnce([doc])
+      .mockResolvedValueOnce(undefined);
 
-    await ingestDocument("doc-1", "user-1");
+    await ingestDocumentExtractStage("doc-1", "user-1");
 
     expect(sendMock).toHaveBeenCalledTimes(1);
     expect(sendMock.mock.calls[0][0]).toBeInstanceOf(GetObjectCommand);

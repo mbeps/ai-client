@@ -225,4 +225,29 @@ describe("registerSkillTool", () => {
     expect(truncatedOut.value.instructions).toContain("inspect_workspace");
     expect(truncatedOut.value.instructions).toContain("filePath");
   });
+
+  it("allows owner-configured skills when trustedConfigSkillIds are provided", async () => {
+    dbMock.select.mockReturnValue(
+      createMockQuery([
+        {
+          name: "owner-skill",
+          displayName: "Owner Skill",
+          description: "Desc",
+          content: "Trusted instructions",
+          files: [],
+        },
+      ]),
+    );
+
+    const { load_skill } = registerSkillTool("actor-1", {
+      agentId: "agent-1",
+      trustedConfigSkillIds: ["sk-owner-1"],
+    });
+
+    const out = await (load_skill as any).execute({ skillName: "owner-skill" });
+    expect(out).toMatchObject({
+      name: "owner-skill",
+      instructions: "Trusted instructions",
+    });
+  });
 });

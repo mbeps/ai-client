@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ROUTES } from "./config/routes";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -62,6 +63,26 @@ const nextConfig: NextConfig = {
         pathname: "/avatars/**",
       },
     ],
+  },
+
+  async redirects() {
+    return [
+      {
+        source: "/workflows",
+        destination: ROUTES.WORKFLOWS.AUTOMATIONS.path,
+        permanent: false,
+      },
+      {
+        source: "/workflows/:path+",
+        destination: `${ROUTES.WORKFLOWS.AUTOMATIONS.path}/:path+`,
+        permanent: false,
+      },
+      {
+        source: ROUTES.SETTINGS.MODELS.basePath,
+        destination: ROUTES.SETTINGS.MODELS.path,
+        permanent: false,
+      },
+    ];
   },
 
   async headers() {

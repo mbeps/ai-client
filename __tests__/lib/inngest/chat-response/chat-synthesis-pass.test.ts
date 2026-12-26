@@ -25,7 +25,6 @@ vi.mock("@/lib/logger", () => ({
 import {
   buildCompletedToolsMessages,
 } from "@/lib/inngest/chat-response/build-completed-tools-messages";
-import { needsFallbackSynthesis } from "@/lib/inngest/chat-response/needs-fallback-synthesis";
 import {
   runSynthesisFallbackPass,
 } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
@@ -33,26 +32,6 @@ import {
 describe("chat-synthesis-pass", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  describe("needsFallbackSynthesis", () => {
-    it("returns false if aborted", () => {
-      expect(needsFallbackSynthesis(true, "", 1)).toBe(false);
-    });
-
-    it("returns false if accumulatedText is non-empty", () => {
-      expect(needsFallbackSynthesis(false, "Some answer", 1)).toBe(false);
-      expect(needsFallbackSynthesis(false, "   non-empty   ", 2)).toBe(false);
-    });
-
-    it("returns false if completedToolsCount is 0", () => {
-      expect(needsFallbackSynthesis(false, "", 0)).toBe(false);
-    });
-
-    it("returns true when not aborted, text is empty, and tools executed", () => {
-      expect(needsFallbackSynthesis(false, "", 1)).toBe(true);
-      expect(needsFallbackSynthesis(false, "   ", 3)).toBe(true);
-    });
   });
 
   describe("runSynthesisFallbackPass", () => {
@@ -215,7 +194,7 @@ describe("chat-synthesis-pass", () => {
 
     it("deduplicates completedTools by toolCallId and gates artifactTools when manage_artifact requires approval", async () => {
       mockStreamText.mockReturnValue({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Done" };
         })(),
       });
@@ -250,6 +229,35 @@ describe("chat-synthesis-pass", () => {
 
     it("returns empty array from buildCompletedToolsMessages when tools list is empty", () => {
       expect(buildCompletedToolsMessages([])).toEqual([]);
+    });
+
+    it("catches synthState.streamError thrown during synthesis fallback pass", async () => {
+      mockStreamText.mockReturnValueOnce({
+        stream: (async function* () {})(),
+      });
+      mockConsumeModelStream.mockResolvedValueOnce({
+        accumulatedText: "partial",
+        accumulatedReasoning: "",
+        aborted: false,
+        pendingApprovals: [],
+        streamError: new Error("synth stream failure"),
+      });
+
+      const res = await runSynthesisFallbackPass({
+        chatId: "chat-synth-err",
+        finalMessages: [{ role: "user", content: "hi" }],
+        completedTools: [],
+        hasArtifactTool: false,
+        artifactTools: {},
+        resolved: { sdkProvider: { chat: vi.fn().mockReturnValue("m") } },
+        resolvedModelId: "gpt-4o",
+        abortController: new AbortController(),
+        systemPrompt: "System",
+        emit: vi.fn(),
+        toolSourceMap: {},
+      });
+
+      expect(res).toEqual({ text: "", reasoning: "" });
     });
   });
 });

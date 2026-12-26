@@ -862,18 +862,20 @@ describe("chat-stream-consumer", () => {
       ]);
     });
 
-    it("handles error chunk from stream by converting via toAppError and emitting error event", async () => {
+    it("captures error chunk in streamError without emitting error event directly", async () => {
       const abortController = new AbortController();
       const emitted: ChatStreamEvent[] = [];
       const emit = async (event: ChatStreamEvent) => {
         emitted.push(event);
       };
+      const streamErr = new Error("Rate limit exceeded");
 
       async function* errorStream() {
-        yield { type: "error", error: new Error("Rate limit exceeded") };
+        yield { type: "error", error: streamErr };
+        yield { type: "text-delta", text: "should not be read" };
       }
 
-      await consumeModelStream(
+      const result = await consumeModelStream(
         errorStream(),
         abortController.signal,
         emit,
@@ -881,13 +883,21 @@ describe("chat-stream-consumer", () => {
         [],
       );
 
-      expect(emitted).toEqual([
-        expect.objectContaining({
-          type: "error",
-          code: "RATE_LIMIT",
-          message: expect.stringContaining("rate limited"),
-        }),
-      ]);
+      expect(result.streamError).toBe(streamErr);
+      expect(result.accumulatedText).toBe("");
+      expect(emitted).toEqual([]);
+
+      async function* emptyErrorStream() {
+        yield { type: "error" };
+      }
+      const fallbackRes = await consumeModelStream(
+        emptyErrorStream(),
+        abortController.signal,
+        emit,
+        {},
+        [],
+      );
+      expect(fallbackRes.streamError).toBeInstanceOf(Error);
     });
 
     it("forwards reasoning-delta and text-delta chunks in order", async () => {
@@ -920,7 +930,7 @@ describe("chat-stream-consumer", () => {
       ]);
     });
 
-    it("extracts direct reasoning_content from non-standard delta chunks", async () => {
+    it("ignores non-standard delta chunks with reasoning_content (removed dead heuristic)", async () => {
       const abortController = new AbortController();
       const emitted: ChatStreamEvent[] = [];
       const emit = async (event: ChatStreamEvent) => {
@@ -940,7 +950,7 @@ describe("chat-stream-consumer", () => {
         [],
       );
 
-      expect(result.accumulatedReasoning).toBe("Direct thought");
+      expect(result.accumulatedReasoning).toBe("");
       expect(result.accumulatedText).toBe("Direct answer");
     });
 

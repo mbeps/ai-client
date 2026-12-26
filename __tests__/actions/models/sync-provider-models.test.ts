@@ -39,7 +39,7 @@ vi.mock("@/lib/providers/invalidate-provider-registry-cache", () => ({
 }));
 
 const unbindDeletedModelRefsMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/db/unbind-array-refs/unbindDeletedModelRefs", () => ({
+vi.mock("@/lib/db/unbind-array-refs/unbind-deleted-model-refs", () => ({
   unbindDeletedModelRefs: unbindDeletedModelRefsMock,
 }));
 

@@ -260,11 +260,11 @@ function WorkflowCanvasInner({
   const panelMode = controlledPanelMode ?? internalPanelMode;
   const setPanelMode = onPanelModeChange ?? setInternalPanelMode;
   const instance = useReactFlow();
-  const {
-    selectedNodeId: storeSelectedNodeId,
-    setSelectedNodeId: setStoreSelectedNodeId,
-    setEditorInstance,
-  } = useWorkflowEditorStore();
+  const storeSelectedNodeId = useWorkflowEditorStore((s) => s.selectedNodeId);
+  const setStoreSelectedNodeId = useWorkflowEditorStore(
+    (s) => s.setSelectedNodeId,
+  );
+  const setEditorInstance = useWorkflowEditorStore((s) => s.setEditorInstance);
   const selectedNodeId =
     controlledSelectedNodeId !== undefined
       ? controlledSelectedNodeId

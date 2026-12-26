@@ -2,7 +2,7 @@ import type {
   FILES_TAB_ID,
   FORKS_TAB_ID,
   NEW_TAB_ID,
-} from "@/components/chat/use-chat-artifact-panel";
+} from "@/components/chat/artifact-panel-helpers";
 import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 

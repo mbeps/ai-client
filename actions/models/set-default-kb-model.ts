@@ -1,19 +1,10 @@
 "use server";
 
-import { db } from "@/drizzle/db";
-import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { getLogger } from "@/lib/logger";
-import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
-import { fail } from "@/lib/result/fail";
-import { ok } from "@/lib/result/ok";
-import { idField } from "@/schemas/shared-fields";
+import { setDefaultUserModel } from "@/lib/providers/set-default-user-model";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-const log = getLogger(["app", "actions", "model"]);
 
 /**
  * Sets or clears the default knowledge base ingestion model for the authenticated user.
@@ -26,44 +17,11 @@ const log = getLogger(["app", "actions", "model"]);
 export const setDefaultKbModel = defineAction(
   async (modelId: string | null): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
-    const validatedModelId = idField.nullable().parse(modelId);
-    let resolvedId: string | null = null;
-
-    if (validatedModelId !== null) {
-      const model = await findOwnedEnabledModel(
-        session.user.id,
-        validatedModelId,
-        ["chat", "both"],
-      );
-
-      if (!model) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Not Found",
-        });
-      }
-      resolvedId = model.id;
-    }
-
-    await db
-      .insert(userSettings)
-      .values({
-        userId: session.user.id,
-        defaultKbModelId: resolvedId,
-      })
-      .onConflictDoUpdate({
-        target: userSettings.userId,
-        set: {
-          defaultKbModelId: resolvedId,
-          updatedAt: new Date(),
-        },
-      });
-
-    log.info("Default KB model updated (id: {modelId})", {
-      modelId: resolvedId,
-      userId: session.user.id,
-    });
-
-    return ok(undefined);
+    return setDefaultUserModel(
+      session.user.id,
+      "defaultKbModelId",
+      modelId,
+      true,
+    );
   },
 );

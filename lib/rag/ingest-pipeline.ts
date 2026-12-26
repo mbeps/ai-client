@@ -496,28 +496,3 @@ export async function runMetadataAndFinalizeStage(
 
   return { chunkCount, tokenCount };
 }
-
-/**
- * Shared mode-aware ingestion pipeline (`hybrid` | `vector` | `file_read`):
- * extract text → chunk text → [embed + Qdrant] → [extract metadata/TOC + relations] → mark doc ready.
- * Used by both ingestDocument (single upload) and reindexKnowledgebase (per-doc loop).
- */
-export async function ingestDocumentPipeline(
-  doc: KbDocumentRow,
-  buffer: Buffer,
-  userId: string,
-  providedKbName?: string,
-  onStepChange?: (step: KbIngestStepId) => void,
-): Promise<{ chunkCount: number; tokenCount: number }> {
-  const stage = await runExtractAndEmbedStage(
-    doc,
-    buffer,
-    userId,
-    providedKbName,
-    onStepChange,
-  );
-  if (stage.deleted) {
-    return { chunkCount: 0, tokenCount: 0 };
-  }
-  return runMetadataAndFinalizeStage(doc, stage, userId, onStepChange);
-}

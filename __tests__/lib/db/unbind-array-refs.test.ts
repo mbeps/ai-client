@@ -1,11 +1,11 @@
-import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
-import { clearWorkflowNodeAgentId } from "@/lib/db/unbind-array-refs/clearWorkflowNodeAgentId";
-import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/array-overlaps-sql";
+import { clearWorkflowNodeAgentId } from "@/lib/db/unbind-array-refs/clear-workflow-node-agent-id";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/remove-ids-from-array-sql";
 import { toSqlTextArray } from "@/lib/db/unbind-array-refs/to-sql-text-array";
-import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs/unbindDeletedModelRefs";
-import { unbindToolPrefixesFromArrayColumn } from "@/lib/db/unbind-array-refs/unbindToolPrefixesFromArrayColumn";
-import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
-import { unbindWorkflowNodeMcpRefs } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeMcpRefs";
+import { unbindDeletedModelRefs } from "@/lib/db/unbind-array-refs/unbind-deleted-model-refs";
+import { unbindToolPrefixesFromArrayColumn } from "@/lib/db/unbind-array-refs/unbind-tool-prefixes-from-array-column";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbind-workflow-node-json-array";
+import { unbindWorkflowNodeMcpRefs } from "@/lib/db/unbind-array-refs/unbind-workflow-node-mcp-refs";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";

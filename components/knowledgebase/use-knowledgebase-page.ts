@@ -9,15 +9,15 @@ import { listDocuments } from "@/actions/knowledgebases/list-documents";
 import { reindexKnowledgebase } from "@/actions/knowledgebases/reindex-knowledgebase";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { uploadKbDocument } from "@/actions/knowledgebases/upload-kb-document";
-import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { useRagConfig } from "@/hooks/use-rag-config";
+import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { useUserModels } from "@/hooks/use-user-models";
 import { getLogger } from "@/lib/logger";
+import { useAppStore } from "@/lib/store/use-app-store";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
-import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
 const log = getLogger(["app", "knowledgebase"]);
 
@@ -211,15 +211,20 @@ function useKnowledgebaseDocuments(
 
   const handleUploadFile = useCallback(
     async (file: File) => {
+      const requestKbId = kbId;
       const tempId = crypto.randomUUID();
       setPendingUploads((prev) => [...prev, { tempId, name: file.name }]);
+
+      const isCurrent = () =>
+        isMountedRef.current && activeKbIdRef.current === requestKbId;
 
       try {
         const formData = new FormData();
         formData.append("file", file);
-        formData.append("kbId", kbId);
+        formData.append("kbId", requestKbId);
 
         const uploadRes = await uploadKbDocument(formData);
+        if (!isCurrent()) return;
         if (!uploadRes.ok) {
           toast.error(uploadRes.error.message || "Upload failed");
           return;
@@ -233,6 +238,7 @@ function useKnowledgebaseDocuments(
         setDocuments((prev) => upsertDocument(prev, doc));
 
         const ingestRes = await ingestKbDocument(doc.id);
+        if (!isCurrent()) return;
         if (!ingestRes.ok) {
           const errMsg = ingestRes.error.message || "Ingestion failed";
           setDocuments((prev) =>
@@ -247,12 +253,15 @@ function useKnowledgebaseDocuments(
 
         toast.success(`"${file.name}" uploaded and queued for processing`);
       } catch (err) {
+        if (!isCurrent()) return;
         const msg = err instanceof Error ? err.message : "Upload failed";
         toast.error(msg);
       } finally {
-        setPendingUploads((prev) =>
-          prev.filter((item) => item.tempId !== tempId),
-        );
+        if (isCurrent()) {
+          setPendingUploads((prev) =>
+            prev.filter((item) => item.tempId !== tempId),
+          );
+        }
       }
     },
     [kbId],
@@ -388,7 +397,13 @@ export function useKnowledgebasePageState(kbId: string) {
   const deletion = useEntityOptions({
     id: kbId,
     type: "Knowledgebase",
-    onDelete: (id) => deleteKnowledgebase(id),
+    onDelete: async (id) => {
+      const res = await deleteKnowledgebase(id);
+      if (res.ok) {
+        void useAppStore.getState().loadKnowledgebases();
+      }
+      return res;
+    },
     redirectPath: ROUTES.KNOWLEDGEBASES.path,
     useRouterRefresh: true,
   });
@@ -396,24 +411,8 @@ export function useKnowledgebasePageState(kbId: string) {
   const { ragMode, requiresEmbedding } = useRagConfig();
   const { models, isLoading: isModelsLoading } = useUserModels("embedding");
   const { models: chatModels } = useUserModels("chat");
-  const [userSettings, setUserSettings] = useState<UserSettingsRow | null>(
-    null,
-  );
-
-  // Fetch user settings once on mount; model lists come from useUserModels
-  useEffect(() => {
-    let cancelled = false;
-    getUserSettings()
-      .then((res) => {
-        if (!cancelled && res.ok) {
-          setUserSettings(res.value);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  useResourceHydration(["userSettings"]);
+  const userSettings = useAppStore((s) => s.userSettings);
 
   const { embeddingModelLabel, globalKbModelLabel } = useMemo(() => {
     const activeEmbedding =

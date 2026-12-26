@@ -5,9 +5,9 @@ import { agent } from "@/drizzle/schemas/agent-schema";
 import { project } from "@/drizzle/schemas/project-schema";
 import { skill } from "@/drizzle/schemas/skill-schema";
 import { workflow } from "@/drizzle/schemas/workflow-schema";
-import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/arrayOverlapsSql";
-import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/removeIdsFromArraySql";
-import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbindWorkflowNodeJsonArray";
+import { arrayOverlapsSql } from "@/lib/db/unbind-array-refs/array-overlaps-sql";
+import { removeIdsFromArraySql } from "@/lib/db/unbind-array-refs/remove-ids-from-array-sql";
+import { unbindWorkflowNodeJsonArray } from "@/lib/db/unbind-array-refs/unbind-workflow-node-json-array";
 import { whereOwner } from "@/lib/db/where-owner";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -43,7 +43,7 @@ export async function listSkillsForUser(userId: string): Promise<SkillRow[]> {
   return [
     ...ownRows,
     ...sharedRows.map(({ entity, access }) => ({
-      ...(entity as unknown as SkillRow),
+      ...entity,
       access,
     })),
   ].sort(

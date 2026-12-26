@@ -1,4 +1,7 @@
-import type { WorkflowRunRow } from "@/types/db/workflow-schema";
+import type {
+  WorkflowRunRow,
+  WorkflowRunSummaryRow,
+} from "@/types/db/workflow-schema";
 import type {
   WorkflowNodeRunState,
   WorkflowRunItem,
@@ -6,9 +9,16 @@ import type {
 } from "@/types/workflows/workflow";
 
 /**
- * Normalizes a database `workflow_run` row into a typed {@link WorkflowRunItem}.
+ * Normalizes a database `workflow_run` full or summary row into a typed {@link WorkflowRunItem}.
  */
-export function mapRunRowToWorkflowRun(row: WorkflowRunRow): WorkflowRunItem {
+export function mapRunRowToWorkflowRun(
+  row:
+    | WorkflowRunRow
+    | (WorkflowRunSummaryRow &
+        Partial<
+          Pick<WorkflowRunRow, "initialData" | "nodeStates" | "contextData">
+        >),
+): WorkflowRunItem {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -20,9 +30,11 @@ export function mapRunRowToWorkflowRun(row: WorkflowRunRow): WorkflowRunItem {
     status: row.status as WorkflowRunStatus,
     currentNodeId: row.currentNodeId ?? null,
     dryRun: Boolean(row.dryRun),
-    initialData: (row.initialData as Record<string, unknown>) ?? {},
-    nodeStates: (row.nodeStates as Record<string, WorkflowNodeRunState>) ?? {},
-    contextData: (row.contextData as Record<string, unknown>) ?? {},
+    initialData: (row.initialData as Record<string, unknown> | undefined) ?? {},
+    nodeStates:
+      (row.nodeStates as Record<string, WorkflowNodeRunState> | undefined) ??
+      {},
+    contextData: (row.contextData as Record<string, unknown> | undefined) ?? {},
     inputAttachmentIds: row.inputAttachmentIds ?? [],
     outputAttachmentIds: row.outputAttachmentIds ?? [],
     errorMessage: row.errorMessage ?? null,

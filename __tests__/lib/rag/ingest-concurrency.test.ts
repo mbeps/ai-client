@@ -78,7 +78,7 @@ vi.mock("@/lib/rag/generate-document-relations", () => ({
 import { chunkText } from "@/lib/rag/chunk-text";
 import { embedDocuments } from "@/lib/rag/embed-documents";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
-import { ingestDocumentPipeline } from "@/lib/rag/ingest-pipeline";
+import { runExtractAndEmbedStage } from "@/lib/rag/ingest-pipeline";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 
 function makeDoc(): KbDocumentRow {
@@ -100,13 +100,13 @@ function makeDoc(): KbDocumentRow {
   } as KbDocumentRow;
 }
 
-describe("ingestDocumentPipeline concurrency resilience", () => {
+describe("runExtractAndEmbedStage concurrency resilience", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     chainable.where.mockResolvedValue([]);
   });
 
-  it("gracefully catches concurrent document deletion and returns zero counts without throwing", async () => {
+  it("gracefully catches concurrent document deletion and returns deleted: true without throwing", async () => {
     vi.mocked(extractTextFromBuffer).mockResolvedValue("concurrent document text");
     vi.mocked(chunkText).mockReturnValue(["chunk-1"]);
     vi.mocked(embedDocuments).mockResolvedValue([[0.1, 0.2]]);
@@ -114,13 +114,13 @@ describe("ingestDocumentPipeline concurrency resilience", () => {
     // Document check returns empty array because it was deleted concurrently
     chainable.where.mockResolvedValueOnce([]);
 
-    const result = await ingestDocumentPipeline(
+    const result = await runExtractAndEmbedStage(
       makeDoc(),
       Buffer.from("sample-data"),
       "user-1",
     );
 
-    expect(result).toEqual({ chunkCount: 0, tokenCount: 0 });
+    expect(result).toEqual({ deleted: true });
     // Verify document was not marked ready since it was deleted concurrently
     expect(chainable.set).not.toHaveBeenCalledWith(
       expect.objectContaining({ status: "ready" }),

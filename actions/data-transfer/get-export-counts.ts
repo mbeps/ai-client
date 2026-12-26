@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, isNull } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiProvider } from "@/drizzle/schemas/ai-provider-schema";
@@ -20,14 +20,15 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
-async function countRows(query: Promise<{ value: number }[]>): Promise<number> {
-  const rows = await query;
-  return rows[0]?.value ?? 0;
+function toCount(value: unknown): number {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num : 0;
 }
 
 /**
  * Returns lightweight SQL row counts per exportable section for the authenticated user.
  * Workflow-internal chats (`workflowId IS NOT NULL`) are excluded from the chat count.
+ * Collapses all 11 section counts into 1 scalar-subquery SELECT to avoid exhausting the DB pool.
  */
 export const getExportCounts = defineAction(
   async (): Promise<
@@ -36,94 +37,34 @@ export const getExportCounts = defineAction(
     const session = await requireSession();
     const userId = session.user.id;
 
-    const entries: [DataTransferSection, Promise<{ value: number }[]>][] = [
-      [
-        "settings",
-        db
-          .select({ value: count() })
-          .from(userSettings)
-          .where(eq(userSettings.userId, userId)),
-      ],
-      [
-        "providers",
-        db
-          .select({ value: count() })
-          .from(aiProvider)
-          .where(eq(aiProvider.userId, userId)),
-      ],
-      [
-        "projects",
-        db
-          .select({ value: count() })
-          .from(project)
-          .where(eq(project.userId, userId)),
-      ],
-      [
-        "agents",
-        db
-          .select({ value: count() })
-          .from(agent)
-          .where(eq(agent.userId, userId)),
-      ],
-      [
-        "prompts",
-        db
-          .select({ value: count() })
-          .from(prompt)
-          .where(eq(prompt.userId, userId)),
-      ],
-      [
-        "skills",
-        db
-          .select({ value: count() })
-          .from(skill)
-          .where(eq(skill.userId, userId)),
-      ],
-      [
-        "memories",
-        db
-          .select({ value: count() })
-          .from(userMemory)
-          .where(eq(userMemory.userId, userId)),
-      ],
-      [
-        "mcpServers",
-        db
-          .select({ value: count() })
-          .from(mcpServer)
-          .where(eq(mcpServer.userId, userId)),
-      ],
-      [
-        "uiTemplates",
-        db
-          .select({ value: count() })
-          .from(uiTemplate)
-          .where(eq(uiTemplate.userId, userId)),
-      ],
-      [
-        "workflows",
-        db
-          .select({ value: count() })
-          .from(workflow)
-          .where(eq(workflow.userId, userId)),
-      ],
-      [
-        "chats",
-        db
-          .select({ value: count() })
-          .from(chat)
-          .where(and(eq(chat.userId, userId), isNull(chat.workflowId))),
-      ],
-    ];
+    const [row] = await db
+      .select({
+        settings: sql<string>`(select count(*) from ${userSettings} where ${userSettings.userId} = ${userId})`,
+        providers: sql<string>`(select count(*) from ${aiProvider} where ${aiProvider.userId} = ${userId})`,
+        projects: sql<string>`(select count(*) from ${project} where ${project.userId} = ${userId})`,
+        agents: sql<string>`(select count(*) from ${agent} where ${agent.userId} = ${userId})`,
+        prompts: sql<string>`(select count(*) from ${prompt} where ${prompt.userId} = ${userId})`,
+        skills: sql<string>`(select count(*) from ${skill} where ${skill.userId} = ${userId})`,
+        memories: sql<string>`(select count(*) from ${userMemory} where ${userMemory.userId} = ${userId})`,
+        mcpServers: sql<string>`(select count(*) from ${mcpServer} where ${mcpServer.userId} = ${userId})`,
+        uiTemplates: sql<string>`(select count(*) from ${uiTemplate} where ${uiTemplate.userId} = ${userId})`,
+        workflows: sql<string>`(select count(*) from ${workflow} where ${workflow.userId} = ${userId})`,
+        chats: sql<string>`(select count(*) from ${chat} where ${chat.userId} = ${userId} and ${chat.workflowId} is null)`,
+      })
+      .from(sql`(select 1) as _`);
 
-    const resolved = await Promise.all(
-      entries.map(
-        async ([section, query]) => [section, await countRows(query)] as const,
-      ),
-    );
-
-    return ok(
-      Object.fromEntries(resolved) as Record<DataTransferSection, number>,
-    );
+    return ok({
+      settings: toCount(row?.settings),
+      providers: toCount(row?.providers),
+      projects: toCount(row?.projects),
+      agents: toCount(row?.agents),
+      prompts: toCount(row?.prompts),
+      skills: toCount(row?.skills),
+      memories: toCount(row?.memories),
+      mcpServers: toCount(row?.mcpServers),
+      uiTemplates: toCount(row?.uiTemplates),
+      workflows: toCount(row?.workflows),
+      chats: toCount(row?.chats),
+    });
   },
 );

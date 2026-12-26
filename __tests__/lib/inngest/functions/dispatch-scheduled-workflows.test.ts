@@ -368,4 +368,29 @@ describe("dispatch-scheduled-workflows", () => {
       }),
     );
   });
+
+  it("dispatches more than 10 claimed schedules across bounded concurrency chunks", async () => {
+    const rows = Array.from({ length: 12 }, (_, idx) => ({
+      id: `sched-${idx}`,
+      workflowId: `wf-${idx}`,
+      nodeId: `node-${idx}`,
+      userId: "user-1",
+      cronExpression: "* * * * *",
+      timezone: "UTC",
+      nextRunAt: NOW,
+    }));
+    mockSelectFor.mockResolvedValueOnce(rows);
+    for (let i = 0; i < 12; i++) {
+      mockInsertReturning.mockResolvedValueOnce([{ id: `run-${i}` }]);
+    }
+
+    const res = await runDispatchScheduledWorkflows(NOW);
+    expect(res).toEqual({
+      claimedCount: 12,
+      dispatchedCount: 12,
+      disabledCount: 0,
+      failedCount: 0,
+    });
+    expect(inngest.send).toHaveBeenCalledTimes(12);
+  });
 });

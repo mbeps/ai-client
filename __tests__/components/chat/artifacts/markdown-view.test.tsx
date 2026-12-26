@@ -1,4 +1,4 @@
-import { render, screen, act } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -441,5 +441,42 @@ describe("MarkdownView — editor remount prevention and lifecycle", () => {
     // Subsequent flushPending should see no pending timer and return null
     expect(flushRef.current?.()).toBeNull();
     expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("flushes pending edits on container blur leaving editor", async () => {
+    vi.useFakeTimers();
+    const onUpdate = vi.fn();
+
+    await act(async () => {
+      render(
+        <MarkdownView
+          id="art-blur"
+          content="# Initial"
+          onUpdate={onUpdate}
+        />,
+      );
+    });
+    await vi.waitFor(() => expect(capturedProps.length).toBeGreaterThan(0));
+
+    const view = screen.getByTestId("blocknote-view");
+    const wrapper = view.parentElement as HTMLElement;
+    const onChange = capturedProps[capturedProps.length - 1]
+      .onChange as () => void;
+
+    act(() => {
+      onChange();
+    });
+
+    // Internal focus move does not flush
+    fireEvent.blur(wrapper, { relatedTarget: view });
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    // Blur outside wrapper flushes immediately
+    await act(async () => {
+      fireEvent.blur(wrapper, { relatedTarget: document.body });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onUpdate).toHaveBeenCalledWith("# Updated Markdown");
   });
 });

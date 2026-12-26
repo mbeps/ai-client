@@ -250,9 +250,54 @@ function registerStepSubagentTool(params: {
       ? (approvalConfig?.toolApprovalMode ?? "auto")
       : step.toolApprovalMode;
 
+  const filterToolsExcludingApproval = (
+    tools: ToolSet,
+    sourceMap: Record<string, string>,
+    serverIdMap?: Record<string, string>,
+  ): ToolSet => {
+    if (effectiveMode !== "ask") {
+      return tools;
+    }
+    // Workflow subagents execute inside a single step without pause/resume,
+    // so strip any tool requiring user approval (fail-closed).
+    const approvalMap = resolveWorkflowToolApprovalMap(
+      Object.keys(tools),
+      step.toolApprovalMode,
+      approvalConfig ?? {
+        defaultReviewGate: "none",
+        toolApprovalMode: "ask",
+        autoApprovedTools: [],
+      },
+      sourceMap,
+      serverIdMap,
+      runToolRawNameMap,
+      {
+        internalToolOverrides,
+        autoApprovedMcpToolsByServer,
+        blockedMcpToolsByServer,
+      },
+    );
+    return Object.fromEntries(
+      Object.entries(tools).filter(
+        ([toolName]) => approvalMap[toolName] !== "user-approval",
+      ),
+    );
+  };
+
+  const baseSourceMap: Record<string, string> = { ...runToolSourceMap };
+  for (const internalTool of ["load_skill", "manage_skill"]) {
+    if (internalTool in filteredTools) {
+      baseSourceMap[internalTool] = "Internal";
+    }
+  }
+
   filteredTools.delegate_task = createSubagentDispatchTool({
     defaultModel: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-    availableTools: { ...filteredTools },
+    availableTools: filterToolsExcludingApproval(
+      { ...filteredTools },
+      baseSourceMap,
+      runToolServerIdMap,
+    ),
     allowedSubagents: linkedSubagents,
     internalToolOverrides,
     resolveModelById: createSubagentModelResolver(userId),
@@ -307,32 +352,10 @@ function registerStepSubagentTool(params: {
           toolServerIdMap: isolatedToolServerIdMap,
         },
       );
-      if (effectiveMode !== "ask") {
-        return isolated;
-      }
-      // Workflow subagents execute inside a single step without pause/resume,
-      // so strip any tool requiring user approval (fail-closed).
-      const approvalMap = resolveWorkflowToolApprovalMap(
-        Object.keys(isolated),
-        step.toolApprovalMode,
-        approvalConfig ?? {
-          defaultReviewGate: "none",
-          toolApprovalMode: "ask",
-          autoApprovedTools: [],
-        },
+      return filterToolsExcludingApproval(
+        isolated,
         isolatedToolSourceMap,
         isolatedToolServerIdMap,
-        runToolRawNameMap,
-        {
-          internalToolOverrides,
-          autoApprovedMcpToolsByServer,
-          blockedMcpToolsByServer,
-        },
-      );
-      return Object.fromEntries(
-        Object.entries(isolated).filter(
-          ([toolName]) => approvalMap[toolName] !== "user-approval",
-        ),
       );
     },
     buildKnowledgebaseTools: (kbIds) =>

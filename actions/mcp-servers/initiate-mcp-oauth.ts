@@ -6,6 +6,7 @@ import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { mcpServerRowToConfig } from "@/lib/mcp/mcp-server-row-to-config";
@@ -68,7 +69,15 @@ export const initiateMcpOAuth = defineAction(
     }
 
     const effectiveRow = resolved.row;
-    const serverConfig = mcpServerRowToConfig(effectiveRow, session.user.id);
+    let serverConfig: ReturnType<typeof mcpServerRowToConfig>;
+    try {
+      serverConfig = mcpServerRowToConfig(effectiveRow, session.user.id);
+    } catch (error) {
+      if (error instanceof ProviderKeyCorruptedError) {
+        return fail({ code: error.code, message: error.message });
+      }
+      throw error;
+    }
     const provider = new McpOAuthProvider({
       server: serverConfig,
       userId: session.user.id,
@@ -105,6 +114,9 @@ export const initiateMcpOAuth = defineAction(
     } catch (error) {
       if (error instanceof AppException) {
         return fail(error.error);
+      }
+      if (error instanceof ProviderKeyCorruptedError) {
+        return fail({ code: error.code, message: error.message });
       }
       const ref = crypto.randomUUID().slice(0, 8);
       log.error("Failed to initiate MCP OAuth flow (ref: {ref}): {error}", {

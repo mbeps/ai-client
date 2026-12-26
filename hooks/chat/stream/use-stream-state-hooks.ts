@@ -5,6 +5,7 @@ import {
   restoreCachedStreamState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 import type {
@@ -174,9 +175,12 @@ async function executeMountRejoinCheck(params: {
   refs: StreamRefsObject;
   setters: CachedStreamStateSetters & { setIsStreaming: (is: boolean) => void };
   syncFromDb: () => Promise<boolean>;
+  isCancelled: () => boolean;
+  epoch: number;
 }) {
   try {
     const res = await isChatGenerating(params.chatId);
+    if (params.isCancelled() || getHydrationEpoch() !== params.epoch) return;
     const generating = res.ok ? res.value : false;
     if (generating) {
       params.refs.rejoinedRef.current = true;
@@ -245,6 +249,9 @@ export function useStreamMountRejoin(
     const assistantMessageId =
       activeLeaf.role === "assistant" ? activeLeaf.id : null;
 
+    let cancelled = false;
+    const epoch = getHydrationEpoch();
+
     void executeMountRejoinCheck({
       chatId,
       userMessageId,
@@ -252,6 +259,12 @@ export function useStreamMountRejoin(
       refs,
       setters,
       syncFromDb,
+      isCancelled: () => cancelled,
+      epoch,
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, [chatId, currentChat, activeLeaf, isStreaming, syncFromDb, refs, setters]);
 }

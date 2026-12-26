@@ -1,22 +1,21 @@
 "use client";
 
 import type { Block } from "@blocknote/core";
-import { useEffect, useRef, useState } from "react";
-import { getLogger } from "@/lib/logger";
-
-const log = getLogger(["app", "shared", "markdown-tab-editor"]);
-
 import "@blocknote/core/fonts/inter.css";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
 import { useCreateBlockNote } from "@blocknote/react";
 import { Code2, Eye, Loader2, Sparkles } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { getLogger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import type { MarkdownTabEditorProps } from "@/types/components/shared/markdown-tab-editor";
+
+const log = getLogger(["app", "shared", "markdown-tab-editor"]);
 
 /**
  * Inner editor component using BlockNote.
@@ -54,38 +53,41 @@ function InnerBlockNoteEditor({
   onChangeRef.current = onChange;
   const mountedRef = useRef(true);
 
+  const flushPending = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (pendingBlocksRef.current === null) return;
+    const blocksToFlush = pendingBlocksRef.current;
+    pendingBlocksRef.current = null;
+    try {
+      const result = editor.blocksToMarkdownLossy(blocksToFlush);
+      if (typeof result === "string") {
+        latestMarkdownRef.current = result;
+        onChangeRef.current(result);
+      } else {
+        void Promise.resolve(result).then((md) => {
+          if (typeof md === "string") {
+            latestMarkdownRef.current = md;
+            onChangeRef.current(md);
+          }
+        });
+      }
+    } catch (err) {
+      log.error("Failed to flush BlockNote blocks", {
+        error: err,
+      });
+    }
+  }, [editor]);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      if (pendingBlocksRef.current !== null) {
-        const blocksToFlush = pendingBlocksRef.current;
-        pendingBlocksRef.current = null;
-        try {
-          const result = editor.blocksToMarkdownLossy(blocksToFlush);
-          if (typeof result === "string") {
-            latestMarkdownRef.current = result;
-            onChangeRef.current(result);
-          } else {
-            void Promise.resolve(result).then((md) => {
-              if (typeof md === "string") {
-                latestMarkdownRef.current = md;
-                onChangeRef.current(md);
-              }
-            });
-          }
-        } catch (err) {
-          log.error("Failed to flush BlockNote blocks on unmount", {
-            error: err,
-          });
-        }
-      }
+      flushPending();
     };
-  }, [editor]);
+  }, [flushPending]);
 
   // Synchronize external markdown updates into the active BlockNote document
   useEffect(() => {
@@ -120,7 +122,15 @@ function InnerBlockNoteEditor({
   }, [content, editor]);
 
   return (
-    <div className="bg-card h-full w-full overflow-y-auto px-2 py-3">
+    <div
+      role="group"
+      className="bg-card h-full w-full overflow-y-auto px-2 py-3"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          flushPending();
+        }
+      }}
+    >
       <BlockNoteView
         editor={editor}
         editable={!disabled}

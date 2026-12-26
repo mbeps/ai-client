@@ -118,8 +118,32 @@ import { extractDocumentMetadata } from "@/lib/rag/extract-document-metadata";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
 import { generateDocumentRelations } from "@/lib/rag/generate-document-relations";
 import { buildDeterministicToc } from "@/lib/rag/extract-document-metadata";
-import { ingestDocumentPipeline } from "@/lib/rag/ingest-pipeline";
+import {
+  runExtractAndEmbedStage,
+  runMetadataAndFinalizeStage,
+} from "@/lib/rag/ingest-pipeline";
+import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
+
+async function ingestDocumentPipeline(
+  doc: KbDocumentRow,
+  buffer: Buffer,
+  userId: string,
+  providedKbName?: string,
+  onStepChange?: (step: KbIngestStepId) => void,
+): Promise<{ chunkCount: number; tokenCount: number }> {
+  const stage = await runExtractAndEmbedStage(
+    doc,
+    buffer,
+    userId,
+    providedKbName,
+    onStepChange,
+  );
+  if (stage.deleted) {
+    return { chunkCount: 0, tokenCount: 0 };
+  }
+  return runMetadataAndFinalizeStage(doc, stage, userId, onStepChange);
+}
 
 function makeDoc(_overrides: Partial<KbDocumentRow> = {}): KbDocumentRow {
   return {

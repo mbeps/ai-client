@@ -13,6 +13,9 @@ export interface ApplyDownloadFallbackParams {
   runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   stepServerNames: Set<string>;
+  enforcedTools?: ToolSet;
+  approvalMap?: Record<string, "not-applicable" | "user-approval">;
+  abortSignal?: AbortSignal;
   currentOutputIds: string[];
   artifact: Record<string, unknown> | null;
   applyPersistedOutput: (

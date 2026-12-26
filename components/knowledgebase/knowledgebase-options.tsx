@@ -8,6 +8,7 @@ import { useLeaveShare } from "@/components/sharing/use-leave-share";
 import { ROUTES } from "@/config/routes";
 import { useEntityOptions } from "@/hooks/use-entity-options";
 import { can } from "@/lib/permissions/can";
+import { useAppStore } from "@/lib/store/use-app-store";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { Role } from "@/types/sharing/role";
 
@@ -49,7 +50,13 @@ export function KnowledgebaseOptions({
     id: kb.id,
     type: "Knowledgebase",
     onRename: (id, newName) => updateKnowledgebase(id, { name: newName }),
-    onDelete: (id) => deleteKnowledgebase(id),
+    onDelete: async (id) => {
+      const res = await deleteKnowledgebase(id);
+      if (res.ok) {
+        void useAppStore.getState().loadKnowledgebases();
+      }
+      return res;
+    },
     redirectPath: ROUTES.KNOWLEDGEBASES.path,
     useRouterRefresh: true,
     onAfterMutation,

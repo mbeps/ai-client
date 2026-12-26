@@ -1,4 +1,5 @@
 import { REDACTED_HEADER_VALUE } from "@/config/workflow-redaction";
+import { redactUrlCredentials } from "@/lib/workflows/redact-url-credentials";
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
 /**
@@ -44,13 +45,18 @@ export function redactWorkflowForRole<
   }
 
   const redactedNodes = nodes.map((node) => {
-    if (node.data.kind !== "http_request" || node.data.headers.length === 0) {
+    if (node.data.kind !== "http_request") {
+      return node;
+    }
+    const redactedUrl = redactUrlCredentials(node.data.url);
+    if (node.data.headers.length === 0 && redactedUrl === node.data.url) {
       return node;
     }
     return {
       ...node,
       data: {
         ...node.data,
+        url: redactedUrl,
         headers: node.data.headers.map((header) => ({
           key: header.key,
           value: REDACTED_HEADER_VALUE,

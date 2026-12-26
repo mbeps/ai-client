@@ -25,8 +25,7 @@ export default function NewPromptPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const defaultProjectId = searchParams.get("projectId") ?? undefined;
-  const defaultAssistantId =
-    searchParams.get("agentId") ?? searchParams.get("assistantId") ?? undefined;
+  const defaultAssistantId = searchParams.get("agentId") ?? undefined;
 
   useResourceHydration(["projects", "agents", "prompts"]);
 

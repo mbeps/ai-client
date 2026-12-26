@@ -148,6 +148,182 @@ function hasInteractiveUiNode(
   });
 }
 
+function resolveWorkflowProvider(
+  userId: string,
+  configOwnerId: string,
+  model: string | null,
+  reasoningEffort: ReasoningEffort | undefined,
+) {
+  if (!model) {
+    return resolveDefaultChatProvider(userId, reasoningEffort);
+  }
+  if (configOwnerId !== userId) {
+    return resolveProvider(userId, model, reasoningEffort).catch(() =>
+      resolveDefaultChatProvider(userId, reasoningEffort),
+    );
+  }
+  return resolveProvider(userId, model, reasoningEffort);
+}
+
+function resolveWorkflowSkillConfig(
+  workflowRow: LoadWorkflowContextArgs["workflowRow"],
+  nodeOverride?: NodeContextOverride,
+): { skillMode: SkillMode; effectiveSkillIds: string[] } {
+  if (nodeOverride?.skillMode && nodeOverride.skillMode !== "inherit") {
+    return {
+      skillMode: nodeOverride.skillMode,
+      effectiveSkillIds: nodeOverride.skillIds ?? [],
+    };
+  }
+  return {
+    skillMode: workflowRow.skillMode ?? "dynamic",
+    effectiveSkillIds: workflowRow.skillIds ?? [],
+  };
+}
+
+function resolveWorkflowKbContextPromise(params: {
+  readyStepKbIds: string[];
+  prefetchedKbContextByKey?: Record<string, string>;
+  configOwnerId: string;
+  actorId: string;
+  workflowRow: LoadWorkflowContextArgs["workflowRow"];
+}): Promise<string> {
+  const {
+    readyStepKbIds,
+    prefetchedKbContextByKey,
+    configOwnerId,
+    actorId,
+    workflowRow,
+  } = params;
+  const stepKbKey = buildKbSetKey(readyStepKbIds);
+  if (stepKbKey === "") return Promise.resolve("");
+  if (
+    prefetchedKbContextByKey &&
+    Object.hasOwn(prefetchedKbContextByKey, stepKbKey)
+  ) {
+    return Promise.resolve(prefetchedKbContextByKey[stepKbKey]!);
+  }
+  return fetchWorkflowKbContext({
+    userId: configOwnerId,
+    actorId,
+    workflowRow,
+    readyKbIds: readyStepKbIds,
+  });
+}
+
+function shouldEnableWorkflowArtifactTool(
+  workflowRow: LoadWorkflowContextArgs["workflowRow"],
+  nodes: WorkflowNode[],
+  internalToolOverrides: Awaited<
+    ReturnType<typeof resolveUserToolPolicies>
+  >["internalToolOverrides"],
+): boolean {
+  if (isInternalToolBlocked("manage_artifact", internalToolOverrides)) {
+    return false;
+  }
+  const canvasEnabled = workflowRow.canvasConfig?.enabled ?? true;
+  if (
+    canvasEnabled ||
+    (workflowRow.tools || []).includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT)
+  ) {
+    return true;
+  }
+  return nodes.some(
+    (n) =>
+      n.data.kind === "ai_step" &&
+      (n.data.toolIds.includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
+        (n.data.canvasMode !== undefined &&
+          n.data.canvasMode !== "disabled" &&
+          n.data.canvasMode !== "inherit")),
+  );
+}
+
+function registerWorkflowRuntimeTools(params: {
+  userId: string;
+  configOwnerId: string;
+  runId?: string;
+  workflowRow: LoadWorkflowContextArgs["workflowRow"];
+  nodes: WorkflowNode[];
+  capTools: boolean;
+  readyStepKbIds: string[];
+  availableUiTemplates: UiTemplateSummary[];
+  resolvedProvider: Awaited<ReturnType<typeof resolveWorkflowProvider>>;
+  registeredMcp: Awaited<ReturnType<typeof registerMcpTools>>;
+  internalToolOverrides: Awaited<
+    ReturnType<typeof resolveUserToolPolicies>
+  >["internalToolOverrides"];
+}) {
+  const {
+    userId,
+    configOwnerId,
+    runId,
+    workflowRow,
+    nodes,
+    capTools,
+    readyStepKbIds,
+    availableUiTemplates,
+    resolvedProvider,
+    registeredMcp,
+    internalToolOverrides,
+  } = params;
+  const {
+    mcpTools: rawMcpTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    mcpCleanup,
+  } = registeredMcp;
+
+  const mcpTools = runId
+    ? wrapToolMapWithFilePersistence(rawMcpTools, {
+        userId,
+        owner: { kind: "workflow", runId },
+        s3Prefix: "workflow-outputs",
+      })
+    : rawMcpTools;
+
+  if (
+    shouldEnableWorkflowArtifactTool(workflowRow, nodes, internalToolOverrides)
+  ) {
+    Object.assign(mcpTools, registerArtifactTool(userId));
+    toolSourceMap.manage_artifact = "Internal";
+  }
+
+  if (capTools && availableUiTemplates.length > 0) {
+    Object.assign(mcpTools, registerUiTemplateTool(configOwnerId));
+    toolSourceMap.load_ui_template = "Internal";
+  }
+
+  if (
+    readyStepKbIds.length > 0 &&
+    !isInternalToolBlocked("search_knowledge_base", internalToolOverrides)
+  ) {
+    const kbSubagentConfig =
+      typeof resolvedProvider?.sdkProvider?.chat === "function" &&
+      resolvedProvider?.modelId
+        ? {
+            model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+            contextWindow:
+              resolvedProvider.modelRow?.contextWindow ?? undefined,
+            trustedConfigKbIds: readyStepKbIds,
+          }
+        : { trustedConfigKbIds: readyStepKbIds };
+    Object.assign(
+      mcpTools,
+      registerKnowledgebaseTool(readyStepKbIds, true, userId, kbSubagentConfig),
+    );
+    toolSourceMap.search_knowledge_base = "System";
+  }
+
+  return {
+    mcpTools,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
+    mcpCleanup,
+  };
+}
+
 /**
  * Loads shared execution context for a workflow run: MCP servers, model provider,
  * knowledge base context, skills, and linked subagents.
@@ -166,23 +342,11 @@ export async function loadWorkflowContext({
   const model = modelOverride ?? workflowRow.modelId ?? null;
   const reasoningEffort =
     nodeOverride?.reasoningEffort ?? workflowRow.reasoningEffort ?? undefined;
+  const { skillMode, effectiveSkillIds } = resolveWorkflowSkillConfig(
+    workflowRow,
+    nodeOverride,
+  );
 
-  const providerPromise = model
-    ? configOwnerId !== userId
-      ? resolveProvider(userId, model, reasoningEffort).catch(() =>
-          resolveDefaultChatProvider(userId, reasoningEffort),
-        )
-      : resolveProvider(userId, model, reasoningEffort)
-    : resolveDefaultChatProvider(userId, reasoningEffort);
-
-  const skillMode: SkillMode =
-    nodeOverride?.skillMode && nodeOverride.skillMode !== "inherit"
-      ? nodeOverride.skillMode
-      : (workflowRow.skillMode ?? "dynamic");
-  const effectiveSkillIds =
-    nodeOverride?.skillMode && nodeOverride.skillMode !== "inherit"
-      ? (nodeOverride.skillIds ?? [])
-      : (workflowRow.skillIds ?? []);
   const skillsPromise: Promise<SkillRow[]> =
     skillMode === "none"
       ? Promise.resolve([])
@@ -205,24 +369,26 @@ export async function loadWorkflowContext({
   const [allServers, resolvedProvider, userSkills, rawLinkedSubagents] =
     await Promise.all([
       loadUserEnabledMcpServers(userId),
-      providerPromise,
+      resolveWorkflowProvider(userId, configOwnerId, model, reasoningEffort),
       skillsPromise,
       linkedSubagentsPromise,
     ]);
-
-  // Capabilities (tool approvals & blocklists) always resolve under the acting user.
-  const toolPolicies = await resolveUserToolPolicies({
-    userId,
-    servers: allServers,
-  });
 
   const rawStepKbIds =
     nodeOverride?.knowledgeBaseIds && nodeOverride.knowledgeBaseIds.length > 0
       ? nodeOverride.knowledgeBaseIds
       : (workflowRow.knowledgeBaseIds ?? []);
-  const readyOwnedKbSet = await resolveReadyOwnedKbIds(configOwnerId, [
-    ...rawStepKbIds,
-    ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
+
+  // Capabilities (tool approvals & blocklists) always resolve under the acting user.
+  const [toolPolicies, readyOwnedKbSet] = await Promise.all([
+    resolveUserToolPolicies({
+      userId,
+      servers: allServers,
+    }),
+    resolveReadyOwnedKbIds(configOwnerId, [
+      ...rawStepKbIds,
+      ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
+    ]),
   ]);
   const readyStepKbIds = rawStepKbIds.filter((id) => readyOwnedKbSet.has(id));
   const linkedSubagents = rawLinkedSubagents.map((a) => ({
@@ -242,9 +408,8 @@ export async function loadWorkflowContext({
 
   const capTools = resolvedProvider?.modelRow?.capTools ?? true;
   const stepToolIds = nodeOverride?.toolIds ?? workflowRow.tools ?? [];
-  const stepMcpServerIds = nodeOverride?.mcpServerIds ?? [];
   const allowedServerIds = collectAllowedMcpServerIds(
-    stepMcpServerIds,
+    nodeOverride?.mcpServerIds ?? [],
     stepToolIds,
     linkedSubagents,
   );
@@ -260,65 +425,6 @@ export async function loadWorkflowContext({
     mcpCleanup: async () => {},
   };
 
-  const stepKbKey = buildKbSetKey(readyStepKbIds);
-  const kbContextPromise =
-    stepKbKey === ""
-      ? Promise.resolve("")
-      : prefetchedKbContextByKey &&
-          Object.hasOwn(prefetchedKbContextByKey, stepKbKey)
-        ? Promise.resolve(prefetchedKbContextByKey[stepKbKey]!)
-        : fetchWorkflowKbContext({
-            userId: configOwnerId,
-            workflowRow,
-            readyKbIds: readyStepKbIds,
-          });
-
-  const [kbContext, registeredMcp] = await Promise.all([
-    kbContextPromise,
-    capTools
-      ? registerMcpTools(serversToConnect)
-      : Promise.resolve(emptyToolsResult),
-  ]);
-
-  const {
-    mcpTools: rawMcpTools,
-    toolSourceMap,
-    toolServerIdMap,
-    toolRawNameMap,
-    mcpCleanup,
-  } = registeredMcp;
-
-  const mcpTools = runId
-    ? wrapToolMapWithFilePersistence(rawMcpTools, {
-        userId,
-        owner: { kind: "workflow", runId },
-        s3Prefix: "workflow-outputs",
-      })
-    : rawMcpTools;
-
-  const canvasEnabled = workflowRow.canvasConfig?.enabled ?? true;
-  const anyNodeRequestsArtifact = nodes.some(
-    (n) =>
-      n.data.kind === "ai_step" &&
-      (n.data.toolIds.includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
-        (n.data.canvasMode !== undefined &&
-          n.data.canvasMode !== "disabled" &&
-          n.data.canvasMode !== "inherit")),
-  );
-  const effectiveArtifactToolSelected =
-    (canvasEnabled ||
-      (workflowRow.tools || []).includes(INTERNAL_TOOL_IDS.MANAGE_ARTIFACT) ||
-      anyNodeRequestsArtifact) &&
-    !isInternalToolBlocked(
-      "manage_artifact",
-      toolPolicies.internalToolOverrides,
-    );
-
-  if (effectiveArtifactToolSelected) {
-    Object.assign(mcpTools, registerArtifactTool(userId));
-    toolSourceMap.manage_artifact = "Internal";
-  }
-
   const uiTemplateBlocked =
     isInternalToolBlocked(
       "interactive_ui",
@@ -329,43 +435,35 @@ export async function loadWorkflowContext({
       toolPolicies.internalToolOverrides,
     );
 
-  const availableUiTemplates: UiTemplateSummary[] =
+  const [kbContext, registeredMcp, availableUiTemplates] = await Promise.all([
+    resolveWorkflowKbContextPromise({
+      readyStepKbIds,
+      prefetchedKbContextByKey,
+      configOwnerId,
+      actorId: userId,
+      workflowRow,
+    }),
+    capTools
+      ? registerMcpTools(serversToConnect)
+      : Promise.resolve(emptyToolsResult),
     !uiTemplateBlocked && hasInteractiveUiNode(nodes, workflowRow, stepToolIds)
-      ? await loadEnabledUiTemplateSummaries(configOwnerId)
-      : [];
+      ? loadEnabledUiTemplateSummaries(configOwnerId)
+      : Promise.resolve([] as UiTemplateSummary[]),
+  ]);
 
-  if (capTools && availableUiTemplates.length > 0) {
-    Object.assign(mcpTools, registerUiTemplateTool(configOwnerId));
-    toolSourceMap.load_ui_template = "Internal";
-  }
-
-  if (
-    readyStepKbIds.length > 0 &&
-    !isInternalToolBlocked(
-      "search_knowledge_base",
-      toolPolicies.internalToolOverrides,
-    )
-  ) {
-    const kbSubagentConfig =
-      typeof resolvedProvider?.sdkProvider?.chat === "function" &&
-      resolvedProvider?.modelId
-        ? {
-            model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-            contextWindow:
-              resolvedProvider.modelRow?.contextWindow ?? undefined,
-          }
-        : undefined;
-    Object.assign(
-      mcpTools,
-      registerKnowledgebaseTool(
-        readyStepKbIds,
-        true,
-        configOwnerId,
-        kbSubagentConfig,
-      ),
-    );
-    toolSourceMap.search_knowledge_base = "System";
-  }
+  const toolsState = registerWorkflowRuntimeTools({
+    userId,
+    configOwnerId,
+    runId,
+    workflowRow,
+    nodes,
+    capTools,
+    readyStepKbIds,
+    availableUiTemplates,
+    resolvedProvider,
+    registeredMcp,
+    internalToolOverrides: toolPolicies.internalToolOverrides,
+  });
 
   return {
     allServers,
@@ -375,13 +473,9 @@ export async function loadWorkflowContext({
     selectedSkills,
     linkedSubagents,
     availableUiTemplates,
-    mcpTools,
-    toolSourceMap,
-    toolServerIdMap,
-    toolRawNameMap,
+    ...toolsState,
     internalToolOverrides: toolPolicies.internalToolOverrides,
     autoApprovedMcpToolsByServer: toolPolicies.autoApprovedMcpToolsByServer,
     blockedMcpToolsByServer: toolPolicies.blockedMcpToolsByServer,
-    mcpCleanup,
   };
 }

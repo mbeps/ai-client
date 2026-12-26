@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { getLatestTranslationAction } from "@/actions/workflows/get-latest-translation";
 import { getTranslationRealtimeToken } from "@/actions/workflows/get-translation-realtime-token";
 import { applyTranslationRealtimeEvent } from "@/components/workflows/translation/translation-helpers";
 import { useInngestRealtimeMessages } from "@/hooks/use-inngest-realtime-messages";
+import { useRealtimeReconciliation } from "@/hooks/use-realtime-reconciliation";
 import { translationChannel } from "@/lib/inngest/translation-channel";
 import type { RealtimeTranslationEvent } from "@/types/components/workflows/translation/translation-helpers";
 import type { UseTranslationRealtimeStreamParams } from "@/types/components/workflows/translation/use-translation-realtime-stream";
@@ -84,43 +85,22 @@ export function useTranslationRealtimeStream(
     return false;
   }, [activeTranslationId, setIsLoading, setTranslatedText]);
 
-  useEffect(() => {
-    if (!error || !isLoading) return;
-    let cancelled = false;
-    void reconcileFromDb().then((settled) => {
-      if (cancelled) return;
-      if (!settled) {
-        setIsLoading(false);
-        toast.error(
-          error instanceof Error ? error.message : "Translation stream error",
-        );
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [error, isLoading, reconcileFromDb, setIsLoading]);
+  const handleUnsettledError = useCallback(
+    (err: unknown) => {
+      setIsLoading(false);
+      toast.error(
+        err instanceof Error ? err.message : "Translation stream error",
+      );
+    },
+    [setIsLoading],
+  );
 
-  useEffect(() => {
-    if (!isLoading || !activeTranslationId) return;
-    let cancelled = false;
-    let inFlight = false;
-
-    const runCheck = () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-      void reconcileFromDb().finally(() => {
-        inFlight = false;
-      });
-    };
-
-    if (connectionStatus === "open") {
-      runCheck();
-    }
-    const timer = setInterval(runCheck, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [isLoading, activeTranslationId, connectionStatus, reconcileFromDb]);
+  useRealtimeReconciliation({
+    active: isLoading,
+    entityId: activeTranslationId,
+    connectionStatus,
+    error,
+    reconcileFromDb,
+    onUnsettledError: handleUnsettledError,
+  });
 }

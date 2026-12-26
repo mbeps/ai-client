@@ -10,11 +10,10 @@ import { listPrompts } from "@/actions/prompts/list-prompts";
 import { listSkills } from "@/actions/skills/list-skills";
 import { getUserSettings } from "@/actions/user-settings/get-user-settings";
 import { listWorkflows } from "@/actions/workflows/list-workflows";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { mapAgentRowToEntity } from "@/lib/agents/map-agent-row";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
-import type { Agent } from "@/types/agent/agent";
 import type { AppState } from "@/types/app/app-state";
 import type { AppError } from "@/types/error/app-error";
 import type { Result } from "@/types/result";
@@ -255,36 +254,8 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     updatedAt: new Date(row.updatedAt),
   })),
 
-  loadAgents: () => {
-    const mapAgentRow = (row: AgentRowWithUsage): Agent => {
-      const subagentIds = row.subagentIds ?? [];
-      return {
-        id: row.id,
-        userId: row.userId,
-        name: row.name,
-        description: row.description ?? "",
-        prompt: row.prompt ?? "",
-        subagentPrompt: row.subagentPrompt ?? "",
-        modelId: row.modelId ?? null,
-        reasoningEffort: row.reasoningEffort ?? null,
-        knowledgebaseIds: row.knowledgebaseIds ?? [],
-        tools: row.tools ?? [],
-        skillMode: row.skillMode as "dynamic" | "none" | "specific",
-        skillIds: row.skillIds ?? [],
-        promptMode: (row.promptMode as "all" | "none" | "specific") ?? "all",
-        promptIds: row.promptIds ?? [],
-        subagentIds,
-        guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-        isBuiltIn: false,
-        isOrchestrator: subagentIds.length > 0,
-        usedByCount: row.usedByCount ?? 0,
-        ...(row.access ? { access: row.access } : {}),
-        createdAt: new Date(row.createdAt),
-        updatedAt: new Date(row.updatedAt),
-      };
-    };
-
-    return runEpochGuardedLoad(
+  loadAgents: () =>
+    runEpochGuardedLoad(
       async (isStale) => {
         const res = await listAgents();
         if (isStale()) return false;
@@ -294,14 +265,14 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
             return false;
           }
           set({
-            agents: [...res.value.map(mapAgentRow), ...BUILT_IN_AGENTS],
+            agents: [...res.value.map(mapAgentRowToEntity), ...BUILT_IN_AGENTS],
             loadError: null,
           });
           return true;
         }
         set({
           agents: [
-            ...(res as AgentRowWithUsage[]).map(mapAgentRow),
+            ...(res as AgentRowWithUsage[]).map(mapAgentRowToEntity),
             ...BUILT_IN_AGENTS,
           ],
           loadError: null,
@@ -311,8 +282,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       () => {
         set({ loadError: "Failed to load agents" });
       },
-    );
-  },
+    ),
 
   deleteAgent: (agentId) => {
     set((state) => {

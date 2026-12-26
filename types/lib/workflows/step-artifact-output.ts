@@ -19,6 +19,9 @@ export interface HandleStepArtifactOutputParams {
   runMcpTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   stepServerNames: Set<string>;
+  enforcedTools?: ToolSet;
+  approvalMap?: Record<string, "not-applicable" | "user-approval">;
+  abortSignal?: AbortSignal;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
 }
 

@@ -141,7 +141,7 @@ export function CanvasCard({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
         <div className="border-border/50 bg-background/80 flex size-10 shrink-0 items-center justify-center rounded-lg border shadow-xs">
           {renderIcon()}
         </div>
@@ -150,11 +150,16 @@ export function CanvasCard({
           <h4 className="text-foreground truncate text-sm font-medium">
             {artifact.title || "Untitled Artifact"}
           </h4>
-          <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <p
+            className="text-muted-foreground truncate text-xs"
+            title={
+              formattedDate ? `${typeLabel} • ${formattedDate}` : typeLabel
+            }
+          >
             <span>{typeLabel}</span>
             {formattedDate && (
               <>
-                <span className="text-muted-foreground/40">•</span>
+                <span className="text-muted-foreground/40 mx-1.5">•</span>
                 <span>{formattedDate}</span>
               </>
             )}

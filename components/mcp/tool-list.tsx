@@ -351,11 +351,7 @@ export function ToolList({ server }: ToolListProps) {
   const blockedSet = useMemo(() => new Set(blockedTools), [blockedTools]);
 
   const persistApprovals = useCallback(
-    async (
-      nextAutoApproved: string[],
-      nextBlocked: string[],
-      _discoveredTools: DiscoveredTool[],
-    ) => {
+    async (nextAutoApproved: string[], nextBlocked: string[]) => {
       const preservedBlocked = [...new Set(nextBlocked)];
       const nextBlockedSet = new Set(preservedBlocked);
       const preservedAutoApproved = [...new Set(nextAutoApproved)].filter(
@@ -395,11 +391,7 @@ export function ToolList({ server }: ToolListProps) {
   );
 
   const handleSetToolPermission = useCallback(
-    (
-      toolName: string,
-      mode: ToolPermissionMode,
-      discoveredTools: DiscoveredTool[],
-    ) => {
+    (toolName: string, mode: ToolPermissionMode) => {
       const nextAutoApproved =
         mode === "auto"
           ? [...autoApprovedTools, toolName]
@@ -408,7 +400,7 @@ export function ToolList({ server }: ToolListProps) {
         mode === "block"
           ? [...blockedTools, toolName]
           : blockedTools.filter((name) => name !== toolName);
-      void persistApprovals(nextAutoApproved, nextBlocked, discoveredTools);
+      void persistApprovals(nextAutoApproved, nextBlocked);
     },
     [autoApprovedTools, blockedTools, persistApprovals],
   );
@@ -431,7 +423,7 @@ export function ToolList({ server }: ToolListProps) {
         mode === "block"
           ? [...undiscoveredBlocked, ...allNames]
           : undiscoveredBlocked;
-      void persistApprovals(nextAutoApproved, nextBlocked, discoveredTools);
+      void persistApprovals(nextAutoApproved, nextBlocked);
     },
     [autoApprovedTools, blockedTools, persistApprovals],
   );
@@ -455,7 +447,7 @@ export function ToolList({ server }: ToolListProps) {
           onSetAll={handleSetAll}
         />
       )}
-      renderItemActions={(tool, items) => {
+      renderItemActions={(tool) => {
         const isBlocked = blockedSet.has(tool.name);
         const isApproved = !isBlocked && autoApprovedSet.has(tool.name);
         const currentMode: ToolPermissionMode = isBlocked
@@ -468,7 +460,7 @@ export function ToolList({ server }: ToolListProps) {
             toolName={tool.name}
             currentMode={currentMode}
             disabled={isSaving}
-            onSelect={(mode) => handleSetToolPermission(tool.name, mode, items)}
+            onSelect={(mode) => handleSetToolPermission(tool.name, mode)}
           />
         );
       }}

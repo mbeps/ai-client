@@ -11,7 +11,6 @@ import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { toAppError } from "@/lib/error/to-app-error";
 import { getLogger } from "@/lib/logger";
 import {
-  ingestDocumentPipeline,
   runExtractAndEmbedStage,
   runMetadataAndFinalizeStage,
 } from "@/lib/rag/ingest-pipeline";
@@ -232,64 +231,4 @@ export async function ingestDocumentFinalizeStage(
     });
   }
   return { deleted: false };
-}
-
-/**
- * Extracts, chunks, and embeds a KB document. Updates status from pending→processing→ready/failed.
- * Marks document failed on empty extraction or rate limits (or when `markFailedOnRetriableError` is true), then re-throws.
- *
- * @async
- * @param documentId - Document UUID to ingest
- * @param userId - User ID for per-user embedding provider
- * @param options - Optional ingestion behavior flags
- * @throws If document not found, extraction fails, or rate limit exceeded
- * @author Maruf Bepary
- */
-export async function ingestDocument(
-  documentId: string,
-  userId: string,
-  options?: { markFailedOnRetriableError?: boolean },
-): Promise<void> {
-  const [doc] = await db
-    .select()
-    .from(kbDocument)
-    .where(and(eq(kbDocument.id, documentId), eq(kbDocument.userId, userId)));
-
-  if (!doc) throw new NonRetriableError(`Document not found: ${documentId}`);
-
-  // Mark as processing
-  let activeStep: KbIngestStepId = "extracting";
-  await db
-    .update(kbDocument)
-    .set({
-      status: "processing",
-      statusMessage: null,
-      ingestSteps: createInitialIngestSteps({
-        uploading: { status: "completed" },
-        extracting: { status: "loading" },
-      }),
-      updatedAt: new Date(),
-    })
-    .where(eq(kbDocument.id, documentId));
-
-  try {
-    // Fetch file from S3 with size bound
-    const buffer = await downloadObject(doc.s3Key, {
-      maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
-    });
-
-    await ingestDocumentPipeline(doc, buffer, userId, undefined, (step) => {
-      activeStep = step;
-    });
-
-    await syncKnowledgebaseIndexStatus(doc.kbId);
-  } catch (err) {
-    await handleIngestFailure({
-      err,
-      documentId,
-      kbId: doc.kbId,
-      activeStep,
-      markFailedOnRetriableError: options?.markFailedOnRetriableError ?? true,
-    });
-  }
 }

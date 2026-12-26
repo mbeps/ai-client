@@ -919,5 +919,63 @@ describe("workflow-service", () => {
         { key: "Authorization", value: "Bearer top-secret" },
       ]);
     });
+
+    it("handles stored http_request URL credentials, empty headers, and new http_request nodes on non-owner saves", async () => {
+      const { redactUrlCredentials } = await import(
+        "@/lib/workflows/redact-url-credentials"
+      );
+      const existingCredsNode = {
+        id: NODE_A,
+        type: "http_request" as const,
+        name: "Creds API",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "http_request" as const,
+          variableName: "credsApi",
+          method: "GET" as const,
+          url: "https://user:pass@api.example.com/data",
+          headers: [],
+        },
+      };
+      const newHttpNode = {
+        id: NODE_B,
+        type: "http_request" as const,
+        name: "New API",
+        position: { x: 200, y: 0 },
+        data: {
+          kind: "http_request" as const,
+          variableName: "newApi",
+          method: "GET" as const,
+          url: "https://public.example.com/ok",
+          headers: [],
+        },
+      };
+
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: true,
+        value: { role: "editor", ownerId: USER_ID },
+      });
+      mockSelectWhere
+        .mockResolvedValueOnce([existingCredsNode])
+        .mockResolvedValueOnce([]);
+      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
+
+      const res = await updateWorkflowForUser("editor-1", WF_ID, {
+        nodes: [
+          {
+            ...existingCredsNode,
+            data: {
+              ...existingCredsNode.data,
+              url: redactUrlCredentials(existingCredsNode.data.url),
+              headers: [],
+            },
+          },
+          newHttpNode,
+        ],
+        edges: [],
+      });
+
+      expect(res.ok).toBe(true);
+    });
   });
 });

@@ -152,4 +152,31 @@ describe("CanvasCard", () => {
     await user.click(downloadBtn);
     expect(onDownload).toHaveBeenCalledTimes(1);
   });
+
+  it("truncates metadata row so timestamp cannot overlap action buttons", () => {
+    render(
+      <CanvasCard
+        artifact={mockArtifact}
+        isOpen={true}
+        onToggle={vi.fn()}
+        onDownload={vi.fn()}
+        createdAt={new Date("2026-06-24T12:30:00Z")}
+      />,
+    );
+
+    const metadata = screen.getByText(/Document/i).closest("p");
+    expect(metadata).toHaveClass("truncate");
+    expect(metadata).toHaveAttribute(
+      "title",
+      expect.stringContaining("Document"),
+    );
+
+    const textColumn = metadata?.parentElement;
+    expect(textColumn).toHaveClass("min-w-0", "flex-1");
+    expect(textColumn?.parentElement).toHaveClass(
+      "min-w-0",
+      "flex-1",
+      "overflow-hidden",
+    );
+  });
 });

@@ -218,24 +218,24 @@ export function useChatInteraction(options: UseChatInteractionOptions) {
     return result;
   }, [attachments.attachments, props.thread]);
 
-  const mentions = useMentionCommands(
+  const mentions = useMentionCommands({
     input,
     setInput,
     textareaRef,
-    props.activeChatAssistantId,
-    props.initialSelectedPromptId,
-    props.initialSelectedAssistantId,
+    activeChatAssistantId: props.activeChatAssistantId,
+    initialSelectedPromptId: props.initialSelectedPromptId,
+    initialSelectedAssistantId: props.initialSelectedAssistantId,
     canMentionAssistant,
-    selections.selectedServerIds,
-    selections.onMentionSkill,
-    selections.onMentionKb,
-    services.knowledgebases,
+    selectedServerIds: selections.selectedServerIds,
+    onSelectSkill: selections.onMentionSkill,
+    onSelectKnowledgebase: selections.onMentionKb,
+    knowledgebases: services.knowledgebases,
     promptScopeContext,
     skillScopeContext,
-    mentionActions,
-    handleSelectAction,
-    mentionableAttachments,
-  );
+    actions: mentionActions,
+    onSelectAction: handleSelectAction,
+    attachments: mentionableAttachments,
+  });
 
   const { setSubagentsEnabled, setSelectedSubagentIds } = selections;
   const restoredAssistantIdRef = useRef<string | undefined>(

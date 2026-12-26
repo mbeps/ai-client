@@ -60,10 +60,7 @@ vi.mock("@/lib/store/use-app-store", () => ({
 }));
 
 vi.mock("@/hooks/chat/use-mention-commands", () => ({
-  useMentionCommands: (
-    _input: string,
-    setInput: (val: string) => void,
-  ) => ({
+  useMentionCommands: ({ setInput }: { setInput: (val: string) => void }) => ({
     handleKeyDown: () => false,
     handleInputChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       setInput(e.target.value);

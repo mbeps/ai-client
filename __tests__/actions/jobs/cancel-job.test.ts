@@ -30,6 +30,9 @@ vi.mock("@/lib/inngest/execution-abort-registry", () => ({
 // Mock Inngest client
 const mockInngest = vi.hoisted(() => ({
   send: vi.fn().mockResolvedValue({ ids: ["evt-1"] }),
+  realtime: {
+    publish: vi.fn().mockResolvedValue(undefined),
+  },
 }));
 vi.mock("@/lib/inngest/client", () => ({
   inngest: mockInngest,

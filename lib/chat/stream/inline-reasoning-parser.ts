@@ -1,7 +1,11 @@
 import type { LanguageModelMiddleware } from "ai";
 import type { StreamContentPart } from "@/types/lib/chat/stream/inline-reasoning-parser";
 
+export const INTERNAL_THINK_OPEN = "\uE000think\uE001";
+export const INTERNAL_THINK_CLOSE = "\uE000/think\uE001";
+
 const REASONING_DELIMITER_PAIRS = [
+  { open: INTERNAL_THINK_OPEN, close: INTERNAL_THINK_CLOSE },
   { open: "<think>", close: "</think>" },
   { open: "<thinking>", close: "</thinking>" },
   { open: "<thought>", close: "</thought>" },

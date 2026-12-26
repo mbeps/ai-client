@@ -50,7 +50,8 @@ interface TranslationWorkflowEventData {
  * @author Maruf Bepary
  */
 async function streamAndAccumulateText(
-  textStream: AsyncIterable<string>,
+  stream: AsyncIterable<{ type: string; text?: string; error?: unknown }>,
+  abortSignal: AbortSignal,
   emit: (event: TranslationStreamEvent) => Promise<void>,
 ): Promise<string> {
   let accumulated = "";
@@ -68,12 +69,21 @@ async function streamAndAccumulateText(
     });
   };
 
-  for await (const chunk of textStream) {
-    accumulated += chunk;
-    bufferedText += chunk;
-    if (Date.now() - lastFlushTime >= DELTA_COALESCE_INTERVAL_MS) {
-      await flushTextDelta();
+  for await (const part of stream) {
+    if (part.type === "error") {
+      throw part.error ?? new Error("Translation stream failed");
     }
+    if (part.type === "text-delta" && typeof part.text === "string") {
+      accumulated += part.text;
+      bufferedText += part.text;
+      if (Date.now() - lastFlushTime >= DELTA_COALESCE_INTERVAL_MS) {
+        await flushTextDelta();
+      }
+    }
+  }
+
+  if (abortSignal.aborted) {
+    throw new Error("Translation aborted");
   }
 
   await flushTextDelta();
@@ -234,7 +244,8 @@ export const executeTranslationWorkflow = inngest.createFunction(
       });
 
       const accumulated = await streamAndAccumulateText(
-        result.textStream,
+        result.stream,
+        abortHandle.controller.signal,
         emit,
       );
 

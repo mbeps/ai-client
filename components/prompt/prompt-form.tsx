@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save, X } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 import { PromptMetadataFields } from "@/components/prompt/prompt-metadata-fields";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
@@ -19,36 +18,11 @@ import {
 } from "@/components/ui/form";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { PROMPTS } from "@/config/prompts";
+import { promptFormSchema } from "@/schemas/prompt/prompt";
 import type {
   PromptFormProps,
   PromptFormValues,
 } from "@/types/components/prompt/prompt-form";
-
-/**
- * Validation schema for prompt form schema.
- *
- * @author Maruf Bepary
- */
-export const promptFormSchema = z.object({
-  title: z
-    .string()
-    .min(1, "Title is required")
-    .max(100, "Title must be less than 100 characters"),
-  shortcut: z
-    .string()
-    .min(1, "Shortcut is required")
-    .max(50, "Shortcut must be at most 50 characters")
-    .regex(
-      /^[a-zA-Z0-9._-]+$/,
-      "Only letters, numbers, '.', '-', and '_' are allowed",
-    ),
-  content: z
-    .string()
-    .min(1, "Content is required")
-    .max(10000, "Content must be less than 10,000 characters"),
-  projectIds: z.array(z.string().max(100)).max(100),
-  agentIds: z.array(z.string().max(100)).max(100),
-});
 
 /**
  * Reusable prompt authoring and editing form.

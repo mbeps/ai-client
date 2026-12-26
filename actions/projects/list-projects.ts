@@ -34,7 +34,7 @@ export const listProjects = defineAction(
     const combined: ProjectRow[] = [
       ...ownRows,
       ...sharedRows.map(({ entity, access }) => ({
-        ...(entity as unknown as ProjectRow),
+        ...entity,
         access,
       })),
     ].sort(

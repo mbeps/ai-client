@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectOptions } from "@/components/project/project-options";
 import { ProjectSettingsTab } from "@/components/project/project-settings-tab";
-import { promptFormSchema } from "@/components/prompt/prompt-form";
+import { promptFormSchema } from "@/schemas/prompt/prompt";
 import type { Project } from "@/types/project/project";
 
 vi.mock("next/navigation", () => ({

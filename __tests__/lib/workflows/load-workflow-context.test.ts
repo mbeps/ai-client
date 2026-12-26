@@ -14,6 +14,7 @@ const mockFilterSkillRowsForScope = vi.fn((rows: any[]) => rows);
 const mockRegisterArtifactTool = vi.fn(() => ({ manage_artifact: { execute: vi.fn() } }));
 const mockLoadEnabledUiTemplateSummaries = vi.fn().mockResolvedValue([]);
 const mockRegisterUiTemplateTool = vi.fn(() => ({ load_ui_template: { execute: vi.fn() } }));
+const mockResolveUserToolPolicies = vi.fn();
 
 const mockEnv = vi.hoisted(() => ({
   RAG_MODE: "vector",
@@ -48,6 +49,22 @@ vi.mock("@/lib/chat/resolve-ui-template", () => ({
   loadEnabledUiTemplateSummaries: (...args: unknown[]) =>
     mockLoadEnabledUiTemplateSummaries(...args),
 }));
+
+vi.mock("@/lib/chat/resolve-user-tool-policies", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/chat/resolve-user-tool-policies")
+    >();
+  return {
+    ...actual,
+    resolveUserToolPolicies: (...args: unknown[]) =>
+      mockResolveUserToolPolicies.getMockImplementation()
+        ? mockResolveUserToolPolicies(...args)
+        : actual.resolveUserToolPolicies(
+            ...(args as Parameters<typeof actual.resolveUserToolPolicies>),
+          ),
+  };
+});
 
 vi.mock("@/lib/chat/register-ui-template-tool", () => ({
   registerUiTemplateTool: (...args: unknown[]) =>
@@ -364,6 +381,9 @@ describe("loadWorkflowContext", () => {
       "Flow",
       "u1",
       expect.any(Number),
+      undefined,
+      undefined,
+      ["node-kb"],
     );
     expect(res.kbContext).toContain("Node KB chunk");
 
@@ -632,5 +652,22 @@ describe("loadWorkflowContext", () => {
     });
 
     expect(missRes.kbContext).toContain("Fetched fallback body");
+  });
+
+  it("omits manage_artifact when blocked by user internal tool overrides", async () => {
+    mockResolveUserToolPolicies.mockImplementationOnce(async () => ({
+      internalToolOverrides: { manage_artifact: "block" },
+      autoApprovedMcpToolsByServer: {},
+      blockedMcpToolsByServer: {},
+    }));
+
+    const res = await loadWorkflowContext({
+      userId: "user-1",
+      workflowRow: { id: "wf-1", name: "Flow", canvasConfig: { enabled: true } },
+      nodes: [],
+    });
+
+    expect(res.mcpTools.manage_artifact).toBeUndefined();
+    expect(res.toolSourceMap.manage_artifact).toBeUndefined();
   });
 });

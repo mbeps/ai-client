@@ -1,6 +1,9 @@
+import type { RefObject } from "react";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/attachment/attachment";
+import type { PromptScopeContext } from "@/types/components/chat/prompt-picker/prompt-picker-utils";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
+import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
 import type { Prompt } from "@/types/prompt/prompt";
 import type { Skill } from "@/types/skill/skill";
@@ -110,3 +113,25 @@ export type MentionItem =
   | MentionAssistantItem
   | MentionSkillItem
   | MentionKnowledgebaseItem;
+
+/**
+ * Options object for `useMentionCommands`.
+ */
+export interface UseMentionCommandsOptions {
+  input: string;
+  setInput: (value: string) => void;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  activeChatAssistantId?: string | null;
+  initialSelectedPromptId?: string | string[];
+  initialSelectedAssistantId?: string;
+  canMentionAssistant?: boolean;
+  selectedServerIds?: Set<string>;
+  onSelectSkill?: (skill: Skill) => void;
+  onSelectKnowledgebase?: (kb: Knowledgebase) => void;
+  knowledgebases?: Knowledgebase[];
+  promptScopeContext?: PromptScopeContext;
+  skillScopeContext?: SkillScopeContext;
+  actions?: MentionActionItem[];
+  onSelectAction?: (action: MentionActionItem) => void;
+  attachments?: MentionAttachmentItem[];
+}

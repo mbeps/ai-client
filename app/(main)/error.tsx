@@ -5,7 +5,7 @@ import { ErrorPage } from "@/components/shared/error-page";
 import { ROUTES } from "@/config/routes";
 
 /**
- * Error boundary for main app routes (/chats, /assistants, /projects, /settings).
+ * Error boundary for main app routes (/chats, /agents, /projects, /settings).
  * Catches and displays runtime errors within protected routes with recovery options.
  * Renders error page with reset action and link to home.
  *

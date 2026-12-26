@@ -108,7 +108,7 @@ const exportedPromptSchema = z.object({
       /^[a-zA-Z0-9._-]+$/,
       "Shortcuts can only contain letters, numbers, dots, underscores, and hyphens",
     ),
-  content: z.string().min(1),
+  content: z.string().min(1).max(20_000),
   projectIds: z.array(z.string()).optional(),
   agentIds: z.array(z.string()).optional(),
 });
@@ -128,7 +128,7 @@ const exportedSkillSchema = z.object({
 const exportedMemorySchema = z.object({
   id: z.string().min(1).optional(),
   projectId: z.string().nullable().optional(),
-  content: z.string().min(1),
+  content: z.string().min(1).max(10_000),
 });
 
 const httpUrlSchema = z
@@ -238,9 +238,9 @@ const exportedWorkflowSchema = z.object({
 export const exportedMessageSchema = z.object({
   id: z.string().min(1),
   role: z.enum(["user", "assistant", "system"]),
-  content: z.string(),
+  content: z.string().max(1_000_000),
   parentId: z.string().nullable().optional(),
-  metadata: z.string().nullable().optional(),
+  metadata: z.string().max(1_000_000).nullable().optional(),
   createdAt: z.iso.datetime().optional(),
 });
 

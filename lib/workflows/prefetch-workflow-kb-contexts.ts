@@ -16,6 +16,7 @@ export function buildKbSetKey(ids: readonly string[]): string {
  */
 export async function prefetchWorkflowKbContexts(params: {
   ownerId: string;
+  actorId?: string;
   workflowRow: {
     id: string;
     name: string;
@@ -25,7 +26,7 @@ export async function prefetchWorkflowKbContexts(params: {
   };
   nodes: WorkflowNode[];
 }): Promise<Record<string, string>> {
-  const { ownerId, workflowRow, nodes } = params;
+  const { ownerId, actorId, workflowRow, nodes } = params;
   const candidateSets: string[][] = [workflowRow.knowledgeBaseIds ?? []];
   const agentIds = new Set<string>();
 
@@ -91,6 +92,7 @@ export async function prefetchWorkflowKbContexts(params: {
       try {
         const ctx = await fetchWorkflowKbContext({
           userId: ownerId,
+          actorId: actorId ?? ownerId,
           workflowRow,
           readyKbIds,
           throwOnError: true,

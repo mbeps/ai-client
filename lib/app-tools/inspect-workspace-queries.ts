@@ -1,5 +1,3 @@
-export { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
-
 import { and, eq, or, sql } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
@@ -20,13 +18,11 @@ import {
   workflowEdge,
   workflowNode,
 } from "@/drizzle/schemas/workflow-schema";
-import {
-  listWorkspaceResourceItems,
-  sanitizeConnectorUrl,
-} from "@/lib/app-tools/inspect-workspace-list";
+import { sanitizeConnectorUrl } from "@/lib/app-tools/inspect-workspace-list";
 import { isMemoryEnabledForUser } from "@/lib/memory/is-memory-enabled-for-user";
 import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { readSkillFileForUser } from "@/lib/skills/read-skill-file";
+import { redactUrlCredentials } from "@/lib/workflows/redact-url-credentials";
 import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspace-queries";
 
 const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
@@ -59,23 +55,14 @@ function sanitizeWorkflowNodeForInspect<
     ...node,
     data: {
       ...data,
-      url: truncateInspectText(data.url),
+      url:
+        typeof data.url === "string"
+          ? truncateInspectText(redactUrlCredentials(data.url, "[REDACTED]"))
+          : truncateInspectText(data.url),
       body: truncateInspectText(data.body),
       headers: redactedHeaders,
     },
   };
-}
-
-/**
- * Lists up to `limit` (clamped 1..100, default 50) user-owned workspace items
- * using strict non-secret field projections.
- */
-export function listWorkspaceResource(
-  userId: string,
-  resource: InspectableResource,
-  limit?: number,
-): Promise<Record<string, unknown>[]> {
-  return listWorkspaceResourceItems(userId, resource, limit);
 }
 
 /**

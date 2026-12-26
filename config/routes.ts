@@ -106,6 +106,7 @@ export const ROUTES = {
       detail: (id: string) => `${SETTINGS_BASE}/providers/${id}` as const,
     },
     MODELS: {
+      basePath: `${SETTINGS_BASE}/models` as const,
       path: `${SETTINGS_BASE}/providers?tab=models` as const,
       name: "Models",
       new: `${SETTINGS_BASE}/models/new` as const,
@@ -153,6 +154,7 @@ export const ROUTES = {
   },
   SEARCH: { path: "/search" as const, name: "Search" },
   API: {
+    path: API_BASE,
     AUTH: { path: `${API_BASE}/auth` as const, name: "Auth API" },
     CHAT: { path: `${API_BASE}/chat` as const, name: "Chat API" },
     CHAT_STOP: {

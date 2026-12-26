@@ -1,5 +1,5 @@
 import { tool } from "ai";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MAX_SKILL_MODEL_OUTPUT_CHARS } from "@/config/skills";
 import { db } from "@/drizzle/db";
@@ -36,8 +36,16 @@ export function registerSkillTool(
       }),
       execute: async ({ skillName }) => {
         const cleanSlug = skillName.toLowerCase().trim();
+        const accessCondition =
+          context?.trustedConfigSkillIds &&
+          context.trustedConfigSkillIds.length > 0
+            ? or(
+                accessibleWhere("skill", userId, "use"),
+                inArray(skill.id, [...context.trustedConfigSkillIds]),
+              )!
+            : accessibleWhere("skill", userId, "use");
         const conditions = [
-          accessibleWhere("skill", userId, "use"),
+          accessCondition,
           eq(skill.name, cleanSlug),
           eq(skill.enabled, true),
         ];

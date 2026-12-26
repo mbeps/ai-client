@@ -55,11 +55,9 @@ vi.mock("@/lib/skills/read-skill-file", () => ({
     mockReadSkillFileForUser(...args),
 }));
 
-import {
-  getWorkspaceResource,
-  INSPECTABLE_RESOURCES,
-  listWorkspaceResource,
-} from "@/lib/app-tools/inspect-workspace-queries";
+import { INSPECTABLE_RESOURCES } from "@/config/internal-tool-options";
+import { listWorkspaceResourceItems as listWorkspaceResource } from "@/lib/app-tools/inspect-workspace-list";
+import { getWorkspaceResource } from "@/lib/app-tools/inspect-workspace-queries";
 
 const USER_ID = "user-1";
 const UUID = "11111111-1111-4111-8111-111111111111";
@@ -244,7 +242,10 @@ describe("inspect-workspace-queries", () => {
     it("gets workflow with nodes and edges while omitting webhookSecret", async () => {
       mockSelectQueue.push(
         [{ id: UUID, name: "WF", description: "D", requiresFileUpload: false }],
-        [{ id: "n1", type: "manual_trigger", name: "Start", position: { x: 0, y: 0 }, data: {} }],
+        [
+          { id: "n1", type: "manual_trigger", name: "Start", position: { x: 0, y: 0 }, data: {} },
+          { id: "n2", type: "http_request", name: "HTTP", position: { x: 0, y: 0 }, data: { url: null, body: "ok", headers: [{ key: "X-Key", value: "secret" }] } },
+        ],
         [{ id: "e1", sourceNodeId: "n1", targetNodeId: "n2", sourceHandle: "main", targetHandle: "main" }],
       );
 

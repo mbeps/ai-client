@@ -4,6 +4,13 @@ import { describe, expect, it } from "vitest";
 import { account } from "@/drizzle/schemas/auth-schema";
 
 describe("account-schema", () => {
+  it("drops redundant account_user_id_idx covered by account_user_provider_idx", () => {
+    const { indexes } = getTableConfig(account);
+    const names = indexes.map((idx) => idx.config.name);
+    expect(names).not.toContain("account_user_id_idx");
+    expect(names).toContain("account_user_provider_idx");
+  });
+
   it("account table defines issuer column required by Better Auth 1.7", () => {
     const cols = getTableColumns(account);
     expect(cols.issuer).toBeDefined();

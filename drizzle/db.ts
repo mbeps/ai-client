@@ -12,6 +12,7 @@ import * as knowledgebaseSchema from "@/drizzle/schemas/knowledgebase-schema";
 import * as mcpServerSchema from "@/drizzle/schemas/mcp-server-schema";
 import * as projectSchema from "@/drizzle/schemas/project-schema";
 import * as promptSchema from "@/drizzle/schemas/prompt-schema";
+import * as shareSchema from "@/drizzle/schemas/share-schema";
 import * as skillSchema from "@/drizzle/schemas/skill-schema";
 import * as subagentSchema from "@/drizzle/schemas/subagent-schema";
 import * as uiTemplateSchema from "@/drizzle/schemas/ui-template-schema";
@@ -32,6 +33,7 @@ const schema = {
   ...mcpServerSchema,
   ...projectSchema,
   ...promptSchema,
+  ...shareSchema,
   ...skillSchema,
   ...subagentSchema,
   ...uiTemplateSchema,

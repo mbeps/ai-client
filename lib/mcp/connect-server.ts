@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 import { MCP_SETTINGS } from "@/config/mcp";
 import { getLogger } from "@/lib/logger";
 import { cleanToolSchema } from "@/lib/mcp/clean-tool-schema";
+import { collectPaginated } from "@/lib/mcp/collect-paginated";
 import {
   closeMcpClientSafely,
   createConnectedClient,
@@ -21,34 +22,19 @@ async function collectBoundedTools(
   client: ConnectedClient,
   serverName: string,
 ): Promise<ListedTool[]> {
-  const collected: ListedTool[] = [];
-  let cursor: string | undefined;
-  const seenCursors = new Set<string>();
-  let page = 0;
-
-  do {
-    if (cursor) {
-      if (seenCursors.has(cursor)) break;
-      seenCursors.add(cursor);
-    }
-    if (++page > MCP_SETTINGS.MAX_DISCOVERY_PAGES) break;
-
-    const result = await withTimeout(
-      client.listTools({
-        params: cursor ? { cursor } : undefined,
-      }),
-      MCP_SETTINGS.MCP_TIMEOUT_MS,
-      `list tools from ${serverName}`,
-    );
-
-    const remaining = MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER - collected.length;
-    collected.push(...result.tools.slice(0, remaining));
-    if (collected.length >= MCP_SETTINGS.MAX_MCP_ITEMS_PER_SERVER) break;
-
-    cursor = result.nextCursor;
-  } while (cursor);
-
-  return collected;
+  return collectPaginated(
+    async (cursor) => {
+      const result = await withTimeout(
+        client.listTools({
+          params: cursor ? { cursor } : undefined,
+        }),
+        MCP_SETTINGS.MCP_TIMEOUT_MS,
+        `list tools from ${serverName}`,
+      );
+      return { items: result.tools, nextCursor: result.nextCursor };
+    },
+    (tool) => tool,
+  );
 }
 
 /**

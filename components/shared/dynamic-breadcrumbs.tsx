@@ -25,7 +25,10 @@ import { useResourceHydration } from "@/hooks/use-resource-hydration";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
-import { inFlightHydrations } from "@/lib/store/hydrated-resources";
+import {
+  getHydrationEpoch,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
@@ -37,7 +40,6 @@ const ROUTE_LABELS: Record<string, string> = {
   chats: "Chats",
   projects: "Projects",
   agents: "Agents",
-  assistants: "Assistants",
   knowledgebases: "Knowledge Bases",
   tools: "Tools",
   skills: "Skills",
@@ -308,6 +310,7 @@ export function DynamicBreadcrumbs() {
   >({});
   const resolvedLabelsRef = React.useRef(resolvedLabels);
   resolvedLabelsRef.current = resolvedLabels;
+  const epochRef = React.useRef(getHydrationEpoch());
 
   const mountedRef = React.useRef(true);
   React.useEffect(() => {
@@ -323,11 +326,26 @@ export function DynamicBreadcrumbs() {
     segments: Set<string>;
   }>({ pathname, segments: new Set() });
 
+  const currentEpoch = getHydrationEpoch();
+  if (epochRef.current !== currentEpoch) {
+    epochRef.current = currentEpoch;
+    resolvedLabelsRef.current = {};
+    inFlightSegmentsRef.current.clear();
+    attemptedSegmentsRef.current = { pathname, segments: new Set() };
+  }
+
   if (attemptedSegmentsRef.current.pathname !== pathname) {
     attemptedSegmentsRef.current = { pathname, segments: new Set() };
   }
 
+  const lastEffectEpochRef = React.useRef(currentEpoch);
+
   React.useEffect(() => {
+    const capturedEpoch = getHydrationEpoch();
+    if (lastEffectEpochRef.current !== capturedEpoch) {
+      lastEffectEpochRef.current = capturedEpoch;
+      setResolvedLabels({});
+    }
     const segments = getPathSegments(pathname);
     const storeState = {
       projects,
@@ -379,12 +397,18 @@ export function DynamicBreadcrumbs() {
               updates[segment] = label;
             }
           } finally {
-            inFlightSegmentsRef.current.delete(segment);
+            if (getHydrationEpoch() === capturedEpoch) {
+              inFlightSegmentsRef.current.delete(segment);
+            }
           }
         }),
       );
 
-      if (mountedRef.current && Object.keys(updates).length > 0) {
+      if (
+        mountedRef.current &&
+        getHydrationEpoch() === capturedEpoch &&
+        Object.keys(updates).length > 0
+      ) {
         setResolvedLabels((prev) => ({ ...prev, ...updates }));
       }
     };

@@ -358,4 +358,41 @@ describe("useStreamEventHandlers", () => {
     });
     expect(isAccessOrNotFoundError).not.toHaveBeenCalled();
   });
+
+  it("handles compacted getChat rejection safely (access error, unexpected error, and stale epoch)", async () => {
+    const { isAccessOrNotFoundError } = await import(
+      "@/lib/error/is-access-or-not-found-error"
+    );
+    const { clearHydrationState } = await import(
+      "@/lib/store/hydrated-resources"
+    );
+    const params = createParams();
+    const { result } = renderHook(() => useStreamEventHandlers(params));
+
+    // Unexpected error -> logged, no throw
+    vi.mocked(isAccessOrNotFoundError).mockReturnValueOnce(false);
+    mockGetChat.mockRejectedValueOnce(new Error("boom"));
+    await act(async () => {
+      await result.current.handleStreamEvent({ type: "compacted" } as any);
+    });
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+
+    // Access error -> swallowed without logging
+    vi.mocked(isAccessOrNotFoundError).mockReturnValueOnce(true);
+    mockGetChat.mockRejectedValueOnce(new Error("forbidden"));
+    await act(async () => {
+      await result.current.handleStreamEvent({ type: "compacted" } as any);
+    });
+
+    // Stale epoch rejection -> ignored before calling isAccessOrNotFoundError
+    vi.mocked(isAccessOrNotFoundError).mockClear();
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      throw new Error("stale");
+    });
+    await act(async () => {
+      await result.current.handleStreamEvent({ type: "compacted" } as any);
+    });
+    expect(isAccessOrNotFoundError).not.toHaveBeenCalled();
+  });
 });

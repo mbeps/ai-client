@@ -599,6 +599,7 @@ describe("getChat", () => {
             agentName: null,
           },
         ]);
+      if (whereCallCount === 3) return Promise.resolve([]);
       return chainable;
     });
     chainable.orderBy.mockResolvedValueOnce([]);
@@ -620,6 +621,7 @@ describe("getChat", () => {
         return Promise.resolve([
           { chat: CHAT_ROW, projectName: null, agentName: null },
         ]);
+      if (whereCallCount === 3) return Promise.resolve([]);
       return chainable;
     });
     chainable.orderBy.mockResolvedValueOnce([]);
@@ -639,14 +641,17 @@ describe("getChat", () => {
       ok: true,
       value: { role: "editor", ownerId: "owner-1" },
     });
-    chainable.where.mockResolvedValueOnce([
-      {
-        chat: { ...CHAT_ROW, userId: "owner-1" },
-        projectName: null,
-        agentName: null,
-        ownerName: "Alice",
-      },
-    ]);
+    chainable.where
+      .mockResolvedValueOnce([
+        {
+          chat: { ...CHAT_ROW, userId: "owner-1" },
+          projectName: null,
+          agentName: null,
+          ownerName: "Alice",
+        },
+      ])
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
     chainable.orderBy.mockResolvedValueOnce([]);
 
     const result = await getChat(CHAT_UUID);
@@ -661,14 +666,17 @@ describe("getChat", () => {
       ok: true,
       value: { role: "viewer", ownerId: "owner-1" },
     });
-    chainable.where.mockResolvedValueOnce([
-      {
-        chat: { ...CHAT_ROW, userId: "owner-1" },
-        projectName: null,
-        agentName: null,
-        ownerName: null,
-      },
-    ]);
+    chainable.where
+      .mockResolvedValueOnce([
+        {
+          chat: { ...CHAT_ROW, userId: "owner-1" },
+          projectName: null,
+          agentName: null,
+          ownerName: null,
+        },
+      ])
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
     chainable.orderBy.mockResolvedValueOnce([]);
 
     const unknownResult = await getChat(CHAT_UUID);
@@ -693,7 +701,11 @@ describe("getChat", () => {
   });
 
   it("returns NOT_FOUND when chat does not exist or is not owned", async () => {
-    chainable.where.mockResolvedValueOnce([]);
+    chainable.where
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(chainable)
+      .mockResolvedValueOnce([]);
+    chainable.orderBy.mockResolvedValueOnce([]);
     const res = await getChat(CHAT_UUID);
     expect(res).toEqual({
       ok: false,

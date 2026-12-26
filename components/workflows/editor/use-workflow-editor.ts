@@ -40,7 +40,7 @@ export function useWorkflowEditor({
 }: UseWorkflowEditorParams) {
   const router = useRouter();
   const form = useWorkflowEditorForm({ id, isNew, handleApiError });
-  const { setSelectedNodeId } = useWorkflowEditorStore();
+  const setSelectedNodeId = useWorkflowEditorStore((s) => s.setSelectedNodeId);
   const { models: chatModels, isLoading: isModelsLoading } =
     useUserModels("chat");
   const hasNoModels = !isModelsLoading && chatModels.length === 0;

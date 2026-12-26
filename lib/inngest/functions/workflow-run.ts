@@ -241,6 +241,7 @@ export const executeWorkflowRun = inngest.createFunction(
 
       const kbContextByKey = await prefetchWorkflowKbContexts({
         ownerId: loaded.wfRow.userId ?? userId,
+        actorId: userId,
         workflowRow: loaded.wfRow,
         nodes: loaded.sortedNodes,
       });

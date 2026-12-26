@@ -353,4 +353,68 @@ describe("MCP OAuth Server Actions", () => {
       );
     });
   });
+
+  it("returns PROVIDER_KEY_CORRUPTED when initiateMcpOAuth encounters corrupted credentials", async () => {
+    const { ProviderKeyCorruptedError } = await import(
+      "@/lib/error/provider-key-corrupted-error"
+    );
+    const serverRow = {
+      id: SRV_UUID_1,
+      userId: "user-1",
+      name: "OAuth Server",
+      url: "https://example.com/sse",
+      authType: "oauth",
+      enabled: true,
+    };
+    const mockRowSelect = () => ({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([serverRow]),
+      }),
+    });
+
+    dbSelectMock
+      .mockReturnValueOnce(mockRowSelect())
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      });
+    mcpAuthMock.mockRejectedValueOnce(new ProviderKeyCorruptedError());
+    const res = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe("PROVIDER_KEY_CORRUPTED");
+
+    const configMod = await import("@/lib/mcp/mcp-server-row-to-config");
+    dbSelectMock
+      .mockReturnValueOnce(mockRowSelect())
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      });
+    const spy1 = vi
+      .spyOn(configMod, "mcpServerRowToConfig")
+      .mockImplementationOnce(() => {
+        throw new ProviderKeyCorruptedError();
+      });
+    const configCorrupt = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
+    spy1.mockRestore();
+    expect(configCorrupt.ok).toBe(false);
+    if (!configCorrupt.ok) {
+      expect(configCorrupt.error.code).toBe("PROVIDER_KEY_CORRUPTED");
+    }
+
+    dbSelectMock
+      .mockReturnValueOnce(mockRowSelect())
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      });
+    const spy2 = vi
+      .spyOn(configMod, "mcpServerRowToConfig")
+      .mockImplementationOnce(() => {
+        throw new Error("unexpected config error");
+      });
+    const configUnexpected = await initiateMcpOAuth({ serverId: SRV_UUID_1 });
+    spy2.mockRestore();
+    expect(configUnexpected.ok).toBe(false);
+    if (!configUnexpected.ok) {
+      expect(configUnexpected.error.code).toBe("INTERNAL");
+    }
+  });
 });

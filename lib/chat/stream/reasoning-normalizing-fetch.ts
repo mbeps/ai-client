@@ -1,3 +1,7 @@
+import {
+  INTERNAL_THINK_CLOSE,
+  INTERNAL_THINK_OPEN,
+} from "@/lib/chat/stream/inline-reasoning-parser";
 import type {
   ReasoningEffort,
   ReasoningEffortFormat,
@@ -12,8 +16,8 @@ const ANTHROPIC_BUDGET_TOKENS: Record<
   high: 16384,
 };
 
-const CLOSE_THINK_SSE_CHUNK =
-  'data: {"choices":[{"index":0,"delta":{"content":"</think>"}}]}\n\n';
+// Private PUA sentinels prevent literal "</think>" inside reasoning_content from closing the wrapper early.
+const CLOSE_THINK_SSE_CHUNK = `data: {"choices":[{"index":0,"delta":{"content":"${INTERNAL_THINK_CLOSE}"}}]}\n\n`;
 
 /**
  * Extracts structured reasoning string from a chunk delta or message object.
@@ -248,12 +252,12 @@ export function createReasoningNormalizingFetch(options: {
           if (delta) {
             const reasoning = extractReasoningFromDelta(delta);
             if (reasoning) {
-              const prefix = isReasoningOpen ? "" : "<think>";
+              const prefix = isReasoningOpen ? "" : INTERNAL_THINK_OPEN;
               const existingContent =
                 typeof delta.content === "string" ? delta.content : "";
               if (existingContent.length > 0) {
                 isReasoningOpen = false;
-                delta.content = `${prefix}${reasoning}</think>${existingContent}`;
+                delta.content = `${prefix}${reasoning}${INTERNAL_THINK_CLOSE}${existingContent}`;
               } else {
                 isReasoningOpen = true;
                 delta.content = `${prefix}${reasoning}`;
@@ -278,7 +282,7 @@ export function createReasoningNormalizingFetch(options: {
               delta.content !== null &&
               isReasoningOpen
             ) {
-              delta.content = `</think>${delta.content}`;
+              delta.content = `${INTERNAL_THINK_CLOSE}${delta.content}`;
               isReasoningOpen = false;
               controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`),
@@ -341,9 +345,9 @@ export function createReasoningNormalizingFetch(options: {
             if (
               reasoning &&
               typeof message.content === "string" &&
-              !message.content.includes("<think>")
+              !message.content.includes(INTERNAL_THINK_OPEN)
             ) {
-              message.content = `<think>${reasoning}</think>\n${message.content}`;
+              message.content = `${INTERNAL_THINK_OPEN}${reasoning}${INTERNAL_THINK_CLOSE}\n${message.content}`;
             }
           }
 

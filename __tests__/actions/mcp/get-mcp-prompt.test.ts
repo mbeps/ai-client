@@ -327,4 +327,40 @@ describe("getMcpPrompt action", () => {
     const res2 = await getMcpPrompt(SRV_UUID_1, "my-prompt");
     expect(res2.ok).toBe(false);
   });
+
+  it("converts AppException and ProviderKeyCorruptedError to fail results", async () => {
+    const { AppException } = await import("@/lib/error/app-exception");
+    const { ERROR_CODE } = await import("@/lib/error/error-code");
+    const { ProviderKeyCorruptedError } = await import(
+      "@/lib/error/provider-key-corrupted-error"
+    );
+
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "srv-1", userId: "user-1", enabled: true, name: "Test Server", transport: "sse", url: "http://localhost" },
+      ])
+      .mockResolvedValueOnce([]);
+    withMcpServerMock.mockRejectedValueOnce(
+      new AppException({ code: ERROR_CODE.FORBIDDEN, message: "Blocked" }),
+    );
+    const appRes = await getMcpPrompt(SRV_UUID_1, "my-prompt");
+    expect(appRes).toEqual({
+      ok: false,
+      error: { code: ERROR_CODE.FORBIDDEN, message: "Blocked" },
+    });
+
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "srv-1", userId: "user-1", enabled: true, name: "Test Server", transport: "sse", url: "http://localhost" },
+      ])
+      .mockResolvedValueOnce([]);
+    mcpServerRowToConfigMock.mockImplementationOnce(() => {
+      throw new ProviderKeyCorruptedError();
+    });
+    const corruptRes = await getMcpPrompt(SRV_UUID_1, "my-prompt");
+    expect(corruptRes.ok).toBe(false);
+    if (!corruptRes.ok) {
+      expect(corruptRes.error.code).toBe(ERROR_CODE.PROVIDER_KEY_CORRUPTED);
+    }
+  });
 });

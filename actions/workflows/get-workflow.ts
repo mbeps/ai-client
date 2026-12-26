@@ -45,19 +45,11 @@ export const getWorkflow = defineAction(
       return accessRes;
     }
 
-    const [row] = await db.select().from(workflow).where(eq(workflow.id, id));
-
-    if (!row) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
-
     const isOwner = accessRes.value.role === "owner";
-    const [nodeRows, edgeRows, ownerRows] = await Promise.all([
-      db.select().from(workflowNode).where(eq(workflowNode.workflowId, row.id)),
-      db.select().from(workflowEdge).where(eq(workflowEdge.workflowId, row.id)),
+    const [[row], nodeRows, edgeRows, ownerRows] = await Promise.all([
+      db.select().from(workflow).where(eq(workflow.id, id)),
+      db.select().from(workflowNode).where(eq(workflowNode.workflowId, id)),
+      db.select().from(workflowEdge).where(eq(workflowEdge.workflowId, id)),
       isOwner
         ? Promise.resolve([])
         : db
@@ -65,6 +57,13 @@ export const getWorkflow = defineAction(
             .from(user)
             .where(eq(user.id, accessRes.value.ownerId)),
     ]);
+
+    if (!row) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
+      });
+    }
 
     const access: SharedAccess | undefined = isOwner
       ? undefined

@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockListWorkspaceResource, mockGetWorkspaceResource } = vi.hoisted(() => ({
-  mockListWorkspaceResource: vi.fn(),
+const { mockListWorkspaceResourceItems, mockGetWorkspaceResource } = vi.hoisted(() => ({
+  mockListWorkspaceResourceItems: vi.fn(),
   mockGetWorkspaceResource: vi.fn(),
+}));
+
+vi.mock("@/lib/app-tools/inspect-workspace-list", () => ({
+  listWorkspaceResourceItems: (...args: unknown[]) =>
+    mockListWorkspaceResourceItems(...args),
 }));
 
 vi.mock("@/lib/app-tools/inspect-workspace-queries", () => ({
@@ -17,8 +22,6 @@ vi.mock("@/lib/app-tools/inspect-workspace-queries", () => ({
     "knowledgebases",
     "connectors",
   ],
-  listWorkspaceResource: (...args: unknown[]) =>
-    mockListWorkspaceResource(...args),
   getWorkspaceResource: (...args: unknown[]) =>
     mockGetWorkspaceResource(...args),
 }));
@@ -47,7 +50,7 @@ describe("registerInspectWorkspaceTool", () => {
   it("executes list and get actions and returns structured not-found error", async () => {
     const { inspect_workspace } = registerInspectWorkspaceTool("user-1");
 
-    mockListWorkspaceResource.mockResolvedValueOnce([{ id: "p1", name: "P1" }]);
+    mockListWorkspaceResourceItems.mockResolvedValueOnce([{ id: "p1", name: "P1" }]);
     const listRes = await inspect_workspace.execute!(
       { action: "list", resource: "projects", limit: 10 },
       { toolCallId: "tc-1", messages: [] },
@@ -86,7 +89,7 @@ describe("registerInspectWorkspaceTool", () => {
   it("catches unexpected errors in execute and caps toModelOutput (8k non-skill, 64k skill)", async () => {
     const { inspect_workspace } = registerInspectWorkspaceTool("user-1");
 
-    mockListWorkspaceResource.mockRejectedValueOnce(new Error("DB down"));
+    mockListWorkspaceResourceItems.mockRejectedValueOnce(new Error("DB down"));
     const errRes = await inspect_workspace.execute!(
       { action: "list", resource: "projects" },
       { toolCallId: "tc-err", messages: [] },

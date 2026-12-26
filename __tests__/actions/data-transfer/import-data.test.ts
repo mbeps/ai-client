@@ -937,4 +937,30 @@ describe("actions/data-transfer/import-data", () => {
 
     expect(res.ok).toBe(false);
   });
+
+  it("enforces RATE_LIMIT and MAX_IMPORT_FILE_BYTES bounds", async () => {
+    const rateLimit = await import("@/lib/rate-limit");
+    const spy = vi
+      .spyOn(rateLimit, "checkRateLimit")
+      .mockReturnValueOnce({ allowed: false, retryAfterSeconds: 10 });
+    const limited = await importData({
+      payload: { format: DATA_TRANSFER_FORMAT, version: "1", exportedAt: now },
+      conflictStrategy: "skip",
+    });
+    spy.mockRestore();
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.error.code).toBe("RATE_LIMIT");
+
+    const huge = await importData({
+      payload: {
+        format: DATA_TRANSFER_FORMAT,
+        version: "1",
+        exportedAt: now,
+        memories: [{ content: "x".repeat(26 * 1024 * 1024) }],
+      },
+      conflictStrategy: "skip",
+    });
+    expect(huge.ok).toBe(false);
+    if (!huge.ok) expect(huge.error.code).toBe("INVALID_INPUT");
+  });
 });

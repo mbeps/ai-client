@@ -179,48 +179,48 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const { onSend } = props;
+  const minimalOnSend = useCallback(
+    (
+      content: string,
+      _attachments: Attachment[],
+      model: string,
+      _selectedServerIds: string[],
+      _selectedTools: string[],
+      selectedPromptId?: string | string[],
+      selectedAssistantId?: string,
+      _selectedKnowledgebases?: string[],
+      _selectedSkillIds?: string[],
+      _subagentsEnabled?: boolean,
+      subagentModelId?: string,
+      reasoningEffortArg?: ReasoningEffort,
+      _subagentIds?: string[],
+      approvalMode?: ApprovalMode,
+      onOptimisticMessage?: () => void,
+    ) =>
+      onSend(
+        content,
+        [],
+        model,
+        [],
+        [],
+        selectedPromptId,
+        selectedAssistantId,
+        [],
+        [],
+        false,
+        subagentModelId,
+        reasoningEffortArg,
+        [],
+        approvalMode,
+        onOptimisticMessage,
+      ),
+    [onSend],
+  );
+
   const effectiveProps = useMemo(
-    () =>
-      isMinimal
-        ? {
-            ...props,
-            onSend: (
-              content: string,
-              _attachments: Attachment[],
-              model: string,
-              _selectedServerIds: string[],
-              _selectedTools: string[],
-              selectedPromptId?: string | string[],
-              selectedAssistantId?: string,
-              _selectedKnowledgebases?: string[],
-              _selectedSkillIds?: string[],
-              _subagentsEnabled?: boolean,
-              subagentModelId?: string,
-              reasoningEffortArg?: ReasoningEffort,
-              _subagentIds?: string[],
-              approvalMode?: ApprovalMode,
-              onOptimisticMessage?: () => void,
-            ) =>
-              props.onSend(
-                content,
-                [],
-                model,
-                [],
-                [],
-                selectedPromptId,
-                selectedAssistantId,
-                [],
-                [],
-                false,
-                subagentModelId,
-                reasoningEffortArg,
-                [],
-                approvalMode,
-                onOptimisticMessage,
-              ),
-          }
-        : props,
-    [isMinimal, props],
+    () => (isMinimal ? { ...props, onSend: minimalOnSend } : props),
+    [isMinimal, minimalOnSend, props],
   );
 
   const services = useChatInputServices(props.initialModelId);

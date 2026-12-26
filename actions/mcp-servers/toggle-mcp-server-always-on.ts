@@ -1,26 +1,11 @@
 "use server";
 
-import { and, eq, not } from "drizzle-orm";
-import { z } from "zod";
-import { db } from "@/drizzle/db";
-import {
-  mcpServer,
-  userMcpServerInstall,
-} from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { getLogger } from "@/lib/logger";
-import { findInstalledPublicServerForUpdate } from "@/lib/mcp/find-installed-public-server";
-import { mapInstalledMcpServerRow } from "@/lib/mcp/map-installed-mcp-server-row";
-import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
-import { fail } from "@/lib/result/fail";
-import { ok } from "@/lib/result/ok";
+import { toggleMcpServerFlag } from "@/lib/mcp/toggle-mcp-server-flag";
 import type { CommonError } from "@/types/error/common-error";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
 import type { Result } from "@/types/result";
-
-const log = getLogger(["app", "actions", "mcp"]);
 
 /**
  * Toggles the per-user `alwaysOn` default for an owned MCP server or installed
@@ -33,83 +18,6 @@ const log = getLogger(["app", "actions", "mcp"]);
 export const toggleMcpServerAlwaysOn = defineAction(
   async (id: string): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
-    const parsedId = z.uuid().safeParse(id);
-    if (!parsedId.success) {
-      return fail({
-        code: ERROR_CODE.INVALID_INPUT,
-        message: "Invalid Server ID",
-      });
-    }
-    const validId = parsedId.data;
-
-    const [toggledPersonal] = await db
-      .update(mcpServer)
-      .set({ alwaysOn: not(mcpServer.alwaysOn), updatedAt: new Date() })
-      .where(
-        and(eq(mcpServer.id, validId), eq(mcpServer.userId, session.user.id)),
-      )
-      .returning();
-
-    if (toggledPersonal) {
-      log.info(
-        "Toggled MCP server alwaysOn state (serverId: {serverId}, alwaysOn: {alwaysOn})",
-        {
-          serverId: toggledPersonal.id,
-          alwaysOn: toggledPersonal.alwaysOn,
-        },
-      );
-      return ok(redactMcpServerRow({ ...toggledPersonal, isInstalled: false }));
-    }
-
-    const installedResult = await db.transaction(async (tx) => {
-      const target = await findInstalledPublicServerForUpdate(
-        tx,
-        session.user.id,
-        validId,
-      );
-
-      if (!target) {
-        return null;
-      }
-
-      const [toggledInstall] = await tx
-        .update(userMcpServerInstall)
-        .set({
-          alwaysOn: not(userMcpServerInstall.alwaysOn),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(userMcpServerInstall.id, target.installId),
-            eq(userMcpServerInstall.userId, session.user.id),
-          ),
-        )
-        .returning();
-
-      if (!toggledInstall) {
-        return null;
-      }
-
-      return { source: target.source, install: toggledInstall };
-    });
-
-    if (!installedResult) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
-
-    log.info(
-      "Toggled installed MCP server alwaysOn state (serverId: {serverId}, alwaysOn: {alwaysOn})",
-      {
-        serverId: installedResult.source.id,
-        alwaysOn: installedResult.install.alwaysOn,
-      },
-    );
-
-    return ok(
-      mapInstalledMcpServerRow(installedResult.source, installedResult.install),
-    );
+    return toggleMcpServerFlag(session.user.id, id, "alwaysOn");
   },
 );

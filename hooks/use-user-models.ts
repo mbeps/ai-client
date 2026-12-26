@@ -1,13 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { ROUTES } from "@/config/routes";
-import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
-import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
+import { useProviderRegistryResource } from "@/hooks/use-provider-registry-resource";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
-import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
-import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
-import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
 import type {
   UserModelOption,
   UseUserModelsResult,
@@ -18,7 +14,25 @@ import type {
   ReasoningEffortFormat,
 } from "@/types/schemas/providers/provider-registry";
 
-const RETRY_COUNT = 1;
+async function fetchModels(): Promise<AiModelWithProvider[]> {
+  const response = await fetch(ROUTES.API.MODELS.path, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(body?.error || "Failed to load models");
+  }
+  const rows = (await response.json()) as AiModelWithProvider[];
+  // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
+  return rows.map((row) => ({
+    ...row,
+    createdAt: new Date(row.createdAt),
+    updatedAt: new Date(row.updatedAt),
+  }));
+}
 
 /**
  * Filters and normalizes raw provider models by enabled state and requested model type.
@@ -75,150 +89,33 @@ export function filterUserModelOptions(
 /**
  * Fetches, filters, and normalises user-accessible AI models with type filtering.
  * Uses provider-registry-cache with 30-minute stale window.
- * Returns both raw (unfiltered with provider metadata) and processed models (filtered by type, sorted).
- * Filters by model type (chat, embedding, both) and enabled status (model + provider).
- * Automatically loads on mount if cache empty or stale; retries once on failure.
  *
- * Side effects: Fetches from cache or GET /api/models, subscribes to cache updates.
- * Use case: Model selector dropdowns, capability checking (tools, vision, reasoning), embedding model selection.
- * Constraint: Cache is global; invalidate() affects all component instances. Type filter only applies to returned models.
- *
- * @param type - Model type filter: 'chat' (default), 'embedding', or 'both'. Only affects models array, not rawModels.
+ * @param type - Model type filter: 'chat' (default), 'embedding', or 'both'.
  * @returns Object with models (filtered, sorted), rawModels (raw), loading/error states, staleness, refresh and invalidate methods.
- * @throws No exceptions thrown; errors returned in error field.
- * @see fetchProviderRegistryWithCache for cache implementation.
+ * @see useProviderRegistryResource for shared caching and retry engine.
  * @see useProviders for provider list hook with same caching pattern.
  * @author Maruf Bepary
  */
 export function useUserModels(
   type: ProviderModelType = "chat",
 ): UseUserModelsResult {
-  const [initialCached] = useState(() =>
-    getProviderRegistryCachedData<AiModelWithProvider[]>("models", {
-      silent: true,
-    }),
+  const {
+    data: rawModels,
+    isLoading,
+    error,
+    isStale,
+    refresh,
+  } = useProviderRegistryResource(
+    "models",
+    fetchModels,
+    "Failed to load models",
   );
-  const [rawModels, setRawModels] = useState<AiModelWithProvider[]>(
-    () => initialCached ?? [],
-  );
-  const [isLoading, setIsLoading] = useState(() => initialCached == null);
-  const [error, setError] = useState<string | null>(null);
-  const mountedRef = useRef(true);
-  const requestIdRef = useRef(0);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const loadModels = useCallback(async (force?: boolean) => {
-    const requestId = ++requestIdRef.current;
-    setIsLoading(true);
-    setError(null);
-
-    let attempts = 0;
-
-    while (true) {
-      let expectedGen = providerRegistryCacheStore.cache.models.generation;
-      try {
-        const fetchPromise = fetchProviderRegistryWithCache(
-          "models",
-          async () => {
-            const response = await fetch(ROUTES.API.MODELS.path, {
-              method: "GET",
-              cache: "no-store",
-            });
-            if (!response.ok) {
-              const body = (await response.json().catch(() => null)) as {
-                error?: string;
-              } | null;
-              throw new Error(body?.error || "Failed to load models");
-            }
-            const rows = (await response.json()) as AiModelWithProvider[];
-            // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
-            return rows.map((row) => ({
-              ...row,
-              createdAt: new Date(row.createdAt),
-              updatedAt: new Date(row.updatedAt),
-            }));
-          },
-          {
-            force: force ?? false,
-          },
-        );
-        expectedGen = providerRegistryCacheStore.cache.models.generation;
-        const models = await fetchPromise;
-
-        if (
-          !mountedRef.current ||
-          requestId !== requestIdRef.current ||
-          providerRegistryCacheStore.cache.models.generation !== expectedGen
-        ) {
-          return;
-        }
-        setRawModels(models);
-        setIsLoading(false);
-        return;
-      } catch (err) {
-        if (
-          !mountedRef.current ||
-          requestId !== requestIdRef.current ||
-          providerRegistryCacheStore.cache.models.generation !== expectedGen
-        ) {
-          return;
-        }
-        if (attempts >= RETRY_COUNT) {
-          setError(
-            err instanceof Error ? err.message : "Failed to load models",
-          );
-          setIsLoading(false);
-          return;
-        }
-        attempts += 1;
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsubscribeModels = subscribeProviderRegistryCache("models", () => {
-      const cached = getProviderRegistryCachedData<AiModelWithProvider[]>(
-        "models",
-        { silent: true },
-      );
-      if (cached === null) {
-        void loadModels(false);
-      } else {
-        setRawModels(cached);
-      }
-    });
-
-    return () => {
-      unsubscribeModels();
-    };
-  }, [loadModels]);
-
-  useEffect(() => {
-    const hasCached =
-      getProviderRegistryCachedData<AiModelWithProvider[]>("models", {
-        silent: true,
-      }) != null;
-
-    if (!hasCached || !isProviderRegistryCacheFresh("models")) {
-      void Promise.resolve().then(() => loadModels());
-      return;
-    }
-
-    Promise.resolve().then(() => setIsLoading(false));
-  }, [loadModels]);
 
   const models = useMemo(
     () => filterUserModelOptions(rawModels, type),
     [rawModels, type],
   );
 
-  const refresh = useCallback(() => loadModels(true), [loadModels]);
   const invalidate = useCallback(() => {
     invalidateProviderRegistryCache(["models"]);
   }, []);
@@ -228,7 +125,7 @@ export function useUserModels(
     rawModels,
     isLoading,
     error,
-    isStale: !isProviderRegistryCacheFresh("models"),
+    isStale,
     refresh,
     invalidate,
   };

@@ -237,7 +237,7 @@ describe("generateChatResponse Inngest Function", () => {
     ]);
 
     mockStreamText.mockReturnValue({
-      fullStream: (async function* () {
+      stream: (async function* () {
         yield { type: "text-delta", text: "Hello " };
         yield { type: "text-delta", text: "there!" };
       })(),
@@ -456,7 +456,7 @@ describe("generateChatResponse Inngest Function", () => {
 
   it("handles reasoning, tool calls, tool results, and artifact creation chunks", async () => {
     mockStreamText.mockImplementation(() => ({
-      fullStream: (async function* () {
+      stream: (async function* () {
         yield { type: "reasoning-delta", text: "Planning search..." };
         yield {
           type: "tool-call",
@@ -631,7 +631,7 @@ describe("generateChatResponse Inngest Function", () => {
     ]);
 
     mockStreamText.mockReturnValueOnce({
-      fullStream: (async function* () {
+      stream: (async function* () {
         yield { type: "text-delta", text: "Answer without tools." };
       })(),
       finishReason: Promise.resolve("stop"),
@@ -688,7 +688,7 @@ describe("generateChatResponse Inngest Function", () => {
     ]);
 
     mockStreamText.mockReturnValueOnce({
-      fullStream: (async function* () {
+      stream: (async function* () {
         yield { type: "text-delta", text: "Checked files and skills." };
       })(),
       finishReason: Promise.resolve("stop"),
@@ -777,7 +777,7 @@ describe("generateChatResponse Inngest Function", () => {
 
   it("handles tool-error chunks and guarantees symmetric 1:1 toolResults serialization", async () => {
     mockStreamText.mockReturnValueOnce({
-      fullStream: (async function* () {
+      stream: (async function* () {
         yield {
           type: "tool-call",
           toolCallId: "tc-err",
@@ -886,7 +886,7 @@ describe("generateChatResponse Inngest Function", () => {
       // The first chunk yields normally; the stream generator aborts the
       // controller afterwards, so the second iteration hits the loop guard.
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "partial" };
           controller.abort();
           yield { type: "text-delta", text: "unreachable" };
@@ -938,7 +938,7 @@ describe("generateChatResponse Inngest Function", () => {
       // never sees an aborted signal on entry and exits normally. The
       // post-loop guard is then the only check that can stop persistence.
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "first" };
           controller.abort();
         })(),
@@ -989,7 +989,7 @@ describe("generateChatResponse Inngest Function", () => {
       abortState.controller = controller;
 
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           controller.abort();
         })(),
         finishReason: Promise.resolve("stop"),
@@ -1181,7 +1181,7 @@ describe("generateChatResponse Inngest Function", () => {
       abortState.controller = controller;
 
       mockStreamText.mockReturnValue({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Text" };
         })(),
         finishReason: Promise.resolve("stop"),
@@ -1229,7 +1229,7 @@ describe("generateChatResponse Inngest Function", () => {
       chunks: Array<Record<string, unknown>>,
     ) => {
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           for (const chunk of chunks) yield chunk;
         })(),
         finishReason: Promise.resolve("stop"),
@@ -1714,7 +1714,7 @@ describe("generateChatResponse Inngest Function", () => {
      */
     it("ignores lifecycle chunks that match no handler in the chain", async () => {
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "start" };
           yield { type: "step-start" };
           yield { type: "text-delta", text: "Only real text survives." };
@@ -1932,7 +1932,7 @@ describe("generateChatResponse Inngest Function", () => {
         });
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield {
             type: "tool-call",
             toolCallId: "tc-sub",
@@ -1980,7 +1980,7 @@ describe("generateChatResponse Inngest Function", () => {
     it("handles synthesis pass error when synthesis stream throws", async () => {
       mockStreamText
         .mockReturnValueOnce({
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: "tool-call",
               toolCallId: "tc-sub",
@@ -2021,7 +2021,7 @@ describe("generateChatResponse Inngest Function", () => {
       // Non-Error throwable in synthesis
       mockStreamText
         .mockReturnValueOnce({
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: "tool-call",
               toolCallId: "tc-sub",
@@ -2070,7 +2070,7 @@ describe("generateChatResponse Inngest Function", () => {
       });
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield {
             type: "tool-call",
             toolCallId: "tc-srv",
@@ -2432,7 +2432,7 @@ describe("generateChatResponse Inngest Function", () => {
       ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Done" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -2523,7 +2523,7 @@ describe("generateChatResponse Inngest Function", () => {
       ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Ok" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -2611,7 +2611,7 @@ describe("generateChatResponse Inngest Function", () => {
       ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Ok" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -2674,7 +2674,7 @@ describe("generateChatResponse Inngest Function", () => {
       ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Ok" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -2790,7 +2790,7 @@ describe("generateChatResponse Inngest Function", () => {
       ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Good" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -2819,7 +2819,7 @@ describe("generateChatResponse Inngest Function", () => {
       mockStreamText.mockReset();
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Let me create that skill. " };
           yield {
             type: "tool-call",
@@ -2899,7 +2899,7 @@ describe("generateChatResponse Inngest Function", () => {
       mockStreamText.mockReset();
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield {
             type: "tool-approval-request",
             approvalId: "app-unpersisted",
@@ -2941,7 +2941,7 @@ describe("generateChatResponse Inngest Function", () => {
         memoryEnabled: true,
       });
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Done." };
         })(),
         text: Promise.resolve("Done."),
@@ -3022,7 +3022,7 @@ describe("generateChatResponse Inngest Function", () => {
         ]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "tool-output-denied", toolCallId: "tc-skill", toolName: "create_skill" };
           yield { type: "text-delta", text: "Understood, skipping." };
         })(),
@@ -3144,7 +3144,7 @@ describe("generateChatResponse Inngest Function", () => {
         .mockResolvedValueOnce([{ metadata: JSON.stringify({ model: "gpt-4o" }) }]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield {
             type: "tool-approval-request",
             approvalId: "app-2",
@@ -3215,7 +3215,7 @@ describe("generateChatResponse Inngest Function", () => {
         .mockResolvedValueOnce([{ metadata: JSON.stringify({ model: "gpt-4o" }) }]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Done" };
         })(),
         usage: Promise.resolve({}),
@@ -3328,7 +3328,7 @@ describe("generateChatResponse Inngest Function", () => {
       mockStreamText.mockImplementationOnce((cfg: any) => {
         capturedTools = cfg.tools;
         return {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: "text-delta", text: "ok" };
           })(),
           usage: Promise.resolve({}),
@@ -3503,7 +3503,7 @@ describe("generateChatResponse Inngest Function", () => {
         userMemories: [],
       });
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "ok" };
         })(),
         usage: Promise.resolve({}),
@@ -3565,7 +3565,7 @@ describe("generateChatResponse Inngest Function", () => {
         .mockResolvedValueOnce([{ metadata: JSON.stringify({ model: "gpt-4o" }) }]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield {
             type: "tool-result",
             toolCallId: "tc-res-1",
@@ -3685,7 +3685,7 @@ describe("generateChatResponse Inngest Function", () => {
         .mockResolvedValueOnce([{ metadata: JSON.stringify({ model: "gpt-4o" }) }]);
 
       mockStreamText.mockReturnValueOnce({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", text: "Resumed" };
         })(),
         usage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
@@ -3725,7 +3725,7 @@ describe("generateChatResponse Inngest Function", () => {
       );
 
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           const lastArgs =
             vi.mocked(buildOrchestratorToolSet).mock.calls.at(-1)?.[0];
           const execSkill = vi.fn().mockResolvedValue({ created: true });
@@ -3878,7 +3878,7 @@ describe("generateChatResponse Inngest Function", () => {
       } as any);
 
       mockStreamText.mockImplementationOnce(() => ({
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: "text-delta", delta: "Workflow updated" };
         })(),
         finishReason: Promise.resolve("stop"),

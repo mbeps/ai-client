@@ -36,7 +36,7 @@ export const listPrompts = defineAction(
     const combined: PromptRow[] = [
       ...ownRows,
       ...sharedRows.map(({ entity, access }) => ({
-        ...(entity as unknown as PromptRow),
+        ...entity,
         access,
       })),
     ].sort(

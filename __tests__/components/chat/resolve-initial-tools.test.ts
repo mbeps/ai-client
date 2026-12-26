@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  resolveInitialChatConfig,
-  resolveInitialReasoningEffort,
-} from "@/components/chat/use-chat-initial-state";
+import { resolveInitialChatConfig } from "@/components/chat/use-chat-initial-state";
 import { DEFAULT_ENABLED_TOOLS, INTERNAL_TOOL_IDS } from "@/config/tools";
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
@@ -218,7 +215,6 @@ describe("resolveInitialChatConfig - tools resolution", () => {
       },
     ];
 
-    expect(resolveInitialReasoningEffort(thread)).toBe("high");
     const config = resolveInitialChatConfig(thread, undefined, undefined, null, undefined);
     expect(config.initialReasoningEffort).toBe("high");
   });
@@ -238,6 +234,7 @@ describe("resolveInitialChatConfig - tools resolution", () => {
       },
     ];
 
-    expect(resolveInitialReasoningEffort(thread)).toBe("medium");
+    const config = resolveInitialChatConfig(thread, undefined, undefined, null, undefined);
+    expect(config.initialReasoningEffort).toBe("medium");
   });
 });

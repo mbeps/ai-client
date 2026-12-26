@@ -3,7 +3,7 @@ import { ROUTES } from "@/config/routes";
 
 /**
  * 404 not-found fallback for main app routes.
- * Displays when no matching route is found within the protected (/chats, /assistants, etc.) segment.
+ * Displays when no matching route is found within the protected (/chats, /agents, etc.) segment.
  * Renders user-friendly message with link back to home.
  *
  * @see {@link NotFoundPage} for not-found UI presentation.

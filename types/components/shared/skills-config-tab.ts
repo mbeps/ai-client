@@ -9,7 +9,6 @@ import type { Skill } from "@/types/skill/skill";
 export interface SkillsConfigTabProps {
   projectId?: string;
   agentId?: string;
-  assistantId?: string;
   skillMode: SkillMode;
   onSkillModeChange: (mode: SkillMode) => void;
   selectedSkillIds: Set<string>;

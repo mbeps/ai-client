@@ -163,28 +163,6 @@ export const idField = z.uuid("Invalid ID format");
  */
 export const dateField = z.coerce.date();
 
-/**
- * Validates a string as valid JSON object (curly brace notation).
- * Rejects empty strings, null, arrays, and primitives; requires a non-null object.
- * Used for MCP headers, environment variables, metadata, and provider configuration.
- * Useful for forms accepting JSON-formatted configuration objects.
- *
- * @example
- * z.object({ headers: jsonObjectSchema.optional() })
- * @author Maruf Bepary
- */
-export const jsonObjectSchema = z.string().refine(
-  (val) => {
-    try {
-      const p = JSON.parse(val);
-      return p !== null && typeof p === "object" && !Array.isArray(p);
-    } catch {
-      return false;
-    }
-  },
-  { message: "Must be a valid JSON object" },
-);
-
 const hasNoCrlf = (val: string): boolean => !/[\r\n]/.test(val);
 
 /**

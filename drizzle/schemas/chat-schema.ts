@@ -95,6 +95,9 @@ export const message = pgTable(
   },
   (table) => [
     index("message_chat_id_created_at_idx").on(table.chatId, table.createdAt),
+    index("message_author_user_id_idx")
+      .on(table.authorUserId)
+      .where(sql`${table.authorUserId} is not null`),
     check(
       "message_role_check",
       sql`${table.role} in ('user', 'assistant', 'system')`,

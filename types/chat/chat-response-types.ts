@@ -116,4 +116,5 @@ export interface ConsumeModelStreamResult {
   accumulatedReasoning: string;
   aborted: boolean;
   pendingApprovals: PendingApproval[];
+  streamError?: unknown;
 }

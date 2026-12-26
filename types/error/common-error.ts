@@ -25,6 +25,10 @@ export type CommonError =
       readonly message: string;
     }
   | {
+      readonly code: typeof ERROR_CODE.PROVIDER_KEY_CORRUPTED;
+      readonly message: string;
+    }
+  | {
       readonly code: typeof ERROR_CODE.INTERNAL;
       readonly message: string;
       readonly ref: string;

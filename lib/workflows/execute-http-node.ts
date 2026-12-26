@@ -93,13 +93,22 @@ export async function executeHttpRequestNode(params: {
   data: HttpRequestNodeData;
   context: Record<string, unknown>;
   dryRun: boolean;
+  abortSignal?: AbortSignal;
 }): Promise<{
   status: number;
   statusText: string;
   data: unknown;
   summary: string;
 }> {
-  const { runId, nodeId, stepIdPrefix = "", data, context, dryRun } = params;
+  const {
+    runId,
+    nodeId,
+    stepIdPrefix = "",
+    data,
+    context,
+    dryRun,
+    abortSignal,
+  } = params;
   const compiledUrl = compileWorkflowTemplate(data.url, context);
 
   if (dryRun && data.method !== "GET") {
@@ -124,11 +133,16 @@ export async function executeHttpRequestNode(params: {
       ? compileWorkflowTemplate(data.body, context)
       : undefined;
 
+  const timeoutSignal = AbortSignal.timeout(
+    data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS,
+  );
   const response = await sendGuardedHttpRequest(compiledUrl, {
     method: data.method ?? "GET",
     headers,
     body: compiledBody,
-    signal: AbortSignal.timeout(data.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS),
+    signal: abortSignal
+      ? AbortSignal.any([abortSignal, timeoutSignal])
+      : timeoutSignal,
   });
 
   await assertHttpSuccessStatus(response);

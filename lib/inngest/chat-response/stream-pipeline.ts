@@ -8,7 +8,6 @@ import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { completeAssistantResponse } from "@/lib/inngest/chat-response/complete-assistant-response/complete-assistant-response";
 import type { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
-import { needsFallbackSynthesis } from "@/lib/inngest/chat-response/needs-fallback-synthesis";
 import { runSynthesisFallbackPass } from "@/lib/inngest/chat-response/run-synthesis-fallback-pass";
 import { getLogger } from "@/lib/logger";
 import type { Agent } from "@/types/agent/agent";
@@ -76,7 +75,7 @@ export async function executeModelStreamPipeline(options: {
   const safeUsage = Promise.resolve(result.usage).catch(() => undefined);
 
   const streamState = await consumeModelStream(
-    result.fullStream,
+    result.stream,
     abortController.signal,
     emit,
     toolSourceMap,
@@ -96,6 +95,10 @@ export async function executeModelStreamPipeline(options: {
     log.info("Stream loop aborted by user (chatId: {chatId})", { chatId });
     await persistAbortedResponse();
     return;
+  }
+
+  if (streamState.streamError !== undefined) {
+    throw streamState.streamError;
   }
 
   if (streamState.pendingApprovals.length > 0) {
@@ -142,11 +145,9 @@ export async function executeModelStreamPipeline(options: {
   }
 
   if (
-    needsFallbackSynthesis(
-      abortController.signal.aborted,
-      accumulator.accumulatedText,
-      accumulator.completedTools.length,
-    )
+    !abortController.signal.aborted &&
+    accumulator.accumulatedText.trim().length === 0 &&
+    accumulator.completedTools.length > 0
   ) {
     const synthState = await runSynthesisFallbackPass({
       chatId,
