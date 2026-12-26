@@ -713,4 +713,71 @@ describe("buildOrchestratorToolSet", () => {
     );
     expect(mockRegisterMemoryTool).not.toHaveBeenCalled();
   });
+
+  it("passes trustedConfigSkillIds for scoped subagent skills and falls back to userId for kbOwnerId", async () => {
+    mockRegisterSkillTool.mockReturnValue({ load_skill: { description: "skill" } });
+    mockRegisterKnowledgebaseTool.mockReturnValue({ search_knowledge_base: { description: "kb" } });
+
+    buildOrchestratorToolSet({
+      ...baseParams,
+      subagentsEnabled: true,
+      ctx: {
+        activeKbIds: [],
+        kbIsReady: true,
+        userSkills: [
+          {
+            id: "sk-1",
+            name: "my-skill",
+            projectId: null,
+            agentId: null,
+            enabled: true,
+          } as any,
+        ],
+        availableSkills: [
+          {
+            id: "sk-1",
+            name: "my-skill",
+            projectId: null,
+            agentId: null,
+            enabled: true,
+          } as any,
+        ],
+        linkedSubagents: [{ id: "sub-1", name: "Sub 1" } as any],
+      },
+    });
+
+    const dispatchConfig = mockCreateSubagentDispatchTool.mock.calls[0][0];
+    dispatchConfig.buildIsolatedTools({
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: [],
+      skillMode: "dynamic",
+      skillIds: ["sk-1"],
+    });
+    expect(mockRegisterSkillTool).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({
+        agentId: "sub-1",
+        trustedConfigSkillIds: ["sk-1"],
+      }),
+    );
+
+    mockDbSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ id: "kb-sub" }]),
+    });
+    await dispatchConfig.buildKnowledgebaseTools(["kb-sub"], {
+      id: "sub-1",
+      tools: [],
+      knowledgebaseIds: ["kb-sub"],
+      skillMode: "none",
+      skillIds: [],
+    });
+    expect(mockRegisterKnowledgebaseTool).toHaveBeenCalledWith(
+      ["kb-sub"],
+      true,
+      "user-1",
+      expect.anything(),
+    );
+  });
 });

@@ -242,7 +242,10 @@ describe("inspect-workspace-queries", () => {
     it("gets workflow with nodes and edges while omitting webhookSecret", async () => {
       mockSelectQueue.push(
         [{ id: UUID, name: "WF", description: "D", requiresFileUpload: false }],
-        [{ id: "n1", type: "manual_trigger", name: "Start", position: { x: 0, y: 0 }, data: {} }],
+        [
+          { id: "n1", type: "manual_trigger", name: "Start", position: { x: 0, y: 0 }, data: {} },
+          { id: "n2", type: "http_request", name: "HTTP", position: { x: 0, y: 0 }, data: { url: null, body: "ok", headers: [{ key: "X-Key", value: "secret" }] } },
+        ],
         [{ id: "e1", sourceNodeId: "n1", targetNodeId: "n2", sourceHandle: "main", targetHandle: "main" }],
       );
 

@@ -242,6 +242,9 @@ describe("Delete Chat While Streaming End-to-End Resilience Suite", () => {
     });
 
     mockStreamText.mockReturnValue({
+      stream: (async function* () {
+        yield { type: "text-delta", text: "Streaming answer" };
+      })(),
       fullStream: (async function* () {
         yield { type: "text-delta", text: "Streaming answer" };
       })(),

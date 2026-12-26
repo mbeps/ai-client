@@ -193,7 +193,7 @@ function buildIsolatedSubagentTools(params: {
 async function buildSubagentKbTools(params: {
   kbIds: string[];
   userId: string;
-  kbOwnerId?: string;
+  kbOwnerId: string;
   kbSubagentModel: LanguageModel;
   kbSubagentContextWindow?: number;
   internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
@@ -207,7 +207,7 @@ async function buildSubagentKbTools(params: {
   ) {
     return {};
   }
-  const ownerId = params.kbOwnerId ?? params.userId;
+  const ownerId = params.kbOwnerId;
   const readyRows = await db
     .select({ id: knowledgebase.id })
     .from(knowledgebase)
@@ -279,7 +279,7 @@ function buildSubagentDispatchTools(params: {
         buildSubagentKbTools({
           kbIds,
           userId: params.userId,
-          kbOwnerId: targetAgent.userId ?? params.userId,
+          kbOwnerId: targetAgent?.userId ?? params.userId,
           kbSubagentModel: params.kbSubagentModel,
           kbSubagentContextWindow: params.kbSubagentContextWindow,
           internalToolOverrides: params.internalToolOverrides,

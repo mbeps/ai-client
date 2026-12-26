@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/navigation
@@ -293,8 +293,9 @@ describe("DynamicBreadcrumbs", () => {
     mockPathname.mockReturnValue(`/knowledgebases/${missingKbId}`);
 
     const { rerender } = render(<DynamicBreadcrumbs />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(mockGetKnowledgebase).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(mockGetKnowledgebase).toHaveBeenCalledTimes(1);
+    });
 
     // Trigger store re-render with updated projects/agents
     useAppStore.setState({ projects: [{ id: "p-new", name: "New" } as any] });
@@ -307,8 +308,9 @@ describe("DynamicBreadcrumbs", () => {
     rerender(<DynamicBreadcrumbs />);
     mockPathname.mockReturnValue(`/knowledgebases/${missingKbId}`);
     rerender(<DynamicBreadcrumbs />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(mockGetKnowledgebase).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(mockGetKnowledgebase).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("hydrates mcpServers on /settings/connectors and never calls loadPublicMcpServers", async () => {

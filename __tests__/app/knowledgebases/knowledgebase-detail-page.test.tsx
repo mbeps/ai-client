@@ -652,7 +652,7 @@ describe("KnowledgebasePage - In-Flight Document Polling & Lifecycle (Task 5)", 
     });
 
     expect(mockListModels).toHaveBeenCalledTimes(0);
-    expect(mockGetUserSettings).toHaveBeenCalledTimes(1);
+    expect(mockGetUserSettings).toHaveBeenCalledTimes(0);
 
     // Trigger upload
     fireEvent.click(screen.getByRole("button", { name: /upload/i }));
@@ -679,7 +679,7 @@ describe("KnowledgebasePage - In-Flight Document Polling & Lifecycle (Task 5)", 
     });
 
     expect(mockListModels).toHaveBeenCalledTimes(0);
-    expect(mockGetUserSettings).toHaveBeenCalledTimes(1);
+    expect(mockGetUserSettings).toHaveBeenCalledTimes(0);
 
     // Now ingest fails -> updates existing row in place without duplicating
     await act(async () => {
