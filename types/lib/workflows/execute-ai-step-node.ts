@@ -6,7 +6,10 @@ import type { WorkflowApprovalResume } from "@/types/lib/workflows/workflow-tool
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
-import type { PendingApproval } from "@/types/tool/approval";
+import type {
+  PendingApproval,
+  ToolPermissionMode,
+} from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 import type {
@@ -23,6 +26,8 @@ export interface ExecuteAiStepNodeParams {
   nodeName: string;
   stepIndex: number;
   userId: string;
+  /** Workflow owner whose config (skills, KBs, UI templates) is resolved. Defaults to `userId`. */
+  configOwnerId?: string;
   data: AiStepNodeData;
   workflow: {
     globalContext: string | null;
@@ -38,15 +43,18 @@ export interface ExecuteAiStepNodeParams {
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  autoApprovedMcpToolsByServer?: Record<string, string[]>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
   kbContext: string;
   skillCatalog: SkillSummary[];
   preloadedSkills: SkillRow[];
   linkedSubagents: Agent[];
   currentAttachmentRows: Attachment[];
   currentOutputAttachmentIds: string[];
-  activeWorkbookFilePath: string | null;
   activeArtifact?: ArtifactData | null;
   dryRun: boolean;
+  abortSignal?: AbortSignal;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
   approvalResume?: WorkflowApprovalResume;
   agentPersonaPrompt?: string;
@@ -66,7 +74,6 @@ export type ExecuteAiStepNodeResult =
       outputAttachmentId?: string;
       currentOutputAttachmentIds: string[];
       currentAttachmentRows: Attachment[];
-      activeWorkbookFilePath: string | null;
       toolCalls: ToolCallState[];
     }
   | {

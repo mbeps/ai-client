@@ -1,5 +1,7 @@
 import { generateText, isStepCount, type ModelMessage } from "ai";
 import { env } from "@/config/env";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
+import { isInternalToolBlocked } from "@/config/tool-approval";
 import { buildApprovalResumeMessages } from "@/lib/chat/build-approval-resume";
 import { expandUiTemplateSnapshots } from "@/lib/chat/expand-ui-template-snapshots";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
@@ -38,11 +40,6 @@ import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { StructuredOutputField } from "@/types/workflows/workflow";
 
-const WORKFLOW_LLM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
-
 async function runStructuredExtraction(params: {
   model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
   fields: StructuredOutputField[];
@@ -50,6 +47,7 @@ async function runStructuredExtraction(params: {
   nodeName: string;
   system: string;
   prompt: string;
+  abortSignal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
   const outputSchema = buildZodSchemaFromOutputFields(params.fields);
   return (await generateStructuredObject({
@@ -59,7 +57,8 @@ async function runStructuredExtraction(params: {
     schemaDescription: `Structured output for workflow step "${params.nodeName}"`,
     system: params.system,
     prompt: params.prompt,
-    timeout: WORKFLOW_LLM_TIMEOUT,
+    timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
+    ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
   })) as Record<string, unknown>;
 }
 
@@ -67,6 +66,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
   const {
     nodeId,
     userId,
+    configOwnerId,
     data,
     workflow,
     context,
@@ -76,12 +76,14 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     kbContext,
     skillCatalog,
     preloadedSkills,
     linkedSubagents,
     currentAttachmentRows,
-    activeWorkbookFilePath,
     activeArtifact,
     dryRun,
     approvalResume,
@@ -115,10 +117,12 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     userId,
+    configOwnerId,
     skillCatalog,
-    activeWorkbookFilePath,
-    currentAttachmentRows,
     dryRun,
     linkedSubagents,
     resolvedProvider,
@@ -145,16 +149,17 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     toolSourceMap,
     toolServerIdMap,
     toolRawNameMap,
+    {
+      internalToolOverrides,
+      autoApprovedMcpToolsByServer,
+      blockedMcpToolsByServer,
+    },
   );
 
   const fileContext =
-    activeWorkbookFilePath || params.fileContext === undefined
-      ? await resolveStepFileContext(
-          activeWorkbookFilePath,
-          currentAttachmentRows,
-          userId,
-        )
-      : params.fileContext;
+    params.fileContext !== undefined
+      ? params.fileContext
+      : await resolveStepFileContext(currentAttachmentRows, userId);
 
   const baseSystemPrompt = buildStepSystemPrompt({
     compiledPrompt,
@@ -177,11 +182,13 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
     availableUiTemplates: params.availableUiTemplates,
   });
 
-  const interactiveUiEnabled = isStepInteractiveUiEnabled(
-    data,
-    { tools: effectiveTools ?? workflow.tools },
-    canvasPolicy,
-  );
+  const interactiveUiEnabled =
+    !isInternalToolBlocked("interactive_ui", internalToolOverrides) &&
+    isStepInteractiveUiEnabled(
+      data,
+      { tools: effectiveTools ?? workflow.tools },
+      canvasPolicy,
+    );
 
   const hasDeniedDecision = Boolean(
     approvalResume?.decisions.some((d) => !d.approved),
@@ -244,9 +251,17 @@ async function extractStructuredOutputAfterTools(params: {
   nodeName: string;
   resultText: string;
   toolCalls: ToolCallState[];
+  abortSignal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
-  const { model, fields, variableName, nodeName, resultText, toolCalls } =
-    params;
+  const {
+    model,
+    fields,
+    variableName,
+    nodeName,
+    resultText,
+    toolCalls,
+    abortSignal,
+  } = params;
   const toolResultsText =
     toolCalls.length > 0
       ? toolCalls
@@ -274,6 +289,7 @@ async function extractStructuredOutputAfterTools(params: {
     system:
       "Extract and format the final response into the required structured JSON schema.",
     prompt: extractionPrompt,
+    abortSignal,
   });
 }
 
@@ -290,14 +306,15 @@ export async function executeAiStepNode(
     nodeName,
     stepIndex,
     userId,
+    configOwnerId,
     data,
     workflow,
     runMcpTools,
     runToolSourceMap,
     currentAttachmentRows,
     currentOutputAttachmentIds,
-    activeWorkbookFilePath,
     activeArtifact,
+    abortSignal,
     emit,
     approvalResume,
   } = params;
@@ -325,6 +342,7 @@ export async function executeAiStepNode(
         nodeName,
         system: prepared.systemPrompt,
         prompt: prepared.initialUserMessage,
+        abortSignal,
       });
 
       return {
@@ -334,7 +352,6 @@ export async function executeAiStepNode(
         artifact: null,
         currentOutputAttachmentIds,
         currentAttachmentRows,
-        activeWorkbookFilePath,
         toolCalls: [],
       };
     }
@@ -363,7 +380,8 @@ export async function executeAiStepNode(
         : {}),
       stopWhen: isStepCount(env.CHAT_MAX_STEPS),
       maxRetries: 1,
-      timeout: WORKFLOW_LLM_TIMEOUT,
+      timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
+      ...(abortSignal ? { abortSignal } : {}),
     });
 
     const { pendingApprovals, approvalMessages } =
@@ -388,7 +406,6 @@ export async function executeAiStepNode(
       resumedResults: extractResumedToolResults(approvalResume?.messages),
       toolSourceMap: prepared.toolSourceMap,
       nodeId,
-      initialWorkbookFilePath: activeWorkbookFilePath,
       emit,
     });
 
@@ -399,6 +416,8 @@ export async function executeAiStepNode(
       userId,
       runId,
       stepArtifact: turn.stepArtifact,
+      persistedAttachmentIds: turn.persistedAttachmentIds,
+      hasPersistedSpreadsheet: turn.hasPersistedSpreadsheet,
       stepHasSpreadsheetMutations: turn.stepHasSpreadsheetMutations,
       activeWorkbookFilePath: turn.activeWorkbookFilePath,
       currentOutputAttachmentIds,
@@ -429,7 +448,7 @@ export async function executeAiStepNode(
       !prepared.isStructured &&
       prepared.interactiveUiEnabled &&
       result.text?.includes("$use")
-        ? await expandUiTemplateSnapshots(userId, result.text)
+        ? await expandUiTemplateSnapshots(configOwnerId ?? userId, result.text)
         : undefined;
 
     const structuredOutput = prepared.isStructured
@@ -440,6 +459,7 @@ export async function executeAiStepNode(
           nodeName,
           resultText: result.text,
           toolCalls: turn.toolCalls,
+          abortSignal,
         })
       : undefined;
 
@@ -454,7 +474,6 @@ export async function executeAiStepNode(
       outputAttachmentId: persisted.stepOutputAttachmentId,
       currentOutputAttachmentIds: persisted.currentOutputAttachmentIds,
       currentAttachmentRows: persisted.currentAttachmentRows,
-      activeWorkbookFilePath: persisted.activeWorkbookFilePath,
       toolCalls: turn.toolCalls,
     };
   } catch (err) {

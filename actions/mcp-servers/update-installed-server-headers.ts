@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { encrypt } from "@/lib/encryption/encrypt";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { findInstalledPublicServerForUpdate } from "@/lib/mcp/find-installed-public-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { installedOAuthConfigSchema } from "@/schemas/providers/installed-oauth-config";
@@ -99,6 +100,17 @@ export const updateInstalledServerHeaders = defineAction(
     }
 
     const updated = await db.transaction(async (tx) => {
+      // Only permit mutating credentials while the upstream server remains public.
+      const target = await findInstalledPublicServerForUpdate(
+        tx,
+        session.user.id,
+        parsedId.data,
+      );
+
+      if (!target) {
+        return [];
+      }
+
       const rows = await tx
         .update(userMcpServerInstall)
         .set({
@@ -107,11 +119,8 @@ export const updateInstalledServerHeaders = defineAction(
         })
         .where(
           and(
+            eq(userMcpServerInstall.id, target.installId),
             eq(userMcpServerInstall.userId, session.user.id),
-            or(
-              eq(userMcpServerInstall.id, parsedId.data),
-              eq(userMcpServerInstall.serverId, parsedId.data),
-            ),
           ),
         )
         .returning({
@@ -125,7 +134,7 @@ export const updateInstalledServerHeaders = defineAction(
           .where(
             and(
               eq(mcpOAuthCredential.userId, session.user.id),
-              eq(mcpOAuthCredential.serverId, rows[0].serverId),
+              eq(mcpOAuthCredential.serverId, target.serverId),
             ),
           );
       }

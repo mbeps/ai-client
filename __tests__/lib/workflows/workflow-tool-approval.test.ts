@@ -77,6 +77,59 @@ describe("resolveWorkflowToolApprovalMap", () => {
 
     expect(map.delegate_task).toBe("not-applicable");
   });
+
+  it("never lets workflow autoApprovedTools override user-blocked internal or MCP tools", () => {
+    const map = resolveWorkflowToolApprovalMap(
+      ["search_knowledge_base", "srv1__danger", "srv1__safe", "srv2__plain"],
+      "ask",
+      {
+        toolApprovalMode: "ask",
+        autoApprovedTools: [
+          "search_knowledge_base",
+          "srv-1:tool:danger",
+          "srv-1:tool:safe",
+          "srv-2:tool:plain",
+        ],
+      },
+      {
+        search_knowledge_base: "System",
+        srv1__danger: "Srv1",
+        srv1__safe: "Srv1",
+        srv2__plain: "Srv2",
+      },
+      {
+        srv1__danger: "srv-1",
+        srv1__safe: "srv-1",
+        srv2__plain: "srv-2",
+      },
+      {
+        srv1__danger: "danger",
+        srv1__safe: "safe",
+        srv2__plain: "plain",
+      },
+      {
+        internalToolOverrides: { search_knowledge_base: "block" },
+        blockedMcpToolsByServer: { "srv-1": ["danger"] },
+      },
+    );
+
+    expect(map.search_knowledge_base).toBe("user-approval");
+    expect(map.srv1__danger).toBe("user-approval");
+    expect(map.srv1__safe).toBe("not-applicable");
+    expect(map.srv2__plain).toBe("not-applicable");
+
+    // Falls back to runtime tool name when toolRawNameMap is omitted
+    const fallbackMap = resolveWorkflowToolApprovalMap(
+      ["srv1__danger"],
+      "ask",
+      { toolApprovalMode: "ask", autoApprovedTools: ["srv-1:tool:srv1__danger"] },
+      { srv1__danger: "Srv1" },
+      { srv1__danger: "srv-1" },
+      undefined,
+      { blockedMcpToolsByServer: { "srv-1": ["srv1__danger"] } },
+    );
+    expect(fallbackMap.srv1__danger).toBe("user-approval");
+  });
 });
 
 describe("extractWorkflowPendingApprovals", () => {

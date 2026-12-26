@@ -1,16 +1,12 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import { compileWorkflowTemplate } from "@/lib/workflows/compile-template";
 import type {
   IfConditionNodeData,
   IfConditionRule,
 } from "@/types/workflows/workflow";
-
-const WORKFLOW_LLM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
 
 const llmConditionResultSchema = z.object({
   result: z.boolean(),
@@ -176,8 +172,9 @@ export async function evaluateIfConditionNode(params: {
   data: IfConditionNodeData;
   context: Record<string, unknown>;
   model?: LanguageModel;
+  abortSignal?: AbortSignal;
 }): Promise<{ branch: "true" | "false"; reasoning: string }> {
-  const { data, context, model } = params;
+  const { data, context, model, abortSignal } = params;
 
   if (data.evaluationMode === "deterministic") {
     const det = evaluateDeterministicRules(data.rules, data.logic, context);
@@ -222,7 +219,8 @@ export async function evaluateIfConditionNode(params: {
     system:
       "You evaluate a workflow condition and return whether it is true or false with concise reasoning.",
     prompt: compiledPrompt,
-    timeout: WORKFLOW_LLM_TIMEOUT,
+    timeout: EXECUTION_TIMEOUTS.LLM_CLASSIFIER,
+    ...(abortSignal ? { abortSignal } : {}),
   });
 
   const reasoning = detSummary

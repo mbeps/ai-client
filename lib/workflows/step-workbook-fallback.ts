@@ -1,23 +1,38 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
-import { extractBinaryFilePayload } from "@/lib/attachments/file-payload-extractor";
+import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
+import { downloadObject } from "@/lib/storage/download-object";
 import { assertZipBufferWithinBounds } from "@/lib/utils/zip-bounds";
-import { persistWorkflowArtifact } from "@/lib/workflows/persist-artifact";
 import type { Attachment } from "@/types/db/chat-schema";
+import type { PersistedToolFileRef } from "@/types/lib/attachments/persist-tool-file";
 import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-workbook-fallback";
 
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
 
-function buildWorkbookFallbackArtifact(
-  fileContent: string,
+function extractPersistedFileRef(raw: unknown): PersistedToolFileRef | null {
+  const record = parsePersistedToolFileRef(raw);
+  if (
+    !record ||
+    typeof record.key !== "string" ||
+    typeof record.filename !== "string" ||
+    typeof record.mimeType !== "string" ||
+    typeof record.size !== "number"
+  ) {
+    return null;
+  }
+  return record as unknown as PersistedToolFileRef;
+}
+
+async function buildWorkbookFallbackArtifact(
+  s3Key: string,
   stepIndex: number,
   stepName: string,
   attachmentName: string,
-): Record<string, unknown> | null {
+): Promise<Record<string, unknown> | null> {
   try {
-    const buf = Buffer.from(fileContent, "base64");
+    const buf = await downloadObject(s3Key);
     assertZipBufferWithinBounds(buf);
     const wb = xlsx.read(buf, { type: "buffer" });
     const sheets = wb.SheetNames.map((name) => {
@@ -69,6 +84,7 @@ function resolveStepDownloadToolName(
 
 /**
  * Executes fallback download when spreadsheet mutations occurred without explicit `manage_artifact` persistence.
+ * Relies on the MCP file-persistence wrapper to store the file in S3 and return a `PersistedToolFileRef`.
  */
 export async function applyDownloadFallbackIfMutated(
   params: ApplyDownloadFallbackParams,
@@ -105,39 +121,39 @@ export async function applyDownloadFallbackIfMutated(
       },
       toolOptions,
     );
-    const downloadPayload = extractBinaryFilePayload(downloaded);
-    if (!downloadPayload) return null;
+    const ref = extractPersistedFileRef(downloaded);
+    if (!ref) return null;
 
-    const persisted = await persistWorkflowArtifact(
-      {
-        kind: "download",
-        fileContent: downloadPayload.base64,
-        filename: downloadPayload.filename || params.defaultFilename,
-        stepIndex: params.stepIndex,
-      },
-      params.userId,
-      params.runId,
-    );
-    if (!persisted) return null;
+    const attachmentRow: Attachment = {
+      id: ref.attachmentId,
+      messageId: null,
+      workflowRunId: params.runId,
+      userId: params.userId,
+      name: ref.filename || params.defaultFilename,
+      mimeType: ref.mimeType,
+      size: ref.size,
+      key: ref.key,
+      extractedText: null,
+      createdAt: new Date(),
+    };
 
-    const fallbackArtifact = buildWorkbookFallbackArtifact(
-      downloadPayload.base64,
-      params.stepIndex,
-      params.stepName,
-      persisted.attachmentRow.name,
-    );
+    const fallbackArtifact = params.artifact
+      ? null
+      : await buildWorkbookFallbackArtifact(
+          ref.key,
+          params.stepIndex,
+          params.stepName,
+          attachmentRow.name,
+        );
 
     const applied = params.applyPersistedOutput(
-      persisted,
+      { attachmentRow, outputAttachmentIds: [ref.attachmentId] },
       params.currentOutputIds,
     );
 
     return {
       ...applied,
-      artifact:
-        !params.artifact && fallbackArtifact
-          ? fallbackArtifact
-          : params.artifact,
+      artifact: params.artifact ?? fallbackArtifact,
     };
   } catch (downloadErr) {
     log.warn("download_file fallback persistence failed", {

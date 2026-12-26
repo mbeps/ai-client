@@ -1,11 +1,8 @@
-import { decrypt } from "@/lib/encryption/decrypt";
-import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
-import { getLogger } from "@/lib/logger";
-
-const log = getLogger(["app", "chat", "provider"]);
+import { decryptStoredField } from "@/lib/encryption/decrypt-stored-field";
 
 /**
- * Decrypts an encrypted provider field (API key, headers) with error handling. Returns fallback value if field is empty. Logs decryption errors with context. Throws ProviderKeyCorruptedError if decryption fails, indicating data corruption.
+ * Decrypts an encrypted provider field (API key, headers) with error handling.
+ * Returns `fallback` if field is empty; throws `ProviderKeyCorruptedError` on corruption.
  *
  * @param value - Encrypted field value from database
  * @param fallback - Default value to return if field is empty (e.g., "{}" for headers)
@@ -22,19 +19,5 @@ export function decryptProviderField(
 ): string | null {
   if (!value) return fallback;
 
-  try {
-    return decrypt(value);
-  } catch (err) {
-    log.error(
-      "Failed to decrypt provider field {field} for provider {providerId}: {error}",
-      {
-        field,
-        providerId,
-        error: err instanceof Error ? err.message : String(err),
-      },
-    );
-    throw new ProviderKeyCorruptedError(
-      `Provider field '${field}' is corrupted for provider '${providerId}'.`,
-    );
-  }
+  return decryptStoredField(value, `provider.${providerId}.${field}`);
 }

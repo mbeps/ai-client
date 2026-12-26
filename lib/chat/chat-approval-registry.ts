@@ -1,9 +1,10 @@
 import { env } from "@/config/env";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
 interface ApprovalWaiter {
   expectedApprovalIds: readonly string[];
-  resolve: (decisions: Map<string, boolean>) => void;
+  resolve: (decisions: Map<string, boolean> | "timeout") => void;
   reject: (reason: Error) => void;
   cleanup: () => void;
 }
@@ -40,6 +41,9 @@ function hasSameApprovalIds(
  * unblock a waiting subagent step without spawning a new Inngest resume event.
  * Supports multiple concurrent waiters per `assistantMessageId` keyed by their
  * expected `approvalId` batches.
+ *
+ * ponytail: Single-instance in-memory registry (ceiling: 1 Node process; upgrade
+ * path: durable workflow wait/resume or Redis pub/sub when scaling horizontally).
  */
 class ChatApprovalRegistry {
   private waiters = new Map<string, Set<ApprovalWaiter>>();
@@ -57,7 +61,8 @@ class ChatApprovalRegistry {
 
   /**
    * Registers a waiter for `assistantMessageId` and resolves once all
-   * `expectedApprovalIds` are answered via `resolve()`.
+   * `expectedApprovalIds` are answered via `resolve()`, or resolves to
+   * `"timeout"` once `timeoutMs` elapses.
    *
    * Concurrent waits for the same `assistantMessageId` coexist without
    * superseding one another. Rejects immediately if `abortSignal` is already
@@ -67,7 +72,8 @@ class ChatApprovalRegistry {
     assistantMessageId: string,
     expectedApprovalIds: readonly string[],
     abortSignal: AbortSignal,
-  ): Promise<Map<string, boolean>> {
+    timeoutMs: number = EXECUTION_TIMEOUTS.SUBAGENT_APPROVAL_MS,
+  ): Promise<Map<string, boolean> | "timeout"> {
     if (abortSignal.aborted) {
       const reason =
         abortSignal.reason instanceof Error
@@ -76,7 +82,7 @@ class ChatApprovalRegistry {
       return Promise.reject(reason);
     }
 
-    return new Promise<Map<string, boolean>>((resolve, reject) => {
+    return new Promise<Map<string, boolean> | "timeout">((resolve, reject) => {
       let waiter!: ApprovalWaiter;
       let set = this.waiters.get(assistantMessageId);
       if (!set) {
@@ -86,6 +92,7 @@ class ChatApprovalRegistry {
 
       const onAbort = () => {
         this.removeWaiter(assistantMessageId, set, waiter);
+        cleanup();
         const reason =
           abortSignal.reason instanceof Error
             ? abortSignal.reason
@@ -93,7 +100,14 @@ class ChatApprovalRegistry {
         reject(reason);
       };
 
+      const timeoutId = setTimeout(() => {
+        this.removeWaiter(assistantMessageId, set, waiter);
+        cleanup();
+        resolve("timeout");
+      }, timeoutMs);
+
       const cleanup = () => {
+        clearTimeout(timeoutId);
         abortSignal.removeEventListener("abort", onAbort);
       };
 

@@ -369,6 +369,17 @@ export async function exportUiTemplatesSection(
   }));
 }
 
+function getNodeModelId(data: WorkflowNodeData): string | undefined {
+  if (
+    data.kind === "ai_step" ||
+    data.kind === "if_condition" ||
+    data.kind === "filter"
+  ) {
+    return data.modelId;
+  }
+  return undefined;
+}
+
 export async function exportWorkflowsSection(
   userId: string,
   workflowIds?: string[],
@@ -380,7 +391,7 @@ export async function exportWorkflowsSection(
     .from(workflow)
     .where(and(...conds));
   const ids = rows.map((w) => w.id);
-  const [nodes, edges, modelRefMap] = await Promise.all([
+  const [nodes, edges] = await Promise.all([
     ids.length
       ? db
           .select()
@@ -393,10 +404,10 @@ export async function exportWorkflowsSection(
           .from(workflowEdge)
           .where(inArray(workflowEdge.workflowId, ids))
       : [],
-    buildModelRefMap(
-      userId,
-      rows.map((w) => w.modelId),
-    ),
+  ]);
+  const modelRefMap = await buildModelRefMap(userId, [
+    ...rows.map((w) => w.modelId),
+    ...nodes.map((n) => getNodeModelId(n.data)),
   ]);
   const nodesByWorkflow = groupBy(nodes, (n) => n.workflowId);
   const edgesByWorkflow = groupBy(edges, (e) => e.workflowId);
@@ -416,14 +427,25 @@ export async function exportWorkflowsSection(
     requiresFileUpload: w.requiresFileUpload,
     canvasConfig: w.canvasConfig as WorkflowCanvasConfig,
     approvalConfig: w.approvalConfig as WorkflowApprovalConfig,
-    // Strip webhookSecret and sensitive http_request header values on export.
-    nodes: (nodesByWorkflow.get(w.id) ?? []).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      position: n.position,
-      data: stripSensitiveNodeHeaders(n.data),
-    })) as NonNullable<DataExportPayload["workflows"]>[number]["nodes"],
+    // Strip webhookSecret, sensitive http_request header values, and raw modelId on export.
+    nodes: (nodesByWorkflow.get(w.id) ?? []).map((n) => {
+      const sanitized = stripSensitiveNodeHeaders(n.data);
+      const nodeModelId = getNodeModelId(sanitized);
+      const nodeModelRef = nodeModelId
+        ? toPortableModelRef(nodeModelId, modelRefMap)
+        : null;
+      const { modelId: _rawModelId, ...rest } =
+        sanitized as typeof sanitized & {
+          modelId?: string;
+        };
+      return {
+        id: n.id,
+        type: n.type,
+        name: n.name,
+        position: n.position,
+        data: nodeModelId ? { ...rest, modelRef: nodeModelRef } : rest,
+      };
+    }) as NonNullable<DataExportPayload["workflows"]>[number]["nodes"],
     edges: (edgesByWorkflow.get(w.id) ?? []).map((e) => ({
       id: e.id,
       sourceNodeId: e.sourceNodeId,

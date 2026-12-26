@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, not } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import { mcpServer } from "@/drizzle/schemas/mcp-server-schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -28,11 +29,23 @@ import type { Result } from "@/types/result";
 export const toggleMcpServerPublic = defineAction(
   async (id: string): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
+    const parsedId = z.uuid().safeParse(id);
+    if (!parsedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid Server ID",
+      });
+    }
 
     const [toggled] = await db
       .update(mcpServer)
       .set({ isPublic: not(mcpServer.isPublic), updatedAt: new Date() })
-      .where(and(eq(mcpServer.id, id), eq(mcpServer.userId, session.user.id)))
+      .where(
+        and(
+          eq(mcpServer.id, parsedId.data),
+          eq(mcpServer.userId, session.user.id),
+        ),
+      )
       .returning();
 
     if (!toggled) {

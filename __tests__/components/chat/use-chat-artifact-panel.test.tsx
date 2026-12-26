@@ -458,5 +458,128 @@ describe("useChatArtifactPanel", () => {
     expect(result.current.isArtifactOpen).toBe(false);
     expect(result.current.artifactIndex).toBe(-1);
   });
+
+  it("uses streamingMessageId for Mermaid IDs and reconciles stale open non-system tabs", () => {
+    const mermaidContent = "```mermaid\ngraph TD;\nA-->B;\n```";
+    const updateMessageMetadataDb = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ thread, streamingContent, streamingMessageId }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          [],
+          streamingContent,
+          updateMessageMetadataDb,
+          streamingMessageId,
+        ),
+      {
+        initialProps: {
+          thread: [] as any[],
+          streamingContent: mermaidContent as string | null,
+          streamingMessageId: "asst-42" as string | null,
+        },
+      },
+    );
+
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-42-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-42-mermaid-0");
+
+    // Replacing a streaming artifact ID with a persisted ID of the same list length keeps the tab open
+    rerender({
+      thread: [
+        {
+          id: "asst-42",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-42-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-42-mermaid-0");
+
+    // Different persisted artifact ID replacing a stale streaming ID (same length: 1 -> 1) reconciles openTabIds
+    rerender({
+      thread: [
+        {
+          id: "asst-99",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+    expect(result.current.allArtifacts[0]?.id).toBe("asst-99-mermaid-0");
+    expect(result.current.activeTabId).toBe("asst-99-mermaid-0");
+  });
+
+  it("migrates ephemeral streaming-mermaid-0 tab to persisted artifact ID when another tab is open", () => {
+    const mermaidContent = "```mermaid\ngraph TD\nA-->B\n```";
+    const updateMessageMetadataDb = vi.fn();
+    const otherMsg = createArtifactMessage("msg-0", "art-other", "Doc 0");
+
+    const { result, rerender } = renderHook(
+      ({ thread, streamingContent, streamingMessageId }) =>
+        useChatArtifactPanel(
+          "chat-1",
+          undefined,
+          thread,
+          [],
+          streamingContent,
+          updateMessageMetadataDb,
+          streamingMessageId,
+        ),
+      {
+        initialProps: {
+          thread: [otherMsg] as any[],
+          streamingContent: null as string | null,
+          streamingMessageId: null as string | null,
+        },
+      },
+    );
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual(["art-other"]);
+
+    rerender({
+      thread: [otherMsg],
+      streamingContent: mermaidContent,
+      streamingMessageId: null,
+    });
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "art-other",
+      "streaming-mermaid-0",
+    ]);
+    expect(result.current.activeTabId).toBe("streaming-mermaid-0");
+
+    rerender({
+      thread: [
+        otherMsg,
+        {
+          id: "asst-final",
+          role: "assistant",
+          content: mermaidContent,
+          parentId: null,
+          createdAt: new Date(),
+        },
+      ],
+      streamingContent: null,
+      streamingMessageId: null,
+    });
+
+    expect(result.current.openTabs.map((t) => t.id)).toEqual([
+      "art-other",
+      "asst-final-mermaid-0",
+    ]);
+    expect(result.current.activeTabId).toBe("asst-final-mermaid-0");
+  });
 });
 

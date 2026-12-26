@@ -1,10 +1,7 @@
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { getChat } from "@/actions/chats/get-chat";
-import {
-  findMatchingAssistantMessage,
-  isAccessOrNotFoundError,
-} from "@/hooks/chat/stream/use-stream-db-sync";
+import { findMatchingAssistantMessage } from "@/hooks/chat/stream/use-stream-db-sync";
 import {
   clearInflightState,
   saveInflightState,
@@ -15,7 +12,9 @@ import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
+import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
 import { getLogger } from "@/lib/logger";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { AddMessageParams } from "@/types/chat/add-message-params";
 import type { Chat } from "@/types/chat/chat";
@@ -107,8 +106,10 @@ async function executeRejoinFinish(
   const chatExists = Boolean(useAppStore.getState().chats?.[chatId]);
   if (!chatId || !chatExists) return;
 
+  const epoch = getHydrationEpoch();
   try {
     const res = await getChat(chatId);
+    if (getHydrationEpoch() !== epoch) return;
     if (!res.ok) {
       if (!isAccessOrNotFoundError(res.error)) {
         log.error("Failed to refetch chat on rejoin finish", {
@@ -135,6 +136,7 @@ async function executeRejoinFinish(
       }
     }
   } catch (err) {
+    if (getHydrationEpoch() !== epoch) return;
     if (!isAccessOrNotFoundError(err)) {
       log.error("Failed to refetch chat on rejoin finish", { error: err });
     }
@@ -198,6 +200,7 @@ function executeStandardFinish(params: {
     usage: params.event.usage,
     finishReason: params.event.finishReason,
     durationMs,
+    uiSnapshots: params.event.uiSnapshots,
   });
 
   params.addMessage(params.chatId, {
@@ -294,7 +297,9 @@ export function useStreamEventHandlers(params: {
         toast.success("Conversation compacted", {
           id: `auto-compact-${chatId}`,
         });
+        const epoch = getHydrationEpoch();
         const res = await getChat(chatId);
+        if (getHydrationEpoch() !== epoch) return;
         if (res.ok && res.value) {
           useAppStore.getState().upsertChat(buildChatFromRows(res.value));
         }

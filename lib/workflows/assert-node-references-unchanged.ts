@@ -1,3 +1,4 @@
+import { REDACTED_HEADER_VALUE } from "@/config/workflow-redaction";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -50,6 +51,8 @@ function hasNonEmptyNodeReferences(node: WorkflowNode): boolean {
     case "if_condition":
     case "filter":
       return Boolean(data.modelId);
+    case "http_request":
+      return data.headers.length > 0;
     default:
       return false;
   }
@@ -59,6 +62,11 @@ type ScheduleTriggerData = Extract<
   WorkflowNode["data"],
   { kind: "schedule_trigger" }
 >;
+type WebhookTriggerData = Extract<
+  WorkflowNode["data"],
+  { kind: "webhook_trigger" }
+>;
+type HttpRequestData = Extract<WorkflowNode["data"], { kind: "http_request" }>;
 
 function isScheduleTriggerUnchanged(
   existing: ScheduleTriggerData,
@@ -73,11 +81,45 @@ function isScheduleTriggerUnchanged(
   );
 }
 
+function isWebhookTriggerUnchanged(
+  existing: WebhookTriggerData,
+  next: WebhookTriggerData,
+): boolean {
+  return (
+    existing.variableName === next.variableName &&
+    (existing.secretHeaderName ?? "") === (next.secretHeaderName ?? "") &&
+    (existing.samplePayload ?? "") === (next.samplePayload ?? "")
+  );
+}
+
+function isHttpRequestProtectedUnchanged(
+  existing: HttpRequestData,
+  next: HttpRequestData,
+): boolean {
+  if (existing.headers.length !== next.headers.length) {
+    return false;
+  }
+  if (existing.headers.length > 0 && existing.url !== next.url) {
+    return false;
+  }
+  return existing.headers.every(
+    (header, idx) =>
+      next.headers[idx]?.key === header.key &&
+      next.headers[idx]?.value === REDACTED_HEADER_VALUE,
+  );
+}
+
 function forbiddenFields(field: string): Result<true, CommonError> {
   return fail({
     code: ERROR_CODE.FORBIDDEN,
     message: `Forbidden Fields: ${field}`,
   });
+}
+
+function nodeReferenceLabel(node: WorkflowNode): string {
+  return node.data.kind === "http_request"
+    ? "http_request headers"
+    : "node references";
 }
 
 function checkNodeReferenceChange(
@@ -94,9 +136,19 @@ function checkNodeReferenceChange(
     return ok(true);
   }
 
+  if (nextNode.data.kind === "webhook_trigger") {
+    if (
+      existing?.data.kind !== "webhook_trigger" ||
+      !isWebhookTriggerUnchanged(existing.data, nextNode.data)
+    ) {
+      return forbiddenFields("webhook_trigger");
+    }
+    return ok(true);
+  }
+
   if (!existing) {
     return hasNonEmptyNodeReferences(nextNode)
-      ? forbiddenFields("node references")
+      ? forbiddenFields(nodeReferenceLabel(nextNode))
       : ok(true);
   }
 
@@ -107,6 +159,15 @@ function checkNodeReferenceChange(
       : ok(true);
   }
 
+  if (
+    existing.data.kind === "http_request" &&
+    nextNode.data.kind === "http_request"
+  ) {
+    return isHttpRequestProtectedUnchanged(existing.data, nextNode.data)
+      ? ok(true)
+      : forbiddenFields("http_request headers");
+  }
+
   return serializeNodeReferences(existing) !== serializeNodeReferences(nextNode)
     ? forbiddenFields("node references")
     : ok(true);
@@ -114,8 +175,9 @@ function checkNodeReferenceChange(
 
 /**
  * Ensures non-owner workflow editors do not add, remove, or alter owner-scoped
- * references (agents, models, MCP servers, tools, KBs, skills, subagents) or
- * schedule triggers inside the workflow graph.
+ * references (agents, models, MCP servers, tools, KBs, skills, subagents),
+ * schedule triggers, webhook triggers, or `http_request` headers/URLs (when
+ * headers are configured) inside the workflow graph.
  */
 export function assertWorkflowNodeReferencesUnchanged(
   existingNodes: WorkflowNode[],
@@ -137,8 +199,11 @@ export function assertWorkflowNodeReferencesUnchanged(
     if (existing.data.kind === "schedule_trigger") {
       return forbiddenFields("schedule_trigger");
     }
+    if (existing.data.kind === "webhook_trigger") {
+      return forbiddenFields("webhook_trigger");
+    }
     if (hasNonEmptyNodeReferences(existing)) {
-      return forbiddenFields("node references");
+      return forbiddenFields(nodeReferenceLabel(existing));
     }
   }
 

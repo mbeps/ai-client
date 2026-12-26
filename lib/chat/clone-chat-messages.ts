@@ -33,9 +33,66 @@ export function formatDerivedChatTitle(
   return `${sourceTitle.slice(0, maxBaseLength)}${suffix}`;
 }
 
+function remapAttachmentIdsInToolResults(
+  value: unknown,
+  attachmentIdMap: Map<string, string>,
+): { value: unknown; changed: boolean } {
+  if (value === null || value === undefined) {
+    return { value, changed: false };
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trimStart();
+    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+      return { value, changed: false };
+    }
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      const inner = remapAttachmentIdsInToolResults(parsed, attachmentIdMap);
+      return inner.changed
+        ? { value: JSON.stringify(inner.value), changed: true }
+        : { value, changed: false };
+    } catch {
+      return { value, changed: false };
+    }
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const mapped = value.map((item) => {
+      const inner = remapAttachmentIdsInToolResults(item, attachmentIdMap);
+      if (inner.changed) changed = true;
+      return inner.value;
+    });
+    return changed
+      ? { value: mapped, changed: true }
+      : { value, changed: false };
+  }
+  if (typeof value === "object") {
+    let changed = false;
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (key === "attachmentId" && typeof val === "string") {
+        const remapped = attachmentIdMap.get(val);
+        if (remapped !== undefined && remapped !== val) {
+          out[key] = remapped;
+          changed = true;
+        } else {
+          out[key] = val;
+        }
+      } else {
+        const inner = remapAttachmentIdsInToolResults(val, attachmentIdMap);
+        if (inner.changed) changed = true;
+        out[key] = inner.value;
+      }
+    }
+    return changed ? { value: out, changed: true } : { value, changed: false };
+  }
+  return { value, changed: false };
+}
+
 function remapMessageMetadata(
   raw: string | null,
   idMap: Map<string, string>,
+  attachmentIdMap: Map<string, string>,
 ): string | null {
   if (!raw) return null;
   try {
@@ -52,6 +109,16 @@ function remapMessageMetadata(
         obj.parentUserMessageId = remapped;
       } else {
         delete obj.parentUserMessageId;
+      }
+    }
+
+    if (attachmentIdMap.size > 0 && "toolResults" in obj) {
+      const remapped = remapAttachmentIdsInToolResults(
+        obj.toolResults,
+        attachmentIdMap,
+      );
+      if (remapped.changed) {
+        obj.toolResults = remapped.value;
       }
     }
 
@@ -136,13 +203,27 @@ export async function cloneChatWithMessages(
     return insertedChat as ChatRow;
   }
 
+  const sourceMessageIds = sourceMessages.map((msg) => msg.id);
+
+  // Pre-fetch and assign cloned attachment UUIDs before mapping message metadata
+  // so toolResults.attachmentId stays linked; insert rows after messages for FK integrity.
+  const sourceAttachments = await tx
+    .select()
+    .from(attachment)
+    .where(inArray(attachment.messageId, sourceMessageIds));
+
+  const attachmentIdMap = new Map<string, string>();
+  for (const att of sourceAttachments) {
+    attachmentIdMap.set(att.id, crypto.randomUUID());
+  }
+
   const clonedMessages = sourceMessages.map((msg) => ({
     id: idMap.get(msg.id) as string,
     chatId: newChatId,
     role: msg.role,
     content: msg.content,
     parentId: msg.parentId ? (idMap.get(msg.parentId) ?? null) : null,
-    metadata: remapMessageMetadata(msg.metadata, idMap),
+    metadata: remapMessageMetadata(msg.metadata, idMap, attachmentIdMap),
     createdAt: msg.createdAt,
     updatedAt: msg.updatedAt,
   }));
@@ -151,16 +232,9 @@ export async function cloneChatWithMessages(
     tx.insert(message).values(batch),
   );
 
-  const sourceMessageIds = sourceMessages.map((msg) => msg.id);
-
-  const sourceAttachments = await tx
-    .select()
-    .from(attachment)
-    .where(inArray(attachment.messageId, sourceMessageIds));
-
   if (sourceAttachments.length > 0) {
     const clonedAttachments = sourceAttachments.map((att) => ({
-      id: crypto.randomUUID(),
+      id: attachmentIdMap.get(att.id) as string,
       messageId: att.messageId ? (idMap.get(att.messageId) ?? null) : null,
       workflowRunId: null,
       userId,

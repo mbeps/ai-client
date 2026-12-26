@@ -577,4 +577,60 @@ describe("loadWorkflowContext", () => {
     );
     expect(res.resolvedProvider?.modelId).toBe("gpt-4o");
   });
+
+  it("wraps MCP tools with workflow file persistence when runId is provided", async () => {
+    const rawTool = { execute: vi.fn().mockResolvedValue({ ok: true }) };
+    mockRegisterMcpTools.mockResolvedValueOnce({
+      mcpTools: { export_xlsx: rawTool },
+      toolSourceMap: { export_xlsx: "ExcelMCP" },
+      toolServerIdMap: { export_xlsx: "srv-1" },
+      toolRawNameMap: { export_xlsx: "export_xlsx" },
+      mcpCleanup: vi.fn(),
+    });
+
+    const res = await loadWorkflowContext({
+      userId: "user-1",
+      runId: "run-42",
+      workflowRow: { id: "wf-1", name: "Flow" },
+      nodes: [],
+    });
+
+    expect(res.mcpTools.export_xlsx).not.toBe(rawTool);
+    expect(typeof res.mcpTools.export_xlsx?.execute).toBe("function");
+  });
+
+  it("reuses prefetchedKbContextByKey when present and falls back to fetch when missing", async () => {
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
+      }),
+    });
+
+    const hitRes = await loadWorkflowContext({
+      userId: "user-1",
+      prefetchedKbContextByKey: { "kb-1": "Prefetched KB body" },
+      workflowRow: { id: "wf-1", name: "Flow", knowledgeBaseIds: ["kb-1"] },
+      nodes: [],
+    });
+
+    expect(hitRes.kbContext).toBe("Prefetched KB body");
+
+    mockSelect.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
+      }),
+    });
+    mockHybridSearch.mockResolvedValueOnce([
+      { content: "Fetched fallback body", filename: "a.md", score: 0.9 },
+    ]);
+
+    const missRes = await loadWorkflowContext({
+      userId: "user-1",
+      prefetchedKbContextByKey: { "kb-other": "Other" },
+      workflowRow: { id: "wf-1", name: "Flow", knowledgeBaseIds: ["kb-1"] },
+      nodes: [],
+    });
+
+    expect(missRes.kbContext).toContain("Fetched fallback body");
+  });
 });

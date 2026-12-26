@@ -24,6 +24,7 @@ import {
   WorkflowGraphError,
 } from "@/lib/workflows/dag-planner";
 import { executeLoopNode } from "@/lib/workflows/execute-loop-node";
+import { prefetchWorkflowKbContexts } from "@/lib/workflows/prefetch-workflow-kb-contexts";
 import {
   failWorkflowRun,
   updateActiveWorkflowRun,
@@ -226,7 +227,7 @@ export const executeWorkflowRun = inngest.createFunction(
         await failWorkflowRun(runId, undefined, STORAGE_LIMIT_MESSAGE, emit, {
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
         });
-        return { cancelled: true as const, ...loaded };
+        return { cancelled: true as const, ...loaded, kbContextByKey: {} };
       }
 
       const initialized = await updateActiveWorkflowRun(runId, {
@@ -235,18 +236,31 @@ export const executeWorkflowRun = inngest.createFunction(
       });
 
       if (initialized.length === 0) {
-        return { cancelled: true as const, ...loaded };
+        return { cancelled: true as const, ...loaded, kbContextByKey: {} };
       }
 
+      const kbContextByKey = await prefetchWorkflowKbContexts({
+        ownerId: loaded.wfRow.userId ?? userId,
+        workflowRow: loaded.wfRow,
+        nodes: loaded.sortedNodes,
+      });
+
       await emit({ type: "workflow-start", runId });
-      return { cancelled: false as const, ...loaded };
+      return { cancelled: false as const, ...loaded, kbContextByKey };
     });
 
     if (init.cancelled) {
       return { success: false, cancelled: true };
     }
 
-    const { runRow, wfRow, sortedNodes, edges, serializedLoopBodyMap } = init;
+    const {
+      runRow,
+      wfRow,
+      sortedNodes,
+      edges,
+      serializedLoopBodyMap,
+      kbContextByKey,
+    } = init;
     const loopBodyMap = new Map<string, Set<string>>(
       Object.entries(serializedLoopBodyMap).map(([k, v]) => [k, new Set(v)]),
     );
@@ -262,6 +276,7 @@ export const executeWorkflowRun = inngest.createFunction(
       initialData: runRow.initialData ?? {},
       inputAttachmentIds: runRow.inputAttachmentIds ?? [],
       dryRun: runRow.dryRun,
+      kbContextByKey,
       emit,
     };
 
@@ -274,7 +289,6 @@ export const executeWorkflowRun = inngest.createFunction(
     const activeHandlesByNode = new Map<string, Set<string>>();
     const skippedNodeIds = new Set<string>();
     let outputAttachmentIds: string[] = [...(runRow.outputAttachmentIds ?? [])];
-    let activeWorkbookFilePath: string | null = null;
     let activeArtifact: ArtifactData | null = null;
 
     const scheduleMeta = runRow.initialData?.schedule as
@@ -322,7 +336,6 @@ export const executeWorkflowRun = inngest.createFunction(
             status: "completed";
             activeHandles?: string[];
             outputAttachmentIds: string[];
-            activeWorkbookFilePath: string | null;
             activeArtifact: ArtifactData | null;
           }
         | { status: "cancelled" }
@@ -337,7 +350,6 @@ export const executeWorkflowRun = inngest.createFunction(
               loopBodyMap,
               contextData,
               outputAttachmentIds,
-              activeWorkbookFilePath,
               activeArtifact,
               nodeStates,
             })
@@ -348,7 +360,6 @@ export const executeWorkflowRun = inngest.createFunction(
               stepIndex: idx,
               contextData,
               outputAttachmentIds,
-              activeWorkbookFilePath,
               activeArtifact,
               nodeStates,
             });
@@ -365,7 +376,6 @@ export const executeWorkflowRun = inngest.createFunction(
         new Set("activeHandles" in outcome ? outcome.activeHandles : ["done"]),
       );
       outputAttachmentIds = outcome.outputAttachmentIds;
-      activeWorkbookFilePath = outcome.activeWorkbookFilePath;
       activeArtifact = outcome.activeArtifact ?? activeArtifact;
     }
 

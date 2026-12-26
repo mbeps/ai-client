@@ -17,6 +17,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { defineAction } from "@/lib/factories/define-action";
 import { fetchUserInngestRuns } from "@/lib/inngest/run-service/fetch-user-inngest-runs";
+import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { ok } from "@/lib/result/ok";
 import type { ListJobsOptions } from "@/types/actions/jobs/list-jobs";
 import type { CommonError } from "@/types/error/common-error";
@@ -174,7 +175,7 @@ async function fetchEntityMaps(
             .where(
               and(
                 inArray(chat.id, [...buckets.chatIds]),
-                eq(chat.userId, userId),
+                accessibleWhere("chat", userId, "read"),
               ),
             )
         : Promise.resolve([]),
@@ -223,10 +224,11 @@ async function fetchEntityMaps(
               kbId: kbDocument.kbId,
             })
             .from(kbDocument)
+            .innerJoin(knowledgebase, eq(kbDocument.kbId, knowledgebase.id))
             .where(
               and(
                 inArray(kbDocument.id, [...buckets.kbDocIds]),
-                eq(kbDocument.userId, userId),
+                accessibleWhere("knowledgebase", userId, "read"),
               ),
             )
         : Promise.resolve([]),
@@ -241,7 +243,7 @@ async function fetchEntityMaps(
             .where(
               and(
                 inArray(knowledgebase.id, [...buckets.kbIds]),
-                eq(knowledgebase.userId, userId),
+                accessibleWhere("knowledgebase", userId, "read"),
               ),
             )
         : Promise.resolve([]),

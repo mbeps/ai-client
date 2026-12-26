@@ -27,6 +27,7 @@ import { useApiError } from "@/hooks/use-api-error";
 import { useUserModels } from "@/hooks/use-user-models";
 import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-approvals";
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ChatInputProps } from "@/types/components/chat/chat-input";
 import type { WorkflowBuilderChatProps } from "@/types/components/workflows/editor/workflow-builder-chat";
@@ -161,7 +162,9 @@ export function WorkflowBuilderChat({
 
   const loadChatSession = useCallback(
     async (id: string) => {
+      const epoch = getHydrationEpoch();
       const res = await getChat(id);
+      if (getHydrationEpoch() !== epoch) return;
       if (!res.ok) {
         handleApiError(res.error, "Failed to load workflow builder chat");
         return;

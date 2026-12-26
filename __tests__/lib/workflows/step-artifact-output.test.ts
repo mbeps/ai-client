@@ -76,11 +76,10 @@ describe("handleStepArtifactOutput", () => {
       stepOutputAttachmentId: undefined,
       currentOutputAttachmentIds: ["att-0"],
       currentAttachmentRows: [],
-      activeWorkbookFilePath: "/tmp/book.xlsx",
     });
   });
 
-  it("persists valid explicit artifact and clears activeWorkbookFilePath", async () => {
+  it("persists valid explicit artifact", async () => {
     const artifact = { type: "spreadsheet", content: "{}" };
     mockPersistWorkflowArtifact.mockResolvedValue({
       attachmentRow: { id: "att-1", name: "report.xlsx" },
@@ -97,7 +96,6 @@ describe("handleStepArtifactOutput", () => {
       stepOutputAttachmentId: "att-1",
       currentOutputAttachmentIds: ["att-0", "att-1"],
       currentAttachmentRows: [{ id: "att-1", name: "report.xlsx" }],
-      activeWorkbookFilePath: null,
     });
   });
 
@@ -182,7 +180,6 @@ describe("handleStepArtifactOutput", () => {
       stepOutputAttachmentId: "att-2",
       currentOutputAttachmentIds: ["att-0", "att-2"],
       currentAttachmentRows: [{ id: "att-2", name: "fallback.xlsx" }],
-      activeWorkbookFilePath: "/tmp/book.xlsx",
     });
   });
 
@@ -272,6 +269,26 @@ describe("handleStepArtifactOutput", () => {
       }),
     );
     expect(res.success).toBe(false);
-    expect(res.activeWorkbookFilePath).toBe("/tmp/book.xlsx");
+  });
+
+  it("accepts persistedAttachmentIds and hasPersistedSpreadsheet from wrapped MCP calls without invoking fallback", async () => {
+    const res = await handleStepArtifactOutput(
+      makeBaseParams({
+        persistedAttachmentIds: ["att-0", "att-mcp-1"],
+        hasPersistedSpreadsheet: true,
+        stepHasSpreadsheetMutations: true,
+      }),
+    );
+
+    expect(res).toEqual({
+      success: true,
+      stepArtifact: null,
+      stepOutputAttachmentId: "att-mcp-1",
+      currentOutputAttachmentIds: ["att-0", "att-mcp-1"],
+      currentAttachmentRows: [],
+    });
+    expect(mockApplyDownloadFallbackIfMutated).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldTry: false }),
+    );
   });
 });

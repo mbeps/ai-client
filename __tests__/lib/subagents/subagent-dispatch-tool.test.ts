@@ -234,7 +234,7 @@ describe("subagent-dispatch-tool", () => {
       expect(mockStream).toHaveBeenCalledWith({
         prompt: "TASK BRIEF:\nAnalyze performance traces\n\nINPUT DATA:\ntraces.json",
         abortSignal: undefined,
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 180_000, stepMs: 260_000 },
       });
     });
 
@@ -1616,7 +1616,7 @@ describe("subagent-dispatch-tool", () => {
         );
       });
 
-      it("passes reasoning-safe timeout { firstChunkMs: 180_000, stepMs: 300_000 } to worker stream and fallback synthesis", async () => {
+      it("passes reasoning-safe timeout { firstChunkMs: 180_000, stepMs: 260_000 } to worker stream and fallback synthesis", async () => {
         const mockStream = vi.fn().mockResolvedValue({
           stream: (async function* () {})(),
           usage: Promise.resolve({ inputTokens: 10, outputTokens: 2 }),
@@ -1659,7 +1659,7 @@ describe("subagent-dispatch-tool", () => {
         const workerStreamArgs = mockStream.mock.calls[0]?.[0];
         expect(workerStreamArgs?.timeout).toEqual({
           firstChunkMs: 180_000,
-          stepMs: 300_000,
+          stepMs: 260_000,
         });
         expect(workerStreamArgs?.timeout).not.toHaveProperty("totalMs");
         expect(workerStreamArgs?.timeout).not.toHaveProperty("toolMs");
@@ -1667,7 +1667,7 @@ describe("subagent-dispatch-tool", () => {
         const synthArgs = vi.mocked(aiModule.streamText).mock.calls[0]?.[0] as any;
         expect(synthArgs?.timeout).toEqual({
           firstChunkMs: 180_000,
-          stepMs: 300_000,
+          stepMs: 260_000,
         });
         expect(chunks.at(-1)?.metadata?.usage).toEqual({
           promptTokens: 15,

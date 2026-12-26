@@ -4,6 +4,7 @@ const mockPublish = vi.hoisted(() => vi.fn());
 const mockPersistResponse = vi.hoisted(() => vi.fn());
 const mockUpdateResponse = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 const mockDbSelectLimit = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+const mockDbTransaction = vi.hoisted(() => vi.fn());
 const mockResolveProvider = vi.hoisted(() => vi.fn());
 const mockLoadChatContext = vi.hoisted(() => vi.fn());
 const mockLoadThread = vi.hoisted(() => vi.fn());
@@ -77,6 +78,7 @@ vi.mock("@/drizzle/db", () => ({
         })),
       })),
     })),
+    transaction: mockDbTransaction,
   },
 }));
 
@@ -151,6 +153,21 @@ vi.mock("@/lib/subagents/delete-scratchpad-files", () => ({
   deleteScratchpadFiles: mockDeleteScratchpadFiles,
 }));
 
+vi.mock(
+  "@/lib/subagents/wrap-subagent-tools-with-approval",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/lib/subagents/wrap-subagent-tools-with-approval")
+      >();
+    return {
+      wrapSubagentToolsWithApproval: vi.fn(
+        actual.wrapSubagentToolsWithApproval,
+      ),
+    };
+  },
+);
+
 // Dual export shape per .agents/testing.md: domain-scoped getLogger plus the
 // `logger` facade. Log assertions prove which branch ran.
 const mockLog = vi.hoisted(() => ({
@@ -176,6 +193,7 @@ import { inngest } from "@/lib/inngest/client";
 describe("generateChatResponse Inngest Function", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDbTransaction.mockReset();
     mockPersistResponse.mockResolvedValue(true);
     mockGetUserSettings.mockResolvedValue(null);
     abortState.controller = new AbortController();
@@ -3396,6 +3414,77 @@ describe("generateChatResponse Inngest Function", () => {
       ).toBe(true);
       await expect(p2).resolves.toBe("sub-ok");
       expect(mockPersistResponse).not.toHaveBeenCalled();
+
+      const { wrapSubagentToolsWithApproval } = await import(
+        "@/lib/subagents/wrap-subagent-tools-with-approval"
+      );
+      const onApprovalTimeout = vi
+        .mocked(wrapSubagentToolsWithApproval)
+        .mock.calls.at(-1)?.[0].onApprovalTimeout;
+      expect(onApprovalTimeout).toBeDefined();
+      if (!onApprovalTimeout) {
+        throw new Error("Missing approval timeout callback");
+      }
+
+      const makeTimeoutTransaction = (
+        rows: Array<{ metadata: string | null }>,
+      ) => {
+        const updateSet = vi.fn(() => ({
+          where: vi.fn().mockResolvedValue(undefined),
+        }));
+        const tx = {
+          select: vi.fn(() => ({
+            from: vi.fn(() => ({
+              where: vi.fn(() => ({
+                limit: vi.fn(() => ({
+                  for: vi.fn().mockResolvedValue(rows),
+                })),
+              })),
+            })),
+          })),
+          update: vi.fn(() => ({ set: updateSet })),
+        };
+        mockDbTransaction.mockImplementationOnce((callback) => callback(tx));
+        return updateSet;
+      };
+      const expiredApproval = {
+        approvalId: "app-expired",
+        toolCallId: "tc-expired",
+        toolName: "create_skill",
+        args: {},
+        signature: "sig-expired",
+      };
+
+      const missingRowUpdate = makeTimeoutTransaction([]);
+      await onApprovalTimeout([expiredApproval]);
+      expect(missingRowUpdate).not.toHaveBeenCalled();
+
+      const unchangedUpdate = makeTimeoutTransaction([
+        { metadata: JSON.stringify({ pendingApprovals: null }) },
+      ]);
+      await onApprovalTimeout([expiredApproval]);
+      expect(unchangedUpdate).not.toHaveBeenCalled();
+
+      const cleanupUpdate = makeTimeoutTransaction([
+        {
+          metadata: JSON.stringify({
+            marker: "preserved",
+            pendingApprovals: [
+              { approvalId: "app-expired" },
+              { approvalId: "app-active" },
+              {},
+            ],
+          }),
+        },
+      ]);
+      await onApprovalTimeout([expiredApproval]);
+      expect(cleanupUpdate).toHaveBeenCalledOnce();
+      expect(
+        JSON.parse(cleanupUpdate.mock.calls[0][0].metadata),
+      ).toEqual({
+        marker: "preserved",
+        pendingApprovals: [{ approvalId: "app-active" }, {}],
+      });
 
       // 4. Cover undefined ctx.servers in buildAutoApprovedMcpToolsMap
       mockLoadChatContext.mockResolvedValueOnce({

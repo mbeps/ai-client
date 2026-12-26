@@ -1,22 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   createMcpServerSchema,
   updateMcpServerSchema,
 } from "@/schemas/providers/mcp-server";
-
-// Mock isBlockedUrlSync so URL-guard tests are deterministic and don't depend on network
-vi.mock("@/lib/mcp/url-guard/is-blocked-url-sync", () => ({
-  isBlockedUrlSync: (url: string) => {
-    // Block internal addresses for test purposes
-    return (
-      url.includes("localhost") ||
-      url.includes("127.0.0.1") ||
-      url.includes("192.168.") ||
-      url.includes("10.0.") ||
-      url.includes("172.16.")
-    );
-  },
-}));
 
 // ---------------------------------------------------------------------------
 // createMcpServerSchema
@@ -68,27 +54,20 @@ describe("createMcpServerSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects localhost URL (blocked)", () => {
-    const result = createMcpServerSchema.safeParse({
-      name: "Remote",
+  it("accepts syntactically valid private/localhost URLs so server-side isBlockedUrl enforces ALLOW_PRIVATE_NETWORK_MCP", () => {
+    const localhost = createMcpServerSchema.safeParse({
+      name: "Local MCP",
       url: "http://localhost:3000/mcp",
       isPublic: false,
     });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe(
-        "URL points to a blocked or internal address",
-      );
-    }
-  });
+    expect(localhost.success).toBe(true);
 
-  it("rejects 127.0.0.1 URL (blocked)", () => {
-    const result = createMcpServerSchema.safeParse({
-      name: "Remote",
+    const loopback = createMcpServerSchema.safeParse({
+      name: "Loopback MCP",
       url: "http://127.0.0.1:8080/mcp",
       isPublic: false,
     });
-    expect(result.success).toBe(false);
+    expect(loopback.success).toBe(true);
   });
 
   it("rejects invalid headers JSON", () => {

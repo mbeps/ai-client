@@ -19,6 +19,7 @@ import { ok } from "@/lib/result/ok";
 import { assertWorkflowNodeReferencesUnchanged } from "@/lib/workflows/assert-node-references-unchanged";
 import { assertWorkflowAgentsOwned } from "@/lib/workflows/assert-workflow-agents-owned";
 import { assertWorkflowKbsOwned } from "@/lib/workflows/assert-workflow-kbs-owned";
+import { redactWorkflowForRole } from "@/lib/workflows/redact-workflow-for-role";
 import { syncWorkflowSchedules } from "@/lib/workflows/sync-workflow-schedules";
 import {
   buildDefaultWorkflowGraph,
@@ -50,6 +51,42 @@ function collectAllWorkflowSubagentIds(
     }
   }
   return Array.from(ids);
+}
+
+/**
+ * Restores stored raw `http_request` header values for non-owner saves after
+ * `assertWorkflowNodeReferencesUnchanged` has verified keys and sentinels match 1:1.
+ */
+function restoreStoredHttpHeaders(
+  existingNodes: WorkflowNode[],
+  nextNodes: WorkflowNode[],
+): WorkflowNode[] {
+  const existingHeadersById = new Map<
+    string,
+    Extract<WorkflowNode["data"], { kind: "http_request" }>["headers"]
+  >();
+  for (const node of existingNodes) {
+    if (node.data.kind === "http_request" && node.data.headers.length > 0) {
+      existingHeadersById.set(node.id, node.data.headers);
+    }
+  }
+  return nextNodes.map((node) => {
+    if (node.data.kind !== "http_request" || node.data.headers.length === 0) {
+      return node;
+    }
+    const storedHeaders = existingHeadersById.get(node.id);
+    /* v8 ignore next 3 -- assertWorkflowNodeReferencesUnchanged guarantees matching http_request headers */
+    if (!storedHeaders) {
+      return node;
+    }
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        headers: storedHeaders,
+      },
+    };
+  });
 }
 
 function buildWorkflowUpdateValues(
@@ -295,15 +332,18 @@ export async function updateWorkflowForUser(
         .select({ id: workflowEdge.id })
         .from(workflowEdge)
         .where(eq(workflowEdge.workflowId, updated.id));
+      const candidateNodes = isOwner
+        ? validated.nodes
+        : restoreStoredHttpHeaders(existingNodes, validated.nodes);
       const remapped = remapWorkflowGraphIds(
-        validated.nodes,
+        candidateNodes,
         validated.edges ?? [],
         {
           nodeIds: new Set(existingNodes.map((n) => n.id)),
           edgeIds: new Set(existingEdges.map((e) => e.id)),
         },
       );
-      const nextNodes = remapped.ok ? remapped.value.nodes : validated.nodes;
+      const nextNodes = remapped.ok ? remapped.value.nodes : candidateNodes;
       const nextEdges = remapped.ok
         ? remapped.value.edges
         : (validated.edges ?? []);
@@ -352,5 +392,5 @@ export async function updateWorkflowForUser(
     return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });
   }
 
-  return ok(row);
+  return ok(redactWorkflowForRole(row, isOwner).workflow);
 }

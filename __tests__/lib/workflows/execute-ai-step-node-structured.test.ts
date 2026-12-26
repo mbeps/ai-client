@@ -47,6 +47,8 @@ vi.mock("@/lib/workflows/ai-step-turn-outputs", () => ({
     stepArtifact: null,
     stepHasSpreadsheetMutations: false,
     activeWorkbookFilePath: null,
+    persistedAttachmentIds: [],
+    hasPersistedSpreadsheet: false,
     toolCalls: [{ toolCallId: "tc-1", toolName: "search", state: "result" }],
   }),
   classifyAiStepError: (err: unknown) => ({
@@ -241,18 +243,23 @@ describe("executeAiStepNode (structured output)", () => {
       vendor: "Acme",
     });
 
-    const res = await executeAiStepNode(makeParams());
+    const controller = new AbortController();
+    const res = await executeAiStepNode(
+      makeParams({ abortSignal: controller.signal }),
+    );
 
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
     expect(mockGenerateText).toHaveBeenCalledWith(
       expect.objectContaining({
         instructions: expect.stringContaining("total (number)"),
+        abortSignal: controller.signal,
       }),
     );
     expect(mockGenerateStructuredObject).toHaveBeenCalledTimes(1);
     expect(mockGenerateStructuredObject).toHaveBeenCalledWith(
       expect.objectContaining({
         prompt: expect.stringContaining("Found invoice from Acme for $42."),
+        abortSignal: controller.signal,
       }),
     );
     expect(mockGenerateStructuredObject).toHaveBeenCalledWith(
@@ -317,6 +324,8 @@ describe("executeAiStepNode (structured output)", () => {
       stepArtifact: null,
       stepHasSpreadsheetMutations: false,
       activeWorkbookFilePath: null,
+      persistedAttachmentIds: [],
+      hasPersistedSpreadsheet: false,
     });
     mockGenerateStructuredObject.mockResolvedValueOnce({ total: 1 });
 
@@ -355,6 +364,8 @@ describe("executeAiStepNode (structured output)", () => {
       stepArtifact: null,
       stepHasSpreadsheetMutations: false,
       activeWorkbookFilePath: null,
+      persistedAttachmentIds: [],
+      hasPersistedSpreadsheet: false,
     });
     mockGenerateStructuredObject.mockResolvedValueOnce({ total: 2 });
 

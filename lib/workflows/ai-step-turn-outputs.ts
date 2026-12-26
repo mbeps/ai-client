@@ -1,4 +1,6 @@
 import type { ModelMessage } from "ai";
+import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
+import { getExtension } from "@/lib/chat/downloads/download-type-inference";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
@@ -10,6 +12,37 @@ import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutati
 import type { StepTurnOutputs } from "@/types/lib/workflows/ai-step-turn-outputs";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
+
+const SPREADSHEET_EXTS = new Set(["xlsx", "xls", "csv", "ods"]);
+
+function extractPersistedFileMeta(
+  payload: unknown,
+): { attachmentId: string; filename?: string; mimeType?: string } | null {
+  const record = parsePersistedToolFileRef(payload);
+  if (!record) return null;
+  return {
+    attachmentId: record.attachmentId,
+    filename: typeof record.filename === "string" ? record.filename : undefined,
+    mimeType: typeof record.mimeType === "string" ? record.mimeType : undefined,
+  };
+}
+
+function isSpreadsheetFileMeta(meta: {
+  filename?: string;
+  mimeType?: string;
+}): boolean {
+  const mime = meta.mimeType?.toLowerCase() ?? "";
+  if (
+    mime.includes("spreadsheet") ||
+    mime.includes("excel") ||
+    mime === "text/csv" ||
+    mime === "application/vnd.oasis.opendocument.spreadsheet"
+  ) {
+    return true;
+  }
+  const ext = meta.filename ? getExtension(meta.filename) : undefined;
+  return Boolean(ext && SPREADSHEET_EXTS.has(ext.toLowerCase()));
+}
 
 /**
  * Emits realtime tool events and aggregates artifact/spreadsheet side effects for an AI step.
@@ -37,21 +70,15 @@ export async function collectStepTurnOutputs(params: {
   }>;
   toolSourceMap: Record<string, string>;
   nodeId: string;
-  initialWorkbookFilePath: string | null;
   emit: (data: WorkflowStreamEvent) => Promise<void> | void;
 }): Promise<StepTurnOutputs> {
-  const {
-    steps,
-    resumedResults,
-    toolSourceMap,
-    nodeId,
-    initialWorkbookFilePath,
-    emit,
-  } = params;
+  const { steps, resumedResults, toolSourceMap, nodeId, emit } = params;
 
   let stepHasSpreadsheetMutations = false;
-  let activeWorkbookFilePath = initialWorkbookFilePath;
+  let activeWorkbookFilePath: string | null = null;
   let stepArtifact: Record<string, unknown> | null = null;
+  let hasPersistedSpreadsheet = false;
+  const persistedAttachmentIdSet = new Set<string>();
   const toolCalls: ToolCallState[] = [];
 
   const inspectResult = (
@@ -62,6 +89,13 @@ export async function collectStepTurnOutputs(params: {
   ) => {
     if (isSpreadsheetMutationTool(toolName)) {
       stepHasSpreadsheetMutations = true;
+    }
+    const persistedMeta = extractPersistedFileMeta(payload);
+    if (persistedMeta) {
+      persistedAttachmentIdSet.add(persistedMeta.attachmentId);
+      if (isSpreadsheetFileMeta(persistedMeta)) {
+        hasPersistedSpreadsheet = true;
+      }
     }
     const extractedPath =
       extractUploadedFilePath(payload) ??
@@ -130,6 +164,8 @@ export async function collectStepTurnOutputs(params: {
     stepHasSpreadsheetMutations,
     activeWorkbookFilePath,
     stepArtifact,
+    persistedAttachmentIds: Array.from(persistedAttachmentIdSet),
+    hasPersistedSpreadsheet,
     toolCalls,
   };
 }

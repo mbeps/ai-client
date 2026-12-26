@@ -16,9 +16,10 @@ vi.mock("@/config/env", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue({}) }));
 
-// Mock URL guard
-vi.mock("@/lib/mcp/url-guard/is-blocked-url-sync", () => ({
-  isBlockedUrlSync: vi.fn().mockReturnValue(false),
+// Mock URL guard (async server-side SSRF check)
+const mockIsBlockedUrl = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock("@/lib/mcp/url-guard/is-blocked-url", () => ({
+  isBlockedUrl: mockIsBlockedUrl,
 }));
 
 // Setup chainable DB mock
@@ -27,7 +28,10 @@ const chainable = vi.hoisted(() => {
   for (const m of [
     "select",
     "from",
+    "innerJoin",
     "where",
+    "limit",
+    "for",
     "insert",
     "values",
     "update",
@@ -73,7 +77,9 @@ describe("mcp server personal actions", () => {
     for (const m of [
       "select",
       "from",
+      "innerJoin",
       "where",
+      "limit",
       "insert",
       "values",
       "update",
@@ -185,11 +191,20 @@ describe("mcp server personal actions", () => {
   });
 
   describe("toggleMcpServer", () => {
+    it("rejects invalid UUID", async () => {
+      const res = await toggleMcpServer("not-a-uuid");
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+      expect(chainable.update).not.toHaveBeenCalled();
+    });
+
     it("toggles personal server when owned by user", async () => {
-      const toggled = { id: "srv-1", enabled: false };
+      const toggled = { id: SRV_UUID_1, enabled: false };
       chainable.returning.mockResolvedValueOnce([toggled]);
 
-      const result = await toggleMcpServer("srv-1");
+      const result = await toggleMcpServer(SRV_UUID_1);
       expect(result).toEqual({
         ok: true,
         value: {
@@ -201,17 +216,18 @@ describe("mcp server personal actions", () => {
       });
     });
 
-    it("toggles installed community server and fetches source server info", async () => {
+    it("toggles installed community server only when source server is public", async () => {
       const toggledInstall = {
-        id: "inst-1",
-        serverId: "src-1",
+        id: INST_UUID_1,
+        serverId: SRC_UUID_1,
         headers: '{"tok":"sub"}',
         enabled: true,
+        alwaysOn: false,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       const sourceServer = {
-        id: "src-1",
+        id: SRC_UUID_1,
         userId: "author-user",
         name: "Community Tool",
         url: "https://example.com/community",
@@ -220,54 +236,63 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([]) // personal update
         .mockResolvedValueOnce([toggledInstall]); // install update
+      chainable.for.mockResolvedValueOnce([
+        { installId: INST_UUID_1, source: sourceServer },
+      ]);
 
-      chainable.then = (onFulfilled: any) => Promise.resolve([sourceServer]).then(onFulfilled);
-
-      const result = await toggleMcpServer("inst-1");
+      const result = await toggleMcpServer(INST_UUID_1);
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value).toMatchObject({
-          id: "src-1",
+          id: SRC_UUID_1,
           name: "Community Tool",
           enabled: true,
           isInstalled: true,
-          installId: "inst-1",
+          installId: INST_UUID_1,
+          headers: "[REDACTED]",
         });
       }
     });
 
-    it("throws Not Found when neither personal nor install row matches", async () => {
+    it("returns Not Found without mutating install when source server is missing or private", async () => {
+      chainable.returning.mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([]);
+
+      const res = await toggleMcpServer(MISSING_UUID);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("NOT_FOUND");
+        expect(res.error.message).toBe("Not Found");
+      }
+      expect(chainable.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns Not Found when install update races and returns empty", async () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([
+        { installId: INST_UUID_1, source: { id: SRC_UUID_1, userId: "a", name: "C", url: "https://x" } },
+      ]);
 
-      const res = await toggleMcpServer("unknown-id");
+      const res = await toggleMcpServer(INST_UUID_1);
       expect(res.ok).toBe(false);
       if (!res.ok) {
-        expect(res.error.message).toBe("Not Found");
-      }
-    });
-
-    it("throws Not Found when install row exists but underlying server is missing", async () => {
-      const toggledInstall = {
-        id: "inst-1",
-        serverId: "src-missing",
-      };
-      chainable.returning
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([toggledInstall]);
-
-      chainable.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
-
-      const res = await toggleMcpServer("inst-1");
-      expect(res.ok).toBe(false);
-      if (!res.ok) {
-        expect(res.error.message).toBe("Not Found");
+        expect(res.error.code).toBe("NOT_FOUND");
       }
     });
   });
 
   describe("toggleMcpServerAlwaysOn", () => {
+    it("rejects invalid UUID", async () => {
+      const res = await toggleMcpServerAlwaysOn("not-a-uuid");
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("INVALID_INPUT");
+      }
+      expect(chainable.update).not.toHaveBeenCalled();
+    });
+
     it("toggles an owned server and redacts its credentials", async () => {
       const toggled = {
         id: SRV_UUID_1,
@@ -292,21 +317,22 @@ describe("mcp server personal actions", () => {
       expect(chainable.update).toHaveBeenCalledTimes(1);
     });
 
-    it("returns Not Found when no owned server or installation matches", async () => {
-      chainable.returning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    it("returns Not Found without mutating install when no public install matches", async () => {
+      chainable.returning.mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([]);
 
       await expect(toggleMcpServerAlwaysOn(MISSING_UUID)).resolves.toEqual({
         ok: false,
         error: { code: "NOT_FOUND", message: "Not Found" },
       });
-      expect(chainable.update).toHaveBeenCalledTimes(2);
+      expect(chainable.update).toHaveBeenCalledTimes(1);
     });
 
-    it("returns Not Found when an installation has no source server", async () => {
-      chainable.returning
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: INST_UUID_1, serverId: SRC_UUID_1 }]);
-      chainable.then = (onFulfilled: any) => Promise.resolve([]).then(onFulfilled);
+    it("returns Not Found when install update races and returns empty", async () => {
+      chainable.returning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      chainable.for.mockResolvedValueOnce([
+        { installId: INST_UUID_1, source: { id: SRC_UUID_1, userId: "pub", name: "C", url: "https://x" } },
+      ]);
 
       await expect(toggleMcpServerAlwaysOn(INST_UUID_1)).resolves.toEqual({
         ok: false,
@@ -339,8 +365,9 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([toggledInstall]);
-      chainable.then = (onFulfilled: any) =>
-        Promise.resolve([sourceServer]).then(onFulfilled);
+      chainable.for.mockResolvedValueOnce([
+        { installId: INST_UUID_1, source: sourceServer },
+      ]);
 
       const result = await toggleMcpServerAlwaysOn(INST_UUID_1);
 
@@ -383,8 +410,12 @@ describe("mcp server personal actions", () => {
       chainable.returning
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([toggledInstall]);
-      chainable.then = (onFulfilled: any) =>
-        Promise.resolve([{ id: SRC_UUID_1, userId, name: "Community Tool", url: null }]).then(onFulfilled);
+      chainable.for.mockResolvedValueOnce([
+        {
+          installId: INST_UUID_1,
+          source: { id: SRC_UUID_1, userId, name: "Community Tool", url: "https://example.com" },
+        },
+      ]);
 
       const result = await toggleMcpServerAlwaysOn(SRC_UUID_1);
 
@@ -669,6 +700,36 @@ describe("mcp server personal actions", () => {
       if (!res.ok) {
         expect(res.error.message).toBe("Not Found");
       }
+    });
+
+    it("rejects blocked internal URLs in both createMcpServer and updateMcpServer via async isBlockedUrl", async () => {
+      mockIsBlockedUrl.mockResolvedValueOnce(true);
+      const createRes = await createMcpServer({
+        name: "Internal MCP",
+        url: "http://127.0.0.1:9999/mcp",
+        isPublic: false,
+      });
+      expect(createRes).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "URL points to a blocked or internal address",
+        }),
+      });
+
+      mockIsBlockedUrl.mockResolvedValueOnce(true);
+      const updateRes = await updateMcpServer(SRV_UUID_1, {
+        name: "Internal MCP",
+        url: "http://localhost:9999/mcp",
+        isPublic: false,
+      });
+      expect(updateRes).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "FORBIDDEN",
+          message: "URL points to a blocked or internal address",
+        }),
+      });
     });
   });
 });

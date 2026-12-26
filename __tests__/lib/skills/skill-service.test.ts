@@ -81,7 +81,9 @@ beforeEach(() => {
     return Promise.resolve(next ?? [row]);
   });
   chainable.returning.mockResolvedValue([row]);
-  chainable.orderBy.mockResolvedValue([row]);
+  chainable.orderBy.mockImplementation(() =>
+    Object.assign(Promise.resolve([row]), { limit: chainable.limit }),
+  );
   chainable.delete.mockReturnValue(chainable);
   chainable.where.mockReturnValue(chainable);
   mockListSharedRows.mockResolvedValue([]);

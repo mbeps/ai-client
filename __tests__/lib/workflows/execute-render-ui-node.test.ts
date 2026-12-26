@@ -295,4 +295,58 @@ describe("executeRenderUiNode", () => {
       state: {},
     });
   });
+
+  it("loads and touches UI templates under configOwnerId while persisting artifacts under acting userId", async () => {
+    const specObject = {
+      root: "card",
+      elements: { card: { type: "Card", props: {} } },
+      state: { ok: true },
+    };
+    mockFindEnabledUiTemplate.mockResolvedValueOnce({
+      id: "tpl-owner",
+      name: "owner-card",
+      description: "Owner template",
+      spec: JSON.stringify(specObject),
+      defaultState: {},
+    });
+    mockExpandTemplateSpec.mockReturnValueOnce({
+      ok: true,
+      spec: specObject,
+    });
+    mockPersistWorkflowArtifact.mockResolvedValueOnce({
+      outputAttachmentIds: ["att-actor"],
+      attachmentRow: { id: "att-actor" },
+    });
+
+    const result = await executeRenderUiNode({
+      runId: "run-shared",
+      nodeId: "node-ui",
+      nodeName: "Owner Card",
+      stepIndex: 1,
+      userId: "actor-user",
+      configOwnerId: "owner-user",
+      data: {
+        kind: "render_ui",
+        variableName: "ownerUi",
+        templateName: "owner-card",
+        stateBindings: [],
+      },
+      context: {},
+      currentOutputAttachmentIds: [],
+    });
+
+    expect(result.status).toBe("completed");
+    expect(mockFindEnabledUiTemplate).toHaveBeenCalledWith(
+      "owner-user",
+      "owner-card",
+    );
+    expect(mockTouchUiTemplatesLastUsed).toHaveBeenCalledWith("owner-user", [
+      "tpl-owner",
+    ]);
+    expect(mockPersistWorkflowArtifact).toHaveBeenCalledWith(
+      expect.anything(),
+      "actor-user",
+      "run-shared",
+    );
+  });
 });

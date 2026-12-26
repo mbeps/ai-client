@@ -23,7 +23,8 @@ vi.mock("@/lib/logger", () => ({
 
 import { consumeModelStream } from "@/lib/inngest/chat-response/chat-stream-consumer";
 import { createStreamEmitter } from "@/lib/inngest/chat-response/create-stream-emitter";
-import { DELTA_COALESCE_INTERVAL_MS } from "@/lib/inngest/chat-response/delta-coalesce-interval";
+
+const DELTA_COALESCE_INTERVAL_MS = 40;
 
 describe("chat-stream-consumer", () => {
   beforeEach(() => {

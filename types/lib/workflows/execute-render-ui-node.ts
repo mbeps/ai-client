@@ -8,6 +8,8 @@ export interface ExecuteRenderUiNodeParams {
   nodeName: string;
   stepIndex: number;
   userId: string;
+  /** Workflow owner whose UI templates are resolved. Defaults to `userId`. */
+  configOwnerId?: string;
   data: RenderUiNodeData;
   context: Record<string, unknown>;
   currentOutputAttachmentIds: string[];

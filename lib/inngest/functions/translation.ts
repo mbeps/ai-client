@@ -1,5 +1,6 @@
 import { streamText } from "ai";
 import { and, eq, ne } from "drizzle-orm";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { PROMPTS } from "@/config/prompts";
 import { db } from "@/drizzle/db";
 import { workflowTranslation } from "@/drizzle/schemas/workflow-schema";
@@ -9,6 +10,7 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
+import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { translationChannel } from "@/lib/inngest/translation-channel";
 import { getLogger } from "@/lib/logger";
 import { deleteObject } from "@/lib/storage/delete-object";
@@ -18,10 +20,6 @@ import type { TranslationStreamEvent } from "@/types/workflows/translation-strea
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
 const MAX_TRANSLATION_IMAGE_BYTES = 15 * 1024 * 1024;
-const TRANSLATION_LLM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
 
 const log = getLogger(["app", "inngest", "workflow", "translation"]);
 
@@ -111,6 +109,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
           and(
             eq(workflowTranslation.id, data.translationId),
             ne(workflowTranslation.status, "completed"),
+            ne(workflowTranslation.status, "failed"),
           ),
         );
       if (data.attachmentS3Key) {
@@ -148,6 +147,11 @@ export const executeTranslationWorkflow = inngest.createFunction(
         );
       }
     };
+
+    const abortHandle = executionAbortRegistry.register(
+      `translation:${translationId}`,
+      userId,
+    );
 
     try {
       const startedRows = await db
@@ -205,7 +209,8 @@ export const executeTranslationWorkflow = inngest.createFunction(
 
       const result = streamText({
         model: resolved.sdkProvider.chat(resolved.modelId),
-        timeout: TRANSLATION_LLM_TIMEOUT,
+        abortSignal: abortHandle.controller.signal,
+        timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
         headers: reasoningEffort
           ? { "x-ai-client-reasoning-effort": reasoningEffort }
           : undefined,
@@ -270,22 +275,32 @@ export const executeTranslationWorkflow = inngest.createFunction(
         },
       );
 
-      await db
+      const failedRows = await db
         .update(workflowTranslation)
         .set({
           status: "failed",
           errorMessage,
         })
-        .where(eq(workflowTranslation.id, translationId));
+        .where(
+          and(
+            eq(workflowTranslation.id, translationId),
+            ne(workflowTranslation.status, "failed"),
+          ),
+        )
+        .returning({ id: workflowTranslation.id });
 
-      await emit({
-        type: "error",
-        message: errorMessage,
-        code: appErr.code,
-      });
+      if (failedRows.length > 0) {
+        await emit({
+          type: "error",
+          message: errorMessage,
+          code: appErr.code,
+        });
+        throw error;
+      }
 
-      throw error;
+      return { success: false, cancelled: true, translationId };
     } finally {
+      abortHandle.release();
       if (attachmentS3Key) {
         await deleteObject(attachmentS3Key).catch((err) => {
           log.warn("Failed to delete temporary translation S3 image", {

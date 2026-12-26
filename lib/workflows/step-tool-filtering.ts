@@ -1,5 +1,9 @@
 import type { ToolSet } from "ai";
 import { ARTIFACT_TYPES } from "@/config/artifacts";
+import {
+  isInternalToolBlocked,
+  isToolBlockedByUserPolicy,
+} from "@/config/tool-approval";
 import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { registerManageSkillTool } from "@/lib/app-tools/register-manage-skill-tool";
 import { registerKnowledgebaseTool } from "@/lib/chat/register-knowledgebase-tool";
@@ -14,13 +18,16 @@ import {
 } from "@/lib/subagents/subagent-dispatch-helpers";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
+import { resolveWorkflowToolApprovalMap } from "@/lib/workflows/workflow-tool-approval";
 import type { Agent } from "@/types/agent/agent";
 import type { Attachment } from "@/types/db/chat-schema";
 import type { FilterStepToolsParams } from "@/types/lib/workflows/step-tool-filtering";
 import type { ResolvedProvider } from "@/types/provider/resolved-provider";
+import type { ToolPermissionMode } from "@/types/tool/approval";
 import type {
   AiStepNodeData,
   ArtifactCanvasType,
+  WorkflowApprovalConfig,
   WorkflowCanvasConfig,
 } from "@/types/workflows/workflow";
 
@@ -188,6 +195,7 @@ function isToolAllowed(
 
 function registerStepSubagentTool(params: {
   step: AiStepNodeData;
+  approvalConfig?: WorkflowApprovalConfig;
   allowedToolIds: Set<string>;
   linkedSubagents?: Agent[];
   resolvedProvider?: ResolvedProvider;
@@ -197,9 +205,15 @@ function registerStepSubagentTool(params: {
   filteredTools: ToolSet;
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
+  runToolRawNameMap?: Record<string, string>;
+  serverIdByName: Map<string, string>;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  autoApprovedMcpToolsByServer?: Record<string, string[]>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
 }): void {
   const {
     step,
+    approvalConfig,
     allowedToolIds,
     linkedSubagents,
     resolvedProvider,
@@ -209,12 +223,18 @@ function registerStepSubagentTool(params: {
     filteredTools,
     runToolSourceMap,
     runToolServerIdMap,
+    runToolRawNameMap,
+    serverIdByName,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
   } = params;
 
   const hasStepSubagents = Boolean(
     step.subagentIds && step.subagentIds.length > 0,
   );
   if (
+    isInternalToolBlocked("delegate_task", internalToolOverrides) ||
     !(
       allowedToolIds.has(INTERNAL_TOOL_IDS.DELEGATE_TASK) || hasStepSubagents
     ) ||
@@ -225,32 +245,105 @@ function registerStepSubagentTool(params: {
     return;
   }
 
+  const effectiveMode =
+    !step.toolApprovalMode || step.toolApprovalMode === "inherit"
+      ? (approvalConfig?.toolApprovalMode ?? "auto")
+      : step.toolApprovalMode;
+
   filteredTools.delegate_task = createSubagentDispatchTool({
     defaultModel: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
     availableTools: { ...filteredTools },
     allowedSubagents: linkedSubagents,
+    internalToolOverrides,
     resolveModelById: createSubagentModelResolver(userId),
-    buildIsolatedTools: (agent) =>
-      filterToolsForAgent(
-        Object.fromEntries(
-          Object.entries({ ...runMcpTools, ...filteredTools }).filter(
-            ([toolName]) =>
-              toolName !== "search_knowledge_base" &&
-              !(dryRun && isSpreadsheetMutationTool(toolName)),
-          ),
-        ),
+    buildIsolatedTools: (agent) => {
+      const resolveServerId = (toolName: string): string | undefined =>
+        runToolServerIdMap?.[toolName] ??
+        serverIdByName.get(runToolSourceMap[toolName]);
+
+      const candidateEntries = Object.entries({
+        ...runMcpTools,
+        ...filteredTools,
+      }).filter(
+        ([toolName]) =>
+          toolName !== "search_knowledge_base" &&
+          !(dryRun && isSpreadsheetMutationTool(toolName)) &&
+          !isToolBlockedByUserPolicy({
+            toolName,
+            source: runToolSourceMap[toolName],
+            serverId: resolveServerId(toolName),
+            rawName: runToolRawNameMap?.[toolName],
+            internalToolOverrides,
+            blockedMcpToolsByServer,
+          }),
+      );
+      const candidateTools = Object.fromEntries(candidateEntries);
+
+      const isolatedToolSourceMap: Record<string, string> = {
+        ...runToolSourceMap,
+      };
+      for (const internalTool of ["load_skill", "manage_skill"]) {
+        if (internalTool in candidateTools) {
+          isolatedToolSourceMap[internalTool] = "Internal";
+        }
+      }
+
+      const isolatedToolServerIdMap: Record<string, string> = {
+        ...runToolServerIdMap,
+      };
+      for (const [toolName] of candidateEntries) {
+        const resolvedServerId = resolveServerId(toolName);
+        if (resolvedServerId) {
+          isolatedToolServerIdMap[toolName] = resolvedServerId;
+        }
+      }
+
+      const isolated = filterToolsForAgent(
+        candidateTools,
         agent.tools,
         agent.knowledgebaseIds,
         {
-          toolSourceMap: runToolSourceMap,
-          toolServerIdMap: runToolServerIdMap,
+          toolSourceMap: isolatedToolSourceMap,
+          toolServerIdMap: isolatedToolServerIdMap,
         },
-      ),
+      );
+      if (effectiveMode !== "ask") {
+        return isolated;
+      }
+      // Workflow subagents execute inside a single step without pause/resume,
+      // so strip any tool requiring user approval (fail-closed).
+      const approvalMap = resolveWorkflowToolApprovalMap(
+        Object.keys(isolated),
+        step.toolApprovalMode,
+        approvalConfig ?? {
+          defaultReviewGate: "none",
+          toolApprovalMode: "ask",
+          autoApprovedTools: [],
+        },
+        isolatedToolSourceMap,
+        isolatedToolServerIdMap,
+        runToolRawNameMap,
+        {
+          internalToolOverrides,
+          autoApprovedMcpToolsByServer,
+          blockedMcpToolsByServer,
+        },
+      );
+      return Object.fromEntries(
+        Object.entries(isolated).filter(
+          ([toolName]) => approvalMap[toolName] !== "user-approval",
+        ),
+      );
+    },
     buildKnowledgebaseTools: (kbIds) =>
-      registerKnowledgebaseTool(kbIds, true, userId, {
-        model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
-        contextWindow: resolvedProvider.modelRow?.contextWindow ?? undefined,
-      }),
+      isInternalToolBlocked("search_knowledge_base", internalToolOverrides)
+        ? {}
+        : registerKnowledgebaseTool(kbIds, true, userId, {
+            model: resolvedProvider.sdkProvider.chat(resolvedProvider.modelId),
+            contextWindow:
+              resolvedProvider.modelRow?.contextWindow ?? undefined,
+            trustedConfigKbIds: kbIds,
+          }),
   });
 }
 
@@ -260,7 +353,6 @@ function buildStepToolMaps(params: {
   runToolSourceMap: Record<string, string>;
   runToolServerIdMap?: Record<string, string>;
   runToolRawNameMap?: Record<string, string>;
-  shouldPruneUploadFile: boolean;
 }) {
   const {
     filteredEntries,
@@ -268,7 +360,6 @@ function buildStepToolMaps(params: {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
-    shouldPruneUploadFile,
   } = params;
 
   const toolSourceMap = Object.fromEntries(
@@ -289,13 +380,6 @@ function buildStepToolMaps(params: {
     if (runToolRawNameMap?.[toolName]) {
       toolRawNameMap[toolName] = runToolRawNameMap[toolName];
     }
-  }
-
-  if (shouldPruneUploadFile && "upload_file" in filteredTools) {
-    delete filteredTools.upload_file;
-    delete toolSourceMap.upload_file;
-    delete toolServerIdMap.upload_file;
-    delete toolRawNameMap.upload_file;
   }
 
   return { toolSourceMap, toolServerIdMap, toolRawNameMap };
@@ -320,10 +404,12 @@ export function filterStepTools(params: FilterStepToolsParams): {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
     userId,
+    configOwnerId,
     skillCatalog,
-    activeWorkbookFilePath,
-    currentAttachmentRows,
     dryRun,
     linkedSubagents,
     resolvedProvider,
@@ -348,6 +434,24 @@ export function filterStepTools(params: FilterStepToolsParams): {
   ]);
 
   const filteredEntries = Object.entries(runMcpTools).filter(([toolName]) => {
+    const source = runToolSourceMap[toolName];
+    const resolvedServerId =
+      runToolServerIdMap?.[toolName] ?? serverIdByName.get(source);
+    const rawName = runToolRawNameMap?.[toolName];
+
+    // Enforce user blocklists before `isToolAllowed` (which short-circuits KB search).
+    if (
+      isToolBlockedByUserPolicy({
+        toolName,
+        source,
+        serverId: resolvedServerId,
+        rawName,
+        internalToolOverrides,
+        blockedMcpToolsByServer,
+      })
+    ) {
+      return false;
+    }
     if (dryRun && isSpreadsheetMutationTool(toolName)) {
       return false;
     }
@@ -359,25 +463,31 @@ export function filterStepTools(params: FilterStepToolsParams): {
     }
     return isToolAllowed(
       toolName,
-      runToolSourceMap[toolName],
+      source,
       stepServerNames,
       allowedToolIds,
-      runToolServerIdMap?.[toolName] ??
-        serverIdByName.get(runToolSourceMap[toolName]),
-      runToolRawNameMap?.[toolName],
+      resolvedServerId,
+      rawName,
     );
   });
 
+  const effectiveConfigOwnerId = configOwnerId ?? userId;
   const filteredTools = Object.fromEntries(filteredEntries);
-  if (skillCatalog.length > 0) {
+  if (
+    skillCatalog.length > 0 &&
+    !isInternalToolBlocked("load_skill", internalToolOverrides)
+  ) {
     Object.assign(
       filteredTools,
-      registerSkillTool(userId, {
+      registerSkillTool(effectiveConfigOwnerId, {
         agentId: step.agentId ?? undefined,
       }),
     );
   }
-  if (allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL)) {
+  if (
+    allowedToolIds.has(INTERNAL_TOOL_IDS.MANAGE_SKILL) &&
+    !isInternalToolBlocked("manage_skill", internalToolOverrides)
+  ) {
     Object.assign(
       filteredTools,
       registerManageSkillTool(userId, { deferLoading: false }),
@@ -386,6 +496,7 @@ export function filterStepTools(params: FilterStepToolsParams): {
 
   registerStepSubagentTool({
     step,
+    approvalConfig: workflowRow.approvalConfig,
     allowedToolIds,
     linkedSubagents,
     resolvedProvider,
@@ -395,6 +506,11 @@ export function filterStepTools(params: FilterStepToolsParams): {
     filteredTools,
     runToolSourceMap,
     runToolServerIdMap,
+    runToolRawNameMap,
+    serverIdByName,
+    internalToolOverrides,
+    autoApprovedMcpToolsByServer,
+    blockedMcpToolsByServer,
   });
 
   const maps = buildStepToolMaps({
@@ -403,11 +519,6 @@ export function filterStepTools(params: FilterStepToolsParams): {
     runToolSourceMap,
     runToolServerIdMap,
     runToolRawNameMap,
-    shouldPruneUploadFile: Boolean(
-      workflowRow.requiresFileUpload &&
-        activeWorkbookFilePath &&
-        currentAttachmentRows.length <= 1,
-    ),
   });
 
   return {
@@ -418,16 +529,12 @@ export function filterStepTools(params: FilterStepToolsParams): {
 }
 
 /**
- * Builds the file context prompt block for a workflow node from active staged workbooks or attachments.
+ * Builds the file context prompt block for a workflow node from current attachments.
  */
 export async function resolveStepFileContext(
-  activeWorkbookFilePath: string | null,
   currentAttachmentRows: Attachment[],
   userId: string,
 ): Promise<string> {
-  if (activeWorkbookFilePath) {
-    return `A staged file is already loaded in the MCP session for this run. Reuse this exact file path for subsequent tool operations: ${activeWorkbookFilePath}. Do not call upload_file again unless explicitly instructed to switch source files.`;
-  }
   if (currentAttachmentRows.length > 0) {
     const { fileContext } = await buildFileContext(
       currentAttachmentRows.map((r) => r.id),

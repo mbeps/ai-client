@@ -92,6 +92,11 @@ vi.mock("@/drizzle/db", () => {
       }
       if (table === kbDocument) {
         return {
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi
+              .fn()
+              .mockImplementation(() => Promise.resolve(mockDbData.kbDocs)),
+          }),
           where: vi
             .fn()
             .mockImplementation(() => Promise.resolve(mockDbData.kbDocs)),

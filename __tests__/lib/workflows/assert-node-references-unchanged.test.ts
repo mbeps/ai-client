@@ -509,4 +509,262 @@ describe("assertWorkflowNodeReferencesUnchanged", () => {
       value: true,
     });
   });
+
+  it("rejects adding, modifying, or removing webhook_trigger nodes and allows unchanged ones", () => {
+    const webhook: WorkflowNode = {
+      id: "wh-1",
+      type: "webhook_trigger",
+      name: "Webhook",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "webhook_trigger",
+        variableName: "webhook",
+        secretHeaderName: "X-Webhook-Secret",
+        samplePayload: "{}",
+      },
+    };
+
+    expect(assertWorkflowNodeReferencesUnchanged([], [webhook])).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Forbidden Fields: webhook_trigger",
+      },
+    });
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [webhook],
+        [
+          {
+            ...webhook,
+            data: {
+              ...(webhook.data as Extract<
+                WorkflowNode["data"],
+                { kind: "webhook_trigger" }
+              >),
+              secretHeaderName: "X-Other",
+            },
+          },
+        ],
+      ).ok,
+    ).toBe(false);
+    expect(assertWorkflowNodeReferencesUnchanged([webhook], []).ok).toBe(false);
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [
+          {
+            ...webhook,
+            data: {
+              kind: "webhook_trigger",
+              variableName: "webhook",
+              secretHeaderName: "",
+              samplePayload: "",
+            },
+          },
+        ],
+        [
+          {
+            ...webhook,
+            position: { x: 50, y: 50 },
+            data: {
+              kind: "webhook_trigger",
+              variableName: "webhook",
+            },
+          },
+        ],
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [
+          {
+            ...webhook,
+            data: {
+              kind: "webhook_trigger",
+              variableName: "webhook",
+            },
+          },
+        ],
+        [
+          {
+            ...webhook,
+            position: { x: 50, y: 50 },
+            data: {
+              kind: "webhook_trigger",
+              variableName: "webhook",
+              secretHeaderName: "",
+              samplePayload: "",
+            },
+          },
+        ],
+      ),
+    ).toEqual({ ok: true, value: true });
+  });
+
+  it("locks http_request headers and URL against non-owner mutation/deletion while allowing masked round-trips", async () => {
+    const { REDACTED_HEADER_VALUE } = await import(
+      "@/config/workflow-redaction"
+    );
+    const existingHttp: WorkflowNode = {
+      id: "http-1",
+      type: "http_request",
+      name: "API Call",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "http_request",
+        variableName: "api",
+        method: "POST",
+        url: "https://api.example.com/v1",
+        headers: [{ key: "Authorization", value: "Bearer real-secret" }],
+      },
+    };
+
+    // Valid masked round-trip succeeds (even if unrelated fields like name/position/method change)
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [existingHttp],
+        [
+          {
+            ...existingHttp,
+            name: "Renamed API Call",
+            position: { x: 25, y: 25 },
+            data: {
+              ...(existingHttp.data as Extract<
+                WorkflowNode["data"],
+                { kind: "http_request" }
+              >),
+              headers: [{ key: "Authorization", value: REDACTED_HEADER_VALUE }],
+            },
+          },
+        ],
+      ),
+    ).toEqual({ ok: true, value: true });
+
+    // Reject raw/modified header value
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [existingHttp],
+        [
+          {
+            ...existingHttp,
+            data: {
+              ...(existingHttp.data as Extract<
+                WorkflowNode["data"],
+                { kind: "http_request" }
+              >),
+              headers: [{ key: "Authorization", value: "Bearer guessed" }],
+            },
+          },
+        ],
+      ),
+    ).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Forbidden Fields: http_request headers",
+      },
+    });
+
+    // Reject URL change when headers exist (prevents exfiltration to attacker host)
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [existingHttp],
+        [
+          {
+            ...existingHttp,
+            data: {
+              ...(existingHttp.data as Extract<
+                WorkflowNode["data"],
+                { kind: "http_request" }
+              >),
+              url: "https://attacker.example.com",
+              headers: [{ key: "Authorization", value: REDACTED_HEADER_VALUE }],
+            },
+          },
+        ],
+      ).ok,
+    ).toBe(false);
+
+    // Reject adding/removing/renaming header keys
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [existingHttp],
+        [
+          {
+            ...existingHttp,
+            data: {
+              ...(existingHttp.data as Extract<
+                WorkflowNode["data"],
+                { kind: "http_request" }
+              >),
+              headers: [{ key: "X-Other", value: REDACTED_HEADER_VALUE }],
+            },
+          },
+        ],
+      ).ok,
+    ).toBe(false);
+    expect(
+      assertWorkflowNodeReferencesUnchanged(
+        [existingHttp],
+        [
+          {
+            ...existingHttp,
+            data: {
+              ...(existingHttp.data as Extract<
+                WorkflowNode["data"],
+                { kind: "http_request" }
+              >),
+              headers: [],
+            },
+          },
+        ],
+      ).ok,
+    ).toBe(false);
+
+    // Reject adding a new http_request with headers
+    expect(assertWorkflowNodeReferencesUnchanged([], [existingHttp])).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Forbidden Fields: http_request headers",
+      },
+    });
+
+    // Reject deleting an http_request with headers
+    expect(assertWorkflowNodeReferencesUnchanged([existingHttp], [])).toEqual({
+      ok: false,
+      error: {
+        code: ERROR_CODE.FORBIDDEN,
+        message: "Forbidden Fields: http_request headers",
+      },
+    });
+
+    // Allow deleting an http_request with no headers
+    const plainHttp: WorkflowNode = {
+      ...existingHttp,
+      data: {
+        ...(existingHttp.data as Extract<
+          WorkflowNode["data"],
+          { kind: "http_request" }
+        >),
+        headers: [],
+      },
+    };
+    expect(assertWorkflowNodeReferencesUnchanged([plainHttp], [])).toEqual({
+      ok: true,
+      value: true,
+    });
+
+    // Compares unchanged manual_trigger nodes cleanly (default branch)
+    const trigger: WorkflowNode = {
+      id: "t-1",
+      type: "manual_trigger",
+      name: "Start",
+      position: { x: 0, y: 0 },
+      data: { kind: "manual_trigger", variableName: "trigger" },
+    };
+    expect(assertWorkflowNodeReferencesUnchanged([trigger], [trigger])).toEqual(
+      { ok: true, value: true },
+    );
+  });
 });

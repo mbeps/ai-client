@@ -10,6 +10,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { redactWorkflowForRole } from "@/lib/workflows/redact-workflow-for-role";
 import { idField } from "@/schemas/shared-fields";
 import { renameWorkflowSchema } from "@/schemas/workflows/workflow";
 import type { WorkflowRow } from "@/types/db/workflow-schema";
@@ -59,6 +60,7 @@ export const renameWorkflow = defineAction(
       return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });
     }
 
-    return ok(updated);
+    const isOwner = accessRes.value.role === "owner";
+    return ok(redactWorkflowForRole(updated, isOwner).workflow);
   },
 );

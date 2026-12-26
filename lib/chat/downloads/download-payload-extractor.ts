@@ -1,3 +1,4 @@
+import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import {
   isEligibleDirectUrl,
   isStorageUrl,
@@ -110,19 +111,17 @@ function extractMimeCandidate(
 function extractPersistedFileRefItem(
   record: Record<string, unknown>,
 ): ExtractedPayloadItem | null {
-  if (record.s3Persisted !== true) return null;
-  if (typeof record.attachmentId !== "string" || !record.attachmentId.trim()) {
-    return null;
-  }
+  const parsed = parsePersistedToolFileRef(record);
+  if (!parsed) return null;
 
-  const title = findTitleInRecord(record);
+  const title = findTitleInRecord(parsed);
   const ext = getExtension(title || "");
   return {
-    attachmentId: record.attachmentId.trim(),
+    attachmentId: parsed.attachmentId,
     url: "",
     title,
-    size: extractSizeCandidate(record),
-    mimeType: extractMimeCandidate(record, ext),
+    size: extractSizeCandidate(parsed),
+    mimeType: extractMimeCandidate(parsed, ext),
   };
 }
 

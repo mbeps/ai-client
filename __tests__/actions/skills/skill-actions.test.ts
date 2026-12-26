@@ -302,6 +302,7 @@ describe("Agent Skill Server Actions", () => {
       });
       chainable.where
         .mockReturnValueOnce(chainable)
+        .mockReturnValueOnce(chainable)
         .mockResolvedValueOnce([{ name: "Alex" }]);
       chainable.limit.mockResolvedValueOnce([
         { ...SAMPLE_SKILL, userId: "owner-2" },
@@ -323,6 +324,7 @@ describe("Agent Skill Server Actions", () => {
         value: { role: "editor", ownerId: "owner-2" },
       });
       chainable.where
+        .mockReturnValueOnce(chainable)
         .mockReturnValueOnce(chainable)
         .mockResolvedValueOnce([]);
       chainable.limit.mockResolvedValueOnce([
@@ -682,23 +684,42 @@ describe("Agent Skill Server Actions", () => {
       });
     });
 
+    it("returns INVALID_INPUT for a malformed skill ID", async () => {
+      const res = await exportSkillZip("not-a-uuid");
+      expect(res).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "INVALID_INPUT",
+          message: "Invalid skill ID",
+        }),
+      });
+    });
+
+    it("propagates access error when requireAccess fails", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+
+      const res = await exportSkillZip(SKILL_ID);
+      expect(res).toEqual({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Not Found" },
+      });
+    });
+
     it("returns FORBIDDEN when a non-owner attempts to export a shared skill", async () => {
       mockRequireAccess.mockResolvedValueOnce({
         ok: true,
         value: { role: "editor", ownerId: "owner-2" },
       });
-      chainable.where
-        .mockReturnValueOnce(chainable)
-        .mockResolvedValueOnce([{ name: "Alex" }]);
-      chainable.limit.mockResolvedValueOnce([
-        { ...SAMPLE_SKILL, userId: "owner-2" },
-      ]);
 
       const res = await exportSkillZip(SKILL_ID);
       expect(res).toEqual({
         ok: false,
         error: { code: "FORBIDDEN", message: "Forbidden" },
       });
+      expect(chainable.select).not.toHaveBeenCalled();
     });
   });
 

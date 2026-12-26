@@ -43,8 +43,9 @@ vi.mock("@/actions/skills/get-skill", () => ({
 }));
 
 const mockListProviders = vi.fn();
+const mockListModels = vi.fn().mockResolvedValue({ ok: true, value: [] });
 vi.mock("@/actions/models/list-models", () => ({
-  listModels: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+  listModels: (...args: any[]) => mockListModels(...args),
 }));
 vi.mock("@/actions/providers/list-providers", () => ({
   listProviders: (...args: any[]) => mockListProviders(...args),
@@ -64,12 +65,18 @@ const mockLoadProjects = vi.fn().mockResolvedValue(true);
 const mockLoadAgents = vi.fn().mockResolvedValue(true);
 const mockLoadPrompts = vi.fn().mockResolvedValue(true);
 const mockLoadSkills = vi.fn().mockResolvedValue(true);
+const mockLoadKnowledgebases = vi.fn().mockResolvedValue(true);
 const mockLoadMcpServers = vi.fn().mockResolvedValue(true);
 const mockLoadPublicMcpServers = vi.fn().mockResolvedValue(true);
 const mockLoadWorkflows = vi.fn().mockResolvedValue(true);
 
 import { DynamicBreadcrumbs } from "@/components/shared/dynamic-breadcrumbs";
-import { clearHydrationState } from "@/lib/store/hydrated-resources";
+import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
+import {
+  clearHydrationState,
+  inFlightHydrations,
+} from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 describe("DynamicBreadcrumbs", () => {
@@ -91,6 +98,9 @@ describe("DynamicBreadcrumbs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearHydrationState();
+    invalidateProviderRegistryCache(undefined, { silent: true });
+    mockLoadKnowledgebases.mockResolvedValue(true);
+    mockListModels.mockResolvedValue({ ok: true, value: [] });
     useAppStore.setState({
       projects: [],
       agents: [],
@@ -108,6 +118,7 @@ describe("DynamicBreadcrumbs", () => {
           updatedAt: new Date(),
         },
       ],
+      knowledgebases: [],
       mcpServers: [],
       publicMcpServers: [],
       workflows: [],
@@ -116,6 +127,7 @@ describe("DynamicBreadcrumbs", () => {
       loadAgents: mockLoadAgents,
       loadPrompts: mockLoadPrompts,
       loadSkills: mockLoadSkills,
+      loadKnowledgebases: mockLoadKnowledgebases,
       loadMcpServers: mockLoadMcpServers,
       loadPublicMcpServers: mockLoadPublicMcpServers,
       loadWorkflows: mockLoadWorkflows,
@@ -329,5 +341,95 @@ describe("DynamicBreadcrumbs", () => {
     render(<DynamicBreadcrumbs />);
     await new Promise((r) => setTimeout(r, 20));
     expect(mockGetKnowledgebase).toHaveBeenCalledWith(errKbId);
+  });
+
+  it("reuses providerRegistryCacheStore for provider and model labels without redundant RPCs", async () => {
+    const providerId = "0bd3d31b-0d47-4811-952c-a8fca8323ca3";
+    const modelId = "1bd3d31b-0d47-4811-952c-a8fca8323ca4";
+    const now = Date.now();
+    providerRegistryCacheStore.cache.providers.data = [
+      { id: providerId, name: "Cached OpenRouter" },
+    ];
+    providerRegistryCacheStore.cache.providers.fetchedAt = now;
+    providerRegistryCacheStore.cache.providers.updatedAt = now;
+    providerRegistryCacheStore.cache.models.data = [
+      { id: modelId, label: "Cached Claude", modelId: "claude-4" },
+    ];
+    providerRegistryCacheStore.cache.models.fetchedAt = now;
+    providerRegistryCacheStore.cache.models.updatedAt = now;
+
+    mockPathname.mockReturnValue(`/settings/providers/${providerId}`);
+    const { rerender } = render(<DynamicBreadcrumbs />);
+    expect(await screen.findByText("Cached OpenRouter")).toBeDefined();
+    expect(mockListProviders).not.toHaveBeenCalled();
+
+    mockPathname.mockReturnValue(`/settings/models/${modelId}`);
+    rerender(<DynamicBreadcrumbs />);
+    expect(await screen.findByText("Cached Claude")).toBeDefined();
+    expect(mockListModels).not.toHaveBeenCalled();
+  });
+
+  it("skips fallback single-entity KB fetch while knowledgebases hydration is in flight", async () => {
+    const kbId = "99999999-9999-4999-8999-999999999999";
+    let resolveLoad!: (ok: boolean) => void;
+    mockLoadKnowledgebases.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    mockPathname.mockReturnValue(`/knowledgebases/${kbId}`);
+    render(<DynamicBreadcrumbs />);
+
+    expect(inFlightHydrations.has("knowledgebases")).toBe(true);
+    expect(mockGetKnowledgebase).not.toHaveBeenCalled();
+
+    useAppStore.setState({
+      knowledgebases: [
+        {
+          id: kbId,
+          userId: "u1",
+          name: "Hydrated KB",
+          description: null,
+          metadataModelId: null,
+          indexStatus: "ready",
+          lastIndexedAt: null,
+          documentCount: 0,
+          storageBytes: 0,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+    resolveLoad(true);
+
+    expect(await screen.findByText("Hydrated KB")).toBeDefined();
+    expect(mockGetKnowledgebase).not.toHaveBeenCalled();
+  });
+
+  it("populates cache on uncached model fetch and handles ok:false for providers and models without caching errors", async () => {
+    const modelId = "2bd3d31b-0d47-4811-952c-a8fca8323ca5";
+    const missingProviderId = "3bd3d31b-0d47-4811-952c-a8fca8323ca6";
+
+    // Uncached model fetch success (label empty -> falls back to modelId)
+    mockListModels.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: modelId, label: "", modelId: "gpt-fallback" }],
+    });
+    mockPathname.mockReturnValue(`/settings/models/${modelId}`);
+    const { rerender } = render(<DynamicBreadcrumbs />);
+    expect(await screen.findByText("gpt-fallback")).toBeDefined();
+    expect(mockListModels).toHaveBeenCalledTimes(1);
+
+    // Uncached provider ok: false -> logs error, does not cache
+    mockListProviders.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Provider list failed" },
+    });
+    mockPathname.mockReturnValue(`/settings/providers/${missingProviderId}`);
+    rerender(<DynamicBreadcrumbs />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(providerRegistryCacheStore.cache.providers.data).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ import {
 import { DynamicUIErrorBoundary } from "@/components/chat/generative-ui/dynamic-ui-error-boundary";
 import { GenerativeUIProvider } from "@/components/chat/generative-ui/generative-ui-context";
 import { generativeUIRegistry } from "@/components/chat/generative-ui/registry";
+import { clearHydrationState } from "@/lib/store/hydrated-resources";
 
 describe("DynamicUIBlock", () => {
   it("renders streaming skeleton when isStreaming and isUnclosed are true", () => {
@@ -1100,6 +1101,33 @@ describe("DynamicUIBlock", () => {
     unmountLate();
     resolveLate({ ok: false });
     await Promise.resolve();
+
+    // Template cache epoch invalidation: stale then/catch do not evict new session entries
+    let resolveStaleOk!: (v: unknown) => void;
+    let rejectStaleErr!: (e: Error) => void;
+    mockGetUiTemplateByName
+      .mockReturnValueOnce(new Promise((r) => { resolveStaleOk = r; }))
+      .mockReturnValueOnce(new Promise((_, rej) => { rejectStaleErr = rej; }));
+    const epochSpecOk = JSON.stringify({ $use: "epoch-ok-tpl" });
+    const epochSpecErr = JSON.stringify({ $use: "epoch-err-tpl" });
+    const uEpoch1 = render(<DynamicUIBlock rawSpec={epochSpecOk} />);
+    const uEpoch2 = render(<DynamicUIBlock rawSpec={epochSpecErr} />);
+    clearHydrationState();
+    resolveStaleOk({ ok: false });
+    rejectStaleErr(new Error("stale err"));
+    await Promise.resolve();
+    await Promise.resolve();
+    const callsBeforeReload = mockGetUiTemplateByName.mock.calls.length;
+    mockGetUiTemplateByName.mockResolvedValueOnce({ ok: false });
+    const uEpoch3 = render(<DynamicUIBlock rawSpec={epochSpecOk} />);
+    await waitFor(() =>
+      expect(mockGetUiTemplateByName).toHaveBeenCalledTimes(
+        callsBeforeReload + 1,
+      ),
+    );
+    uEpoch1.unmount();
+    uEpoch2.unmount();
+    uEpoch3.unmount();
 
     // Snapshot fallback hit and miss
     const snapSpec = JSON.stringify({ $use: "snap-tpl" });

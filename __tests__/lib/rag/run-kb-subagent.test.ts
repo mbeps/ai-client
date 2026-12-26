@@ -1163,7 +1163,7 @@ describe("runKbSubagent", () => {
     expect(res.relatedDocuments).toHaveLength(2);
     expect(mockGenerateText).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 180_000, stepMs: 260_000 },
       }),
     );
   });

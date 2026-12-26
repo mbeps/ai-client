@@ -197,6 +197,31 @@ describe("Project Server Actions", () => {
       expect(chainable.update).toHaveBeenCalledTimes(2);
       expect(chainable.delete).toHaveBeenCalled();
     });
+
+    it("returns deletedCount 0 for an empty ID array", async () => {
+      const result = await deleteProject([]);
+      expect(result).toEqual({ ok: true, value: { deletedCount: 0 } });
+      expect(chainable.transaction).not.toHaveBeenCalled();
+    });
+
+    it("returns INVALID_INPUT for malformed IDs", async () => {
+      const result = await deleteProject(["not-a-uuid"]);
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+    });
+
+    it("returns NOT_FOUND when no owned projects match", async () => {
+      chainable.returning.mockResolvedValueOnce([]);
+
+      const result = await deleteProject([PROJECT_ID]);
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
+      expect(chainable.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("listProjects", () => {
@@ -215,6 +240,45 @@ describe("Project Server Actions", () => {
 
       const result = await renameProject(PROJECT_ID, "Renamed Project");
       expect(result).toEqual({ ok: true, value: renamed });
+    });
+
+    it("returns INVALID_INPUT for malformed project ID", async () => {
+      const result = await renameProject("not-a-uuid", "Renamed Project");
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+    });
+
+    it("returns INVALID_INPUT for invalid project name", async () => {
+      const result = await renameProject(PROJECT_ID, "");
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "INVALID_INPUT" }),
+      });
+    });
+
+    it("propagates access error when requireAccess fails", async () => {
+      mockRequireAccess.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+
+      const result = await renameProject(PROJECT_ID, "Renamed Project");
+      expect(result).toEqual({
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Forbidden" },
+      });
+    });
+
+    it("returns NOT_FOUND when project row is missing on update", async () => {
+      chainable.returning.mockResolvedValueOnce([]);
+
+      const result = await renameProject(PROJECT_ID, "Renamed Project");
+      expect(result).toEqual({
+        ok: false,
+        error: expect.objectContaining({ code: "NOT_FOUND" }),
+      });
     });
   });
 

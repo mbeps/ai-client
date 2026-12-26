@@ -34,12 +34,25 @@ import {
   hashUiSpecFence,
   parseTemplateRef,
 } from "@/lib/generative-ui/template-utils";
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { cn } from "@/lib/utils";
 import type { DynamicUIBlockProps } from "@/types/components/chat/generative-ui/dynamic-ui-block";
 import type { ParseSpecResult } from "@/types/lib/generative-ui/parse-spec";
 import type { UiTemplateItem } from "@/types/ui-template/ui-template";
 
+// ponytail: lazily cleared on hydration epoch mismatch instead of being imported by
+// `resetClientState()`, keeping `@json-render/react` out of the authenticated layout bundle.
+let liveTemplateCacheEpoch = getHydrationEpoch();
 const liveTemplateCache = new Map<string, Promise<UiTemplateItem | null>>();
+
+function syncTemplateCacheEpoch(): number {
+  const epoch = getHydrationEpoch();
+  if (epoch !== liveTemplateCacheEpoch) {
+    liveTemplateCache.clear();
+    liveTemplateCacheEpoch = epoch;
+  }
+  return epoch;
+}
 
 /**
  * Clears the client-side live template fallback cache after template edits or deletes.
@@ -49,12 +62,16 @@ export function clearUiTemplateLiveCache(): void {
 }
 
 function fetchTemplateCached(slug: string): Promise<UiTemplateItem | null> {
+  const epoch = syncTemplateCacheEpoch();
   const existing = liveTemplateCache.get(slug);
   if (existing) {
     return existing;
   }
   const request = getUiTemplateByName(slug)
     .then((result) => {
+      if (getHydrationEpoch() !== epoch) {
+        return null;
+      }
       if (!result.ok) {
         liveTemplateCache.delete(slug);
         return null;
@@ -62,7 +79,9 @@ function fetchTemplateCached(slug: string): Promise<UiTemplateItem | null> {
       return result.value;
     })
     .catch(() => {
-      liveTemplateCache.delete(slug);
+      if (getHydrationEpoch() === epoch) {
+        liveTemplateCache.delete(slug);
+      }
       return null;
     });
   liveTemplateCache.set(slug, request);

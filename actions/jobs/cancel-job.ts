@@ -13,6 +13,7 @@ import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { cancelInngestRun } from "@/lib/inngest/run-service/cancel-inngest-run";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
@@ -97,6 +98,7 @@ export const cancelJob = defineAction(
         });
       }
 
+      executionAbortRegistry.abort(`workflow:${options.workflowRunId}`);
       await inngest.send({
         name: "workflows/run.cancel",
         data: { runId: options.workflowRunId },
@@ -127,6 +129,7 @@ export const cancelJob = defineAction(
         });
       }
 
+      executionAbortRegistry.abort(`translation:${options.translationId}`);
       await inngest.send({
         name: "workflows/translate.cancel",
         data: { translationId: options.translationId },

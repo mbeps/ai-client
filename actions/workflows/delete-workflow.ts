@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
+import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { getLogger } from "@/lib/logger";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -39,52 +40,55 @@ export const deleteWorkflow = defineAction(
     }
 
     const outcome = await db.transaction(async (tx) => {
+      // Assert ownership before querying or cascading collaborator artifacts.
+      const [owned] = await tx
+        .select({ id: workflow.id })
+        .from(workflow)
+        .where(and(eq(workflow.id, id), eq(workflow.userId, session.user.id)))
+        .for("update");
+
+      if (!owned) {
+        return null;
+      }
+
       const chatKeys = await tx
         .selectDistinct({ key: attachment.key })
         .from(attachment)
         .innerJoin(message, eq(attachment.messageId, message.id))
         .innerJoin(chat, eq(message.chatId, chat.id))
-        .where(and(eq(chat.workflowId, id), eq(chat.userId, session.user.id)));
+        .where(eq(chat.workflowId, id));
 
       const runs = await tx
         .select({ id: workflowRun.id, status: workflowRun.status })
         .from(workflowRun)
-        .where(
-          and(
-            eq(workflowRun.workflowId, id),
-            eq(workflowRun.userId, session.user.id),
-          ),
-        );
+        .where(eq(workflowRun.workflowId, id));
 
-      let runKeys: string[] = [];
-      if (runs.length > 0) {
-        const deletedRunAtts = await tx
-          .delete(attachment)
-          .where(
-            and(
-              inArray(
-                attachment.workflowRunId,
-                runs.map((r) => r.id),
-              ),
-              eq(attachment.userId, session.user.id),
-            ),
-          )
-          .returning({ key: attachment.key });
-        runKeys = deletedRunAtts.map((a) => a.key);
-      }
+      const runKeys =
+        runs.length > 0
+          ? await tx
+              .selectDistinct({ key: attachment.key })
+              .from(attachment)
+              .where(
+                inArray(
+                  attachment.workflowRunId,
+                  runs.map((r) => r.id),
+                ),
+              )
+          : [];
 
-      const deleted = await tx
+      // Cascades nodes, edges, runs, builder chats, messages, and attachments.
+      const [deleted] = await tx
         .delete(workflow)
         .where(and(eq(workflow.id, id), eq(workflow.userId, session.user.id)))
         .returning({ id: workflow.id });
 
-      if (deleted.length === 0) {
+      if (!deleted) {
         return null;
       }
 
       return {
-        id: deleted[0].id,
-        keys: [...chatKeys.map((k) => k.key), ...runKeys],
+        id: deleted.id,
+        keys: [...chatKeys.map((k) => k.key), ...runKeys.map((k) => k.key)],
         activeRunIds: runs
           .filter((r) => ACTIVE_RUN_STATUSES.has(r.status))
           .map((r) => r.id),
@@ -96,6 +100,9 @@ export const deleteWorkflow = defineAction(
     }
 
     if (outcome.activeRunIds.length > 0) {
+      for (const runId of outcome.activeRunIds) {
+        executionAbortRegistry.abort(`workflow:${runId}`);
+      }
       await inngest
         .send(
           outcome.activeRunIds.map((runId) => ({

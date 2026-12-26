@@ -28,9 +28,8 @@ export default defineConfig({
         "**/migrations/**",
         "app/**",
         "components/**",
-        "types/**", // irrelevant 
+        "types/**", // irrelevant
         "scripts/**",
-        "proxy.ts",
         "lib/auth/auth.ts",
         "lib/auth/client.ts",
       ],

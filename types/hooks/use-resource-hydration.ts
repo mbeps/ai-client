@@ -8,6 +8,7 @@ export type HydratableResource =
   | "agents"
   | "prompts"
   | "skills"
+  | "knowledgebases"
   | "mcpServers"
   | "publicMcpServers"
   | "workflows"

@@ -4,11 +4,11 @@ import {
   findMatchingAssistantMessage,
   handleSyncError,
   hasValidSyncTarget,
-  isAccessOrNotFoundError,
   isChatInStore,
   resolveSyncTargetParentId,
 } from "@/hooks/chat/stream/use-stream-db-sync";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 const mockLogError = vi.hoisted(() => vi.fn());

@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   executeToolDownloadFallback,
+  MAX_FALLBACK_DOWNLOADS_PER_TURN,
+} from "@/lib/chat/tool-download-fallback";
+import {
   isFileProducerOrMutationTool,
   isInternalNonProducerTool,
   isStagingTool,
   isToolErrorResult,
-  MAX_FALLBACK_DOWNLOADS_PER_TURN,
-} from "@/lib/chat/tool-download-fallback";
+} from "@/lib/chat/downloads/tool-name-classifiers";
 import { extractMessageDownloads } from "@/lib/chat/extract-message-downloads";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 import type { Message } from "@/types/message/message";

@@ -1,11 +1,14 @@
 "use server";
 
-import { getSkill } from "@/actions/skills/get-skill";
+import { z } from "zod";
+import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { createSkillZip } from "@/lib/skills/create-skill-zip";
+import { getSkillForUser } from "@/lib/skills/skill-crud-service";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -20,15 +23,39 @@ export const exportSkillZip = defineAction(
   async (
     skillId: string,
   ): Promise<Result<{ filename: string; base64: string }, CommonError>> => {
-    const skillRes = await getSkill(skillId);
-    if (!skillRes.ok) {
-      return skillRes;
+    const session = await requireSession();
+    const validatedId = z.uuid().safeParse(skillId);
+    if (!validatedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid skill ID",
+      });
     }
-    const skill = skillRes.value;
-    if (skill.access && skill.access.role !== "owner") {
+
+    const accessRes = await requireAccess(
+      session.user.id,
+      "skill",
+      validatedId.data,
+      "read",
+    );
+    if (!accessRes.ok) {
+      return accessRes;
+    }
+    if (accessRes.value.role !== "owner") {
       return fail({
         code: ERROR_CODE.FORBIDDEN,
         message: "Forbidden",
+      });
+    }
+
+    const skill = await getSkillForUser(
+      accessRes.value.ownerId,
+      validatedId.data,
+    );
+    if (!skill) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Not Found",
       });
     }
 

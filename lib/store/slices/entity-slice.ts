@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { listAgents } from "@/actions/agents/list-agents";
+import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 import { discoverAllPrompts } from "@/actions/mcp/discover-all-prompts";
 import { listMcpServers } from "@/actions/mcp-servers/list-mcp-servers";
 import { listPublicMcpServers } from "@/actions/mcp-servers/list-public-mcp-servers";
@@ -100,6 +101,7 @@ type EntitySlice = Pick<
   | "agents"
   | "prompts"
   | "skills"
+  | "knowledgebases"
   | "memories"
   | "userSettings"
   | "mcpServers"
@@ -113,6 +115,7 @@ type EntitySlice = Pick<
   | "deleteAgent"
   | "loadPrompts"
   | "loadSkills"
+  | "loadKnowledgebases"
   | "loadMemories"
   | "addMemory"
   | "updateMemory"
@@ -139,6 +142,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
   agents: [],
   prompts: [],
   skills: [],
+  knowledgebases: [],
   memories: [],
   userSettings: null,
   mcpServers: [],
@@ -410,6 +414,13 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
     updatedAt: new Date(row.updatedAt),
   })),
 
+  loadKnowledgebases: createEntityLoader(
+    set,
+    "knowledgebases",
+    listKnowledgebases,
+    (row) => row,
+  ),
+
   loadMcpServers: createEntityLoader(
     set,
     "mcpServers",
@@ -480,6 +491,7 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       agents: [],
       prompts: [],
       skills: [],
+      knowledgebases: [],
       memories: [],
       mcpServers: [],
       publicMcpServers: [],

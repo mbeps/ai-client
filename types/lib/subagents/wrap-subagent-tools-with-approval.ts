@@ -20,6 +20,7 @@ export interface WrapSubagentToolsWithApprovalParams {
     approvals: PendingApproval[],
     round: number,
   ) => Promise<void>;
+  onApprovalTimeout?: (approvals: PendingApproval[]) => Promise<void>;
   getNextRound: () => number;
   maxRounds: number;
   refreshApprovalMap?: () => Promise<ToolApprovalMap>;

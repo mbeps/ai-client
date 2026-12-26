@@ -16,6 +16,7 @@ vi.mock("@/lib/mcp/discover-tools-and-resources", () => ({
 }));
 
 import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
+import { encrypt } from "@/lib/encryption/encrypt";
 
 const SRV_UUID_1 = "11111111-1111-4111-8111-111111111111";
 const SRV_UUID_DISABLED = "22222222-2222-4222-8222-222222222222";
@@ -96,7 +97,7 @@ describe("discoverMcpServerTools", () => {
       name: "Test Server",
       url: "http://localhost:8080/sse",
       type: "sse",
-      headers: JSON.stringify({ Authorization: "Bearer server-token" }),
+      headers: encrypt(JSON.stringify({ Authorization: "Bearer server-token" })),
       enabled: true,
       isPublic: false,
     };
@@ -144,7 +145,7 @@ describe("discoverMcpServerTools", () => {
     };
     const installRow = {
       enabled: true,
-      headers: JSON.stringify({ "X-Custom": "install-header" }),
+      headers: encrypt(JSON.stringify({ "X-Custom": "install-header" })),
     };
 
     const mockSelectServer = {

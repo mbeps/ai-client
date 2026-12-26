@@ -72,12 +72,18 @@ export async function handleStepArtifactOutput(
     emit,
   } = params;
 
-  let currentOutputIds = [...currentOutputAttachmentIds];
+  let currentOutputIds = Array.from(
+    new Set([
+      ...currentOutputAttachmentIds,
+      ...(params.persistedAttachmentIds ?? []),
+    ]),
+  );
   let currentRows = [...currentAttachmentRows];
   let currentWorkbookPath = activeWorkbookFilePath;
   let artifact = stepArtifact;
-  let stepOutputAttachmentId: string | undefined;
-  let stepPersistedSpreadsheetOutput = false;
+  let stepOutputAttachmentId: string | undefined =
+    params.persistedAttachmentIds?.at(-1);
+  let stepPersistedSpreadsheetOutput = Boolean(params.hasPersistedSpreadsheet);
 
   const hasValidArtifact =
     artifact !== null &&
@@ -100,7 +106,6 @@ export async function handleStepArtifactOutput(
         stepArtifact: artifact,
         currentOutputAttachmentIds: currentOutputIds,
         currentAttachmentRows: currentRows,
-        activeWorkbookFilePath: currentWorkbookPath,
       };
     }
     if (persistResult.persisted) {
@@ -153,7 +158,6 @@ export async function handleStepArtifactOutput(
       stepArtifact: artifact,
       currentOutputAttachmentIds: currentOutputIds,
       currentAttachmentRows: currentRows,
-      activeWorkbookFilePath: currentWorkbookPath,
     };
   }
 
@@ -163,6 +167,5 @@ export async function handleStepArtifactOutput(
     stepOutputAttachmentId,
     currentOutputAttachmentIds: currentOutputIds,
     currentAttachmentRows: currentRows,
-    activeWorkbookFilePath: currentWorkbookPath,
   };
 }

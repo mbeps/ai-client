@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { encrypt } from "@/lib/encryption/encrypt";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
 const isBlockedUrlMock = vi.hoisted(() => vi.fn().mockResolvedValue(false));
@@ -92,8 +93,8 @@ describe("McpOAuthProvider", () => {
       id: "c-1",
       userId: "user-1",
       serverId: "srv-oauth",
-      accessToken: "plain-acc-tok",
-      refreshToken: "plain-ref-tok",
+      accessToken: encrypt("plain-acc-tok"),
+      refreshToken: encrypt("plain-ref-tok"),
       tokenType: "Bearer",
       scope: "read write",
       accessTokenExpiresAt: new Date(Date.now() + 60000),
@@ -145,7 +146,7 @@ describe("McpOAuthProvider", () => {
     expect(mockDb.insert).toHaveBeenCalled();
 
     mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValue({
-      codeVerifier: "my-verifier",
+      codeVerifier: encrypt("my-verifier"),
     });
     const verifier = await provider.codeVerifier();
     expect(verifier).toBe("my-verifier");
@@ -306,7 +307,7 @@ describe("McpOAuthProvider", () => {
 
       // 3. tokens(): cred has accessToken, but no expiresAt, no refreshToken, no tokenType, no scope
       mockDb.query.mcpOAuthCredential.findFirst.mockResolvedValueOnce({
-        accessToken: "bare-token",
+        accessToken: encrypt("bare-token"),
         tokenType: null,
         refreshToken: null,
         scope: null,

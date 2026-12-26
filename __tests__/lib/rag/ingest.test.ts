@@ -5,7 +5,12 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
-import { ingestDocument, syncKnowledgebaseIndexStatus } from "@/lib/rag/ingest";
+import {
+  ingestDocument,
+  ingestDocumentExtractStage,
+  ingestDocumentFinalizeStage,
+  syncKnowledgebaseIndexStatus,
+} from "@/lib/rag/ingest";
 
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
@@ -24,8 +29,26 @@ vi.mock("@/lib/storage/s3-instance", () => ({
 }));
 
 const ingestDocumentPipelineMock = vi.hoisted(() => vi.fn());
+const runExtractAndEmbedStageMock = vi.hoisted(() => vi.fn());
+const runMetadataAndFinalizeStageMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/ingest-pipeline", () => ({
   ingestDocumentPipeline: ingestDocumentPipelineMock,
+  runExtractAndEmbedStage: runExtractAndEmbedStageMock,
+  runMetadataAndFinalizeStage: runMetadataAndFinalizeStageMock,
+}));
+
+const deletePointsByDocumentIdMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/rag/qdrant/delete-points-by-document-id", () => ({
+  deletePointsByDocumentId: deletePointsByDocumentIdMock,
+}));
+
+const deleteObjectMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+);
+vi.mock("@/lib/storage/delete-object", () => ({
+  deleteObject: deleteObjectMock,
 }));
 
 const isRateLimitErrorMock = vi.hoisted(() => vi.fn());
@@ -232,7 +255,7 @@ describe("ingestDocument", () => {
     );
   });
 
-  it("ingests document successfully and keeps knowledgebase indexing when other in-flight docs remain", async () => {
+  it("ingests document successfully and leaves knowledgebase status untouched when other in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -261,14 +284,19 @@ describe("ingestDocument", () => {
     await ingestDocument("doc-1", "user-1");
 
     expect(ingestDocumentPipelineMock).toHaveBeenCalledOnce();
-    expect(chainableUpdate.set).toHaveBeenCalledWith(
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({
         indexStatus: "indexing",
       }),
     );
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexStatus: "ready",
+      }),
+    );
   });
 
-  it("handles rate limit error and keeps knowledgebase indexing when in-flight docs remain", async () => {
+  it("handles rate limit error and skips knowledgebase update when in-flight docs remain", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -306,9 +334,9 @@ describe("ingestDocument", () => {
         status: "failed",
       }),
     );
-    expect(chainableUpdate.set).toHaveBeenCalledWith(
+    expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({
-        indexStatus: "indexing",
+        indexStatus: expect.anything(),
       }),
     );
   });
@@ -447,5 +475,183 @@ describe("ingestDocument", () => {
         },
       }),
     );
+  });
+
+  describe("ingestDocumentExtractStage & ingestDocumentFinalizeStage", () => {
+    const sampleDoc = {
+      id: "doc-s1",
+      kbId: "kb-1",
+      userId: "user-1",
+      name: "doc.pdf",
+      s3Key: "kb/doc.pdf",
+      mimeType: "application/pdf",
+    };
+    const stageOutput = {
+      deleted: false as const,
+      ragMode: "hybrid" as const,
+      chunkCount: 2,
+      tokenCount: 10,
+      truncated: false,
+      metadataSample: "[Chunk 0]\nhello",
+      deterministicToc: [],
+      deterministicDocType: "general" as const,
+      deterministicSummary: "hello",
+    };
+
+    it("throws NonRetriableError when document is missing in extract stage", async () => {
+      dbMock.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([]),
+      });
+
+      await expect(
+        ingestDocumentExtractStage("missing-doc", "user-1"),
+      ).rejects.toBeInstanceOf(NonRetriableError);
+    });
+
+    it("runs extract stage cleanly and handles failures via handleIngestFailure", async () => {
+      const chainableUpdate = {
+        set: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(undefined),
+      };
+      dbMock.update.mockReturnValue(chainableUpdate);
+      dbMock.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([sampleDoc]),
+      });
+      s3ClientMock.send.mockResolvedValue({
+        Body: createMockS3Body(new Uint8Array([1, 2])),
+      });
+      runExtractAndEmbedStageMock.mockImplementationOnce(
+        async (_doc, _buf, _uid, _kbName, onStepChange) => {
+          onStepChange?.("embedding");
+          return stageOutput;
+        },
+      );
+
+      await expect(
+        ingestDocumentExtractStage("doc-s1", "user-1"),
+      ).resolves.toEqual(stageOutput);
+
+      // Failure path with default options
+      dbMock.select
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockResolvedValue([sampleDoc]),
+        })
+        .mockReturnValue({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        });
+      runExtractAndEmbedStageMock.mockRejectedValueOnce(new Error("S3 boom"));
+      isRateLimitErrorMock.mockReturnValue(false);
+
+      await expect(
+        ingestDocumentExtractStage("doc-s1", "user-1"),
+      ).rejects.toThrow("S3 boom");
+    });
+
+    it("skips finalize stage when doc was deleted and runs finalize + error handling when present", async () => {
+      // Missing doc -> cleans Qdrant points, OCR sidecar, syncs KB status, returns { deleted: true }
+      dbMock.select
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockResolvedValue([]),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        });
+      const chainableDeleteSyncUpdate = {
+        set: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(undefined),
+      };
+      dbMock.update.mockReturnValue(chainableDeleteSyncUpdate);
+      deletePointsByDocumentIdMock.mockRejectedValueOnce(new Error("Qdrant down"));
+      deleteObjectMock.mockRejectedValueOnce("non-error sidecar failure");
+      await expect(
+        ingestDocumentFinalizeStage("doc-gone", "user-1", stageOutput, {
+          kbId: "kb-1",
+          s3Key: "kb/doc.pdf",
+        }),
+      ).resolves.toEqual({ deleted: true });
+      expect(deletePointsByDocumentIdMock).toHaveBeenCalledWith("doc-gone");
+      expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc.pdf.extracted.md");
+      expect(runMetadataAndFinalizeStageMock).not.toHaveBeenCalled();
+
+      // Missing doc with non-Error Qdrant failure and Error sidecar failure (no kbId/options.s3Key)
+      dbMock.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([]),
+      });
+      deletePointsByDocumentIdMock.mockRejectedValueOnce("qdrant string");
+      deleteObjectMock.mockRejectedValueOnce(new Error("S3 sidecar fail"));
+      await expect(
+        ingestDocumentFinalizeStage("doc-gone-2", "user-1", {
+          ...stageOutput,
+          s3Key: "kb/doc2.pdf",
+        }),
+      ).resolves.toEqual({ deleted: true });
+      expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc2.pdf.extracted.md");
+
+      // Missing doc with neither options.s3Key nor stage.s3Key skips sidecar deletion
+      dbMock.select.mockReturnValueOnce({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([]),
+      });
+      deletePointsByDocumentIdMock.mockResolvedValueOnce(undefined);
+      await expect(
+        ingestDocumentFinalizeStage("doc-gone-3", "user-1", stageOutput),
+      ).resolves.toEqual({ deleted: true });
+      expect(deleteObjectMock).toHaveBeenCalledTimes(2);
+
+      // Success path
+      const chainableUpdate = {
+        set: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue(undefined),
+      };
+      dbMock.update.mockReturnValue(chainableUpdate);
+      dbMock.select
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockResolvedValue([sampleDoc]),
+        })
+        .mockReturnValue({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        });
+      runMetadataAndFinalizeStageMock.mockImplementationOnce(
+        async (_doc, _stage, _uid, onStepChange) => {
+          onStepChange?.("relations");
+          return { chunkCount: 2, tokenCount: 10 };
+        },
+      );
+      await expect(
+        ingestDocumentFinalizeStage("doc-s1", "user-1", stageOutput),
+      ).resolves.toEqual({ deleted: false });
+      expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
+
+      // Failure path
+      dbMock.select
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockResolvedValue([sampleDoc]),
+        })
+        .mockReturnValue({
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        });
+      runMetadataAndFinalizeStageMock.mockRejectedValueOnce(
+        new Error("Finalize boom"),
+      );
+      isRateLimitErrorMock.mockReturnValue(false);
+      await expect(
+        ingestDocumentFinalizeStage("doc-s1", "user-1", stageOutput),
+      ).rejects.toThrow("Finalize boom");
+    });
   });
 });

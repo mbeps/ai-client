@@ -11,6 +11,7 @@ export interface ImportIdMaps {
   skillIdMap: Map<string, string>;
   promptIdMap: Map<string, string>;
   chatIdMap: Map<string, string>;
+  mcpServerIdMap: Map<string, string>;
   modelKeyToId: Map<string, string>;
 }
 
@@ -20,6 +21,7 @@ export interface OwnedEntitySets {
   agentIds: Set<string>;
   skillIds: Set<string>;
   promptIds: Set<string>;
+  mcpServerIds: Set<string>;
 }
 
 export interface PendingScopeLink {
@@ -46,4 +48,5 @@ export interface ImportContext {
   maps: ImportIdMaps;
   owned: OwnedEntitySets;
   strippedKbRefs: number;
+  orphanedAttachmentKeys: string[];
 }

@@ -14,6 +14,7 @@ import { defineAction } from "@/lib/factories/define-action";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { redactWorkflowForRole } from "@/lib/workflows/redact-workflow-for-role";
 import { idField } from "@/schemas/shared-fields";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -73,31 +74,36 @@ export const getWorkflow = defineAction(
           ownerName: ownerRows[0]?.name ?? "Unknown",
         };
 
-    const nodes = nodeRows.map((n) => ({
+    const rawNodes = nodeRows.map((n) => ({
       id: n.id,
       type: n.type,
       name: n.name,
       position: n.position,
       data: n.data,
     }));
+    const { workflow: redactedWorkflow, nodes } = redactWorkflowForRole(
+      row,
+      isOwner,
+      rawNodes,
+    );
 
     return ok({
-      id: row.id,
-      userId: row.userId,
-      name: row.name,
-      description: row.description ?? "",
-      globalContext: row.globalContext ?? undefined,
-      modelId: row.modelId ?? undefined,
-      reasoningEffort: row.reasoningEffort ?? null,
-      tools: row.tools ?? [],
-      skillMode: row.skillMode,
-      skillIds: row.skillIds ?? [],
-      knowledgeBaseIds: row.knowledgeBaseIds ?? [],
-      subagentIds: row.subagentIds ?? [],
-      requiresFileUpload: row.requiresFileUpload,
-      canvasConfig: row.canvasConfig,
-      approvalConfig: row.approvalConfig,
-      webhookSecret: isOwner ? row.webhookSecret : null,
+      id: redactedWorkflow.id,
+      userId: redactedWorkflow.userId,
+      name: redactedWorkflow.name,
+      description: redactedWorkflow.description ?? "",
+      globalContext: redactedWorkflow.globalContext ?? undefined,
+      modelId: redactedWorkflow.modelId ?? undefined,
+      reasoningEffort: redactedWorkflow.reasoningEffort ?? null,
+      tools: redactedWorkflow.tools ?? [],
+      skillMode: redactedWorkflow.skillMode,
+      skillIds: redactedWorkflow.skillIds ?? [],
+      knowledgeBaseIds: redactedWorkflow.knowledgeBaseIds ?? [],
+      subagentIds: redactedWorkflow.subagentIds ?? [],
+      requiresFileUpload: redactedWorkflow.requiresFileUpload,
+      canvasConfig: redactedWorkflow.canvasConfig,
+      approvalConfig: redactedWorkflow.approvalConfig,
+      webhookSecret: redactedWorkflow.webhookSecret,
       nodeCount: nodes.length,
       hasManualTrigger: nodes.some((n) => n.type === "manual_trigger"),
       hasWebhookTrigger: nodes.some((n) => n.type === "webhook_trigger"),

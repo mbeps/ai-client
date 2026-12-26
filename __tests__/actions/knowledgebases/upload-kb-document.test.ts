@@ -172,13 +172,13 @@ describe("uploadKbDocument — DB-first ordering with compensation (T2.5)", () =
     expect(chainable.where).toHaveBeenCalled();
   });
 
-  it("returns the document row and marks KB stale on happy path", async () => {
+  it("returns the document row without marking KB stale on happy path", async () => {
     const result = await uploadKbDocument(makeFormData());
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).toEqual(DOC_ROW);
     }
-    expect(chainable.set).toHaveBeenCalledWith(
+    expect(chainable.set).not.toHaveBeenCalledWith(
       expect.objectContaining({ indexStatus: "stale" }),
     );
   });

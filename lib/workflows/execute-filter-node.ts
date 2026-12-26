@@ -1,5 +1,6 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
+import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
 import {
   compileWorkflowTemplate,
@@ -15,10 +16,6 @@ import type { FilterNodeData } from "@/types/workflows/workflow";
 const MAX_FILTER_ITEMS = 500;
 const LLM_BATCH_SIZE = 100;
 const MAX_LLM_FILTER_BATCH_CHARS = 50_000;
-const WORKFLOW_LLM_TIMEOUT = {
-  firstChunkMs: 180_000,
-  stepMs: 300_000,
-} as const;
 
 const llmFilterResultSchema = z.object({
   matchingIndices: z.array(z.number().int()),
@@ -32,8 +29,9 @@ export async function executeFilterNode(params: {
   data: FilterNodeData;
   context: Record<string, unknown>;
   model?: LanguageModel;
+  abortSignal?: AbortSignal;
 }): Promise<FilterExecutionResult> {
-  const { data, context, model } = params;
+  const { data, context, model, abortSignal } = params;
 
   const resolved = resolveWorkflowTemplateValue(data.itemsTemplate, context);
   if (!Array.isArray(resolved)) {
@@ -50,7 +48,7 @@ export async function executeFilterNode(params: {
   const { items, excluded, reasoning } =
     data.evaluationMode === "deterministic"
       ? filterDeterministic(resolved, data, context)
-      : await filterWithLlm(resolved, data, context, model);
+      : await filterWithLlm(resolved, data, context, model, abortSignal);
 
   const activeHandles =
     items.length === 0 && data.continueWhenEmpty === false ? [] : ["main"];
@@ -134,6 +132,7 @@ async function filterWithLlm(
   data: FilterNodeData,
   context: Record<string, unknown>,
   model?: LanguageModel,
+  abortSignal?: AbortSignal,
 ): Promise<{ items: unknown[]; excluded: unknown[]; reasoning: string }> {
   if (!model) {
     throw new Error("No model configured for LLM filter evaluation");
@@ -158,7 +157,8 @@ async function filterWithLlm(
       system:
         "You filter items against the given criteria. Return only the 0-based `matchingIndices` from the provided batch and concise `reasoning`.",
       prompt: `Criteria:\n${compiledCriteria}\n\nItems:\n${JSON.stringify(indexedBatch)}`,
-      timeout: WORKFLOW_LLM_TIMEOUT,
+      timeout: EXECUTION_TIMEOUTS.LLM_CLASSIFIER,
+      ...(abortSignal ? { abortSignal } : {}),
     });
 
     for (const idx of output.matchingIndices) {

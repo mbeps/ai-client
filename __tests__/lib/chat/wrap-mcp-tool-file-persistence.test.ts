@@ -281,4 +281,55 @@ describe("wrapToolMapWithFilePersistence", () => {
       filename: "huge.xlsx",
     });
   });
+
+  it("supports workflow owner and workflow-outputs s3Prefix", async () => {
+    mockPersistToolFile.mockResolvedValueOnce({
+      ok: true,
+      attachmentRow: {
+        id: "att-wf-1",
+        userId: "user-1",
+        messageId: null,
+        workflowRunId: "run-99",
+        name: "result.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        size: 64,
+        key: "workflow-outputs/user-1/att-wf-1-result.xlsx",
+        extractedText: null,
+        createdAt: new Date(),
+      },
+      key: "workflow-outputs/user-1/att-wf-1-result.xlsx",
+    });
+
+    const wrapped = wrapToolMapWithFilePersistence(
+      {
+        download_file: makeTool(
+          vi.fn().mockResolvedValue({
+            file_content: VALID_BASE64,
+            filename: "result.xlsx",
+          }),
+        ),
+      },
+      {
+        userId: "user-1",
+        owner: { kind: "workflow", runId: "run-99" },
+        s3Prefix: "workflow-outputs",
+        stagedAttachmentIds: [],
+        stagedAttachmentKeys: [],
+      },
+    );
+
+    const out = await wrapped.download_file.execute!({}, TOOL_OPTS);
+    expect(mockPersistToolFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        owner: { kind: "workflow", runId: "run-99" },
+        s3Prefix: "workflow-outputs",
+      }),
+    );
+    expect(out).toMatchObject({
+      attachmentId: "att-wf-1",
+      s3Persisted: true,
+    });
+  });
 });

@@ -98,6 +98,11 @@ vi.mock("@/lib/rag/qdrant/upsert-chunk-points", () => ({ upsertChunkPoints: upse
 const extractDocumentMetadataMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rag/extract-document-metadata", () => ({
   extractDocumentMetadata: extractDocumentMetadataMock,
+  buildDeterministicToc: vi.fn(() => []),
+  inferDocumentType: vi.fn(() => "general"),
+  sampleChunksText: vi.fn((chunks: string[]) =>
+    chunks.map((c, i) => `[Chunk ${i}]\n${c}\n\n`).join(""),
+  ),
 }));
 
 const generateDocumentRelationsMock = vi.hoisted(() => vi.fn());
@@ -112,6 +117,7 @@ import { embedDocuments } from "@/lib/rag/embed-documents";
 import { extractDocumentMetadata } from "@/lib/rag/extract-document-metadata";
 import { extractTextFromBuffer } from "@/lib/rag/extract-text-server";
 import { generateDocumentRelations } from "@/lib/rag/generate-document-relations";
+import { buildDeterministicToc } from "@/lib/rag/extract-document-metadata";
 import { ingestDocumentPipeline } from "@/lib/rag/ingest-pipeline";
 import type { KbDocumentRow } from "@/types/knowledgebase/kb-document-row";
 
@@ -240,7 +246,8 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
       expect.objectContaining({
         documentName: "test.pdf",
-        chunks: ["hello"],
+        chunkCount: 1,
+        metadataSample: "[Chunk 0]\nhello\n\n",
         userId: "user-1",
       }),
     );
@@ -298,6 +305,19 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     const setArg = chainable.set.mock.calls.at(-1)![0];
     expect(setArg.truncated).toBe(false);
     expect(setArg.statusMessage).toBeNull();
+  });
+
+  it("handles whitespace-only chunks when computing deterministic summary", async () => {
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("some text");
+    vi.mocked(chunkText).mockReturnValue(["   "]);
+    vi.mocked(embedDocuments).mockResolvedValue([[0.1]]);
+    chainable.where
+      .mockResolvedValueOnce([{ id: "doc-1" }])
+      .mockResolvedValueOnce([{ name: "My KB" }]);
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
+    expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
+      expect.objectContaining({ deterministicSummary: "" }),
+    );
   });
 
   it("handles document deleted concurrently before chunk persistence gracefully", async () => {
@@ -410,6 +430,13 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
         uploading: { status: "completed" },
         extracting: { status: "completed" },
         embedding: { status: "loading" },
+        metadata: { status: "pending" },
+        relations: { status: "pending" },
+      },
+      {
+        uploading: { status: "completed" },
+        extracting: { status: "completed" },
+        embedding: { status: "completed" },
         metadata: { status: "pending" },
         relations: { status: "pending" },
       },
@@ -545,7 +572,8 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(extractDocumentMetadataMock).toHaveBeenCalledWith(
       expect.objectContaining({
         documentName: "test.pdf",
-        chunks: ["chunk-1", "chunk-2"],
+        chunkCount: 2,
+        metadataSample: "[Chunk 0]\nchunk-1\n\n[Chunk 1]\nchunk-2\n\n",
         userId: "user-1",
       }),
     );
@@ -586,6 +614,30 @@ describe("ingestDocumentPipeline (Qdrant)", () => {
     expect(upsertChunkPointsMock).not.toHaveBeenCalled();
     expect(extractDocumentMetadataMock).not.toHaveBeenCalled();
     expect(generateDocumentRelationsMock).not.toHaveBeenCalled();
+  });
+
+  it("truncates long TOC titles and evenly samples head-to-tail when TOC exceeds 64 entries", async () => {
+    mockEnv.RAG_MODE = "file_read";
+    vi.mocked(extractTextFromBuffer).mockResolvedValue("long doc");
+    vi.mocked(chunkText).mockReturnValue(["chunk-0"]);
+    vi.mocked(buildDeterministicToc).mockReturnValueOnce(
+      Array.from({ length: 70 }, (_, i) => ({
+        title:
+          i === 0 ? `Section ${i}` : `Section ${i} ${"x".repeat(140)}`,
+        chunkStartIndex: i,
+        chunkEndIndex: i,
+      })),
+    );
+
+    chainable.where.mockResolvedValue([{ id: "doc-1" }]);
+
+    await ingestDocumentPipeline(makeDoc(), Buffer.from("x"), "user-1");
+
+    const callArg = extractDocumentMetadataMock.mock.calls.at(-1)?.[0];
+    expect(callArg.deterministicToc).toHaveLength(64);
+    expect(callArg.deterministicToc[0].title.length).toBeLessThanOrEqual(120);
+    expect(callArg.deterministicToc[0].title).toContain("Section 0");
+    expect(callArg.deterministicToc[63].title).toContain("Section 69");
   });
 
   it("records metadata/relations errors in file_read mode while keeping embedding pending", async () => {

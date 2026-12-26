@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { getScratchpadFilesAction } from "@/actions/subagents/get-scratchpad";
 import { db } from "@/drizzle/db";
 import { requireSession } from "@/lib/auth/require-session";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { requireAccess } from "@/lib/permissions/require-access";
 
 vi.mock("@/lib/auth/require-session", () => ({
   requireSession: vi.fn(),
+}));
+
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: vi.fn(),
 }));
 
 vi.mock("@/drizzle/db", () => ({
@@ -14,15 +20,14 @@ vi.mock("@/drizzle/db", () => ({
 }));
 
 describe("getScratchpadFilesAction", () => {
-  it("throws error if message does not exist or user does not own chat", async () => {
+  it("returns NOT_FOUND if message does not exist", async () => {
     vi.mocked(requireSession).mockResolvedValueOnce({
       user: { id: "user-1" },
     } as any);
 
     const mockLimit = vi.fn().mockResolvedValueOnce([]);
     const mockWhere = vi.fn().mockReturnValue({ limit: mockLimit });
-    const mockInnerJoin = vi.fn().mockReturnValue({ where: mockWhere });
-    const mockFrom = vi.fn().mockReturnValue({ innerJoin: mockInnerJoin });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
     vi.mocked(db.select).mockReturnValueOnce({ from: mockFrom } as any);
 
     const res = await getScratchpadFilesAction("msg-1");
@@ -35,18 +40,53 @@ describe("getScratchpadFilesAction", () => {
     });
   });
 
-  it("returns scratchpad files when authorized", async () => {
+  it("returns NOT_FOUND in 1-arg mode if caller lacks read access to parent chat", async () => {
+    vi.mocked(requireSession).mockResolvedValueOnce({
+      user: { id: "user-2" },
+    } as any);
+    vi.mocked(requireAccess).mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
+
+    const mockLimit = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: "msg-1", chatId: "chat-1" }]);
+    const mockWhereMsg = vi.fn().mockReturnValue({ limit: mockLimit });
+    const mockFromMsg = vi.fn().mockReturnValue({ where: mockWhereMsg });
+    vi.mocked(db.select).mockReturnValueOnce({ from: mockFromMsg } as any);
+
+    const res = await getScratchpadFilesAction("msg-1");
+    expect(requireAccess).toHaveBeenCalledWith(
+      "user-2",
+      "chat",
+      "chat-1",
+      "read",
+    );
+    expect(res).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        code: "NOT_FOUND",
+        message: "Message not found or access denied.",
+      }),
+    });
+  });
+
+  it("returns scratchpad files when authorized via shared read access in 1-arg mode", async () => {
     vi.mocked(requireSession).mockResolvedValueOnce({
       user: { id: "user-1" },
     } as any);
+    vi.mocked(requireAccess).mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer" } as any,
+    });
 
-    // First query for message validation
-    const mockLimit = vi.fn().mockResolvedValueOnce([{ id: "msg-1", chatId: "chat-1" }]);
+    const mockLimit = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: "msg-1", chatId: "chat-1" }]);
     const mockWhereMsg = vi.fn().mockReturnValue({ limit: mockLimit });
-    const mockInnerJoin = vi.fn().mockReturnValue({ where: mockWhereMsg });
-    const mockFromMsg = vi.fn().mockReturnValue({ innerJoin: mockInnerJoin });
+    const mockFromMsg = vi.fn().mockReturnValue({ where: mockWhereMsg });
 
-    // Second query for scratchpad files
     const mockFiles = [
       {
         id: "file-1",
@@ -67,17 +107,23 @@ describe("getScratchpadFilesAction", () => {
       .mockReturnValueOnce({ from: mockFromFiles } as any);
 
     const result = await getScratchpadFilesAction("msg-1");
+    expect(requireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "chat",
+      "chat-1",
+      "read",
+    );
     expect(result).toEqual({ ok: true, value: mockFiles });
   });
 
-  it("returns scratchpad files in 2-arg mode when chat is owned", async () => {
+  it("returns scratchpad files in 2-arg mode when chat read access is granted", async () => {
     vi.mocked(requireSession).mockResolvedValueOnce({
       user: { id: "user-1" },
     } as any);
-
-    const mockLimit = vi.fn().mockResolvedValueOnce([{ id: "chat-1" }]);
-    const mockWhereChat = vi.fn().mockReturnValue({ limit: mockLimit });
-    const mockFromChat = vi.fn().mockReturnValue({ where: mockWhereChat });
+    vi.mocked(requireAccess).mockResolvedValueOnce({
+      ok: true,
+      value: { role: "viewer" } as any,
+    });
 
     const mockFiles = [
       {
@@ -94,24 +140,26 @@ describe("getScratchpadFilesAction", () => {
     const mockWhereFiles = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
     const mockFromFiles = vi.fn().mockReturnValue({ where: mockWhereFiles });
 
-    vi.mocked(db.select)
-      .mockReturnValueOnce({ from: mockFromChat } as any)
-      .mockReturnValueOnce({ from: mockFromFiles } as any);
+    vi.mocked(db.select).mockReturnValueOnce({ from: mockFromFiles } as any);
 
     const result = await getScratchpadFilesAction("chat-1", "msg-1");
+    expect(requireAccess).toHaveBeenCalledWith(
+      "user-1",
+      "chat",
+      "chat-1",
+      "read",
+    );
     expect(result).toEqual({ ok: true, value: mockFiles });
   });
 
-  it("returns NOT_FOUND in 2-arg mode when user does not own chat", async () => {
+  it("returns NOT_FOUND in 2-arg mode when user lacks read access to chat", async () => {
     vi.mocked(requireSession).mockResolvedValueOnce({
       user: { id: "user-1" },
     } as any);
-
-    const mockLimit = vi.fn().mockResolvedValueOnce([]);
-    const mockWhereChat = vi.fn().mockReturnValue({ limit: mockLimit });
-    const mockFromChat = vi.fn().mockReturnValue({ where: mockWhereChat });
-
-    vi.mocked(db.select).mockReturnValueOnce({ from: mockFromChat } as any);
+    vi.mocked(requireAccess).mockResolvedValueOnce({
+      ok: false,
+      error: { code: ERROR_CODE.NOT_FOUND, message: "Not Found" },
+    });
 
     const res = await getScratchpadFilesAction("chat-1", "msg-1");
     expect(res).toEqual({
@@ -136,9 +184,10 @@ describe("getScratchpadFilesAction", () => {
     vi.mocked(requireSession).mockResolvedValueOnce({
       user: { id: "user-1" },
     } as any);
-    const mockLimit = vi.fn().mockResolvedValueOnce([{ id: "chat-1" }]);
-    const mockWhereChat = vi.fn().mockReturnValue({ limit: mockLimit });
-    const mockFromChat = vi.fn().mockReturnValue({ where: mockWhereChat });
+    vi.mocked(requireAccess).mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner" } as any,
+    });
 
     const now = new Date();
     const mockSummaryRow = {
@@ -153,9 +202,7 @@ describe("getScratchpadFilesAction", () => {
     const mockWhereFiles = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
     const mockFromFiles = vi.fn().mockReturnValue({ where: mockWhereFiles });
 
-    vi.mocked(db.select)
-      .mockReturnValueOnce({ from: mockFromChat } as any)
-      .mockReturnValueOnce({ from: mockFromFiles } as any);
+    vi.mocked(db.select).mockReturnValueOnce({ from: mockFromFiles } as any);
 
     const result = await getScratchpadFilesAction("chat-1", "msg-1", {
       summaryOnly: true,

@@ -5,7 +5,6 @@ import { env } from "@/config/env";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { resolveMimeType } from "@/lib/attachments/resolve-mime-type";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -30,7 +29,7 @@ import type { Result } from "@/types/result";
 const log = getLogger(["app", "actions", "knowledgebases"]);
 
 /**
- * Validates file (type, size), uploads to S3, creates pending document, marks KB stale.
+ * Validates file (type, size), uploads to S3, and creates a pending KB document.
  * Supports PDF, text, Markdown up to 50MB.
  *
  * @async
@@ -168,14 +167,6 @@ export const uploadKbDocument = defineAction(
       await db.delete(kbDocument).where(eq(kbDocument.id, documentId));
       throw err;
     }
-
-    await db
-      .update(knowledgebase)
-      .set({
-        indexStatus: "stale",
-        updatedAt: new Date(),
-      })
-      .where(eq(knowledgebase.id, kbId));
 
     log.info(
       "Uploaded knowledge base document (documentId: {documentId}, kbId: {kbId})",

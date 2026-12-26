@@ -9,7 +9,7 @@ import {
   isInternalNonProducerTool,
   isStagingTool,
   isToolErrorResult,
-} from "@/lib/chat/tool-download-fallback";
+} from "@/lib/chat/downloads/tool-name-classifiers";
 import { STORAGE_LIMIT_MESSAGE } from "@/lib/storage/storage-quota";
 import type { ToolFilePersistenceContext } from "@/types/lib/chat/wrap-mcp-tool-file-persistence";
 
@@ -46,13 +46,19 @@ export function wrapToolMapWithFilePersistence(
         const filename = extracted.filename || `${toolName}-output.bin`;
         const fileBuffer = Buffer.from(extracted.base64, extracted.encoding);
 
+        const owner =
+          ctx.owner?.kind === "workflow"
+            ? { kind: "workflow" as const, runId: ctx.owner.runId }
+            : { kind: "chat" as const, messageId: null };
+        const s3Prefix = ctx.s3Prefix ?? "agent-outputs";
+
         const persisted = await persistToolFile({
           userId: ctx.userId,
-          owner: { kind: "chat", messageId: null },
+          owner,
           fileBuffer,
           filename,
           mimeType: extracted.mimeType,
-          s3Prefix: "agent-outputs",
+          s3Prefix,
         });
 
         if (!persisted.ok) {
@@ -69,8 +75,8 @@ export function wrapToolMapWithFilePersistence(
           };
         }
 
-        ctx.stagedAttachmentIds.push(persisted.attachmentRow.id);
-        ctx.stagedAttachmentKeys.push(persisted.key);
+        ctx.stagedAttachmentIds?.push(persisted.attachmentRow.id);
+        ctx.stagedAttachmentKeys?.push(persisted.key);
 
         return buildPersistedFileRef({
           attachmentId: persisted.attachmentRow.id,

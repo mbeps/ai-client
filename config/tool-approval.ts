@@ -118,6 +118,41 @@ function matchesMcpToolList(
 }
 
 /**
+ * Checks whether a tool (internal, system, or MCP) is blocked by the user's
+ * permission overrides or per-server MCP blocklist.
+ */
+export function isToolBlockedByUserPolicy(params: {
+  toolName: string;
+  source?: string;
+  serverId?: string;
+  rawName?: string;
+  internalToolOverrides?: Record<string, ToolPermissionMode | undefined>;
+  blockedMcpToolsByServer?: Record<string, string[]>;
+}): boolean {
+  const {
+    toolName,
+    source,
+    serverId,
+    rawName,
+    internalToolOverrides,
+    blockedMcpToolsByServer,
+  } = params;
+  const isInternal =
+    source === "Internal" ||
+    source === "System" ||
+    (!serverId && INTERNAL_TOOL_NAMES.has(toolName));
+  if (isInternal) {
+    return isInternalToolBlocked(toolName, internalToolOverrides);
+  }
+  if (!serverId) return false;
+  return matchesMcpToolList(
+    blockedMcpToolsByServer?.[serverId],
+    rawName ?? toolName,
+    toolName,
+  );
+}
+
+/**
  * Builds the AI SDK `toolApproval` map for every registered runtime tool name.
  * Fails closed to `"user-approval"` for blocked tools (even in `"auto"` mode)
  * and for any tool in `"ask"` mode without an explicit auto-approval rule.

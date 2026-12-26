@@ -1076,6 +1076,7 @@ describe("executeAiStepNode", () => {
       nodeName: "Build UI",
       stepIndex: 1,
       userId: "user-1",
+      configOwnerId: "owner-1",
       data: { ...baseNodeData, canvasMode: "ui" },
       workflow: {
         globalContext: null,
@@ -1115,7 +1116,7 @@ describe("executeAiStepNode", () => {
     });
 
     expect(mockExpandUiTemplateSnapshots).toHaveBeenCalledWith(
-      "user-1",
+      "owner-1",
       expect.stringContaining("$use"),
     );
     expect(res.status).toBe("completed");
@@ -1123,5 +1124,53 @@ describe("executeAiStepNode", () => {
       expect(res.artifact?.id).toBe("new-ui-id");
       expect(res.uiSnapshots).toEqual({ h1: '{"root":"a","elements":{}}' });
     }
+
+    // Falls back to acting userId when configOwnerId is omitted
+    mockExpandUiTemplateSnapshots.mockClear();
+    mockGenerateText.mockResolvedValueOnce({
+      text: "```json\n{\"$use\":\"h1\"}\n```",
+      steps: [],
+    });
+    await executeAiStepNode({
+      runId: "run-2",
+      nodeId: "node-ui",
+      nodeName: "Build UI",
+      stepIndex: 1,
+      userId: "user-1",
+      data: { ...baseNodeData, canvasMode: "ui" },
+      workflow: {
+        globalContext: null,
+        tools: [],
+        requiresFileUpload: false,
+        canvasConfig: {
+          enabled: true,
+          allowedTypes: ["ui"],
+          sharedCanvas: true,
+        },
+        approvalConfig: {
+          defaultReviewGate: "none",
+          toolApprovalMode: "auto",
+          autoApprovedTools: [],
+        },
+      },
+      context: {},
+      resolvedProvider: baseProvider,
+      allServers: [],
+      runMcpTools: { manage_artifact: { execute: vi.fn() } },
+      runToolSourceMap: { manage_artifact: "Internal" },
+      kbContext: "",
+      skillCatalog: [],
+      preloadedSkills: [],
+      linkedSubagents: [],
+      currentAttachmentRows: [],
+      currentOutputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn(),
+    });
+    expect(mockExpandUiTemplateSnapshots).toHaveBeenCalledWith(
+      "user-1",
+      expect.stringContaining("$use"),
+    );
   });
 });

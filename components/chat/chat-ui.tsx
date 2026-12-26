@@ -269,6 +269,7 @@ export function ChatUI({
     activeToolCalls,
     streamingContent,
     updateMessageMetadataDb,
+    assistantMessageId,
   );
 
   const isWorkflowChat = Boolean(chat?.workflowId);

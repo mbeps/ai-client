@@ -1,6 +1,7 @@
 "use server";
 
-import { and, eq, not, or } from "drizzle-orm";
+import { and, eq, not } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/drizzle/db";
 import {
   mcpServer,
@@ -10,6 +11,8 @@ import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
+import { findInstalledPublicServerForUpdate } from "@/lib/mcp/find-installed-public-server";
+import { mapInstalledMcpServerRow } from "@/lib/mcp/map-installed-mcp-server-row";
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
@@ -32,12 +35,22 @@ const log = getLogger(["app", "actions", "mcp"]);
 export const toggleMcpServer = defineAction(
   async (id: string): Promise<Result<McpServerRow, CommonError>> => {
     const session = await requireSession();
+    const parsedId = z.uuid().safeParse(id);
+    if (!parsedId.success) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid Server ID",
+      });
+    }
+    const validId = parsedId.data;
 
     // 1. Try toggling owned personal server
     const [toggledPersonal] = await db
       .update(mcpServer)
       .set({ enabled: not(mcpServer.enabled), updatedAt: new Date() })
-      .where(and(eq(mcpServer.id, id), eq(mcpServer.userId, session.user.id)))
+      .where(
+        and(eq(mcpServer.id, validId), eq(mcpServer.userId, session.user.id)),
+      )
       .returning();
 
     if (toggledPersonal) {
@@ -51,38 +64,40 @@ export const toggleMcpServer = defineAction(
       return ok(redactMcpServerRow({ ...toggledPersonal, isInstalled: false }));
     }
 
-    // 2. Try toggling installed public server
-    const [toggledInstall] = await db
-      .update(userMcpServerInstall)
-      .set({
-        enabled: not(userMcpServerInstall.enabled),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(userMcpServerInstall.userId, session.user.id),
-          or(
-            eq(userMcpServerInstall.id, id),
-            eq(userMcpServerInstall.serverId, id),
+    // 2. Toggle installed server only while the upstream server remains public.
+    const installedResult = await db.transaction(async (tx) => {
+      const target = await findInstalledPublicServerForUpdate(
+        tx,
+        session.user.id,
+        validId,
+      );
+
+      if (!target) {
+        return null;
+      }
+
+      const [toggledInstall] = await tx
+        .update(userMcpServerInstall)
+        .set({
+          enabled: not(userMcpServerInstall.enabled),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(userMcpServerInstall.id, target.installId),
+            eq(userMcpServerInstall.userId, session.user.id),
           ),
-        ),
-      )
-      .returning();
+        )
+        .returning();
 
-    if (!toggledInstall) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
+      if (!toggledInstall) {
+        return null;
+      }
 
-    // Fetch the underlying public server info
-    const [sourceServer] = await db
-      .select()
-      .from(mcpServer)
-      .where(eq(mcpServer.id, toggledInstall.serverId));
+      return { source: target.source, install: toggledInstall };
+    });
 
-    if (!sourceServer) {
+    if (!installedResult) {
       return fail({
         code: ERROR_CODE.NOT_FOUND,
         message: "Not Found",
@@ -92,32 +107,13 @@ export const toggleMcpServer = defineAction(
     log.info(
       "Toggled installed MCP server state (serverId: {serverId}, enabled: {enabled})",
       {
-        serverId: sourceServer.id,
-        enabled: toggledInstall.enabled,
+        serverId: installedResult.source.id,
+        enabled: installedResult.install.enabled,
       },
     );
 
     return ok(
-      redactMcpServerRow({
-        id: sourceServer.id,
-        userId: sourceServer.userId,
-        name: sourceServer.name,
-        url: sourceServer.url,
-        headers: toggledInstall.headers,
-        enabled: toggledInstall.enabled,
-        alwaysOn: toggledInstall.alwaysOn,
-        isPublic: false,
-        authType: sourceServer.authType,
-        oauthClientId: toggledInstall.oauthClientId,
-        oauthClientSecret: toggledInstall.oauthClientSecret,
-        oauthScope: sourceServer.oauthScope,
-        autoApprovedTools: toggledInstall.autoApprovedTools ?? [],
-        blockedTools: toggledInstall.blockedTools ?? [],
-        createdAt: toggledInstall.createdAt,
-        updatedAt: toggledInstall.updatedAt,
-        isInstalled: true,
-        installId: toggledInstall.id,
-      }),
+      mapInstalledMcpServerRow(installedResult.source, installedResult.install),
     );
   },
 );

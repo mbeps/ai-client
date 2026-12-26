@@ -79,12 +79,7 @@ export const deleteAgent = defineAction(
         tx
           .update(chat)
           .set({ agentId: null })
-          .where(
-            and(
-              eq(chat.userId, session.user.id),
-              inArray(chat.agentId, deletedIds),
-            ),
-          ),
+          .where(inArray(chat.agentId, deletedIds)),
         tx
           .update(agent)
           .set({

@@ -713,7 +713,7 @@ describe("generateDocumentRelations", () => {
     expect(dbMock.mockSelectLimit).toHaveBeenCalledWith(500);
     expect(generateTextMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 180_000, stepMs: 260_000 },
       }),
     );
   });
@@ -1160,7 +1160,7 @@ describe("scoreCandidate, tokenize, and candidate tie-breaking", () => {
     expect(dbMock.mockSelectLimit).toHaveBeenCalledWith(500);
     expect(generateTextMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        timeout: { firstChunkMs: 180_000, stepMs: 300_000 },
+        timeout: { firstChunkMs: 180_000, stepMs: 260_000 },
       }),
     );
   });

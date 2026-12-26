@@ -9,6 +9,7 @@ import { getLogger } from "@/lib/logger";
 import type { CompleteAssistantResponseParams } from "@/types/chat/complete-assistant-response-params";
 
 const log = getLogger(["app", "inngest", "chat", "response"]);
+const MAX_FINISH_UI_SNAPSHOTS_BYTES = 256 * 1024;
 
 /**
  * Executes download fallback, builds metadata, persists assistant message, and emits finish event.
@@ -120,10 +121,33 @@ export async function completeAssistantResponse(
     return;
   }
 
+  const serializedUiSnapshots =
+    uiSnapshots && Object.keys(uiSnapshots).length > 0
+      ? JSON.stringify(uiSnapshots)
+      : undefined;
+  const uiSnapshotsBytes = serializedUiSnapshots
+    ? Buffer.byteLength(serializedUiSnapshots, "utf8")
+    : 0;
+  const finishUiSnapshots =
+    serializedUiSnapshots && uiSnapshotsBytes <= MAX_FINISH_UI_SNAPSHOTS_BYTES
+      ? uiSnapshots
+      : undefined;
+  if (serializedUiSnapshots && !finishUiSnapshots) {
+    log.warn(
+      "Dropping finish uiSnapshots exceeding byte cap (messageId: {assistantMessageId}, bytes: {bytes}, max: {max})",
+      {
+        assistantMessageId,
+        bytes: uiSnapshotsBytes,
+        max: MAX_FINISH_UI_SNAPSHOTS_BYTES,
+      },
+    );
+  }
+
   await emit({
     type: "finish",
     finishReason,
     usage,
+    ...(finishUiSnapshots ? { uiSnapshots: finishUiSnapshots } : {}),
   });
 
   log.info(

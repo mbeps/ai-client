@@ -472,4 +472,18 @@ describe("WorkflowBuilderChat", () => {
     await waitFor(() => expect(mockStreamResponse).toHaveBeenCalledTimes(1));
     expect(capturedOnSendResult).toBe(false);
   });
+
+  it("discards loadChatSession response if hydration epoch changes mid-flight", async () => {
+    const { clearHydrationState } = await import(
+      "@/lib/store/hydrated-resources"
+    );
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      return { ok: true, value: { id: "chat-wf-stale", messages: [] } };
+    });
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+    await screen.findByTestId("chat-input");
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+  });
 });
