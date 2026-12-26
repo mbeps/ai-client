@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { toggleMcpServer } from "@/actions/mcp-servers/toggle-mcp-server";
 import { toggleMcpServerAlwaysOn } from "@/actions/mcp-servers/toggle-mcp-server-always-on";
@@ -75,6 +75,8 @@ export default function McpServerPage() {
     }),
   );
 
+  const [isToggling, setIsToggling] = useState(false);
+  const isTogglingRef = useRef(false);
   const handledOAuthQueryRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -115,7 +117,13 @@ export default function McpServerPage() {
     notFound();
   }
 
+  const resolvedTab =
+    server.isInstalled && activeTab === "sharing" ? "tools" : activeTab;
+
   const handleToggle = async () => {
+    if (isTogglingRef.current) return;
+    isTogglingRef.current = true;
+    setIsToggling(true);
     try {
       const res = await toggleMcpServer(server.id);
       if (!res.ok) {
@@ -129,10 +137,16 @@ export default function McpServerPage() {
       router.refresh();
     } catch (_error) {
       toast.error("Failed to toggle server state");
+    } finally {
+      isTogglingRef.current = false;
+      setIsToggling(false);
     }
   };
 
   const handleToggleAlwaysOn = async () => {
+    if (isTogglingRef.current) return;
+    isTogglingRef.current = true;
+    setIsToggling(true);
     try {
       const res = await toggleMcpServerAlwaysOn(server.id);
       if (!res.ok) {
@@ -146,6 +160,9 @@ export default function McpServerPage() {
       router.refresh();
     } catch (_error) {
       toast.error("Failed to update always-on setting");
+    } finally {
+      isTogglingRef.current = false;
+      setIsToggling(false);
     }
   };
 
@@ -177,7 +194,7 @@ export default function McpServerPage() {
                     variant="outline"
                     className="gap-2"
                     onClick={handleToggleAlwaysOn}
-                    disabled={!server.enabled}
+                    disabled={!server.enabled || isToggling}
                     aria-label={
                       server.alwaysOn
                         ? "Remove connector from always on"
@@ -209,6 +226,7 @@ export default function McpServerPage() {
                   variant="outline"
                   className="gap-2"
                   onClick={handleToggle}
+                  disabled={isToggling}
                   aria-label={
                     server.enabled ? "Disable connector" : "Enable connector"
                   }
@@ -231,7 +249,7 @@ export default function McpServerPage() {
       />
 
       <SidebarTabs
-        value={activeTab}
+        value={resolvedTab}
         onValueChange={setActiveTab}
         className="w-full"
       >

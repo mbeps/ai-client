@@ -298,10 +298,19 @@ export function useStreamEventHandlers(params: {
           id: `auto-compact-${chatId}`,
         });
         const epoch = getHydrationEpoch();
-        const res = await getChat(chatId);
-        if (getHydrationEpoch() !== epoch) return;
-        if (res.ok && res.value) {
-          useAppStore.getState().upsertChat(buildChatFromRows(res.value));
+        try {
+          const res = await getChat(chatId);
+          if (getHydrationEpoch() !== epoch) return;
+          if (res.ok && res.value) {
+            useAppStore.getState().upsertChat(buildChatFromRows(res.value));
+          }
+        } catch (err) {
+          if (getHydrationEpoch() !== epoch) return;
+          if (!isAccessOrNotFoundError(err)) {
+            log.error("Failed to refetch chat after compaction", {
+              error: err,
+            });
+          }
         }
         return;
       }

@@ -203,17 +203,20 @@ export const MessageBubble = memo(function MessageBubble(
   );
   const skills = useAppStore((state) => (isUser ? state.skills : EMPTY_SKILLS));
   const storeAgents = useAppStore((state) => state.agents);
-  const chat = useAppStore((state) =>
-    chatId ? state.chats[chatId] : undefined,
+  const chatAgentId = useAppStore((state) =>
+    chatId ? state.chats[chatId]?.agentId : undefined,
+  );
+  const chatProjectId = useAppStore((state) =>
+    chatId ? state.chats[chatId]?.projectId : undefined,
   );
   const projects = useAppStore((state) =>
     isUser && isEditing ? state.projects : EMPTY_PROJECTS,
   );
   const assistantsList = assistantsProp ?? storeAgents;
-  const effectiveChatAssistantId = chat?.agentId ?? assistantId ?? undefined;
+  const effectiveChatAssistantId = chatAgentId ?? assistantId ?? undefined;
   const currentProject =
-    isUser && isEditing && chat?.projectId
-      ? projects.find((p) => p.id === chat.projectId)
+    isUser && isEditing && chatProjectId
+      ? projects.find((p) => p.id === chatProjectId)
       : undefined;
   const currentAssistant = effectiveChatAssistantId
     ? assistantsList?.find((a) => a.id === effectiveChatAssistantId)
@@ -397,7 +400,7 @@ export const MessageBubble = memo(function MessageBubble(
                       servers,
                       thread,
                       activeChatAssistantId: assistantId,
-                      projectId: chat?.projectId,
+                      projectId: chatProjectId,
                       assistantId: effectiveChatAssistantId,
                       promptMode:
                         currentAssistant?.promptMode ??

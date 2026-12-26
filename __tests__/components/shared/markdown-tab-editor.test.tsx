@@ -522,4 +522,29 @@ describe("MarkdownTabEditor", () => {
     fireEvent.click(views[views.length - 1]);
     unmount();
   });
+
+  it("flushes pending edits on container blur leaving editor", async () => {
+    const handleChange = vi.fn();
+    mockBlocksToMarkdownLossy.mockResolvedValueOnce("Blur flushed text");
+
+    render(<MarkdownTabEditor value="# Blur" onChange={handleChange} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("blocknote-view")).toBeInTheDocument();
+    });
+
+    const view = screen.getByTestId("blocknote-view");
+    const wrapper = view.parentElement as HTMLElement;
+    fireEvent.click(view);
+
+    // Focus moving within wrapper does not flush
+    fireEvent.blur(wrapper, { relatedTarget: view });
+    expect(handleChange).not.toHaveBeenCalled();
+
+    // Focus leaving wrapper flushes immediately
+    fireEvent.blur(wrapper, { relatedTarget: document.body });
+    await waitFor(() => {
+      expect(handleChange).toHaveBeenCalledWith("Blur flushed text");
+    });
+  });
 });

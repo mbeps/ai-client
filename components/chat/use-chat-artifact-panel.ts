@@ -748,13 +748,31 @@ export function useChatArtifactPanel(
     setIsArtifactOpen(true);
   }, []);
 
+  const isMountedRef = useRef(true);
+  const activeChatIdRef = useRef(chatId);
+  activeChatIdRef.current = chatId;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const handleOpenScratchpadTab = useCallback(
     async (messageId: string, scratchpadChatId?: string, fileId?: string) => {
       if (!messageId || messageId === "streaming") return;
+      const requestChatId = activeChatIdRef.current;
       try {
         const res = scratchpadChatId
           ? await getScratchpadFilesAction(scratchpadChatId, messageId)
           : await getScratchpadFilesAction(messageId);
+        if (
+          !isMountedRef.current ||
+          activeChatIdRef.current !== requestChatId
+        ) {
+          return;
+        }
         if (!res.ok) {
           toast.error(res.error.message || "Failed to load scratchpad files");
           return;
@@ -788,6 +806,12 @@ export function useChatArtifactPanel(
         setActiveTabId(tabIds[0]);
         setIsArtifactOpen(true);
       } catch (err) {
+        if (
+          !isMountedRef.current ||
+          activeChatIdRef.current !== requestChatId
+        ) {
+          return;
+        }
         toast.error(
           err instanceof Error
             ? err.message
@@ -800,10 +824,17 @@ export function useChatArtifactPanel(
 
   const handleRefreshScratchpadFile = useCallback(
     async (fileId: string, messageId: string, scratchpadChatId?: string) => {
+      const requestChatId = activeChatIdRef.current;
       try {
         const res = scratchpadChatId
           ? await getScratchpadFilesAction(scratchpadChatId, messageId)
           : await getScratchpadFilesAction(messageId);
+        if (
+          !isMountedRef.current ||
+          activeChatIdRef.current !== requestChatId
+        ) {
+          return;
+        }
         if (!res.ok) {
           toast.error(res.error.message || "Failed to refresh scratchpad file");
           return;
@@ -823,6 +854,12 @@ export function useChatArtifactPanel(
           return next;
         });
       } catch (err) {
+        if (
+          !isMountedRef.current ||
+          activeChatIdRef.current !== requestChatId
+        ) {
+          return;
+        }
         toast.error(
           err instanceof Error
             ? err.message

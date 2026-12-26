@@ -258,6 +258,8 @@ function filterAttachmentMentions(
   );
 }
 
+const EMPTY_KBS: Knowledgebase[] = [];
+
 export function useMentionCommands(
   input: string,
   setInput: (value: string) => void,
@@ -280,7 +282,7 @@ export function useMentionCommands(
   const agents = useAppStore((state) => state.agents);
   const skills = useAppStore((state) => state.skills);
   const mcpPrompts = useAppStore((state) => state.mcpPrompts);
-  const kbs = knowledgebases ?? [];
+  const kbs = knowledgebases ?? EMPTY_KBS;
 
   const [openTrigger, setOpenTrigger] = useState<MentionTrigger>(null);
   const [commandQuery, setCommandQuery] = useState("");

@@ -135,9 +135,26 @@ describe("ModelEditorForm", () => {
     currentQueryTab = "type";
     rerender(<ModelEditorForm providers={dummyProviders} />);
 
-    expect(screen.getByRole("radio", { name: /^chat/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^embedding/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^both/i })).toBeInTheDocument();
+    const chatRadio = screen.getByRole("radio", { name: /^chat/i });
+    const embeddingRadio = screen.getByRole("radio", { name: /^embedding/i });
+    const bothRadio = screen.getByRole("radio", { name: /^both/i });
+    expect(chatRadio).toBeInTheDocument();
+    expect(embeddingRadio).toBeInTheDocument();
+    expect(bothRadio).toBeInTheDocument();
+    expect(chatRadio).toHaveAttribute("tabIndex", "0");
+    expect(embeddingRadio).toHaveAttribute("tabIndex", "-1");
+
+    // Roving ArrowRight -> Embedding, ArrowLeft -> Chat, ArrowLeft wraps -> Both
+    chatRadio.focus();
+    fireEvent.keyDown(chatRadio, { key: "ArrowRight" });
+    expect(embeddingRadio).toHaveAttribute("aria-checked", "true");
+    expect(embeddingRadio).toHaveFocus();
+    fireEvent.keyDown(embeddingRadio, { key: "ArrowLeft" });
+    expect(chatRadio).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(chatRadio, { key: "ArrowLeft" });
+    expect(bothRadio).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(bothRadio, { key: "Enter" });
+    expect(bothRadio).toHaveAttribute("aria-checked", "true");
 
     // Switch to Context tab
     currentQueryTab = "context";

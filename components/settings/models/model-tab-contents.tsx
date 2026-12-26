@@ -261,34 +261,53 @@ export function ModelTypeTab({
         aria-label="Model type"
         className="grid grid-cols-1 gap-4 sm:grid-cols-3"
       >
-        {MODEL_TYPE_OPTIONS.map(({ value, label, description, icon: Icon }) => {
-          const isSelected = form.modelType === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              onClick={() => onChange("modelType", value)}
-              className={cn(
-                "focus-visible:ring-ring flex cursor-pointer flex-col items-start gap-2.5 rounded-lg border p-4 text-left transition-all focus-visible:ring-1 focus-visible:outline-hidden",
-                isSelected
-                  ? "border-primary bg-primary/10 text-primary font-medium shadow-xs"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-              )}
-            >
-              <div className="flex items-center gap-2">
-                <Icon className="size-5 shrink-0" />
-                <span className="text-foreground text-sm font-semibold">
-                  {label}
-                </span>
-              </div>
-              <p className="text-muted-foreground text-xs leading-normal">
-                {description}
-              </p>
-            </button>
-          );
-        })}
+        {MODEL_TYPE_OPTIONS.map(
+          ({ value, label, description, icon: Icon }, index) => {
+            const isSelected = form.modelType === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => onChange("modelType", value)}
+                onKeyDown={(e) => {
+                  const direction =
+                    e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  if (direction === 0) return;
+                  e.preventDefault();
+                  const nextIndex =
+                    (index + direction + MODEL_TYPE_OPTIONS.length) %
+                    MODEL_TYPE_OPTIONS.length;
+                  const nextOption = MODEL_TYPE_OPTIONS[nextIndex];
+                  onChange("modelType", nextOption.value);
+                  const radios =
+                    e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                      '[role="radio"]',
+                    );
+                  radios?.[nextIndex]?.focus();
+                }}
+                className={cn(
+                  "focus-visible:ring-ring flex cursor-pointer flex-col items-start gap-2.5 rounded-lg border p-4 text-left transition-all focus-visible:ring-1 focus-visible:outline-hidden",
+                  isSelected
+                    ? "border-primary bg-primary/10 text-primary font-medium shadow-xs"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon className="size-5 shrink-0" />
+                  <span className="text-foreground text-sm font-semibold">
+                    {label}
+                  </span>
+                </div>
+                <p className="text-muted-foreground text-xs leading-normal">
+                  {description}
+                </p>
+              </button>
+            );
+          },
+        )}
       </div>
     </div>
   );

@@ -55,6 +55,7 @@ interface EntityDeleteOutcome {
   deletedAgentIds: string[];
   hasDeletedProject: boolean;
   hasDeletedWorkflow: boolean;
+  hasDeletedKnowledgebase: boolean;
 }
 
 async function runBatchedEntityDeletes(
@@ -69,6 +70,7 @@ async function runBatchedEntityDeletes(
     deletedAgentIds: [],
     hasDeletedProject: false,
     hasDeletedWorkflow: false,
+    hasDeletedKnowledgebase: false,
   };
 
   const recordBatch = (
@@ -132,7 +134,10 @@ async function runBatchedEntityDeletes(
       const ids = chunk.map((i) => i.id);
       tasks.push(
         deleteKnowledgebase(ids).then(
-          (res) => recordBatch(chunk, res.ok),
+          (res) =>
+            recordBatch(chunk, res.ok, () => {
+              outcome.hasDeletedKnowledgebase = true;
+            }),
           () => recordBatch(chunk, false),
         ),
       );
@@ -194,6 +199,9 @@ function syncStoreAfterEntityDeletes(outcome: EntityDeleteOutcome) {
   if (outcome.hasDeletedWorkflow) {
     void store.loadWorkflows();
   }
+  if (outcome.hasDeletedKnowledgebase) {
+    void store.loadKnowledgebases();
+  }
 }
 
 /**
@@ -244,6 +252,7 @@ export function useStorageManager({
   const didMountListRef = useRef(false);
   const didMountEntitiesRef = useRef(false);
   const skipNextListEffectRef = useRef(false);
+  const skipNextEntitiesEffectRef = useRef(false);
   const listReqIdRef = useRef(0);
   const entityReqIdRef = useRef(0);
   const listDirtyRef = useRef(false);
@@ -332,6 +341,7 @@ export function useStorageManager({
         }
         if (res.value.items.length === 0 && targetPage > 1) {
           const prevPage = targetPage - 1;
+          skipNextEntitiesEffectRef.current = true;
           setEntityPage(prevPage);
           const fallbackRes = await listStorageEntities({
             search: debouncedEntitySearch || undefined,
@@ -400,6 +410,10 @@ export function useStorageManager({
   useEffect(() => {
     if (!didMountEntitiesRef.current) {
       didMountEntitiesRef.current = true;
+      return;
+    }
+    if (skipNextEntitiesEffectRef.current) {
+      skipNextEntitiesEffectRef.current = false;
       return;
     }
     void fetchEntities(entityPage);

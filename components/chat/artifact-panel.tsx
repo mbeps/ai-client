@@ -13,11 +13,11 @@ import {
 import dynamic from "next/dynamic";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getAttachmentArtifact } from "@/actions/attachments/get-attachment-artifact";
 import { getAttachmentUrl } from "@/actions/attachments/get-attachment-url";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { PanelEmptyState } from "@/components/chat/panel-empty-state";
 import { PanelTabBar } from "@/components/chat/panel-tab-bar";
+import { useAttachmentArtifactPreview } from "@/components/chat/use-attachment-artifact-preview";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -123,7 +123,17 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const isScratchpadTabActive = activeTab?.kind === "scratchpad";
   const isSubagentTabActive = activeTab?.kind === "subagent";
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const markdownFlushRef = useRef<MarkdownViewFlushFn | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
   const artifactKey = `${artifact?.messageId ?? ""}-${currentIndex}`;
   const [markdownModeState, setMarkdownModeState] = useState<{
     key: string;
@@ -139,59 +149,8 @@ export const ArtifactPanel = memo(function ArtifactPanel({
   const isAttachmentBacked = Boolean(artifact?.attachmentId);
   const isEditable = isLatest && !isStreamingArtifact && !isAttachmentBacked;
 
-  const [fetchedArtifacts, setFetchedArtifacts] = useState<
-    Record<string, { content: string; error?: string } | undefined>
-  >({});
-  const fetchingIdsRef = useRef<Set<string>>(new Set());
-
-  const attachmentIdToFetch =
-    isOpen && artifact?.attachmentId && !artifact.content
-      ? artifact.attachmentId
-      : null;
-
-  useEffect(() => {
-    if (!attachmentIdToFetch) return;
-    if (fetchedArtifacts[attachmentIdToFetch] !== undefined) return;
-    if (fetchingIdsRef.current.has(attachmentIdToFetch)) return;
-
-    fetchingIdsRef.current.add(attachmentIdToFetch);
-    void getAttachmentArtifact(attachmentIdToFetch)
-      .then((res) => {
-        setFetchedArtifacts((prev) => ({
-          ...prev,
-          [attachmentIdToFetch]: res.ok
-            ? { content: res.value.content }
-            : {
-                content: "",
-                error: res.error.message || "Failed to load preview",
-              },
-        }));
-      })
-      .catch(() => {
-        setFetchedArtifacts((prev) => ({
-          ...prev,
-          [attachmentIdToFetch]: {
-            content: "",
-            error: "Failed to load preview",
-          },
-        }));
-      })
-      .finally(() => {
-        fetchingIdsRef.current.delete(attachmentIdToFetch);
-      });
-  }, [attachmentIdToFetch, fetchedArtifacts]);
-
-  const fetchedEntry = artifact?.attachmentId
-    ? fetchedArtifacts[artifact.attachmentId]
-    : undefined;
-  const resolvedArtifactContent =
-    artifact?.attachmentId && !artifact.content
-      ? (fetchedEntry?.content ?? "")
-      : (artifact?.content ?? "");
-  const isAttachmentLoading = Boolean(
-    attachmentIdToFetch && fetchedEntry === undefined,
-  );
-  const attachmentLoadError = fetchedEntry?.error;
+  const { resolvedArtifactContent, isAttachmentLoading, attachmentLoadError } =
+    useAttachmentArtifactPreview(artifact, isOpen);
 
   if (!isOpen) return null;
 
@@ -230,7 +189,11 @@ export const ArtifactPanel = memo(function ArtifactPanel({
       } else {
         toast.success("Copied to clipboard");
       }
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch (_err) {
       toast.error("Failed to copy content");
     }

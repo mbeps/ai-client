@@ -115,7 +115,15 @@ function BlockNoteEditor({
   }, []);
 
   return (
-    <div className="custom-scrollbar bg-background h-full w-full overflow-y-auto p-4">
+    <div
+      role="group"
+      className="custom-scrollbar bg-background h-full w-full overflow-y-auto p-4"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          void flushPending();
+        }
+      }}
+    >
       <BlockNoteView
         editor={editor}
         theme={resolvedTheme === "dark" ? "dark" : "light"}
