@@ -30,6 +30,10 @@ export async function cleanupStagedAttachments(
   }
 }
 
+/**
+ * Looks up an already-persisted assistant message ID by explicit ID or by
+ * following the user message in the same chat.
+ */
 async function findExistingAssistantMessageId(
   chatId: string,
   userMessageId?: string,

@@ -3,6 +3,7 @@ import type { ToolResult } from "@/types/chat/tool-result";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
+/** Normalized step displayed in an assistant message's execution trace. */
 export type TraceStep =
   | {
       kind: "reasoning";
@@ -34,6 +35,7 @@ export type TraceStep =
       state: "running" | "done" | "error";
     };
 
+/** Inputs used to construct ordered trace steps for a message. */
 export interface BuildTraceStepsParams {
   reasoning?: string;
   isStreamingReasoning?: boolean;

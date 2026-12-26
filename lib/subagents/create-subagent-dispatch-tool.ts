@@ -97,6 +97,7 @@ function createConcurrencySemaphore(limit: number) {
   return { acquire };
 }
 
+/** Parameters for assembling a delegated subagent worker's filtered tool set. */
 interface AssembleWorkerToolsParams {
   targetAgent: Agent;
   availableTools: ToolSet;
@@ -107,6 +108,12 @@ interface AssembleWorkerToolsParams {
   wrapSubagentTools?: CreateSubagentDispatchToolParams["wrapSubagentTools"];
 }
 
+/**
+ * Assembles the final tool set and role label for a delegated subagent worker.
+ *
+ * @param params - Worker tool assembly parameters
+ * @returns Filtered/wrapped worker tools and display role label
+ */
 async function assembleWorkerTools({
   targetAgent,
   availableTools,
@@ -180,6 +187,7 @@ async function assembleWorkerTools({
   return { workerTools, workerRoleLabel };
 }
 
+/** Mutable state accumulated during a subagent synthesis fallback pass. */
 interface SubagentSynthesisState {
   lastChunk: UIMessage;
   totalUsage?: MessageUsage;
@@ -267,6 +275,13 @@ async function* runSubagentSynthesisFallback(params: {
   }
 }
 
+/**
+ * Attaches final model, timing, step count, finish reason, and usage metadata to a subagent chunk.
+ *
+ * @param lastChunk - Final UI message emitted by the subagent
+ * @param meta - Execution metadata to merge
+ * @returns Updated UI message with merged metadata
+ */
 function attachFinalSubagentMetadata(
   lastChunk: UIMessage,
   meta: {
@@ -298,6 +313,15 @@ function attachFinalSubagentMetadata(
   };
 }
 
+/**
+ * Resolves the language model for a subagent, applying agent-level model or reasoning effort overrides.
+ *
+ * @param targetAgent - Delegated subagent definition
+ * @param defaultModel - Fallback model from the parent turn
+ * @param customWorkerModel - Optional explicit worker model override
+ * @param resolveModelById - Optional callback to resolve a model ID with reasoning effort
+ * @returns Resolved AI SDK `LanguageModel` instance
+ */
 async function resolveSubagentModel(
   targetAgent: Agent,
   defaultModel: LanguageModel,

@@ -106,11 +106,23 @@ function extractFilePathFromRecord(record: unknown): string | null {
   return null;
 }
 
+/**
+ * Returns the lowercased basename of a file path using forward slashes.
+ *
+ * @param filePath - Raw file path
+ * @returns Normalized filename segment
+ */
 function getNormalizedBasename(filePath: string): string {
   const segments = filePath.trim().toLowerCase().replace(/\\/g, "/").split("/");
   return segments[segments.length - 1];
 }
 
+/**
+ * Collects normalized basenames of files that already have a download or inline payload.
+ *
+ * @param completedTools - Completed tool execution records
+ * @returns Set of already-downloaded file basenames
+ */
 function collectDownloadedBasenames(
   completedTools: CompletedToolRecord[],
 ): Set<string> {
@@ -227,6 +239,7 @@ function buildDownloadToolArgs(
   return { file_path: filePath };
 }
 
+/** Source server and inferred path argument key for an undownloaded candidate file. */
 interface CandidateFile {
   serverName: string;
   argKey?: string;
@@ -299,6 +312,7 @@ function collectCandidateFiles(
   return candidateFiles;
 }
 
+/** Context required to execute a fallback download for a single candidate file. */
 interface FallbackDownloadContext {
   filePath: string;
   serverName: string;

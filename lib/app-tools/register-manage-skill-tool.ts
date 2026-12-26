@@ -11,10 +11,16 @@ import {
 import { writeSkillFileForUser } from "@/lib/skills/write-skill-file";
 import { skillSlugSchema } from "@/schemas/skill/skill";
 
+/**
+ * Strips surrounding quotes/brackets and whitespace from a tool input string.
+ */
 function normalise(value: string): string {
   return value.replace(/^["'[\]]+|["'[\]]+$/g, "").trim();
 }
 
+/**
+ * Normalises and validates a skill slug against `skillSlugSchema`.
+ */
 function resolveSlug(value: string): { name: string } | { error: string } {
   const candidate = normalise(value).toLowerCase();
   const parsed = skillSlugSchema.safeParse(candidate);
@@ -127,6 +133,9 @@ const manageSkillInputSchema = Object.assign(
   { shape: manageSkillBaseSchema.shape },
 );
 
+/**
+ * Parsed input shape accepted by the `manage_skill` internal tool.
+ */
 interface ManageSkillInput {
   action: "create" | "update" | "write_file" | "delete_file";
   name?: string;
@@ -138,6 +147,9 @@ interface ManageSkillInput {
   path?: string;
 }
 
+/**
+ * Builds the common skill identifier and settings-route metadata for tool results.
+ */
 function buildSkillResultMeta(row: { id: string; name: string }) {
   return {
     id: row.id,
@@ -148,6 +160,9 @@ function buildSkillResultMeta(row: { id: string; name: string }) {
   };
 }
 
+/**
+ * Formats an unknown error into a failed tool response payload.
+ */
 function formatToolError(err: unknown) {
   return {
     success: false as const,
@@ -155,6 +170,9 @@ function formatToolError(err: unknown) {
   };
 }
 
+/**
+ * Handles the `create` action of the `manage_skill` tool.
+ */
 async function handleCreateSkill(userId: string, input: ManageSkillInput) {
   if (!input.content || input.content.trim().length === 0) {
     return {
@@ -185,6 +203,9 @@ async function handleCreateSkill(userId: string, input: ManageSkillInput) {
   }
 }
 
+/**
+ * Handles the `update` action of the `manage_skill` tool.
+ */
 async function handleUpdateSkill(
   userId: string,
   slugName: string,
@@ -223,6 +244,9 @@ async function handleUpdateSkill(
   }
 }
 
+/**
+ * Handles the `write_file` action of the `manage_skill` tool.
+ */
 async function handleWriteSkillFile(
   userId: string,
   slugName: string,
@@ -251,6 +275,9 @@ async function handleWriteSkillFile(
   }
 }
 
+/**
+ * Handles the `delete_file` action of the `manage_skill` tool.
+ */
 async function handleDeleteSkillFile(
   userId: string,
   slugName: string,

@@ -7,6 +7,7 @@ import type { skill } from "@/drizzle/schemas/skill-schema";
 import type { workflow } from "@/drizzle/schemas/workflow-schema";
 import type { SharedAccess } from "@/types/sharing/shared-access";
 
+/** Maps each shareable resource kind to its inferred Drizzle row type. */
 export interface ResourceEntityMap {
   chat: typeof chat.$inferSelect;
   project: typeof project.$inferSelect;

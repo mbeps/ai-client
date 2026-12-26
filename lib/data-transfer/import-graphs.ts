@@ -40,10 +40,12 @@ import {
 
 const BUILT_IN_SUBAGENT_SET = new Set<string>(LINKABLE_BUILT_IN_AGENT_IDS);
 
+/** Combines owned agent IDs with built-in linkable subagent IDs for fallback resolution. */
 function buildSubagentFallbackSet(ownedAgentIds: Set<string>): Set<string> {
   return new Set([...ownedAgentIds, ...BUILT_IN_SUBAGENT_SET]);
 }
 
+/** Resolves a single entity ID through the import ID map or retains it if already owned. */
 function resolveOwnedSingleId(
   rawId: string | null | undefined,
   idMap: Map<string, string>,
@@ -53,6 +55,10 @@ function resolveOwnedSingleId(
   return idMap.get(rawId) ?? (ownedSet.has(rawId) ? rawId : null);
 }
 
+/**
+ * Imports workflows along with their nodes, edges, and schedules, returning
+ * any subagent ownership checks that must run after import.
+ */
 export async function importWorkflows(
   ctx: ImportContext,
   workflows: NonNullable<DataExportPayload["workflows"]>,
@@ -233,6 +239,9 @@ export async function importWorkflows(
   return pendingSubagentChecks;
 }
 
+/**
+ * Imports chats and their messages, returning pending fork references to remap.
+ */
 export async function importChats(
   ctx: ImportContext,
   chats: NonNullable<DataExportPayload["chats"]>,
@@ -344,6 +353,7 @@ export async function importChats(
   return pendingForkRefs;
 }
 
+/** Builds the forward scope link update payload (skills, prompts, subagents) for a project or agent. */
 function buildScopeUpdate(
   item: PendingScopeLink,
   selected: Set<DataTransferSection>,
@@ -379,6 +389,7 @@ function buildScopeUpdate(
   return updates;
 }
 
+/** Builds the reverse scope link update payload (projects, agents) for a skill or prompt. */
 function buildReverseScopeUpdate(
   item: PendingReverseScopeLink,
   selected: Set<DataTransferSection>,

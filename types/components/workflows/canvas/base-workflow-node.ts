@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { WorkflowVisualNodeStatus } from "@/types/components/workflows/canvas/node-status-indicator";
 import type { WorkflowNodeData } from "@/types/workflows/workflow";
 
+/** React Flow node data payload shared by workflow canvas nodes. */
 export interface WorkflowCanvasNodeData {
   label: string;
   nodeData: WorkflowNodeData;
@@ -15,6 +16,7 @@ export interface WorkflowCanvasNodeData {
   [key: string]: unknown;
 }
 
+/** Props for the shared workflow canvas node shell component. */
 export interface BaseWorkflowNodeProps {
   id: string;
   selected?: boolean;

@@ -9,6 +9,7 @@ import type {
 } from "@/types/lib/workflows/step-artifact-output";
 import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
+/** Persists an explicitly generated artifact for a workflow step output. */
 async function persistExplicitStepArtifact(
   artifact: Record<string, unknown>,
   stepIndex: number,
@@ -35,6 +36,7 @@ async function persistExplicitStepArtifact(
   }
 }
 
+/** Merges persisted artifact metadata back onto the step output payload. */
 function applyPersistedOutput(
   persisted: { attachmentRow: Attachment; outputAttachmentIds: string[] },
   currentOutputIds: string[],

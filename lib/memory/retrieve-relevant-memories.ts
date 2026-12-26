@@ -8,6 +8,13 @@ import type {
   RetrieveRelevantMemoriesOptions,
 } from "@/types/lib/memory/retrieve-relevant-memories";
 
+/**
+ * Resolves whether memory retrieval is enabled, honoring an optional pre-fetched flag or promise.
+ *
+ * @param userId - Authenticated user ID
+ * @param preSupplied - Optional pre-computed boolean or promise for the user's memory setting
+ * @returns `true` if memory retrieval is enabled
+ */
 async function resolveMemoryEnabled(
   userId: string,
   preSupplied?: boolean | Promise<boolean>,
@@ -22,6 +29,14 @@ async function resolveMemoryEnabled(
   }
 }
 
+/**
+ * Queries the most recently updated user memories for either global or project scope.
+ *
+ * @param userId - Authenticated user ID
+ * @param projectId - Target project ID, or `null` for global memories
+ * @param limit - Maximum number of memories to return
+ * @returns Ordered memory content strings
+ */
 async function queryScopedMemories(
   userId: string,
   projectId: string | null,

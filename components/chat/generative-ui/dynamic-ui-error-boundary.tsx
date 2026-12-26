@@ -2,11 +2,17 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+/**
+ * Props for {@link DynamicUIErrorBoundary}.
+ */
 interface DynamicUIErrorBoundaryProps {
   fallback: (error: Error) => ReactNode;
   children: ReactNode;
 }
 
+/**
+ * State tracked by {@link DynamicUIErrorBoundary}.
+ */
 interface DynamicUIErrorBoundaryState {
   error: Error | null;
 }

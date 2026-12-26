@@ -24,6 +24,7 @@ import {
 } from "@/components/workflows/run/workflow-run-preview-pane";
 import { WorkflowRunTimeline } from "@/components/workflows/run/workflow-run-timeline";
 
+/** Tracks whether the viewport matches the desktop breakpoint (`min-width: 1024px`). */
 function useIsDesktopViewport(): boolean {
   const [isDesktop, setIsDesktop] = useState(true);
 

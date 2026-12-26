@@ -17,6 +17,9 @@ import type {
   ChatFilesSummary,
 } from "@/types/lib/chat/collect-chat-files";
 
+/**
+ * Props for {@link ChatSidePanel}.
+ */
 interface ChatSidePanelProps {
   isOpen: boolean;
   activeChatId: string | null;

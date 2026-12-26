@@ -12,6 +12,9 @@ import { Switch } from "@/components/ui/switch";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
 import { StructuredOutputSchemaEditor } from "./structured-output-editor";
 
+/**
+ * Props for {@link AiStepOutputSection}.
+ */
 interface AiStepOutputSectionProps {
   data: AiStepNodeData;
   onChange: (updates: Partial<AiStepNodeData>) => void;

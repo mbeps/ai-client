@@ -17,6 +17,9 @@ import { DATA_TRANSFER_SECTION_META } from "@/lib/data-transfer/section-meta";
 import { DATA_TRANSFER_SECTIONS } from "@/schemas/data-transfer/data-transfer";
 import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Props for {@link ExportPanel}.
+ */
 interface ExportPanelProps {
   counts: Record<DataTransferSection, number>;
   isBusy: boolean;

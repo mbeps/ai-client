@@ -18,6 +18,9 @@ import type {
   StorageSummary,
 } from "@/types/settings/storage-stats";
 
+/**
+ * Props for {@link StorageView}.
+ */
 interface StorageViewProps {
   initialSummary: StorageSummary;
   initialList: StorageListResult;

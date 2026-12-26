@@ -12,6 +12,12 @@ let initialized = false;
 const DIM = "\x1b[2m";
 const RESET = "\x1b[0m";
 
+/**
+ * Serializes structured log properties as dimmed inline JSON, safely normalizing `Error` instances.
+ *
+ * @param properties - Structured metadata attached to a log record
+ * @returns Dimmed JSON suffix string, or empty string when absent or unserializable
+ */
 function formatProperties(properties: Record<string, unknown>): string {
   const keys = Object.keys(properties);
   if (keys.length === 0) return "";

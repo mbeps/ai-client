@@ -31,12 +31,18 @@ const CATEGORY_LABELS: Record<DownloadItemType, string> = {
   file: "Files",
 };
 
+/**
+ * Converts a Date or ISO timestamp string into epoch milliseconds, or `0` if invalid.
+ */
 function toTimestamp(value?: Date | string): number {
   if (!value) return 0;
   const ms = typeof value === "string" ? Date.parse(value) : value.getTime();
   return Number.isNaN(ms) ? 0 : ms;
 }
 
+/**
+ * Returns a positive finite byte count, defaulting to `0` for unknown or invalid values.
+ */
 function getKnownBytes(sizeBytes?: number): number {
   return typeof sizeBytes === "number" &&
     Number.isFinite(sizeBytes) &&
@@ -45,6 +51,9 @@ function getKnownBytes(sizeBytes?: number): number {
     : 0;
 }
 
+/**
+ * Sorts bucketed chat file items newest-first and emits non-empty category groups.
+ */
 function buildGroups(
   buckets: Map<DownloadItemType, ChatFileItem[]>,
 ): ChatFileGroup[] {

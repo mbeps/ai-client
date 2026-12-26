@@ -38,6 +38,7 @@ import {
   type WorkflowNode,
 } from "@/types/workflows/workflow";
 
+/** Per-node overrides applied when loading workflow execution context. */
 interface NodeContextOverride {
   agentId?: string;
   reasoningEffort?: ReasoningEffort;
@@ -49,6 +50,7 @@ interface NodeContextOverride {
   toolIds?: string[];
 }
 
+/** Input arguments accepted by {@link loadWorkflowContext}. */
 interface LoadWorkflowContextArgs {
   /** Acting user running the workflow (models, MCP servers, artifacts, UI templates). */
   userId: string;
@@ -77,6 +79,7 @@ interface LoadWorkflowContextArgs {
   nodeOverride?: NodeContextOverride;
 }
 
+/** Collects unique MCP server IDs authorized across the workflow graph. */
 function collectAllowedMcpServerIds(
   stepServerIds: string[],
   stepToolIds: string[],
@@ -106,6 +109,7 @@ function collectAllowedMcpServerIds(
   return allowed;
 }
 
+/** Resolves the subset of owned knowledge base IDs that are in `"ready"` state. */
 async function resolveReadyOwnedKbIds(
   userId: string,
   candidateIds: string[],
@@ -126,6 +130,7 @@ async function resolveReadyOwnedKbIds(
   return new Set(rows.map((r) => r.id));
 }
 
+/** Returns `true` if the workflow graph contains any interactive UI rendering node. */
 function hasInteractiveUiNode(
   nodes: WorkflowNode[],
   workflowRow: LoadWorkflowContextArgs["workflowRow"],
@@ -148,6 +153,7 @@ function hasInteractiveUiNode(
   });
 }
 
+/** Resolves the AI provider configuration for a workflow step. */
 function resolveWorkflowProvider(
   userId: string,
   configOwnerId: string,
@@ -165,6 +171,7 @@ function resolveWorkflowProvider(
   return resolveProvider(userId, model, reasoningEffort);
 }
 
+/** Resolves skill loading configuration for a workflow execution context. */
 function resolveWorkflowSkillConfig(
   workflowRow: LoadWorkflowContextArgs["workflowRow"],
   nodeOverride?: NodeContextOverride,
@@ -181,6 +188,7 @@ function resolveWorkflowSkillConfig(
   };
 }
 
+/** Selects the prefetched KB context promise matching the step's active KB IDs. */
 function resolveWorkflowKbContextPromise(params: {
   readyStepKbIds: string[];
   prefetchedKbContextByKey?: Record<string, string>;
@@ -211,6 +219,7 @@ function resolveWorkflowKbContextPromise(params: {
   });
 }
 
+/** Returns `true` when the workflow artifact persistence tool should be enabled for the step. */
 function shouldEnableWorkflowArtifactTool(
   workflowRow: LoadWorkflowContextArgs["workflowRow"],
   nodes: WorkflowNode[],
@@ -238,6 +247,7 @@ function shouldEnableWorkflowArtifactTool(
   );
 }
 
+/** Registers internal, MCP, KB, and subagent tools onto the workflow step runtime. */
 function registerWorkflowRuntimeTools(params: {
   userId: string;
   configOwnerId: string;

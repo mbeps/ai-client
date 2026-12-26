@@ -38,17 +38,26 @@ import type { WorkflowRunStatus } from "@/types/workflows/workflow";
 const ACTIVITY_WINDOW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Coerces a raw SQL aggregate value to a finite number, defaulting to 0.
+ */
 function toNumber(value: unknown): number {
   const num = Number(value ?? 0);
   return Number.isFinite(num) ? num : 0;
 }
 
+/**
+ * Formats a Date or ISO-like string as a `YYYY-MM-DD` key.
+ */
 function toIsoDateKey(value: Date | string): string {
   return value instanceof Date
     ? value.toISOString().slice(0, 10)
     : String(value).slice(0, 10);
 }
 
+/**
+ * Initializes zeroed counts for all expected status keys and populates them from SQL rows.
+ */
 function accumulateStatusCounts<T extends string>(
   keys: readonly T[],
   rows: ReadonlyArray<{ status: string; count: unknown }>,
@@ -65,6 +74,9 @@ function accumulateStatusCounts<T extends string>(
   return counts;
 }
 
+/**
+ * Aggregates grouped KB document rows into totals and per-status counts.
+ */
 function buildKbDocumentStats(
   rows: ReadonlyArray<{
     status: string;
@@ -99,6 +111,9 @@ function buildKbDocumentStats(
   return { total, bytes, chunks, tokens, byStatus };
 }
 
+/**
+ * Builds a dense 30-day UTC daily activity series, zero-filling days with no chats.
+ */
 function buildDailyActivitySeries(
   rows: ReadonlyArray<{ day: Date | string; count: unknown }>,
   now: Date,

@@ -34,6 +34,9 @@ import type { UiTemplateDetailViewProps } from "@/types/components/settings/ui-t
 
 const BACK_HREF = `${ROUTES.SETTINGS.INTERACTIVE_UI.path}?tab=saved`;
 
+/**
+ * Sanitizes a UI template name into a lowercase hyphenated slug.
+ */
 function sanitizeSlug(value: string): string {
   return value
     .toLowerCase()

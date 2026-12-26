@@ -14,8 +14,12 @@ import {
 } from "@/components/ui/table";
 import type { DataTableComponentProps } from "@/types/components/chat/generative-ui/data-table-component";
 
+/** Sort direction applied to a generative UI data table column. */
 type SortDirection = "asc" | "desc" | null;
 
+/**
+ * Formats an arbitrary table cell value into a readable display string.
+ */
 function formatCellValue(value: unknown): string {
   if (value === null || value === undefined) {
     return "—";
@@ -26,6 +30,9 @@ function formatCellValue(value: unknown): string {
   return String(value);
 }
 
+/**
+ * Compares two arbitrary cell values numerically when possible, otherwise lexicographically.
+ */
 function compareValues(a: unknown, b: unknown): number {
   if (typeof a === "number" && typeof b === "number") {
     return a - b;
@@ -36,6 +43,9 @@ function compareValues(a: unknown, b: unknown): number {
   });
 }
 
+/**
+ * Cycles the table sort state for a clicked column (`asc` → `desc` → cleared).
+ */
 function getNextSortState(
   sortKey: string | null,
   sortDir: SortDirection,
@@ -50,6 +60,9 @@ function getNextSortState(
   return { sortKey: null, sortDir: null };
 }
 
+/**
+ * Search filter input rendered above the generative UI data table.
+ */
 function DataTableSearch({
   query,
   onChange,
@@ -70,6 +83,9 @@ function DataTableSearch({
   );
 }
 
+/**
+ * Pagination controls rendered below the generative UI data table.
+ */
 function DataTablePagination({
   page,
   totalPages,

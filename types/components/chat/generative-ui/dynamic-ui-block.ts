@@ -1,3 +1,4 @@
+/** Props for rendering a streamed or persisted generative UI spec block. */
 export interface DynamicUIBlockProps {
   rawSpec: string;
   isStreaming?: boolean;

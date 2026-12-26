@@ -15,6 +15,7 @@ import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-even
 
 const SPREADSHEET_EXTS = new Set(["xlsx", "xls", "csv", "ods"]);
 
+/** Extracts persisted file metadata from a tool result payload, if present. */
 function extractPersistedFileMeta(
   payload: unknown,
 ): { attachmentId: string; filename?: string; mimeType?: string } | null {
@@ -27,6 +28,7 @@ function extractPersistedFileMeta(
   };
 }
 
+/** Returns `true` if persisted file metadata represents a spreadsheet file. */
 function isSpreadsheetFileMeta(meta: {
   filename?: string;
   mimeType?: string;
@@ -170,6 +172,7 @@ export async function collectStepTurnOutputs(params: {
   };
 }
 
+/** Unwraps AI SDK tool result wrapper objects to expose their underlying output value. */
 function unwrapToolResultOutput(output: unknown): unknown {
   if (
     typeof output === "object" &&

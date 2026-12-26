@@ -53,6 +53,9 @@ const THEME_OPTIONS = [
   { value: "dark", label: "Dark", icon: Moon },
 ];
 
+/**
+ * Props for {@link SidebarUserFooter}.
+ */
 interface SidebarUserFooterProps
   extends React.ComponentProps<typeof SidebarFooter> {
   variant?: "dropdown" | "panel" | "trigger";

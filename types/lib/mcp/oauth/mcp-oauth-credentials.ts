@@ -1,3 +1,4 @@
+/** Decrypted OAuth credential record for a user's MCP server connection. */
 export type DecryptedMcpOAuthCredential = {
   id: string;
   userId: string;
@@ -16,6 +17,7 @@ export type DecryptedMcpOAuthCredential = {
   updatedAt: Date;
 };
 
+/** Input payload for persisting or updating encrypted MCP OAuth credentials. */
 export type SaveMcpOAuthCredentialInput = {
   userId: string;
   serverId: string;

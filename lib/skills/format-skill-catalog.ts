@@ -1,5 +1,11 @@
 import type { SkillSummary } from "@/types/skill/skill";
 
+/**
+ * Escapes angle brackets in text embedded inside XML catalog tags.
+ *
+ * @param value - Raw text value
+ * @returns XML-safe text string
+ */
 function escapeXmlText(value: string): string {
   return value.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

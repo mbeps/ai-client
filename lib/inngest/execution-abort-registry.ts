@@ -3,6 +3,7 @@ import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "abort-registry"]);
 
+/** Handle stored in {@link ExecutionAbortRegistry} for an active cancellable run. */
 interface RegisteredExecutionAbortHandle {
   controller: AbortController;
   release: () => void;
@@ -93,6 +94,7 @@ const EXECUTION_ABORT_REGISTRY_KEY = Symbol.for(
   "ai-client.executionAbortRegistry",
 );
 
+/** Returns the process-local singleton {@link ExecutionAbortRegistry}. */
 function getExecutionAbortRegistry(): ExecutionAbortRegistry {
   if (env.NODE_ENV !== "test" && !env.VITEST) {
     const g = globalThis as Record<symbol, ExecutionAbortRegistry | undefined>;

@@ -5,6 +5,15 @@ import { cleanupOrphanScratchpadIfMissing } from "@/lib/inngest/chat-response/co
 import { deleteScratchpadFiles } from "@/lib/subagents/delete-scratchpad-files";
 import type { PersistAbortedAssistantResponseParams } from "@/types/chat/persist-aborted-assistant-response-params";
 
+/**
+ * Persists partial assistant output when a streaming response is aborted.
+ * If no text, reasoning, or tool results were produced, reconciles staged attachments
+ * and removes scratchpad files instead of saving an empty message.
+ *
+ * @param params - Stream state and identifiers for the aborted response
+ * @returns `true` if a partial message was saved or still exists, `false` if discarded
+ * @author Maruf Bepary
+ */
 export async function persistAbortedAssistantResponse(
   params: PersistAbortedAssistantResponseParams,
 ): Promise<boolean> {

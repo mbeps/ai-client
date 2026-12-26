@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+/**
+ * Validation schema for deleting a file reference from a chat message.
+ * Requires either an `attachmentId` or a `url` alongside the chat and message IDs.
+ *
+ * @author Maruf Bepary
+ */
 export const deleteChatFileSchema = z
   .object({
     chatId: z.uuid(),

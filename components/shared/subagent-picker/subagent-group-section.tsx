@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 import type { Agent } from "@/types/agent/agent";
 import type { SubagentGroupSectionProps } from "@/types/components/shared/subagent-picker/subagent-group-section";
 
+/**
+ * Props for a single selectable subagent card item.
+ */
 interface SubagentCardItemProps {
   agent: Agent;
   checked: boolean;

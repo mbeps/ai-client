@@ -1,4 +1,5 @@
 import type { PromptMode } from "@/types/prompt/prompt";
+/** Props for the prompt shortcuts configuration section on agent and project forms. */
 export interface PromptShortcutsSectionProps {
   kind: PromptOwnerKind;
   /** Owner id; omitted while creating, which hides the owner's shortcut list. */

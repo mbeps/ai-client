@@ -12,6 +12,7 @@ import type { ApplyDownloadFallbackParams } from "@/types/lib/workflows/step-wor
 
 const log = getLogger(["app", "workflows", "workbook-fallback"]);
 
+/** Extracts a persisted tool file reference from an unknown tool output value. */
 function extractPersistedFileRef(raw: unknown): PersistedToolFileRef | null {
   const record = parsePersistedToolFileRef(raw);
   if (
@@ -26,6 +27,7 @@ function extractPersistedFileRef(raw: unknown): PersistedToolFileRef | null {
   return record as unknown as PersistedToolFileRef;
 }
 
+/** Builds a fallback workbook artifact from persisted spreadsheet tool outputs. */
 async function buildWorkbookFallbackArtifact(
   s3Key: string,
   stepIndex: number,
@@ -62,6 +64,7 @@ async function buildWorkbookFallbackArtifact(
   }
 }
 
+/** Returns `true` if a step tool entry exposes an executable handler. */
 function isStepToolExecutable(
   name: string,
   runToolSourceMap: Record<string, string>,
@@ -76,6 +79,7 @@ function isStepToolExecutable(
   );
 }
 
+/** Resolves the preferred download tool name available for a workflow step. */
 function resolveStepDownloadToolName(
   runToolSourceMap: Record<string, string>,
   stepServerNames: Set<string>,

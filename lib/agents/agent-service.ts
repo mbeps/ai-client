@@ -28,6 +28,10 @@ const log = getLogger(["app", "services", "agent"]);
 
 const MAX_AGENTS_PER_USER = 100;
 
+/**
+ * Builds the partial Drizzle update payload for an agent, deduplicating
+ * linked ID arrays and merging guardrail overrides into existing JSONB.
+ */
 function buildAgentUpdateValues(
   data: z.infer<typeof updateAgentSchema>,
 ): Record<string, unknown> {
@@ -60,6 +64,9 @@ function buildAgentUpdateValues(
   return values;
 }
 
+/**
+ * Ensures every requested knowledge base ID belongs to the given user.
+ */
 async function verifyOwnedKnowledgebases(
   userId: string,
   kbIds: string[] | undefined,

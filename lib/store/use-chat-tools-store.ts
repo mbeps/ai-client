@@ -8,6 +8,12 @@ import type { ApprovalMode } from "@/types/tool/approval";
 export const NEW_CHAT_TOOLS_KEY = "__new__";
 const MAX_PERSISTED_CHATS = 200;
 
+/**
+ * Caps a record to the most recently inserted `MAX_PERSISTED_CHATS` keys.
+ *
+ * @param record - Map-like record keyed by chat ID
+ * @returns Original or trimmed record
+ */
 function capRecordKeys<T>(record: Record<string, T>): Record<string, T> {
   const keys = Object.keys(record);
   if (keys.length <= MAX_PERSISTED_CHATS) return record;
@@ -18,6 +24,7 @@ function capRecordKeys<T>(record: Record<string, T>): Record<string, T> {
   return trimmed;
 }
 
+/** Zustand store state and actions for per-chat tool selections and approval modes. */
 interface ChatToolsState {
   toolsByChat: Record<string, string[]>;
   approvalModeByChat: Record<string, ApprovalMode>;

@@ -30,6 +30,7 @@ const SENSITIVE_HEADER_KEYS = new Set([
   "x-webhook-secret",
 ]);
 
+/** Compares provided and expected webhook secrets in constant time using SHA-256 digests. */
 function verifySecretTimingSafe(
   provided: string | null,
   expected: string | null,
@@ -42,6 +43,7 @@ function verifySecretTimingSafe(
 
 const HTTP_TOKEN_HEADER_REGEX = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
+/** Extracts the inbound webhook secret from the configured header or `Authorization: Bearer`. */
 function extractProvidedSecret(
   request: NextRequest,
   customHeaderName?: string,
@@ -61,6 +63,7 @@ function extractProvidedSecret(
   return null;
 }
 
+/** Copies request headers while stripping sensitive auth, cookie, and secret headers. */
 function collectSafeHeaders(
   headers: Headers,
   customSecretHeader?: string,
@@ -77,6 +80,7 @@ function collectSafeHeaders(
   return safe;
 }
 
+/** Builds a deterministic Inngest idempotency key for a workflow webhook delivery. */
 function buildWorkflowDeliveryId(
   workflowId: string,
   rawDeliveryId: string | null,

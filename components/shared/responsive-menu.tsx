@@ -28,6 +28,9 @@ import type {
   ResponsiveMenuProps,
 } from "@/types/components/shared/responsive-menu";
 
+/**
+ * Renders a single menu item entry for the desktop dropdown menu variant.
+ */
 function renderDesktopMenuItem(item: MenuItem, key: React.Key) {
   const destructiveClass = item.isDestructive
     ? "focus:bg-destructive focus:text-destructive-foreground"

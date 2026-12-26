@@ -15,6 +15,12 @@ const log = getLogger(["app", "error"]);
 
 const KNOWN_ERROR_CODES = new Set<string>(Object.values(ERROR_CODE));
 
+/**
+ * Strips query parameters and fragments from a URL string before logging or displaying it.
+ *
+ * @param rawUrl - Raw URL string
+ * @returns Origin and pathname without query string, or `undefined` when omitted
+ */
 function stripUrlQuery(rawUrl?: string): string | undefined {
   if (!rawUrl) return undefined;
   try {

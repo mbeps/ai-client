@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 
+/** Visual metadata (label, color, icon, description) for a storage source. */
 export interface SourceVisualMeta {
   label: string;
   shortLabel: string;
@@ -8,6 +9,7 @@ export interface SourceVisualMeta {
   description: string;
 }
 
+/** Visual metadata (label, color, icon, tint class) for a storage file category. */
 export interface CategoryVisualMeta {
   label: string;
   color: string;
@@ -15,6 +17,7 @@ export interface CategoryVisualMeta {
   tintClass: string;
 }
 
+/** Visual metadata (labels, color, icon, tint class) for a storage entity group. */
 export interface EntityVisualMeta {
   label: string;
   singularLabel: string;

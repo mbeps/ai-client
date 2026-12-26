@@ -1,3 +1,4 @@
+/** Result of evaluating a workflow filter node against its input items. */
 export interface FilterExecutionResult {
   items: unknown[];
   excluded: unknown[];

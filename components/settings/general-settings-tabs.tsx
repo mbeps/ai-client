@@ -21,6 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { UserSettingsFormData } from "@/types/schemas/user/user-settings";
 
+/**
+ * Props for {@link GeneralSettingsTabs}.
+ */
 interface GeneralSettingsTabsProps {
   initialSettings: Partial<UserSettingsFormData>;
 }

@@ -4,6 +4,7 @@ import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "run-service"]);
 
+/** Fetches the raw event payload for a given Inngest event ID. */
 async function fetchEventPayload(
   baseUrl: string,
   eventId: string,

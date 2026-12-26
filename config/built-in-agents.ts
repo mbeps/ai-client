@@ -1,6 +1,7 @@
 import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import type { Agent } from "@/types/agent/agent";
 
+/** Immutable ID of the internal Knowledge Base reader subagent. */
 export const BUILT_IN_KB_READER_ID = "builtin:kb-reader" as const;
 
 /**
@@ -25,13 +26,21 @@ export const LINKABLE_BUILT_IN_AGENT_IDS = [
   "builtin:worker",
 ] as const;
 
+/** Stable placeholder timestamp shared by all read-only built-in agents. */
 const EPOCH_DATE = new Date("2026-01-01T00:00:00.000Z");
 
+/** Default guardrail profile for general-purpose built-in agents. */
 const GENERAL_BUILT_IN_GUARDRAILS = {
   ...DEFAULT_AGENT_GUARDRAILS,
   isolateTools: false,
 } as const;
 
+/**
+ * Constructs a read-only built-in system {@link Agent} record with shared defaults.
+ *
+ * @param config - Agent-specific identity, prompts, and guardrails
+ * @returns Complete built-in agent object owned by `"system"`
+ */
 function createBuiltInAgent(
   config: Pick<
     Agent,

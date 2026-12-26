@@ -5,6 +5,11 @@ const globalForS3 = globalThis as typeof globalThis & {
   __aiClientS3?: S3Client;
 };
 
+/**
+ * Constructs a configured AWS S3 client using validated environment settings.
+ *
+ * @returns New `S3Client` instance
+ */
 function createS3Client(): S3Client {
   return new S3Client({
     endpoint: env.S3_ENDPOINT,
@@ -21,6 +26,11 @@ function createS3Client(): S3Client {
   });
 }
 
+/**
+ * Returns the S3 client, reusing a `globalThis` singleton in local dev to avoid HMR leaks.
+ *
+ * @returns Active `S3Client` instance
+ */
 function getS3Client(): S3Client {
   if (env.NODE_ENV !== "production" && env.NODE_ENV !== "test" && !env.VITEST) {
     if (!globalForS3.__aiClientS3) {

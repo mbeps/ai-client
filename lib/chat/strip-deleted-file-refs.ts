@@ -16,11 +16,25 @@ const DELETED_FILE_TOMBSTONE = {
 
 const URL_KEY_SET = new Set<string>(DIRECT_URL_KEYS);
 
+/**
+ * Checks whether a candidate URL matches the canonical target URL.
+ *
+ * @param candidate - Candidate URL string
+ * @param targetCanonical - Canonicalized target URL to match against
+ * @returns `true` if the non-data candidate canonicalizes to the target
+ */
 function isMatchingUrl(candidate: string, targetCanonical: string): boolean {
   if (!candidate || candidate.startsWith("data:")) return false;
   return canonicalizeUrl(candidate) === targetCanonical;
 }
 
+/**
+ * Replaces Markdown links and bare URLs matching the deleted file with tombstones.
+ *
+ * @param text - Plain text or Markdown string to scrub
+ * @param targetCanonical - Canonicalized URL of the deleted file
+ * @returns Updated text and whether any replacement occurred
+ */
 function replaceUrlsInText(
   text: string,
   targetCanonical: string,
@@ -50,6 +64,13 @@ function replaceUrlsInText(
   return { text: afterBare, changed };
 }
 
+/**
+ * Checks whether a record carries a matching `attachmentId` field.
+ *
+ * @param record - Parsed object payload to inspect
+ * @param attachmentId - Target attachment ID to match
+ * @returns `true` if the record's trimmed `attachmentId` equals the target
+ */
 function matchesAttachmentId(
   record: Record<string, unknown>,
   attachmentId?: string,
@@ -61,6 +82,14 @@ function matchesAttachmentId(
   );
 }
 
+/**
+ * Recursively strips references to a deleted attachment or URL from a payload.
+ *
+ * @param payload - Arbitrary JSON-like or string payload
+ * @param attachmentId - Optional deleted attachment ID
+ * @param targetCanonical - Optional canonical URL of the deleted file
+ * @returns Scrubbed value and whether any change was made
+ */
 function stripFromPayload(
   payload: unknown,
   attachmentId?: string,

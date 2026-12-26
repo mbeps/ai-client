@@ -124,14 +124,26 @@ function assembleUserMessageWithAttachments(m: HistoryMessage): ModelMessage {
   } as ModelMessage;
 }
 
+/**
+ * Persisted tool call record stored in message metadata.
+ */
 type StoredToolCall = { toolCallId: string; toolName: string; args?: unknown };
+/**
+ * Persisted tool result record stored in message metadata.
+ */
 type StoredToolResult = { toolCallId: string; result?: unknown };
+/**
+ * Normalized AI SDK `tool-call` message part.
+ */
 type ToolCallPart = {
   type: "tool-call";
   toolCallId: string;
   toolName: string;
   input: unknown;
 };
+/**
+ * Normalized AI SDK `tool-result` message part.
+ */
 type ToolResultPart = {
   type: "tool-result";
   toolCallId: string;

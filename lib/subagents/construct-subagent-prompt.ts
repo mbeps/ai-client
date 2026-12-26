@@ -1,6 +1,13 @@
 import type { ScratchpadAccessMode } from "@/types/config/agent-guardrails";
 import type { SubagentExecutionMetadata } from "@/types/lib/subagents/construct-subagent-prompt";
 
+/**
+ * Builds the scratchpad instruction line for a subagent based on its access mode.
+ *
+ * @param access - Scratchpad access policy (`none`, `read_only`, or `read_write`)
+ * @param scratchpadFiles - Optional existing scratchpad filenames to list
+ * @returns Prompt guideline string, or empty string when access is `none`
+ */
 function buildScratchpadGuideline(
   access: ScratchpadAccessMode,
   scratchpadFiles?: string[],

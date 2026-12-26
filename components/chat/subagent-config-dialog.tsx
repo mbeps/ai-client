@@ -20,6 +20,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { SubagentConfigDialogProps } from "@/types/components/chat/subagent-config-dialog";
 
+/** Shared no-op toggle handler passed to read-only picker rows. */
 const NOOP_TOGGLE = () => {};
 
 /**

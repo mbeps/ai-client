@@ -21,6 +21,14 @@ import type { Result } from "@/types/result";
 
 const MAX_PROMPTS_PER_USER = 200;
 
+/**
+ * Verifies that all provided project and agent scope IDs belong to the given user.
+ *
+ * @param userId - Authenticated user ID
+ * @param projectIds - Optional project IDs to verify
+ * @param agentIds - Optional agent IDs to verify
+ * @returns Success result when all IDs are owned, or an error result
+ */
 async function verifyOwnedScopeIds(
   userId: string,
   projectIds: string[] | undefined,

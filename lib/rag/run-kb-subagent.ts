@@ -34,6 +34,7 @@ const KB_SUBAGENT_FILE_READ_PROMPT =
   "You have access to tools: 'explore_kb_graph' to inspect document catalogs and relationships, and 'read_kb_document' to read document sections using TOC outlines and chunk ranges. " +
   "Navigate the catalog, inspect document outlines, and read relevant sections before formulating your answer without inventing facts.";
 
+/** Initial retrieval hit prefetched before launching the KB subagent loop. */
 interface InitialKbHit {
   documentId: string;
   documentName: string;
@@ -45,6 +46,7 @@ interface InitialKbHit {
   kbName?: string;
 }
 
+/** Formats the initial KB catalog, relationships, and retrieval hits into the subagent user prompt. */
 function buildKbSubagentPrompt(
   query: string,
   initialHits: InitialKbHit[],
@@ -83,6 +85,7 @@ function buildKbSubagentPrompt(
   );
 }
 
+/** Prefetches the initial KB graph and semantic hits in parallel for the target knowledge bases. */
 async function prefetchKbContext(
   isFileReadMode: boolean,
   kbTarget: string | string[],

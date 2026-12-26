@@ -31,6 +31,9 @@ import type {
   UiTemplateItem,
 } from "@/types/ui-template/ui-template";
 
+/**
+ * Converts a `uiTemplate` database row into a serializable `UiTemplateItem`.
+ */
 function serializeUiTemplate(
   row: typeof uiTemplate.$inferSelect,
 ): UiTemplateItem {
@@ -47,6 +50,10 @@ function serializeUiTemplate(
   };
 }
 
+/**
+ * Validates a raw UI template spec string, rejecting `$use` references and returning
+ * the normalized JSON representation on success.
+ */
 function validateTemplateSpecInput(
   rawSpec: string,
 ): { ok: true; normalizedSpec: string } | { ok: false; message: string } {

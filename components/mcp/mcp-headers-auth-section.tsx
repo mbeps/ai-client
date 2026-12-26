@@ -23,6 +23,9 @@ import type { McpHeadersAuthSectionProps } from "@/types/components/mcp/mcp-head
 
 const AUTH_HEADER_KEYS = new Set(["authorization", "x-api-key", "api-key"]);
 
+/**
+ * Extracts the authentication header entry from a list of header entries, stripping any Bearer prefix.
+ */
 function extractAuthHeaderEntry(entries: [string, unknown][]): {
   apiKey: string;
   keyHeaderName: string;

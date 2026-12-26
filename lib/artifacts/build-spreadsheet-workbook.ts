@@ -1,5 +1,8 @@
 import type * as XlsxNamespace from "xlsx";
 
+/**
+ * Type alias for the dynamically imported `xlsx` namespace.
+ */
 type XlsxModule = typeof XlsxNamespace;
 
 const MAX_SHEET_NAME_LENGTH = 31;
@@ -20,6 +23,9 @@ export function normalizeSpreadsheetRows<T>(rawData: T[]): T[] {
     : rawData;
 }
 
+/**
+ * Unwraps SheetJS cell objects (`{ v: ... }`) to their raw primitive value.
+ */
 function unpackCellValue(cell: unknown): unknown {
   if (cell && typeof cell === "object" && "v" in cell) {
     return (cell as { v: unknown }).v;
@@ -27,6 +33,9 @@ function unpackCellValue(cell: unknown): unknown {
   return cell;
 }
 
+/**
+ * Unwraps all SheetJS cell object values in a row object.
+ */
 function unpackObjectRow(row: unknown): Record<string, unknown> {
   if (!row || typeof row !== "object") return {};
   const out: Record<string, unknown> = {};
@@ -69,6 +78,10 @@ function sanitizeSheetName(
   return candidate;
 }
 
+/**
+ * Converts normalised rows into a SheetJS worksheet and appends it under a
+ * sanitised, unique sheet name.
+ */
 function appendSheetToWorkbook(
   xlsx: XlsxModule,
   workbook: XlsxNamespace.WorkBook,

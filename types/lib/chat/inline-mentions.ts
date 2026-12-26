@@ -1,3 +1,4 @@
+/** Candidate workspace resources used to resolve inline slash/mention tokens. */
 export interface InlineMentionSources {
   assistant?: { id?: string; name: string } | null;
   prompts?: Array<{
@@ -11,6 +12,7 @@ export interface InlineMentionSources {
   attachments?: Array<{ id: string; name: string }>;
 }
 
+/** Resource category represented by an inline mention token. */
 export type InlineMentionKind =
   | "skill"
   | "prompt"
@@ -19,6 +21,7 @@ export type InlineMentionKind =
   | "assistant"
   | "attachment";
 
+/** Resolved inline mention token with display text, optional route, and resource kind. */
 export interface InlineMentionToken {
   /** Slash-prefixed text matched inside composer/message content (e.g. "/writing-code"). */
   token: string;
@@ -28,6 +31,7 @@ export interface InlineMentionToken {
   kind: InlineMentionKind;
 }
 
+/** Discriminated text or resolved mention segment produced when tokenizing content. */
 export type InlineMentionSegment =
   | { type: "text"; value: string }
   | { type: "mention"; value: string; mention: InlineMentionToken };

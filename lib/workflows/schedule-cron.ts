@@ -7,22 +7,26 @@ import type {
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MAX_CRON_FIELDS = 5;
 
+/** Zero-pads a numeric value to two digits. */
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/** Formats an hour and minute in 12-hour clock notation with AM/PM suffix. */
 function formatTime12Hour(hour: number, minute: number): string {
   const suffix = hour >= 12 ? "PM" : "AM";
   const displayHour = hour % 12 === 0 ? 12 : hour % 12;
   return `${displayHour}:${pad2(minute)} ${suffix}`;
 }
 
+/** Returns `true` if `raw` is a base-10 integer string within `[min, max]`. */
 function isIntegerInRange(raw: string, min: number, max: number): boolean {
   if (!/^\d+$/.test(raw)) return false;
   const parsed = Number(raw);
   return Number.isInteger(parsed) && parsed >= min && parsed <= max;
 }
 
+/** Deduplicates and sorts numeric day-of-week values into ascending order. */
 function normalizeDaysOfWeek(days: number[]): number[] {
   const unique = new Set<number>();
   for (const day of days) {
@@ -47,6 +51,7 @@ export function isValidTimeZone(tz: string): boolean {
   }
 }
 
+/** Parses a cron day-of-week field into normalized day numbers, or `null` if unsupported. */
 function parseWeeklyDays(dowRaw: string): number[] | null {
   if (!/^\d+(,\d+)*$/.test(dowRaw)) return null;
   const parts = dowRaw.split(",");
@@ -58,6 +63,7 @@ function parseWeeklyDays(dowRaw: string): number[] | null {
   return normalizeDaysOfWeek(normalized);
 }
 
+/** Constructs a normalized schedule preset object from a cron configuration. */
 function makePreset(
   frequency: ScheduleFrequency,
   minute: number,
@@ -74,6 +80,7 @@ function makePreset(
   };
 }
 
+/** Attempts to instantiate a `Cron` parser, returning `null` if the expression or timezone is invalid. */
 function tryCreateCron(expr: string, timezone?: string): Cron | null {
   const trimmed = expr.trim();
   if (!trimmed || trimmed.split(/\s+/).length !== MAX_CRON_FIELDS) {

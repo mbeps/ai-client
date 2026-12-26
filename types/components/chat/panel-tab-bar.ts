@@ -1,6 +1,7 @@
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { ChatPanelTab } from "@/types/components/chat/use-chat-artifact-panel";
 
+/** Props for the tab bar controlling open artifacts, forks, and files in the chat panel. */
 export interface PanelTabBarProps {
   openTabs: ChatPanelTab[];
   activeTabId: string | null;

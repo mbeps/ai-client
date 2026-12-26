@@ -46,18 +46,30 @@ const ACTIVITY_CHART_CONFIG = {
 } satisfies ChartConfig;
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+/**
+ * Formats a numeric count with locale grouping separators.
+ */
 const formatCount = (value: number): string => NUMBER_FORMAT.format(value);
 
+/**
+ * Formats an enabled/total summary as an `enabled / total` ratio string.
+ */
 function formatRatio(summary: EnabledCountSummary): string {
   return `${summary.enabled} / ${summary.total}`;
 }
 
+/**
+ * Formats an ISO date string into a compact localized short date.
+ */
 function formatShortDate(isoDate: string): string {
   const [, month, day] = isoDate.split("-");
   if (!month || !day) return isoDate;
   return `${month}/${day}`;
 }
 
+/**
+ * Semantic visual tone for dashboard status rows and badges.
+ */
 type StatusTone = "success" | "info" | "warning" | "danger" | "neutral";
 
 const TONE_DOT_CLASSES: Record<StatusTone, string> = {
@@ -68,24 +80,36 @@ const TONE_DOT_CLASSES: Record<StatusTone, string> = {
   neutral: "bg-muted-foreground/50",
 };
 
+/**
+ * Row item rendered inside a dashboard {@link StatusCard}.
+ */
 interface StatusRowItem {
   label: string;
   count: number;
   tone: StatusTone;
 }
 
+/**
+ * Summary tile item displayed in the dashboard workspace section.
+ */
 interface WorkspaceTileItem {
   label: string;
   value: number;
   icon: LucideIcon;
 }
 
+/**
+ * Enabled/total configuration ratio entry shown on the dashboard.
+ */
 interface ConfigRatioItem {
   label: string;
   summary: EnabledCountSummary;
   icon: LucideIcon;
 }
 
+/**
+ * Card grouping related status rows with a header icon, title, and optional action link.
+ */
 function StatusCard({
   title,
   description,
@@ -148,6 +172,9 @@ function StatusCard({
   );
 }
 
+/**
+ * Props for {@link DashboardView}.
+ */
 interface DashboardViewProps {
   stats: DashboardStats;
 }

@@ -43,6 +43,9 @@ function validateSkillDraft(
   return null;
 }
 
+/**
+ * Decodes a base64-encoded zip payload and triggers a browser file download.
+ */
 function downloadBase64Zip(filename: string, base64: string): void {
   const byteCharacters = atob(base64);
   const byteArray = new Uint8Array(byteCharacters.length);
@@ -60,6 +63,9 @@ function downloadBase64Zip(filename: string, base64: string): void {
   document.body.removeChild(a);
 }
 
+/**
+ * Manages bundled skill files, empty folders, selection, and file-tree mutations.
+ */
 function useSkillDirectoryState(
   initialFiles: SkillBundledFile[],
   content: string,
@@ -247,6 +253,9 @@ type SkillFormState = {
   agentIds: string[];
 };
 
+/**
+ * Builds the initial {@link SkillFormState} from an optional {@link Skill} record.
+ */
 function buildInitialSkillForm(skill?: Skill): SkillFormState {
   if (!skill) {
     return {
@@ -271,6 +280,9 @@ function buildInitialSkillForm(skill?: Skill): SkillFormState {
   };
 }
 
+/**
+ * Builds the update payload for saving a skill, omitting owner-only fields for non-owners.
+ */
 function buildSkillUpdatePayload(
   form: SkillFormState,
   filesToSave: SkillBundledFile[],

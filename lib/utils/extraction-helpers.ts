@@ -4,6 +4,14 @@ import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "utils", "extraction"]);
 
+/**
+ * Decodes a bounded prefix of a text buffer as UTF-16LE, UTF-16BE, or UTF-8 based on BOM.
+ *
+ * @param buffer - Raw file bytes
+ * @param maxChars - Maximum character budget to decode
+ * @param fatal - Whether invalid byte sequences should throw
+ * @returns Decoded text string
+ */
 function decodeTextBuffer(
   buffer: Uint8Array,
   maxChars: number,

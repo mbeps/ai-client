@@ -18,6 +18,9 @@ import type {
   WorkflowWithGraph,
 } from "@/types/workflows/workflow";
 
+/**
+ * Returns whether a JSON-render UI spec includes a workflow input submission action.
+ */
 function specHasSubmitWorkflowInput(spec: Spec): boolean {
   const elements = spec.elements;
   if (!elements || typeof elements !== "object") return false;

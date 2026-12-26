@@ -5,6 +5,12 @@ import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 
 const INLINE_ACTIVE_EXT_RE = /\.(html?|xhtml|svg)$/i;
 
+/**
+ * Builds an RFC 6266 `attachment` Content-Disposition header value for a filename.
+ *
+ * @param filename - Optional download filename
+ * @returns Safe Content-Disposition header string
+ */
 function buildContentDisposition(filename?: string): string {
   if (!filename) return "attachment";
   const asciiFallback = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");

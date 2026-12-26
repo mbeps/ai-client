@@ -55,6 +55,9 @@ export const updateUiTemplateSchema = createUiTemplateSchema
     enabled: z.boolean().optional(),
   });
 
+/**
+ * Recursively clears concrete scalar/array values while preserving object shape.
+ */
 function scrubValue(value: unknown): unknown {
   if (typeof value === "string") return "";
   if (typeof value === "boolean") return false;

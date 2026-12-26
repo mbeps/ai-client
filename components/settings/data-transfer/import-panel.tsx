@@ -35,12 +35,18 @@ import type {
   ImportDataSummary,
 } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Props for {@link ImportPanel}.
+ */
 interface ImportPanelProps {
   isBusy: boolean;
   onBusyChange: (busy: boolean) => void;
   onImported: (sections: DataTransferSection[]) => Promise<void>;
 }
 
+/**
+ * Returns the item count for a given import bundle section.
+ */
 function getSectionCount(
   payload: DataExportPayload,
   section: DataTransferSection,
@@ -50,6 +56,9 @@ function getSectionCount(
   return Array.isArray(value) ? value.length : 1;
 }
 
+/**
+ * Formats a Zod validation issue into a concise path-prefixed error message.
+ */
 function formatZodIssue(issue?: {
   path: PropertyKey[];
   message: string;

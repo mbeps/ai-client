@@ -1,6 +1,7 @@
 import { redactMcpServerRow } from "@/lib/mcp/resolve-effective-mcp-server";
 import type { McpServerRow } from "@/types/mcp/mcp-server-row";
 
+/** Shared source MCP server fields joined with a user's installation record. */
 interface InstalledMcpSource {
   id: string;
   userId: string;
@@ -10,6 +11,7 @@ interface InstalledMcpSource {
   oauthScope?: string | null;
 }
 
+/** Per-user MCP server installation overrides and lifecycle timestamps. */
 interface InstalledMcpInstall {
   id: string;
   headers?: string | null;

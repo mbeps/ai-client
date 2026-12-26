@@ -266,6 +266,10 @@ function parsePendingApprovals(val: unknown): PendingApproval[] {
   return approvals;
 }
 
+/**
+ * Filters a raw `uiSnapshots` metadata value to safe string entries,
+ * excluding forbidden prototype-pollution keys.
+ */
 function parseUiSnapshots(val: unknown): Record<string, string> | undefined {
   if (!val || typeof val !== "object" || Array.isArray(val)) return undefined;
   const out: Record<string, string> = {};

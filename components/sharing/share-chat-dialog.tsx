@@ -17,6 +17,9 @@ import {
 } from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
+/**
+ * Props for {@link ShareChatDialog}.
+ */
 interface ShareChatDialogProps {
   chatId: string;
   chatTitle: string;

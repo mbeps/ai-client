@@ -28,6 +28,10 @@ const updateMcpToolApprovalsSchema = z.object({
   blockedTools: z.array(z.string().max(200)).max(200).optional(),
 });
 
+/**
+ * Deduplicates and trims tool approval lists, removing any blocked tools from
+ * the auto-approved set, and builds the database update payload.
+ */
 function buildToolApprovalUpdate(
   autoApprovedTools: string[],
   cleanedBlocked: string[] | undefined,

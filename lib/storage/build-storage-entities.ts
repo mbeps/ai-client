@@ -13,26 +13,48 @@ import type {
   StorageSort,
 } from "@/types/settings/storage-stats";
 
+/** Aggregated chat count, file count, and byte totals for a project or agent. */
 interface EntityTotals {
   chatCount: number;
   fileCount: number;
   bytes: number;
 }
 
+/** Aggregated file count and byte totals. */
 interface FileTotals {
   fileCount: number;
   bytes: number;
 }
 
+/**
+ * Coerces an unknown numeric value to a finite non-negative number.
+ *
+ * @param value - Raw value from database aggregation
+ * @returns Non-negative finite number, defaulting to `0`
+ */
 function toNonNegativeNumber(value: unknown): number {
   const num = Number(value ?? 0);
   return Number.isFinite(num) && num > 0 ? num : 0;
 }
 
+/**
+ * Appends `s` to a singular noun unless `count` is exactly `1`.
+ *
+ * @param count - Item count
+ * @param singular - Singular noun form
+ * @returns Singular or plural label
+ */
 function pluralize(count: number, singular: string): string {
   return count === 1 ? singular : `${singular}s`;
 }
 
+/**
+ * Accumulates a chat's file and byte totals into a target entity rollup map.
+ *
+ * @param map - Destination rollup map keyed by entity ID
+ * @param id - Target entity ID, or `null` to skip
+ * @param att - Attachment count and byte totals for one chat
+ */
 function addEntityTotals(
   map: Map<string, EntityTotals>,
   id: string | null,
@@ -68,6 +90,12 @@ export function rollupChatTotals(
   return { projectTotals, agentTotals };
 }
 
+/**
+ * Indexes chat attachment aggregation rows by `chatId`.
+ *
+ * @param rows - Aggregated attachment rows per chat
+ * @returns Map from chat ID to file count and byte totals
+ */
 export function buildChatAttMap(
   rows: StorageChatAttRow[],
 ): Map<string, FileTotals> {
@@ -82,6 +110,14 @@ export function buildChatAttMap(
   );
 }
 
+/**
+ * Maps chat database rows, message counts, and attachment totals into storage entity items.
+ *
+ * @param chatRows - Chat metadata rows
+ * @param chatMessageRows - Message count rows per chat
+ * @param chatAttMap - Pre-indexed attachment totals per chat
+ * @returns Storage breakdown items for chats
+ */
 export function buildChatEntities(
   chatRows: StorageChatRow[],
   chatMessageRows: StorageCountRow[],
@@ -110,6 +146,13 @@ export function buildChatEntities(
   });
 }
 
+/**
+ * Maps project rows and rolled-up chat totals into storage entity items.
+ *
+ * @param projectRows - Project metadata rows
+ * @param projectTotals - Rolled-up chat/file/byte totals per project
+ * @returns Storage breakdown items for projects
+ */
 export function buildProjectEntities(
   projectRows: StorageNamedEntityRow[],
   projectTotals: Map<string, EntityTotals>,
@@ -135,6 +178,14 @@ export function buildProjectEntities(
   });
 }
 
+/**
+ * Maps workflow rows, run counts, and attachment totals into storage entity items.
+ *
+ * @param workflowRows - Workflow metadata rows
+ * @param workflowRunRows - Run count rows per workflow
+ * @param workflowAttRows - Attachment aggregation rows per workflow
+ * @returns Storage breakdown items for workflows
+ */
 export function buildWorkflowEntities(
   workflowRows: StorageNamedEntityRow[],
   workflowRunRows: StorageWorkflowRunRow[],
@@ -171,6 +222,13 @@ export function buildWorkflowEntities(
   });
 }
 
+/**
+ * Maps knowledgebase rows and document aggregation rows into storage entity items.
+ *
+ * @param kbRows - Knowledgebase metadata rows
+ * @param kbDocRows - Document count and byte aggregation rows per KB
+ * @returns Storage breakdown items for knowledgebases
+ */
 export function buildKbEntities(
   kbRows: StorageNamedEntityRow[],
   kbDocRows: StorageKbDocAggRow[],
@@ -202,6 +260,13 @@ export function buildKbEntities(
   });
 }
 
+/**
+ * Maps agent rows and rolled-up chat totals into storage entity items.
+ *
+ * @param agentRows - Agent metadata rows
+ * @param agentTotals - Rolled-up chat/file/byte totals per agent
+ * @returns Storage breakdown items for agents
+ */
 export function buildAgentEntities(
   agentRows: StorageNamedEntityRow[],
   agentTotals: Map<string, EntityTotals>,

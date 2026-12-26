@@ -9,6 +9,9 @@ import type { KnowledgebaseSubagentConfig } from "@/types/lib/chat/register-know
 const MAX_KB_TOOL_OUTPUT_CHARS = 8_000;
 const TRUNCATION_NOTICE = "\n\n[Output truncated at 8,000 characters]";
 
+/**
+ * Truncates knowledge base tool output to `MAX_KB_TOOL_OUTPUT_CHARS` with a notice.
+ */
 function truncateToolOutput(text: string): string {
   if (text.length <= MAX_KB_TOOL_OUTPUT_CHARS) {
     return text;

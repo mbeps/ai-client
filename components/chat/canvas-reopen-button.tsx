@@ -9,6 +9,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+/**
+ * Props for {@link CanvasReopenButton}.
+ */
 interface CanvasReopenButtonProps {
   onReopen: () => void;
 }

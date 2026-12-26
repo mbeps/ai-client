@@ -3,6 +3,7 @@ import type { CommonError } from "@/types/error/common-error";
 
 // 2 MB
 
+/** Error union returned when importing a skill archive fails. */
 export type ImportSkillError =
   | CommonError
   | {

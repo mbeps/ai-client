@@ -5,6 +5,7 @@ import type {
   SectionImportCounts,
 } from "@/types/schemas/data-transfer/data-transfer";
 
+/** Lookup maps translating source archive IDs to newly inserted database IDs. */
 export interface ImportIdMaps {
   projectIdMap: Map<string, string>;
   agentIdMap: Map<string, string>;
@@ -15,6 +16,7 @@ export interface ImportIdMaps {
   modelKeyToId: Map<string, string>;
 }
 
+/** Sets of entity IDs currently owned by the importing user. */
 export interface OwnedEntitySets {
   kbIds: Set<string>;
   projectIds: Set<string>;
@@ -24,6 +26,7 @@ export interface OwnedEntitySets {
   mcpServerIds: Set<string>;
 }
 
+/** Deferred link update from a project or agent to scoped child entities. */
 export interface PendingScopeLink {
   id: string;
   isOverwrite: boolean;
@@ -32,6 +35,7 @@ export interface PendingScopeLink {
   subagentIds?: string[];
 }
 
+/** Deferred link update from a scoped entity back to its parent projects or agents. */
 export interface PendingReverseScopeLink {
   id: string;
   isOverwrite: boolean;
@@ -39,6 +43,7 @@ export interface PendingReverseScopeLink {
   agentIds?: string[];
 }
 
+/** Shared transaction state passed across entity importers during a data transfer import. */
 export interface ImportContext {
   tx: DbTransaction;
   userId: string;

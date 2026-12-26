@@ -41,6 +41,9 @@ const CATEGORY_CHART_CONFIG: ChartConfig = {
   bytes: { label: "Size", color: "var(--chart-2)" },
 };
 
+/**
+ * Props for {@link StorageCharts}.
+ */
 interface StorageChartsProps {
   summary: StorageSummary;
   activeSource: StorageSource | "all";
@@ -336,6 +339,9 @@ export function StorageCharts({
   );
 }
 
+/**
+ * Placeholder displayed inside a storage chart card when there is no data to visualize.
+ */
 function EmptyChartState({ message }: { message: string }) {
   return (
     <div className="bg-muted/30 flex min-h-52 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center">

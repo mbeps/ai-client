@@ -56,6 +56,9 @@ const MCP_TOOL_PERMISSION_OPTIONS = [
   },
 ] as const;
 
+/**
+ * Radio group allowing per-tool permission selection between ask, auto-approve, and block modes.
+ */
 function ToolApprovalRadioGroup({
   toolName,
   currentMode,
@@ -140,18 +143,30 @@ function ToolApprovalRadioGroup({
   );
 }
 
+/**
+ * Extracts discovered tools from an MCP discovery result.
+ */
 function fetchTools(result: DiscoveryResult): DiscoveredTool[] {
   return result.tools;
 }
 
+/**
+ * Returns the unique list key for a discovered MCP tool.
+ */
 function getToolKey(tool: DiscoveredTool): string {
   return tool.name;
 }
 
+/**
+ * Returns the display label for a discovered MCP tool.
+ */
 function getToolLabel(tool: DiscoveredTool): string {
   return tool.name;
 }
 
+/**
+ * Renders the description and input schema details for a discovered MCP tool.
+ */
 function renderToolContent(tool: DiscoveredTool) {
   return (
     <>
@@ -215,6 +230,9 @@ function renderToolContent(tool: DiscoveredTool) {
   );
 }
 
+/**
+ * Aggregate permission state shown for the batch tool permission menu.
+ */
 type BatchPermissionState =
   | "always_allow"
   | "needs_approval"
@@ -240,6 +258,9 @@ const BATCH_PERMISSION_MENU_OPTIONS: Array<{
   { state: "blocked", mode: "block" },
 ];
 
+/**
+ * Dropdown menu for applying a permission mode to all discovered MCP tools at once.
+ */
 function ToolBatchPermissionMenu({
   items,
   autoApprovedSet,

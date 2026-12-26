@@ -22,8 +22,14 @@ import { cn } from "@/lib/utils";
 import { formatStorageTotal } from "@/lib/utils/format-file-size";
 import type { StorageSummary } from "@/types/settings/storage-stats";
 
+/**
+ * Targeted storage cleanup action category.
+ */
 type CleanupTarget = "stale_unlinked" | "failed_kb_docs";
 
+/**
+ * Props for {@link StorageInsightsRow}.
+ */
 interface StorageInsightsRowProps {
   summary: StorageSummary;
   onCleanup: (target: CleanupTarget) => Promise<void>;

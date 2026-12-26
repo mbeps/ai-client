@@ -14,20 +14,34 @@ import type { ToolCallState } from "@/types/tool/tool-call";
 
 const log = getLogger(["app", "chat", "artifact-panel"]);
 
+/** Tab identifier for the conversation forks panel inside the artifact drawer. */
 export const FORKS_TAB_ID = "forks" as const;
+/** Tab identifier for the chat files panel inside the artifact drawer. */
 export const FILES_TAB_ID = "files" as const;
+/** Tab identifier for the empty new-tab launcher inside the artifact drawer. */
 export const NEW_TAB_ID = "new-tab" as const;
+/** Prefix used to construct tab identifiers for scratchpad file tabs. */
 export const SCRATCHPAD_TAB_PREFIX = "scratchpad:" as const;
+/** Prefix used to construct tab identifiers for subagent trace tabs. */
 export const SUBAGENT_TAB_PREFIX = "subagent:" as const;
 
+/**
+ * Builds the artifact drawer tab identifier for a scratchpad file.
+ */
 export function getScratchpadTabId(fileId: string): string {
   return `${SCRATCHPAD_TAB_PREFIX}${fileId}`;
 }
 
+/**
+ * Builds the artifact drawer tab identifier for a subagent tool call.
+ */
 export function getSubagentTabId(toolCallId: string): string {
   return `${SUBAGENT_TAB_PREFIX}${toolCallId}`;
 }
 
+/**
+ * Returns whether the given tab identifier refers to a built-in system tab rather than an artifact.
+ */
 export function isSystemTabId(id: string): boolean {
   return (
     id === FORKS_TAB_ID ||
@@ -38,8 +52,14 @@ export function isSystemTabId(id: string): boolean {
   );
 }
 
+/**
+ * Narrowed trace step type representing a subagent execution.
+ */
 type SubagentTraceStepData = Extract<TraceStep, { kind: "subagent" }>;
 
+/**
+ * Collects all subagent trace steps from the given list of chat messages.
+ */
 export function collectSubagentSteps(
   thread: Message[],
   activeToolCalls: ToolCallState[],
@@ -68,8 +88,14 @@ export function collectSubagentSteps(
   return map;
 }
 
+/**
+ * Loosely typed tool result shape mutated when applying live artifact updates.
+ */
 type MutableToolResult = { toolCallId?: unknown; result?: unknown };
 
+/**
+ * Parses a raw tool result payload into structured artifact content and optional metadata.
+ */
 function parseArtifactResultPayload(raw: unknown): {
   parsed: { artifact?: { id?: string; content?: string } } | null;
   isString: boolean;
@@ -93,6 +119,9 @@ function parseArtifactResultPayload(raw: unknown): {
   };
 }
 
+/**
+ * Applies updated content and title fields to an artifact entry in place.
+ */
 function applyArtifactContent(
   tr: MutableToolResult,
   parsed: { artifact?: { id?: string; content?: string } },
@@ -105,6 +134,9 @@ function applyArtifactContent(
   }
 }
 
+/**
+ * Updates matching artifact fields inside a serialized tool result payload.
+ */
 function updateToolResultArtifact(
   tr: MutableToolResult,
   artifactId: string,
@@ -211,6 +243,9 @@ export function collectMessageArtifacts(thread: Message[]): {
 const EMPTY_ARTIFACTS: ArtifactData[] = [];
 const MERMAID_FENCE_REGEX = /```mermaid\s*\n([\s\S]*?)```/g;
 
+/**
+ * Computes a stable cache key for all closed Mermaid fenced code blocks in the given text.
+ */
 export function extractClosedMermaidBlocksKey(
   streamingContent: string | null,
 ): string {
@@ -224,6 +259,9 @@ export function extractClosedMermaidBlocksKey(
   return contents.length > 0 ? JSON.stringify(contents) : "";
 }
 
+/**
+ * Extracts artifact records created by streaming tool calls in the active message.
+ */
 export function collectStreamingToolArtifacts(
   activeToolCalls: ToolCallState[] | undefined,
   persistedSeenIds: Set<string>,
@@ -270,6 +308,9 @@ export function collectStreamingToolArtifacts(
   return streamingArtifacts.length > 0 ? streamingArtifacts : EMPTY_ARTIFACTS;
 }
 
+/**
+ * Builds preview artifact entries for closed Mermaid code blocks found in streaming text.
+ */
 export function buildStreamingMermaidArtifacts(
   closedMermaidBlocksKey: string,
   existingArtifacts: ArtifactData[],
@@ -317,6 +358,9 @@ export function findArtifactIndex(
   );
 }
 
+/**
+ * Determines which tab should become active after closing the specified artifact tab.
+ */
 export function resolveNextActiveAfterClose(
   openTabIds: string[],
   closingId: string,

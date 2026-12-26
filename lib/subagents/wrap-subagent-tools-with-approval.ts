@@ -6,6 +6,7 @@ import type { PendingApproval } from "@/types/tool/approval";
 
 const log = getLogger(["app", "subagents", "approval"]);
 
+/** Queued tool approval request awaiting serialized execution inside a subagent. */
 interface QueuedSubagentApproval {
   approval: PendingApproval;
   runOriginal: () => Promise<unknown>;
@@ -15,6 +16,12 @@ interface QueuedSubagentApproval {
 
 const activeAssistantApprovalLocks = new Map<string, Promise<void>>();
 
+/**
+ * Converts an `AbortSignal`'s reason into an `Error` instance.
+ *
+ * @param abortSignal - Aborted signal
+ * @returns Underlying error reason, or a generic abort error
+ */
 function resolveAbortReason(abortSignal: AbortSignal): Error {
   return abortSignal.reason instanceof Error
     ? abortSignal.reason

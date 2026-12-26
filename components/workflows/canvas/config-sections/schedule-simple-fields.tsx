@@ -23,6 +23,9 @@ const WEEKDAY_OPTIONS = [
   { value: 6, label: "Sa" },
 ];
 
+/**
+ * Formats an hour and minute pair into a zero-padded `HH:MM` time string.
+ */
 function formatTimeValue(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }

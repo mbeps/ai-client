@@ -41,6 +41,9 @@ const SUBFIELD_TYPE_OPTIONS: {
   { value: "boolean", label: "Boolean" },
 ];
 
+/**
+ * Props for {@link StructuredOutputSchemaEditor}.
+ */
 interface StructuredOutputSchemaEditorProps {
   value: StructuredOutputSchema | undefined;
   onChange: (schema: StructuredOutputSchema) => void;
@@ -211,6 +214,9 @@ export function StructuredOutputSchemaEditor({
   );
 }
 
+/**
+ * Props for {@link StructuredOutputFieldRow}.
+ */
 interface StructuredOutputFieldRowProps {
   field: StructuredOutputField;
   fieldError: string | null;
@@ -225,6 +231,9 @@ interface StructuredOutputFieldRowProps {
   onRemoveSubfield: (fieldId: string, subfieldId: string) => void;
 }
 
+/**
+ * Editable row for a single field definition in a structured output schema.
+ */
 function StructuredOutputFieldRow({
   field,
   fieldError,

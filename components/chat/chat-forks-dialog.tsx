@@ -21,6 +21,9 @@ import { getChatHref } from "@/lib/chat/get-chat-href";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
 
+/**
+ * Props for {@link ChatForksDialog}.
+ */
 interface ChatForksDialogProps {
   chat: Chat | null;
   onClose: () => void;

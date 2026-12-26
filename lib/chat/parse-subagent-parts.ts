@@ -8,6 +8,9 @@ import type {
 } from "@/types/lib/chat/parse-subagent-parts";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
+/**
+ * Extracts the tool name from a `dynamic-tool` or `tool-*` UI message part.
+ */
 function resolveToolPartName(part: Record<string, unknown>): string | null {
   if (part.type === "dynamic-tool" && typeof part.toolName === "string") {
     return part.toolName;
@@ -22,6 +25,9 @@ function resolveToolPartName(part: Record<string, unknown>): string | null {
   return null;
 }
 
+/**
+ * Maps a raw subagent tool UI message part into a normalized `ToolCallState`.
+ */
 function mapToolPartToState(
   part: Record<string, unknown>,
   toolName: string,

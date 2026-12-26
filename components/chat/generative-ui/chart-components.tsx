@@ -36,6 +36,9 @@ import type {
 } from "@/types/components/chat/generative-ui/chart-shell";
 import type { ChartConfig } from "@/types/components/ui/chart";
 
+/**
+ * Normalizes series definitions, data rows, and chart config for Recharts series components.
+ */
 function prepareSeriesChart(
   data: Record<string, unknown>[],
   series: ChartSeriesItem[],

@@ -1,5 +1,6 @@
 import type { PendingApproval } from "@/types/tool/approval";
 
+/** Discriminated union of events emitted over a chat response stream. */
 export type ChatStreamEvent =
   | { type: "start"; messageId: string }
   | { type: "text-delta"; text: string }

@@ -2,6 +2,12 @@ import { can } from "@/lib/permissions/can";
 import type { SkillScopeContext } from "@/types/lib/skills/filter-accessible-skills";
 import type { Skill } from "@/types/skill/skill";
 
+/**
+ * Returns the list of agent IDs a skill is scoped to, defaulting to an empty array.
+ *
+ * @param skill - Skill record to inspect
+ * @returns Scoped agent IDs
+ */
 function getSkillAgentIds(skill: Skill): string[] {
   return skill.agentIds ?? [];
 }

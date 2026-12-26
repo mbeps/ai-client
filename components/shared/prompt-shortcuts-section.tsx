@@ -16,6 +16,9 @@ import type {
 import type { SelectionModeOption } from "@/types/components/shared/selection-mode-cards";
 import type { PromptMode } from "@/types/prompt/prompt";
 
+/**
+ * Localized copy strings tailored to the owning entity type for prompt shortcuts.
+ */
 interface PromptOwnerCopy {
   /** Query-string key carrying the owner id into the new-prompt form. */
   newPromptParam: "agentId" | "projectId";

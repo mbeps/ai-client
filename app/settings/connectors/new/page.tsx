@@ -63,6 +63,7 @@ export default function NewMcpServerPage() {
 
   const { isSubmitting } = form.formState;
 
+  /** Creates a new MCP server record, refreshes the store, and navigates back to connectors. */
   async function onSubmit(data: CreateMcpServer) {
     try {
       const res = await createMcpServer(data);

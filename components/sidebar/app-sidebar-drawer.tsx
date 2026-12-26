@@ -7,6 +7,14 @@ import { SidebarUserFooter } from "@/components/sidebar/sidebar-user-footer";
 import { SidebarWorkflows } from "@/components/sidebar/sidebar-workflows";
 import { Button } from "@/components/ui/button";
 
+/**
+ * Manages tabbed navigation inside the mobile sidebar drawer.
+ * Keeps menu triggers mounted while hidden so focus returns to the opener when navigating back.
+ *
+ * @param props.children - Render prop receiving a callback to open the workflows panel
+ * @returns Drawer tab content with back navigation
+ * @author Maruf Bepary
+ */
 function DrawerTabs({
   children,
 }: {
@@ -72,6 +80,13 @@ function DrawerTabs({
   );
 }
 
+/**
+ * Mobile sidebar drawer wrapper with tabbed views for the main menu, workflows, and account.
+ *
+ * @param props.children - Render prop receiving a callback to open the workflows panel
+ * @returns Mobile sidebar drawer component
+ * @author Maruf Bepary
+ */
 export function AppSidebarDrawer({
   children,
 }: {

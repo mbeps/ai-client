@@ -14,6 +14,9 @@ const TOOL_DOMAIN_MAP: Record<string, WorkspaceChangeDomain | undefined> = {
   save_memory: "memories",
 };
 
+/**
+ * Returns true when a workspace tool result payload indicates a successful mutation.
+ */
 function isSuccessfulMutation(payload: Record<string, unknown>): boolean {
   if (payload.success === false || payload.error) {
     return false;

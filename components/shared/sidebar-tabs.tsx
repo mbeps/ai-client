@@ -21,11 +21,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
+/**
+ * Active tab selection state emitted by {@link SidebarTabs}.
+ */
 interface SidebarTabsSelection {
   value: string;
   onValueChange: (value: string) => void;
 }
 
+/**
+ * Configuration for a single tab item rendered inside {@link SidebarTabs}.
+ */
 interface SidebarTabItem {
   value: string;
   label: string;

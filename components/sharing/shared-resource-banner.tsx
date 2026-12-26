@@ -8,6 +8,9 @@ import { GRANT_ROLE_LABELS } from "@/config/permissions";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
 import type { SharedAccess } from "@/types/sharing/shared-access";
 
+/**
+ * Props for {@link SharedResourceBanner}.
+ */
 interface SharedResourceBannerProps {
   kind: ResourceKind;
   id: string;

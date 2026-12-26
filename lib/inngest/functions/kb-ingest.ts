@@ -14,6 +14,7 @@ import {
 
 const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
+/** Rethrows an error as a `NonRetriableError` if it is not eligible for retry. */
 function rethrowNonRetriable(err: unknown): never {
   const appErr = toAppError(err);
   if (NON_RETRIABLE_INGEST_CODES.has(appErr.code)) {

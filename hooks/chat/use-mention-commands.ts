@@ -80,6 +80,10 @@ function parseMentionQuery(query: string): {
   return { typeFilter: null, searchQuery: trimmed };
 }
 
+/**
+ * Returns the normalized slash-command token to insert for a mention item,
+ * or `null` for action items that do not insert text.
+ */
 function formatMentionInsertText(item: MentionItem): string | null {
   if (isActionItem(item)) return null;
   if (isSkillItem(item)) return normalizeSlashToken(item.name);
@@ -101,24 +105,7 @@ function formatMentionInsertText(item: MentionItem): string | null {
 }
 
 /**
- * Manages unified slash-command (`/`) UI state and filtering for chat input.
- * Supports skills, prompts, assistants, and knowledgebases under `/`, with optional
- * type-prefix filtering (e.g. `/skill`, `/prompt`, `/agent`, `/knowledgebase`).
- * Filters items by query, handles keyboard navigation (arrow keys, enter, escape).
- *
- * @param input - Current textarea string content
- * @param setInput - Callback to update textarea content
- * @param textareaRef - React ref to underlying textarea DOM element
- * @param activeChatAssistantId - ID of assistant already assigned to current chat
- * @param initialSelectedPromptId - Pre-selected prompt ID or list of IDs
- * @param initialSelectedAssistantId - Pre-selected assistant ID
- * @param canMentionAssistant - Flag whether assistant tagging is permitted
- * @param selectedServerIds - Set of active MCP server IDs for filtering MCP prompts
- * @param onSelectSkill - Callback fired when a skill item is selected
- * @param onSelectKnowledgebase - Callback fired when a knowledge base is selected
- * @param knowledgebases - List of available knowledge bases
- * @returns Mention popover state, filtered items, selection handlers, and key handlers
- * @author Maruf Bepary
+ * Adapts a discovered MCP prompt into a `MentionPromptItem` for the slash menu.
  */
 function mapMcpPromptToMentionItem(mcp: DiscoveredPrompt): MentionPromptItem {
   return {
@@ -132,12 +119,18 @@ function mapMcpPromptToMentionItem(mcp: DiscoveredPrompt): MentionPromptItem {
   };
 }
 
+/**
+ * Returns true if the item is shared with the current user rather than owned.
+ */
 function isSharedEntity(item: {
   access?: { role: string; ownerName: string };
 }): boolean {
   return Boolean(item.access && item.access.role !== "owner");
 }
 
+/**
+ * Returns a copy of `items` ordered with owned entities before shared ones.
+ */
 function sortOwnFirst<
   T extends { access?: { role: string; ownerName: string } },
 >(items: T[]): T[] {
@@ -146,6 +139,9 @@ function sortOwnFirst<
   );
 }
 
+/**
+ * Filters accessible skills matching the query and marks them as skill mentions.
+ */
 function filterSkillMentions(
   skills: Skill[],
   skillScopeContext: SkillScopeContext | undefined,
@@ -161,6 +157,9 @@ function filterSkillMentions(
   ).map((s): MentionSkillItem => ({ ...s, isSkill: true, isMcp: false }));
 }
 
+/**
+ * Filters accessible local prompts and MCP prompts matching the query.
+ */
 function filterPromptMentions(
   prompts: Prompt[],
   mcpPrompts: DiscoveredPrompt[],
@@ -192,6 +191,9 @@ function filterPromptMentions(
   return [...local, ...mcp];
 }
 
+/**
+ * Filters non-internal agents matching the query for assistant mentions.
+ */
 function filterAgentMentions(
   agents: Agent[],
   q: string,
@@ -212,6 +214,9 @@ function filterAgentMentions(
     );
 }
 
+/**
+ * Filters knowledge bases matching the query for slash-menu mentions.
+ */
 function filterKbMentions(
   kbs: Knowledgebase[],
   q: string,
@@ -231,6 +236,9 @@ function filterKbMentions(
     );
 }
 
+/**
+ * Filters available slash-menu action items matching the query.
+ */
 function filterActionMentions(
   actions: MentionActionItem[] | undefined,
   q: string,
@@ -243,6 +251,9 @@ function filterActionMentions(
   );
 }
 
+/**
+ * Filters staged/attached files matching the query by filename.
+ */
 function filterAttachmentMentions(
   attachments: MentionAttachmentItem[] | undefined,
   q: string,
@@ -254,6 +265,14 @@ function filterAttachmentMentions(
 
 const EMPTY_KBS: Knowledgebase[] = [];
 
+/**
+ * Manages unified slash-command (`/`) UI state and filtering for chat input.
+ * Supports skills, prompts, assistants, knowledge bases, attachments, and actions
+ * under `/`, with optional type-prefix filtering and keyboard navigation.
+ *
+ * @returns Mention popover state, filtered items, selection handlers, and key handlers
+ * @author Maruf Bepary
+ */
 export function useMentionCommands({
   input,
   setInput,

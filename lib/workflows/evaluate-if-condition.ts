@@ -18,6 +18,7 @@ const MAX_REGEX_INPUT_LENGTH = 10_000;
 const BACKREF_RE = /\\(?:[1-9]|k<)/;
 const QUANTIFIER_CHARS = new Set(["+", "*", "?", "{"]);
 
+/** Rejects regex patterns that risk catastrophic backtracking or invalid syntax. */
 function isSafeRegexPattern(pattern: string): boolean {
   if (pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
   if (BACKREF_RE.test(pattern)) return false;
@@ -88,6 +89,7 @@ export function compileRuleRegexes(
   return map;
 }
 
+/** Evaluates a single condition rule against the compiled left/right operands. */
 function evaluateSingleRule(
   rule: IfConditionRule,
   context: Record<string, unknown>,

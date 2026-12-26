@@ -70,6 +70,9 @@ export function useTableSelection<T>(
   };
 }
 
+/**
+ * Props for {@link StorageSelectionToolbar}.
+ */
 interface StorageSelectionToolbarProps {
   hasItems: boolean;
   allVisibleSelected: boolean;
@@ -80,6 +83,9 @@ interface StorageSelectionToolbarProps {
   onDeleteSelected: () => void;
 }
 
+/**
+ * Bulk-selection action toolbar displayed above storage management tables.
+ */
 export function StorageSelectionToolbar({
   hasItems,
   allVisibleSelected,
@@ -120,6 +126,9 @@ export function StorageSelectionToolbar({
   );
 }
 
+/**
+ * Props for {@link StorageTableEmptyState}.
+ */
 interface StorageTableEmptyStateProps {
   hasFilters: boolean;
   filteredTitle: string;
@@ -129,6 +138,9 @@ interface StorageTableEmptyStateProps {
   onClearFilters: () => void;
 }
 
+/**
+ * Empty state row shown when a storage table has no matching items.
+ */
 export function StorageTableEmptyState({
   hasFilters,
   filteredTitle,
@@ -159,6 +171,9 @@ export function StorageTableEmptyState({
   );
 }
 
+/**
+ * Props for {@link StorageTablePagination}.
+ */
 interface StorageTablePaginationProps {
   page: number;
   totalPages: number;
@@ -166,6 +181,9 @@ interface StorageTablePaginationProps {
   onPageChange: (page: number) => void;
 }
 
+/**
+ * Pagination footer controls for storage management tables.
+ */
 export function StorageTablePagination({
   page,
   totalPages,

@@ -12,6 +12,7 @@ import { ChartContainer } from "@/components/ui/chart";
 import type { ChartSeriesItem } from "@/types/components/chat/generative-ui/chart-shell";
 import type { ChartConfig } from "@/types/components/ui/chart";
 
+/** Default palette of CSS color tokens assigned to sequential chart series. */
 export const CHART_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -20,10 +21,16 @@ export const CHART_COLORS = [
   "var(--chart-5)",
 ] as const;
 
+/**
+ * Returns the custom color for a chart series or falls back to the palette color for its index.
+ */
 export function getSeriesColor(index: number, customColor?: string): string {
   return customColor || CHART_COLORS[index % CHART_COLORS.length];
 }
 
+/**
+ * Builds a Recharts {@link ChartConfig} map keyed by each series data key.
+ */
 export function buildSeriesConfig(series: ChartSeriesItem[]): ChartConfig {
   const config: ChartConfig = {};
   series.forEach((item, index) => {

@@ -13,12 +13,14 @@ export interface WorkflowGateContextValue {
   ) => Promise<void> | void;
 }
 
+/** Context value bridging chat messaging and optional workflow review gates to generative UI blocks. */
 export interface GenerativeUIContextValue {
   sendMessage?: (prompt: string) => Promise<void> | void;
   isStreaming: boolean;
   workflowGate?: WorkflowGateContextValue;
 }
 
+/** Props for `GenerativeUIProvider`, supplying chat callbacks and workflow gate state. */
 export interface GenerativeUIProviderProps {
   sendMessage?: (prompt: string) => Promise<void> | void;
   isStreaming?: boolean;

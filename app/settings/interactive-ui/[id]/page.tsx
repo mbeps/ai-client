@@ -3,6 +3,7 @@ import { getUiTemplateById } from "@/actions/ui-templates/ui-template-actions";
 import { UiTemplateDetailView } from "@/components/settings/ui-template-detail-view";
 import { PageContainer } from "@/components/shared/page-container";
 
+/** Route props for the interactive UI template detail page. */
 interface UiTemplateDetailPageProps {
   params: Promise<{ id: string }>;
 }

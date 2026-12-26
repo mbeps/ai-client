@@ -51,6 +51,7 @@ function filterBlockedInternalTools(
   return filtered;
 }
 
+/** Extracts the active knowledge base IDs targeted by the current chat turn. */
 function resolveTargetKbIds(ctx: { activeKbIds?: string[] }): string[] {
   return ctx.activeKbIds ?? [];
 }
@@ -119,6 +120,7 @@ function buildScratchpadTools(
   }) as ToolSet;
 }
 
+/** Constructs the isolated internal tool set available to a subagent execution. */
 function buildIsolatedSubagentTools(params: {
   isolatedToolPool: ToolSet;
   targetAgent: Agent;
@@ -190,6 +192,7 @@ function buildIsolatedSubagentTools(params: {
   return { ...filtered, ...agentSkillTools };
 }
 
+/** Builds knowledge base query/explore tools scoped to a subagent's authorized KBs. */
 async function buildSubagentKbTools(params: {
   kbIds: string[];
   userId: string;
@@ -229,6 +232,7 @@ async function buildSubagentKbTools(params: {
   });
 }
 
+/** Builds dispatch tools that allow the main agent to invoke configured subagents. */
 function buildSubagentDispatchTools(params: {
   isSubagentDelegationEnabled: boolean;
   orchestratorActiveTools: ToolSet;

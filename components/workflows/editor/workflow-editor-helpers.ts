@@ -19,6 +19,9 @@ import {
   type WorkflowWithGraph,
 } from "@/types/workflows/workflow";
 
+/**
+ * Appends a numeric suffix when needed to build a unique variable name across workflow nodes.
+ */
 function buildUniqueVarName(prefix: string, nodes: WorkflowNode[]): string {
   const existing = new Set(nodes.map((n) => n.data.variableName));
   let idx = 1;
@@ -28,6 +31,9 @@ function buildUniqueVarName(prefix: string, nodes: WorkflowNode[]): string {
   return `${prefix}${idx}`;
 }
 
+/**
+ * Sanitizes a node display name into a valid identifier prefix for generated variable names.
+ */
 function sanitizeVariablePrefix(name: string): string {
   const cleaned = name
     .trim()

@@ -10,6 +10,11 @@ const EVICT_TARGET = Math.floor(MAX_KEYS * 0.9);
 const SWEEP_COOLDOWN_MS = WINDOW_MS / 2;
 let lastSweepAt = Number.NEGATIVE_INFINITY;
 
+/**
+ * Evicts the oldest tracked rate-limit bucket keys until map size is at or below `targetSize`.
+ *
+ * @param targetSize - Maximum number of keys to retain
+ */
 function evictOldestKeys(targetSize: number): void {
   for (const oldestKey of windows.keys()) {
     if (windows.size <= targetSize) break;
@@ -17,6 +22,11 @@ function evictOldestKeys(targetSize: number): void {
   }
 }
 
+/**
+ * Prunes expired timestamps from all tracked rate-limit buckets and caps total key count.
+ *
+ * @param now - Current epoch timestamp in milliseconds
+ */
 function sweepRateLimitWindows(now: number): void {
   lastSweepAt = now;
   for (const [entryKey, entryTimestamps] of windows) {

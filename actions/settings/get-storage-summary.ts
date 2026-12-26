@@ -26,11 +26,17 @@ import type {
 
 const TOP_KB_LIMIT = 5;
 
+/**
+ * Coerces a raw numeric value to a finite number, defaulting to 0.
+ */
 function toNumber(value: unknown): number {
   const num = Number(value ?? 0);
   return Number.isFinite(num) ? num : 0;
 }
 
+/**
+ * Creates a record of zeroed `{ count, bytes }` bucket totals for the given keys.
+ */
 function emptyBuckets<K extends string>(
   keys: readonly K[],
 ): Record<K, StorageBucketTotals> {

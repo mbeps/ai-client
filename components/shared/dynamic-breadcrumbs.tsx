@@ -64,6 +64,9 @@ const ROUTE_LABELS: Record<string, string> = {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Fetches a registry list via a server action and throws if the response reports failure.
+ */
 async function fetchRegistryOrThrow<T>(
   key: "providers" | "models",
   fetcher: () => Promise<
@@ -121,6 +124,9 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
   },
 };
 
+/**
+ * Selects the dynamic breadcrumb resolver key matching the preceding path segment.
+ */
 function selectResolverKey(
   prevSegment: string | undefined,
   pathname: string,
@@ -136,6 +142,9 @@ function selectResolverKey(
   return null;
 }
 
+/**
+ * Resolves a human-readable label for a dynamic route segment using the matching entity resolver.
+ */
 async function resolveDynamicSegmentLabel(
   segment: string,
   prevSegment: string | undefined,
@@ -151,6 +160,9 @@ async function resolveDynamicSegmentLabel(
   }
 }
 
+/**
+ * Context values used to resolve breadcrumb labels from client stores and dynamic lookups.
+ */
 interface BreadcrumbLabelContext {
   isChatSegment: boolean;
   currentChatData?: {
@@ -168,6 +180,9 @@ interface BreadcrumbLabelContext {
   resolvedLabels: Record<string, string>;
 }
 
+/**
+ * Attempts to resolve a breadcrumb segment label from already-loaded client store entities.
+ */
 function resolveStoreEntityLabel(
   segment: string,
   ctx: Omit<
@@ -190,12 +205,18 @@ function resolveStoreEntityLabel(
   );
 }
 
+/**
+ * Formats a raw URL segment into a title-cased fallback label.
+ */
 function formatFallbackSegment(segment: string): string {
   const routeLabel = ROUTE_LABELS[segment.toLowerCase()];
   if (routeLabel) return routeLabel;
   return segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, " ");
 }
 
+/**
+ * Safely decodes a URI-encoded path segment, returning the original string on decode errors.
+ */
 function safeDecodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -204,6 +225,9 @@ function safeDecodeSegment(segment: string): string {
   }
 }
 
+/**
+ * Resolves the final display label for a breadcrumb segment from static labels, stores, or fallbacks.
+ */
 function resolveBreadcrumbDisplayLabel(
   segment: string,
   ctx: BreadcrumbLabelContext,
@@ -220,6 +244,9 @@ function resolveBreadcrumbDisplayLabel(
   return formatFallbackSegment(segment);
 }
 
+/**
+ * Extracts the active chat ID from a list of pathname segments if present.
+ */
 function extractChatIdFromSegments(pathSegments: string[]): string | null {
   if (
     pathSegments[0] === "chats" &&

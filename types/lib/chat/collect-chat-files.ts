@@ -1,7 +1,9 @@
 import type { DownloadItemType } from "@/types/download/download-item";
 
+/** Whether a chat file is a user-uploaded attachment or an agent-generated asset. */
 export type ChatFileKind = "attachment" | "asset";
 
+/** Normalized file entry collected from chat messages. */
 export interface ChatFileItem {
   id: string;
   kind: ChatFileKind;
@@ -18,6 +20,7 @@ export interface ChatFileItem {
   messageId: string;
 }
 
+/** Files grouped by download category with aggregate byte totals. */
 export interface ChatFileGroup {
   type: DownloadItemType;
   label: string;
@@ -26,6 +29,7 @@ export interface ChatFileGroup {
   unknownSizeCount: number;
 }
 
+/** Aggregated file listing and byte totals across a chat conversation. */
 export interface ChatFilesSummary {
   userGroups: ChatFileGroup[];
   agentGroups: ChatFileGroup[];

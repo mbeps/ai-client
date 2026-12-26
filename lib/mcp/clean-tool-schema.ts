@@ -42,6 +42,7 @@ export function removePropertyNamesInPlace<T>(
   return schema;
 }
 
+/** Sets `type: "object"` on a schema root that omits `type` and composition keywords. */
 function ensureRootObjectType(root: unknown): void {
   if (!root || typeof root !== "object" || Array.isArray(root)) {
     return;

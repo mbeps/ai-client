@@ -10,6 +10,9 @@ import type {
 
 const HANDLE_LABELS = new Set(["true", "false", "body", "done"]);
 
+/**
+ * Maps a persisted workflow node run state to the visual status shown on the canvas.
+ */
 function mapRunStatus(state?: WorkflowNodeRunState): WorkflowVisualNodeStatus {
   return state ? state.status : "pending";
 }

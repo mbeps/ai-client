@@ -55,6 +55,9 @@ import type {
   StorageSource,
 } from "@/types/settings/storage-stats";
 
+/**
+ * Props for {@link StorageFileTable}.
+ */
 interface StorageFileTableProps {
   result: StorageListResult;
   search: string;
@@ -74,10 +77,16 @@ interface StorageFileTableProps {
   onDelete: (items: StorageItemRef[]) => Promise<boolean>;
 }
 
+/**
+ * Returns a composite selection key uniquely identifying a storage file row.
+ */
 function getItemKey(item: Pick<StorageItem, "kind" | "id">): string {
   return `${item.kind}:${item.id}`;
 }
 
+/**
+ * Returns the route URL to the parent resource owning a storage file, or `null` if unlinked.
+ */
 function getParentHref(item: StorageItem): string | null {
   if (!item.parentId) return null;
   if (item.source === "kb") return ROUTES.KNOWLEDGEBASES.detail(item.parentId);
@@ -85,6 +94,9 @@ function getParentHref(item: StorageItem): string | null {
   return null;
 }
 
+/**
+ * Builds the confirmation dialog description for deleting selected storage files.
+ */
 function buildFileConfirmDescription(
   confirmItems: StorageItem[] | null,
   confirmBytes: number,
@@ -299,6 +311,9 @@ export function StorageFileTable({
   );
 }
 
+/**
+ * Props for {@link StorageFileRow}.
+ */
 interface StorageFileRowProps {
   item: StorageItem;
   isSelected: boolean;
@@ -309,6 +324,9 @@ interface StorageFileRowProps {
   onRequestDelete: () => void;
 }
 
+/**
+ * Renders a single selectable row in the storage files table.
+ */
 function StorageFileRow({
   item,
   isSelected,

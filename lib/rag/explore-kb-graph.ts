@@ -11,6 +11,7 @@ import type {
   KbGraphRelationEdge,
 } from "@/types/lib/rag/explore-kb-graph";
 
+/** Database projection of a knowledge base document used to build graph nodes. */
 interface ProjectedKbDoc {
   id: string;
   name: string;
@@ -22,6 +23,7 @@ interface ProjectedKbDoc {
   tableOfContents: KbTocEntry[] | null;
 }
 
+/** Database projection of a directed relation between two knowledge base documents. */
 interface ProjectedKbRelation {
   sourceDocId: string;
   targetDocId: string;
@@ -29,6 +31,7 @@ interface ProjectedKbRelation {
   reason: string;
 }
 
+/** Maps a projected database document row to a {@link KbGraphDocumentNode} with defaults. */
 function mapDocumentNode(doc: ProjectedKbDoc): KbGraphDocumentNode {
   return {
     id: doc.id,
@@ -42,6 +45,7 @@ function mapDocumentNode(doc: ProjectedKbDoc): KbGraphDocumentNode {
   };
 }
 
+/** Filters out self-loops and dangling edges and enriches surviving relations with document names. */
 function buildValidEdges(
   rawRelations: ProjectedKbRelation[],
   docMap: Map<string, ProjectedKbDoc>,
@@ -64,6 +68,7 @@ function buildValidEdges(
   return edges;
 }
 
+/** Materializes the bounded document nodes and induced edges for the selected document IDs. */
 function buildGraphResult(
   docIds: Iterable<string>,
   docMap: Map<string, ProjectedKbDoc>,
@@ -93,6 +98,7 @@ function buildGraphResult(
   return { documents, relations };
 }
 
+/** Performs a BFS traversal around `startDocId` up to `depth` hops (clamped to 1–3). */
 function traverseNeighborhood(
   startDocId: string,
   depth: number,
@@ -139,6 +145,7 @@ function traverseNeighborhood(
   return buildGraphResult(visitedDocIds, docMap, validEdges);
 }
 
+/** Returns `true` if a document's name, summary, type, or key entities match the lowercased query. */
 function matchesDocumentQuery(doc: ProjectedKbDoc, q: string): boolean {
   if (doc.name.toLowerCase().includes(q)) return true;
   if ((doc.summary ?? "").toLowerCase().includes(q)) return true;
@@ -146,6 +153,7 @@ function matchesDocumentQuery(doc: ProjectedKbDoc, q: string): boolean {
   return (doc.keyEntities ?? []).some((e) => e.toLowerCase().includes(q));
 }
 
+/** Matches documents against `query` and optionally pads the result with catalog entries. */
 function searchGraphByQuery(
   query: string,
   rawDocs: ProjectedKbDoc[],

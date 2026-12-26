@@ -11,6 +11,10 @@ import type { ResourceKind } from "@/types/sharing/resource-kind";
 const INSERT_CHUNK_SIZE = 500;
 const MAX_CHAT_TITLE_LENGTH = 255;
 
+/**
+ * Returns `id` if the user still has `use` permission on the referenced resource,
+ * otherwise `null`. Built-in agents are always allowed.
+ */
 async function keepIfUsable(
   userId: string,
   kind: ResourceKind,
@@ -33,6 +37,9 @@ export function formatDerivedChatTitle(
   return `${sourceTitle.slice(0, maxBaseLength)}${suffix}`;
 }
 
+/**
+ * Recursively rewrites persisted attachment IDs inside cloned tool result payloads.
+ */
 function remapAttachmentIdsInToolResults(
   value: unknown,
   attachmentIdMap: Map<string, string>,
@@ -89,6 +96,10 @@ function remapAttachmentIdsInToolResults(
   return { value, changed: false };
 }
 
+/**
+ * Clones message metadata JSON, dropping transient approvals and remapping
+ * `parentUserMessageId` and tool-result attachment IDs.
+ */
 function remapMessageMetadata(
   raw: string | null,
   idMap: Map<string, string>,
@@ -128,6 +139,9 @@ function remapMessageMetadata(
   }
 }
 
+/**
+ * Inserts rows sequentially in bounded batches of `INSERT_CHUNK_SIZE`.
+ */
 async function insertInChunks<T>(
   rows: T[],
   insertBatch: (batch: T[]) => Promise<unknown>,

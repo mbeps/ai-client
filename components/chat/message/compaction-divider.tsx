@@ -18,6 +18,9 @@ import {
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import type { Message } from "@/types/message/message";
 
+/**
+ * Props for {@link CompactionDivider}.
+ */
 interface CompactionDividerProps {
   message: Message;
   onDelete?: (messageId: string) => void;

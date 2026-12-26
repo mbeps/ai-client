@@ -36,8 +36,14 @@ import type {
 } from "@/types/settings/storage-stats";
 
 const PAGE_SIZE = 25;
+/**
+ * Available tab identifiers in the storage management view.
+ */
 export const STORAGE_TABS = ["files", "spaces"] as const;
 
+/**
+ * Splits an array into consecutive subarrays of at most `size` elements.
+ */
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) {
@@ -46,6 +52,9 @@ function chunkArray<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+/**
+ * Aggregated result counts and deleted IDs returned by batched storage entity deletions.
+ */
 interface EntityDeleteOutcome {
   succeededKeys: Set<string>;
   deletedCount: number;
@@ -58,6 +67,9 @@ interface EntityDeleteOutcome {
   hasDeletedKnowledgebase: boolean;
 }
 
+/**
+ * Executes bulk entity deletions in bounded batches grouped by entity type.
+ */
 async function runBatchedEntityDeletes(
   items: StorageEntityItem[],
 ): Promise<EntityDeleteOutcome> {
@@ -172,6 +184,9 @@ async function runBatchedEntityDeletes(
   return outcome;
 }
 
+/**
+ * Removes successfully deleted entities from the corresponding client-side stores.
+ */
 function syncStoreAfterEntityDeletes(outcome: EntityDeleteOutcome) {
   const store = useAppStore.getState();
 

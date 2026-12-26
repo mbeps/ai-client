@@ -42,12 +42,18 @@ export function buildPersistedFileRef(
   };
 }
 
+/**
+ * Resolves a file's MIME type from an explicit value or filename extension.
+ */
 function resolveFileMimeType(filename: string, mimeType?: string): string {
   if (mimeType?.trim()) return mimeType.trim();
   const ext = getExtension(filename);
   return (ext && EXTENSION_MIME_MAP[ext]) || "application/octet-stream";
 }
 
+/**
+ * Returns the maximum allowed output file size for the given MIME type and S3 prefix.
+ */
 function getMaxSizeBytes(
   mimeType: string,
   s3Prefix: "agent-outputs" | "workflow-outputs",
@@ -60,6 +66,9 @@ function getMaxSizeBytes(
   return MAX_SPREADSHEET_SIZE_BYTES;
 }
 
+/**
+ * Builds the `attachment` row metadata object for a persisted tool output file.
+ */
 function buildAttachmentRow(
   input: PersistToolFileInput,
   attachmentId: string,

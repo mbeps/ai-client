@@ -9,6 +9,9 @@ import { useKnowledgebases } from "@/hooks/use-knowledgebases";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { useAppStore } from "@/lib/store/use-app-store";
 
+/**
+ * Matched entity type and ID extracted from pathname segments.
+ */
 type EntityRouteMatch =
   | { kind: "chat"; id: string }
   | { kind: "project"; id: string }
@@ -16,6 +19,9 @@ type EntityRouteMatch =
   | { kind: "knowledgebase"; id: string }
   | null;
 
+/**
+ * Safely decodes a URI-encoded path segment, returning the original string on decode errors.
+ */
 function safeDecodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -24,6 +30,9 @@ function safeDecodeSegment(segment: string): string {
   }
 }
 
+/**
+ * Matches pathname segments against known entity detail routes.
+ */
 function matchEntityRoute(segments: string[]): EntityRouteMatch {
   if (segments.length === 2) {
     const [root, id] = segments;

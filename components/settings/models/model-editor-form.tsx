@@ -114,6 +114,9 @@ function buildInitialModelFormState(
   };
 }
 
+/**
+ * Discriminated result returned when validating and building a model save payload.
+ */
 type ModelPayloadResult =
   | { ok: true; payload: ReturnType<typeof toModelPayload> }
   | { ok: false; error: string };

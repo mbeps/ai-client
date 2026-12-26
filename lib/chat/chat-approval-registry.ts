@@ -2,6 +2,9 @@ import { env } from "@/config/env";
 import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
+/**
+ * Internal waiter entry held while an approval pause awaits user decisions.
+ */
 interface ApprovalWaiter {
   expectedApprovalIds: readonly string[];
   resolve: (decisions: Map<string, boolean> | "timeout") => void;
@@ -9,6 +12,9 @@ interface ApprovalWaiter {
   cleanup: () => void;
 }
 
+/**
+ * Indexes approval decisions by `approvalId` for O(1) lookup.
+ */
 function toDecisionMap(
   decisions: readonly ApprovalDecision[],
 ): Map<string, boolean> {
@@ -19,6 +25,9 @@ function toDecisionMap(
   return map;
 }
 
+/**
+ * Returns true when `decisionMap` contains a decision for every expected approval ID.
+ */
 function matchesExpectedIds(
   expectedApprovalIds: readonly string[],
   decisionMap: ReadonlyMap<string, boolean>,
@@ -26,6 +35,9 @@ function matchesExpectedIds(
   return expectedApprovalIds.every((id) => decisionMap.has(id));
 }
 
+/**
+ * Returns true when two approval ID lists are element-wise identical.
+ */
 function hasSameApprovalIds(
   a: readonly string[],
   b: readonly string[],
@@ -230,6 +242,9 @@ class ChatApprovalRegistry {
 
 const CHAT_APPROVAL_REGISTRY_KEY = Symbol.for("ai-client.chatApprovalRegistry");
 
+/**
+ * Returns the process-wide `ChatApprovalRegistry` singleton (fresh instance in tests).
+ */
 function getChatApprovalRegistry(): ChatApprovalRegistry {
   if (env.NODE_ENV !== "test" && !env.VITEST) {
     const g = globalThis as Record<symbol, ChatApprovalRegistry | undefined>;

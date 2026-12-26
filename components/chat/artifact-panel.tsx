@@ -53,6 +53,9 @@ const UiView = dynamic(
   { ssr: false },
 );
 
+/**
+ * Resolves the clipboard text and MIME type for copying an artifact's content.
+ */
 function resolveCopyPayload(artifact: ArtifactData): {
   text: string;
   infoMessage: string | null;

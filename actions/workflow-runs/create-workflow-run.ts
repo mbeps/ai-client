@@ -16,6 +16,10 @@ import type { WorkflowRunRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
+/**
+ * Error thrown when claiming input attachments inside the run-creation transaction
+ * fails due to a concurrent update or deletion.
+ */
 class AttachmentClaimConflictError extends Error {
   constructor() {
     super("One or more input attachments are no longer available");

@@ -16,6 +16,7 @@ const log = getLogger(["app", "inngest", "run-service"]);
 
 const EVENT_DEREF_CONCURRENCY = 10;
 
+/** Constructs the Inngest REST API URL for listing runs with query filters. */
 function buildRunsUrl(
   baseUrl: string,
   userId: string,

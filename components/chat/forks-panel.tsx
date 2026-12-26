@@ -19,6 +19,9 @@ import { cn } from "@/lib/utils";
 import type { ForksPanelProps } from "@/types/components/chat/forks-panel";
 import type { ForkTreeNode } from "@/types/lib/chat/build-fork-tree";
 
+/**
+ * Collects fork tree node IDs that should be expanded by default for the active branch.
+ */
 function collectDefaultExpandedIds(
   roots: ForkTreeNode[],
   currentChatId: string,
@@ -45,6 +48,9 @@ function collectDefaultExpandedIds(
   return expanded;
 }
 
+/**
+ * Props for {@link ForkTreeItem}.
+ */
 interface ForkTreeItemProps {
   node: ForkTreeNode;
   currentChatId: string;
@@ -54,6 +60,9 @@ interface ForkTreeItemProps {
   onToggleExpand: (id: string) => void;
 }
 
+/**
+ * Recursive tree node row rendered inside the conversation forks panel.
+ */
 function ForkTreeItem({
   node,
   currentChatId,

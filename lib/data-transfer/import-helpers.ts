@@ -14,7 +14,9 @@ import type {
   SectionImportCounts,
 } from "@/types/schemas/data-transfer/data-transfer";
 
+/** Inferred database row type for `ai_provider`. */
 type ProviderRow = typeof aiProvider.$inferSelect;
+/** Single provider entry from an incoming data export payload. */
 type IncomingProvider = NonNullable<DataExportPayload["providers"]>[number];
 
 /** Initializes zeroed created/updated/skipped counters for every importable section. */
@@ -192,6 +194,7 @@ export function remapChatMessages(
   return { rows, currentLeafId };
 }
 
+/** Collects incoming provider models not yet present in `existingModelKeys` into `target`. */
 function collectNewModels(
   incoming: IncomingProvider,
   providerId: string,
@@ -225,6 +228,7 @@ function collectNewModels(
   }
 }
 
+/** Inserts or updates a provider record according to the active conflict strategy and updates tracking maps. */
 async function upsertProviderRecord(
   tx: DbTransaction,
   userId: string,

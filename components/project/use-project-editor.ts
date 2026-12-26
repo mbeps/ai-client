@@ -28,10 +28,16 @@ type ProjectFormState = {
   selectedKbId: string | null;
 };
 
+/**
+ * Normalizes a nullable string field to an empty string when unset.
+ */
 function resolveStringField(val?: string | null): string {
   return val ? val : "";
 }
 
+/**
+ * Converts a nullable string array into a {@link Set}, defaulting to empty.
+ */
 function resolveSetField(arr?: string[] | null): Set<string> {
   return new Set(arr ? arr : []);
 }

@@ -48,6 +48,7 @@ export function resolveModelRef(
   return resolved;
 }
 
+/** Resolves a portable setting model reference, falling back to the existing value when omitted. */
 function resolveSettingModelField(
   ref: PortableModelRef | null | undefined,
   existingValue: string | null | undefined,
@@ -63,6 +64,9 @@ function resolveSettingModelField(
   return resolved === undefined ? (existingValue ?? null) : resolved;
 }
 
+/**
+ * Imports user settings into the transaction, applying the active conflict strategy.
+ */
 export async function importSettings(
   ctx: ImportContext,
   incoming: NonNullable<DataExportPayload["settings"]>,
@@ -122,6 +126,7 @@ export async function importSettings(
   }
 }
 
+/** Records an imported entity's old-to-new ID mapping when an incoming ID is present. */
 function recordIdMapping(
   map: Map<string, string>,
   incomingId: string | undefined,
@@ -130,6 +135,9 @@ function recordIdMapping(
   if (incomingId) map.set(incomingId, targetId);
 }
 
+/**
+ * Imports projects and returns pending scope links for post-import resolution.
+ */
 export async function importProjects(
   ctx: ImportContext,
   projects: NonNullable<DataExportPayload["projects"]>,
@@ -204,6 +212,9 @@ export async function importProjects(
   return pending;
 }
 
+/**
+ * Imports agents, remapping model references and recording ID mappings.
+ */
 export async function importAgents(
   ctx: ImportContext,
   agents: NonNullable<DataExportPayload["agents"]>,
@@ -288,6 +299,9 @@ export async function importAgents(
   return pending;
 }
 
+/**
+ * Imports skills and records old-to-new ID mappings.
+ */
 export async function importSkills(
   ctx: ImportContext,
   skills: NonNullable<DataExportPayload["skills"]>,
@@ -354,6 +368,9 @@ export async function importSkills(
   return pending;
 }
 
+/**
+ * Imports prompt templates and records old-to-new ID mappings.
+ */
 export async function importPrompts(
   ctx: ImportContext,
   prompts: NonNullable<DataExportPayload["prompts"]>,
@@ -423,6 +440,9 @@ export async function importPrompts(
   return pending;
 }
 
+/**
+ * Imports user memories according to the active conflict strategy.
+ */
 export async function importMemories(
   ctx: ImportContext,
   memories: NonNullable<DataExportPayload["memories"]>,
@@ -471,6 +491,9 @@ export async function importMemories(
   }
 }
 
+/**
+ * Imports MCP server configurations and records old-to-new ID mappings.
+ */
 export async function importMcpServers(
   ctx: ImportContext,
   servers: NonNullable<DataExportPayload["mcpServers"]>,
@@ -531,6 +554,9 @@ export async function importMcpServers(
   }
 }
 
+/**
+ * Imports UI templates and records old-to-new ID mappings.
+ */
 export async function importUiTemplates(
   ctx: ImportContext,
   templates: NonNullable<DataExportPayload["uiTemplates"]>,

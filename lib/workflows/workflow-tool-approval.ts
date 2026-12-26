@@ -21,6 +21,7 @@ interface WorkflowToolApprovalPolicies {
   blockedMcpToolsByServer?: Record<string, string[]>;
 }
 
+/** Returns `true` if a tool name is automatically approved by the workflow approval policy. */
 function isAutoApprovedTool(
   autoSet: Set<string>,
   name: string,
@@ -139,6 +140,7 @@ export function applyCanvasToolEnforcement(
   };
 }
 
+/** Indexes tool call and tool result parts from model response messages by call ID. */
 function indexResponseToolParts(responseMessages: ModelMessage[]) {
   const toolCallsById = new Map<string, { toolName: string; input: unknown }>();
   const answeredApprovalIds = new Set<string>();
@@ -160,6 +162,7 @@ function indexResponseToolParts(responseMessages: ModelMessage[]) {
   return { toolCallsById, answeredApprovalIds };
 }
 
+/** Collects tool calls that require explicit user approval before execution. */
 function collectPendingApprovals(params: {
   responseMessages: ModelMessage[];
   toolCallsById: Map<string, { toolName: string; input: unknown }>;
@@ -205,6 +208,7 @@ function collectPendingApprovals(params: {
   return { pendingApprovals, pendingApprovalIds, pendingToolCallIds };
 }
 
+/** Removes unresolved approval-request parts from a message part list. */
 function stripPendingApprovalParts(
   responseMessages: ModelMessage[],
   pendingApprovalIds: Set<string>,

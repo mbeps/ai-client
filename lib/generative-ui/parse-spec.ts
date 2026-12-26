@@ -30,10 +30,12 @@ const RESERVED_ELEMENT_KEYS = new Set([
   "watch",
 ]);
 
+/** Type guard returning `true` for non-null, non-array plain objects. */
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Normalizes a `$cond` object by hoisting nested `then`/`else` branches to `$then`/`$else`. */
 function normalizeCondNode(
   obj: Record<string, unknown>,
   depth: number,
@@ -79,6 +81,7 @@ function normalizeCondNode(
   return out;
 }
 
+/** Recursively normalizes `$cond` expressions inside a value up to `MAX_COND_DEPTH`. */
 function normalizeCondExpressions(value: unknown, depth = 0): unknown {
   if (depth > MAX_COND_DEPTH || value === null || typeof value !== "object") {
     return value;
@@ -99,6 +102,7 @@ function normalizeCondExpressions(value: unknown, depth = 0): unknown {
   return out;
 }
 
+/** Moves non-reserved top-level element fields into `props` and normalizes nested conditionals. */
 function normalizeElementRecord(
   el: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -128,6 +132,7 @@ function normalizeElementRecord(
   return nextEl;
 }
 
+/** Finds the single unreferenced root element ID if it can reach every element in the map. */
 function resolveUniqueTreeRoot(refMap: Map<string, string[]>): string | null {
   if (refMap.size <= 1) {
     return null;
@@ -164,6 +169,7 @@ function resolveUniqueTreeRoot(refMap: Map<string, string[]>): string | null {
   return visited.size === refMap.size ? rootCandidate : null;
 }
 
+/** Parses a trimmed JSON string as a standalone `{ root, elements }` spec, or returns `null`. */
 function tryParseStandaloneSpec(trimmed: string): Spec | null {
   if (!trimmed.startsWith("{")) {
     return null;
@@ -179,6 +185,7 @@ function tryParseStandaloneSpec(trimmed: string): Spec | null {
   }
 }
 
+/** Returns `true` if the trimmed JSON string is an unexpanded `{ $use: ... }` template reference. */
 function isUnexpandedTemplateRef(trimmed: string): boolean {
   if (!trimmed.startsWith("{")) {
     return false;
@@ -191,6 +198,7 @@ function isUnexpandedTemplateRef(trimmed: string): boolean {
   }
 }
 
+/** Compiles a JSONL RFC 6902 patch stream into a {@link Spec} using `createSpecStreamCompiler`. */
 function compileJsonlSpec(trimmed: string): Spec {
   const compiler = createSpecStreamCompiler<Spec>();
   // Append trailing newline so the final JSONL patch line is always flushed.
@@ -198,6 +206,7 @@ function compileJsonlSpec(trimmed: string): Spec {
   return compiler.getResult();
 }
 
+/** Validates that `raw` is an array of strings and appends them to `out`. */
 function appendStringRefs(raw: unknown, out: string[]): boolean {
   if (!Array.isArray(raw)) {
     return false;
@@ -211,6 +220,7 @@ function appendStringRefs(raw: unknown, out: string[]): boolean {
   return true;
 }
 
+/** Builds a map from element ID to referenced child and slot IDs, or `null` if malformed. */
 function buildChildRefMap(
   elements: Record<string, unknown>,
 ): Map<string, string[]> | null {
@@ -241,6 +251,7 @@ function buildChildRefMap(
   return refMap;
 }
 
+/** Detects cycles in the element child/slot reference graph using DFS. */
 function hasCyclicChildren(refMap: Map<string, string[]>): boolean {
   const visiting = new Set<string>();
   const visited = new Set<string>();
@@ -276,6 +287,7 @@ function hasCyclicChildren(refMap: Map<string, string[]>): boolean {
   return false;
 }
 
+/** Returns `true` if traversing from `rootId` expands to more nodes than `budget`. */
 function exceedsExpandedNodeBudget(
   rootId: string,
   refMap: Map<string, string[]>,

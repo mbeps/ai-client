@@ -76,6 +76,9 @@ const globalForDb = globalThis as typeof globalThis & {
   __aiClientPgPool?: Pool;
 };
 
+/**
+ * Creates a node-postgres connection pool with bounded size, timeouts, and error logging.
+ */
 function createPgPool(): Pool {
   const pool = new Pool({
     connectionString: normalizePostgresUrl(env.DATABASE_URL),
@@ -91,6 +94,9 @@ function createPgPool(): Pool {
   return pool;
 }
 
+/**
+ * Returns a HMR-safe singleton PostgreSQL pool for development mode.
+ */
 function getDevPgPool(): Pool {
   if (!globalForDb.__aiClientPgPool) {
     globalForDb.__aiClientPgPool = createPgPool();

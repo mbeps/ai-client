@@ -6,6 +6,7 @@ const FORBIDDEN_PATH_SEGMENTS = new Set([
   "prototype",
 ]);
 
+/** Resolves a dot/bracket property path against a template context object. */
 function resolvePath(
   context: Record<string, unknown>,
   rawPath: string,
@@ -34,6 +35,7 @@ function resolvePath(
   return current;
 }
 
+/** Formats a resolved template value as JSON or a plain string for interpolation. */
 function formatInterpolatedValue(value: unknown, asJson: boolean): string {
   if (value === undefined || value === null) {
     return "";

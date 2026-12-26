@@ -21,6 +21,9 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
+/**
+ * Layout wrapper rendering a label, helper text, and validation message around a form field.
+ */
 function FieldWrapper({
   id,
   label,
@@ -38,16 +41,25 @@ function FieldWrapper({
   );
 }
 
+/**
+ * Structural shape of a JSON-render action binding object.
+ */
 interface ActionBindingLike {
   action?: string;
   onSuccess?: unknown;
   onError?: unknown;
 }
 
+/**
+ * Type guard checking whether an unknown value resembles an {@link ActionBindingLike}.
+ */
 function isActionBindingLike(value: unknown): value is ActionBindingLike {
   return typeof value === "object" && value !== null && "action" in value;
 }
 
+/**
+ * Returns whether an action binding definition triggers the specified action name.
+ */
 function hasActionBinding(binding: unknown, actionName: string): boolean {
   if (!binding) return false;
   const list = Array.isArray(binding) ? binding : [binding];

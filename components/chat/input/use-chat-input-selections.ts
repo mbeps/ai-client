@@ -11,6 +11,9 @@ import type { ApprovalMode } from "@/types/tool/approval";
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_SET = new Set<string>();
 
+/**
+ * Ensures the owning MCP server is selected when any of its tools are toggled on.
+ */
 function syncServerSelectionForTools(
   setSelectedServerIds: React.Dispatch<React.SetStateAction<Set<string>>>,
   serverId: string,

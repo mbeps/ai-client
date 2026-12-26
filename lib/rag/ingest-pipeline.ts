@@ -226,6 +226,7 @@ async function runEmbeddingStage(
 const MAX_CHECKPOINTED_TOC_ENTRIES = 64;
 const MAX_CHECKPOINTED_TOC_TITLE_CHARS = 120;
 
+/** Truncates TOC titles and evenly samples entries to stay within checkpoint size limits. */
 function compactDeterministicToc(
   toc: ReturnType<typeof buildDeterministicToc>,
   docId: string,

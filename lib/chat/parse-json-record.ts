@@ -1,3 +1,6 @@
+/**
+ * Type guard checking whether a value is a non-null, non-array object.
+ */
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

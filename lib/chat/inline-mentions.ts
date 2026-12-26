@@ -17,6 +17,9 @@ export function normalizeSlashToken(raw: string): string | null {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
+/**
+ * Escapes regular expression metacharacters in a literal string.
+ */
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

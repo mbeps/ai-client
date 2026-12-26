@@ -5,6 +5,12 @@ import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 let bucketVerified = false;
 let pendingEnsure: Promise<void> | null = null;
 
+/**
+ * Checks whether an S3 error indicates that the bucket already exists (HTTP 409).
+ *
+ * @param err - Caught SDK error
+ * @returns `true` if the error represents an existing bucket
+ */
 function isBucketAlreadyExistsError(err: unknown): boolean {
   const error = err as {
     name?: string;

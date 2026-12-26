@@ -375,6 +375,9 @@ export const workflowEdgeSchema = z.object({
   targetHandle: z.string().min(1).default("main"),
 });
 
+/**
+ * Ensures all workflow nodes use unique `variableName` identifiers for template references.
+ */
 function validateUniqueVariableNames(
   nodes: Array<{ data: { variableName: string } }> | undefined,
   ctx: z.RefinementCtx,
@@ -394,6 +397,9 @@ function validateUniqueVariableNames(
   }
 }
 
+/**
+ * Enforces the maximum number of `schedule_trigger` nodes allowed in a single workflow.
+ */
 function validateScheduleTriggerLimit(
   nodes: Array<{ type: string }> | undefined,
   ctx: z.RefinementCtx,
@@ -501,6 +507,9 @@ export const renameWorkflowSchema = renameSchema;
 
 const MAX_JSON_PAYLOAD_BYTES = 256 * 1024;
 
+/**
+ * Builds a JSON object schema enforcing the 256 KB serialized payload limit.
+ */
 function boundedJsonRecordSchema(label: string) {
   return z
     .record(z.string(), z.unknown())

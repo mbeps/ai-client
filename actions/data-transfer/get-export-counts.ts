@@ -20,6 +20,9 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Coerces a raw SQL count value to a finite number, defaulting to 0.
+ */
 function toCount(value: unknown): number {
   const num = Number(value ?? 0);
   return Number.isFinite(num) ? num : 0;

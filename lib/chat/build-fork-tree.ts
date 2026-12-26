@@ -1,6 +1,9 @@
 import type { ChatForkNode } from "@/types/chat/chat-fork";
 import type { ForkTreeNode } from "@/types/lib/chat/build-fork-tree";
 
+/**
+ * Orders fork tree nodes chronologically by creation time, breaking ties by ID.
+ */
 function compareNodes(a: ChatForkNode, b: ChatForkNode): number {
   const timeDiff = a.createdAt.getTime() - b.createdAt.getTime();
   if (timeDiff !== 0) return timeDiff;

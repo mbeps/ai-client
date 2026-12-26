@@ -8,9 +8,11 @@ import type {
   InteractiveUiPropInfo,
 } from "@/types/config/interactive-ui-catalog-meta";
 
+/** Union of component names registered in {@link generativeUICatalog}. */
 type InteractiveUIComponentName =
   keyof typeof generativeUICatalog.data.components;
 
+/** Display order for component categories in the interactive UI settings catalog. */
 const CATEGORY_ORDER: readonly InteractiveUICategory[] = [
   "Layout",
   "Display & Data",
@@ -18,6 +20,7 @@ const CATEGORY_ORDER: readonly InteractiveUICategory[] = [
   "Charts",
 ];
 
+/** Maps each catalog component name to its settings UI category. */
 const CATEGORY_BY_COMPONENT: Record<
   InteractiveUIComponentName,
   InteractiveUICategory
@@ -48,6 +51,12 @@ const CATEGORY_BY_COMPONENT: Record<
   RadarChart: "Charts",
 };
 
+/**
+ * Formats a JSON Schema property node as a readable TypeScript-style type string.
+ *
+ * @param schema - JSON Schema object produced by `z.toJSONSchema`
+ * @returns Human-readable type description
+ */
 function formatSchemaType(schema: Record<string, unknown>): string {
   if (Array.isArray(schema.enum)) {
     return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
@@ -62,6 +71,12 @@ function formatSchemaType(schema: Record<string, unknown>): string {
     : String(schema.type);
 }
 
+/**
+ * Extracts prop names, formatted types, and required flags from a Zod object schema.
+ *
+ * @param zodSchema - Zod schema describing component props or action parameters
+ * @returns List of prop metadata entries for display
+ */
 function extractSchemaProps(zodSchema: z.ZodType): InteractiveUiPropInfo[] {
   const jsonSchema = z.toJSONSchema(zodSchema) as {
     properties: Record<string, Record<string, unknown>>;

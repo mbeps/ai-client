@@ -3,6 +3,7 @@
 import type { ReactFlowInstance } from "@xyflow/react";
 import { create } from "zustand";
 
+/** Zustand store state and actions bridging the active React Flow editor instance. */
 interface WorkflowEditorStoreState {
   editorInstance: ReactFlowInstance | null;
   selectedNodeId: string | null;

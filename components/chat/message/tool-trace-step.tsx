@@ -28,6 +28,9 @@ const DETAIL_FIELDS: Record<string, string[]> = {
   manage_skill: ["action", "skillName", "name"],
 };
 
+/**
+ * Props for the tool trace step title row.
+ */
 interface ToolTraceTitleProps {
   isMcp: boolean;
   serverName?: string;
@@ -72,6 +75,9 @@ export function ToolTraceTitle({
   return <span className="font-mono text-xs">{toolName}</span>;
 }
 
+/**
+ * Props for the collapsible tool trace result panel.
+ */
 interface ToolTraceResultPanelProps {
   isError: boolean;
   result: unknown;

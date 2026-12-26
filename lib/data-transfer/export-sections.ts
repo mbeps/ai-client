@@ -39,12 +39,14 @@ const SENSITIVE_HEADER_KEYS = new Set([
   "proxy-authorization",
 ]);
 
+/** Normalizes a stored model type string to a valid {@link ProviderModelType}, defaulting to `"chat"`. */
 function toProviderModelType(
   value: string | null | undefined,
 ): ProviderModelType {
   return PROVIDER_MODEL_TYPES.find((type) => type === value) ?? "chat";
 }
 
+/** Looks up a portable model reference for a database model row ID. */
 function toPortableModelRef(
   modelRowId: string | null,
   modelMap: Map<string, PortableModelRef>,
@@ -53,6 +55,7 @@ function toPortableModelRef(
   return modelMap.get(modelRowId) ?? null;
 }
 
+/** Groups rows into a `Map` keyed by the result of `keyFn`. */
 function groupBy<T>(rows: T[], keyFn: (row: T) => string): Map<string, T[]> {
   const map = new Map<string, T[]>();
   for (const row of rows) {
@@ -64,6 +67,7 @@ function groupBy<T>(rows: T[], keyFn: (row: T) => string): Map<string, T[]> {
   return map;
 }
 
+/** Returns `true` if an HTTP header name is likely to contain credentials or secrets. */
 function isSensitiveHeaderName(key: string): boolean {
   const normalized = key.trim().toLowerCase();
   return (
@@ -114,6 +118,9 @@ async function buildModelRefMap(
   return modelRefMap;
 }
 
+/**
+ * Exports user settings and portable default model references.
+ */
 export async function exportSettingsSection(
   userId: string,
 ): Promise<DataExportPayload["settings"]> {
@@ -154,6 +161,9 @@ export async function exportSettingsSection(
   };
 }
 
+/**
+ * Exports user AI providers and their associated models.
+ */
 export async function exportProvidersSection(
   userId: string,
   providerIds?: string[],
@@ -203,6 +213,9 @@ export async function exportProvidersSection(
   }));
 }
 
+/**
+ * Exports user projects and their scoped metadata.
+ */
 export async function exportProjectsSection(
   userId: string,
   projectIds?: string[],
@@ -230,6 +243,9 @@ export async function exportProjectsSection(
   }));
 }
 
+/**
+ * Exports user agents with portable model references.
+ */
 export async function exportAgentsSection(
   userId: string,
   agentIds?: string[],
@@ -263,6 +279,9 @@ export async function exportAgentsSection(
   }));
 }
 
+/**
+ * Exports user prompt templates.
+ */
 export async function exportPromptsSection(
   userId: string,
   promptIds?: string[],
@@ -283,6 +302,9 @@ export async function exportPromptsSection(
   }));
 }
 
+/**
+ * Exports user skills.
+ */
 export async function exportSkillsSection(
   userId: string,
   skillIds?: string[],
@@ -306,6 +328,9 @@ export async function exportSkillsSection(
   }));
 }
 
+/**
+ * Exports user memories.
+ */
 export async function exportMemoriesSection(
   userId: string,
   memoryIds?: string[],
@@ -323,6 +348,9 @@ export async function exportMemoriesSection(
   }));
 }
 
+/**
+ * Exports user MCP server configurations.
+ */
 export async function exportMcpServersSection(
   userId: string,
   mcpServerIds?: string[],
@@ -349,6 +377,9 @@ export async function exportMcpServersSection(
   }));
 }
 
+/**
+ * Exports user UI templates.
+ */
 export async function exportUiTemplatesSection(
   userId: string,
   uiTemplateIds?: string[],
@@ -369,6 +400,7 @@ export async function exportUiTemplatesSection(
   }));
 }
 
+/** Returns the configured model ID for workflow node kinds that reference an AI model. */
 function getNodeModelId(data: WorkflowNodeData): string | undefined {
   if (
     data.kind === "ai_step" ||
@@ -380,6 +412,9 @@ function getNodeModelId(data: WorkflowNodeData): string | undefined {
   return undefined;
 }
 
+/**
+ * Exports user workflows, including nodes, edges, and portable references.
+ */
 export async function exportWorkflowsSection(
   userId: string,
   workflowIds?: string[],
@@ -456,6 +491,9 @@ export async function exportWorkflowsSection(
   }));
 }
 
+/**
+ * Exports user chats and their message histories.
+ */
 export async function exportChatsSection(
   userId: string,
   chatIds?: string[],

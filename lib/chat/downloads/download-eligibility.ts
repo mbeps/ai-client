@@ -60,6 +60,9 @@ export function isStorageUrl(url: string): boolean {
   return STORAGE_URL_SUBSTRINGS.some((sub) => url.includes(sub));
 }
 
+/**
+ * Returns true when a string starts with an allowed download URL scheme (`http:`, `https:`, `blob:`, `data:`).
+ */
 function isValidDownloadUrl(str: string): boolean {
   const trimmed = str.trim();
   return (
@@ -70,6 +73,9 @@ function isValidDownloadUrl(str: string): boolean {
   );
 }
 
+/**
+ * Returns true when the tool or MCP server name indicates web search or retrieval.
+ */
 function isWebSearchOrRetrievalTool(
   toolName: string,
   serverName?: string,
@@ -115,10 +121,16 @@ function isDownloadToolName(toolName: string): boolean {
   );
 }
 
+/**
+ * Normalises a file path to lowercase forward-slash form for comparison.
+ */
 function normalizePath(filePath: string): string {
   return filePath.trim().toLowerCase().replace(/\\/g, "/");
 }
 
+/**
+ * Returns the trailing segment of a normalised forward-slash path.
+ */
 function getBasename(normalizedPath: string): string {
   const segments = normalizedPath.split("/");
   return segments[segments.length - 1];
@@ -252,6 +264,9 @@ export function isUnmodifiedStagedDownload(
   );
 }
 
+/**
+ * Checks whether a record carries any explicit file metadata key with a non-empty value.
+ */
 function hasExplicitFileMetadata(record: Record<string, unknown>): boolean {
   return FILE_METADATA_KEYS.some((key) => {
     const val = record[key];

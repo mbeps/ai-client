@@ -380,11 +380,17 @@ export function AiStepConfig({
   );
 }
 
+/**
+ * Props for {@link LinkedAgentBanner}.
+ */
 interface LinkedAgentBannerProps {
   linkedAgent: Agent | undefined;
   onDetach: () => void;
 }
 
+/**
+ * Displays a banner indicating an AI step node is linked to an existing agent, with a detach button.
+ */
 function LinkedAgentBanner({ linkedAgent, onDetach }: LinkedAgentBannerProps) {
   if (!linkedAgent) {
     return (

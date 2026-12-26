@@ -1,6 +1,7 @@
 import type { PendingApproval } from "@/types/tool/approval";
 import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
 
+/** Discriminated union of events emitted over a workflow execution stream. */
 export type WorkflowStreamEvent =
   | { type: "workflow-start"; runId: string }
   | {

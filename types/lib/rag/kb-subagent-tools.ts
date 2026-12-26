@@ -1,5 +1,6 @@
 import type { KbGraphDocumentNode } from "@/types/lib/rag/explore-kb-graph";
 
+/** Citation hit recorded by a knowledge base subagent tool call. */
 export interface KbSubagentCitationInput {
   content: string;
   score?: number;
@@ -10,6 +11,7 @@ export interface KbSubagentCitationInput {
   kbName?: string;
 }
 
+/** Related document edge discovered during knowledge base graph traversal. */
 export interface KbSubagentRelatedDoc {
   sourceDocName: string;
   targetDocName: string;
@@ -17,6 +19,7 @@ export interface KbSubagentRelatedDoc {
   reason: string;
 }
 
+/** Shared execution context passed to knowledge base subagent tool builders. */
 export interface KbSubagentToolsContext {
   userId: string;
   effectiveKbIds: string[];
