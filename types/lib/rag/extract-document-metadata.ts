@@ -3,6 +3,7 @@ import type {
   KbTocEntry,
 } from "@/types/knowledgebase/kb-document-row";
 
+/** Input parameters for extracting structured metadata from a knowledgebase document. */
 export interface ExtractDocumentMetadataParams {
   documentName: string;
   chunks?: string[];
@@ -16,6 +17,7 @@ export interface ExtractDocumentMetadataParams {
   onFallback?: (reason: string) => void;
 }
 
+/** Structured metadata extracted for a knowledgebase document. */
 export interface ExtractedDocumentMetadata {
   documentType: KbDocumentType;
   summary: string;

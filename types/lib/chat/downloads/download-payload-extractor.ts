@@ -1,3 +1,4 @@
+/** Downloadable item extracted from a tool result payload. */
 export interface ExtractedPayloadItem {
   url: string;
   title?: string;
@@ -6,6 +7,7 @@ export interface ExtractedPayloadItem {
   attachmentId?: string;
 }
 
+/** Tool call context passed to download payload extractors. */
 export interface PayloadContext {
   toolName: string;
   serverName?: string;

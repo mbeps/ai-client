@@ -1,3 +1,4 @@
+/** Discriminated union of events emitted during workflow translation streaming. */
 export type TranslationStreamEvent =
   | { type: "start"; translationId: string }
   | { type: "text-delta"; text: string }

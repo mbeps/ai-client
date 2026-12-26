@@ -1,3 +1,4 @@
+/** Virtual file entry stored in a subagent scratchpad. */
 export type ScratchpadFile = {
   id: string;
   filePath: string;

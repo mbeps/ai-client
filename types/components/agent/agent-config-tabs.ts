@@ -4,6 +4,7 @@ import type { AgentFormState } from "@/types/components/agent/use-agent-editor";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
 
+/** Per-tab save callbacks for the agent configuration editor. */
 export interface AgentConfigSaveHandlers {
   settings: () => Promise<void> | void;
   prompt: () => Promise<void> | void;
@@ -14,6 +15,7 @@ export interface AgentConfigSaveHandlers {
   guardrails: () => Promise<void> | void;
 }
 
+/** Props for the agent configuration tab panels container. */
 export interface AgentConfigTabPanelsProps {
   agentId?: string;
   usedByCount?: number;

@@ -1,3 +1,4 @@
+/** Resolved UI template ready for expansion into a renderable spec. */
 export interface ResolvedUiTemplate {
   id: string;
   name: string;

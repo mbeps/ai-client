@@ -14,11 +14,13 @@ export type StorageFileCategory =
 /** Sort orders supported by the Storage file manager. */
 export type StorageSort = "size_desc" | "newest" | "oldest" | "name_asc";
 
+/** File count and byte totals for a single storage breakdown bucket. */
 export interface StorageBucketTotals {
   count: number;
   bytes: number;
 }
 
+/** Storage footprint summary for a single knowledgebase. */
 export interface StorageKnowledgebaseUsage {
   id: string;
   name: string;
@@ -26,6 +28,7 @@ export interface StorageKnowledgebaseUsage {
   bytes: number;
 }
 
+/** Counts and byte totals for files eligible for cleanup. */
 export interface StorageCleanupSummary {
   staleUnlinkedCount: number;
   staleUnlinkedBytes: number;
@@ -71,6 +74,7 @@ export interface StorageItem {
   isStale?: boolean;
 }
 
+/** Paginated list of manageable storage file items. */
 export interface StorageListResult {
   items: StorageItem[];
   total: number;
@@ -78,6 +82,7 @@ export interface StorageListResult {
   pageSize: number;
 }
 
+/** Summary returned after deleting one or more storage items. */
 export interface StorageDeleteResult {
   deletedCount: number;
   freedBytes: number;
@@ -107,6 +112,7 @@ export interface StorageEntityItem {
   subtitle?: string;
 }
 
+/** Paginated list of workspace entities with aggregated storage usage. */
 export interface StorageEntityListResult {
   items: StorageEntityItem[];
   total: number;

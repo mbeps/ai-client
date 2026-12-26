@@ -1,5 +1,6 @@
 import type { ChatForkNode } from "@/types/chat/chat-fork";
 
+/** Props for the chat forks panel listing derived branches and duplication actions. */
 export interface ForksPanelProps {
   currentChatId: string;
   forks: ChatForkNode[];

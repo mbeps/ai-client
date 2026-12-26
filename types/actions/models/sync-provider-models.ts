@@ -1,6 +1,7 @@
 import type { ERROR_CODE } from "@/lib/error/error-code";
 import type { CommonError } from "@/types/error/common-error";
 
+/** Summary counts returned after syncing models from an upstream provider. */
 export type SyncProviderModelsResult = {
   added: number;
   unchanged: number;
@@ -9,6 +10,7 @@ export type SyncProviderModelsResult = {
   totalDiscovered?: number;
 };
 
+/** Error union returned when syncing provider models fails. */
 export type SyncProviderModelsError =
   | CommonError
   | {
