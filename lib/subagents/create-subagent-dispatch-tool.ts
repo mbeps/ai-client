@@ -298,6 +298,174 @@ function attachFinalSubagentMetadata(
   };
 }
 
+async function resolveSubagentModel(
+  targetAgent: Agent,
+  defaultModel: LanguageModel,
+  customWorkerModel: LanguageModel | undefined,
+  resolveModelById: CreateSubagentDispatchToolParams["resolveModelById"],
+): Promise<LanguageModel> {
+  const baseModel = customWorkerModel || defaultModel;
+  const baseModelId =
+    typeof baseModel === "object" && baseModel?.modelId
+      ? String(baseModel.modelId)
+      : undefined;
+  const targetModelId =
+    targetAgent.modelId ??
+    (targetAgent.reasoningEffort ? baseModelId : undefined);
+  if (!targetModelId || !resolveModelById) {
+    return baseModel;
+  }
+  const resolved = targetAgent.reasoningEffort
+    ? await resolveModelById(targetModelId, targetAgent.reasoningEffort)
+    : await resolveModelById(targetModelId);
+  return resolved || baseModel;
+}
+
+async function* executeSubagentWorkerRun(params: {
+  runId: string;
+  targetAgent: Agent;
+  selectedModel: LanguageModel;
+  taskBrief: string;
+  inputData?: string;
+  abortSignal?: AbortSignal;
+  dispatchParams: CreateSubagentDispatchToolParams;
+}): AsyncGenerator<UIMessage> {
+  const {
+    runId,
+    targetAgent,
+    selectedModel,
+    taskBrief,
+    inputData,
+    abortSignal,
+    dispatchParams,
+  } = params;
+  const { maxSteps: rawMaxSteps, scratchpadAccess } = targetAgent.guardrails;
+  const effectiveMaxSteps = Math.min(Math.max(rawMaxSteps, 1), 30);
+
+  const { workerTools, workerRoleLabel } = await assembleWorkerTools({
+    targetAgent,
+    availableTools: dispatchParams.availableTools,
+    buildIsolatedTools: dispatchParams.buildIsolatedTools,
+    buildKnowledgebaseTools: dispatchParams.buildKnowledgebaseTools,
+    scratchpadContext: dispatchParams.scratchpadContext,
+    internalToolOverrides: dispatchParams.internalToolOverrides,
+    wrapSubagentTools: dispatchParams.wrapSubagentTools,
+  });
+
+  log.info(
+    "Dispatching subagent (agent: {agentId}, role: {role}, runId: {runId})",
+    {
+      agentId: targetAgent.id,
+      role: workerRoleLabel,
+      runId,
+    },
+  );
+
+  const startTime = Date.now();
+  const allocatedModelId =
+    typeof selectedModel === "object" && selectedModel?.modelId
+      ? String(selectedModel.modelId)
+      : "worker-model";
+  const preloadedSkillInstructions = dispatchParams.resolveSkillPromptSections
+    ? await dispatchParams.resolveSkillPromptSections(targetAgent)
+    : undefined;
+  const instructions = constructSubagentPrompt({
+    isSubagent: true,
+    agentRole: workerRoleLabel,
+    agent: targetAgent,
+    scratchpadAccess,
+    preloadedSkillInstructions,
+  });
+  const workerPrompt = `TASK BRIEF:\n${taskBrief}\n\nINPUT DATA:\n${inputData ?? "None provided."}`;
+
+  const workerAgent = new ToolLoopAgent({
+    model: selectedModel,
+    instructions,
+    tools: workerTools,
+    stopWhen: isStepCount(effectiveMaxSteps),
+  });
+
+  const streamResult = await workerAgent.stream({
+    prompt: workerPrompt,
+    abortSignal,
+    timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
+  });
+
+  let lastYieldTime = -Infinity;
+  let lastChunk: UIMessage | null = null;
+
+  // Stream each incremental UI message chunk to the frontend, throttled to 150ms
+  for await (const uiChunk of readUIMessageStream({
+    stream: toUIMessageStream({
+      stream: streamResult.stream,
+      tools: workerTools,
+      sendReasoning: true,
+      sendSources: true,
+    }),
+    terminateOnError: true,
+  })) {
+    lastChunk = uiChunk;
+    const now = Date.now();
+    if (now - lastYieldTime >= 150) {
+      lastYieldTime = now;
+      yield uiChunk;
+    }
+  }
+
+  if (lastChunk === null) {
+    if (!abortSignal?.aborted) {
+      yield createBlockedChunk(runId, "Subagent produced no output.");
+    }
+    return;
+  }
+
+  const [
+    workerUsageRaw,
+    workerFinishReason,
+    workerSteps,
+    workerResponseMessages,
+  ] = await Promise.all([
+    Promise.resolve(streamResult.usage).catch(() => undefined),
+    Promise.resolve(streamResult.finishReason).catch(() => undefined),
+    Promise.resolve(streamResult.steps).catch(() => undefined),
+    Promise.resolve(streamResult.responseMessages).catch(() => undefined),
+  ]);
+
+  const synthState: SubagentSynthesisState = {
+    lastChunk,
+    totalUsage: normalizeUsage(workerUsageRaw),
+    finalFinishReason:
+      typeof workerFinishReason === "string" ? workerFinishReason : undefined,
+  };
+
+  // Fallback synthesis pass when worker executed steps/tools without emitting text
+  if (
+    !abortSignal?.aborted &&
+    !hasNonEmptyTextPart(lastChunk) &&
+    Array.isArray(workerResponseMessages) &&
+    workerResponseMessages.length > 0
+  ) {
+    yield* runSubagentSynthesisFallback({
+      selectedModel,
+      instructions,
+      workerPrompt,
+      fallbackMessages: workerResponseMessages,
+      abortSignal,
+      state: synthState,
+    });
+  }
+
+  const stepCount = Array.isArray(workerSteps) ? workerSteps.length : undefined;
+  yield attachFinalSubagentMetadata(synthState.lastChunk, {
+    allocatedModelId,
+    durationMs: Date.now() - startTime,
+    stepCount,
+    maxSteps: effectiveMaxSteps,
+    finalFinishReason: synthState.finalFinishReason,
+    totalUsage: synthState.totalUsage,
+  });
+}
+
 /**
  * Creates the `delegate_task` tool for the orchestrator agent.
  * Resolves the target subagent against `allowedSubagents`, enforces its guardrails
@@ -314,12 +482,8 @@ export function createSubagentDispatchTool(
   const {
     defaultModel,
     customWorkerModel,
-    availableTools,
-    scratchpadContext,
     allowedSubagents = DEFAULT_LINKABLE_BUILT_IN_AGENTS,
     resolveModelById,
-    buildIsolatedTools,
-    buildKnowledgebaseTools,
   } = params;
 
   const availableAgentsDesc =
@@ -380,152 +544,23 @@ export function createSubagentDispatchTool(
         return;
       }
 
-      const baseModel = customWorkerModel || defaultModel;
-      const baseModelId =
-        typeof baseModel === "object" && baseModel?.modelId
-          ? String(baseModel.modelId)
-          : undefined;
-      const targetModelId =
-        targetAgent.modelId ??
-        (targetAgent.reasoningEffort ? baseModelId : undefined);
-      const selectedModel =
-        (targetModelId &&
-          (await (targetAgent.reasoningEffort
-            ? resolveModelById?.(targetModelId, targetAgent.reasoningEffort)
-            : resolveModelById?.(targetModelId)))) ||
-        baseModel;
-
-      const { maxSteps: rawMaxSteps, scratchpadAccess } =
-        targetAgent.guardrails;
-      const effectiveMaxSteps = Math.min(Math.max(rawMaxSteps, 1), 30);
+      const selectedModel = await resolveSubagentModel(
+        targetAgent,
+        defaultModel,
+        customWorkerModel,
+        resolveModelById,
+      );
 
       const releaseSlot = await semaphore.acquire(abortSignal);
       try {
-        const { workerTools, workerRoleLabel } = await assembleWorkerTools({
+        yield* executeSubagentWorkerRun({
+          runId,
           targetAgent,
-          availableTools,
-          buildIsolatedTools,
-          buildKnowledgebaseTools,
-          scratchpadContext,
-          internalToolOverrides: params.internalToolOverrides,
-          wrapSubagentTools: params.wrapSubagentTools,
-        });
-
-        log.info(
-          "Dispatching subagent (agent: {agentId}, role: {role}, runId: {runId})",
-          {
-            agentId: targetAgent.id,
-            role: workerRoleLabel,
-            runId,
-          },
-        );
-
-        const startTime = Date.now();
-        const allocatedModelId =
-          typeof selectedModel === "object" && selectedModel?.modelId
-            ? String(selectedModel.modelId)
-            : "worker-model";
-        const preloadedSkillInstructions = params.resolveSkillPromptSections
-          ? await params.resolveSkillPromptSections(targetAgent)
-          : undefined;
-        const instructions = constructSubagentPrompt({
-          isSubagent: true,
-          agentRole: workerRoleLabel,
-          agent: targetAgent,
-          scratchpadAccess,
-          preloadedSkillInstructions,
-        });
-        const workerPrompt = `TASK BRIEF:\n${taskBrief}\n\nINPUT DATA:\n${inputData ?? "None provided."}`;
-
-        const workerAgent = new ToolLoopAgent({
-          model: selectedModel,
-          instructions,
-          tools: workerTools,
-          stopWhen: isStepCount(effectiveMaxSteps),
-        });
-
-        const streamResult = await workerAgent.stream({
-          prompt: workerPrompt,
+          selectedModel,
+          taskBrief,
+          inputData,
           abortSignal,
-          timeout: EXECUTION_TIMEOUTS.LLM_STREAM,
-        });
-
-        let lastYieldTime = -Infinity;
-        let lastChunk: UIMessage | null = null;
-
-        // Stream each incremental UI message chunk to the frontend, throttled to 150ms
-        for await (const uiChunk of readUIMessageStream({
-          stream: toUIMessageStream({
-            stream: streamResult.stream,
-            tools: workerTools,
-            sendReasoning: true,
-            sendSources: true,
-          }),
-          terminateOnError: true,
-        })) {
-          lastChunk = uiChunk;
-          const now = Date.now();
-          if (now - lastYieldTime >= 150) {
-            lastYieldTime = now;
-            yield uiChunk;
-          }
-        }
-
-        if (lastChunk === null) {
-          if (!abortSignal?.aborted) {
-            yield createBlockedChunk(runId, "Subagent produced no output.");
-          }
-          return;
-        }
-
-        const [
-          workerUsageRaw,
-          workerFinishReason,
-          workerSteps,
-          workerResponseMessages,
-        ] = await Promise.all([
-          Promise.resolve(streamResult.usage).catch(() => undefined),
-          Promise.resolve(streamResult.finishReason).catch(() => undefined),
-          Promise.resolve(streamResult.steps).catch(() => undefined),
-          Promise.resolve(streamResult.responseMessages).catch(() => undefined),
-        ]);
-
-        const synthState: SubagentSynthesisState = {
-          lastChunk,
-          totalUsage: normalizeUsage(workerUsageRaw),
-          finalFinishReason:
-            typeof workerFinishReason === "string"
-              ? workerFinishReason
-              : undefined,
-        };
-
-        // Fallback synthesis pass when worker executed steps/tools without emitting text
-        if (
-          !abortSignal?.aborted &&
-          !hasNonEmptyTextPart(lastChunk) &&
-          Array.isArray(workerResponseMessages) &&
-          workerResponseMessages.length > 0
-        ) {
-          yield* runSubagentSynthesisFallback({
-            selectedModel,
-            instructions,
-            workerPrompt,
-            fallbackMessages: workerResponseMessages,
-            abortSignal,
-            state: synthState,
-          });
-        }
-
-        const stepCount = Array.isArray(workerSteps)
-          ? workerSteps.length
-          : undefined;
-        yield attachFinalSubagentMetadata(synthState.lastChunk, {
-          allocatedModelId,
-          durationMs: Date.now() - startTime,
-          stepCount,
-          maxSteps: effectiveMaxSteps,
-          finalFinishReason: synthState.finalFinishReason,
-          totalUsage: synthState.totalUsage,
+          dispatchParams: params,
         });
       } catch (err) {
         if (abortSignal?.aborted) {

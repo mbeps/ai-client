@@ -1904,6 +1904,144 @@ describe("subagent-dispatch-tool", () => {
         }
         expect(capturedModel).toEqual({ modelId: "worker-model" });
       });
+
+      it("aborts queued semaphore waiter and handles synthesis error, non-text delta, and post-loop abort", async () => {
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>((r) => {
+          releaseFirst = r;
+        });
+        let callIdx = 0;
+
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockImplementation(async () => {
+            const idx = callIdx++;
+            if (idx === 0) await firstGate;
+            return {
+              stream: {},
+              usage: Promise.resolve({}),
+              finishReason: Promise.resolve("stop"),
+              steps: Promise.resolve([]),
+              responseMessages: Promise.resolve([]),
+            };
+          });
+        });
+
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValue(
+          (async function* () {
+            yield {
+              id: "m-sem",
+              role: "assistant",
+              parts: [{ type: "text", text: "STATUS: DONE" }],
+            };
+          })() as any,
+        );
+
+        const dispatchTool = createSubagentDispatchTool({
+          defaultModel: { modelId: "main-model" } as any,
+          availableTools: mockTools,
+          maxConcurrentSubagents: 1,
+        });
+
+        const firstGen = dispatchTool.execute(
+          { role: "researcher", taskBrief: "Hold slot" },
+          {} as any,
+        );
+        const firstPromise = (async () => {
+          for await (const _ of firstGen) {
+            // drain
+          }
+        })();
+
+        const waiterController = new AbortController();
+        const waiterGen = dispatchTool.execute(
+          { role: "researcher", taskBrief: "Queued waiter" },
+          { abortSignal: waiterController.signal } as any,
+        );
+        const waiterPromise = (async () => {
+          for await (const _ of waiterGen) {
+            // drain
+          }
+        })();
+        const errWaiterController = new AbortController();
+        const errWaiterGen = dispatchTool.execute(
+          { role: "researcher", taskBrief: "Queued error waiter" },
+          { abortSignal: errWaiterController.signal } as any,
+        );
+        const errWaiterPromise = (async () => {
+          for await (const _ of errWaiterGen) {
+            // drain
+          }
+        })();
+        await Promise.resolve();
+        waiterController.abort("non-error cancel");
+        errWaiterController.abort(new Error("Waiter cancelled"));
+        await expect(waiterPromise).rejects.toThrow("Subagent dispatch aborted");
+        await expect(errWaiterPromise).rejects.toThrow("Waiter cancelled");
+        releaseFirst();
+        await firstPromise;
+
+        // Synthesis stream error chunk
+        (vi.mocked(aiModule.ToolLoopAgent) as any).mockImplementation(function (this: any) {
+          this.stream = vi.fn().mockResolvedValue({
+            stream: {},
+            usage: Promise.resolve({}),
+            finishReason: Promise.resolve("tool-calls"),
+            steps: Promise.resolve([]),
+            responseMessages: Promise.resolve([{ role: "assistant", content: [] }]),
+          });
+        });
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValue(
+          (async function* () {
+            yield { id: "m-synth-err", role: "assistant", parts: [] };
+          })() as any,
+        );
+        vi.mocked(aiModule.streamText).mockReturnValue({
+          stream: (async function* () {
+            yield { type: "reasoning-delta", text: "thinking" };
+            yield { type: "error", error: undefined };
+          })(),
+          usage: Promise.resolve(undefined),
+          finishReason: Promise.resolve(undefined),
+        } as any);
+
+        const errChunks: any[] = [];
+        for await (const c of dispatchTool.execute(
+          { role: "researcher", taskBrief: "Synth error" },
+          {} as any,
+        )) {
+          errChunks.push(c);
+        }
+        expect(JSON.stringify(errChunks[errChunks.length - 1])).toContain(
+          "Subagent synthesis stream failed",
+        );
+
+        // Post-loop abort inside synthesis fallback
+        const synthController = new AbortController();
+        vi.mocked(aiModule.readUIMessageStream).mockReturnValue(
+          (async function* () {
+            yield { id: "m-synth-abort", role: "assistant", parts: [] };
+          })() as any,
+        );
+        vi.mocked(aiModule.streamText).mockReturnValue({
+          stream: (async function* () {
+            yield { type: "text-delta", text: "partial" };
+            synthController.abort();
+          })(),
+          usage: Promise.resolve(undefined),
+          finishReason: Promise.resolve(undefined),
+        } as any);
+
+        await expect(
+          (async () => {
+            for await (const _ of dispatchTool.execute(
+              { role: "researcher", taskBrief: "Synth abort" },
+              { abortSignal: synthController.signal } as any,
+            )) {
+              // drain
+            }
+          })(),
+        ).rejects.toThrow("Subagent synthesis aborted");
+      });
     });
   });
 });

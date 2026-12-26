@@ -464,6 +464,161 @@ async function maybeCompactThreadHistory(params: {
   }
 }
 
+async function prepareChatPromptAndMessages(params: {
+  chatId: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  userMessageId: string;
+  workflowBuilderId: string | null;
+  isWorkflowBuilderChat: boolean;
+  isToolCallingModel: boolean;
+  isInteractiveUiEnabled: boolean;
+  isApprovalResume: boolean;
+  decisions: Array<{ approvalId: string; approved: boolean }> | undefined;
+  parkedApprovals: PendingApproval[];
+  accumulator: ExecutionAccumulator;
+  resources: Awaited<ReturnType<typeof loadChatExecutionResources>>;
+  activeMessages: Awaited<
+    ReturnType<typeof loadChatExecutionResources>
+  >["thread"];
+  compactionSummary: string | undefined;
+  fileAttachments: ReturnType<typeof extractFileAttachments>;
+  allTools: ReturnType<typeof buildOrchestratorToolSet>["allTools"];
+  hasKbTool: boolean;
+  isSubagentDelegationEnabled: boolean;
+  availableUiTemplates: Awaited<
+    ReturnType<typeof loadEnabledUiTemplateSummaries>
+  >;
+  abortSignal: AbortSignal;
+  emit: ReturnType<typeof createStreamEmitter>;
+}) {
+  const {
+    chatId,
+    userId,
+    userName,
+    userEmail,
+    userMessageId,
+    workflowBuilderId,
+    isWorkflowBuilderChat,
+    isToolCallingModel,
+    isInteractiveUiEnabled,
+    isApprovalResume,
+    decisions,
+    parkedApprovals,
+    accumulator,
+    resources: { userSettings, resolved, ctx, thread },
+    activeMessages,
+    compactionSummary,
+    fileAttachments,
+    allTools,
+    hasKbTool,
+    isSubagentDelegationEnabled,
+    availableUiTemplates,
+    abortSignal,
+    emit,
+  } = params;
+
+  const canvasArtifacts = isWorkflowBuilderChat
+    ? []
+    : extractThreadCanvasArtifacts(thread);
+  const hasDeniedDecision =
+    isApprovalResume &&
+    Array.isArray(decisions) &&
+    decisions.some((d) => !d.approved);
+
+  const buildEffectiveSystemPrompt = async (
+    summary: string | undefined,
+  ): Promise<string> => {
+    const base = isWorkflowBuilderChat
+      ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
+          compactionSummary: summary,
+        })
+      : buildSystemPrompt(
+          userSettings?.globalSystemPrompt,
+          ctx.projectRow?.globalPrompt,
+          ctx.agentRow?.prompt,
+          isToolCallingModel && hasKbTool,
+          {
+            attachmentNames: fileAttachments.map((a) => a.name),
+            availableSkills: ctx.availableSkills,
+            selectedSkills: ctx.selectedSkills,
+            supportsTools: isToolCallingModel,
+            userContext: { name: userName, email: userEmail },
+            userMemories: ctx.userMemories,
+            projectMemories: ctx.projectMemories,
+            isInProject: Boolean(ctx.chatRow?.projectId),
+            canSaveMemory: Boolean(allTools && "save_memory" in allTools),
+            isSubagentDelegationEnabled,
+            availableSubagents: ctx.linkedSubagents,
+            canvasArtifacts,
+            compactionSummary: summary,
+            isInteractiveUiEnabled,
+            availableUiTemplates,
+          },
+        );
+    return hasDeniedDecision
+      ? `${base}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
+      : base;
+  };
+
+  const initialSystemPrompt =
+    await buildEffectiveSystemPrompt(compactionSummary);
+  const toolDefinitionsTokens = estimateToolDefinitionsTokens(
+    allTools ? Object.keys(allTools) : [],
+    isToolCallingModel ? (ctx.servers?.length ?? 0) : 0,
+  );
+  const maxContextTokens = resolved.modelRow?.contextWindow
+    ? Math.floor(resolved.modelRow.contextWindow * 0.85)
+    : undefined;
+
+  const { systemPrompt, effectiveHistory, preAssembledMessages } =
+    await maybeCompactThreadHistory({
+      chatId,
+      userMessageId,
+      thread,
+      activeMessages,
+      resolved,
+      maxContextTokens,
+      systemPrompt: initialSystemPrompt,
+      toolDefinitionsTokens,
+      abortSignal,
+      emit,
+      buildEffectiveSystemPrompt,
+    });
+
+  const finalNonHistoryOverheadTokens =
+    estimateTokens(systemPrompt) + toolDefinitionsTokens;
+  const historyTokenBudget =
+    maxContextTokens !== undefined
+      ? Math.max(1, maxContextTokens - finalNonHistoryOverheadTokens)
+      : undefined;
+
+  const preparedMessages = prepareChatMessages({
+    history: effectiveHistory,
+    maxContextTokens: historyTokenBudget,
+    preAssembledMessages,
+  });
+  const priorCompletedTools = isApprovalResume
+    ? accumulator.completedTools.filter(
+        (tc) =>
+          tc.result !== undefined &&
+          !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
+      )
+    : [];
+  const priorStepMessages = buildCompletedToolsMessages(priorCompletedTools);
+  const finalMessages =
+    isApprovalResume && parkedApprovals.length > 0 && decisions
+      ? [
+          ...preparedMessages,
+          ...priorStepMessages,
+          ...buildApprovalResumeMessages(parkedApprovals, decisions),
+        ]
+      : preparedMessages;
+
+  return { systemPrompt, finalMessages };
+}
+
 /**
  * Inngest durable function generating AI chat responses in the background.
  * Streams tokens, reasoning, and tool calls to Inngest Realtime channel,
@@ -576,20 +731,20 @@ export const generateChatResponse = inngest.createFunction(
 
       await emit({ type: "start", messageId: assistantMessageId });
 
-      const { userSettings, resolved, workerResolved, ctx, thread } =
-        await loadChatExecutionResources({
-          userId,
-          chatOwnerId,
-          chatId,
-          userMessageId,
-          model,
-          subagentModelId,
-          selectedServerIds,
-          selectedKbIds,
-          selectedAgentId,
-          selectedSkillIds,
-          selectedSubagentIds: subagentIds,
-        });
+      const resources = await loadChatExecutionResources({
+        userId,
+        chatOwnerId,
+        chatId,
+        userMessageId,
+        model,
+        subagentModelId,
+        selectedServerIds,
+        selectedKbIds,
+        selectedAgentId,
+        selectedSkillIds,
+        selectedSubagentIds: subagentIds,
+      });
+      const { userSettings, resolved, workerResolved, ctx, thread } = resources;
 
       resolvedModelId = resolved.modelId;
       const isToolCallingModel = !!resolved.modelRow.capTools;
@@ -739,109 +894,32 @@ export const generateChatResponse = inngest.createFunction(
         isSubagentDelegationEnabled,
       );
 
-      const canvasArtifacts = isWorkflowBuilderChat
-        ? []
-        : extractThreadCanvasArtifacts(thread);
-
-      const hasDeniedDecision =
-        isApprovalResume &&
-        Array.isArray(event.data.decisions) &&
-        event.data.decisions.some((d: { approved: boolean }) => !d.approved);
-
-      const buildEffectiveSystemPrompt = async (
-        summary: string | undefined,
-      ): Promise<string> => {
-        const base = isWorkflowBuilderChat
-          ? await buildWorkflowBuilderSystemPrompt(userId, workflowBuilderId!, {
-              compactionSummary: summary,
-            })
-          : buildSystemPrompt(
-              userSettings?.globalSystemPrompt,
-              ctx.projectRow?.globalPrompt,
-              ctx.agentRow?.prompt,
-              isToolCallingModel && hasKbTool,
-              {
-                attachmentNames: fileAttachments.map((a) => a.name),
-                availableSkills: ctx.availableSkills,
-                selectedSkills: ctx.selectedSkills,
-                supportsTools: isToolCallingModel,
-                userContext: { name: userName, email: userEmail },
-                userMemories: ctx.userMemories,
-                projectMemories: ctx.projectMemories,
-                isInProject: Boolean(ctx.chatRow?.projectId),
-                canSaveMemory: Boolean(allTools && "save_memory" in allTools),
-                isSubagentDelegationEnabled,
-                availableSubagents: ctx.linkedSubagents,
-                canvasArtifacts,
-                compactionSummary: summary,
-                isInteractiveUiEnabled,
-                availableUiTemplates,
-              },
-            );
-        return hasDeniedDecision
-          ? `${base}\n\n---\n\n## Tool Approval Policy\nIf the user denied a tool call, do NOT retry that exact tool call. Acknowledge the denial and proceed with alternative approaches or ask the user how they would like to proceed.`
-          : base;
-      };
-
-      const initialSystemPrompt = await buildEffectiveSystemPrompt(
-        sliced.compactionSummary,
-      );
-      const toolDefinitionsTokens = estimateToolDefinitionsTokens(
-        allTools ? Object.keys(allTools) : [],
-        isToolCallingModel ? (ctx.servers?.length ?? 0) : 0,
-      );
-
-      const maxContextTokens = resolved.modelRow?.contextWindow
-        ? Math.floor(resolved.modelRow.contextWindow * 0.85)
-        : undefined;
-
-      const { systemPrompt, effectiveHistory, preAssembledMessages } =
-        await maybeCompactThreadHistory({
+      const { systemPrompt, finalMessages } =
+        await prepareChatPromptAndMessages({
           chatId,
+          userId,
+          userName,
+          userEmail,
           userMessageId,
-          thread,
+          workflowBuilderId,
+          isWorkflowBuilderChat,
+          isToolCallingModel,
+          isInteractiveUiEnabled,
+          isApprovalResume,
+          decisions: event.data.decisions,
+          parkedApprovals,
+          accumulator,
+          resources,
           activeMessages,
-          resolved,
-          maxContextTokens,
-          systemPrompt: initialSystemPrompt,
-          toolDefinitionsTokens,
+          compactionSummary: sliced.compactionSummary,
+          fileAttachments,
+          allTools,
+          hasKbTool,
+          isSubagentDelegationEnabled,
+          availableUiTemplates,
           abortSignal: abortController.signal,
           emit,
-          buildEffectiveSystemPrompt,
         });
-
-      const finalNonHistoryOverheadTokens =
-        estimateTokens(systemPrompt) + toolDefinitionsTokens;
-      const historyTokenBudget =
-        maxContextTokens !== undefined
-          ? Math.max(1, maxContextTokens - finalNonHistoryOverheadTokens)
-          : undefined;
-
-      const preparedMessages = prepareChatMessages({
-        history: effectiveHistory,
-        maxContextTokens: historyTokenBudget,
-        preAssembledMessages,
-      });
-      const priorCompletedTools = isApprovalResume
-        ? accumulator.completedTools.filter(
-            (tc) =>
-              tc.result !== undefined &&
-              !parkedApprovals.some((pa) => pa.toolCallId === tc.toolCallId),
-          )
-        : [];
-      const priorStepMessages =
-        buildCompletedToolsMessages(priorCompletedTools);
-      const finalMessages =
-        isApprovalResume && parkedApprovals.length > 0
-          ? [
-              ...preparedMessages,
-              ...priorStepMessages,
-              ...buildApprovalResumeMessages(
-                parkedApprovals,
-                event.data.decisions,
-              ),
-            ]
-          : preparedMessages;
 
       const result = streamText(
         buildStreamExecutionConfig({

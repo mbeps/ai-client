@@ -982,7 +982,7 @@ describe("loadChatContext KB ownership", () => {
         projectGlobalPrompt: "Prompt",
         projectKnowledgebaseId: null,
         projectSkillMode: "specific",
-        projectSkillIds: ["sk-cfg"],
+        projectSkillIds: ["sk-cfg", "sk-actor"],
         projectSubagentIds: [],
         projectMemoryEnabled: true,
         projectAutoSaveMemory: true,
@@ -1013,6 +1013,14 @@ describe("loadChatContext KB ownership", () => {
         displayName: "Private Skill",
         description: "Secret",
         content: "S",
+        agentIds: ["other-agent"],
+      },
+      {
+        id: "sk-no-agents",
+        name: "no-agents-skill",
+        displayName: "No Agents Skill",
+        description: "Secret",
+        content: "S",
       },
       {
         id: "sk-actor",
@@ -1035,8 +1043,8 @@ describe("loadChatContext KB ownership", () => {
       "owner-1",
     );
 
-    expect(ctx.selectedSkills.map((s) => s.id)).toEqual(["sk-cfg"]);
-    expect(ctx.availableSkills.map((s) => s.name)).toEqual(["actor-skill"]);
+    expect(ctx.selectedSkills.map((s) => s.id)).toEqual(["sk-actor", "sk-cfg"]);
+    expect(ctx.availableSkills.map((s) => s.name)).toEqual([]);
     expect(ctx.userSkills?.map((s) => s.id)).toEqual([
       "sk-actor",
       "sk-cfg",

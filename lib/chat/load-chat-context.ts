@@ -217,6 +217,177 @@ async function loadAgentSummary(
   return found;
 }
 
+function buildEmptyWorkflowChatContext(
+  chatRow: ChatContext["chatRow"],
+): ChatContext {
+  return {
+    chatRow,
+    projectRow: null,
+    activeKbIds: [],
+    configKbIds: [],
+    kbIsReady: false,
+    agentRow: null,
+    skillMode: "none",
+    skillIds: [],
+    servers: [],
+    subagentServers: [],
+    availableSkills: [],
+    selectedSkills: [],
+    userMemories: [],
+    projectMemories: [],
+    linkedSubagents: [],
+  };
+}
+
+function resolveTargetSubagentConfig(params: {
+  selectedSubagentIds?: string[];
+  agentRow: LoadedAgentSummary | null;
+  agentOwnerId: string;
+  projectRow: ChatContext["projectRow"];
+  projectOwnerId: string;
+  userId: string;
+}): { targetSubagentIds: readonly string[]; subagentOwnerId: string } {
+  const {
+    selectedSubagentIds,
+    agentRow,
+    agentOwnerId,
+    projectRow,
+    projectOwnerId,
+    userId,
+  } = params;
+  if (selectedSubagentIds !== undefined) {
+    return { targetSubagentIds: selectedSubagentIds, subagentOwnerId: userId };
+  }
+  if (agentRow && agentRow.subagentIds?.length > 0) {
+    return {
+      targetSubagentIds: agentRow.subagentIds,
+      subagentOwnerId: agentOwnerId,
+    };
+  }
+  if (projectRow && projectRow.subagentIds.length > 0) {
+    return {
+      targetSubagentIds: projectRow.subagentIds,
+      subagentOwnerId: projectOwnerId,
+    };
+  }
+  return {
+    targetSubagentIds: LINKABLE_BUILT_IN_AGENT_IDS,
+    subagentOwnerId: userId,
+  };
+}
+
+function queryExtraAgentKbRows(
+  extraAgentKbIds: string[],
+  agentOwnerId: string,
+) {
+  if (extraAgentKbIds.length === 0) return Promise.resolve([]);
+  return db
+    .select({
+      id: knowledgebase.id,
+      indexStatus: knowledgebase.indexStatus,
+    })
+    .from(knowledgebase)
+    .where(
+      and(
+        inArray(knowledgebase.id, extraAgentKbIds),
+        eq(knowledgebase.userId, agentOwnerId),
+      ),
+    );
+}
+
+function resolveEffectiveChatSkills(params: {
+  userId: string;
+  skillOwnerId: string;
+  actorSkills: SkillRow[];
+  ownerSkills: SkillRow[];
+  skillMode: SkillMode;
+  skillIds: string[];
+  projectId: string | null;
+  effectiveAgentId: string | null;
+  selectedSkillIds?: string[];
+  linkedSubagents: Agent[];
+}) {
+  const {
+    userId,
+    skillOwnerId,
+    actorSkills,
+    ownerSkills,
+    skillMode,
+    skillIds,
+    projectId,
+    effectiveAgentId,
+    selectedSkillIds,
+    linkedSubagents,
+  } = params;
+  const scopedActorSkills = filterSkillRowsForScope(actorSkills, {
+    projectId,
+    agentId: effectiveAgentId,
+  });
+
+  // In `specific` mode, owner-configured skillIds may reference owner skills
+  // even when not separately shared with the actor; actor overrides never do.
+  const skillPool =
+    skillOwnerId !== userId && skillMode === "specific"
+      ? mergeSkillsById(
+          scopedActorSkills,
+          ownerSkills.filter(
+            (s) => skillIds.includes(s.id) || skillIds.includes(s.name),
+          ),
+        )
+      : scopedActorSkills;
+
+  const { availableSkills, selectedSkills } = resolveContextSkills({
+    skillMode,
+    skillIds,
+    userSkills: skillPool,
+    chatSkillIds: selectedSkillIds,
+  });
+
+  const linkedSubagentIds = new Set(linkedSubagents.map((s) => s.id));
+  const linkedSubagentSkillRefs = new Set(
+    linkedSubagents.flatMap((s) => s.skillIds),
+  );
+  const userSkills =
+    skillOwnerId !== userId
+      ? mergeSkillsById(
+          actorSkills,
+          ownerSkills.filter(
+            (s) =>
+              (skillMode === "specific" &&
+                (skillIds.includes(s.id) || skillIds.includes(s.name))) ||
+              (s.agentIds ?? []).some((id) => linkedSubagentIds.has(id)) ||
+              linkedSubagentSkillRefs.has(s.id) ||
+              linkedSubagentSkillRefs.has(s.name),
+          ),
+        )
+      : actorSkills;
+
+  return { availableSkills, selectedSkills, userSkills };
+}
+
+function filterChatMcpServers(
+  servers: McpServerConfig[],
+  selectedServerIds: string[] | undefined,
+  linkedSubagents: Agent[],
+) {
+  const filteredServers =
+    selectedServerIds === undefined
+      ? servers
+      : selectedServerIds.length === 0
+        ? []
+        : servers.filter((s) => selectedServerIds.includes(s.id));
+
+  const subagentServerIds = extractServerIdsFromTools(
+    linkedSubagents.flatMap((s) => s.tools),
+  );
+  const subagentServers =
+    subagentServerIds.length > 0
+      ? servers.filter((s) => subagentServerIds.includes(s.id))
+      : [];
+
+  return { filteredServers, subagentServers };
+}
+
 /**
  * Loads all database context needed for a chat request in minimal queries.
  *
@@ -268,7 +439,7 @@ export async function loadChatContext(
     throw new ChatNotFoundError(chatId);
   }
 
-  const chatRow = {
+  const chatRow: ChatContext["chatRow"] = {
     id: row.id,
     projectId: row.projectId,
     agentId: row.agentId ?? null,
@@ -280,23 +451,7 @@ export async function loadChatContext(
     await loadProjectAccess(row, ownerId);
 
   if (chatRow.workflowId !== null) {
-    return {
-      chatRow,
-      projectRow: null,
-      activeKbIds: [],
-      configKbIds: [],
-      kbIsReady: false,
-      agentRow: null,
-      skillMode: "none",
-      skillIds: [],
-      servers: [],
-      subagentServers: [],
-      availableSkills: [],
-      selectedSkills: [],
-      userMemories: [],
-      projectMemories: [],
-      linkedSubagents: [],
-    };
+    return buildEmptyWorkflowChatContext(chatRow);
   }
 
   const hasSelectedKbOverride = Boolean(
@@ -337,40 +492,18 @@ export async function loadChatContext(
       ? agentRow.knowledgebaseIds.filter((id) => !candidateKbIds.includes(id))
       : [];
 
-  const targetSubagentIds: readonly string[] =
-    selectedSubagentIds !== undefined
-      ? selectedSubagentIds
-      : agentRow && agentRow.subagentIds?.length > 0
-        ? agentRow.subagentIds
-        : projectRow && projectRow.subagentIds.length > 0
-          ? projectRow.subagentIds
-          : LINKABLE_BUILT_IN_AGENT_IDS;
-
-  const subagentOwnerId =
-    selectedSubagentIds !== undefined
-      ? userId
-      : agentRow && agentRow.subagentIds?.length > 0
-        ? agentOwnerId
-        : projectRow && projectRow.subagentIds.length > 0
-          ? projectOwnerId
-          : userId;
+  const { targetSubagentIds, subagentOwnerId } = resolveTargetSubagentConfig({
+    selectedSubagentIds,
+    agentRow,
+    agentOwnerId,
+    projectRow,
+    projectOwnerId,
+    userId,
+  });
 
   const [extraKbRows, { actorSkills, ownerSkills }, linkedSubagents] =
     await Promise.all([
-      extraAgentKbIds.length > 0
-        ? db
-            .select({
-              id: knowledgebase.id,
-              indexStatus: knowledgebase.indexStatus,
-            })
-            .from(knowledgebase)
-            .where(
-              and(
-                inArray(knowledgebase.id, extraAgentKbIds),
-                eq(knowledgebase.userId, agentOwnerId),
-              ),
-            )
-        : Promise.resolve([]),
+      queryExtraAgentKbRows(extraAgentKbIds, agentOwnerId),
       resolveChatSkillPool(userId, skillOwnerId),
       resolveLinkedSubagents(subagentOwnerId, targetSubagentIds),
     ]);
@@ -379,80 +512,40 @@ export async function loadChatContext(
   const configKbIds = [...(kbConfigOwnerId ? kbRows : []), ...extraKbRows].map(
     (k) => k.id,
   );
+  const activeKbIds = allKbRows
+    .filter((k) => k.indexStatus === "ready")
+    .map((k) => k.id);
 
   const skillMode: SkillMode =
     agentRow?.skillMode ?? projectRow?.skillMode ?? "dynamic";
   const skillIds: string[] = agentRow?.skillIds ?? projectRow?.skillIds ?? [];
 
-  const activeKbIds = allKbRows
-    .filter((k) => k.indexStatus === "ready")
-    .map((k) => k.id);
-  const kbIsReady = activeKbIds.length > 0;
-
-  const filteredServers =
-    selectedServerIds === undefined
-      ? servers
-      : selectedServerIds.length === 0
-        ? []
-        : servers.filter((s) => selectedServerIds.includes(s.id));
-
-  const subagentServerIds = extractServerIdsFromTools(
-    linkedSubagents.flatMap((s) => s.tools),
+  const { filteredServers, subagentServers } = filterChatMcpServers(
+    servers,
+    selectedServerIds,
+    linkedSubagents,
   );
-  const subagentServers =
-    subagentServerIds.length > 0
-      ? servers.filter((s) => subagentServerIds.includes(s.id))
-      : [];
 
-  const scopedActorSkills = filterSkillRowsForScope(actorSkills, {
-    projectId: hasProjectAccess ? chatRow.projectId : null,
-    agentId: effectiveAgentId,
-  });
-
-  // In `specific` mode, owner-configured skillIds may reference owner skills
-  // even when not separately shared with the actor; actor overrides never do.
-  const skillPool =
-    skillOwnerId !== userId && skillMode === "specific"
-      ? mergeSkillsById(
-          scopedActorSkills,
-          ownerSkills.filter(
-            (s) => skillIds.includes(s.id) || skillIds.includes(s.name),
-          ),
-        )
-      : scopedActorSkills;
-
-  const { availableSkills, selectedSkills } = resolveContextSkills({
-    skillMode,
-    skillIds,
-    userSkills: skillPool,
-    chatSkillIds: selectedSkillIds,
-  });
-
-  const linkedSubagentIds = new Set(linkedSubagents.map((s) => s.id));
-  const linkedSubagentSkillRefs = new Set(
-    linkedSubagents.flatMap((s) => s.skillIds ?? []),
-  );
-  const userSkills =
-    skillOwnerId !== userId
-      ? mergeSkillsById(
-          actorSkills,
-          ownerSkills.filter(
-            (s) =>
-              (skillMode === "specific" &&
-                (skillIds.includes(s.id) || skillIds.includes(s.name))) ||
-              (s.agentIds ?? []).some((id) => linkedSubagentIds.has(id)) ||
-              linkedSubagentSkillRefs.has(s.id) ||
-              linkedSubagentSkillRefs.has(s.name),
-          ),
-        )
-      : actorSkills;
+  const { availableSkills, selectedSkills, userSkills } =
+    resolveEffectiveChatSkills({
+      userId,
+      skillOwnerId,
+      actorSkills,
+      ownerSkills,
+      skillMode,
+      skillIds,
+      projectId: hasProjectAccess ? chatRow.projectId : null,
+      effectiveAgentId,
+      selectedSkillIds,
+      linkedSubagents,
+    });
 
   return {
     chatRow,
     projectRow,
     activeKbIds,
     configKbIds,
-    kbIsReady,
+    kbIsReady: activeKbIds.length > 0,
     agentRow,
     skillMode,
     skillIds,
