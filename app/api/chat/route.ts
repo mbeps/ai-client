@@ -148,12 +148,19 @@ export async function POST(req: Request) {
       );
     }
 
-    const activeRuns = await fetchUserInngestRuns(userId, {
-      status: ["RUNNING", "QUEUED"],
-      limit: 5,
-      chatId,
-      anyUser: true,
-    });
+    const [activeRuns, [userMsgRow]] = await Promise.all([
+      fetchUserInngestRuns(userId, {
+        status: ["RUNNING", "QUEUED"],
+        limit: 5,
+        chatId,
+        anyUser: true,
+      }),
+      db
+        .select({ id: message.id })
+        .from(message)
+        .where(and(eq(message.id, userMessageId), eq(message.chatId, chatId))),
+    ]);
+
     if (
       activeRuns.jobs?.some(
         (job) => job.type === "chat" && job.entityId === chatId,
@@ -167,11 +174,6 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
-
-    const [userMsgRow] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.id, userMessageId), eq(message.chatId, chatId)));
 
     if (!userMsgRow) {
       return Response.json(

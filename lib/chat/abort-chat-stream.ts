@@ -27,13 +27,20 @@ export async function abortChatStream(
   // 1. Immediately abort the active stream in Node.js (< 1ms)
   const abortedLocally = chatAbortRegistry.abort(chatId);
 
-  // 2. Publish finish event to Realtime so all connected browsers close the stream immediately
-  try {
-    await inngest.realtime.publish(chatChannel({ chatId }).stream, {
+  // 2. Publish finish event to Realtime and send Inngest cancel event in parallel
+  const [realtimeRes, inngestRes] = await Promise.allSettled([
+    inngest.realtime.publish(chatChannel({ chatId }).stream, {
       type: "finish",
       finishReason: "stop",
-    });
-  } catch (realtimeErr) {
+    }),
+    inngest.send({
+      name: "chat/response.cancel",
+      data: { chatId, userId: cancelUserId },
+    }),
+  ]);
+
+  if (realtimeRes.status === "rejected") {
+    const realtimeErr: unknown = realtimeRes.reason;
     log.warn("Failed to publish stop to Realtime: {err}", {
       err:
         realtimeErr instanceof Error
@@ -42,13 +49,8 @@ export async function abortChatStream(
     });
   }
 
-  // 3. Send Inngest cancel event for dashboard status bookkeeping
-  try {
-    await inngest.send({
-      name: "chat/response.cancel",
-      data: { chatId, userId: cancelUserId },
-    });
-  } catch (inngestErr) {
+  if (inngestRes.status === "rejected") {
+    const inngestErr: unknown = inngestRes.reason;
     log.warn("Failed to send cancel event to Inngest: {err}", {
       err:
         inngestErr instanceof Error ? inngestErr.message : String(inngestErr),

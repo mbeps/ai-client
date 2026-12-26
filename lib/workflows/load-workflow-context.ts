@@ -210,19 +210,21 @@ export async function loadWorkflowContext({
       linkedSubagentsPromise,
     ]);
 
-  // Capabilities (tool approvals & blocklists) always resolve under the acting user.
-  const toolPolicies = await resolveUserToolPolicies({
-    userId,
-    servers: allServers,
-  });
-
   const rawStepKbIds =
     nodeOverride?.knowledgeBaseIds && nodeOverride.knowledgeBaseIds.length > 0
       ? nodeOverride.knowledgeBaseIds
       : (workflowRow.knowledgeBaseIds ?? []);
-  const readyOwnedKbSet = await resolveReadyOwnedKbIds(configOwnerId, [
-    ...rawStepKbIds,
-    ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
+
+  // Capabilities (tool approvals & blocklists) always resolve under the acting user.
+  const [toolPolicies, readyOwnedKbSet] = await Promise.all([
+    resolveUserToolPolicies({
+      userId,
+      servers: allServers,
+    }),
+    resolveReadyOwnedKbIds(configOwnerId, [
+      ...rawStepKbIds,
+      ...rawLinkedSubagents.flatMap((a) => a.knowledgebaseIds),
+    ]),
   ]);
   const readyStepKbIds = rawStepKbIds.filter((id) => readyOwnedKbSet.has(id));
   const linkedSubagents = rawLinkedSubagents.map((a) => ({
@@ -260,6 +262,16 @@ export async function loadWorkflowContext({
     mcpCleanup: async () => {},
   };
 
+  const uiTemplateBlocked =
+    isInternalToolBlocked(
+      "interactive_ui",
+      toolPolicies.internalToolOverrides,
+    ) ||
+    isInternalToolBlocked(
+      "load_ui_template",
+      toolPolicies.internalToolOverrides,
+    );
+
   const stepKbKey = buildKbSetKey(readyStepKbIds);
   const kbContextPromise =
     stepKbKey === ""
@@ -274,11 +286,14 @@ export async function loadWorkflowContext({
             readyKbIds: readyStepKbIds,
           });
 
-  const [kbContext, registeredMcp] = await Promise.all([
+  const [kbContext, registeredMcp, availableUiTemplates] = await Promise.all([
     kbContextPromise,
     capTools
       ? registerMcpTools(serversToConnect)
       : Promise.resolve(emptyToolsResult),
+    !uiTemplateBlocked && hasInteractiveUiNode(nodes, workflowRow, stepToolIds)
+      ? loadEnabledUiTemplateSummaries(configOwnerId)
+      : Promise.resolve([] as UiTemplateSummary[]),
   ]);
 
   const {
@@ -319,21 +334,6 @@ export async function loadWorkflowContext({
     Object.assign(mcpTools, registerArtifactTool(userId));
     toolSourceMap.manage_artifact = "Internal";
   }
-
-  const uiTemplateBlocked =
-    isInternalToolBlocked(
-      "interactive_ui",
-      toolPolicies.internalToolOverrides,
-    ) ||
-    isInternalToolBlocked(
-      "load_ui_template",
-      toolPolicies.internalToolOverrides,
-    );
-
-  const availableUiTemplates: UiTemplateSummary[] =
-    !uiTemplateBlocked && hasInteractiveUiNode(nodes, workflowRow, stepToolIds)
-      ? await loadEnabledUiTemplateSummaries(configOwnerId)
-      : [];
 
   if (capTools && availableUiTemplates.length > 0) {
     Object.assign(mcpTools, registerUiTemplateTool(configOwnerId));

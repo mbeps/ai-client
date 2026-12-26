@@ -17,6 +17,8 @@ const log = getLogger(["app", "inngest", "dispatch-scheduled-workflows"]);
 
 // ponytail: caps each minute tick at 50 due schedules; raise or shard if bursts exceed 50/min
 const SCHEDULE_DISPATCH_BATCH_LIMIT = 50;
+// ponytail: bounds concurrent run inserts/sends to match dev DB pool max (10)
+const SCHEDULE_DISPATCH_CONCURRENCY = 10;
 
 interface ClaimedSchedule {
   id: string;
@@ -142,7 +144,7 @@ export async function runDispatchScheduledWorkflows(
   const triggeredAt = now.toISOString();
   const slotEpochMinute = Math.floor(now.getTime() / 60_000);
 
-  for (const item of claimed) {
+  async function dispatchOne(item: ClaimedSchedule): Promise<boolean> {
     let runId: string | undefined;
     try {
       const [insertedRun] = await db
@@ -181,9 +183,8 @@ export async function runDispatchScheduledWorkflows(
         },
       });
 
-      dispatchedCount += 1;
+      return true;
     } catch (error) {
-      failedCount += 1;
       const errorMessage =
         error instanceof Error ? error.message : "Failed to dispatch schedule";
       log.error("Failed to dispatch scheduled workflow run", {
@@ -194,6 +195,19 @@ export async function runDispatchScheduledWorkflows(
       });
       if (runId) {
         await markRunFailed(item, runId, errorMessage);
+      }
+      return false;
+    }
+  }
+
+  for (let i = 0; i < claimed.length; i += SCHEDULE_DISPATCH_CONCURRENCY) {
+    const chunk = claimed.slice(i, i + SCHEDULE_DISPATCH_CONCURRENCY);
+    const results = await Promise.allSettled(chunk.map(dispatchOne));
+    for (const result of results) {
+      if (result.status === "fulfilled" && result.value) {
+        dispatchedCount += 1;
+      } else {
+        failedCount += 1;
       }
     }
   }

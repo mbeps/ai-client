@@ -269,6 +269,87 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
     expect(missingMsgRes.status).toBe(404);
   });
 
+  it("preserves 409 conflict precedence over 404 when active run exists and user message is missing", async () => {
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    mockFetchUserInngestRuns.mockResolvedValueOnce({
+      jobs: [{ type: "chat", entityId: "11111111-1111-4111-8111-111111111111" }],
+    });
+    mockDbSelect.chain.where.mockResolvedValueOnce([]);
+
+    const res = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("returns 409 when chatAbortRegistry reports active stream and 403 when forbidden", async () => {
+    vi.mocked(checkRateLimit).mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    mockChatAbortHas.mockReturnValueOnce(true);
+    const abortRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(abortRes.status).toBe(409);
+
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+    const forbiddenRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    mockRequireAccess.mockRejectedValueOnce("non-error failure");
+    const nonErrRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(nonErrRes.status).toBe(500);
+
+    const noStackErr = new Error("no stack");
+    noStackErr.stack = undefined;
+    mockRequireAccess.mockRejectedValueOnce(noStackErr);
+    const noStackRes = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          chatId: "11111111-1111-4111-8111-111111111111",
+          userMessageId: "22222222-2222-4222-8222-222222222222",
+        }),
+      }),
+    );
+    expect(noStackRes.status).toBe(500);
+  });
+
   it("returns 400 when schema validation fails", async () => {
     vi.mocked(checkRateLimit).mockReturnValue({
       allowed: true,

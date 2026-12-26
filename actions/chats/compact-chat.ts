@@ -83,30 +83,36 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
     });
   }
 
-  const thread = await loadThreadFromDb(
-    chatId,
-    chatRow.currentLeafId,
-    session.user.id,
-    { resolveImages: false },
-  );
+  const [thread, providerOutcome] = await Promise.all([
+    loadThreadFromDb(chatId, chatRow.currentLeafId, session.user.id, {
+      resolveImages: false,
+    }),
+    (modelId
+      ? resolveProvider(session.user.id, modelId)
+      : resolveDefaultChatProvider(session.user.id)
+    )
+      .then((value) => ({ ok: true as const, value }))
+      .catch((err: unknown) => {
+        if (err instanceof AppException) {
+          return { ok: false as const, error: err.error };
+        }
+        if (
+          err instanceof ProviderKeyCorruptedError ||
+          err instanceof ProviderNotConfiguredError
+        ) {
+          return {
+            ok: false as const,
+            error: { code: err.code, message: err.message },
+          };
+        }
+        throw err;
+      }),
+  ]);
 
-  let resolved: Awaited<ReturnType<typeof resolveProvider>>;
-  try {
-    resolved = modelId
-      ? await resolveProvider(session.user.id, modelId)
-      : await resolveDefaultChatProvider(session.user.id);
-  } catch (err) {
-    if (err instanceof AppException) {
-      return fail(err.error);
-    }
-    if (
-      err instanceof ProviderKeyCorruptedError ||
-      err instanceof ProviderNotConfiguredError
-    ) {
-      return fail({ code: err.code, message: err.message });
-    }
-    throw err;
+  if (!providerOutcome.ok) {
+    return fail(providerOutcome.error);
   }
+  const resolved = providerOutcome.value;
 
   let result: Awaited<ReturnType<typeof compactChatThread>>;
   try {
