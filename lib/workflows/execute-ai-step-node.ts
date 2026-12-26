@@ -40,6 +40,7 @@ import type { ResolvedProvider } from "@/types/provider/resolved-provider";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { StructuredOutputField } from "@/types/workflows/workflow";
 
+/** Runs structured JSON extraction against the configured Zod schema using the step model. */
 async function runStructuredExtraction(params: {
   model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
   fields: StructuredOutputField[];
@@ -62,6 +63,7 @@ async function runStructuredExtraction(params: {
   })) as Record<string, unknown>;
 }
 
+/** Prepares prompt, tools, model, and execution options for an AI step node. */
 async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
   const {
     nodeId,
@@ -226,6 +228,7 @@ async function prepareAiStepExecution(params: ExecuteAiStepNodeParams) {
   };
 }
 
+/** Builds the instruction block for the initial tool-calling pass of a two-pass AI step. */
 function buildPass1Instructions(
   systemPrompt: string,
   isStructured: boolean,
@@ -244,6 +247,7 @@ function buildPass1Instructions(
   return `${systemPrompt}\n\nTarget structured output fields (ensure your final response includes all facts needed for these fields):\n${fieldList}`;
 }
 
+/** Runs a follow-up structured extraction pass after tool calls complete. */
 async function extractStructuredOutputAfterTools(params: {
   model: ReturnType<ResolvedProvider["sdkProvider"]["chat"]>;
   fields: StructuredOutputField[];

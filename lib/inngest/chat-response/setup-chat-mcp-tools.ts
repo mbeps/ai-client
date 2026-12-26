@@ -2,8 +2,10 @@ import type { ToolSet } from "ai";
 import type { registerMcpTools } from "@/lib/chat/register-mcp-tools";
 import { registerMcpTools as connectMcpTools } from "@/lib/chat/register-mcp-tools";
 
+/** Single MCP server configuration item passed to {@link registerMcpTools}. */
 type McpServerParam = Parameters<typeof registerMcpTools>[0][number];
 
+/** Partitioned MCP tool bundle collected for a single server. */
 interface ServerToolBundle {
   mcpTools: ToolSet;
   toolSourceMap: Record<string, string>;
@@ -12,6 +14,7 @@ interface ServerToolBundle {
   mcpCleanup: () => Promise<void>;
 }
 
+/** Returns `true` if `toolName` is permitted by the server's explicit tool selection list. */
 function isToolSelectedForServer(
   rawName: string,
   serverId: string,
@@ -27,6 +30,7 @@ function isToolSelectedForServer(
   );
 }
 
+/** Resolves the effective list of selected tool names for an MCP server. */
 function resolveServerSelectedTools(
   isParent: boolean,
   isSubagent: boolean,
@@ -41,6 +45,7 @@ function resolveServerSelectedTools(
   return subagentSelectedTools;
 }
 
+/** Partitions registered MCP tools into main-agent and subagent tool maps. */
 function collectPartitionedTools(
   targetServers: McpServerParam[],
   bundleByServerId: Map<string, ServerToolBundle>,
@@ -79,6 +84,7 @@ function collectPartitionedTools(
   return { mcpTools, toolSourceMap, toolServerIdMap, toolRawNameMap };
 }
 
+/** Merges discovered MCP tools for each subagent into the subagent tool map. */
 function mergeSubagentMcpTools(
   parentMcpTools: ToolSet,
   parentToolSourceMap: Record<string, string>,

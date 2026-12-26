@@ -17,6 +17,12 @@ const CROSS_ORIGIN_STRIPPED_HEADERS: ReadonlySet<string> = new Set([
   "transfer-encoding",
 ]);
 
+/**
+ * Builds the set of header names stripped on cross-origin redirects.
+ *
+ * @param extra - Optional additional header names to strip
+ * @returns Merged lowercase header name set
+ */
 function buildCrossOriginStrippedSet(
   extra?: ReadonlySet<string>,
 ): ReadonlySet<string> {
@@ -28,6 +34,11 @@ function buildCrossOriginStrippedSet(
   return merged;
 }
 
+/**
+ * Cancels a response body stream while ignoring cleanup errors.
+ *
+ * @param response - Fetch response whose body should be cancelled
+ */
 async function cancelResponseBody(response: Response): Promise<void> {
   try {
     await response.body?.cancel();
@@ -36,6 +47,13 @@ async function cancelResponseBody(response: Response): Promise<void> {
   }
 }
 
+/**
+ * Returns a copy of `headers` with all specified lowercase header names removed.
+ *
+ * @param headers - Original fetch headers input
+ * @param names - Set of lowercase header names to exclude
+ * @returns Filtered headers, or `undefined` when input was absent
+ */
 function stripHeaders(
   headers: HeadersInit | undefined,
   names: ReadonlySet<string>,
@@ -60,6 +78,13 @@ function stripHeaders(
   return next;
 }
 
+/**
+ * Normalizes a `fetch` input/init pair into a URL, cloned `RequestInit`, and redirect mode.
+ *
+ * @param input - URL string, `URL` object, or `Request` instance
+ * @param init - Optional fetch request options
+ * @returns Normalized request descriptor
+ */
 function extractInitialRequest(
   input: string | URL | Request,
   init?: RequestInit,
@@ -93,6 +118,16 @@ function extractInitialRequest(
   };
 }
 
+/**
+ * Resolves the next redirect target URL and sanitized request options for a redirect response.
+ *
+ * @param response - Redirect HTTP response
+ * @param currentUrl - URL that produced the redirect
+ * @param currentInit - Request init used for the current hop
+ * @param redirectMode - Effective redirect handling mode
+ * @param options - Optional cross-origin header stripping options
+ * @returns Next hop descriptor, or `null` when no redirect should be followed
+ */
 async function resolveNextRedirectHop(
   response: Response,
   currentUrl: string,

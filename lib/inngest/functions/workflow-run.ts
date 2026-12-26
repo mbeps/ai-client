@@ -45,6 +45,7 @@ import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-even
 
 const log = getLogger(["app", "inngest", "workflow", "run"]);
 
+/** Loads a workflow run and its graph definition from the database, throwing if invalid. */
 async function loadAndValidateWorkflowGraph(runId: string) {
   const [runRow] = await db
     .select()
@@ -100,6 +101,7 @@ async function loadAndValidateWorkflowGraph(runId: string) {
   return { runRow, wfRow, sortedNodes, edges, serializedLoopBodyMap };
 }
 
+/** Records a skipped status for a workflow node and any nested body nodes. */
 async function skipWorkflowNodeWithBody(params: {
   step: WorkflowStepTools;
   runId: string;
@@ -136,6 +138,7 @@ async function skipWorkflowNodeWithBody(params: {
   });
 }
 
+/** Persists the terminal status and outputs for a completed or failed workflow run. */
 async function finalizeWorkflowRun(params: {
   step: WorkflowStepTools;
   runId: string;

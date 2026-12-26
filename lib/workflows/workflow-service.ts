@@ -39,6 +39,7 @@ import type { Result } from "@/types/result";
 
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
+/** Collects all unique subagent IDs referenced across a workflow's nodes. */
 function collectAllWorkflowSubagentIds(
   workflowSubagentIds: string[] | undefined,
   nodes: WorkflowNode[] | undefined,
@@ -92,6 +93,7 @@ function restoreStoredHttpHeaders(
   });
 }
 
+/** Builds the database update payload for persisting workflow metadata and graph fields. */
 function buildWorkflowUpdateValues(
   validated: z.infer<typeof updateWorkflowSchema>,
 ): Record<string, unknown> {

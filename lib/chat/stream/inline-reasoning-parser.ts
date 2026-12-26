@@ -16,7 +16,9 @@ const REASONING_DELIMITER_PAIRS = [
 
 const CODE_FENCE = "```";
 
+/** Function type for the language model middleware `wrapStream` hook. */
 type WrapStreamFn = NonNullable<LanguageModelMiddleware["wrapStream"]>;
+/** Individual chunk emitted by the underlying v4 language model stream. */
 type V4StreamPart =
   Awaited<
     ReturnType<Parameters<WrapStreamFn>[0]["doStream"]>
@@ -24,6 +26,13 @@ type V4StreamPart =
     ? C
     : never;
 
+/**
+ * Finds the start index of a trailing substring that is a partial prefix of any tag.
+ *
+ * @param text - Buffered text to inspect
+ * @param tags - Candidate delimiter tags
+ * @returns Start index of the potential prefix, or `null` if none matches
+ */
 function findPotentialTagPrefix(
   text: string,
   tags: readonly string[],
@@ -40,6 +49,12 @@ function findPotentialTagPrefix(
   return null;
 }
 
+/**
+ * Locates the earliest opening reasoning delimiter in the given buffer.
+ *
+ * @param buffer - Text buffer to scan
+ * @returns Index of the earliest opening tag and its delimiter pair, or `-1`/`null`
+ */
 function findEarliestOpenTag(buffer: string): {
   index: number;
   pair: (typeof REASONING_DELIMITER_PAIRS)[number] | null;
@@ -177,6 +192,12 @@ export function createInlineReasoningParser() {
   return { push, flush };
 }
 
+/**
+ * Splits a complete string into concatenated reasoning and visible text segments.
+ *
+ * @param raw - Raw model output string
+ * @returns Extracted reasoning and text content
+ */
 function stripInlineReasoning(raw: string): {
   reasoning: string;
   text: string;

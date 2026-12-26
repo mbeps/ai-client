@@ -68,6 +68,9 @@ export async function syncKnowledgebaseIndexStatus(
     );
 }
 
+/**
+ * Error codes that should not be retried by the durable ingestion pipeline.
+ */
 export const NON_RETRIABLE_INGEST_CODES = new Set<string>([
   ERROR_CODE.NOT_FOUND,
   ERROR_CODE.RAG_EXTRACTION_EMPTY,
@@ -76,6 +79,7 @@ export const NON_RETRIABLE_INGEST_CODES = new Set<string>([
   ERROR_CODE.FILE_TOO_LARGE,
 ]);
 
+/** Records ingestion failure state, logs diagnostics, and rethrows either a `NonRetriableError` or the original error. */
 async function handleIngestFailure(params: {
   err: unknown;
   documentId: string;

@@ -29,6 +29,7 @@ import {
 
 export { failWorkflowRun };
 
+/** Resolves and instantiates the chat model configured for a workflow node. */
 async function resolveNodeChatModel(params: {
   userId: string;
   nodeModelId?: string;
@@ -58,6 +59,7 @@ async function resolveNodeChatModel(params: {
     : undefined;
 }
 
+/** Wraps execution of an AI step node with context loading and error normalization. */
 async function executeAiStepNodeWrapper(
   params: ExecuteSingleNodeParams & {
     node: WorkflowNode & { data: AiStepNodeData };

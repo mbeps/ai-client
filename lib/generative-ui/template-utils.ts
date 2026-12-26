@@ -20,6 +20,7 @@ import type { UiTemplateSummary } from "@/types/ui-template/ui-template";
 
 const TITLE_PROP_KEYS = ["title", "heading", "label", "caption"] as const;
 
+/** Recursively removes forbidden prototype-pollution keys from arrays and objects. */
 function stripForbiddenKeysDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(stripForbiddenKeysDeep);
@@ -166,6 +167,7 @@ export function expandTemplateSpec(
   };
 }
 
+/** Returns a human-readable type label (`"array"`, `"null"`, or `typeof value`). */
 function describeValueType(value: unknown): string {
   if (Array.isArray(value)) return "array";
   if (value === null) return "null";
@@ -190,6 +192,7 @@ export function extractStateKeySummary(
     .join(", ");
 }
 
+/** Escapes `&`, `<`, and `>` characters for safe inclusion in XML text nodes. */
 function escapeXmlText(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -252,6 +255,7 @@ export function formatUiTemplateCatalog(
   ].join("\n");
 }
 
+/** Converts a title string into a lowercase, length-bounded URL/template slug. */
 function slugifyTitle(value: string): string {
   return value
     .toLowerCase()
@@ -275,6 +279,7 @@ export function appendSlugHashSuffix(baseSlug: string, hash: string): string {
   return `${trimmedBase}-${shortHash}`;
 }
 
+/** Extracts the first non-empty title-like prop from a spec element, or `null`. */
 function readElementTitle(element: Spec["elements"][string]): string | null {
   const props = element.props as Record<string, unknown>;
   for (const key of TITLE_PROP_KEYS) {
@@ -284,6 +289,7 @@ function readElementTitle(element: Spec["elements"][string]): string | null {
   return null;
 }
 
+/** Returns the root element followed by its direct child elements present in the spec. */
 function collectRootAndChildren(spec: Spec): Spec["elements"][string][] {
   const root = spec.elements[spec.root];
   const collected = [root];

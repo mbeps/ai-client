@@ -7,16 +7,19 @@ import type {
   WorkflowNode,
 } from "@/types/workflows/workflow";
 
+/** Minimal Drizzle transaction subset required to synchronize workflow schedules. */
 type ScheduleSyncTx = Pick<
   typeof db,
   "select" | "insert" | "update" | "delete"
 >;
 
+/** Normalized schedule trigger node entry extracted from a workflow graph. */
 interface ScheduleNodeEntry {
   nodeId: string;
   data: ScheduleTriggerNodeData;
 }
 
+/** Computed database insert/update/delete plan for a workflow's schedules. */
 interface ScheduleMutationPlan {
   removedNodeIds: string[];
   toInsert: Array<typeof workflowSchedule.$inferInsert>;
@@ -29,6 +32,7 @@ interface ScheduleMutationPlan {
   }>;
 }
 
+/** Diffs desired schedule trigger nodes against existing rows and returns a mutation plan. */
 function planScheduleMutations(
   workflowId: string,
   existingRows: Array<typeof workflowSchedule.$inferSelect>,

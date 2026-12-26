@@ -120,6 +120,12 @@ export function transformChatCompletionRequestBody(
   return transformed;
 }
 
+/**
+ * Returns a copy of `headers` without `content-length` or `content-encoding`.
+ *
+ * @param headers - Original response headers
+ * @returns Cloned headers safe for transformed response bodies
+ */
 function stripResponseEncodingHeaders(headers: Headers): Headers {
   const next = new Headers(headers);
   next.delete("content-length");
@@ -127,6 +133,12 @@ function stripResponseEncodingHeaders(headers: Headers): Headers {
   return next;
 }
 
+/**
+ * Checks whether a fetch request targets an `/embeddings` endpoint.
+ *
+ * @param input - Fetch request input or URL
+ * @returns `true` if the pathname ends with `/embeddings`
+ */
 function isEmbeddingsRequest(input: RequestInfo | URL): boolean {
   const rawUrl =
     typeof input === "string"

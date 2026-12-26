@@ -6,6 +6,7 @@ import type { ScoredChunk } from "@/types/rag/chunk-result";
 
 const MAX_SCROLL_PAGES = 20;
 
+/** Scrolls a single Qdrant collection up to `MAX_SCROLL_PAGES` and returns matching scored chunks. */
 async function scrollCollectionChunks(
   client: QdrantClient,
   colName: string,

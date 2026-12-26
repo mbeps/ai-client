@@ -55,6 +55,9 @@ export function canonicalizeUrl(url: string): string {
   }
 }
 
+/**
+ * Extracts a candidate display title or basename from direct title or path keys on a record.
+ */
 function findTitleInRecord(rec?: Record<string, unknown>): string | undefined {
   if (!rec) return undefined;
   for (const k of TITLE_DIRECT_KEYS) {
@@ -70,6 +73,9 @@ function findTitleInRecord(rec?: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
+/**
+ * Resolves a display title from a tool result record, falling back to tool arguments.
+ */
 function extractTitleCandidate(
   record: Record<string, unknown>,
   toolArgs?: unknown,
@@ -81,6 +87,9 @@ function extractTitleCandidate(
   return findTitleInRecord(record) ?? findTitleInRecord(argsRecord);
 }
 
+/**
+ * Returns the first positive numeric file size found among `SIZE_KEYS`.
+ */
 function extractSizeCandidate(
   record: Record<string, unknown>,
 ): number | undefined {
@@ -92,6 +101,9 @@ function extractSizeCandidate(
   return undefined;
 }
 
+/**
+ * Resolves a MIME type from record fields or the file extension map.
+ */
 function extractMimeCandidate(
   record: Record<string, unknown>,
   extension?: string,
@@ -108,6 +120,9 @@ function extractMimeCandidate(
   return undefined;
 }
 
+/**
+ * Extracts an S3-persisted tool file reference item if `record` matches that format.
+ */
 function extractPersistedFileRefItem(
   record: Record<string, unknown>,
 ): ExtractedPayloadItem | null {
@@ -125,6 +140,9 @@ function extractPersistedFileRefItem(
   };
 }
 
+/**
+ * Extracts an eligible direct download URL item from `record`.
+ */
 function extractDirectUrlItem(
   record: Record<string, unknown>,
   ctx: PayloadContext,
@@ -155,6 +173,9 @@ function extractDirectUrlItem(
   return null;
 }
 
+/**
+ * Recursively extracts downloadable items from MCP `content` text/resource blocks.
+ */
 function extractMcpContentItems(
   record: Record<string, unknown>,
   ctx: PayloadContext,
@@ -179,6 +200,9 @@ function extractMcpContentItems(
   return discovered;
 }
 
+/**
+ * Recursively extracts downloadable items from nested container fields (`structuredContent`, `file`, `files`, `downloads`, `urls`).
+ */
 function extractNestedContainerItems(
   record: Record<string, unknown>,
   ctx: PayloadContext,
@@ -202,6 +226,9 @@ function extractNestedContainerItems(
   return discovered;
 }
 
+/**
+ * Scans plain text for storage URLs and returns them as downloadable items.
+ */
 function extractUrlsFromPlainText(text: string): ExtractedPayloadItem[] {
   const discovered: ExtractedPayloadItem[] = [];
   for (const m of text.matchAll(/https?:\/\/[^\s"')]+/g)) {

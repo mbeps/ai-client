@@ -30,6 +30,10 @@ function normaliseSheetsData(sheets: unknown[]): unknown[] {
   });
 }
 
+/**
+ * Resolves a `$template:` reference in artifact UI content against the user's
+ * enabled UI templates.
+ */
 async function resolveArtifactUiTemplateContent(
   userId: string,
   content: string,

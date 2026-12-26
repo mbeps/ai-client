@@ -90,6 +90,12 @@ export function boundedInflateZipSlice(
   }
 }
 
+/**
+ * Checks whether a buffer begins with a known ZIP signature (`PK\x03\x04`, `PK\x05\x06`, or `PK\x07\x08`).
+ *
+ * @param buf - Archive buffer to inspect
+ * @returns `true` if a valid ZIP magic prefix is present
+ */
 function isZipMagic(buf: Buffer): boolean {
   if (buf.length < 4) return false;
   if (buf[0] !== 0x50 || buf[1] !== 0x4b) return false;
@@ -100,6 +106,12 @@ function isZipMagic(buf: Buffer): boolean {
   );
 }
 
+/**
+ * Scans backwards from the end of a ZIP buffer to locate the End of Central Directory record.
+ *
+ * @param buf - Archive buffer to search
+ * @returns Byte offset of the EOCD record, or `-1` if not found
+ */
 function locateEocd(buf: Buffer): number {
   const minOffset = Math.max(0, buf.length - 65557);
   for (let i = buf.length - 22; i >= minOffset; i--) {
@@ -113,6 +125,9 @@ function locateEocd(buf: Buffer): number {
   return -1;
 }
 
+/**
+ * Throws an `INVALID_INPUT` exception for malformed or truncated ZIP entries.
+ */
 function throwCorruptedZip(): never {
   throw new AppException({
     code: ERROR_CODE.INVALID_INPUT,
@@ -120,6 +135,9 @@ function throwCorruptedZip(): never {
   });
 }
 
+/**
+ * Throws an `INVALID_INPUT` exception when a ZIP archive exceeds decompressed size limits.
+ */
 function throwOversizedZip(): never {
   throw new AppException({
     code: ERROR_CODE.INVALID_INPUT,
@@ -127,6 +145,15 @@ function throwOversizedZip(): never {
   });
 }
 
+/**
+ * Reads and decompresses a single ZIP central directory entry within the remaining byte budget.
+ *
+ * @param buf - Full ZIP archive buffer
+ * @param cdOffset - Byte offset of the current central directory header
+ * @param eocdOffset - Byte offset of the End of Central Directory record
+ * @param remaining - Remaining allowed decompressed bytes
+ * @returns Parsed entry and byte offset of the next central directory header
+ */
 function readCentralDirectoryEntry(
   buf: Buffer,
   cdOffset: number,
@@ -192,6 +219,15 @@ function readCentralDirectoryEntry(
   };
 }
 
+/**
+ * Parses all ZIP entries via the central directory while enforcing entry count and size bounds.
+ *
+ * @param buf - Full ZIP archive buffer
+ * @param eocdOffset - Byte offset of the End of Central Directory record
+ * @param maxEntries - Maximum allowed archive entries
+ * @param maxUncompressedBytes - Maximum allowed total decompressed bytes
+ * @returns Parsed ZIP entries
+ */
 function readCentralDirectory(
   buf: Buffer,
   eocdOffset: number,
@@ -242,6 +278,14 @@ function readCentralDirectory(
   return entries;
 }
 
+/**
+ * Parses ZIP entries sequentially from local file headers when no EOCD record is available.
+ *
+ * @param buf - Full ZIP archive buffer
+ * @param maxEntries - Maximum allowed archive entries
+ * @param maxUncompressedBytes - Maximum allowed total decompressed bytes
+ * @returns Parsed ZIP entries
+ */
 function readLocalHeaders(
   buf: Buffer,
   maxEntries: number,

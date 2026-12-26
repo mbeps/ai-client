@@ -17,12 +17,14 @@ import type { KbGraphDocumentNode } from "@/types/lib/rag/explore-kb-graph";
 import type { KbSubagentToolsContext } from "@/types/lib/rag/kb-subagent-tools";
 import type { ScoredChunk } from "@/types/rag/chunk-result";
 
+/** Cached S3 location and MIME metadata for a knowledge base document. */
 interface DocumentS3Meta {
   mimeType: string;
   s3Key: string;
   kbId: string;
 }
 
+/** Per-invocation mutable state shared across KB subagent tool calls. */
 interface ToolState {
   usedTokens: number;
   s3ChunkCache: Map<string, string[]>;
@@ -30,6 +32,7 @@ interface ToolState {
   s3MetaCache: Map<string, DocumentS3Meta>;
 }
 
+/** Loads a `"ready"` document record scoped to `effectiveKbIds`, or returns `null`. */
 async function fetchReadyDocRecord(
   documentId: string,
   effectiveKbIds: string[],
@@ -47,6 +50,7 @@ async function fetchReadyDocRecord(
   return foundDoc ?? null;
 }
 
+/** Returns cached S3 metadata for a document, fetching it from the database on cache miss. */
 async function ensureDocumentS3Meta(
   documentId: string,
   ctx: KbSubagentToolsContext,
@@ -67,6 +71,7 @@ async function ensureDocumentS3Meta(
   return meta;
 }
 
+/** Resolves a graph document node from the context cache or database, populating S3 metadata when present. */
 async function resolveDocNode(
   documentId: string,
   ctx: KbSubagentToolsContext,
@@ -100,6 +105,7 @@ async function resolveDocNode(
   return node;
 }
 
+/** Builds a fallback table of contents from S3 chunks or fixed windows when the stored outline is empty. */
 async function buildBudgetFallbackOutline(
   docNode: KbGraphDocumentNode,
   initialOutline: KbTocEntry[],
@@ -136,6 +142,7 @@ async function buildBudgetFallbackOutline(
   return outline;
 }
 
+/** Loads document chunks for the requested range from S3 (file-read mode) or Qdrant. */
 async function loadDocumentChunks(
   docNode: KbGraphDocumentNode,
   startIndex: number | undefined,

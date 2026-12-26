@@ -5,6 +5,9 @@ import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { fetchWorkflowKbContext } from "@/lib/workflows/fetch-workflow-kb-context";
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
+/**
+ * Builds a stable, order-independent cache key for a set of knowledge base IDs.
+ */
 export function buildKbSetKey(ids: readonly string[]): string {
   return [...new Set(ids.filter(Boolean))].sort().join(",");
 }

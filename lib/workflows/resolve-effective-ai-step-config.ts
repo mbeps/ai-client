@@ -4,6 +4,7 @@ import type { ReasoningEffort } from "@/types/schemas/providers/provider-registr
 import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { AiStepNodeData } from "@/types/workflows/workflow";
 
+/** Inputs required to compute the effective configuration for an AI step node. */
 interface ResolveEffectiveAiStepConfigArgs {
   nodeData: AiStepNodeData;
   linkedAgent?: Agent | null;
@@ -18,6 +19,7 @@ interface ResolveEffectiveAiStepConfigArgs {
   };
 }
 
+/** Resolves the effective model ID and reasoning effort by falling back to workflow defaults. */
 function resolveModelAndEffort(
   nodeData: AiStepNodeData,
   linkedAgent: Agent | null | undefined,
@@ -43,6 +45,7 @@ function resolveModelAndEffort(
   };
 }
 
+/** Resolves the effective skill ID list for an AI step. */
 function resolveSkills(
   nodeData: AiStepNodeData,
   linkedAgent: Agent | null | undefined,
@@ -66,6 +69,7 @@ function resolveSkills(
   };
 }
 
+/** Returns the first non-empty string array from the provided candidates. */
 function firstNonEmpty(
   ...candidates: Array<readonly string[] | undefined>
 ): string[] {
@@ -77,6 +81,7 @@ function firstNonEmpty(
   return [];
 }
 
+/** Extracts unique MCP server IDs referenced by qualified tool IDs. */
 function extractMcpServerIdsFromTools(toolIds: readonly string[]): string[] {
   const serverIds = new Set<string>();
   for (const id of toolIds) {

@@ -27,6 +27,9 @@ import type { InspectableResource } from "@/types/lib/app-tools/inspect-workspac
 
 const MAX_INSPECT_HTTP_FIELD_LEN = 4000;
 
+/**
+ * Truncates oversized string fields in inspected workflow node data.
+ */
 function truncateInspectText(value: unknown): unknown {
   if (typeof value !== "string" || value.length <= MAX_INSPECT_HTTP_FIELD_LEN) {
     return value;
@@ -34,6 +37,10 @@ function truncateInspectText(value: unknown): unknown {
   return `${value.slice(0, MAX_INSPECT_HTTP_FIELD_LEN)}...`;
 }
 
+/**
+ * Redacts HTTP headers/credentials and truncates long fields in a workflow
+ * node before exposing it to workspace inspection tools.
+ */
 function sanitizeWorkflowNodeForInspect<
   T extends { type: string; data: unknown },
 >(node: T): T {

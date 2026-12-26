@@ -5,6 +5,7 @@ import type {
 
 const GENERATIVE_UI_LANGS = new Set(["spec", "ui"]);
 
+/** Tracks the opening delimiter and language of an unclosed Markdown code fence. */
 interface ActiveFence {
   char: string;
   length: number;
@@ -15,6 +16,7 @@ interface ActiveFence {
 const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const CLOSE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
+/** Returns `true` if a fenced code block language identifies a generative UI spec. */
 function isGenerativeUiLang(lang: string): boolean {
   return GENERATIVE_UI_LANGS.has(lang);
 }

@@ -1,5 +1,6 @@
 import { isBlockedIPv4 } from "@/lib/mcp/url-guard/is-blocked-ipv4";
 
+/** Parses an embedded dotted-quad IPv4 suffix into two 16-bit IPv6 hextets. */
 function parseEmbeddedIPv4(part: string): [number, number] | null {
   const octets = part.split(".");
   if (octets.length !== 4) return null;
@@ -10,6 +11,7 @@ function parseEmbeddedIPv4(part: string): [number, number] | null {
   return [(nums[0] << 8) | nums[1], (nums[2] << 8) | nums[3]];
 }
 
+/** Parses one colon-delimited side of an IPv6 address into 16-bit hextets. */
 function parseHextetSide(
   side: string,
   allowTrailingIPv4: boolean,
@@ -35,6 +37,7 @@ function parseHextetSide(
   return hextets;
 }
 
+/** Parses an IPv6 string (stripping any zone ID) into eight 16-bit hextets, or `null` if invalid. */
 function parseIPv6(ip: string): Uint16Array | null {
   const zoneIdx = ip.indexOf("%");
   const normalized = (zoneIdx === -1 ? ip : ip.slice(0, zoneIdx)).toLowerCase();
@@ -62,6 +65,7 @@ function parseIPv6(ip: string): Uint16Array | null {
   return out;
 }
 
+/** Returns `true` if all hextets in `[start, end)` are zero. */
 function areHextetsZero(h: Uint16Array, start: number, end: number): boolean {
   for (let i = start; i < end; i++) {
     if (h[i] !== 0) return false;
@@ -69,6 +73,7 @@ function areHextetsZero(h: Uint16Array, start: number, end: number): boolean {
   return true;
 }
 
+/** Checks whether two 16-bit hextets representing an embedded IPv4 address fall in a blocked range. */
 function isEmbeddedIPv4Blocked(high: number, low: number): boolean {
   const ipv4 = `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
   return isBlockedIPv4(ipv4);

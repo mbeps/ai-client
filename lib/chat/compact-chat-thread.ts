@@ -12,6 +12,9 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
+/**
+ * Resolved provider configuration returned by `buildResolvedProvider`.
+ */
 type ResolvedProvider = ReturnType<typeof buildResolvedProvider>;
 
 const MAX_TOOL_OUTPUT_CHARS = 1500;

@@ -12,6 +12,9 @@ interface AppHelpTopicEntry {
   guide: string;
 }
 
+/**
+ * Formats the internal tool catalogue as a markdown bullet list for help guides.
+ */
 function buildToolsSummary(): string {
   return INTERNAL_TOOL_CATALOGUE.map(
     (t) =>
@@ -226,6 +229,9 @@ export const APP_HELP_TOPICS: readonly AppHelpTopicEntry[] = [
 const TOPIC_MAP = new Map(APP_HELP_TOPICS.map((t) => [t.topic, t]));
 const AVAILABLE_SLUGS = APP_HELP_TOPICS.map((t) => t.topic);
 
+/**
+ * Scores a help topic entry against search query tokens for fuzzy matching.
+ */
 function scoreTopic(entry: AppHelpTopicEntry, tokens: string[]): number {
   let score = 0;
   const titleLower = entry.title.toLowerCase();
@@ -241,6 +247,9 @@ function scoreTopic(entry: AppHelpTopicEntry, tokens: string[]): number {
   return score;
 }
 
+/**
+ * Projects an internal help topic entry into the public tool response shape.
+ */
 function toResponse(
   entry: AppHelpTopicEntry,
   guideOverride?: string,

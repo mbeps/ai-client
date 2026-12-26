@@ -95,6 +95,7 @@ async function handleChatExecutionError(
   await handleChatGenerationError(error, signal, chatId, emit);
 }
 
+/** Reads the parked tool approval payload for an assistant message, if any. */
 async function readParkedApproval(assistantMessageId: string, chatId: string) {
   const [row] = await db
     .select({
@@ -120,6 +121,7 @@ async function readParkedApproval(assistantMessageId: string, chatId: string) {
   };
 }
 
+/** Reads the user's tool/model selection metadata for a message. */
 async function readUserSelection(userMessageId: string, chatId: string) {
   const [row] = await db
     .select({ metadata: message.metadata })
@@ -130,6 +132,7 @@ async function readUserSelection(userMessageId: string, chatId: string) {
   return parseMessageMetadata(row?.metadata);
 }
 
+/** Overrides restored when resuming a chat response after tool approval. */
 interface ApprovalResumeOverrides {
   userMessageId: string;
   model?: string;
@@ -147,6 +150,7 @@ interface ApprovalResumeOverrides {
   parkedApprovals: PendingApproval[];
 }
 
+/** Hydrates parked approval state and tool resolution overrides when resuming an interrupted run. */
 async function hydrateApprovalResumeState(params: {
   assistantMessageId: string;
   chatId: string;
@@ -215,6 +219,7 @@ async function hydrateApprovalResumeState(params: {
   };
 }
 
+/** Collects tool names that were explicitly pre-approved by the user for this turn. */
 function collectPreUnlockedToolNames(
   parkedApprovals: readonly PendingApproval[],
   completedTools: ExecutionAccumulator["completedTools"],
@@ -235,6 +240,7 @@ function collectPreUnlockedToolNames(
   ]);
 }
 
+/** Wraps subagent tools with the active approval policy and tracking hooks. */
 function createSubagentToolWrapper(params: {
   userId: string;
   chatId: string;
@@ -376,6 +382,7 @@ function createSubagentToolWrapper(params: {
   };
 }
 
+/** Compacts older thread history when token usage exceeds the configured budget threshold. */
 async function maybeCompactThreadHistory(params: {
   chatId: string;
   userMessageId: string;
@@ -464,6 +471,7 @@ async function maybeCompactThreadHistory(params: {
   }
 }
 
+/** Assembles the final system prompt and model message array for a chat turn. */
 async function prepareChatPromptAndMessages(params: {
   chatId: string;
   userId: string;

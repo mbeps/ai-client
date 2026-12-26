@@ -41,6 +41,7 @@ export function resolveNodeReviewGate(
   return "none";
 }
 
+/** Parks the workflow run in an approval-pending state and awaits the corresponding Inngest event. */
 async function pauseAndAwaitApprovalEvent(params: {
   step: WorkflowStepTools;
   runId: string;
@@ -211,6 +212,7 @@ async function awaitHumanReviewGate(params: {
   return { approved: true, userInput };
 }
 
+/** Maps user approval event decisions onto the pending tool approval records. */
 function mapToolApprovalDecisions(
   pendingApprovals: PendingApproval[],
   evtData: {

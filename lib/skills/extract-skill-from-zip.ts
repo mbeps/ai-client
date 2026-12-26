@@ -5,11 +5,18 @@ import type { ParsedSkill } from "@/types/lib/skills/parse-skill-markdown";
 import type { ZipEntry } from "@/types/lib/utils/zip-bounds";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
+/** ZIP archive entry paired with its normalized forward-slash relative path. */
 interface NormalizedZipEntry {
   entry: ZipEntry;
   normalizedPath: string;
 }
 
+/**
+ * Normalizes a ZIP entry path to forward slashes without leading `./` or `/`.
+ *
+ * @param raw - Raw entry path from the archive
+ * @returns Cleaned relative path
+ */
 function normalizeZipPath(raw: string): string {
   return raw
     .replace(/\\/g, "/")
@@ -117,6 +124,12 @@ function resolveBundledFiles(
   return files;
 }
 
+/**
+ * Selects the entry with the fewest path segments from a list of normalized ZIP entries.
+ *
+ * @param entries - Candidate normalized ZIP entries
+ * @returns Shallowest entry, or `undefined` if the list is empty
+ */
 function selectShallowestEntry(
   entries: NormalizedZipEntry[],
 ): NormalizedZipEntry | undefined {

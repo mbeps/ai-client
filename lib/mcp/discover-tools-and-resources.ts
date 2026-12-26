@@ -10,24 +10,29 @@ import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
 const log = getLogger(["app", "mcp", "discover"]);
 
+/** Connected MCP client instance passed into `withMcpServer` callbacks. */
 type McpDiscoveryClient = Parameters<Parameters<typeof withMcpServer>[1]>[0];
+/** Raw tool entry returned by an MCP server's `listTools` response. */
 interface RawMcpTool {
   name: string;
   description?: string;
   inputSchema?: unknown;
 }
+/** Raw resource entry returned by an MCP server's `listResources` response. */
 interface RawMcpResource {
   uri: string;
   name: string;
   description?: string;
   mimeType?: string;
 }
+/** Raw resource template entry returned by an MCP server's `listResourceTemplates` response. */
 interface RawMcpResourceTemplate {
   uriTemplate: string;
   name: string;
   description?: string;
   mimeType?: string;
 }
+/** Raw prompt entry returned by an MCP server's `listPrompts` response. */
 interface RawMcpPrompt {
   name: string;
   description?: string;
@@ -141,6 +146,7 @@ function mapPrompt(
   };
 }
 
+/** Lists and normalizes all tools advertised by an MCP server, returning an empty array on failure. */
 async function discoverServerTools(
   client: McpDiscoveryClient,
   server: McpServerConfig,

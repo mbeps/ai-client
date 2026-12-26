@@ -24,12 +24,14 @@ function formatToolErrorMessage(rawErr: unknown): string {
   return JSON.stringify(rawErr ?? "Tool execution failed");
 }
 
+/** Records the final outcome of a parked tool approval call during stream consumption. */
 interface ParkedToolOutcome {
   toolName: string;
   result: unknown;
   serverName?: string;
 }
 
+/** Mutable accumulator tracking parts, active blocks, and usage while consuming a model stream. */
 interface StreamConsumerState {
   completedTools: CompletedToolRecord[];
   toolSourceMap: Record<string, string>;
@@ -41,12 +43,14 @@ interface StreamConsumerState {
   approvalContext?: StreamApprovalContext;
 }
 
+/** Context required to persist and resolve tool approval requests mid-stream. */
 interface StreamApprovalContext {
   toolServerIdMap?: Record<string, string>;
   round: number;
   maxRounds?: number;
 }
 
+/** Normalized chunk shape emitted by the AI SDK full stream. */
 interface StreamChunk {
   type: string;
   text?: string;
@@ -97,6 +101,7 @@ function recordToolOutcome(
   return { serverName };
 }
 
+/** Processes a `tool-call` stream chunk, recording it on the active message parts. */
 async function handleToolCallChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -159,6 +164,7 @@ async function handleToolCallChunk(
 
 const MAX_SUBAGENT_PART_OUTPUT_CHARS = 4000;
 
+/** Bounds oversized tool output payloads before persisting them to the message parts list. */
 function boundToolPartOutput(output: unknown): unknown {
   if (typeof output === "string") {
     return output.length > MAX_SUBAGENT_PART_OUTPUT_CHARS
@@ -212,6 +218,7 @@ function boundSubagentResultForPersistence(rawResult: unknown): unknown {
   };
 }
 
+/** Processes a `tool-result` stream chunk and updates the matching tool invocation part. */
 async function handleToolResultChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -245,6 +252,7 @@ async function handleToolResultChunk(
   });
 }
 
+/** Processes a `tool-error` stream chunk and records the error state on the tool part. */
 async function handleToolErrorChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -269,6 +277,7 @@ async function handleToolErrorChunk(
 
 const DELTA_COALESCE_INTERVAL_MS = 40;
 
+/** Processes a `tool-output-denied` stream chunk when a user denies a tool call. */
 async function handleToolOutputDeniedChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -293,6 +302,7 @@ async function handleToolOutputDeniedChunk(
   });
 }
 
+/** Processes a `tool-approval-request` stream chunk and parks the run for user approval. */
 async function handleToolApprovalRequestChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -335,6 +345,7 @@ async function handleToolApprovalRequestChunk(
   state.pendingApprovals.push(approval);
 }
 
+/** Dispatches non-text-delta stream chunks (tool events, finish markers, errors) to their handlers. */
 async function handleNonDeltaChunk(
   chunk: StreamChunk,
   state: StreamConsumerState,
@@ -420,6 +431,7 @@ async function handleStreamReasoningDelta(
   }
 }
 
+/** Finalizes any parked tool approvals that completed during the stream. */
 function finalizeCompletedToolApprovals(
   completedTools: CompletedToolRecord[],
   blockedCallIds: Set<string>,
@@ -431,6 +443,10 @@ function finalizeCompletedToolApprovals(
   }
 }
 
+/**
+ * Consumes an AI SDK `fullStream`, emitting throttled text/reasoning deltas and
+ * tracking completed tool calls, approval pauses, and abort signals.
+ */
 export async function consumeModelStream(
   fullStream: AsyncIterable<StreamChunk>,
   abortSignal: AbortSignal,

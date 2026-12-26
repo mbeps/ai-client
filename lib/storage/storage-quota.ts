@@ -13,10 +13,22 @@ export const STORAGE_LIMIT_MESSAGE =
 
 // ponytail: per-user advisory lock + live SQL summation (ceilings: ~50 uploads/sec per user, ~100k rows per user);
 // upgrade path: trigger-maintained counter or quota ledger table.
+/**
+ * Builds the PostgreSQL transaction-scoped advisory lock query for a user's storage quota.
+ *
+ * @param userId - Target user ID
+ * @returns Drizzle SQL fragment acquiring the advisory lock
+ */
 function userStorageLockSql(userId: string) {
   return sql`SELECT pg_advisory_xact_lock(hashtext(${`user_storage_quota:${userId}`}))`;
 }
 
+/**
+ * Builds the SQL query summing deduplicated attachment bytes and KB document bytes for a user.
+ *
+ * @param userId - Target user ID
+ * @returns Drizzle SQL fragment returning `used_bytes`
+ */
 function userUsedBytesSql(userId: string) {
   return sql`
     SELECT (
@@ -62,6 +74,13 @@ export async function getUserStorageUsedBytes(
   return Number.isFinite(num) ? Math.max(0, num) : 0;
 }
 
+/**
+ * Computes a user's current storage usage, configured limit, percentage used, and full flag.
+ *
+ * @param userId - Target user ID
+ * @param executor - Database client or active transaction
+ * @returns Computed storage quota snapshot
+ */
 async function computeUserStorageQuota(
   userId: string,
   executor: DbExecutor,

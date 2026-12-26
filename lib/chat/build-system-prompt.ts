@@ -14,6 +14,10 @@ import type { SystemPromptOptions } from "@/types/lib/chat/build-system-prompt";
  */
 export const MAX_MEMORY_PROMPT_CHARS = 8_000;
 
+/**
+ * Escapes angle brackets and formats memory items as a markdown bullet list
+ * capped at `maxChars`.
+ */
 function formatMemoryLines(
   memories: readonly string[],
   maxChars = MAX_MEMORY_PROMPT_CHARS,

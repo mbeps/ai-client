@@ -15,6 +15,7 @@ const ROLE_HEADINGS: Record<ExportedChatMessage["role"], string> = {
   system: "System",
 };
 
+/** Reconstructs the active message branch from the leaf message back to the root. */
 function getActiveBranch(
   messages: ExportedChatMessage[],
   currentLeafId?: string | null,
@@ -37,6 +38,7 @@ function getActiveBranch(
   return reconstructThread(byId, leafId);
 }
 
+/** Formats a chat title and its active message branch as a Markdown document. */
 function formatChatAsMarkdown(
   title: string,
   messages: ExportedChatMessage[],

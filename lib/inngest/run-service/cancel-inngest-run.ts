@@ -8,6 +8,7 @@ import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "inngest", "run-service"]);
 
+/** Verifies that the requested Inngest run belongs to the given user before cancellation. */
 async function verifyRunOwnership(
   baseUrl: string,
   headers: Record<string, string>,

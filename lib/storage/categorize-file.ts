@@ -6,6 +6,12 @@ import {
 } from "@/config/attachments";
 import type { StorageFileCategory } from "@/types/settings/storage-stats";
 
+/**
+ * Extracts the lowercased file extension (including the leading dot) from a filename.
+ *
+ * @param name - Optional filename or path
+ * @returns Lowercased extension or empty string when absent
+ */
 function getLowerExtension(name?: string): string {
   if (!name) return "";
   const dotIndex = name.lastIndexOf(".");

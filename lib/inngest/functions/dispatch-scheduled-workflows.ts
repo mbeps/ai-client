@@ -20,6 +20,7 @@ const SCHEDULE_DISPATCH_BATCH_LIMIT = 50;
 // ponytail: bounds concurrent run inserts/sends to match dev DB pool max (10)
 const SCHEDULE_DISPATCH_CONCURRENCY = 10;
 
+/** Scheduled workflow row claimed for immediate dispatch. */
 interface ClaimedSchedule {
   id: string;
   workflowId: string;
@@ -30,6 +31,7 @@ interface ClaimedSchedule {
   scheduledFor: string;
 }
 
+/** Marks a workflow run record as failed with the given error message. */
 async function markRunFailed(
   item: ClaimedSchedule,
   runId: string,

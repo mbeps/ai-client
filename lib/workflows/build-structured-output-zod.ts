@@ -5,6 +5,7 @@ import type {
   StructuredOutputSubfield,
 } from "@/types/workflows/workflow";
 
+/** Builds a Zod validator for a primitive structured output field type. */
 function buildPrimitiveZodType(
   type: "string" | "number" | "boolean",
   description?: string,
@@ -18,6 +19,7 @@ function buildPrimitiveZodType(
   return description ? base.describe(description) : base;
 }
 
+/** Recursively builds a Zod validator for any {@link StructuredOutputField}. */
 function buildFieldZodType(field: StructuredOutputField): z.ZodTypeAny {
   let schema: z.ZodTypeAny;
 

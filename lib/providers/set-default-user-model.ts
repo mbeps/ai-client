@@ -11,6 +11,7 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "model"]);
 
+/** Column name on `user_settings` for a chat-capable default model preference. */
 type DefaultChatCapableModelColumn =
   | "defaultChatModelId"
   | "defaultKbModelId"

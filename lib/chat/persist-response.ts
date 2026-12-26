@@ -20,6 +20,9 @@ type PersistAssistantResponseParams = {
   attachmentIds?: string[];
 };
 
+/**
+ * Attaches staged attachment rows to the persisted assistant message ID.
+ */
 async function linkStagedAttachments(
   executor: Pick<typeof db, "update">,
   userId: string | undefined,

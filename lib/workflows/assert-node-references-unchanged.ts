@@ -7,10 +7,12 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 import type { WorkflowNode } from "@/types/workflows/workflow";
 
+/** Returns a sorted, deduplicated copy of an optional ID array for stable comparison. */
 function normalizeIds(ids: string[] | undefined): string[] {
   return [...new Set(ids ?? [])].sort();
 }
 
+/** Serializes a node's protected resource references into a deterministic comparison key. */
 function serializeNodeReferences(node: WorkflowNode): string {
   const data = node.data;
   switch (data.kind) {
@@ -35,6 +37,7 @@ function serializeNodeReferences(node: WorkflowNode): string {
   }
 }
 
+/** Returns `true` if a workflow node references any protected external resources. */
 function hasNonEmptyNodeReferences(node: WorkflowNode): boolean {
   const data = node.data;
   switch (data.kind) {
@@ -59,16 +62,20 @@ function hasNonEmptyNodeReferences(node: WorkflowNode): boolean {
   }
 }
 
+/** Narrowed workflow node data for `schedule_trigger` nodes. */
 type ScheduleTriggerData = Extract<
   WorkflowNode["data"],
   { kind: "schedule_trigger" }
 >;
+/** Narrowed workflow node data for `webhook_trigger` nodes. */
 type WebhookTriggerData = Extract<
   WorkflowNode["data"],
   { kind: "webhook_trigger" }
 >;
+/** Narrowed workflow node data for `http_request` nodes. */
 type HttpRequestData = Extract<WorkflowNode["data"], { kind: "http_request" }>;
 
+/** Returns `true` if a schedule trigger's protected settings are unchanged. */
 function isScheduleTriggerUnchanged(
   existing: ScheduleTriggerData,
   next: ScheduleTriggerData,
@@ -82,6 +89,7 @@ function isScheduleTriggerUnchanged(
   );
 }
 
+/** Returns `true` if a webhook trigger's protected settings are unchanged. */
 function isWebhookTriggerUnchanged(
   existing: WebhookTriggerData,
   next: WebhookTriggerData,
@@ -93,6 +101,7 @@ function isWebhookTriggerUnchanged(
   );
 }
 
+/** Returns `true` if an HTTP request node's protected headers/auth fields are unchanged. */
 function isHttpRequestProtectedUnchanged(
   existing: HttpRequestData,
   next: HttpRequestData,
@@ -115,6 +124,7 @@ function isHttpRequestProtectedUnchanged(
   );
 }
 
+/** Constructs a `FORBIDDEN` error result naming the protected field that changed. */
 function forbiddenFields(field: string): Result<true, CommonError> {
   return fail({
     code: ERROR_CODE.FORBIDDEN,
@@ -122,12 +132,14 @@ function forbiddenFields(field: string): Result<true, CommonError> {
   });
 }
 
+/** Returns a human-readable label identifying a workflow node in error messages. */
 function nodeReferenceLabel(node: WorkflowNode): string {
   return node.data.kind === "http_request"
     ? "http_request headers"
     : "node references";
 }
 
+/** Checks whether a node's protected references changed between existing and incoming graphs. */
 function checkNodeReferenceChange(
   existing: WorkflowNode | undefined,
   nextNode: WorkflowNode,

@@ -17,10 +17,21 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions"]);
 
+/**
+ * Generates an opaque 8-character reference code for correlating masked server action errors.
+ *
+ * @returns Short UUID prefix
+ */
 function generateErrorRef(): string {
   return crypto.randomUUID().slice(0, 8);
 }
 
+/**
+ * Checks whether an error or its cause is a PostgreSQL unique-constraint violation (`23505`).
+ *
+ * @param error - Unknown thrown error
+ * @returns `true` if PostgreSQL error code `23505` is present
+ */
 function isPgUniqueViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const record = error as { code?: unknown; cause?: { code?: unknown } };

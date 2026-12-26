@@ -131,6 +131,7 @@ export function hasInvalidEdgeEndpoints(
   );
 }
 
+/** Collects all node IDs reachable from the given starting node IDs via outgoing edges. */
 function collectReachableNodeIds(
   startIds: string[],
   adjacency: Map<string, string[]>,

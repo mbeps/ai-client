@@ -23,6 +23,7 @@ const BASE_CANVAS_INSTRUCTIONS =
 const DRY_RUN_INSTRUCTION =
   "DRY RUN MODE: This is a dry run simulation. Do NOT perform any destructive or permanent mutations. Analyze and describe what actions would be taken without modifying persistent state.";
 
+/** Builds the system prompt section describing available interactive UI templates. */
 function buildInteractiveUiSection(params: {
   enabled: boolean;
   interactiveGate: boolean;
@@ -47,6 +48,7 @@ function buildInteractiveUiSection(params: {
     .join("\n\n");
 }
 
+/** Builds the system prompt section describing shared canvas artifact instructions. */
 function buildSharedCanvasSection(params: {
   activeArtifact?: ArtifactData | null;
   enforcedType: string | null;

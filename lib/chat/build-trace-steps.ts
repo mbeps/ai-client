@@ -8,12 +8,18 @@ import type {
 import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
+/**
+ * Returns true when a tool result object represents an error (`error` or `isError: true`).
+ */
 export function isErrorResult(result: unknown): boolean {
   if (!result || typeof result !== "object") return false;
   const obj = result as Record<string, unknown>;
   return obj.error !== undefined || obj.isError === true;
 }
 
+/**
+ * Safely parses tool arguments from an object or JSON string into a plain record.
+ */
 function parseArgsObject(args: unknown): Record<string, unknown> {
   if (args && typeof args === "object") {
     return args as Record<string, unknown>;
@@ -92,6 +98,9 @@ function extractSubagentParams(args: unknown): {
   return { role, agentId, agentName, taskBrief, inputData };
 }
 
+/**
+ * Maps execution status and result presence to a trace step state.
+ */
 function resolveStepState(
   isRunning: boolean,
   result: unknown,
@@ -101,6 +110,9 @@ function resolveStepState(
   return "done";
 }
 
+/**
+ * Parameters for constructing a tool or delegated subagent trace step.
+ */
 interface CreateToolOrSubagentStepParams {
   key: string;
   toolCallId: string;
@@ -111,6 +123,9 @@ interface CreateToolOrSubagentStepParams {
   state: "running" | "done" | "error";
 }
 
+/**
+ * Creates a `TraceStep` discriminated as either `subagent` (`delegate_task`) or `tool`.
+ */
 function createToolOrSubagentStep({
   key,
   toolCallId,
@@ -150,6 +165,9 @@ function createToolOrSubagentStep({
   };
 }
 
+/**
+ * Converts active in-flight tool call states into trace steps.
+ */
 function buildActiveTraceSteps(activeToolCalls: ToolCallState[]): TraceStep[] {
   const steps: TraceStep[] = [];
   for (const tc of activeToolCalls) {
@@ -170,6 +188,9 @@ function buildActiveTraceSteps(activeToolCalls: ToolCallState[]): TraceStep[] {
   return steps;
 }
 
+/**
+ * Reconstructs trace steps from persisted tool calls, results, and pending approvals.
+ */
 function buildPersistedTraceSteps(
   toolCalls: ToolCall[],
   toolResults?: ToolResult[],

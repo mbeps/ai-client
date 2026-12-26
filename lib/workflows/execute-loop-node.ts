@@ -14,6 +14,7 @@ import type {
 const MAX_LOOP_ITERATIONS = 50;
 const DEFAULT_MAX_LOOP_ITERATIONS = 20;
 
+/** Resolves the array of items to iterate over from the compiled loop source expression. */
 function resolveLoopItems(
   loopData: LoopNodeData,
   initialData: Record<string, unknown>,
@@ -40,6 +41,7 @@ function resolveLoopItems(
   };
 }
 
+/** Appends a single iteration's output into the loop's aggregate result array. */
 function collectIterationResult(
   terminalBodyNodes: WorkflowNode[],
   iterCompletedOutputs: Map<string, { variableName: string; value: unknown }>,
@@ -61,6 +63,7 @@ function collectIterationResult(
   return combined;
 }
 
+/** Result produced by executing one iteration of a workflow loop node. */
 type LoopIterationOutcome =
   | {
       status: "completed";
@@ -71,6 +74,7 @@ type LoopIterationOutcome =
   | { status: "cancelled" }
   | { status: "failed" };
 
+/** Executes a single loop iteration's body subgraph and returns its outcome. */
 async function executeLoopIteration(params: {
   loopParams: ExecuteLoopNodeParams;
   bodyNodes: WorkflowNode[];

@@ -1,3 +1,9 @@
+/**
+ * Decodes a URI path segment safely, returning the raw segment on malformed encoding.
+ *
+ * @param segment - Encoded URL path segment
+ * @returns Decoded string or the original segment
+ */
 function safeDecodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);

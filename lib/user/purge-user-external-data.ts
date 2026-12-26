@@ -8,6 +8,12 @@ import type { UserExternalRefsSnapshot } from "@/types/lib/user/user-external-re
 
 const log = getLogger(["app", "user", "purge-external"]);
 
+/**
+ * Builds Inngest cancellation events for all active background jobs owned by a purged user.
+ *
+ * @param snapshot - Snapshot of the user's active external job and resource references
+ * @returns Array of typed Inngest cancel events
+ */
 function buildInngestCancelEvents(snapshot: UserExternalRefsSnapshot) {
   return [
     ...snapshot.activeWorkflowRunIds.map((runId) => ({

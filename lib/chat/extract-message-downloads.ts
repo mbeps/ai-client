@@ -19,6 +19,9 @@ import type { DownloadItem } from "@/types/download/download-item";
 import type { MessageDownloadTarget } from "@/types/lib/chat/extract-message-downloads";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
+/**
+ * Callback invoked for each discovered downloadable file item.
+ */
 type RegisterDownloadFn = (
   url: string,
   rawTitle?: string,
@@ -28,6 +31,9 @@ type RegisterDownloadFn = (
   attachmentId?: string,
 ) => void;
 
+/**
+ * Resolves the MCP server name from a tool entry or its result `_meta.serverInfo`.
+ */
 function resolveMcpServerName(
   tr: { serverName?: unknown },
   raw: unknown,
@@ -47,6 +53,9 @@ function resolveMcpServerName(
   );
 }
 
+/**
+ * Filters a single tool output for eligibility and registers discovered downloads.
+ */
 function processToolOutput(
   toolName: string,
   raw: unknown,
@@ -82,6 +91,9 @@ function processToolOutput(
   }
 }
 
+/**
+ * Extracts downloadable items from persisted assistant message `toolResults` metadata.
+ */
 function extractDownloadsFromPersistedMetadata(
   metadata: unknown,
   registerItem: RegisterDownloadFn,
@@ -115,6 +127,9 @@ function extractDownloadsFromPersistedMetadata(
   }
 }
 
+/**
+ * Extracts downloadable items from active in-flight `ToolCallState` entries.
+ */
 function extractDownloadsFromActiveTools(
   activeToolCalls: ToolCallState[] | undefined,
   registerItem: RegisterDownloadFn,
@@ -140,6 +155,9 @@ function extractDownloadsFromActiveTools(
   }
 }
 
+/**
+ * Extracts storage URLs linked or embedded directly in assistant markdown content.
+ */
 function extractDownloadsFromMarkdown(
   content: string | undefined,
   registerItem: RegisterDownloadFn,

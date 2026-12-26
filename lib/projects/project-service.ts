@@ -28,12 +28,24 @@ const log = getLogger(["app", "services", "project"]);
 
 const MAX_PROJECTS_PER_USER = 100;
 
+/**
+ * Converts an empty string knowledgebase ID to `null`, leaving other values unchanged.
+ *
+ * @param value - Incoming knowledgebase ID value
+ * @returns Normalized nullable ID
+ */
 function normalizeKnowledgebaseId(
   value: string | null | undefined,
 ): string | null | undefined {
   return value === "" ? null : value;
 }
 
+/**
+ * Builds the partial Drizzle update payload for updating a project record, deduplicating ID arrays.
+ *
+ * @param data - Validated project update fields
+ * @returns Column update map with refreshed `updatedAt`
+ */
 function buildProjectUpdateValues(
   data: z.infer<typeof updateProjectSchema>,
 ): Record<string, unknown> {
@@ -60,6 +72,13 @@ function buildProjectUpdateValues(
   return values;
 }
 
+/**
+ * Verifies that a non-empty knowledgebase ID exists and belongs to the given user.
+ *
+ * @param userId - Authenticated user ID
+ * @param knowledgebaseId - Optional knowledgebase ID to verify
+ * @returns Success result when absent or owned, or `NOT_FOUND` error
+ */
 async function verifyOwnedKnowledgebase(
   userId: string,
   knowledgebaseId: string | null | undefined,

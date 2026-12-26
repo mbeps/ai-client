@@ -86,6 +86,9 @@ const PRODUCER_MUTATION_PREFIXES = [
 
 const PRODUCER_MUTATION_SUBSTRINGS = ["mutat", "generat", "builder"];
 
+/**
+ * Returns true when a tool name begins with a read-only prefix.
+ */
 function isReadOnlyTool(toolName: string): boolean {
   const lower = toolName.toLowerCase();
   return READ_ONLY_TOOL_PREFIXES.some((prefix) => lower.startsWith(prefix));

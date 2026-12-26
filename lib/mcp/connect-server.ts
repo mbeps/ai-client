@@ -13,11 +13,14 @@ import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
 const log = getLogger(["app", "mcp", "connect"]);
 
+/** Return type of {@link createConnectedClient}. */
 type ConnectedClient = Awaited<ReturnType<typeof createConnectedClient>>;
+/** Single tool descriptor returned by `ConnectedClient.listTools`. */
 type ListedTool = Awaited<
   ReturnType<ConnectedClient["listTools"]>
 >["tools"][number];
 
+/** Fetches all tools from a connected MCP server across paginated responses with timeouts. */
 async function collectBoundedTools(
   client: ConnectedClient,
   serverName: string,

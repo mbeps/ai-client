@@ -38,6 +38,9 @@ export function sanitizeConnectorUrl(rawUrl: string): string {
   }
 }
 
+/**
+ * Clamps a list query limit to the supported range `[1, MAX_LIST_LIMIT]`.
+ */
 function clampLimit(limit?: number): number {
   return Math.min(
     Math.max(Math.trunc(limit ?? DEFAULT_LIST_LIMIT), 1),

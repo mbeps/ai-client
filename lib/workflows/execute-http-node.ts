@@ -9,10 +9,12 @@ import type { HttpRequestNodeData } from "@/types/workflows/workflow";
 const DEFAULT_HTTP_TIMEOUT_MS = 15000;
 const MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024;
 
+/** Strips carriage return and line feed characters to prevent HTTP header injection. */
 function stripCrlf(value: string): string {
   return value.replace(/[\r\n]/g, "");
 }
 
+/** Compiles template-interpolated HTTP headers with CRLF characters stripped. */
 function buildCompiledHeaders(
   headers: Array<{ key: string; value: string }>,
   context: Record<string, unknown>,
@@ -29,6 +31,7 @@ function buildCompiledHeaders(
   return result;
 }
 
+/** Executes an HTTP request through the SSRF URL guard and timeout wrapper. */
 async function sendGuardedHttpRequest(
   url: string,
   init: RequestInit,
@@ -48,6 +51,7 @@ async function sendGuardedHttpRequest(
   }
 }
 
+/** Throws an error if the HTTP response status is not 2xx. */
 async function assertHttpSuccessStatus(response: Response): Promise<void> {
   if (response.status < 400) return;
   await response.body?.cancel().catch(() => undefined);
@@ -62,6 +66,7 @@ async function assertHttpSuccessStatus(response: Response): Promise<void> {
   throw new NonRetriableError(message);
 }
 
+/** Parses an HTTP response body as JSON when appropriate, otherwise returns text. */
 async function parseHttpResponseBody(response: Response): Promise<unknown> {
   if (response.status === 204 || response.status === 205) {
     await response.body?.cancel().catch(() => undefined);

@@ -66,6 +66,12 @@ export async function getSkillForUser(
   return resolveSkillRow(userId, idOrName);
 }
 
+/**
+ * Deduplicates an optional array of IDs while preserving insertion order.
+ *
+ * @param ids - Optional ID list
+ * @returns Deduplicated array, or `undefined` when input is `undefined`
+ */
 function dedupeIds(ids: string[] | undefined): string[] | undefined {
   return ids ? [...new Set(ids)] : undefined;
 }
@@ -213,6 +219,13 @@ export async function updateSkillForUser(
   });
 }
 
+/**
+ * Removes deleted skill IDs from agent and project references inside a transaction.
+ *
+ * @param tx - Active database transaction
+ * @param userId - Authenticated user ID
+ * @param deletedIds - Deleted skill IDs to unbind
+ */
 async function unbindSkillRefs(
   tx: DbTransaction,
   userId: string,

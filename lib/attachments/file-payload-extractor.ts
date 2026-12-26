@@ -26,6 +26,10 @@ const MIN_BASE64_LENGTH = 20;
 const MAX_BASE64_LENGTH =
   Math.ceil((MAX_SPREADSHEET_SIZE_BYTES * 4) / 3) + 1024;
 
+/**
+ * Strips whitespace from a candidate string and validates it as standard or
+ * URL-safe base64 within the maximum spreadsheet size bound.
+ */
 function cleanBase64(
   raw: string,
 ): { base64: string; encoding: "base64" | "base64url" } | "oversized" | null {
@@ -45,12 +49,18 @@ function cleanBase64(
   return null;
 }
 
+/**
+ * Returns the trailing path segment of a POSIX or Windows file path.
+ */
 function extractBasename(rawPath: string): string | undefined {
   const segments = rawPath.trim().replace(/\\/g, "/").split("/");
   const last = segments[segments.length - 1]?.trim();
   return last || undefined;
 }
 
+/**
+ * Returns the first non-empty trimmed string value found among `keys`.
+ */
 function findString(
   record: Record<string, unknown> | undefined,
   keys: readonly string[],
@@ -65,6 +75,9 @@ function findString(
   return undefined;
 }
 
+/**
+ * Extracts a filename from direct name keys or path keys on a record.
+ */
 function findFilename(
   record: Record<string, unknown> | undefined,
 ): string | undefined {
@@ -74,6 +87,10 @@ function findFilename(
   return path ? extractBasename(path) : undefined;
 }
 
+/**
+ * Checks whether a record or its tool arguments contain MIME or filename hints
+ * that indicate a generic `data` field holds a binary file payload.
+ */
 function hasFileIndications(
   record: Record<string, unknown>,
   argsRecord: Record<string, unknown> | undefined,
@@ -85,6 +102,9 @@ function hasFileIndications(
   );
 }
 
+/**
+ * Attempts to extract a base64 binary file payload from a single object record.
+ */
 function extractFromRecord(
   record: Record<string, unknown>,
   parentRecord: Record<string, unknown> | undefined,
@@ -117,6 +137,9 @@ function extractFromRecord(
   return null;
 }
 
+/**
+ * Searches MCP `content` array blocks for embedded binary file payloads.
+ */
 function extractFromMcpContent(
   record: Record<string, unknown>,
   argsRecord: Record<string, unknown> | undefined,

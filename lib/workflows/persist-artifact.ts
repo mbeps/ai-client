@@ -26,11 +26,13 @@ const TEXT_ARTIFACT_CONFIG: Record<string, { ext: string; mimeType: string }> =
     ui: { ext: "ui.json", mimeType: "application/json" },
   };
 
+/** Infers a MIME type from a filename extension for persisted workflow artifacts. */
 function inferMimeTypeFromFilename(filename: string): string {
   const ext = getExtension(filename);
   return (ext && EXTENSION_MIME_MAP[ext]) || "application/octet-stream";
 }
 
+/** Serializes spreadsheet artifact content into an XLSX binary buffer. */
 function buildSpreadsheetBuffer(artifactContent: string): Buffer {
   const workbook = buildSpreadsheetWorkbook(XLSX, artifactContent);
 
@@ -48,6 +50,7 @@ function buildSpreadsheetBuffer(artifactContent: string): Buffer {
   );
 }
 
+/** Converts a {@link PersistArtifactInput} into its binary payload, filename, and MIME type. */
 function resolveArtifactPayload(input: PersistArtifactInput): {
   fileBuffer: Buffer;
   outputName: string;

@@ -12,6 +12,7 @@ import type {
 
 const log = getLogger(["app", "mcp", "oauth", "credentials"]);
 
+/** Minimal Drizzle database subset required by MCP OAuth credential helpers. */
 type Database = Pick<
   typeof defaultDb,
   "select" | "insert" | "update" | "delete" | "transaction" | "query"
@@ -50,6 +51,7 @@ function decryptJson<T = Record<string, unknown>>(
   }
 }
 
+/** Decrypts sensitive token fields on a raw `mcp_oauth_credential` database row. */
 function decryptCredentialRow(
   row: typeof mcpOAuthCredential.$inferSelect,
 ): DecryptedMcpOAuthCredential {

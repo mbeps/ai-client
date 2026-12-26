@@ -63,6 +63,7 @@ export async function executeFilterNode(params: {
   };
 }
 
+/** Evaluates filter rules deterministically against each item without invoking an LLM. */
 function filterDeterministic(
   source: unknown[],
   data: FilterNodeData,
@@ -98,6 +99,7 @@ function filterDeterministic(
   };
 }
 
+/** Groups items into bounded batches for LLM-based filter evaluation. */
 function buildLlmBatches(
   source: unknown[],
 ): Array<{ offset: number; items: unknown[] }> {
@@ -127,6 +129,7 @@ function buildLlmBatches(
   return batches;
 }
 
+/** Filters items using batched LLM evaluation against the configured prompt. */
 async function filterWithLlm(
   source: unknown[],
   data: FilterNodeData,

@@ -35,11 +35,13 @@ const kbDocumentRelationsSchema = z.object({
     ),
 });
 
+/** Inferred shape of a single relation edge returned by the relation extraction model. */
 type RelationItem = z.infer<typeof relationItemSchema>;
 
 const SYSTEM_PROMPT =
   'Analyze relationships between the target document and candidate documents in the knowledge base. Return valid JSON `{ "relations": [...] }` (use `[]` if none qualify). Each item must include `sourceDocId`, `targetDocId`, `relationType` (one of: references, supersedes, supplements, contradicts, depicts), and `reason`, with no self-loops and exactly one endpoint matching the target document id.';
 
+/** Minimal metadata of an existing knowledge base document used as a relation candidate. */
 interface ExistingDoc {
   id: string;
   name: string;
@@ -48,6 +50,7 @@ interface ExistingDoc {
   keyEntities: string[] | null;
 }
 
+/** Validated document relation edge ready for persistence. */
 interface ValidatedEdge {
   sourceDocId: string;
   targetDocId: string;

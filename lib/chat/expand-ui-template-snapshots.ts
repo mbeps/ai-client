@@ -12,12 +12,18 @@ import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "chat", "ui-templates"]);
 
+/**
+ * Parsed UI template reference discovered inside a fenced markdown block.
+ */
 interface TemplateRefEntry {
   hash: string;
   slug: string;
   state?: Record<string, unknown>;
 }
 
+/**
+ * Scans top-level `spec`/`ui` code fences in markdown and collects template references.
+ */
 function collectTemplateRefs(content: string): TemplateRefEntry[] {
   const lines = content.split("\n");
   const spans = scanTopLevelFences(lines);

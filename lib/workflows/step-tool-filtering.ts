@@ -151,6 +151,7 @@ export function assertStepModelCapabilities(
   }
 }
 
+/** Resolves the MCP server names enabled for a workflow step. */
 function resolveStepServerNames(
   step: AiStepNodeData,
   allServers: Array<{ id: string; name: string }>,
@@ -162,6 +163,7 @@ function resolveStepServerNames(
   return new Set(stepServers.map((s) => s.name));
 }
 
+/** Returns `true` if a tool name is permitted by the step's allow/block configuration. */
 function isToolAllowed(
   toolName: string,
   source: string,
@@ -193,6 +195,7 @@ function isToolAllowed(
   });
 }
 
+/** Registers a single subagent dispatch tool on the workflow step tool map. */
 function registerStepSubagentTool(params: {
   step: AiStepNodeData;
   approvalConfig?: WorkflowApprovalConfig;
@@ -370,6 +373,7 @@ function registerStepSubagentTool(params: {
   });
 }
 
+/** Partitions and filters internal, MCP, and subagent tools for a workflow step. */
 function buildStepToolMaps(params: {
   filteredEntries: Array<[string, ToolSet[string]]>;
   filteredTools: ToolSet;

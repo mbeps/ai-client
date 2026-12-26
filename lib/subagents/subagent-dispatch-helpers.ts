@@ -46,6 +46,14 @@ export function resolveTargetAgent(
   return undefined;
 }
 
+/**
+ * Checks whether a runtime tool name matches a raw or sanitised name, including collision suffixes.
+ *
+ * @param runtimeName - Registered tool name at runtime
+ * @param rawName - Original configured tool name
+ * @param sanitisedName - Sanitised form of the configured tool name
+ * @returns `true` if the runtime name corresponds to the configured tool
+ */
 function matchesSanitisedName(
   runtimeName: string,
   rawName: string,
@@ -135,6 +143,13 @@ export function filterToolsForAgent(
   return filtered;
 }
 
+/**
+ * Creates a standardized assistant message chunk reporting a blocked subagent run.
+ *
+ * @param runId - Unique subagent run identifier
+ * @param message - Human-readable block reason
+ * @returns Assistant UI message chunk prefixed with `STATUS: BLOCKED`
+ */
 export function createBlockedChunk(runId: string, message: string) {
   return {
     id: runId,
@@ -146,6 +161,12 @@ export function createBlockedChunk(runId: string, message: string) {
 const readNum = (obj: Record<string, unknown>, ...keys: string[]) =>
   keys.map((k) => obj[k]).find((v): v is number => typeof v === "number");
 
+/**
+ * Normalizes token usage fields from various AI SDK shapes into a `MessageUsage` object.
+ *
+ * @param raw - Raw usage object from model output
+ * @returns Normalized usage counts, or `undefined` when no numeric counts are present
+ */
 export function normalizeUsage(raw: unknown): MessageUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const obj = raw as Record<string, unknown>;
@@ -166,6 +187,13 @@ export function normalizeUsage(raw: unknown): MessageUsage | undefined {
   return { promptTokens, completionTokens, totalTokens };
 }
 
+/**
+ * Sums two optional `MessageUsage` records into a combined usage total.
+ *
+ * @param a - First usage record
+ * @param b - Second usage record
+ * @returns Combined usage, or whichever record is defined
+ */
 export function mergeUsage(
   a?: MessageUsage,
   b?: MessageUsage,
@@ -179,6 +207,12 @@ export function mergeUsage(
   };
 }
 
+/**
+ * Checks whether a message chunk contains at least one non-empty text part.
+ *
+ * @param chunk - Unknown message chunk to inspect
+ * @returns `true` if any part has `type: "text"` and non-whitespace text
+ */
 export function hasNonEmptyTextPart(chunk: unknown): boolean {
   if (!chunk || typeof chunk !== "object") return false;
   const parts = (chunk as { parts?: unknown }).parts;

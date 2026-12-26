@@ -27,6 +27,9 @@ import type { SkillMode } from "@/types/schemas/skill/skill-config";
 import type { SkillSummary } from "@/types/skill/skill";
 import type { SkillRow } from "@/types/skill/skill-row";
 
+/**
+ * Lightweight agent projection loaded for chat context resolution.
+ */
 interface LoadedAgentSummary {
   id: string;
   userId?: string;
@@ -38,6 +41,9 @@ interface LoadedAgentSummary {
   subagentIds: string[];
 }
 
+/**
+ * Resolved chat runtime context including project, agent, KB, skills, MCP servers, and memories.
+ */
 type ChatContext = {
   chatRow: {
     id: string;
@@ -71,6 +77,9 @@ type ChatContext = {
   linkedSubagents: Agent[];
 };
 
+/**
+ * Joined row shape combining chat columns with optional project columns.
+ */
 interface JoinedChatProjectRow {
   projectId: string | null;
   projectTableId: string | null;
@@ -84,6 +93,9 @@ interface JoinedChatProjectRow {
   projectAutoSaveMemory: boolean | null;
 }
 
+/**
+ * Checks whether the chat owner can use the linked project and returns its effective owner ID and projection.
+ */
 async function loadProjectAccess(row: JoinedChatProjectRow, ownerId: string) {
   let hasProjectAccess = Boolean(row.projectId && row.projectTableId);
   if (hasProjectAccess && row.projectUserId && row.projectUserId !== ownerId) {
@@ -108,6 +120,9 @@ async function loadProjectAccess(row: JoinedChatProjectRow, ownerId: string) {
   return { hasProjectAccess, projectOwnerId, projectRow };
 }
 
+/**
+ * Queries knowledge base IDs and index statuses accessible to the actor or config owner.
+ */
 function queryChatKbRows(
   candidateKbIds: string[],
   userId: string,
@@ -137,6 +152,9 @@ function queryChatKbRows(
     .where(and(inArray(knowledgebase.id, candidateKbIds), kbAccessFilter));
 }
 
+/**
+ * Fetches enabled skills available to the acting user and, when different, the skill config owner.
+ */
 async function resolveChatSkillPool(
   userId: string,
   skillOwnerId: string,
@@ -165,6 +183,9 @@ async function resolveChatSkillPool(
   return { actorSkills, ownerSkills };
 }
 
+/**
+ * Merges two skill arrays while deduplicating by `id`, preserving `primary` order.
+ */
 function mergeSkillsById(primary: SkillRow[], extra: SkillRow[]): SkillRow[] {
   const seen = new Set(primary.map((s) => s.id));
   const merged = [...primary];
@@ -177,6 +198,9 @@ function mergeSkillsById(primary: SkillRow[], extra: SkillRow[]): SkillRow[] {
   return merged;
 }
 
+/**
+ * Loads a built-in or user-accessible agent summary by ID.
+ */
 async function loadAgentSummary(
   agentId: string | null,
   userId: string,
@@ -217,6 +241,9 @@ async function loadAgentSummary(
   return found;
 }
 
+/**
+ * Returns an empty `ChatContext` placeholder for workflow-owned chats.
+ */
 function buildEmptyWorkflowChatContext(
   chatRow: ChatContext["chatRow"],
 ): ChatContext {
@@ -239,6 +266,9 @@ function buildEmptyWorkflowChatContext(
   };
 }
 
+/**
+ * Determines which subagent IDs and owner context apply for the chat turn.
+ */
 function resolveTargetSubagentConfig(params: {
   selectedSubagentIds?: string[];
   agentRow: LoadedAgentSummary | null;
@@ -276,6 +306,9 @@ function resolveTargetSubagentConfig(params: {
   };
 }
 
+/**
+ * Queries additional knowledge bases owned by the selected agent's owner.
+ */
 function queryExtraAgentKbRows(
   extraAgentKbIds: string[],
   agentOwnerId: string,
@@ -295,6 +328,9 @@ function queryExtraAgentKbRows(
     );
 }
 
+/**
+ * Resolves the available, selected, and user-level skill lists for a chat turn.
+ */
 function resolveEffectiveChatSkills(params: {
   userId: string;
   skillOwnerId: string;
@@ -365,6 +401,9 @@ function resolveEffectiveChatSkills(params: {
   return { availableSkills, selectedSkills, userSkills };
 }
 
+/**
+ * Filters MCP server configs by explicit chat selection and linked subagent tool references.
+ */
 function filterChatMcpServers(
   servers: McpServerConfig[],
   selectedServerIds: string[] | undefined,

@@ -3,6 +3,11 @@ import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { S3_BUCKET, s3Client } from "@/lib/storage/s3-instance";
 
+/**
+ * Destroys or cancels an S3 response body stream while ignoring cleanup failures.
+ *
+ * @param body - Response body stream object
+ */
 async function cancelResponseBody(body: unknown): Promise<void> {
   if (!body || typeof body !== "object") return;
   try {

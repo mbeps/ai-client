@@ -13,6 +13,7 @@ import type {
 } from "@/types/lib/workflows/execute-render-ui-node";
 import type { RenderUiNodeData } from "@/types/workflows/workflow";
 
+/** Resolves dynamic template bindings for a `render_ui` node's initial state. */
 function resolveBoundState(
   bindings: RenderUiNodeData["stateBindings"],
   context: Record<string, unknown>,
