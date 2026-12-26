@@ -38,6 +38,20 @@ describe("PostgreSQL pool setup", () => {
   it("creates and reuses the development pool across module reloads", async () => {
     const first = await import("@/drizzle/db");
     expect(first.db).toBe("database");
+    expect(mocks.drizzle).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        schema: expect.objectContaining({
+          chatShare: expect.anything(),
+          projectShare: expect.anything(),
+          agentShare: expect.anything(),
+          knowledgebaseShare: expect.anything(),
+          workflowShare: expect.anything(),
+          promptShare: expect.anything(),
+          skillShare: expect.anything(),
+        }),
+      }),
+    );
     expect(mocks.pool).toHaveBeenCalledOnce();
     expect(mocks.pool).toHaveBeenCalledWith(expect.objectContaining({ max: 10, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000 }));
     expect(mocks.pool.mock.calls[0][0]).toEqual(expect.objectContaining({ connectionString: expect.stringContaining("uselibpqcompat=true") }));

@@ -235,5 +235,21 @@ describe("Phase 3 Drizzle Schema Invariants", () => {
         ]),
       );
     });
+
+    it("applies Phase 7 REF-21 index hygiene on message and workflow_edge", () => {
+      const msgIndexes = getTableConfig(message).indexes;
+      const authorIdx = msgIndexes.find(
+        (i) => i.config.name === "message_author_user_id_idx",
+      );
+      expect(authorIdx).toBeDefined();
+      expect(authorIdx?.config.where).toBeDefined();
+
+      expect(indexNames(workflowEdge)).toContain(
+        "workflow_edge_target_node_id_idx",
+      );
+      expect(indexNames(workflowEdge)).not.toContain(
+        "workflow_edge_workflow_id_idx",
+      );
+    });
   });
 });

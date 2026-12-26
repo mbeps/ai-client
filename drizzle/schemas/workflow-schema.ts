@@ -152,7 +152,7 @@ export const workflowEdge = pgTable(
     targetHandle: text("target_handle").notNull().default("main"),
   },
   (table) => [
-    index("workflow_edge_workflow_id_idx").on(table.workflowId),
+    index("workflow_edge_target_node_id_idx").on(table.targetNodeId),
     index("workflow_edge_source_target_idx").on(
       table.sourceNodeId,
       table.targetNodeId,
