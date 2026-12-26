@@ -46,9 +46,6 @@ next-env.d.ts
 
 
 .subagents/**
-scripts/**
-!scripts/load-env.ts
-!scripts/migrate-inline-tool-files-to-s3.ts
 reports/**
 **.xlsx
 graphify-out/
@@ -63,3 +60,4 @@ checklist.md
 .mcp.json
 skills/**
 
+scripts/**
