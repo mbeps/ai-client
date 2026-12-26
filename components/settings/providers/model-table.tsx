@@ -225,7 +225,7 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
       </div>
 
       <div className="w-full overflow-hidden rounded-md border">
-        <Table>
+        <Table className="w-full min-w-[620px] table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[40px]">
@@ -244,10 +244,10 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
               <TableHead className="hidden w-[120px] 2xl:table-cell">
                 Provider
               </TableHead>
-              <TableHead className="w-[88px]">Type</TableHead>
+              <TableHead className="w-[104px]">Type</TableHead>
               <TableHead className="w-[116px]">Capabilities</TableHead>
-              <TableHead className="w-[88px]">Context</TableHead>
-              <TableHead className="w-[104px] text-right">Actions</TableHead>
+              <TableHead className="w-[80px]">Context</TableHead>
+              <TableHead className="w-[120px] text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
