@@ -56,14 +56,24 @@ import type {
   ImportDataSummary,
 } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Sentinel error thrown at the end of a dry-run import to trigger transaction rollback.
+ */
 class DryRunSentinel extends Error {
   constructor() {
     super("DRY_RUN_ROLLBACK");
   }
 }
 
+/**
+ * Error thrown when an imported agent references an invalid or inaccessible subagent ID.
+ */
 class InvalidSubagentLinkError extends Error {}
 
+/**
+ * Checks provider and MCP server URLs in the selected import sections against SSRF rules.
+ * Returns the first blocked entry, or undefined if all URLs are allowed.
+ */
 async function checkBlockedUrls(
   selected: Set<DataTransferSection>,
   payload: DataExportPayload,
@@ -88,6 +98,9 @@ async function checkBlockedUrls(
   return results.find((r) => r.blocked);
 }
 
+/**
+ * Loads existing user models indexed by `${providerName}::${modelId}` for import reference resolution.
+ */
 async function loadExistingModelKeyToId(
   tx: DbTransaction,
   userId: string,
@@ -108,6 +121,9 @@ async function loadExistingModelKeyToId(
   return map;
 }
 
+/**
+ * Loads ID sets for all user-owned entities referenced during cross-entity import linking.
+ */
 async function loadOwnedEntitySets(tx: DbTransaction, userId: string) {
   const [kbs, projects, agents, skills, prompts, mcpServers] =
     await Promise.all([

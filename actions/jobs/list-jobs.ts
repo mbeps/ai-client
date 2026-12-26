@@ -38,6 +38,9 @@ const listJobsOptionsSchema = z
   })
   .optional();
 
+/**
+ * Deduplicated entity IDs grouped by job type for batch database enrichment.
+ */
 interface EntityIdBuckets {
   chatIds: Set<string>;
   workflowRunIds: Set<string>;
@@ -46,6 +49,9 @@ interface EntityIdBuckets {
   kbIds: Set<string>;
 }
 
+/**
+ * Minimal chat row fields needed to enrich a chat job entry.
+ */
 interface ChatEntity {
   id: string;
   title: string;
@@ -53,6 +59,9 @@ interface ChatEntity {
   currentLeafId?: string | null;
 }
 
+/**
+ * Minimal workflow run fields needed to enrich a workflow job entry.
+ */
 interface WorkflowEntity {
   id: string;
   workflowId: string;
@@ -62,23 +71,35 @@ interface WorkflowEntity {
   nodeStates?: Record<string, WorkflowNodeRunState>;
 }
 
+/**
+ * Minimal workflow translation fields needed to enrich a translation job entry.
+ */
 interface TranslationEntity {
   id: string;
   sourceLanguage: string;
   targetLanguage: string;
 }
 
+/**
+ * Minimal KB document fields needed to enrich a `kb-ingest` job entry.
+ */
 interface KbDocEntity {
   id: string;
   name: string;
   kbId: string;
 }
 
+/**
+ * Minimal knowledge base fields needed to enrich a `kb-reindex` job entry.
+ */
 interface KbEntity {
   id: string;
   name: string;
 }
 
+/**
+ * Lookup maps fetched in batch to enrich Inngest job items with entity metadata and approvals.
+ */
 interface EntityMaps {
   chatMap: Map<string, ChatEntity>;
   workflowMap: Map<string, WorkflowEntity>;
@@ -90,6 +111,9 @@ interface EntityMaps {
   chatApprovalOwnerRunIds: Set<string>;
 }
 
+/**
+ * Returns the most relevant timestamp in milliseconds for sorting job recency.
+ */
 function getJobRecencyMs(job: JobItem): number {
   return Date.parse(job.endedAt ?? job.startedAt ?? job.queuedAt);
 }
@@ -121,6 +145,9 @@ function selectChatApprovalOwnerRunIds(jobs: readonly JobItem[]): Set<string> {
   return new Set(Array.from(bestByChatId.values(), (j) => j.id));
 }
 
+/**
+ * Collects unique entity IDs from jobs, bucketed by job type.
+ */
 function collectEntityIds(jobs: readonly JobItem[]): EntityIdBuckets {
   const buckets: EntityIdBuckets = {
     chatIds: new Set<string>(),
@@ -156,6 +183,9 @@ function collectEntityIds(jobs: readonly JobItem[]): EntityIdBuckets {
   return buckets;
 }
 
+/**
+ * Batch-fetches entity metadata, workflow node names, and pending chat approvals for the given job buckets.
+ */
 async function fetchEntityMaps(
   userId: string,
   buckets: EntityIdBuckets,
@@ -308,6 +338,9 @@ async function fetchEntityMaps(
   };
 }
 
+/**
+ * Marks a job as referencing a deleted or inaccessible entity and clears its navigation URL.
+ */
 function deletedEntityJob(job: JobItem, label: string): JobItem {
   return {
     ...job,
@@ -317,6 +350,9 @@ function deletedEntityJob(job: JobItem, label: string): JobItem {
   };
 }
 
+/**
+ * Enriches a chat job with its title, route URL, and any pending tool approvals owned by this run.
+ */
 function enrichChatJob(
   job: JobItem,
   entity?: ChatEntity,
@@ -350,6 +386,9 @@ function enrichChatJob(
   };
 }
 
+/**
+ * Extracts pending workflow review or tool-approval metadata for an awaiting workflow run.
+ */
 function resolveWorkflowJobApproval(
   entity: WorkflowEntity,
   workflowNodeNameMap?: Map<string, string>,
@@ -387,6 +426,9 @@ function resolveWorkflowJobApproval(
   return undefined;
 }
 
+/**
+ * Enriches a workflow job with its workflow name, run URL, and pending approval info.
+ */
 function enrichWorkflowJob(
   job: JobItem,
   entity?: WorkflowEntity,
@@ -405,6 +447,9 @@ function enrichWorkflowJob(
   };
 }
 
+/**
+ * Enriches a translation job with its language pair subtitle and translation route URL.
+ */
 function enrichTranslationJob(
   job: JobItem,
   entity?: TranslationEntity,
@@ -418,6 +463,9 @@ function enrichTranslationJob(
   };
 }
 
+/**
+ * Enriches a KB document ingestion job with the document name and KB detail URL.
+ */
 function enrichKbIngestJob(job: JobItem, entity?: KbDocEntity): JobItem {
   if (!entity) return deletedEntityJob(job, "Document");
   return {
@@ -428,6 +476,9 @@ function enrichKbIngestJob(job: JobItem, entity?: KbDocEntity): JobItem {
   };
 }
 
+/**
+ * Enriches a KB reindex job with the knowledge base name and detail URL.
+ */
 function enrichKbReindexJob(job: JobItem, entity?: KbEntity): JobItem {
   if (!entity) return deletedEntityJob(job, "Knowledge Base");
   return {
@@ -438,6 +489,9 @@ function enrichKbReindexJob(job: JobItem, entity?: KbEntity): JobItem {
   };
 }
 
+/**
+ * Dispatches a single job item to the enrichment helper matching its type.
+ */
 function enrichJobItem(job: JobItem, maps: EntityMaps): JobItem {
   if (!job.entityId) {
     return { ...job };

@@ -28,12 +28,18 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 25;
 
+/**
+ * Normalized filter criteria applied to in-memory storage item results.
+ */
 interface ItemFilters {
   sourceFilter: StorageSource | "all";
   categoryFilter: StorageFileCategory | "all";
   searchLower: string;
 }
 
+/**
+ * Raw attachment row joined with optional chat metadata for storage listing.
+ */
 interface AttachmentRow {
   id: string;
   name: string;
@@ -46,6 +52,9 @@ interface AttachmentRow {
   chatTitle: string | null;
 }
 
+/**
+ * Raw knowledge base document row joined with KB metadata for storage listing.
+ */
 interface KbDocumentRow {
   id: string;
   name: string;
@@ -57,6 +66,9 @@ interface KbDocumentRow {
   kbName: string;
 }
 
+/**
+ * Compares two storage items according to the requested sort order.
+ */
 function compareItems(a: StorageItem, b: StorageItem, sort: StorageSort) {
   switch (sort) {
     case "size_desc":
@@ -70,6 +82,9 @@ function compareItems(a: StorageItem, b: StorageItem, sort: StorageSort) {
   }
 }
 
+/**
+ * Filters attachment rows and maps them into normalized `StorageItem` entries.
+ */
 function mapAttachmentRows(
   rows: AttachmentRow[],
   filters: ItemFilters,
@@ -115,6 +130,9 @@ function mapAttachmentRows(
   return items;
 }
 
+/**
+ * Filters knowledge base document rows and maps them into normalized `StorageItem` entries.
+ */
 function mapKbDocumentRows(
   rows: KbDocumentRow[],
   filters: ItemFilters,

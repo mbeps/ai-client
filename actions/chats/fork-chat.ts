@@ -22,6 +22,11 @@ import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "fork-chat"]);
 
+/**
+ * Walks parent pointers from the target message back to the root and returns
+ * the ancestor chain in chronological (root-to-target) order.
+ * Returns null when the target message does not exist in `allMessages`.
+ */
 function collectAncestorChain(
   allMessages: MessageRow[],
   targetMessageId: string,

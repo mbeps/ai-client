@@ -417,6 +417,10 @@ async function loadValidatedProvider(providerId: string, userId: string) {
   return provider;
 }
 
+/**
+ * Deletes previously synced (non-manually-added) models that are no longer
+ * returned by the provider, and unbinds any references to them.
+ */
 async function deleteStaleSyncedModels(
   tx: SyncTx,
   userId: string,
