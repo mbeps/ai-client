@@ -1,8 +1,14 @@
+/**
+ * Minimal entity shape carrying an optional display name.
+ */
 interface NamedEntity {
   id: string;
   name: string;
 }
 
+/**
+ * Minimal entity shape carrying optional scope ownership metadata.
+ */
 interface ScopedEntity {
   projectIds?: readonly string[] | null;
   agentIds?: readonly string[] | null;

@@ -21,6 +21,9 @@ import type { KnowledgebaseRow } from "@/types/knowledgebase/knowledgebase-row";
 
 const log = getLogger(["app", "knowledgebase"]);
 
+/**
+ * Inserts a new knowledgebase document at the front of the list or replaces it in place.
+ */
 function upsertDocument(
   prev: KbDocumentRow[],
   doc: KbDocumentRow,
@@ -34,6 +37,9 @@ function upsertDocument(
   return next;
 }
 
+/**
+ * Loads knowledgebase metadata and exposes refresh and reindex handlers.
+ */
 function useKnowledgebaseDetail(kbId: string) {
   const [kb, setKb] = useState<KnowledgebaseRow | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -123,6 +129,9 @@ function useKnowledgebaseDetail(kbId: string) {
   };
 }
 
+/**
+ * Manages document listing, uploads, and polling for a knowledgebase.
+ */
 function useKnowledgebaseDocuments(
   kbId: string,
   indexStatus?: string,
@@ -306,6 +315,9 @@ function useKnowledgebaseDocuments(
   };
 }
 
+/**
+ * Manages editable settings state and persistence for a knowledgebase.
+ */
 export function useKnowledgebaseSettings(
   kb: KnowledgebaseRow | null,
   onSaved: () => void,

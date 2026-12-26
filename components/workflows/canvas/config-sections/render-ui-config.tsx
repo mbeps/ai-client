@@ -21,6 +21,9 @@ import type { RenderUiStateBinding } from "@/types/workflows/workflow";
 
 const MAX_STATE_BINDINGS = 50;
 
+/**
+ * Generates initial data-binding entries matching the variable placeholders referenced in a UI template.
+ */
 function buildBindingsForTemplate(
   template: UiTemplateItem,
   existing: RenderUiStateBinding[],
@@ -52,6 +55,9 @@ function buildBindingsForTemplate(
   return merged.slice(0, MAX_STATE_BINDINGS);
 }
 
+/**
+ * Validates a UI binding key for emptiness, format, and uniqueness across sibling bindings.
+ */
 function getBindingKeyError(
   key: string,
   counts: Map<string, number>,

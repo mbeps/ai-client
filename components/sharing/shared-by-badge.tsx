@@ -6,6 +6,9 @@ import { GRANT_ROLE_LABELS } from "@/config/permissions";
 import { cn } from "@/lib/utils";
 import type { SharedAccess } from "@/types/sharing/shared-access";
 
+/**
+ * Props for {@link SharedByBadge}.
+ */
 interface SharedByBadgeProps {
   access?: SharedAccess;
   className?: string;

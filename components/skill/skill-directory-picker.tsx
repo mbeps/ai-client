@@ -21,6 +21,9 @@ import {
 import { buildSkillTree } from "@/lib/skills/build-skill-tree";
 import type { SkillDirectoryPickerProps } from "@/types/components/skill/skill-directory-picker";
 
+/**
+ * Discriminated union tracking which skill directory dialog is currently open.
+ */
 type ActiveDirectoryDialog =
   | { type: "none" }
   | { type: "create-file"; parent: string }

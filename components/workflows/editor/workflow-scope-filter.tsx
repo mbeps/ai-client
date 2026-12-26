@@ -5,6 +5,9 @@ import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
 import { ROUTES } from "@/config/routes";
 import type { ResourceScope } from "@/types/sharing/resource-scope";
 
+/**
+ * Props for {@link WorkflowScopeFilter}.
+ */
 interface WorkflowScopeFilterProps {
   value: ResourceScope;
 }

@@ -3,6 +3,9 @@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ResourceScope } from "@/types/sharing/resource-scope";
 
+/**
+ * Props for {@link ScopeFilterTabs}.
+ */
 interface ScopeFilterTabsProps {
   value: ResourceScope;
   onValueChange: (scope: ResourceScope) => void;

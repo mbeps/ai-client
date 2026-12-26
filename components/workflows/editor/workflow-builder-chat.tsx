@@ -37,6 +37,9 @@ const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
   INTERNAL_TOOL_IDS.INTERACTIVE_UI,
 ] as const;
 
+/**
+ * Checks whether any message in the builder chat contains a successful workflow mutation tool result.
+ */
 function hasSuccessfulWorkflowMutation(
   toolResults?: readonly {
     toolName?: string;
@@ -61,6 +64,9 @@ function hasSuccessfulWorkflowMutation(
   });
 }
 
+/**
+ * Empty state displayed in the builder chat before a new workflow draft is created.
+ */
 function WorkflowBuilderNewDraftState(props: {
   isCreatingDraft: boolean;
   onCreateDraftClick: () => void;
@@ -92,6 +98,9 @@ function WorkflowBuilderNewDraftState(props: {
   );
 }
 
+/**
+ * Header bar shown at the top of the workflow builder chat panel.
+ */
 function WorkflowBuilderHeader(props: {
   isStreaming: boolean;
   isResetting: boolean;

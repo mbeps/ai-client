@@ -20,6 +20,9 @@ import type {
   StorageSummary,
 } from "@/types/settings/storage-stats";
 
+/**
+ * Props for {@link StorageOverviewCard}.
+ */
 interface StorageOverviewCardProps {
   summary: StorageSummary;
   activeSource: StorageSource | "all";

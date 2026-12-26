@@ -39,6 +39,9 @@ import type {
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
 import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
+/**
+ * Supported model capability categories selectable in the model editor.
+ */
 export const MODEL_TYPES = ["chat", "embedding", "both"] as const;
 
 const MODEL_TYPE_OPTIONS: readonly {

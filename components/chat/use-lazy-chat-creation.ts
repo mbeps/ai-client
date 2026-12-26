@@ -8,6 +8,9 @@ import {
   useChatToolsStore,
 } from "@/lib/store/use-chat-tools-store";
 
+/**
+ * Options for the {@link useLazyChatCreation} hook.
+ */
 interface UseLazyChatCreationOptions {
   activeChatId: string | null;
   createChatDb: (title: string) => Promise<string>;

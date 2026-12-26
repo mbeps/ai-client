@@ -25,6 +25,9 @@ import {
 import type { SkillDirectoryModalsProps } from "@/types/components/skill/skill-directory-modals";
 import type { SkillBundledFile } from "@/types/skill/skill";
 
+/**
+ * Returns whether a candidate folder path collides with or contains any existing empty folder.
+ */
 function hasEmptyFolderConflict(
   candidatePath: string,
   emptyFolders: string[] = [],
@@ -36,10 +39,16 @@ function hasEmptyFolderConflict(
   });
 }
 
+/**
+ * Result of validating a user-entered folder or file path candidate.
+ */
 type PathCheckResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
 
+/**
+ * Trims, normalizes, and schema-validates a folder path candidate under the given parent directory.
+ */
 function validateFolderCandidate(raw: string, parent: string): PathCheckResult {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -346,6 +355,9 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
   );
 }
 
+/**
+ * Props for {@link PathPromptDialog}.
+ */
 type PathPromptDialogProps = {
   open: boolean;
   onClose: () => void;
@@ -358,6 +370,9 @@ type PathPromptDialogProps = {
   onSubmit: (value: string) => boolean;
 };
 
+/**
+ * Reusable modal dialog prompting the user for a file or folder path.
+ */
 function PathPromptDialog({
   open,
   onClose,

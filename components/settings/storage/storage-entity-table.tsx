@@ -50,6 +50,9 @@ import type {
   StorageSort,
 } from "@/types/settings/storage-stats";
 
+/**
+ * Props for {@link StorageEntityTable}.
+ */
 interface StorageEntityTableProps {
   result: StorageEntityListResult;
   search: string;
@@ -65,10 +68,16 @@ interface StorageEntityTableProps {
   onDelete: (items: StorageEntityItem[]) => Promise<Set<string>>;
 }
 
+/**
+ * Returns a composite selection key uniquely identifying a storage entity row.
+ */
 function getEntityKey(item: Pick<StorageEntityItem, "type" | "id">): string {
   return `${item.type}:${item.id}`;
 }
 
+/**
+ * Builds confirmation dialog title and description copy for deleting selected storage entities.
+ */
 function buildConfirmCopy(items: StorageEntityItem[]): {
   title: string;
   description: string;
@@ -290,6 +299,9 @@ export function StorageEntityTable({
   );
 }
 
+/**
+ * Props for {@link StorageEntityRow}.
+ */
 interface StorageEntityRowProps {
   item: StorageEntityItem;
   isSelected: boolean;
@@ -298,6 +310,9 @@ interface StorageEntityRowProps {
   onRequestDelete: () => void;
 }
 
+/**
+ * Renders a single selectable row in the storage entities table.
+ */
 function StorageEntityRow({
   item,
   isSelected,

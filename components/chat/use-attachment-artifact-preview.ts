@@ -5,6 +5,9 @@ import { getAttachmentArtifact } from "@/actions/attachments/get-attachment-arti
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 
+/**
+ * Cached preview payload stored for a previously fetched chat attachment.
+ */
 interface CachedArtifactPreview {
   content: string;
   error?: string;

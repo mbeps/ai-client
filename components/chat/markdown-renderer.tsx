@@ -237,6 +237,9 @@ function CodeBlock({ language, value }: { language?: string; value: string }) {
   );
 }
 
+/**
+ * Context value communicating whether the enclosing markdown block is currently streaming.
+ */
 interface MarkdownStreamingContextValue {
   isStreaming: boolean;
   trailingUnclosedFence: TrailingUnclosedGenerativeUIFence | null;
@@ -248,6 +251,9 @@ const MarkdownStreamingContext = createContext<MarkdownStreamingContextValue>({
   trailingUnclosedFence: null,
 });
 
+/**
+ * Custom `<pre>` renderer for fenced code blocks and special diagram/UI embeds.
+ */
 const MarkdownPre: Components["pre"] = ({ node, children }) => {
   const { isStreaming, trailingUnclosedFence, uiSnapshots } = useContext(
     MarkdownStreamingContext,
@@ -472,6 +478,9 @@ const INLINE_MENTION_TAGS = [
   "th",
 ] as const;
 
+/**
+ * Recursively transforms inline text nodes within React markdown children.
+ */
 function mapInlineTextChildren(
   children: ReactNode,
   renderText: (text: string) => ReactNode,

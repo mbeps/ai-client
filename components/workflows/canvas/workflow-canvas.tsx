@@ -47,6 +47,9 @@ import type {
   WorkflowNodeType,
 } from "@/types/workflows/workflow";
 
+/**
+ * Encapsulates drag, drop, connection, and selection handlers for the workflow React Flow canvas.
+ */
 function useWorkflowCanvasHandlers(params: {
   readOnly: boolean;
   nodes: WorkflowNode[];
@@ -152,6 +155,9 @@ function useWorkflowCanvasHandlers(params: {
   };
 }
 
+/**
+ * Renders floating palette, inspector, and action panels overlaid on the workflow canvas.
+ */
 function WorkflowCanvasOverlayPanels(props: {
   readOnly: boolean;
   panelOpen: boolean;
@@ -224,6 +230,9 @@ function WorkflowCanvasOverlayPanels(props: {
   );
 }
 
+/**
+ * Inner workflow canvas component wired to the enclosing React Flow provider.
+ */
 function WorkflowCanvasInner({
   workflowId,
   webhookSecret,

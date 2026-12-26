@@ -50,6 +50,9 @@ const ROLE_STYLES: Record<
   },
 };
 
+/**
+ * Maps a subagent trace execution state to the visual status line indicator.
+ */
 export function resolveTraceLineStatus(
   isRunning: boolean,
   isError: boolean,

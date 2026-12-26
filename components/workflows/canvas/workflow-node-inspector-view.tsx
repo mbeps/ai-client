@@ -34,6 +34,9 @@ import type {
   WorkflowNodeType,
 } from "@/types/workflows/workflow";
 
+/**
+ * Returns the output variable descriptors exposed by a single upstream workflow node.
+ */
 function getUpstreamNodeVariables(
   upstream: WorkflowNode,
   sourceHandle?: string,
@@ -77,6 +80,9 @@ function getUpstreamNodeVariables(
   return vars;
 }
 
+/**
+ * Generates a unique binding key for an upstream variable name within the existing key set.
+ */
 function resolveUniqueBindingKey(
   baseKey: string,
   existingKeys: Set<string>,
@@ -89,6 +95,9 @@ function resolveUniqueBindingKey(
   return `${baseKey}_${suffix}`;
 }
 
+/**
+ * Collects all available variable descriptors from upstream nodes reachable from the selected node.
+ */
 function collectUpstreamVariables(
   targetId: string,
   allNodes: WorkflowNode[],
@@ -115,6 +124,9 @@ function collectUpstreamVariables(
   return vars;
 }
 
+/**
+ * Returns the Lucide icon component representing the given workflow node kind.
+ */
 function getNodeIcon(kind: WorkflowNodeType) {
   switch (kind) {
     case "manual_trigger":

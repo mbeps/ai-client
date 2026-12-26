@@ -33,6 +33,14 @@ const WORKFLOW_NAVIGATION = [
   },
 ];
 
+/**
+ * Renders sidebar navigation entries for workflow routes.
+ * Displays as a dropdown menu on desktop or as a flat panel list inside the mobile drawer.
+ *
+ * @param props.variant - Presentation mode: `"dropdown"` (default) or `"panel"`
+ * @returns Workflow navigation menu item or group
+ * @author Maruf Bepary
+ */
 export function SidebarWorkflows({
   variant = "dropdown",
 }: {

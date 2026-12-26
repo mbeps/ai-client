@@ -45,6 +45,9 @@ import type { UiTemplateItem } from "@/types/ui-template/ui-template";
 let liveTemplateCacheEpoch = getHydrationEpoch();
 const liveTemplateCache = new Map<string, Promise<UiTemplateItem | null>>();
 
+/**
+ * Clears the cached UI template map when the store invalidation epoch advances.
+ */
 function syncTemplateCacheEpoch(): number {
   const epoch = getHydrationEpoch();
   if (epoch !== liveTemplateCacheEpoch) {
@@ -61,6 +64,9 @@ export function clearUiTemplateLiveCache(): void {
   liveTemplateCache.clear();
 }
 
+/**
+ * Fetches a UI template by slug using an in-memory promise cache to deduplicate requests.
+ */
 function fetchTemplateCached(slug: string): Promise<UiTemplateItem | null> {
   const epoch = syncTemplateCacheEpoch();
   const existing = liveTemplateCache.get(slug);
@@ -88,6 +94,9 @@ function fetchTemplateCached(slug: string): Promise<UiTemplateItem | null> {
   return request;
 }
 
+/**
+ * Fallback placeholder rendered when a dynamic UI spec is loading or invalid.
+ */
 function SpecFallback({
   message,
   rawSpec,
@@ -113,6 +122,9 @@ function SpecFallback({
   );
 }
 
+/**
+ * Bridges JSON-render action callbacks inside a dynamic UI block to the host handler.
+ */
 function DynamicUIActionBridge({
   spec,
   onSendChatMessage,

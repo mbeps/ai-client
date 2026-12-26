@@ -51,6 +51,9 @@ const SEGMENT_COLORS: Record<DownloadItemType, string> = {
   file: "bg-muted-foreground",
 };
 
+/**
+ * Renders the appropriate icon for a downloadable chat file category.
+ */
 function renderFileTypeIcon(type: DownloadItemType, className = "size-4") {
   switch (type) {
     case "image":
@@ -72,6 +75,9 @@ function renderFileTypeIcon(type: DownloadItemType, className = "size-4") {
   }
 }
 
+/**
+ * Builds a concise human-readable breakdown string from chat file summary counts.
+ */
 function buildBreakdownText(summary: ChatFilesSummary): string {
   const parts: string[] = [];
   if (summary.userCount > 0) {
@@ -92,6 +98,9 @@ function buildBreakdownText(summary: ChatFilesSummary): string {
   return parts.join(" · ");
 }
 
+/**
+ * Merges file category totals across multiple origin sections into a single summary map.
+ */
 function mergeCategoryTotals(
   summary: ChatFilesSummary,
 ): Array<{ type: DownloadItemType; totalBytes: number }> {
@@ -106,6 +115,9 @@ function mergeCategoryTotals(
   }));
 }
 
+/**
+ * Props for {@link OriginFileSection}.
+ */
 interface OriginSectionProps {
   sectionKey: "user" | "agent";
   title: string;
@@ -117,6 +129,9 @@ interface OriginSectionProps {
   onRequestDelete?: (item: ChatFileItem) => void;
 }
 
+/**
+ * Collapsible section grouping downloadable chat files by their origin source.
+ */
 function OriginFileSection({
   sectionKey,
   title,

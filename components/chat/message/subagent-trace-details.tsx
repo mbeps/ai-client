@@ -35,6 +35,9 @@ const EMPTY_INPUT_RE = /^\{\s*\}$/;
 const STATUS_PREFIX_RE =
   /^(?:\*{0,2})STATUS:\s*(?:DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED)(?:\*{0,2})[:\s-]*/i;
 
+/**
+ * Compact bar displaying model, timing, and token metadata for a subagent trace.
+ */
 function SubagentMetadataBar({
   metadata,
 }: {

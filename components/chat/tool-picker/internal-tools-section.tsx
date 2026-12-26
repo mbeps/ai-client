@@ -60,6 +60,9 @@ function InternalToolItem({
   );
 }
 
+/**
+ * Checks whether an internal tool matches the tool picker search query.
+ */
 function matchesPickerTool(tool: PickerInternalTool, query: string): boolean {
   const lowerQuery = query.toLowerCase();
   return (

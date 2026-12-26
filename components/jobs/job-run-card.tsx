@@ -327,6 +327,9 @@ function JobCardActions({
   );
 }
 
+/**
+ * Builds a stable React key for a job approval panel from its approval metadata.
+ */
 function getApprovalPanelKey(approval: JobApprovalInfo): string {
   if (approval.kind === "workflow-review") {
     return `${approval.nodeId}-${approval.gateId ?? ""}`;

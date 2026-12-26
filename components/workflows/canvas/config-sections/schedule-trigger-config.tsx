@@ -49,6 +49,9 @@ const COMMON_TIMEZONES = [
   "Australia/Sydney",
 ];
 
+/**
+ * Returns the selectable IANA timezone list, ensuring the current timezone is always included.
+ */
 function getTimeZoneOptions(currentTz: string): string[] {
   const options = new Set<string>(COMMON_TIMEZONES);
   if (currentTz.trim()) options.add(currentTz.trim());
@@ -57,6 +60,9 @@ function getTimeZoneOptions(currentTz: string): string[] {
   return [...options];
 }
 
+/**
+ * Formats the next scheduled run timestamp in the configured timezone for preview display.
+ */
 function formatNextRunPreview(nextRun: Date, timezone: string): string {
   return new Intl.DateTimeFormat(undefined, {
     weekday: "short",
@@ -68,6 +74,9 @@ function formatNextRunPreview(nextRun: Date, timezone: string): string {
   }).format(nextRun);
 }
 
+/**
+ * Returns a human-readable status summary for the current schedule trigger configuration.
+ */
 function getScheduleStatusText(
   enabled: boolean,
   nextRun: Date | null,

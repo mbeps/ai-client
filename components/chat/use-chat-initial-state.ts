@@ -14,6 +14,9 @@ import type { ReasoningEffort } from "@/types/schemas/providers/provider-registr
 import type { ApprovalMode } from "@/types/tool/approval";
 import type { UserSettingsRow } from "@/types/user/user-settings-row";
 
+/**
+ * Normalized metadata extracted from an existing chat thread for initial state hydration.
+ */
 interface ThreadInitialMetadata {
   modelId: string | undefined;
   reasoningEffort: ReasoningEffort | undefined;
@@ -21,6 +24,9 @@ interface ThreadInitialMetadata {
   lastUserMeta: ReturnType<typeof parseMessageMetadata> | undefined;
 }
 
+/**
+ * Extracts initial thread configuration metadata from a loaded chat record.
+ */
 function extractThreadInitialMetadata(
   thread: Message[],
 ): ThreadInitialMetadata {
@@ -52,6 +58,9 @@ function extractThreadInitialMetadata(
   return { modelId, reasoningEffort, approvalMode, lastUserMeta };
 }
 
+/**
+ * Resolves the initial set of enabled subagent identifiers for a chat session.
+ */
 function resolveInitialSubagents(
   lastUserMeta: ReturnType<typeof parseMessageMetadata> | undefined,
   currentProject?: Project,
@@ -91,6 +100,9 @@ function resolveInitialSubagents(
   };
 }
 
+/**
+ * Resolves the initial internal and MCP tool selections for a chat session.
+ */
 function resolveInitialTools(
   currentProject?: Project,
   currentAssistant?: Agent,
@@ -121,6 +133,9 @@ function resolveInitialTools(
   };
 }
 
+/**
+ * Resolves the initial knowledgebase IDs attached to a chat session.
+ */
 function resolveInitialKbIds(
   chat?: Chat,
   currentProject?: Project,
@@ -133,6 +148,9 @@ function resolveInitialKbIds(
   );
 }
 
+/**
+ * Resolves the initial skill IDs attached to a chat session.
+ */
 function resolveInitialSkillIds(
   currentAssistant?: Agent,
   currentProject?: Project,

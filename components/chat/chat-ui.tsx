@@ -50,6 +50,9 @@ import type { ChatComposerSelections } from "@/types/components/chat/chat-input"
 import type { ChatFileItem } from "@/types/lib/chat/collect-chat-files";
 import type { ApprovalDecision } from "@/types/tool/approval";
 
+/**
+ * Manages auto-scrolling and scroll-to-bottom button visibility for the chat message list.
+ */
 function useChatScrollToBottom() {
   const scrollRef = useRef<HTMLDivElement>(null);
 

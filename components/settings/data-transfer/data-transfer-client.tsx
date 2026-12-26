@@ -16,6 +16,9 @@ import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-prov
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Props for {@link DataTransferClient}.
+ */
 interface DataTransferClientProps {
   initialCounts: Record<DataTransferSection, number>;
 }

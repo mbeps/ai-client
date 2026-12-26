@@ -23,6 +23,9 @@ import {
   type WorkflowNode,
 } from "@/types/workflows/workflow";
 
+/**
+ * Creates the default starting graph containing a single manual trigger node.
+ */
 function createInitialGraph(): {
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];

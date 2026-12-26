@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { downloadFile } from "@/lib/utils/download-file";
 import type { WorkflowRunFilesSectionProps } from "@/types/components/workflows/run/workflow-run-files-section";
 
+/**
+ * Renders a list of downloadable attachment links produced by a workflow run.
+ */
 function AttachmentDownloadList({
   ids,
   attachmentMeta,

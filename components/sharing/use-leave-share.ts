@@ -6,6 +6,9 @@ import { removeShare } from "@/actions/sharing/remove-share";
 import { authClient } from "@/lib/auth/auth-client";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
 
+/**
+ * Options for the {@link useLeaveShare} hook.
+ */
 interface UseLeaveShareOptions {
   kind: ResourceKind;
   id: string;

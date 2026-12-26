@@ -24,6 +24,9 @@ import type {
   InlineMentionToken,
 } from "@/types/lib/chat/inline-mentions";
 
+/**
+ * Renders the icon corresponding to an inline mention entity kind.
+ */
 function MentionKindIcon({ kind }: { kind: InlineMentionKind }) {
   switch (kind) {
     case "skill":
@@ -41,6 +44,9 @@ function MentionKindIcon({ kind }: { kind: InlineMentionKind }) {
   }
 }
 
+/**
+ * Inline pill chip representing a referenced mention inside a user message body.
+ */
 function InlineMentionPill({
   value,
   mention,

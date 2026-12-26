@@ -21,6 +21,9 @@ import type { ShareGrantee } from "@/types/actions/sharing/share-grantee";
 import type { GrantRole } from "@/types/sharing/grant-role";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
 
+/**
+ * Props for {@link SharingPanel}.
+ */
 interface SharingPanelProps {
   kind: ResourceKind;
   id: string;

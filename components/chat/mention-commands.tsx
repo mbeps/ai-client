@@ -47,6 +47,9 @@ interface MentionCommandsProps {
   className?: string;
 }
 
+/**
+ * Renders a single selectable row inside the `@`-mention command popover.
+ */
 function MentionCommandRow({
   item,
   isSelected,

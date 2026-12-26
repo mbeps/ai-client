@@ -31,6 +31,9 @@ export function getCanvasWorldPoint(
   };
 }
 
+/**
+ * Draws force-graph edges onto the canvas, highlighting edges connected to the active node.
+ */
 function drawEdges(
   ctx: CanvasRenderingContext2D,
   params: RenderForceGraphParams,
@@ -72,6 +75,9 @@ function drawEdges(
   ctx.globalAlpha = 1;
 }
 
+/**
+ * Draws force-graph nodes onto the canvas with selection, hover, and highlight styling.
+ */
 function drawNodes(
   ctx: CanvasRenderingContext2D,
   params: RenderForceGraphParams,
@@ -106,6 +112,9 @@ function drawNodes(
   }
 }
 
+/**
+ * Draws title labels beneath prominent hub nodes, hovered nodes, or the selected node.
+ */
 function drawHubLabels(
   ctx: CanvasRenderingContext2D,
   params: RenderForceGraphParams,

@@ -16,6 +16,9 @@ import { getInternalToolDisplayName } from "@/config/tools";
 import type { JobApprovalPanelProps } from "@/types/components/jobs/job-approval-panel";
 import type { ApprovalDecision, PendingApproval } from "@/types/tool/approval";
 
+/**
+ * Serializes tool call arguments into a compact JSON string for display.
+ */
 function formatCompactArgs(args: unknown): string {
   try {
     return JSON.stringify(args ?? {});
@@ -24,6 +27,9 @@ function formatCompactArgs(args: unknown): string {
   }
 }
 
+/**
+ * Maps pending tool approvals to decision entries using the local decision map or a bulk override.
+ */
 function buildDecisions(
   pendingApprovals: readonly PendingApproval[],
   decisionMap: Record<string, boolean>,

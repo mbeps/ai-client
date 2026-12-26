@@ -22,6 +22,11 @@ import type {
   StorageSource,
 } from "@/types/settings/storage-stats";
 
+/**
+ * Canonical display order for storage sources in storage overview UI.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_SOURCE_ORDER: readonly StorageSource[] = [
   "chat",
   "kb",
@@ -29,6 +34,11 @@ export const STORAGE_SOURCE_ORDER: readonly StorageSource[] = [
   "unlinked",
 ];
 
+/**
+ * Canonical display order for storage file categories in storage overview UI.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_CATEGORY_ORDER: readonly StorageFileCategory[] = [
   "image",
   "pdf",
@@ -37,6 +47,11 @@ export const STORAGE_CATEGORY_ORDER: readonly StorageFileCategory[] = [
   "other",
 ];
 
+/**
+ * Visual metadata (labels, chart colors, icons, descriptions) keyed by storage source.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_SOURCE_META: Record<StorageSource, SourceVisualMeta> = {
   chat: {
     label: "Chat Attachments",
@@ -68,6 +83,11 @@ export const STORAGE_SOURCE_META: Record<StorageSource, SourceVisualMeta> = {
   },
 };
 
+/**
+ * Visual metadata (labels, chart colors, icons, badge tints) keyed by storage file category.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_CATEGORY_META: Record<
   StorageFileCategory,
   CategoryVisualMeta
@@ -104,12 +124,26 @@ export const STORAGE_CATEGORY_META: Record<
   },
 };
 
+/**
+ * Formats a part-to-total ratio as a compact percentage string.
+ * Returns `"0%"` for non-positive inputs and `"<1%"` for small positive shares under 1%.
+ *
+ * @param part - Portion value
+ * @param total - Total value used as the denominator
+ * @returns Formatted percentage label
+ * @author Maruf Bepary
+ */
 export function formatSharePercent(part: number, total: number): string {
   if (total <= 0 || part <= 0) return "0%";
   const pct = (part / total) * 100;
   return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
 }
 
+/**
+ * Canonical display order for storage entity types in storage overview UI.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_ENTITY_ORDER: readonly StorageEntityType[] = [
   "chat",
   "project",
@@ -118,6 +152,11 @@ export const STORAGE_ENTITY_ORDER: readonly StorageEntityType[] = [
   "agent",
 ];
 
+/**
+ * Visual metadata (labels, chart colors, icons, badge tints) keyed by storage entity type.
+ *
+ * @author Maruf Bepary
+ */
 export const STORAGE_ENTITY_META: Record<StorageEntityType, EntityVisualMeta> =
   {
     chat: {

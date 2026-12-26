@@ -5,6 +5,9 @@ import { DATA_TRANSFER_SECTION_META } from "@/lib/data-transfer/section-meta";
 import { DATA_TRANSFER_SECTIONS } from "@/schemas/data-transfer/data-transfer";
 import type { ImportDataSummary } from "@/types/schemas/data-transfer/data-transfer";
 
+/**
+ * Props for {@link ImportSummaryCard}.
+ */
 interface ImportSummaryCardProps {
   summary: ImportDataSummary;
 }

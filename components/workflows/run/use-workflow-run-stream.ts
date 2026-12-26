@@ -26,6 +26,9 @@ import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-even
 
 const WORKFLOW_RUN_TOPICS = ["progress"] as const;
 
+/**
+ * Applies a single workflow SSE event to the current run state snapshot.
+ */
 function reduceWorkflowStreamEvent(
   event: WorkflowStreamEvent,
   activeNodeRef: React.MutableRefObject<string | null>,

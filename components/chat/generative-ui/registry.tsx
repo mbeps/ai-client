@@ -306,4 +306,12 @@ registry.Button = (renderProps) => {
   );
 };
 
+/**
+ * Component registry mapping generative UI catalog definitions to React implementations.
+ * Provides layout, typography, metric, feedback, data display, input, and chart renderers
+ * for `@json-render/react`.
+ *
+ * @see generativeUICatalog for the underlying catalog schema
+ * @author Maruf Bepary
+ */
 export const generativeUIRegistry = registry;

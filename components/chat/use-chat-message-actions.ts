@@ -27,6 +27,9 @@ export function scrollElementToBottom(container: HTMLElement | null): void {
   }
 }
 
+/**
+ * Selects the target leaf message ID when switching between sibling message branches.
+ */
 function navigateToSiblingLeaf(
   chat: Chat | undefined,
   chatId: string,

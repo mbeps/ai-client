@@ -30,6 +30,9 @@ import { cn } from "@/lib/utils";
 import type { WorkflowPaletteViewProps } from "@/types/components/workflows/canvas/workflow-palette-view";
 import type { WorkflowNodeType } from "@/types/workflows/workflow";
 
+/**
+ * Metadata describing a draggable node entry in the workflow palette.
+ */
 interface PaletteNodeItem {
   type: WorkflowNodeType;
   label: string;
@@ -110,6 +113,9 @@ const DEFAULT_OPEN_GROUPS = [
   "existing-agents",
 ];
 
+/**
+ * Checks whether a palette node item matches the user's search query.
+ */
 function matchesQuery(
   query: string,
   ...fields: Array<string | undefined>
@@ -118,6 +124,9 @@ function matchesQuery(
   return fields.some((field) => field?.toLowerCase().includes(query));
 }
 
+/**
+ * Draggable button representing a single workflow node type inside the palette.
+ */
 function PaletteItemButton({
   item,
   onSelect,
