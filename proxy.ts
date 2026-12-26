@@ -20,6 +20,9 @@ const PUBLIC_PREFIXES = [
   ROUTES.API.WEBHOOKS.path, // Inbound workflow webhook endpoints verified via timing-safe secret
 ];
 
+/**
+ * Returns true if the pathname matches or sits under a public route prefix.
+ */
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
