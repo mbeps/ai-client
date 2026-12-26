@@ -1,19 +1,10 @@
 "use server";
 
-import { db } from "@/drizzle/db";
-import { userSettings } from "@/drizzle/schemas/user-settings-schema";
 import { requireSession } from "@/lib/auth/require-session";
-import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
-import { getLogger } from "@/lib/logger";
-import { findOwnedEnabledModel } from "@/lib/providers/find-owned-enabled-model";
-import { fail } from "@/lib/result/fail";
-import { ok } from "@/lib/result/ok";
-import { idField } from "@/schemas/shared-fields";
+import { setDefaultUserModel } from "@/lib/providers/set-default-user-model";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
-
-const log = getLogger(["app", "actions", "model"]);
 
 /**
  * Sets the default chat model for the authenticated user.
@@ -28,40 +19,11 @@ const log = getLogger(["app", "actions", "model"]);
 export const setDefaultChatModel = defineAction(
   async (modelId: string): Promise<Result<void, CommonError>> => {
     const session = await requireSession();
-    const validatedModelId = idField.parse(modelId);
-
-    const model = await findOwnedEnabledModel(
+    return setDefaultUserModel(
       session.user.id,
-      validatedModelId,
-      ["chat", "both"],
-    );
-
-    if (!model) {
-      return fail({
-        code: ERROR_CODE.NOT_FOUND,
-        message: "Not Found",
-      });
-    }
-
-    await db
-      .insert(userSettings)
-      .values({
-        userId: session.user.id,
-        defaultChatModelId: model.id,
-      })
-      .onConflictDoUpdate({
-        target: userSettings.userId,
-        set: {
-          defaultChatModelId: model.id,
-          updatedAt: new Date(),
-        },
-      });
-
-    log.info("Default chat model updated (id: {modelId})", {
+      "defaultChatModelId",
       modelId,
-      userId: session.user.id,
-    });
-
-    return ok(undefined);
+      false,
+    );
   },
 );

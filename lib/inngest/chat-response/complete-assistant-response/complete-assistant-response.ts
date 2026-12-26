@@ -155,11 +155,3 @@ export async function completeAssistantResponse(
     { chatId, assistantMessageId },
   );
 }
-
-/**
- * Persists an aborted or stopped assistant response with partial content.
- *
- * @param params - Persist abort parameters
- * @returns true if persisted or already exists, false if skipped or deleted
- * @author Maruf Bepary
- */

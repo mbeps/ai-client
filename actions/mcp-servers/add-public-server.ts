@@ -12,6 +12,7 @@ import { requireSession } from "@/lib/auth/require-session";
 import { encrypt } from "@/lib/encryption/encrypt";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
+import { hasReachedMcpServerLimit } from "@/lib/mcp/has-reached-mcp-server-limit";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import { mcpHeadersJsonSchema } from "@/schemas/shared-fields";
@@ -99,21 +100,7 @@ export const addPublicServer = defineAction(
     }
 
     // 4. Enforce per-user MCP server cap
-    const [ownedRows, installedRows] = await Promise.all([
-      db
-        .select({ id: mcpServer.id })
-        .from(mcpServer)
-        .where(eq(mcpServer.userId, session.user.id)),
-      db
-        .select({ id: userMcpServerInstall.id })
-        .from(userMcpServerInstall)
-        .where(eq(userMcpServerInstall.userId, session.user.id)),
-    ]);
-
-    if (
-      ownedRows.length + installedRows.length >=
-      MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER
-    ) {
+    if (await hasReachedMcpServerLimit(session.user.id)) {
       return fail({
         code: ERROR_CODE.INVALID_INPUT,
         message: `Maximum of ${MCP_SETTINGS.MAX_MCP_SERVERS_PER_USER} MCP servers per user reached`,

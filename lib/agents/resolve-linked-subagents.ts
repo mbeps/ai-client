@@ -1,5 +1,4 @@
 import { and, inArray } from "drizzle-orm";
-import { DEFAULT_AGENT_GUARDRAILS } from "@/config/agent-guardrails";
 import {
   getBuiltInAgentById,
   isBuiltInAgentId,
@@ -7,42 +6,12 @@ import {
 } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
+import { mapAgentRowToEntity } from "@/lib/agents/map-agent-row";
 import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentRow } from "@/types/agent/agent-row";
 
-/**
- * Maps a raw `agent` database row into a normalized `Agent` domain entity.
- *
- * @param row - Raw database row from `agent` table
- * @returns Normalized `Agent` entity
- * @author Maruf Bepary
- */
-export function mapAgentRowToEntity(row: AgentRow): Agent {
-  const subagentIds = row.subagentIds ?? [];
-  return {
-    id: row.id,
-    userId: row.userId,
-    name: row.name,
-    description: row.description ?? "",
-    prompt: row.prompt ?? "",
-    subagentPrompt: row.subagentPrompt ?? "",
-    modelId: row.modelId ?? null,
-    reasoningEffort: row.reasoningEffort ?? null,
-    knowledgebaseIds: row.knowledgebaseIds ?? [],
-    tools: row.tools ?? [],
-    skillMode: row.skillMode ?? "dynamic",
-    skillIds: row.skillIds ?? [],
-    promptMode: row.promptMode ?? "all",
-    promptIds: row.promptIds ?? [],
-    subagentIds,
-    guardrails: row.guardrails ?? DEFAULT_AGENT_GUARDRAILS,
-    isBuiltIn: false,
-    isOrchestrator: subagentIds.length > 0,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
+export { mapAgentRowToEntity };
 
 /**
  * Resolves a list of linked subagent IDs (built-in or user-owned custom agents)
