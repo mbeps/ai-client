@@ -80,7 +80,7 @@ const SETTINGS_NAVIGATION: NavSidebarItem[] = [
 const SETTINGS_PREFIX_ROUTES: Record<string, readonly string[]> = {
   Dashboard: [ROUTES.SETTINGS.DASHBOARD.path],
   Connectors: [ROUTES.SETTINGS.CONNECTORS.path],
-  Providers: [ROUTES.SETTINGS.PROVIDERS.path, "/settings/models"],
+  Providers: [ROUTES.SETTINGS.PROVIDERS.path, ROUTES.SETTINGS.MODELS.basePath],
   Prompts: [ROUTES.SETTINGS.PROMPTS.path],
   Skills: [ROUTES.SETTINGS.SKILLS.path],
   "Internal Tools": [ROUTES.SETTINGS.TOOLS.path],

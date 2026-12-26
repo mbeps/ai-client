@@ -57,7 +57,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!session) {
-    if (pathname === "/api" || pathname.startsWith("/api/")) {
+    if (
+      pathname === ROUTES.API.path ||
+      pathname.startsWith(`${ROUTES.API.path}/`)
+    ) {
       return NextResponse.json(
         { error: "Unauthorized", code: ERROR_CODE.UNAUTHORIZED },
         { status: 401 },
@@ -74,8 +77,8 @@ export async function proxy(request: NextRequest) {
 
   if (
     request.method === "GET" &&
-    !pathname.startsWith("/api/") &&
-    pathname !== "/api" &&
+    !pathname.startsWith(`${ROUTES.API.path}/`) &&
+    pathname !== ROUTES.API.path &&
     !isStorageAllowedRoute(pathname)
   ) {
     try {

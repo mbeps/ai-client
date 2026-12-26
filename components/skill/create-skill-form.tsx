@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, X } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
+import type { z } from "zod";
 import { MarkdownTabEditor } from "@/components/shared/markdown-tab-editor";
 import { ScopeConfigurator } from "@/components/shared/scope-configurator";
 import { Button } from "@/components/ui/button";
@@ -19,26 +19,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { LoadingSwap } from "@/components/ui/loading-swap";
 import { Switch } from "@/components/ui/switch";
-import { createSkillSchema } from "@/schemas/skill/skill";
+import { createSkillFormSchema } from "@/schemas/skill/skill";
 import type {
   CreateSkillFormProps,
   CreateSkillFormValues,
 } from "@/types/components/skill/create-skill-form";
-
-/**
- * Validation schema for create skill form schema.
- *
- * @author Maruf Bepary
- */
-export const createSkillFormSchema = z.object({
-  name: createSkillSchema.shape.name,
-  displayName: createSkillSchema.shape.displayName,
-  description: createSkillSchema.shape.description,
-  content: createSkillSchema.shape.content,
-  enabled: z.boolean().default(true),
-  projectIds: z.array(z.string()).default([]),
-  agentIds: z.array(z.string()).default([]),
-});
 
 /**
  * Represents create skill form input values.

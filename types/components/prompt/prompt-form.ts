@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { z } from "zod";
-import type { promptFormSchema } from "@/components/prompt/prompt-form";
+import type { promptFormSchema } from "@/schemas/prompt/prompt";
 
 /**
  * Represents prompt form values.

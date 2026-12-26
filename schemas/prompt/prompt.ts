@@ -88,3 +88,30 @@ export const promptSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
+
+/**
+ * Validation schema for the prompt authoring/editing form.
+ * Omits `.default([])` on array fields so RHF v7 resolver input and output types match.
+ *
+ * @author Maruf Bepary
+ */
+export const promptFormSchema = z.object({
+  title: z
+    .string()
+    .min(1, "Title is required")
+    .max(100, "Title must be less than 100 characters"),
+  shortcut: z
+    .string()
+    .min(1, "Shortcut is required")
+    .max(50, "Shortcut must be at most 50 characters")
+    .regex(
+      /^[a-zA-Z0-9._-]+$/,
+      "Only letters, numbers, '.', '-', and '_' are allowed",
+    ),
+  content: z
+    .string()
+    .min(1, "Content is required")
+    .max(10000, "Content must be less than 10,000 characters"),
+  projectIds: z.array(z.string().max(100)).max(100),
+  agentIds: z.array(z.string().max(100)).max(100),
+});

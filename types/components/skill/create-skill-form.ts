@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { createSkillFormSchema } from "@/components/skill/create-skill-form";
+import type { createSkillFormSchema } from "@/schemas/skill/skill";
 
 /**
  * Represents create skill form values.
