@@ -39,10 +39,22 @@ describe("actions/data-transfer export actions", () => {
     mockRequireSession.mockResolvedValue({ user: { id: "user-1" } });
   });
 
-  it("returns counts for all sections and defaults missing rows to 0", async () => {
-    for (let i = 0; i < 11; i++) {
-      mockSelectQueue.push([{ value: i + 1 }]);
-    }
+  it("returns counts for all sections in a single scalar query and defaults missing/invalid values to 0", async () => {
+    mockSelectQueue.push([
+      {
+        settings: "1",
+        providers: "2",
+        projects: "3",
+        agents: "4",
+        prompts: "5",
+        skills: "6",
+        memories: "7",
+        mcpServers: "8",
+        uiTemplates: "9",
+        workflows: "10",
+        chats: "11",
+      },
+    ]);
 
     const res = await getExportCounts();
     expect(res.ok).toBe(true);
@@ -51,15 +63,21 @@ describe("actions/data-transfer export actions", () => {
       expect(res.value.chats).toBe(11);
     }
 
-    for (let i = 0; i < 11; i++) {
-      mockSelectQueue.push([]);
-    }
+    mockSelectQueue.push([]);
     const emptyRes = await getExportCounts();
     expect(emptyRes.ok).toBe(true);
     if (emptyRes.ok) {
       for (const s of DATA_TRANSFER_SECTIONS) {
         expect(emptyRes.value[s]).toBe(0);
       }
+    }
+
+    mockSelectQueue.push([{ settings: "not-a-number", chats: null }]);
+    const invalidRes = await getExportCounts();
+    expect(invalidRes.ok).toBe(true);
+    if (invalidRes.ok) {
+      expect(invalidRes.value.settings).toBe(0);
+      expect(invalidRes.value.chats).toBe(0);
     }
   });
 

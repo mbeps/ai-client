@@ -58,6 +58,27 @@ describe("Workflow Run State Helpers", () => {
     expect(mapped.id).toBe("run-1");
     expect(mapped.dryRun).toBe(true);
     expect(mapped.createdAt).toBeInstanceOf(Date);
+
+    const summaryMapped = mapRunRowToWorkflowRun({
+      id: "run-2",
+      workflowId: "wf-1",
+      userId: "user-1",
+      triggerType: "webhook",
+      status: "completed",
+      currentNodeId: null,
+      dryRun: false,
+      inputAttachmentIds: null as unknown as string[],
+      outputAttachmentIds: null as unknown as string[],
+      errorMessage: null,
+      createdAt: "2026-11-23T10:00:00.000Z" as unknown as Date,
+      updatedAt: "2026-11-23T10:01:00.000Z" as unknown as Date,
+    });
+    expect(summaryMapped.triggerType).toBe("webhook");
+    expect(summaryMapped.initialData).toEqual({});
+    expect(summaryMapped.nodeStates).toEqual({});
+    expect(summaryMapped.contextData).toEqual({});
+    expect(summaryMapped.inputAttachmentIds).toEqual([]);
+    expect(summaryMapped.outputAttachmentIds).toEqual([]);
   });
 
   it("applies node lifecycle stream events deterministically", () => {

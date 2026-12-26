@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, getTableColumns } from "drizzle-orm";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
@@ -41,30 +41,42 @@ export const getChat = defineAction(
     }
     const { role, ownerId } = accessResult.value;
 
-    const [chatRow] = await db
-      .select({
-        chat: chat,
-        projectName: project.name,
-        agentName: agent.name,
-        ownerName: user.name,
-      })
-      .from(chat)
-      .leftJoin(
-        project,
-        and(
-          eq(chat.projectId, project.id),
-          accessibleWhere("project", ownerId, "read"),
-        ),
-      )
-      .leftJoin(
-        agent,
-        and(
-          eq(chat.agentId, agent.id),
-          accessibleWhere("agent", ownerId, "read"),
-        ),
-      )
-      .leftJoin(user, eq(user.id, chat.userId))
-      .where(eq(chat.id, chatId));
+    const [[chatRow], messages, attachments] = await Promise.all([
+      db
+        .select({
+          chat: chat,
+          projectName: project.name,
+          agentName: agent.name,
+          ownerName: user.name,
+        })
+        .from(chat)
+        .leftJoin(
+          project,
+          and(
+            eq(chat.projectId, project.id),
+            accessibleWhere("project", ownerId, "read"),
+          ),
+        )
+        .leftJoin(
+          agent,
+          and(
+            eq(chat.agentId, agent.id),
+            accessibleWhere("agent", ownerId, "read"),
+          ),
+        )
+        .leftJoin(user, eq(user.id, chat.userId))
+        .where(eq(chat.id, chatId)),
+      db
+        .select()
+        .from(message)
+        .where(eq(message.chatId, chatId))
+        .orderBy(asc(message.createdAt)),
+      db
+        .select(getTableColumns(attachment))
+        .from(attachment)
+        .innerJoin(message, eq(attachment.messageId, message.id))
+        .where(eq(message.chatId, chatId)),
+    ]);
 
     if (!chatRow) {
       return fail({
@@ -72,21 +84,6 @@ export const getChat = defineAction(
         message: "Not Found",
       });
     }
-
-    const messages = await db
-      .select()
-      .from(message)
-      .where(eq(message.chatId, chatId))
-      .orderBy(asc(message.createdAt));
-
-    const messageIds = messages.map((m) => m.id);
-    const attachments =
-      messageIds.length > 0
-        ? await db
-            .select()
-            .from(attachment)
-            .where(inArray(attachment.messageId, messageIds))
-        : [];
 
     const builtInAgent = chatRow.chat.agentId
       ? getBuiltInAgentById(chatRow.chat.agentId)
