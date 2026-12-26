@@ -1,8 +1,18 @@
 import type { generativeUICatalog } from "@/lib/generative-ui/catalog";
 
+/** Union of component names registered in {@link generativeUICatalog}. */
 type InteractiveUIComponentName =
   keyof typeof generativeUICatalog.data.components;
 
+/**
+ * Serializes a minimal generative UI element tree to a pretty-printed JSON spec.
+ * Normalizes leaf elements by defaulting missing `children` arrays to `[]`.
+ *
+ * @param root - Key of the root element in `elements`
+ * @param elements - Element definitions keyed by element ID
+ * @param state - Optional initial state map bound by interactive inputs
+ * @returns Formatted JSON string suitable for preview rendering
+ */
 const toSpec = (
   root: string,
   elements: Record<string, Record<string, unknown>>,

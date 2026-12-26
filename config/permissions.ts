@@ -13,14 +13,17 @@ import type { Role } from "@/types/sharing/role";
 /** Grantable roles, lowest to highest. `owner` is implicit and never stored. */
 export const ROLES = ["viewer", "user", "editor"] as const;
 
+/** Display labels for grantable sharing roles. */
 export const GRANT_ROLE_LABELS: Record<GrantRole, string> = {
   viewer: "Viewer",
   user: "User",
   editor: "Editor",
 };
 
+/** Supported permission actions checked against {@link POLICY}. */
 export const ACTIONS = ["read", "use", "update", "delete", "share"] as const;
 
+/** Shareable entity kinds governed by the permission matrix. */
 export const RESOURCE_KINDS = [
   "chat",
   "project",
@@ -31,6 +34,7 @@ export const RESOURCE_KINDS = [
   "skill",
 ] as const;
 
+/** Numeric ordering for comparing role privilege levels. */
 export const ROLE_RANK: Record<Role, number> = {
   viewer: 1,
   user: 2,
@@ -41,6 +45,7 @@ export const ROLE_RANK: Record<Role, number> = {
 /** Maximum share mutations per user per minute (email lookup is an enumeration oracle). */
 export const SHARE_RATE_LIMIT_PER_MINUTE = 20;
 
+/** Default minimum role required for each permission action. */
 const ACTION_MIN_ROLE: Record<Action, Role> = {
   read: "viewer",
   use: "user",
@@ -57,6 +62,7 @@ export const POLICY = Object.fromEntries(
   RESOURCE_KINDS.map((kind) => [kind, ACTION_MIN_ROLE]),
 ) as Record<ResourceKind, Record<Action, Role>>;
 
+/** Drizzle insert row shapes keyed by shareable resource kind. */
 interface InsertRow {
   chat: typeof chat.$inferInsert;
   project: typeof project.$inferInsert;

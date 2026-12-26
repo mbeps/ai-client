@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { Env } from "@/types/config/env";
 
+/**
+ * Builds a Zod schema for a positive integer environment variable with a fallback default.
+ *
+ * @param defaultValue - Value used when the env var is empty or undefined
+ * @param min - Minimum allowed integer value (defaults to `1`)
+ * @returns Zod schema coercing and validating the integer
+ */
 function positiveIntEnv(defaultValue: number, min = 1) {
   return z.preprocess(
     (v) => (v === "" || v === undefined ? defaultValue : v),
@@ -11,8 +18,12 @@ function positiveIntEnv(defaultValue: number, min = 1) {
   );
 }
 
+/** Maps empty strings to `undefined` so optional env vars validate cleanly. */
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
+/**
+ * Builds a Zod schema for an optional URL environment variable, treating empty strings as unset.
+ */
 function optionalUrlEnv() {
   return z.preprocess(emptyToUndefined, z.url().optional());
 }
