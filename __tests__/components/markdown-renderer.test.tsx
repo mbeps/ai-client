@@ -49,9 +49,19 @@ describe("MarkdownRenderer XSS sanitisation", () => {
 });
 
 describe("MarkdownRenderer rich content survives sanitisation", () => {
-  it("renders KaTeX math", () => {
-    const { container } = render(<MarkdownRenderer content="$E=mc^2$" />);
-    expect(container.querySelectorAll(".katex").length).toBeGreaterThan(0);
+  it("recovers as streamed math goes from incomplete to invalid to valid", () => {
+    const { container, rerender } = render(
+      <MarkdownRenderer content={"Before $\\frac{"} />,
+    );
+    expect(container.querySelector(".katex")).toBeNull();
+    expect(container).toHaveTextContent("Before");
+
+    rerender(<MarkdownRenderer content={"Before $\\frac{1}$ after."} />);
+    expect(container).toHaveTextContent("after.");
+
+    rerender(<MarkdownRenderer content={"Before $\\frac{1}{2}$ after.\n\n$$\nx^2\n$$"} />);
+    expect(container.querySelectorAll(".katex")).toHaveLength(2);
+    expect(container.querySelector(".katex-display")).not.toBeNull();
   });
 
   it("renders GFM tables", () => {
@@ -240,7 +250,7 @@ describe("MarkdownRenderer Mermaid diagrams", () => {
       } as any);
 
     const { container } = render(
-      <MarkdownRenderer content={"```mermaid\ngraph TD\nA-->B\n```"} />,
+      <MarkdownRenderer content={"$E=mc^2$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n```text\n$literal$\n```"} />,
     );
 
     await act(async () => {
@@ -250,6 +260,8 @@ describe("MarkdownRenderer Mermaid diagrams", () => {
     expect(
       container.querySelector('[data-testid="mermaid-svg"]'),
     ).not.toBeNull();
+    expect(container.querySelectorAll(".katex")).toHaveLength(1);
+    expect(screen.getByText("$literal$")).toBeInTheDocument();
     spy.mockRestore();
   });
 
