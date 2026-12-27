@@ -1,8 +1,49 @@
 import * as xlsx from "xlsx";
 import { describe, expect, it } from "vitest";
 import { buildSpreadsheetWorkbook } from "@/lib/artifacts/build-spreadsheet-workbook";
+import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
 
 describe("buildSpreadsheetWorkbook", () => {
+  it.each([["CSV", ","], ["TSV", "\t"]])(
+    "preserves legacy %s cell values in preview and reopened export",
+    (_format, separator) => {
+      const headings = [
+        "Time", "Timestamp", "Error", "Formula", "Number", "Boolean",
+        "Summer", "Winter", "Slash date", "Date and time",
+        "Hour", "Short time", "Zoned timestamp", "Named date", "Invalid date", "Month first", "Unknown month",
+      ];
+      const values = [
+        "12:30:00", "2026-12-24T07:42:00Z", "#N/A", "=1+2", "30", "TRUE",
+        '"2025-06-01"', "2025-12-01", "6/1/25", "2025-06-01 12:30:00",
+        "5 PM", "12:5", "2025-06-01 12:34:56Z", "01-Jun-2025", "31-Feb-2025", "Jun 1 2025", "01-Abc-2025",
+      ];
+      const summerOffset = new Date("2025-06-01").getTimezoneOffset() / 1440;
+      const winterOffset = new Date("2025-12-01").getTimezoneOffset() / 1440;
+      const expected = [
+        headings,
+        ["12:30:00", "2026-12-24T07:42:00Z", "#N/A", null, 30, true,
+          45809 - summerOffset, 45992 - winterOffset, 45809, 45809 + 12.5 / 24,
+          "5 PM", "12:5", "2025-06-01 12:34:56Z", 45809, "31-Feb-2025", 45809, "01-Abc-2025"],
+      ];
+      const workbook = buildSpreadsheetWorkbook(
+        xlsx,
+        `${headings.join(separator)}\n${values.join(separator)}\n`,
+      );
+      const reopened = xlsx.read(
+        xlsx.write(workbook, { type: "buffer", bookType: "xlsx" }),
+        { type: "buffer" },
+      );
+
+      for (const book of [workbook, reopened]) {
+        const sheet = book.Sheets[book.SheetNames[0]];
+        expect(JSON.parse(JSON.stringify(xlsx.utils.sheet_to_json(sheet, {
+          header: 1,
+        })))).toEqual(expected);
+      }
+      expect(reopened.Sheets[reopened.SheetNames[0]].D2?.f).toBeUndefined();
+    },
+  );
+
   it("tolerates malformed rows in array and object sheets", () => {
     const wb = buildSpreadsheetWorkbook(xlsx, JSON.stringify({ sheets: [
       { name: "Array", data: [["header"], null, ["value"]] },
@@ -10,6 +51,40 @@ describe("buildSpreadsheetWorkbook", () => {
     ] }));
     expect(xlsx.utils.sheet_to_json(wb.Sheets.Array, { header: 1, blankrows: true })).toEqual([["header"], [], ["value"]]);
     expect(xlsx.utils.sheet_to_json(wb.Sheets.Objects)).toEqual([{ name: "Alice" }]);
+  });
+
+  it("keeps malformed sheets empty, assigns unique fallback names, and ignores unsupported JSON", () => {
+    const book = buildSpreadsheetWorkbook(xlsx, JSON.stringify({
+      sheets: [{ name: "Sheet2", data: [] }, null, { name: " ", data: null }],
+    }));
+    expect(book.SheetNames).toEqual(["Sheet2", "Sheet2_2", "Sheet3"]);
+    expect(xlsx.utils.sheet_to_json(book.Sheets.Sheet3)).toEqual([]);
+    expect(buildSpreadsheetWorkbook(xlsx, "null").SheetNames).toEqual([]);
+  });
+
+  it("does not normalise non-delimited spreadsheet content", () => {
+    const workbook = buildSpreadsheetWorkbook(
+      xlsx,
+      "<table><tr><td>Count</td></tr><tr><td>42</td></tr></table>",
+    );
+    expect(workbook.bookType).toBe("html");
+    expect(workbook.Sheets[workbook.SheetNames[0]].A2.v).toBe(42);
+  });
+
+  it("visits only populated cells without rewriting unrelated data", () => {
+    const sheet: xlsx.WorkSheet = {
+      "!ref": "A1:XFD1048576",
+      A1: { t: "n", v: 42 },
+      B1: { t: "n", v: 45718, w: "2025-02-30" },
+      XFD1048576: { t: "e", v: 42, w: "#N/A" },
+    };
+    normaliseDelimitedSheet(xlsx.utils.book_new(), sheet);
+    expect(sheet).toEqual({
+      "!ref": "A1:XFD1048576",
+      A1: { t: "n", v: 42 },
+      B1: { t: "n", v: 45718, w: "2025-02-30" },
+      XFD1048576: { t: "s", v: "#N/A" },
+    });
   });
   it("builds multi-sheet workbook from AOA with {v} cell objects and sanitizes/dedupes <=31-char sheet names", () => {
     const longPrefix = "VeryLongDepartmentFinancialSummary";

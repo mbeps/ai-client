@@ -37,6 +37,7 @@ vi.mock("@/lib/storage/download-object", () => ({
   downloadObject: downloadObjectMock,
 }));
 
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as xlsx from "xlsx";
 import { getAttachmentArtifact } from "@/actions/attachments/get-attachment-artifact";
@@ -83,6 +84,50 @@ describe("getAttachmentArtifact action", () => {
     const parsed = JSON.parse(result.content);
     expect(parsed.sheets).toHaveLength(1);
     expect(parsed.sheets[0].name).toBe("Sheet1");
+  });
+
+  it.each(["xlsx", "xlsm", "xls", "ods"])(
+    "previews fixed multi-sheet %s workbooks with blanks, dates and cached values",
+    async (extension) => {
+      const name = `inventory.${extension}`;
+      chainable.where.mockResolvedValueOnce([
+        { id: VALID_UUID, userId: "user-1", key: name, name, mimeType: "application/octet-stream" },
+      ]);
+      // These fixtures were written with SheetJS 0.18.5, not the current parser.
+      downloadObjectMock.mockResolvedValueOnce(
+        readFileSync(`__tests__/fixtures/workbooks/${name}`),
+      );
+
+      const result = await getAttachmentArtifact(VALID_UUID);
+
+      expect(downloadObjectMock).toHaveBeenCalledWith(name, { maxBytes: 10 * 1024 * 1024 });
+      expect(result).toEqual({ ok: true, value: {
+        id: VALID_UUID,
+        type: "spreadsheet",
+        title: name,
+        content: JSON.stringify({ sheets: [
+          { name: "Inventory", data: [["Name", "Blank", "Date", "Cached total"], ["Alpha", null, 45809, 3]] },
+          { name: "Summary", data: [["Name", "Value"], ["Beta", false]] },
+        ] }),
+      } });
+    },
+  );
+
+  it("preserves CSV buffer values when recognized by MIME type", async () => {
+    const name = "inventory";
+    chainable.where.mockResolvedValueOnce([
+      { id: VALID_UUID, userId: "user-1", key: name, name, mimeType: "text/csv; charset=utf-8" },
+    ]);
+    downloadObjectMock.mockResolvedValueOnce(Buffer.from("Time,Error,Formula,Count\n5 PM,#N/A,=1+2,30"));
+
+    const result = await getAttachmentArtifact(VALID_UUID);
+
+    expect(result).toEqual({ ok: true, value: expect.objectContaining({
+      type: "spreadsheet",
+      content: JSON.stringify({ sheets: [
+        { name: "Sheet1", data: [["Time", "Error", "Formula", "Count"], ["5 PM", "#N/A", null, 30]] },
+      ] }),
+    }) });
   });
 
   it("successfully retrieves markdown document attachment", async () => {

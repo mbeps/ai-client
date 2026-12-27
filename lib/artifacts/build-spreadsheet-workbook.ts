@@ -1,4 +1,5 @@
 import type * as XlsxNamespace from "xlsx";
+import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
 
 /**
  * Type alias for the dynamically imported `xlsx` namespace.
@@ -160,6 +161,10 @@ export function buildSpreadsheetWorkbook(
 
     return workbook;
   } catch {
-    return xlsx.read(content, { type: "string" });
+    const parsedWorkbook = xlsx.read(content, { type: "string" });
+    for (const sheet of Object.values(parsedWorkbook.Sheets)) {
+      normaliseDelimitedSheet(parsedWorkbook, sheet);
+    }
+    return parsedWorkbook;
   }
 }
