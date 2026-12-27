@@ -144,4 +144,21 @@ describe("SidebarTabs", () => {
     fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("sets tabindex=0 on the active tab and -1 on inactive tabs on initial render (C10-02)", () => {
+    render(
+      <SidebarTabs value="defaults" onValueChange={vi.fn()}>
+        <SidebarTabsList items={ITEMS} />
+      </SidebarTabs>,
+    );
+
+    expect(screen.getByRole("tab", { name: "Defaults" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+  });
 });

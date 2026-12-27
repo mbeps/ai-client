@@ -223,10 +223,10 @@ describe("ModelTable", () => {
     );
 
     const table = tableContainer?.querySelector("table");
-    expect(table).toHaveClass("w-full", "min-w-[620px]", "table-fixed");
+    expect(table).toHaveClass("w-full", "table-fixed");
 
     const actionsHeader = screen.getByRole("columnheader", { name: "Actions" });
-    expect(actionsHeader).toHaveClass("w-[120px]");
+    expect(actionsHeader).toHaveClass("w-[104px]");
 
     const selectAll = screen.getByRole("checkbox", { name: "Select all" });
     await user.click(selectAll);

@@ -244,7 +244,8 @@ export function DocumentList({
                 }
                 title={doc.name}
                 description="Document details"
-                tooltip={`Details`}
+                tooltip="Details"
+                tooltipSide="left"
               >
                 <DocumentDetailsContent doc={doc} />
               </ResponsiveDetails>

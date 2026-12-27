@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { WORKFLOW_NODE_TYPES } from "@/components/workflows/canvas/node-types";
 import {
   applyReactFlowNodesChanges,
+  findFreeNodePosition,
   mapConnectedEdges,
   toReactFlowEdges,
   toReactFlowNodes,
@@ -121,15 +122,11 @@ function useWorkflowCanvasHandlers(params: {
   };
 
   const getDropPosition = () => {
-    const offset = (nodes.length % 5) * 28;
     const center = instance.screenToFlowPosition({
       x: typeof window !== "undefined" ? window.innerWidth / 2 : 400,
       y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
     });
-    return {
-      x: Math.round(center.x + offset),
-      y: Math.round(center.y + offset),
-    };
+    return findFreeNodePosition(center, nodes, measuredRef.current);
   };
 
   const handleAddNode = (type: WorkflowNodeType) => {

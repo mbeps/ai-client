@@ -72,6 +72,12 @@ export default function AgentsPage() {
     }),
   );
 
+  const hasSharedAgents = agents.some((a) => Boolean(a.access));
+  const emptyStateMessage =
+    scope === "shared" && !hasSharedAgents && filterTab === "all"
+      ? "No agents have been shared with you yet."
+      : "No agents match the current filter.";
+
   return (
     <ResourceListPage
       icon={<Bot className="text-primary h-8 w-8" />}
@@ -79,7 +85,7 @@ export default function AgentsPage() {
       description="Unified AI personas for direct chats and delegated Layer-2 subagent tasks."
       items={agents}
       renderCard={(agent) => <AgentCard agent={agent} />}
-      emptyStateMessage="No agents match the current filter."
+      emptyStateMessage={emptyStateMessage}
       searchPlaceholder="Search agents..."
       isLoading={isLoading && agents.length === 0}
       extraFilters={
@@ -93,7 +99,7 @@ export default function AgentsPage() {
             value={filterTab}
             onValueChange={(v) => setFilterTab(v as AgentFilterTab)}
           >
-            <TabsList className="max-md:max-w-full max-md:justify-start max-md:overflow-x-auto">
+            <TabsList className="max-md:h-auto max-md:max-w-full max-md:flex-wrap max-md:justify-start">
               <TabsTrigger value="all">All</TabsTrigger>
               <TabsTrigger value="my">My Agents</TabsTrigger>
               <TabsTrigger value="orchestrators">Orchestrators</TabsTrigger>

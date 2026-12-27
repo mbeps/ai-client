@@ -15,7 +15,7 @@ export function WorkflowRunPreviewContent({
   selectedNodeId,
 }: WorkflowRunPreviewPaneProps) {
   return (
-    <div className="relative h-full overflow-hidden">
+    <div className="relative h-full w-full min-w-0 overflow-hidden">
       {isLoadingArtifact ? (
         <div className="bg-muted/5 text-muted-foreground flex h-full flex-col items-center justify-center gap-4 p-12 text-center">
           <Loader2 className="text-primary h-8 w-8 animate-spin" />
@@ -59,7 +59,7 @@ export function WorkflowRunPreviewPane(props: WorkflowRunPreviewPaneProps) {
       <ResizablePanel
         defaultSize={50}
         minSize={30}
-        className="bg-card hidden lg:block"
+        className="bg-card hidden min-w-0 overflow-hidden lg:block"
       >
         <WorkflowRunPreviewContent {...props} />
       </ResizablePanel>

@@ -225,10 +225,10 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
       </div>
 
       <div className="w-full overflow-hidden rounded-md border">
-        <Table className="w-full min-w-[620px] table-fixed">
+        <Table className="w-full table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[40px]">
+              <TableHead className="w-[34px] px-2">
                 <Checkbox
                   checked={
                     filteredModels.length > 0 &&
@@ -238,16 +238,18 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
                   aria-label="Select all"
                 />
               </TableHead>
-              <TableHead className="max-w-[260px] md:max-w-[320px]">
+              <TableHead className="max-w-[260px] px-2 md:max-w-[320px]">
                 Model
               </TableHead>
               <TableHead className="hidden w-[120px] 2xl:table-cell">
                 Provider
               </TableHead>
-              <TableHead className="w-[104px]">Type</TableHead>
-              <TableHead className="w-[116px]">Capabilities</TableHead>
-              <TableHead className="w-[80px]">Context</TableHead>
-              <TableHead className="w-[120px] text-right">Actions</TableHead>
+              <TableHead className="w-[90px] px-2">Type</TableHead>
+              <TableHead className="w-[92px] px-2">Capabilities</TableHead>
+              <TableHead className="w-[68px] px-2">Context</TableHead>
+              <TableHead className="w-[104px] px-2 text-right">
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -9,6 +9,76 @@ import type {
 } from "@/types/workflows/workflow";
 
 const HANDLE_LABELS = new Set(["true", "false", "body", "done"]);
+const DEFAULT_NODE_WIDTH = 260;
+const DEFAULT_NODE_HEIGHT = 120;
+const NODE_SPACING = 32;
+
+/**
+ * Returns whether two axis-aligned rectangles overlap with a minimum spacing buffer.
+ */
+function rectsOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return (
+    a.x < b.x + b.width + NODE_SPACING &&
+    a.x + a.width + NODE_SPACING > b.x &&
+    a.y < b.y + b.height + NODE_SPACING &&
+    a.y + a.height + NODE_SPACING > b.y
+  );
+}
+
+/**
+ * Finds a deterministic free flow-coordinate position near `center` that does not
+ * overlap any existing node rectangle.
+ */
+export function findFreeNodePosition(
+  center: { x: number; y: number },
+  nodes: readonly WorkflowNode[],
+  measuredMap: ReadonlyMap<string, { width?: number; height?: number }>,
+): { x: number; y: number } {
+  const occupied = nodes.map((node) => {
+    const measured = measuredMap.get(node.id);
+    return {
+      x: node.position.x,
+      y: node.position.y,
+      width: measured?.width ?? DEFAULT_NODE_WIDTH,
+      height: measured?.height ?? DEFAULT_NODE_HEIGHT,
+    };
+  });
+
+  const baseX = Math.round(center.x);
+  const baseY = Math.round(center.y);
+  const stepX = DEFAULT_NODE_WIDTH + NODE_SPACING;
+  const stepY = DEFAULT_NODE_HEIGHT + NODE_SPACING;
+
+  for (let row = 0; row < 20; row++) {
+    for (let col = 0; col <= row; col++) {
+      const candidate = {
+        x: baseX + col * stepX,
+        y: baseY + row * stepY,
+        width: DEFAULT_NODE_WIDTH,
+        height: DEFAULT_NODE_HEIGHT,
+      };
+      if (!occupied.some((rect) => rectsOverlap(candidate, rect))) {
+        return { x: candidate.x, y: candidate.y };
+      }
+      if (col < row) {
+        const alt = {
+          x: baseX + row * stepX,
+          y: baseY + col * stepY,
+          width: DEFAULT_NODE_WIDTH,
+          height: DEFAULT_NODE_HEIGHT,
+        };
+        if (!occupied.some((rect) => rectsOverlap(alt, rect))) {
+          return { x: alt.x, y: alt.y };
+        }
+      }
+    }
+  }
+
+  return { x: baseX, y: baseY + occupied.length * stepY };
+}
 
 /**
  * Maps a persisted workflow node run state to the visual status shown on the canvas.

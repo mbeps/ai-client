@@ -16,7 +16,7 @@ import type { ResourceScope } from "@/types/sharing/resource-scope";
  * Visual DAG Workflows directory page listing all accessible (owned and shared) workflows.
  */
 export default async function WorkflowsPage(props?: {
-  searchParams?: Promise<{ runId?: string; scope?: string }>;
+  searchParams?: Promise<{ runId?: string; scope?: string; q?: string }>;
 }) {
   const searchParams = await props?.searchParams;
   if (searchParams?.runId) {
@@ -35,16 +35,25 @@ export default async function WorkflowsPage(props?: {
     searchParams?.scope === "mine" || searchParams?.scope === "shared"
       ? searchParams.scope
       : "all";
+  const rawQuery = typeof searchParams?.q === "string" ? searchParams.q : "";
+  const normalizedQuery = rawQuery.trim().toLowerCase();
 
   const res = await listWorkflows();
   const allWorkflows = res.ok ? res.value : [];
-  const workflows = allWorkflows.filter((wf) =>
+  const scopedWorkflows = allWorkflows.filter((wf) =>
     scope === "mine"
       ? !wf.access
       : scope === "shared"
         ? Boolean(wf.access)
         : true,
   );
+  const workflows = normalizedQuery
+    ? scopedWorkflows.filter((wf) =>
+        wf.name.toLowerCase().includes(normalizedQuery),
+      )
+    : scopedWorkflows;
+
+  const isSharedEmpty = scope === "shared" && !normalizedQuery;
 
   return (
     <PageContainer className="space-y-6">
@@ -84,7 +93,7 @@ export default async function WorkflowsPage(props?: {
         </div>
       ) : (
         <>
-          <WorkflowScopeFilter value={scope} />
+          <WorkflowScopeFilter value={scope} query={rawQuery} />
 
           <div className="grid grid-cols-1 gap-4">
             {workflows.map((wf) => (
@@ -97,15 +106,25 @@ export default async function WorkflowsPage(props?: {
               <div className="bg-muted rounded-full p-4">
                 <Workflow className="text-muted-foreground h-8 w-8" />
               </div>
-              <h2 className="mt-4 text-xl font-semibold">No workflows found</h2>
-              <p className="text-muted-foreground mt-2">
-                Get started by designing your first visual DAG workflow.
-              </p>
-              <Button className="mt-6" asChild>
-                <Link href={ROUTES.WORKFLOWS.AUTOMATIONS.new}>
-                  <Plus className="mr-2 h-4 w-4" /> Create Workflow
-                </Link>
-              </Button>
+              <h2 className="mt-4 text-xl font-semibold">
+                {normalizedQuery
+                  ? "No workflows match your search"
+                  : isSharedEmpty
+                    ? "No workflows have been shared with you yet."
+                    : "No workflows found"}
+              </h2>
+              {!isSharedEmpty && !normalizedQuery && (
+                <>
+                  <p className="text-muted-foreground mt-2">
+                    Get started by designing your first visual DAG workflow.
+                  </p>
+                  <Button className="mt-6" asChild>
+                    <Link href={ROUTES.WORKFLOWS.AUTOMATIONS.new}>
+                      <Plus className="mr-2 h-4 w-4" /> Create Workflow
+                    </Link>
+                  </Button>
+                </>
+              )}
             </div>
           )}
         </>

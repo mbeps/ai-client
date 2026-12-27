@@ -34,6 +34,12 @@ export default function ProjectsPage() {
     }),
   );
 
+  const hasSharedProjects = projects.some((p) => Boolean(p.access));
+  const emptyStateMessage =
+    scope === "shared" && !hasSharedProjects
+      ? "No projects have been shared with you yet."
+      : "No projects yet. Create one to group chats with a shared system prompt.";
+
   return (
     <ResourceListPage
       icon={<FolderOpen className="text-primary h-8 w-8" />}
@@ -41,7 +47,7 @@ export default function ProjectsPage() {
       description="Manage your workspaces and context boundaries."
       items={projects}
       renderCard={(project) => <ProjectCard project={project} />}
-      emptyStateMessage="No projects yet. Create one to group chats with a shared system prompt."
+      emptyStateMessage={emptyStateMessage}
       searchPlaceholder="Search projects..."
       isLoading={isLoading && projects.length === 0}
       extraFilters={
