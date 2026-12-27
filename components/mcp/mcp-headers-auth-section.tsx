@@ -128,9 +128,12 @@ function serializeHeaders(
 }
 
 /**
- * Renders API key input, clear-headers toggle for installed servers, and advanced custom header pairs.
+ * Renders API key input, saved-header controls, and advanced custom header pairs.
+ * When saved headers are indicated, the guidance explains that blank fields keep
+ * them unless clearing is selected; an API key or complete header pair replaces the set.
  *
  * @template T - React Hook Form field values type
+ * @param props - Form bindings and display options for the authentication fields.
  * @author Maruf Bepary
  */
 export function McpHeadersAuthSection<T extends FieldValues>({

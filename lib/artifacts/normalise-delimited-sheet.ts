@@ -38,8 +38,14 @@ function isLegacyTimeText(text: string): boolean {
 }
 
 /**
- * Restores legacy values in place, once per freshly parsed delimited sheet.
- * SheetJS 0.20.3 keeps input text in `w` for these sheets only.
+ * Restores cell values changed when SheetJS parses delimited text.
+ * Uses displayed text to correct inferred time, timestamp, error, and named-month
+ * date cells, and applies the previous timezone adjustment for date-only ISO values.
+ * Mutates the sheet. Does nothing when workbook metadata identifies a workbook file.
+ * Formula cells are removed because delimited formulas have no cached result.
+ *
+ * @param workbook - Parsed workbook metadata; workbook files are left unchanged.
+ * @param sheet - Parsed delimited worksheet to update.
  */
 export function normaliseDelimitedSheet(
   workbook: WorkBook,
