@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PROMPTS } from "@/config/prompts";
+import { clearAllInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
 
 // ── mock inngest/react useRealtime ──────────────────────────────────────────
 const realtimeState = vi.hoisted(() => ({
@@ -138,6 +139,8 @@ import { useStreamResponse } from "@/hooks/chat/use-stream-response";
 const originalFetch = global.fetch;
 
 beforeEach(() => {
+  // Unmount preserves snapshots for rejoin, but independent tests reuse chat IDs.
+  clearAllInflightState();
   vi.clearAllMocks();
   realtimeState.config = null;
   realtimeState.connectionStatus = "open";

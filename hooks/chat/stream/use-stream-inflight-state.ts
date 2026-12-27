@@ -23,7 +23,6 @@ const latestInflightSnapshots = new Map<string, InflightStreamPayload>();
  * Avoids dropping the prefix if a live delta arrived before mount-time restoration finished.
  */
 function mergeStreamText(cached: string, current: string): string {
-  if (!cached) return current;
   if (!current) return cached;
   if (current.startsWith(cached) || current.includes(cached)) return current;
   if (cached.startsWith(current)) return cached;
