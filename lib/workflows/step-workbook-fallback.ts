@@ -1,6 +1,9 @@
 import type { ToolExecutionOptions, ToolSet } from "ai";
 import * as xlsx from "xlsx";
 import { MAX_SPREADSHEET_SIZE_BYTES } from "@/config/attachments";
+import { isDelimitedSpreadsheet } from "@/lib/artifacts/is-delimited-spreadsheet";
+import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
+import { getExtension } from "@/lib/attachments/get-extension";
 import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { resolveDownloadToolName } from "@/lib/attachments/resolve-download-tool-name";
 import { getLogger } from "@/lib/logger";
@@ -29,21 +32,26 @@ function extractPersistedFileRef(raw: unknown): PersistedToolFileRef | null {
 
 /** Builds a fallback workbook artifact from persisted spreadsheet tool outputs. */
 async function buildWorkbookFallbackArtifact(
-  s3Key: string,
+  attachment: Attachment,
   stepIndex: number,
   stepName: string,
-  attachmentName: string,
   abortSignal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const buf = await downloadObject(s3Key, {
+    const buf = await downloadObject(attachment.key, {
       maxBytes: MAX_SPREADSHEET_SIZE_BYTES,
       signal: abortSignal,
     });
     assertZipBufferWithinBounds(buf);
     const wb = xlsx.read(buf, { type: "buffer" });
+    const isDelimited = isDelimitedSpreadsheet(
+      getExtension(attachment.name),
+      attachment.mimeType.toLowerCase(),
+    );
     const sheets = wb.SheetNames.map((name) => {
-      const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
+      const sheet = wb.Sheets[name];
+      if (isDelimited) normaliseDelimitedSheet(wb, sheet);
+      const rawData = xlsx.utils.sheet_to_json(sheet, {
         header: 1,
       }) as unknown[][];
       return { name, data: rawData.slice(0, 500) };
@@ -51,7 +59,7 @@ async function buildWorkbookFallbackArtifact(
     return {
       id: `step-${stepIndex}-wb`,
       type: "spreadsheet",
-      title: `${stepName} - ${attachmentName}`,
+      title: `${stepName} - ${attachment.name}`,
       content: JSON.stringify({ sheets }),
       messageId: `step-${stepIndex}`,
     };
@@ -157,10 +165,9 @@ export async function applyDownloadFallbackIfMutated(
     const fallbackArtifact = params.artifact
       ? null
       : await buildWorkbookFallbackArtifact(
-          ref.key,
+          attachmentRow,
           params.stepIndex,
           params.stepName,
-          attachmentRow.name,
           params.abortSignal,
         );
 

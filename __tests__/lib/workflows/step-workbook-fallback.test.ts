@@ -154,6 +154,27 @@ describe("applyDownloadFallbackIfMutated", () => {
     expect(result?.currentOutputIds).toEqual(["att-0", "att-1"]);
   });
 
+  it("preserves TSV values in a persisted fallback and forwards cancellation", async () => {
+    const abortSignal = new AbortController().signal;
+    const execute = vi.fn().mockResolvedValue(
+      makePersistedRef({ filename: "report.tsv", mimeType: "application/octet-stream" }),
+    );
+    mockDownloadObject.mockResolvedValueOnce(Buffer.from("Time\tError\tCount\n2025-06-01 12:34:56Z\t#N/A\t30"));
+    const result = await applyDownloadFallbackIfMutated(
+      makeBaseParams({ abortSignal, runMcpTools: { download_file: { execute } } }),
+    );
+
+    expect(execute).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ abortSignal }));
+    expect(mockDownloadObject).toHaveBeenCalledWith(expect.any(String), {
+      maxBytes: 50 * 1024 * 1024,
+      signal: abortSignal,
+    });
+    expect(result?.artifact?.content).toBe(JSON.stringify({ sheets: [
+      { name: "Sheet1", data: [["Time", "Error", "Count"], ["2025-06-01 12:34:56Z", "#N/A", 30]] },
+    ] }));
+    expect(result?.stepOutputAttachmentId).toBe("att-1");
+  });
+
   it("returns null when download tool does not return a valid PersistedToolFileRef", async () => {
     expect(
       await applyDownloadFallbackIfMutated(

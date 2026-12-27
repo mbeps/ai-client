@@ -7,7 +7,7 @@ describe("HeaderPairsEditor", () => {
   it("renders empty state message when no pairs exist", () => {
     render(<HeaderPairsEditor pairs={[]} onChange={vi.fn()} />);
     expect(
-      screen.getByText(/no additional headers configured/i),
+      screen.getByText("No additional headers entered."),
     ).toBeDefined();
   });
 
@@ -40,7 +40,8 @@ describe("HeaderPairsEditor", () => {
 
   it("calls onChange with updated key when header name input changes", () => {
     const onChange = vi.fn();
-    const pairs: HeaderPair[] = [{ id: "1", key: "X-Key", value: "val" }];
+    const untouched = { id: "2", key: "X-Other", value: "other" };
+    const pairs: HeaderPair[] = [{ id: "1", key: "X-Key", value: "val" }, untouched];
     render(<HeaderPairsEditor pairs={pairs} onChange={onChange} />);
 
     const keyInput = screen.getByLabelText("Header Name 1");
@@ -48,6 +49,7 @@ describe("HeaderPairsEditor", () => {
 
     expect(onChange).toHaveBeenCalledWith([
       { id: "1", key: "X-Updated-Key", value: "val" },
+      untouched,
     ]);
   });
 

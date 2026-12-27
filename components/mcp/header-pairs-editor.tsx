@@ -70,7 +70,7 @@ export function HeaderPairsEditor({
 
       {pairs.length === 0 ? (
         <p className="text-muted-foreground/80 py-1 text-xs italic">
-          No additional headers configured.
+          No additional headers entered.
         </p>
       ) : (
         <div className="space-y-2">

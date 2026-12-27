@@ -1,6 +1,8 @@
 "use server";
 
 import * as xlsx from "xlsx";
+import { isDelimitedSpreadsheet } from "@/lib/artifacts/is-delimited-spreadsheet";
+import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 import { getExtension } from "@/lib/attachments/get-extension";
 import { AppException } from "@/lib/error/app-exception";
@@ -76,10 +78,11 @@ const MAX_SPREADSHEET_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
  * Parses binary spreadsheet buffer into JSON artifact representation.
  *
  * @param buffer - File content buffer
+ * @param isDelimited - Whether the attachment metadata identifies CSV or TSV
  * @returns Serialized JSON string containing sheet data
  * @author Maruf Bepary
  */
-function parseSpreadsheetContent(buffer: Buffer): string {
+function parseSpreadsheetContent(buffer: Buffer, isDelimited: boolean): string {
   assertZipBufferWithinBounds(buffer, {
     maxEntries: MAX_ZIP_ENTRIES,
     maxUncompressedBytes: MAX_SPREADSHEET_UNCOMPRESSED_BYTES,
@@ -93,7 +96,9 @@ function parseSpreadsheetContent(buffer: Buffer): string {
       cellHTML: false,
     });
     const sheets: ArtifactSheet[] = wb.SheetNames.slice(0, 20).map((name) => {
-      const rawData = xlsx.utils.sheet_to_json(wb.Sheets[name], {
+      const sheet = wb.Sheets[name];
+      if (isDelimited) normaliseDelimitedSheet(wb, sheet);
+      const rawData = xlsx.utils.sheet_to_json(sheet, {
         header: 1,
       }) as ArtifactSheet["data"];
       return {
@@ -300,7 +305,10 @@ export const getAttachmentArtifact = defineAction(
           id: row.id,
           type: "spreadsheet",
           title: row.name,
-          content: parseSpreadsheetContent(buffer),
+          content: parseSpreadsheetContent(
+            buffer,
+            isDelimitedSpreadsheet(ext, mime),
+          ),
         });
       }
 

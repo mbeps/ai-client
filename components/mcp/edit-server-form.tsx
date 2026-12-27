@@ -108,7 +108,7 @@ export function EditServerForm({ server }: EditServerFormProps) {
         const oauthConfig =
           server.authType === "oauth"
             ? {
-                oauthClientId: data.oauthClientId ?? "",
+                oauthClientId: data.oauthClientId || "",
                 oauthClientSecret: data.oauthClientSecret || undefined,
               }
             : undefined;
@@ -164,7 +164,7 @@ export function EditServerForm({ server }: EditServerFormProps) {
               isOAuthConnecting={isOAuthConnecting}
               isOAuthDisconnecting={isOAuthDisconnecting}
               headerPlaceholder={
-                server.headers ? "Saved — enter new value to update" : undefined
+                server.headers ? "Saved headers hidden" : undefined
               }
               clearHeaders={clearHeaders}
               onClearHeadersChange={setClearHeaders}

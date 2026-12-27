@@ -1,13 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mockWriteFile = vi.hoisted(() => vi.fn());
+const mockRead = vi.hoisted(() => vi.fn<typeof import("xlsx").read>());
 const mockAoaToSheet = vi.hoisted(() => vi.fn(() => ({ mocked: true })));
 
 vi.mock("xlsx", async (importOriginal) => {
   const actual = await importOriginal<typeof import("xlsx")>();
+  mockRead.mockImplementation(actual.read);
   return {
     ...actual,
+    read: mockRead,
     writeFile: mockWriteFile,
     utils: {
       ...actual.utils,
@@ -130,7 +133,7 @@ describe("SpreadsheetView", () => {
   });
 
   it("renders spreadsheet grid for CSV with leading or trailing empty commas", async () => {
-    const csvContent = ",Age,Score,\nAlice,25,95,foo";
+    const csvContent = ",Age,Time,\nAlice,25,12:5,#N/A";
 
     render(
       <SpreadsheetView
@@ -142,6 +145,68 @@ describe("SpreadsheetView", () => {
     expect(await screen.findByText("Age")).toBeInTheDocument();
     expect(screen.queryByText("Empty Spreadsheet")).not.toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
+    expect(screen.getByText("12:5")).toBeInTheDocument();
+    expect(screen.getByText("#N/A")).toBeInTheDocument();
+  });
+
+  it("does not normalise typed values from an HTML workbook fallback", async () => {
+    render(<SpreadsheetView title="HTML workbook" content="<table><tr><td>Count</td></tr><tr><td>42</td></tr></table>" />);
+    expect(await screen.findByRole("cell", { name: "42" })).toBeInTheDocument();
+  });
+
+  it("ignores cancelled parses whether the reader succeeds or throws", async () => {
+    const { rerender } = render(<SpreadsheetView title="Old" content={"First,Second\nold,1"} />);
+    rerender(<SpreadsheetView title="Next" content={"First,Second\nolder,2"} />);
+    mockRead.mockImplementationOnce(() => { throw new Error("Obsolete parse failed"); });
+    rerender(<SpreadsheetView title="Current" content='[["Header"],["Current data"]]' />);
+    await act(async () => { await import("xlsx"); });
+    expect(mockRead).toHaveBeenCalledWith("First,Second\nolder,2", expect.any(Object));
+    expect(screen.getByText("Current data")).toBeInTheDocument();
+    expect(screen.queryByText("older")).not.toBeInTheDocument();
+    expect(screen.queryByText("old")).not.toBeInTheDocument();
+  });
+
+  it("shows the empty notice when the current delimited parse fails", async () => {
+    mockRead.mockImplementationOnce(() => { throw new Error("Unreadable workbook"); });
+    render(<SpreadsheetView title="Unreadable" content={"header,value\nrow,1"} />);
+    expect(await screen.findByText("Empty Spreadsheet")).toBeInTheDocument();
+  });
+
+  it("handles missing object and array cells in displays and search", () => {
+    const content = JSON.stringify({ sheets: [
+      { name: "Arrays", data: [[{ v: "Label" }, "Value"], ["Alpha", { v: null }], ["Beta", { v: 20 }], null] },
+      { name: "Objects", data: [{ " ": "Object value" }, null, {}] },
+      { name: "No columns", data: [[]] },
+      { name: "No keys", data: [null, {}] },
+    ] });
+    render(<SpreadsheetView title="Sparse workbook" content={content} />);
+    expect(screen.getByRole("columnheader", { name: "Label" })).toBeInTheDocument();
+    expect(screen.getByText("20")).toBeInTheDocument();
+    const search = screen.getByPlaceholderText("Search sheet...");
+    fireEvent.change(search, { target: { value: "20" } });
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next sheet" }));
+    expect(screen.getByText("Object value")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Column 1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "No columns" }));
+    expect(screen.getByText("This sheet contains no data.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next sheet" }));
+    expect(screen.getByRole("button", { name: "Next sheet" })).toBeDisabled();
+    expect(screen.getByText("This sheet contains no data.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous sheet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous sheet" }));
+    expect(screen.getByText("Object value")).toBeInTheDocument();
+  });
+
+  it("uses a fallback export name and keeps the preview open after a download failure", async () => {
+    mockWriteFile.mockImplementationOnce(() => { throw new Error("Download unavailable"); });
+    render(<SpreadsheetView title="" content='[["Name"],["Alpha"]]' />);
+    fireEvent.click(screen.getByRole("button", { name: /export xlsx/i }));
+    await waitFor(() => expect(mockWriteFile).toHaveBeenCalledWith(expect.anything(), "spreadsheet.xlsx"));
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
   });
 
   it("renders spreadsheet grid for array of objects with dotted keys", () => {

@@ -25,6 +25,7 @@ import {
   buildSpreadsheetWorkbook,
   normalizeSpreadsheetRows,
 } from "@/lib/artifacts/build-spreadsheet-workbook";
+import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
 import { getLogger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
@@ -167,10 +168,11 @@ function useSpreadsheetData(content: string): {
       try {
         const xlsx = await import("xlsx");
         const workbook = xlsx.read(content, { type: "string" });
-        const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => ({
-          name,
-          data: xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1 }),
-        }));
+        const sheets: ArtifactSheet[] = workbook.SheetNames.map((name) => {
+          const sheet = workbook.Sheets[name];
+          normaliseDelimitedSheet(workbook, sheet);
+          return { name, data: xlsx.utils.sheet_to_json(sheet, { header: 1 }) };
+        });
         if (!cancelled) {
           setCsvResult({ content, data: { sheets } });
         }
@@ -237,7 +239,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
     if (activeSheet.data.length === 0) return { headers: [], rows: [] };
 
     if (isAOA) {
-      const headerRow = (activeSheet.data[0] as unknown[]) || [];
+      const headerRow = activeSheet.data[0] as unknown[];
       const dataRows = activeSheet.data.slice(1);
 
       // Determine max columns across header row and all data rows
