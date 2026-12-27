@@ -100,8 +100,14 @@ function resolveStepDownloadToolName(
 }
 
 /**
- * Executes fallback download when spreadsheet mutations occurred without explicit `manage_artifact` persistence.
- * Relies on the MCP file-persistence wrapper to store the file in S3 and return a `PersistedToolFileRef`.
+ * Uses the step's download tool to persist spreadsheet mutations when explicit
+ * `manage_artifact` persistence was not used.
+ * The MCP persistence wrapper returns a `PersistedToolFileRef` for the stored file.
+ *
+ * @param params - Step context, available tools, and output persistence callback.
+ * @returns Updated output state when a persisted file reference is available. The artifact
+ *   is null if no preview can be built. Returns null when the fallback is ineligible,
+ *   no reference is returned, or a tool operation throws; errors are logged.
  */
 export async function applyDownloadFallbackIfMutated(
   params: ApplyDownloadFallbackParams,
