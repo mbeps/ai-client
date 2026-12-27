@@ -164,7 +164,7 @@ export default function WorkflowRunDetailPage() {
         variant="full"
         scrollable={false}
         padding="none"
-        className="flex h-full flex-col"
+        className="flex h-full w-full min-w-0 flex-col overflow-hidden"
       >
         <WorkflowRunHeader
           workflowId={workflow.id}
@@ -212,7 +212,7 @@ export default function WorkflowRunDetailPage() {
 
         <ResizablePanelGroup
           orientation="horizontal"
-          className="min-h-0 flex-1"
+          className="min-h-0 w-full min-w-0 flex-1 overflow-hidden"
         >
           <ResizablePanel
             defaultSize={50}
