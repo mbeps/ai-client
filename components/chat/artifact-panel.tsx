@@ -272,7 +272,7 @@ export const ArtifactPanel = memo(function ArtifactPanel({
 
   return (
     <div
-      className={`slide-in-from-right animate-in bg-card flex h-full flex-col overflow-hidden border-l shadow-xl transition-all duration-300 md:shadow-none ${
+      className={`slide-in-from-right animate-in bg-card flex h-full min-w-0 flex-col overflow-hidden border-l shadow-xl transition-all duration-300 md:shadow-none ${
         isFullWidth
           ? "relative w-full"
           : "absolute top-0 right-0 z-50 w-full md:relative md:w-[60%] lg:w-[55%] xl:w-[50%]"
@@ -437,8 +437,11 @@ export const ArtifactPanel = memo(function ArtifactPanel({
             </div>
           )}
 
-          <div className="bg-muted/5 relative flex-1 overflow-hidden">
-            <Tabs value={artifact.type} className="flex h-full w-full flex-col">
+          <div className="bg-muted/5 relative min-w-0 flex-1 overflow-hidden">
+            <Tabs
+              value={artifact.type}
+              className="flex h-full w-full min-w-0 flex-col"
+            >
               <TabsList className="hidden">
                 <TabsTrigger value="markdown">Markdown</TabsTrigger>
                 <TabsTrigger value="spreadsheet">Spreadsheet</TabsTrigger>
@@ -506,7 +509,7 @@ export const ArtifactPanel = memo(function ArtifactPanel({
 
               <TabsContent
                 value="spreadsheet"
-                className="m-0 h-full w-full cursor-default border-none p-0 outline-none"
+                className="m-0 h-full w-full min-w-0 cursor-default overflow-hidden border-none p-0 outline-none"
               >
                 {isAttachmentLoading ? (
                   <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-xs">

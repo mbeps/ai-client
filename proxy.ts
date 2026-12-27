@@ -1,12 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { getLogger } from "@/lib/logger";
+import { requireAccess } from "@/lib/permissions/require-access";
 import { isStorageAllowedRoute } from "@/lib/storage/storage-helpers";
 import { isUserStorageFull } from "@/lib/storage/storage-quota";
 
 const log = getLogger(["app", "proxy"]);
+
+const CHAT_DETAIL_RE = /^\/chats\/([^/]+)$/;
+const AGENT_DETAIL_RE = /^\/agents\/([^/]+)$/;
 
 /**
  * Public path prefixes that bypass authentication checks.
@@ -30,16 +36,51 @@ function isPublicPath(pathname: string): boolean {
 }
 
 /**
+ * Checks whether a single-segment `/chats/[id]` or `/agents/[id]` request refers to a
+ * missing or inaccessible record before streaming starts so Next.js can return HTTP 404.
+ */
+async function shouldReturnNotFound(
+  pathname: string,
+  userId: string,
+): Promise<boolean> {
+  const chatMatch = CHAT_DETAIL_RE.exec(pathname);
+  const agentMatch = AGENT_DETAIL_RE.exec(pathname);
+  const match = chatMatch ?? agentMatch;
+  if (!match) return false;
+
+  const decodedId = decodeURIComponent(match[1]);
+  const kind = chatMatch ? "chat" : "agent";
+  if (
+    kind === "agent" &&
+    (decodedId === "new" || getBuiltInAgentById(decodedId))
+  ) {
+    return false;
+  }
+  if (!z.uuid().safeParse(decodedId).success) {
+    return true;
+  }
+
+  const access = await requireAccess(userId, kind, decodedId, "read");
+  return !access.ok;
+}
+
+/**
  * Next.js proxy that enforces server-side authentication on all app routes.
  * Resolves the session from the HTTP-only JWT cookie set by the nextCookies() plugin.
  * Unauthenticated API requests receive 401 JSON; page requests redirect to login.
  *
  * @param request - Incoming Next.js HTTP request to check for valid session cookies
- * @returns Next response forwarding, 401 JSON, or redirecting to login
+ * @returns Next response forwarding, 401 JSON, 400/404 status, or redirecting to login
  * @author Maruf Bepary
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  try {
+    decodeURIComponent(pathname);
+  } catch {
+    return new NextResponse("Bad Request", { status: 400 });
+  }
 
   if (isPublicPath(pathname)) {
     log.debug("Bypassing public path {pathname}", { pathname });
@@ -81,27 +122,42 @@ export async function proxy(request: NextRequest) {
   if (
     request.method === "GET" &&
     !pathname.startsWith(`${ROUTES.API.path}/`) &&
-    pathname !== ROUTES.API.path &&
-    !isStorageAllowedRoute(pathname)
+    pathname !== ROUTES.API.path
   ) {
     try {
-      if (await isUserStorageFull(session.user.id)) {
-        log.debug(
-          "User storage full, redirecting {pathname} to storage settings",
-          { pathname },
-        );
-        return NextResponse.redirect(
-          new URL(ROUTES.SETTINGS.STORAGE.path, request.url),
-        );
+      if (await shouldReturnNotFound(pathname, session.user.id)) {
+        return NextResponse.rewrite(request.url, { status: 404 });
       }
     } catch (err) {
       log.warn(
-        "Failed to check user storage quota in proxy for {pathname}: {error}",
+        "Failed to check resource existence in proxy for {pathname}: {error}",
         {
           pathname,
           error: err instanceof Error ? err.message : String(err),
         },
       );
+    }
+
+    if (!isStorageAllowedRoute(pathname)) {
+      try {
+        if (await isUserStorageFull(session.user.id)) {
+          log.debug(
+            "User storage full, redirecting {pathname} to storage settings",
+            { pathname },
+          );
+          return NextResponse.redirect(
+            new URL(ROUTES.SETTINGS.STORAGE.path, request.url),
+          );
+        }
+      } catch (err) {
+        log.warn(
+          "Failed to check user storage quota in proxy for {pathname}: {error}",
+          {
+            pathname,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+      }
     }
   }
 

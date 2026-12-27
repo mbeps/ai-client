@@ -41,7 +41,7 @@ export function ShareChatDialog({
 
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
         <DrawerContent>
           <DrawerHeader>
             <DrawerTitle>Share chat</DrawerTitle>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Square } from "lucide-react";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { CanvasCard } from "@/components/chat/message/canvas-card";
 import { DownloadCard } from "@/components/chat/message/download-card";
@@ -22,6 +23,7 @@ export function AssistantMessageBody({
   onToggleArtifact,
   createdAt,
   isStreaming = false,
+  isStopped = false,
   uiSnapshots,
 }: AssistantMessageBodyProps) {
   return (
@@ -61,6 +63,15 @@ export function AssistantMessageBody({
         isStreaming={isStreaming}
         uiSnapshots={uiSnapshots}
       />
+      {isStopped && !isStreaming && (
+        <div
+          role="status"
+          className="text-muted-foreground mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs"
+        >
+          <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+          <span>Response cancelled</span>
+        </div>
+      )}
     </>
   );
 }

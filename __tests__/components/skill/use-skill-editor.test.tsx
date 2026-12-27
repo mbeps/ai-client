@@ -13,6 +13,7 @@ const {
   mockPush,
   mockRefresh,
   mockToastSuccess,
+  mockToastInfo,
   mockToastError,
   mockLoadSkills,
   mockUpdateSkill,
@@ -22,6 +23,7 @@ const {
   mockPush: vi.fn(),
   mockRefresh: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockToastInfo: vi.fn(),
   mockToastError: vi.fn(),
   mockLoadSkills: vi.fn().mockResolvedValue(undefined),
   mockUpdateSkill: vi.fn(),
@@ -36,6 +38,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({
   toast: {
     success: mockToastSuccess,
+    info: mockToastInfo,
     error: mockToastError,
   },
 }));
@@ -337,6 +340,10 @@ describe("useSkillEditor", () => {
       result.current.directory.handleDeleteFile("docs/guide-v2.md");
     });
     expect(result.current.directory.selectedFilePath).toBe("SKILL.md");
+    expect(mockToastInfo).toHaveBeenCalledWith(
+      "Pending deletion — Save Changes to apply",
+    );
+    expect(result.current.isDirty).toBe(true);
 
     act(() => {
       result.current.directory.setSelectedFilePath("bin/exec.sh");

@@ -112,6 +112,7 @@ export function SidebarTabsList({
           <TabsTrigger
             key={value}
             value={value}
+            tabIndex={value === selection.value ? 0 : -1}
             className={cn(
               "hover:bg-muted/30 data-[state=active]:border-primary data-[state=active]:bg-muted/50 data-[state=active]:text-primary h-auto justify-start rounded-none border-0 border-l-2 border-transparent px-4 py-3 text-left font-sans font-medium whitespace-normal transition-all data-[state=active]:shadow-none",
               className,

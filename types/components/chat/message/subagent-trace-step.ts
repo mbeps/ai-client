@@ -9,7 +9,7 @@ export interface SubagentTraceStepProps {
   taskBrief: string;
   inputData?: string;
   result?: unknown;
-  state: "running" | "done" | "error";
+  state: "running" | "done" | "error" | "denied";
   messageId?: string;
   chatId?: string;
   onOpenScratchpad?: (messageId: string, chatId?: string) => void;

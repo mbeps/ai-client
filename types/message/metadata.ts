@@ -68,6 +68,7 @@ export type ParsedMessageMetadata = {
   reasoningEffort?: ReasoningEffort;
   usage: MessageUsage | null;
   finishReason: string | null;
+  stopped?: boolean;
   durationMs: number | null;
   subagentsEnabled?: boolean;
   subagentModelId?: string;

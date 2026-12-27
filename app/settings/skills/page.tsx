@@ -49,7 +49,13 @@ export default function SkillsPage() {
       items={skills}
       columns={2}
       renderCard={(skill) => <SkillCard skill={skill} />}
-      emptyStateMessage="No skills configured yet. Create a skill or upload an Open Agent Skills package (.md or .zip)."
+      emptyStateMessage={
+        ownershipFilter === "shared" &&
+        scopeFilter === "all" &&
+        !skills.some((s) => Boolean(s.access && s.access.role !== "owner"))
+          ? "No skills have been shared with you yet."
+          : "No skills configured yet. Create a skill or upload an Open Agent Skills package (.md or .zip)."
+      }
       searchPlaceholder="Search skills by name, slug, description..."
       isLoading={isLoading && skills.length === 0}
       sortFn={sortByName}

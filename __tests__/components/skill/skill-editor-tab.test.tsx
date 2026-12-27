@@ -65,11 +65,12 @@ describe("SkillEditorTab", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
-  it("wires Move and Rename buttons on non-SKILL.md files to modal request callbacks without calling window.prompt", async () => {
+  it("wires Move, Rename, and Delete buttons on non-SKILL.md files to modal request callbacks without calling window.prompt", async () => {
     const user = userEvent.setup();
     const promptSpy = vi.spyOn(window, "prompt").mockImplementation(() => "hacked.md");
     const onRequestMoveFile = vi.fn();
     const onRequestRenameFile = vi.fn();
+    const onRequestDeleteFile = vi.fn();
 
     render(
       <SkillEditorTab
@@ -79,6 +80,7 @@ describe("SkillEditorTab", () => {
         isSkillMd={false}
         onRequestMoveFile={onRequestMoveFile}
         onRequestRenameFile={onRequestRenameFile}
+        onRequestDeleteFile={onRequestDeleteFile}
       />,
     );
 
@@ -89,6 +91,40 @@ describe("SkillEditorTab", () => {
     await user.click(screen.getByRole("button", { name: /move/i }));
     expect(onRequestMoveFile).toHaveBeenCalledWith("references/guide.md");
 
+    await user.click(screen.getByRole("button", { name: /delete/i }));
+    expect(onRequestDeleteFile).toHaveBeenCalledWith("references/guide.md");
+
     promptSpy.mockRestore();
+  });
+
+  it("confirms or cancels file deletion through DeleteConfirmDialog", async () => {
+    const user = userEvent.setup();
+    const onDeleteFile = vi.fn();
+    const onClearFileToDelete = vi.fn();
+
+    render(
+      <SkillEditorTab
+        {...defaultProps}
+        selectedFilePath="references/guide.md"
+        activeContent="Guide content"
+        isSkillMd={false}
+        onDeleteFile={onDeleteFile}
+        fileToDelete="references/guide.md"
+        onClearFileToDelete={onClearFileToDelete}
+      />,
+    );
+
+    expect(
+      screen.getByText('Delete File "references/guide.md"?'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This stages the file for deletion. Click Save Changes to apply.",
+      ),
+    ).toBeInTheDocument();
+    expect(onClearFileToDelete).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /delete file/i }));
+    expect(onDeleteFile).toHaveBeenCalledWith("references/guide.md");
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRedirect = vi.hoisted(() =>
@@ -6,11 +6,13 @@ const mockRedirect = vi.hoisted(() =>
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
 );
+const mockReplace = vi.hoisted(() => vi.fn());
 const mockGetWorkflowRun = vi.hoisted(() => vi.fn());
 const mockListWorkflows = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
+  useRouter: () => ({ replace: mockReplace }),
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -64,5 +66,65 @@ describe("WorkflowsPage", () => {
     expect(screen.getByText("Failed to load workflows")).toBeInTheDocument();
     expect(screen.getByText("Database offline")).toBeInTheDocument();
     expect(screen.queryByText("No workflows found")).not.toBeInTheDocument();
+  });
+
+  it("filters workflows by trimmed case-insensitive name query and preserves scope in URL (C7-03)", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [
+        { id: "wf-1", name: "Invoice Sync" },
+        { id: "wf-2", name: "Daily Digest" },
+      ],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ scope: "mine", q: "  invoice  " }),
+    });
+    render(element);
+
+    expect(screen.getAllByTestId("workflow-card")).toHaveLength(1);
+    expect(screen.getByText("Invoice Sync")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /search workflows/i }), {
+      target: { value: "digest" },
+    });
+    expect(mockReplace).toHaveBeenCalledWith(
+      "/workflow-builder?scope=mine&q=digest",
+    );
+  });
+
+  it("renders shared-specific empty state without Create Workflow CTA when scope=shared (C12-01)", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "wf-1", name: "Owned Only" }],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ scope: "shared" }),
+    });
+    render(element);
+
+    expect(
+      screen.getByText("No workflows have been shared with you yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /create workflow/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders search no-match state when query matches nothing", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "wf-1", name: "Invoice Sync" }],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ q: "nope" }),
+    });
+    render(element);
+
+    expect(
+      screen.getByText("No workflows match your search"),
+    ).toBeInTheDocument();
   });
 });

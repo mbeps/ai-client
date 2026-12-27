@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { buildTraceSteps } from "@/lib/chat/build-trace-steps";
+import { buildTraceSteps, isDeniedToolResult } from "@/lib/chat/build-trace-steps";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 describe("buildTraceSteps", () => {
+  it("classifies only explicit denied: true tool results as denied (C4-02)", () => {
+    expect(isDeniedToolResult({ denied: true, error: "Denied by user" })).toBe(true);
+    expect(isDeniedToolResult({ error: "Denied by user" })).toBe(false);
+    expect(isDeniedToolResult(null)).toBe(false);
+    expect(isDeniedToolResult("denied")).toBe(false);
+
+    const steps = buildTraceSteps({
+      toolCalls: [{ toolCallId: "tc-d", toolName: "app_help", args: {} }],
+      toolResults: [
+        {
+          toolCallId: "tc-d",
+          toolName: "app_help",
+          result: { denied: true, error: "Denied by user" },
+        },
+      ],
+    });
+    expect(steps[0]).toMatchObject({ kind: "tool", state: "denied" });
+  });
+
   it("restores orphaned direct approvals without duplicating existing or subagent calls", () => {
     const approval = {
       approvalId: "approval-1",

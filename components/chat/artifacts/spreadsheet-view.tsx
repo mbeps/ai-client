@@ -362,10 +362,10 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
   }
 
   return (
-    <div className="bg-background text-foreground relative flex h-full w-full cursor-default flex-col overflow-hidden">
+    <div className="bg-background text-foreground relative flex h-full w-full min-w-0 cursor-default flex-col overflow-hidden">
       {/* Header with Search and Export */}
-      <div className="bg-muted/20 flex shrink-0 items-center justify-between gap-2 border-b p-2">
-        <div className="relative max-w-sm flex-1">
+      <div className="bg-muted/20 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b p-2">
+        <div className="relative max-w-sm min-w-0 flex-1 basis-40">
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
           <Input
             placeholder="Search sheet..."
@@ -378,7 +378,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           variant="outline"
           size="sm"
           onClick={handleDownload}
-          className="h-9 gap-2"
+          className="h-9 shrink-0 gap-2"
         >
           <Download className="h-4 w-4" />
           <span className="hidden sm:inline">Export XLSX</span>
@@ -392,7 +392,7 @@ export function SpreadsheetView({ title, content }: SpreadsheetViewProps) {
           <p className="text-sm font-medium">This sheet contains no data.</p>
         </div>
       ) : (
-        <ScrollArea className="relative w-full flex-1">
+        <ScrollArea className="relative w-full min-w-0 flex-1">
           <div className="min-w-max p-4">
             <Table className="bg-card border">
               <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-sm">

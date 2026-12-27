@@ -248,7 +248,7 @@ export async function executeStreamResponse(
     params.attachments,
     params.userMsgId,
   );
-  if (uploaded.length > 0) {
+  if (params.attachments.length > 0) {
     params.updateMessageAttachments(params.chatId, params.userMsgId, uploaded);
   }
 

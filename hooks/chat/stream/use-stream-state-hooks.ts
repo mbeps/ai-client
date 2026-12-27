@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import {
   clearInflightState,
+  flushInflightState,
   restoreCachedStreamState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
@@ -265,6 +266,7 @@ export function useStreamMountRejoin(
 
     return () => {
       cancelled = true;
+      flushInflightState(chatId);
     };
   }, [chatId, currentChat, activeLeaf, isStreaming, syncFromDb, refs, setters]);
 }

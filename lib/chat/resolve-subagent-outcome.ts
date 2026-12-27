@@ -7,11 +7,15 @@
  * @author Maruf Bepary
  */
 export function resolveSubagentOutcome(
-  state: "running" | "done" | "error",
+  state: "running" | "done" | "error" | "denied",
   outputText: string,
 ): { label: string; isError: boolean } {
   if (state === "running") {
     return { label: "Delegating...", isError: false };
+  }
+
+  if (state === "denied") {
+    return { label: "Denied", isError: false };
   }
 
   if (state === "error" || outputText.includes("STATUS: BLOCKED")) {

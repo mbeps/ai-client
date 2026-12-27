@@ -33,6 +33,8 @@ interface ResponsiveDetailsProps {
   description?: string;
   /** Optional tooltip content to display when hovering over the trigger. */
   tooltip?: React.ReactNode;
+  /** Optional side placement for the tooltip. */
+  tooltipSide?: "top" | "right" | "bottom" | "left";
   /** Content rendered inside the dialog/drawer body. */
   children: React.ReactNode;
 }
@@ -51,6 +53,7 @@ export function ResponsiveDetails({
   title,
   description,
   tooltip,
+  tooltipSide,
   children,
 }: ResponsiveDetailsProps) {
   const [open, setOpen] = useState(false);
@@ -65,7 +68,7 @@ export function ResponsiveDetails({
   const renderedTrigger = tooltip ? (
     <Tooltip>
       <TooltipTrigger asChild>{triggerButton}</TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
+      <TooltipContent side={tooltipSide}>{tooltip}</TooltipContent>
     </Tooltip>
   ) : (
     triggerButton

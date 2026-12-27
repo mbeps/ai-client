@@ -58,7 +58,7 @@ export const ModelTableRow = memo(function ModelTableRow({
 
   return (
     <TableRow data-state={isSelected && "selected"}>
-      <TableCell>
+      <TableCell className="px-2">
         <Checkbox
           checked={isSelected}
           disabled={isBusy}
@@ -66,7 +66,7 @@ export const ModelTableRow = memo(function ModelTableRow({
           aria-label={`Select ${model.label}`}
         />
       </TableCell>
-      <TableCell className="max-w-[260px] md:max-w-[320px]">
+      <TableCell className="max-w-[260px] px-2 md:max-w-[320px]">
         <div className="min-w-0 space-y-0.5">
           <div className="truncate font-medium" title={model.label}>
             {model.label}
@@ -85,26 +85,26 @@ export const ModelTableRow = memo(function ModelTableRow({
       >
         {providerName}
       </TableCell>
-      <TableCell>
-        <Badge variant="outline" className="gap-1 capitalize">
+      <TableCell className="px-2">
+        <Badge variant="outline" className="gap-1 px-1.5 capitalize">
           <ModelTypeIcon className="size-3 shrink-0" />
           {model.modelType}
         </Badge>
       </TableCell>
-      <TableCell>
+      <TableCell className="px-2">
         <ModelCapabilityBadges model={model} />
       </TableCell>
-      <TableCell>
+      <TableCell className="px-2">
         <ModelContextCell model={model} />
       </TableCell>
-      <TableCell>
-        <div className="flex justify-end gap-1">
+      <TableCell className="px-2">
+        <div className="flex justify-end gap-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 size="sm"
                 variant="outline"
-                className="size-8 p-0"
+                className="size-7 p-0"
                 disabled={isBusy}
                 onClick={() => onToggleEnabled(model, !model.isEnabled)}
                 aria-label={model.isEnabled ? "Disable model" : "Enable model"}
@@ -126,7 +126,7 @@ export const ModelTableRow = memo(function ModelTableRow({
               <Button
                 size="sm"
                 variant="outline"
-                className="size-8 p-0"
+                className="size-7 p-0"
                 disabled={isBusy}
                 asChild
               >
@@ -146,7 +146,7 @@ export const ModelTableRow = memo(function ModelTableRow({
               <Button
                 size="sm"
                 variant="destructive"
-                className="size-8 p-0"
+                className="size-7 p-0"
                 disabled={isBusy}
                 onClick={() => onDelete(model)}
                 aria-label="Delete model"

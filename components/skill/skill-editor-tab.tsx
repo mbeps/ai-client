@@ -33,6 +33,9 @@ export function SkillEditorTab({
   fileToRename,
   onClearFileToRename,
   onRequestRenameFile,
+  fileToDelete,
+  onClearFileToDelete,
+  onRequestDeleteFile,
   isSkillMd,
   onSave,
   isSaving,
@@ -78,6 +81,8 @@ export function SkillEditorTab({
         onClearExternalMoveFile={onClearFileToMove}
         externalRenameFile={fileToRename}
         onClearExternalRenameFile={onClearFileToRename}
+        externalDeleteFile={fileToDelete}
+        onClearExternalDeleteFile={onClearFileToDelete}
       />
 
       {/* Full-width file editor below directory picker */}
@@ -98,8 +103,8 @@ export function SkillEditorTab({
               : undefined
           }
           onDelete={
-            !disabled && !isSkillMd
-              ? () => onDeleteFile(selectedFilePath)
+            !disabled && !isSkillMd && onRequestDeleteFile
+              ? () => onRequestDeleteFile(selectedFilePath)
               : undefined
           }
         />

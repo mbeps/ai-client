@@ -1,7 +1,10 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { ScopeFilterTabs } from "@/components/sharing/scope-filter-tabs";
+import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
 import type { ResourceScope } from "@/types/sharing/resource-scope";
 
@@ -10,21 +13,61 @@ import type { ResourceScope } from "@/types/sharing/resource-scope";
  */
 interface WorkflowScopeFilterProps {
   value: ResourceScope;
+  query?: string;
 }
 
 /**
- * URL-backed scope filter (`all | mine | shared`) for the server-rendered workflows page.
+ * Builds the workflow directory URL preserving non-default scope and search parameters.
  */
-export function WorkflowScopeFilter({ value }: WorkflowScopeFilterProps) {
-  const router = useRouter();
+function buildWorkflowsUrl(scope: ResourceScope, query: string): string {
+  const params = new URLSearchParams();
+  if (scope !== "all") params.set("scope", scope);
+  const trimmed = query.trim();
+  if (trimmed) params.set("q", trimmed);
+  const qs = params.toString();
+  return qs
+    ? `${ROUTES.WORKFLOWS.AUTOMATIONS.path}?${qs}`
+    : ROUTES.WORKFLOWS.AUTOMATIONS.path;
+}
 
-  const handleChange = (next: ResourceScope) => {
-    const url =
-      next === "all"
-        ? ROUTES.WORKFLOWS.AUTOMATIONS.path
-        : `${ROUTES.WORKFLOWS.AUTOMATIONS.path}?scope=${next}`;
-    router.replace(url);
+/**
+ * URL-backed search input and scope filter (`all | mine | shared`) for the server-rendered workflows page.
+ */
+export function WorkflowScopeFilter({
+  value,
+  query = "",
+}: WorkflowScopeFilterProps) {
+  const router = useRouter();
+  const [searchValue, setSearchValue] = useState(query);
+
+  useEffect(() => {
+    setSearchValue(query);
+  }, [query]);
+
+  const handleScopeChange = (next: ResourceScope) => {
+    router.replace(buildWorkflowsUrl(next, searchValue));
   };
 
-  return <ScopeFilterTabs value={value} onValueChange={handleChange} />;
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const nextQuery = e.target.value;
+    setSearchValue(nextQuery);
+    router.replace(buildWorkflowsUrl(value, nextQuery));
+  };
+
+  return (
+    <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+      <div className="relative w-full sm:max-w-xs">
+        <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
+        <Input
+          type="search"
+          aria-label="Search workflows"
+          placeholder="Search workflows..."
+          className="pl-9"
+          value={searchValue}
+          onChange={handleSearchChange}
+        />
+      </div>
+      <ScopeFilterTabs value={value} onValueChange={handleScopeChange} />
+    </div>
+  );
 }

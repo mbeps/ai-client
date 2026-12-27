@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { createProject } from "@/actions/projects/create-project";
 import { PageHeader } from "@/components/page-header";
@@ -104,6 +104,7 @@ export default function NewProjectPage() {
   });
 
   const [isCreating, setIsCreating] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   const handleCreate = async () => {
     if (!form.name.trim()) {
@@ -112,6 +113,8 @@ export default function NewProjectPage() {
       return;
     }
 
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setIsCreating(true);
     try {
       const res = await createProject({
@@ -129,19 +132,25 @@ export default function NewProjectPage() {
       });
 
       if (!res.ok) {
+        isSubmittingRef.current = false;
+        setIsCreating(false);
         toast.error(res.error.message || "Failed to create project");
         return;
       }
 
       toast.success("Project created");
-      await loadProjects();
+      try {
+        await loadProjects();
+      } catch {
+        // Project already exists; continue to its detail page instead of allowing a duplicate create.
+      }
       router.push(ROUTES.PROJECTS.detail(res.value.id));
     } catch (error) {
+      isSubmittingRef.current = false;
+      setIsCreating(false);
       toast.error(
         error instanceof Error ? error.message : "Failed to create project",
       );
-    } finally {
-      setIsCreating(false);
     }
   };
 

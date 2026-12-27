@@ -283,7 +283,7 @@ async function handleToolOutputDeniedChunk(
   state: StreamConsumerState,
 ): Promise<void> {
   const toolCallId = chunk.toolCallId ?? "";
-  const deniedResult = { error: "Denied by user" };
+  const deniedResult = { denied: true, error: "Denied by user" };
   const tc = state.completedTools.find((t) => t.toolCallId === toolCallId);
   const toolName = chunk.toolName ?? tc?.toolName ?? "tool";
   const { serverName } = recordToolOutcome(

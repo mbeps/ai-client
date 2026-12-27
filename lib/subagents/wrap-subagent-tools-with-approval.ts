@@ -68,7 +68,7 @@ async function runWithAssistantApprovalLock<T>(
  * Multiple gated tools invoked in the same `ToolLoopAgent` step are batched in
  * emission order, persisted to PostgreSQL, broadcast via `tool-approval-required`,
  * and awaited via `chatApprovalRegistry`. Approved tools execute sequentially
- * in emission order; denied tools return `{ error: "Denied by user" }` without
+ * in emission order; denied tools return `{ denied: true, error: "Denied by user" }` without
  * invoking the underlying `execute` handler.
  */
 export function wrapSubagentToolsWithApproval(
@@ -183,7 +183,7 @@ export function wrapSubagentToolsWithApproval(
       }
 
       if (decisions.get(entry.approval.approvalId) !== true) {
-        entry.resolve({ error: "Denied by user" });
+        entry.resolve({ denied: true, error: "Denied by user" });
         continue;
       }
 

@@ -18,4 +18,5 @@ export interface ToolPickerDialogProps {
   supportsTools?: boolean;
   trigger?: React.ReactNode;
   excludedInternalToolIds?: readonly string[];
+  onSelectedCountChange?: (count: number) => void;
 }

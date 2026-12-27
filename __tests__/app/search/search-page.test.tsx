@@ -134,6 +134,7 @@ describe("SearchPage", () => {
     const element = await SearchPage();
     render(element);
 
+    expect(mockListChats).toHaveBeenCalledWith({ includeWorkflowChats: true });
     const wfChat = screen.getByTestId("chat-card-chat-1");
     expect(wfChat).toHaveAttribute("data-workflow-id", "wf-123");
     const regularChat = screen.getByTestId("chat-card-chat-2");

@@ -22,4 +22,5 @@ export interface ToolPickerListProps {
   className?: string;
   maxHeight?: string;
   excludedInternalToolIds?: readonly string[];
+  onSelectedCountChange?: (count: number) => void;
 }

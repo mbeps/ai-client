@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Circle, Loader2, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Circle, Loader2, XCircle } from "lucide-react";
 import { TraceContextUsage } from "@/components/chat/message/trace-context-usage";
 import {
   TraceCollapsible,
@@ -153,6 +153,7 @@ export function ToolTraceStep({
           .join(" ")
       : "";
   const isError = state === "error";
+  const isDenied = state === "denied";
   const isRunning = state === "running";
   const status: "running" | "error" | undefined = isRunning
     ? "running"
@@ -167,6 +168,8 @@ export function ToolTraceStep({
           <TraceIcon>
             {isRunning ? (
               <Loader2 className="text-primary h-3.5 w-3.5 animate-spin" />
+            ) : isDenied ? (
+              <Ban className="text-muted-foreground h-3.5 w-3.5" />
             ) : isError ? (
               <XCircle className="text-destructive h-3.5 w-3.5" />
             ) : (
@@ -186,7 +189,13 @@ export function ToolTraceStep({
             )}
           </TraceTitle>
           <TraceDescription className="text-muted-foreground text-[11px]">
-            {isRunning ? "Running..." : isError ? "Failed" : "Success"}
+            {isRunning
+              ? "Running..."
+              : isDenied
+                ? "Denied"
+                : isError
+                  ? "Failed"
+                  : "Success"}
           </TraceDescription>
         </TraceLine>
       </TraceCollapsibleTrigger>

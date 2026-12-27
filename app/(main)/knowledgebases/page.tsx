@@ -73,7 +73,11 @@ export default function KnowledgebasesPage() {
           onAfterMutation={refresh}
         />
       )}
-      emptyStateMessage="No knowledge bases yet. Create one to attach documents to projects or assistants."
+      emptyStateMessage={
+        scope === "shared" && !knowledgebases.some((k) => Boolean(k.access))
+          ? "No knowledge bases have been shared with you yet."
+          : "No knowledge bases yet. Create one to attach documents to projects or assistants."
+      }
       searchPlaceholder="Search knowledgebases..."
       action={
         <Button asChild className="w-full md:w-auto">

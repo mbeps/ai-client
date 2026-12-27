@@ -8,6 +8,7 @@ vi.mock("@/actions/chats/is-chat-generating", () => ({
 
 vi.mock("@/hooks/chat/stream/use-stream-inflight-state", () => ({
   clearInflightState: vi.fn(),
+  flushInflightState: vi.fn(),
   getHydrationEpoch: () => 0,
   restoreCachedStreamState: vi.fn(),
 }));

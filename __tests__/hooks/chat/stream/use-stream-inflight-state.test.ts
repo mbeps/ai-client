@@ -5,6 +5,26 @@ import {
   restoreCachedStreamState,
   saveInflightState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
+import { clearHydrationState, getHydrationEpoch } from "@/lib/store/hydrated-resources";
+import type { CachedStreamStateRefs } from "@/types/hooks/chat/stream/use-stream-types";
+
+function createRestoreTarget() {
+  const refs: CachedStreamStateRefs = {
+    accumulatedTextRef: { current: "" },
+    accumulatedReasoningRef: { current: "" },
+    activeToolCallsRef: { current: [] },
+    assistantMessageIdRef: { current: null },
+  };
+  return {
+    refs,
+    setters: {
+      setStreamingContent: vi.fn(),
+      setStreamingReasoning: vi.fn(),
+      setActiveToolCalls: vi.fn(),
+      setAssistantMessageId: vi.fn(),
+    },
+  };
+}
 
 describe("use-stream-inflight-state", () => {
   it("clears pending streams and only their storage entries", () => {
@@ -30,6 +50,7 @@ describe("use-stream-inflight-state", () => {
   });
 
   afterEach(() => {
+    clearAllInflightState();
     vi.clearAllTimers();
     vi.useRealTimers();
     sessionStorage.clear();
@@ -69,6 +90,7 @@ describe("use-stream-inflight-state", () => {
       reasoning: "thinking 2",
       toolCalls: [],
       assistantMessageId: "a1",
+      epoch: getHydrationEpoch(),
     });
   });
 
@@ -152,7 +174,8 @@ describe("use-stream-inflight-state", () => {
 
     setItemSpy.mockRestore();
 
-    // Corrupted JSON in storage
+    // Corrupted JSON in storage after clearing in-memory snapshot
+    clearInflightState(chatId);
     sessionStorage.setItem(`chat_inflight_${chatId}`, "not-valid-json{{{");
     const refs = {
       accumulatedTextRef: { current: "" },
@@ -257,6 +280,37 @@ describe("use-stream-inflight-state", () => {
     expect(setters.setAssistantMessageId).not.toHaveBeenCalled();
   });
 
+  it("restores latest in-memory snapshot immediately even before 250ms throttle flush (C1-01)", () => {
+    const chatId = "chat-memory-1";
+    saveInflightState(chatId, {
+      text: "QA mock first chunk. ",
+      reasoning: "",
+      toolCalls: [],
+      assistantMessageId: "asst-1",
+    });
+
+    const refs = {
+      accumulatedTextRef: { current: "Segment 5." },
+      accumulatedReasoningRef: { current: "" },
+      activeToolCallsRef: { current: [] as any[] },
+      assistantMessageIdRef: { current: "asst-1" as string | null },
+    };
+    const setters = {
+      setStreamingContent: vi.fn(),
+      setStreamingReasoning: vi.fn(),
+      setActiveToolCalls: vi.fn(),
+      setAssistantMessageId: vi.fn(),
+    };
+
+    restoreCachedStreamState(chatId, refs, setters);
+    expect(refs.accumulatedTextRef.current).toBe(
+      "QA mock first chunk. Segment 5.",
+    );
+    expect(setters.setStreamingContent).toHaveBeenCalledWith(
+      "QA mock first chunk. Segment 5.",
+    );
+  });
+
   it("skips restoring tool calls when the cached value is not an array", () => {
     const chatId = "chat-bad-toolcalls";
     sessionStorage.setItem(
@@ -292,6 +346,93 @@ describe("use-stream-inflight-state", () => {
     expect(setters.setActiveToolCalls).not.toHaveBeenCalled();
     expect(refs.assistantMessageIdRef.current).toBe("asst-partial");
     expect(setters.setAssistantMessageId).toHaveBeenCalledWith("asst-partial");
+  });
+
+  it.each([
+    ["the first", "the first reply", "the first reply"],
+    ["first", "the first reply", "the first reply"],
+    ["the first reply", "the first", "the first reply"],
+    ["the first reply", "reply continues", "the first reply continues"],
+  ])("merges cached text %j with live text %j", (cached, live, expected) => {
+    const { refs, setters } = createRestoreTarget();
+    refs.accumulatedTextRef.current = live;
+    saveInflightState("chat-merge", {
+      text: cached,
+      reasoning: "",
+      toolCalls: [],
+      assistantMessageId: null,
+    });
+
+    restoreCachedStreamState("chat-merge", refs, setters);
+
+    expect(refs.accumulatedTextRef.current).toBe(expected);
+    expect(setters.setStreamingContent).toHaveBeenCalledWith(expected);
+  });
+
+  it.each(["memory", "sessionStorage"])("rejects a stale snapshot from %s", (source) => {
+    const { refs, setters } = createRestoreTarget();
+    const snapshot = { text: "stale", reasoning: "", toolCalls: [], assistantMessageId: null };
+    if (source === "memory") {
+      saveInflightState("chat-stale", snapshot);
+    } else {
+      sessionStorage.setItem(
+        "chat_inflight_chat-stale",
+        JSON.stringify({ ...snapshot, epoch: getHydrationEpoch() }),
+      );
+    }
+    clearHydrationState();
+
+    restoreCachedStreamState("chat-stale", refs, setters);
+
+    expect(refs.accumulatedTextRef.current).toBe("");
+    expect(setters.setStreamingContent).not.toHaveBeenCalled();
+  });
+
+  it("does not restore a snapshot for a different assistant message", () => {
+    const { refs, setters } = createRestoreTarget();
+    refs.assistantMessageIdRef.current = "current-assistant";
+    saveInflightState("chat-mismatch", {
+      text: "old reply",
+      reasoning: "",
+      toolCalls: [],
+      assistantMessageId: "old-assistant",
+    });
+
+    restoreCachedStreamState("chat-mismatch", refs, setters);
+
+    expect(refs.assistantMessageIdRef.current).toBe("current-assistant");
+    expect(refs.accumulatedTextRef.current).toBe("");
+    expect(setters.setStreamingContent).not.toHaveBeenCalled();
+  });
+
+  it("restores only missing tool calls and preserves live results", () => {
+    const { refs, setters } = createRestoreTarget();
+    const cachedCall = {
+      toolCallId: "search",
+      toolName: "search",
+      args: { query: "weather" },
+      status: "calling",
+    } as const;
+    const liveCall = { ...cachedCall, status: "complete", result: "sunny" } as const;
+    const missingCall = {
+      toolCallId: "lookup",
+      toolName: "lookup",
+      args: { city: "London" },
+      status: "calling",
+    } as const;
+    refs.activeToolCallsRef.current = [liveCall];
+    saveInflightState("chat-tools", {
+      text: "",
+      reasoning: "",
+      toolCalls: [cachedCall, missingCall],
+      assistantMessageId: null,
+    });
+
+    restoreCachedStreamState("chat-tools", refs, setters);
+    restoreCachedStreamState("chat-tools", refs, setters);
+
+    expect(refs.activeToolCallsRef.current).toEqual([missingCall, liveCall]);
+    expect(setters.setActiveToolCalls).toHaveBeenCalledExactlyOnceWith([missingCall, liveCall]);
   });
 });
 

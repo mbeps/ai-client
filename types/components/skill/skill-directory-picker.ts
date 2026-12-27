@@ -21,4 +21,6 @@ export interface SkillDirectoryPickerProps {
   onClearExternalMoveFile?: () => void;
   externalRenameFile?: string | null;
   onClearExternalRenameFile?: () => void;
+  externalDeleteFile?: string | null;
+  onClearExternalDeleteFile?: () => void;
 }

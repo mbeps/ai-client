@@ -395,4 +395,15 @@ describe("SkillDetailPage", () => {
     await user.click(screen.getByRole("radio", { name: /scoped/i }));
     await user.click(screen.getByRole("button", { name: /save changes/i }));
   });
+
+  it("warns on beforeunload while unsaved edits exist", async () => {
+    const user = userEvent.setup();
+    render(<SkillDetailPage />);
+
+    await user.type(screen.getByDisplayValue("AI SDK Nextjs"), "!");
+
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

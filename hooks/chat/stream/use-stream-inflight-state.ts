@@ -1,3 +1,4 @@
+import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import type {
   CachedStreamStateRefs,
   CachedStreamStateSetters,
@@ -9,11 +10,30 @@ type InflightStreamPayload = {
   reasoning: string;
   toolCalls: ToolCallState[];
   assistantMessageId: string | null;
+  epoch?: number;
 };
 
 const INFLIGHT_THROTTLE_MS = 250;
 const inflightTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingInflightPayloads = new Map<string, InflightStreamPayload>();
+const latestInflightSnapshots = new Map<string, InflightStreamPayload>();
+
+/**
+ * Merges a cached streaming prefix with any newer text already accumulated during rejoin.
+ * Avoids dropping the prefix if a live delta arrived before mount-time restoration finished.
+ */
+function mergeStreamText(cached: string, current: string): string {
+  if (!current) return cached;
+  if (current.startsWith(cached) || current.includes(cached)) return current;
+  if (cached.startsWith(current)) return cached;
+  const maxOverlap = Math.min(cached.length, current.length);
+  for (let len = maxOverlap; len > 0; len--) {
+    if (cached.endsWith(current.slice(0, len))) {
+      return `${cached}${current.slice(len)}`;
+    }
+  }
+  return `${cached}${current}`;
+}
 
 /**
  * Flushes pending in-flight state immediately to sessionStorage.
@@ -21,10 +41,14 @@ const pendingInflightPayloads = new Map<string, InflightStreamPayload>();
  * @param chatId - Chat identifier
  * @author Maruf Bepary
  */
-function flushInflightState(chatId: string) {
+export function flushInflightState(chatId: string) {
   const payload = pendingInflightPayloads.get(chatId);
+  const timer = inflightTimers.get(chatId);
+  if (timer) {
+    clearTimeout(timer);
+    inflightTimers.delete(chatId);
+  }
   pendingInflightPayloads.delete(chatId);
-  inflightTimers.delete(chatId);
   if (!payload) return;
   try {
     sessionStorage.setItem(`chat_inflight_${chatId}`, JSON.stringify(payload));
@@ -32,8 +56,7 @@ function flushInflightState(chatId: string) {
 }
 
 /**
- * Saves in-flight streaming state to sessionStorage for reconnection resiliency.
- * Writes are throttled to at most once every 250ms per chatId.
+ * Saves in-flight streaming state to memory immediately and sessionStorage throttled (250ms).
  *
  * @param chatId - Chat identifier
  * @param state - Current text, reasoning, and tool call state
@@ -43,7 +66,13 @@ export function saveInflightState(
   chatId: string,
   state: InflightStreamPayload,
 ) {
-  pendingInflightPayloads.set(chatId, state);
+  if (!state) return;
+  const snapshot: InflightStreamPayload = {
+    ...state,
+    epoch: getHydrationEpoch(),
+  };
+  latestInflightSnapshots.set(chatId, snapshot);
+  pendingInflightPayloads.set(chatId, snapshot);
   if (inflightTimers.has(chatId)) return;
 
   const timer = setTimeout(() => {
@@ -53,23 +82,35 @@ export function saveInflightState(
 }
 
 /**
- * Retrieves in-flight streaming state from sessionStorage.
+ * Retrieves in-flight streaming state from memory or sessionStorage for the current epoch.
  *
  * @param chatId - Chat identifier
  * @returns Cached state object or null
  * @author Maruf Bepary
  */
-function loadInflightState(chatId: string) {
+function loadInflightState(chatId: string): InflightStreamPayload | null {
+  const currentEpoch = getHydrationEpoch();
+  const inMemory = latestInflightSnapshots.get(chatId);
+  if (inMemory) {
+    return inMemory.epoch === undefined || inMemory.epoch === currentEpoch
+      ? inMemory
+      : null;
+  }
   try {
     const raw = sessionStorage.getItem(`chat_inflight_${chatId}`);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as InflightStreamPayload;
+    if (parsed.epoch !== undefined && parsed.epoch !== currentEpoch) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
 }
 
 /**
- * Clears in-flight streaming state from sessionStorage when stream finishes or stops.
+ * Clears in-flight streaming state from memory and sessionStorage when stream finishes or stops.
  * Cancels any active throttle timer for this chat session.
  *
  * @param chatId - Chat identifier
@@ -82,6 +123,7 @@ export function clearInflightState(chatId: string) {
     inflightTimers.delete(chatId);
   }
   pendingInflightPayloads.delete(chatId);
+  latestInflightSnapshots.delete(chatId);
   try {
     sessionStorage.removeItem(`chat_inflight_${chatId}`);
   } catch {}
@@ -97,6 +139,7 @@ export function clearAllInflightState(): void {
   }
   inflightTimers.clear();
   pendingInflightPayloads.clear();
+  latestInflightSnapshots.clear();
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);
@@ -108,7 +151,7 @@ export function clearAllInflightState(): void {
 }
 
 /**
- * Restores in-flight state from sessionStorage when rejoining an active chat stream.
+ * Restores in-flight state from memory or sessionStorage when rejoining an active chat stream.
  *
  * @param chatId - Chat identifier
  * @param refs - Mutable stream refs bundle
@@ -123,19 +166,48 @@ export function restoreCachedStreamState(
   const cached = loadInflightState(chatId);
   if (!cached) return;
 
+  if (
+    cached.assistantMessageId &&
+    refs.assistantMessageIdRef.current &&
+    cached.assistantMessageId !== refs.assistantMessageIdRef.current
+  ) {
+    return;
+  }
+
   if (cached.text) {
-    refs.accumulatedTextRef.current = cached.text;
-    setters.setStreamingContent(cached.text);
+    const merged = mergeStreamText(
+      cached.text,
+      refs.accumulatedTextRef.current,
+    );
+    refs.accumulatedTextRef.current = merged;
+    setters.setStreamingContent(merged);
   }
   if (cached.reasoning) {
-    refs.accumulatedReasoningRef.current = cached.reasoning;
-    setters.setStreamingReasoning(cached.reasoning);
+    const merged = mergeStreamText(
+      cached.reasoning,
+      refs.accumulatedReasoningRef.current,
+    );
+    refs.accumulatedReasoningRef.current = merged;
+    setters.setStreamingReasoning(merged);
   }
   if (Array.isArray(cached.toolCalls) && cached.toolCalls.length > 0) {
-    refs.activeToolCallsRef.current = cached.toolCalls;
-    setters.setActiveToolCalls(cached.toolCalls);
+    const current = refs.activeToolCallsRef.current;
+    if (current.length === 0) {
+      refs.activeToolCallsRef.current = cached.toolCalls;
+      setters.setActiveToolCalls(cached.toolCalls);
+    } else {
+      const existingIds = new Set(current.map((tc) => tc.toolCallId));
+      const missing = cached.toolCalls.filter(
+        (tc) => !existingIds.has(tc.toolCallId),
+      );
+      if (missing.length > 0) {
+        const merged = [...missing, ...current];
+        refs.activeToolCallsRef.current = merged;
+        setters.setActiveToolCalls(merged);
+      }
+    }
   }
-  if (cached.assistantMessageId) {
+  if (cached.assistantMessageId && !refs.assistantMessageIdRef.current) {
     refs.assistantMessageIdRef.current = cached.assistantMessageId;
     setters.setAssistantMessageId(cached.assistantMessageId);
   }

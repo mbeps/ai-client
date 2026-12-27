@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockNotFound,
-  mockUseParams,
+  mockGetAgent,
   mockUseResourceHydration,
   mockCreateChat,
   mockDeleteAgent,
@@ -17,7 +17,7 @@ const {
   mockNotFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
-  mockUseParams: vi.fn(),
+  mockGetAgent: vi.fn(),
   mockUseResourceHydration: vi.fn(),
   mockCreateChat: vi.fn(),
   mockDeleteAgent: vi.fn(),
@@ -31,7 +31,6 @@ let currentAgentTab = "chats";
 
 vi.mock("next/navigation", () => ({
   notFound: mockNotFound,
-  useParams: mockUseParams,
   useRouter: () => ({ push: mockPush, refresh: vi.fn() }),
 }));
 
@@ -48,6 +47,10 @@ vi.mock("sonner", () => ({
     success: (...args: unknown[]) => mockToastSuccess(...args),
     error: (...args: unknown[]) => mockToastError(...args),
   },
+}));
+
+vi.mock("@/actions/agents/get-agent", () => ({
+  getAgent: (...args: unknown[]) => mockGetAgent(...args),
 }));
 
 vi.mock("@/actions/agents/delete-agent", () => ({
@@ -72,6 +75,7 @@ vi.mock("@/components/agent/agent-config-tabs", () => ({
 }));
 
 import AgentDetailPage from "@/app/(main)/agents/[id]/page";
+import { AgentDetailClient } from "@/components/agent/agent-detail-client";
 import { useAppStore } from "@/lib/store/use-app-store";
 
 class TestErrorBoundary extends React.Component<
@@ -90,7 +94,100 @@ class TestErrorBoundary extends React.Component<
   }
 }
 
-describe("AgentDetailPage", () => {
+describe("AgentDetailPage (server)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockNotFound.mockImplementation(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+  });
+
+  it("calls notFound on malformed percent-encoded id", async () => {
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "%E0%A4%A" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockNotFound).toHaveBeenCalled();
+  });
+
+  it("calls notFound when id is 'new' or empty", async () => {
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "new" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("renders built-in agent without calling getAgent", async () => {
+    const element = await AgentDetailPage({
+      params: Promise.resolve({ id: "builtin%3Aresearcher" }),
+    });
+    expect(mockGetAgent).not.toHaveBeenCalled();
+    expect(element.props.agentId).toBe("builtin:researcher");
+  });
+
+  it("calls notFound when getAgent returns NOT_FOUND or FORBIDDEN (C6-02)", async () => {
+    mockGetAgent.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "missing-id" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+
+    mockGetAgent.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "Forbidden" },
+    });
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "forbidden-id" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("throws on transient errors from getAgent", async () => {
+    mockGetAgent.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "DB down" },
+    });
+    await expect(
+      AgentDetailPage({ params: Promise.resolve({ id: "err-id" }) }),
+    ).rejects.toThrow("DB down");
+  });
+
+  it("passes mapped agent from getAgent to AgentDetailClient", async () => {
+    const now = new Date("2026-06-01T12:00:00Z");
+    mockGetAgent.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "agent-1",
+        userId: "user-1",
+        name: "Custom Agent",
+        description: "Desc",
+        prompt: "Be nice",
+        subagentPrompt: null,
+        modelId: null,
+        reasoningEffort: null,
+        knowledgebaseIds: [],
+        tools: null,
+        skillMode: "dynamic",
+        skillIds: [],
+        promptMode: "all",
+        promptIds: [],
+        subagentIds: [],
+        guardrails: null,
+        isOrchestrator: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    const element = await AgentDetailPage({
+      params: Promise.resolve({ id: "agent-1" }),
+    });
+    expect(element.props.initialAgent.name).toBe("Custom Agent");
+  });
+});
+
+describe("AgentDetailClient", () => {
   const mockLoadAgents = vi.fn().mockResolvedValue(true);
 
   beforeEach(() => {
@@ -111,34 +208,19 @@ describe("AgentDetailPage", () => {
     });
   });
 
-  it("calls notFound on malformed percent-encoded id", () => {
-    mockUseParams.mockReturnValue({ id: "%E0%A4%A" });
-    expect(() => render(<AgentDetailPage />)).toThrow("NEXT_NOT_FOUND");
-    expect(mockNotFound).toHaveBeenCalled();
-  });
-
-  it("calls notFound when id is 'new'", () => {
-    mockUseParams.mockReturnValue({ id: "new" });
-    expect(() => render(<AgentDetailPage />)).toThrow("NEXT_NOT_FOUND");
-    expect(mockNotFound).toHaveBeenCalled();
-  });
-
   it("renders built-in agent immediately with 0 refreshes", () => {
-    mockUseParams.mockReturnValue({ id: "builtin%3Aresearcher" });
-    render(<AgentDetailPage />);
+    render(<AgentDetailClient agentId="builtin:researcher" />);
     expect(mockLoadAgents).not.toHaveBeenCalled();
     expect(
       screen.getByText(/Built-in System Agent — Read-Only/i),
     ).toBeInTheDocument();
   });
 
-  it("settles to notFound on empty store after 1 refresh (no infinite skeleton)", async () => {
+  it("settles to notFound on empty store after 1 refresh", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockUseParams.mockReturnValue({ id: "missing-agent" });
-
     render(
       <TestErrorBoundary>
-        <AgentDetailPage />
+        <AgentDetailClient agentId="missing-agent" />
       </TestErrorBoundary>,
     );
 
@@ -153,64 +235,9 @@ describe("AgentDetailPage", () => {
     consoleSpy.mockRestore();
   });
 
-  it("refreshes again when navigating from unseen ID A to unseen ID B", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockUseParams.mockReturnValue({ id: "unseen-a" });
-    mockLoadAgents.mockImplementationOnce(async () => {
-      useAppStore.setState({
-        agents: [
-          {
-            id: "unseen-a",
-            userId: "user-1",
-            name: "Agent A",
-            description: "Desc",
-            prompt: "",
-            modelId: null,
-            tools: [],
-            skillMode: "dynamic",
-            skillIds: [],
-            promptMode: "all",
-            promptIds: [],
-            subagentIds: [],
-            knowledgebaseId: null,
-            guardrails: null,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ],
-      });
-      return true;
-    });
-
-    const { rerender } = render(
-      <TestErrorBoundary>
-        <AgentDetailPage />
-      </TestErrorBoundary>,
-    );
-
-    await waitFor(() => {
-      expect(mockLoadAgents).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Agent A")).toBeInTheDocument();
-    });
-
-    mockUseParams.mockReturnValue({ id: "unseen-b" });
-    rerender(
-      <TestErrorBoundary>
-        <AgentDetailPage />
-      </TestErrorBoundary>,
-    );
-
-    await waitFor(() => {
-      expect(mockLoadAgents).toHaveBeenCalledTimes(2);
-      expect(mockNotFound).toHaveBeenCalled();
-    });
-    consoleSpy.mockRestore();
-  });
-
   it("renders builtin:kb-reader without New Chat button and blocks danger tab", () => {
-    mockUseParams.mockReturnValue({ id: "builtin%3Akb-reader" });
     currentAgentTab = "danger";
-    render(<AgentDetailPage />);
+    render(<AgentDetailClient agentId="builtin:kb-reader" />);
     expect(
       screen.queryByRole("button", { name: /new chat/i }),
     ).not.toBeInTheDocument();
@@ -218,7 +245,6 @@ describe("AgentDetailPage", () => {
 
   it("filters chats, creates chat, and handles delete ok/!ok/catch", async () => {
     const user = userEvent.setup();
-    mockUseParams.mockReturnValue({ id: "agent-1" });
     useAppStore.setState({
       agents: [
         {
@@ -254,7 +280,7 @@ describe("AgentDetailPage", () => {
       },
     });
 
-    const { rerender } = render(<AgentDetailPage />);
+    const { rerender } = render(<AgentDetailClient agentId="agent-1" />);
 
     await user.click(screen.getByRole("button", { name: /new chat/i }));
     expect(mockCreateChat).toHaveBeenCalledWith("New Chat", undefined, "agent-1");
@@ -264,7 +290,7 @@ describe("AgentDetailPage", () => {
     expect(screen.getByText("Alpha Chat")).toBeInTheDocument();
 
     currentAgentTab = "danger";
-    rerender(<AgentDetailPage />);
+    rerender(<AgentDetailClient agentId="agent-1" />);
 
     mockDeleteAgent.mockResolvedValueOnce({
       ok: false,
@@ -293,36 +319,5 @@ describe("AgentDetailPage", () => {
       expect(mockToastSuccess).toHaveBeenCalledWith("Agent deleted");
       expect(mockPush).toHaveBeenCalledWith("/agents");
     });
-  });
-
-  it("handles non-string params.id, failed listChats, and rejected listChats", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { listChats } = await import("@/actions/chats/list-chats");
-    vi.mocked(listChats).mockResolvedValueOnce({
-      ok: false,
-      error: { code: "INTERNAL", message: "fail" },
-    } as any);
-    mockUseParams.mockReturnValue({ id: ["bad"] });
-
-    const { unmount } = render(
-      <TestErrorBoundary>
-        <AgentDetailPage />
-      </TestErrorBoundary>,
-    );
-    await waitFor(() => {
-      expect(mockNotFound).toHaveBeenCalled();
-    });
-    unmount();
-
-    vi.mocked(listChats).mockRejectedValueOnce(new Error("chats fail"));
-    render(
-      <TestErrorBoundary>
-        <AgentDetailPage />
-      </TestErrorBoundary>,
-    );
-    await waitFor(() => {
-      expect(mockNotFound).toHaveBeenCalledTimes(2);
-    });
-    consoleSpy.mockRestore();
   });
 });

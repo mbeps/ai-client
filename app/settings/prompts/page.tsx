@@ -50,7 +50,13 @@ export default function PromptsPage() {
       items={prompts}
       columns={2}
       renderCard={(prompt) => <PromptCard prompt={prompt} />}
-      emptyStateMessage="No prompts yet. Create one to define a custom prompt shortcut."
+      emptyStateMessage={
+        ownershipFilter === "shared" &&
+        scopeFilter === "all" &&
+        !prompts.some((p) => Boolean(p.access && p.access.role !== "owner"))
+          ? "No prompts have been shared with you yet."
+          : "No prompts yet. Create one to define a custom prompt shortcut."
+      }
       searchPlaceholder="Search prompts..."
       isLoading={isLoading && prompts.length === 0}
       sortFn={sortByTitle}
