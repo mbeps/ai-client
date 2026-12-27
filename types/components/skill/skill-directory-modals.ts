@@ -33,6 +33,11 @@ export interface SkillDirectoryModalsProps {
   folderToDelete: string;
   onDeleteFolder: (folderPath: string) => void;
 
+  deleteFileDialogOpen: boolean;
+  onCloseDeleteFileDialog: () => void;
+  fileToDelete: string;
+  onDeleteFile: (filePath: string) => void;
+
   moveFileDialogOpen: boolean;
   onCloseMoveFileDialog: () => void;
   fileToMove: string;

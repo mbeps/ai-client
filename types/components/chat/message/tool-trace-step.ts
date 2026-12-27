@@ -8,5 +8,5 @@ export interface ToolTraceStepProps {
   isMcp: boolean;
   args: unknown;
   result?: unknown;
-  state: "running" | "done" | "error";
+  state: "running" | "done" | "error" | "denied";
 }

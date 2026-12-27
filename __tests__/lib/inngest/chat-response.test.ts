@@ -3086,7 +3086,7 @@ describe("generateChatResponse Inngest Function", () => {
         expect.objectContaining({
           toolCallId: "tc-skill",
           toolName: "create_skill",
-          result: { error: "Denied by user" },
+          result: { denied: true, error: "Denied by user" },
         }),
       );
       expect(updatedMeta.pendingApprovals).toBeUndefined();

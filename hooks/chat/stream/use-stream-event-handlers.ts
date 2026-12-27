@@ -4,6 +4,7 @@ import { getChat } from "@/actions/chats/get-chat";
 import { findMatchingAssistantMessage } from "@/hooks/chat/stream/use-stream-db-sync";
 import {
   clearInflightState,
+  restoreCachedStreamState,
   saveInflightState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { extractWorkspaceChangesFromToolResults } from "@/lib/chat/extract-workspace-changes";
@@ -356,6 +357,15 @@ export function useStreamEventHandlers(params: {
       }
 
       streamRefs.awaitingApprovalRef.current = false;
+
+      if (
+        streamRefs.rejoinedRef.current &&
+        streamRefs.accumulatedTextRef.current === "" &&
+        streamRefs.accumulatedReasoningRef.current === "" &&
+        streamRefs.activeToolCallsRef.current.length === 0
+      ) {
+        restoreCachedStreamState(chatId, streamRefs, streamSetters);
+      }
 
       applyStreamDelta(
         event,

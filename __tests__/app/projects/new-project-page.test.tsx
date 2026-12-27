@@ -138,6 +138,58 @@ describe("NewProjectPage", () => {
     expect(mockPush).toHaveBeenCalledWith(ROUTES.PROJECTS.detail("proj-new-456"));
   });
 
+  it("prevents duplicate submissions on rapid double-click (C12-04)", async () => {
+    let resolveCreate!: (val: unknown) => void;
+    mockCreateProject.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    render(<NewProjectPage />);
+    fireEvent.change(screen.getByPlaceholderText("Project name"), {
+      target: { value: "Rapid Project" },
+    });
+
+    const btn = screen.getAllByRole("button", { name: /create project/i })[0];
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    expect(mockCreateProject).toHaveBeenCalledTimes(1);
+
+    resolveCreate({
+      ok: true,
+      value: { id: "proj-rapid", name: "Rapid Project" },
+    });
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(ROUTES.PROJECTS.detail("proj-rapid"));
+    });
+  });
+
+  it("navigates using returned ID even when loadProjects fails after creation", async () => {
+    mockCreateProject.mockResolvedValueOnce({
+      ok: true,
+      value: { id: "proj-refresh-fail", name: "Refresh Fail" },
+    });
+    mockLoadProjects.mockRejectedValueOnce(new Error("refresh error"));
+
+    render(<NewProjectPage />);
+    fireEvent.change(screen.getByPlaceholderText("Project name"), {
+      target: { value: "Refresh Fail" },
+    });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /create project/i })[0],
+    );
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(
+        ROUTES.PROJECTS.detail("proj-refresh-fail"),
+      );
+    });
+  });
+
   it("displays server error toast when createProject fails", async () => {
     const user = userEvent.setup();
     mockCreateProject.mockResolvedValueOnce({

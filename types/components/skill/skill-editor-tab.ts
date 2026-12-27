@@ -25,6 +25,9 @@ export interface SkillEditorTabProps {
   fileToRename?: string | null;
   onClearFileToRename?: () => void;
   onRequestRenameFile?: (path: string) => void;
+  fileToDelete?: string | null;
+  onClearFileToDelete?: () => void;
+  onRequestDeleteFile?: (path: string) => void;
   isSkillMd: boolean;
   onSave: () => Promise<void> | void;
   isSaving: boolean;

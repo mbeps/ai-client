@@ -428,6 +428,7 @@ export const MessageBubble = memo(function MessageBubble(
               activeArtifactId={activeArtifactId}
               onToggleArtifact={onToggleArtifact}
               createdAt={message.createdAt}
+              isStopped={Boolean(viewData.parsedMetadata.stopped)}
               uiSnapshots={viewData.parsedMetadata.uiSnapshots}
             />
           )}

@@ -145,7 +145,7 @@ describe("wrapSubagentToolsWithApproval", () => {
 
     const [resA, resB, resC] = await Promise.all([pA, pB, pC]);
     expect(resA).toBe("result-A");
-    expect(resB).toEqual({ error: "Denied by user" });
+    expect(resB).toEqual({ denied: true, error: "Denied by user" });
     expect(resC).toBe("result-C");
     expect(toolBExec).not.toHaveBeenCalled();
     expect(order).toEqual(["A:start", "A:end", "C:start"]);
@@ -564,7 +564,7 @@ describe("wrapSubagentToolsWithApproval", () => {
     chatApprovalRegistry.resolve("msg-deny-refresh", [
       { approvalId: emit.mock.calls[0]?.[0].approvals[0].approvalId, approved: false },
     ]);
-    await expect(pDeny).resolves.toEqual({ error: "Denied by user" });
+    await expect(pDeny).resolves.toEqual({ denied: true, error: "Denied by user" });
     expect(refreshApprovalMap).not.toHaveBeenCalled();
 
     // 2. Approved but refreshApprovalMap rejects -> tool still succeeds

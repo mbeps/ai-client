@@ -20,7 +20,7 @@ export type TraceStep =
       isMcp: boolean;
       args: unknown;
       result?: unknown;
-      state: "running" | "done" | "error";
+      state: "running" | "done" | "error" | "denied";
     }
   | {
       kind: "subagent";
@@ -32,7 +32,7 @@ export type TraceStep =
       taskBrief: string;
       inputData?: string;
       result?: unknown;
-      state: "running" | "done" | "error";
+      state: "running" | "done" | "error" | "denied";
     };
 
 /** Inputs used to construct ordered trace steps for a message. */

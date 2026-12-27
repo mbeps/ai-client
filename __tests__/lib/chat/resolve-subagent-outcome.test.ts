@@ -13,6 +13,13 @@ describe("resolveSubagentOutcome", () => {
     });
   });
 
+  it("resolves denied state to non-error 'Denied' (C4-02)", () => {
+    expect(resolveSubagentOutcome("denied", "Denied by user")).toEqual({
+      label: "Denied",
+      isError: false,
+    });
+  });
+
   it("resolves error state or STATUS: BLOCKED to 'Blocked'", () => {
     expect(resolveSubagentOutcome("error", "Failed to connect")).toEqual({
       label: "Blocked",

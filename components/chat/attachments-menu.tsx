@@ -8,12 +8,14 @@ import {
   SquareTerminal,
   Wrench,
 } from "lucide-react";
+import { useState } from "react";
 import { KnowledgebasePickerDialog } from "@/components/chat/knowledgebase-picker";
 import { PromptPickerDialog } from "@/components/chat/prompt-picker";
 import { SkillsPickerDialog } from "@/components/chat/skills-picker";
 import { ToolPickerDialog } from "@/components/chat/tool-picker/tool-picker-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { resolveBadgeToolCount } from "@/lib/tools/count-selected-tools";
 import type { MentionPromptItem } from "@/types/hooks/chat/use-mention-commands";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
@@ -198,15 +200,35 @@ function ToolsMenuOption(props: {
 }) {
   const supportsTools = props.supportsTools !== false;
   const toolsButtonLabel = supportsTools ? "Select Tools" : "Tools Unsupported";
+  const servers = props.servers ?? EMPTY_SERVERS;
+  const [discoveredCount, setDiscoveredCount] = useState<{
+    key: string;
+    count: number;
+  } | null>(null);
+  const selectionKey = Array.from(props.selectedTools).sort().join("|");
+  const knownCount = resolveBadgeToolCount({
+    selectedTools: props.selectedTools,
+    servers,
+    excludedInternalToolIds: props.excludedInternalToolIds,
+  });
+  const badgeCount =
+    knownCount !== null
+      ? knownCount
+      : discoveredCount?.key === selectionKey
+        ? discoveredCount.count
+        : 0;
 
   return (
     <ToolPickerDialog
-      servers={props.servers ?? EMPTY_SERVERS}
+      servers={servers}
       selectedTools={props.selectedTools}
       onToggleTool={props.onToggleTool}
       onBulkSelect={props.onBulkSelect}
       supportsTools={supportsTools}
       excludedInternalToolIds={props.excludedInternalToolIds}
+      onSelectedCountChange={(count) =>
+        setDiscoveredCount({ key: selectionKey, count })
+      }
       trigger={
         <Button
           variant="ghost"
@@ -216,7 +238,7 @@ function ToolsMenuOption(props: {
         >
           <Wrench className="mr-2 h-4 w-4" />
           {toolsButtonLabel}
-          <CountBadge count={props.selectedTools.size} />
+          <CountBadge count={badgeCount} />
         </Button>
       }
     />

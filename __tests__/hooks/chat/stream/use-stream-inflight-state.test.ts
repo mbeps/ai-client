@@ -69,6 +69,7 @@ describe("use-stream-inflight-state", () => {
       reasoning: "thinking 2",
       toolCalls: [],
       assistantMessageId: "a1",
+      epoch: 0,
     });
   });
 
@@ -152,7 +153,8 @@ describe("use-stream-inflight-state", () => {
 
     setItemSpy.mockRestore();
 
-    // Corrupted JSON in storage
+    // Corrupted JSON in storage after clearing in-memory snapshot
+    clearInflightState(chatId);
     sessionStorage.setItem(`chat_inflight_${chatId}`, "not-valid-json{{{");
     const refs = {
       accumulatedTextRef: { current: "" },
@@ -255,6 +257,37 @@ describe("use-stream-inflight-state", () => {
     expect(setters.setStreamingReasoning).not.toHaveBeenCalled();
     expect(setters.setActiveToolCalls).not.toHaveBeenCalled();
     expect(setters.setAssistantMessageId).not.toHaveBeenCalled();
+  });
+
+  it("restores latest in-memory snapshot immediately even before 250ms throttle flush (C1-01)", () => {
+    const chatId = "chat-memory-1";
+    saveInflightState(chatId, {
+      text: "QA mock first chunk. ",
+      reasoning: "",
+      toolCalls: [],
+      assistantMessageId: "asst-1",
+    });
+
+    const refs = {
+      accumulatedTextRef: { current: "Segment 5." },
+      accumulatedReasoningRef: { current: "" },
+      activeToolCallsRef: { current: [] as any[] },
+      assistantMessageIdRef: { current: "asst-1" as string | null },
+    };
+    const setters = {
+      setStreamingContent: vi.fn(),
+      setStreamingReasoning: vi.fn(),
+      setActiveToolCalls: vi.fn(),
+      setAssistantMessageId: vi.fn(),
+    };
+
+    restoreCachedStreamState(chatId, refs, setters);
+    expect(refs.accumulatedTextRef.current).toBe(
+      "QA mock first chunk. Segment 5.",
+    );
+    expect(setters.setStreamingContent).toHaveBeenCalledWith(
+      "QA mock first chunk. Segment 5.",
+    );
   });
 
   it("skips restoring tool calls when the cached value is not an array", () => {

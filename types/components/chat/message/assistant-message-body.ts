@@ -15,5 +15,6 @@ export interface AssistantMessageBodyProps {
   onToggleArtifact?: (artifact: ArtifactData) => void;
   createdAt?: string | Date;
   isStreaming?: boolean;
+  isStopped?: boolean;
   uiSnapshots?: Record<string, string>;
 }

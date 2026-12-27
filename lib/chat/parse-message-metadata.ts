@@ -307,6 +307,7 @@ export function parseMessageMetadata(
     reasoningEffort: undefined,
     usage: null,
     finishReason: null,
+    stopped: false,
     durationMs: null,
     assistantId: undefined,
     approvalMode: undefined,
@@ -342,6 +343,7 @@ export function parseMessageMetadata(
       usage: parseUsage(parsed.usage),
       finishReason:
         typeof parsed.finishReason === "string" ? parsed.finishReason : null,
+      stopped: parsed.stopped === true,
       durationMs:
         typeof parsed.durationMs === "number" ? parsed.durationMs : null,
       subagentsEnabled:

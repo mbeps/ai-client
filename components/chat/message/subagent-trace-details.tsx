@@ -25,7 +25,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Trace } from "@/components/ui/trace";
-import { isErrorResult } from "@/lib/chat/build-trace-steps";
+import {
+  isDeniedToolResult,
+  isErrorResult,
+} from "@/lib/chat/build-trace-steps";
 import { formatDuration } from "@/lib/chat/format-duration";
 import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { SubagentTraceDetailsProps } from "@/types/components/chat/message/subagent-trace-details";
@@ -238,9 +241,11 @@ export function SubagentTraceDetails({
                 const nestedState =
                   step.status === "calling"
                     ? "running"
-                    : isErrorResult(step.result)
-                      ? "error"
-                      : "done";
+                    : isDeniedToolResult(step.result)
+                      ? "denied"
+                      : isErrorResult(step.result)
+                        ? "error"
+                        : "done";
                 return (
                   <ToolTraceStep
                     key={step.toolCallId}

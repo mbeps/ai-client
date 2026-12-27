@@ -83,6 +83,7 @@ function useSkillDirectoryState(
   );
   const [fileToMove, setFileToMove] = useState<string | null>(null);
   const [fileToRename, setFileToRename] = useState<string | null>(null);
+  const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
   const isRawSkillMd = selectedFilePath === "SKILL.md";
   const matchedSubfile = files.find(
@@ -140,7 +141,7 @@ function useSkillDirectoryState(
     if (cleanPath(selectedFilePath) === cleanPath(path)) {
       setSelectedFilePath("SKILL.md");
     }
-    toast.success(`File "${path}" deleted`);
+    toast.info("Pending deletion — Save Changes to apply");
   };
 
   const handleRenameFolder = (oldPrefix: string, newPrefix: string) => {
@@ -194,6 +195,7 @@ function useSkillDirectoryState(
       setSelectedFilePath("SKILL.md");
       setFileToMove(null);
       setFileToRename(null);
+      setFileToDelete(null);
     },
     [setSelectedFilePath],
   );
@@ -226,6 +228,8 @@ function useSkillDirectoryState(
     setFileToMove,
     fileToRename,
     setFileToRename,
+    fileToDelete,
+    setFileToDelete,
     isSkillMd,
     activeContent,
     handleContentChange,
@@ -322,18 +326,21 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
     buildInitialSkillForm(initialSkill),
   );
   const isDirtyRef = useRef(false);
+  const [isDirty, setIsDirty] = useState(false);
   const editVersionRef = useRef(0);
   const lastSyncedSkillIdRef = useRef<string | undefined>(initialSkill?.id);
   const lastSyncedSkillRef = useRef<Skill | undefined>(initialSkill);
 
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
+    setIsDirty(true);
     editVersionRef.current += 1;
   }, []);
 
   const setForm: React.Dispatch<React.SetStateAction<SkillFormState>> =
     useCallback((updater) => {
       isDirtyRef.current = true;
+      setIsDirty(true);
       editVersionRef.current += 1;
       setFormState(updater);
     }, []);
@@ -364,6 +371,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
       lastSyncedSkillIdRef.current = initialSkill.id;
       lastSyncedSkillRef.current = initialSkill;
       isDirtyRef.current = false;
+      setIsDirty(false);
       setFormState(buildInitialSkillForm(initialSkill));
       resetDirectory(initialSkill.files || []);
       return;
@@ -402,6 +410,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
 
       if (editVersionRef.current === saveVersion) {
         isDirtyRef.current = false;
+        setIsDirty(false);
         if (updatedFiles) directory.setFiles(updatedFiles);
       }
       await loadSkills();
@@ -460,6 +469,7 @@ export function useSkillEditor(skillId: string, initialSkill?: Skill) {
     savingSettings,
     deleting,
     exporting,
+    isDirty,
     handleSave,
     handleDelete,
     handleExport,

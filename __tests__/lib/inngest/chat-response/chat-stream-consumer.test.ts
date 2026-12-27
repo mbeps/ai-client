@@ -1156,7 +1156,7 @@ describe("chat-stream-consumer", () => {
           toolName: "denied_tool",
           args: {},
           serverName: undefined,
-          result: { error: "Denied by user" },
+          result: { denied: true, error: "Denied by user" },
         },
       ]);
       expect(emitted).not.toContainEqual(
@@ -1364,14 +1364,14 @@ describe("chat-stream-consumer", () => {
         type: "tool-result",
         toolCallId: "tc-known",
         toolName: "known_tool",
-        result: { error: "Denied by user" },
+        result: { denied: true, error: "Denied by user" },
         serverName: undefined,
       });
       expect(emitted).toContainEqual({
         type: "tool-result",
         toolCallId: "tc-unknown-denied",
         toolName: "tool",
-        result: { error: "Denied by user" },
+        result: { denied: true, error: "Denied by user" },
         serverName: undefined,
       });
     });

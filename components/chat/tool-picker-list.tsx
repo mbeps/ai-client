@@ -125,6 +125,7 @@ export function ToolPickerList({
   className,
   maxHeight,
   excludedInternalToolIds,
+  onSelectedCountChange,
 }: ToolPickerListProps) {
   const [search, setSearch] = useState("");
   const [serverContent, setServerContent] = useState<
@@ -286,6 +287,18 @@ export function ToolPickerList({
           selectedTools.has(`${t.serverId}:tool:*`),
     ).length;
   }, [allDiscoveredTools, selectedTools]);
+
+  useEffect(() => {
+    if (!onSelectedCountChange) return;
+    const allServersLoaded = enabledServers.every(
+      (server) =>
+        serverContent[server.id] !== undefined &&
+        !serverContent[server.id].loading,
+    );
+    if (allServersLoaded) {
+      onSelectedCountChange(selectedCount);
+    }
+  }, [enabledServers, onSelectedCountChange, selectedCount, serverContent]);
 
   const isAllSelected =
     allDiscoveredTools.length > 0 &&

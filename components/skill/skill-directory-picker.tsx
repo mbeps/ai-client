@@ -31,6 +31,7 @@ type ActiveDirectoryDialog =
   | { type: "rename-file"; path: string }
   | { type: "rename-folder"; path: string }
   | { type: "delete-folder"; path: string }
+  | { type: "delete-file"; path: string }
   | { type: "move-file"; path: string };
 
 /**
@@ -56,6 +57,8 @@ export function SkillDirectoryPicker({
   onClearExternalMoveFile,
   externalRenameFile,
   onClearExternalRenameFile,
+  externalDeleteFile,
+  onClearExternalDeleteFile,
 }: SkillDirectoryPickerProps) {
   const [activeDialog, setActiveDialog] = useState<ActiveDirectoryDialog>({
     type: "none",
@@ -72,6 +75,12 @@ export function SkillDirectoryPicker({
     setActiveDialog({ type: "rename-file", path: externalRenameFile });
     onClearExternalRenameFile?.();
   }, [externalRenameFile, onClearExternalRenameFile]);
+
+  useEffect(() => {
+    if (!externalDeleteFile) return;
+    setActiveDialog({ type: "delete-file", path: externalDeleteFile });
+    onClearExternalDeleteFile?.();
+  }, [externalDeleteFile, onClearExternalDeleteFile]);
 
   const tree = useMemo(
     () => buildSkillTree(files, emptyFolders),
@@ -183,7 +192,9 @@ export function SkillDirectoryPicker({
                   onRenameFile={(path) =>
                     setActiveDialog({ type: "rename-file", path })
                   }
-                  onDeleteFile={onDeleteFile}
+                  onDeleteFile={(path) =>
+                    setActiveDialog({ type: "delete-file", path })
+                  }
                   onRenameFolder={(path) =>
                     setActiveDialog({ type: "rename-folder", path })
                   }
@@ -234,6 +245,12 @@ export function SkillDirectoryPicker({
           activeDialog.type === "delete-folder" ? activeDialog.path : ""
         }
         onDeleteFolder={onDeleteFolder}
+        deleteFileDialogOpen={activeDialog.type === "delete-file"}
+        onCloseDeleteFileDialog={closeDialog}
+        fileToDelete={
+          activeDialog.type === "delete-file" ? activeDialog.path : ""
+        }
+        onDeleteFile={onDeleteFile}
         moveFileDialogOpen={activeDialog.type === "move-file"}
         onCloseMoveFileDialog={closeDialog}
         fileToMove={activeDialog.type === "move-file" ? activeDialog.path : ""}

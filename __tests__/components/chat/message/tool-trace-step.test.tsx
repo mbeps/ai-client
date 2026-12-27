@@ -153,6 +153,22 @@ describe("ToolTraceStep", () => {
     expect(screen.getByText(/"Division by zero"/)).toBeDefined();
   });
 
+  it("renders denied state with Denied description instead of Failed (C4-02)", () => {
+    render(
+      <ToolTraceStep
+        toolCallId="tc-denied"
+        toolName="app_help"
+        isMcp={false}
+        args={{ topic: "tools" }}
+        result={{ denied: true, error: "Denied by user" }}
+        state="denied"
+      />,
+    );
+
+    expect(screen.getByText("Denied")).toBeDefined();
+    expect(screen.queryByText("Failed")).toBeNull();
+  });
+
   it("renders done state with success description and details when expanded", () => {
     render(
       <ToolTraceStep

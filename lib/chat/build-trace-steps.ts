@@ -9,6 +9,15 @@ import type { PendingApproval } from "@/types/tool/approval";
 import type { ToolCallState } from "@/types/tool/tool-call";
 
 /**
+ * Returns true when a tool result represents an explicit user approval denial (`denied: true`).
+ * Never classifies arbitrary error text strings as denials.
+ */
+export function isDeniedToolResult(result: unknown): boolean {
+  if (!result || typeof result !== "object") return false;
+  return (result as Record<string, unknown>).denied === true;
+}
+
+/**
  * Returns true when a tool result object represents an error (`error` or `isError: true`).
  */
 export function isErrorResult(result: unknown): boolean {
@@ -104,8 +113,9 @@ function extractSubagentParams(args: unknown): {
 function resolveStepState(
   isRunning: boolean,
   result: unknown,
-): "running" | "done" | "error" {
+): "running" | "done" | "error" | "denied" {
   if (isRunning) return "running";
+  if (isDeniedToolResult(result)) return "denied";
   if (result === undefined || isErrorResult(result)) return "error";
   return "done";
 }
@@ -120,7 +130,7 @@ interface CreateToolOrSubagentStepParams {
   serverName?: string;
   args: unknown;
   result?: unknown;
-  state: "running" | "done" | "error";
+  state: "running" | "done" | "error" | "denied";
 }
 
 /**

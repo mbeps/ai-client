@@ -202,4 +202,22 @@ describe("ToolPickerDialog", () => {
       }),
     ).toBeDefined();
   });
+
+  it("reports effective selected count via onSelectedCountChange", async () => {
+    const onSelectedCountChange = vi.fn();
+    await act(async () => {
+      render(
+        <ToolPickerList
+          servers={mockServers}
+          selectedTools={
+            new Set(["internal:tool:manage_artifact", "srv-missing:tool:gone"])
+          }
+          onToggleTool={vi.fn()}
+          onBulkSelect={vi.fn()}
+          onSelectedCountChange={onSelectedCountChange}
+        />,
+      );
+    });
+    expect(onSelectedCountChange).toHaveBeenLastCalledWith(1);
+  });
 });

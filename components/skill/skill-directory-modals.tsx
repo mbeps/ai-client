@@ -229,6 +229,10 @@ type MoveOrDeleteFolderModalsProps = {
   onCloseDeleteFolderDialog: () => void;
   folderToDelete: string;
   onDeleteFolder: (folderPath: string) => void;
+  deleteFileDialogOpen: boolean;
+  onCloseDeleteFileDialog: () => void;
+  fileToDelete: string;
+  onDeleteFile: (filePath: string) => void;
   affectedFilesCount: number;
 };
 
@@ -266,6 +270,11 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
     props.onDeleteFolder(props.folderToDelete);
     props.onCloseDeleteFolderDialog();
     toast.success(`Folder "${props.folderToDelete}" deleted`);
+  };
+
+  const handleDeleteFile = () => {
+    props.onDeleteFile(props.fileToDelete);
+    props.onCloseDeleteFileDialog();
   };
 
   return (
@@ -350,6 +359,16 @@ function MoveOrDeleteFolderModals(props: MoveOrDeleteFolderModalsProps) {
         title={`Delete Folder "${props.folderToDelete}"?`}
         description={`Are you sure you want to delete this folder and its ${props.affectedFilesCount} contained file(s)? This action cannot be undone.`}
         confirmLabel="Delete Folder"
+      />
+
+      {/* Delete File */}
+      <DeleteConfirmDialog
+        isOpen={props.deleteFileDialogOpen}
+        onClose={props.onCloseDeleteFileDialog}
+        onConfirm={handleDeleteFile}
+        title={`Delete File "${props.fileToDelete}"?`}
+        description="This stages the file for deletion. Click Save Changes to apply."
+        confirmLabel="Delete File"
       />
     </>
   );
@@ -589,6 +608,10 @@ export function SkillDirectoryModals(props: SkillDirectoryModalsProps) {
         onCloseDeleteFolderDialog={props.onCloseDeleteFolderDialog}
         folderToDelete={props.folderToDelete}
         onDeleteFolder={props.onDeleteFolder}
+        deleteFileDialogOpen={props.deleteFileDialogOpen}
+        onCloseDeleteFileDialog={props.onCloseDeleteFileDialog}
+        fileToDelete={props.fileToDelete}
+        onDeleteFile={props.onDeleteFile}
         affectedFilesCount={affectedFilesCount}
       />
     </>

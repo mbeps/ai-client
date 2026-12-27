@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DangerZoneCard } from "@/components/shared/danger-zone-card";
 import { PageContainer } from "@/components/shared/page-container";
 import {
@@ -65,10 +65,21 @@ function SkillDetailPageContent({
     savingSettings,
     deleting,
     exporting,
+    isDirty,
     handleSave,
     handleDelete,
     handleExport,
   } = useSkillEditor(skillId, skill);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   const [exportingJson, setExportingJson] = useState(false);
 
@@ -195,6 +206,9 @@ function SkillDetailPageContent({
             fileToRename={directory.fileToRename}
             onClearFileToRename={() => directory.setFileToRename(null)}
             onRequestRenameFile={directory.setFileToRename}
+            fileToDelete={directory.fileToDelete}
+            onClearFileToDelete={() => directory.setFileToDelete(null)}
+            onRequestDeleteFile={directory.setFileToDelete}
             isSkillMd={directory.isSkillMd}
             onSave={() => handleSave()}
             isSaving={savingSettings}
