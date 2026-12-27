@@ -158,6 +158,7 @@ export function WorkflowNodeInspectorView({
   allNodes,
   edges,
   workflowId,
+  canImportCurl,
   webhookSecret,
   requiresFileUpload,
   onRequiresFileUploadChange,
@@ -332,7 +333,12 @@ export function WorkflowNodeInspectorView({
           )}
 
           {node.data.kind === "http_request" && (
-            <HttpRequestConfig data={node.data} onChange={updateData} />
+            <HttpRequestConfig
+              canImportCurl={canImportCurl}
+              key={node.id}
+              data={node.data}
+              onChange={updateData}
+            />
           )}
 
           {node.data.kind === "render_ui" && (

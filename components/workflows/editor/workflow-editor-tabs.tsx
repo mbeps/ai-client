@@ -128,6 +128,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
         className="m-0 flex flex-1 lg:h-[calc(100vh-8rem)] lg:min-h-[600px]"
       >
         <WorkflowCanvas
+          canImportCurl={isOwner}
           workflowId={workflowId}
           webhookSecret={webhookSecret}
           nodes={nodes}

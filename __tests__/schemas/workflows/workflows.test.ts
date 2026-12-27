@@ -277,6 +277,31 @@ describe("createWorkflowSchema and updateWorkflowSchema", () => {
     ).toBe(true);
   });
 
+  it("rejects workflows with more than ten schedule triggers", () => {
+    const Nodes = Array.from({ length: 11 }, (_, Index) => ({
+      ...makeTriggerNode(`schedule-${Index}`, `schedule_${Index}`),
+      type: "schedule_trigger",
+      data: {
+        kind: "schedule_trigger",
+        variableName: `schedule_${Index}`,
+        cronExpression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+      },
+    }));
+    const Result = createWorkflowSchema.safeParse({
+      name: "Scheduled Workflow",
+      description: null,
+      nodes: Nodes,
+    });
+    expect(Result.error?.issues).toContainEqual(
+      expect.objectContaining({
+        path: ["nodes"],
+        message: expect.stringContaining("at most 10 schedule triggers"),
+      }),
+    );
+  });
+
   it("rejects createWorkflowSchema with duplicate node variableNames", () => {
     const result = createWorkflowSchema.safeParse({
       name: "My Workflow",

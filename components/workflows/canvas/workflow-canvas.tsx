@@ -253,6 +253,7 @@ function WorkflowCanvasInner({
   selectedNodeId: controlledSelectedNodeId,
   onSelectNode,
   readOnly = false,
+  canImportCurl = false,
   isNew = false,
   onBeforeBuilderChatSend,
   onCreateDraftForBuilderChat,
@@ -432,6 +433,7 @@ function WorkflowCanvasInner({
 
       {!readOnly && onUpdateNode && onDeleteNode && (
         <WorkflowRightPanel
+          canImportCurl={canImportCurl}
           workflowId={workflowId}
           selectedNode={selectedNode}
           allNodes={nodes}

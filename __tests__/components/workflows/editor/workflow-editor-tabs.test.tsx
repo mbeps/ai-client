@@ -17,7 +17,11 @@ vi.mock("@/components/workflows/editor/workflow-options", () => ({
 }));
 
 vi.mock("@/components/workflows/canvas/workflow-canvas", () => ({
-  WorkflowCanvas: () => <div data-testid="mock-workflow-canvas">Canvas</div>,
+  WorkflowCanvas: ({ canImportCurl }: { canImportCurl: boolean }) => (
+    <div data-testid="mock-workflow-canvas" data-can-import-curl={String(canImportCurl)}>
+      Canvas
+    </div>
+  ),
 }));
 
 vi.mock("@/components/chat/artifact-panel", () => ({
@@ -147,53 +151,55 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
     );
   });
 
+  const CanvasTabProps = {
+    activeTab: "canvas",
+    onActiveTabChange: vi.fn(),
+    isNew: false,
+    workflowId: "wf-1",
+    nodes: sampleNodes,
+    edges: [],
+    onNodesChange: vi.fn(),
+    onEdgesChange: vi.fn(),
+    onAddNode: vi.fn(),
+    onUpdateNode: vi.fn(),
+    onDeleteNode: vi.fn(),
+    onAutoLayout: vi.fn(),
+    webhookSecret: "sec-1",
+    globalContext: "",
+    onGlobalContextChange: vi.fn(),
+    knowledgebases: [],
+    knowledgeBaseIds: new Set(),
+    onSelectKnowledgebases: vi.fn(),
+    mcpServers: [],
+    tools: new Set(),
+    onToggleTool: vi.fn(),
+    onBulkSelectTools: vi.fn(),
+    canvasConfig: DEFAULT_WORKFLOW_CANVAS_CONFIG,
+    onCanvasConfigChange: vi.fn(),
+    skillMode: "dynamic",
+    onSkillModeChange: vi.fn(),
+    skillIds: new Set(),
+    onSelectSkills: vi.fn(),
+    skills: [],
+    onSave: vi.fn(),
+    isSaving: false,
+    runs: [],
+    isLoadingRuns: false,
+    name: "Test Flow",
+    onNameChange: vi.fn(),
+    description: "",
+    onDescriptionChange: vi.fn(),
+    modelId: "",
+    onModelIdChange: vi.fn(),
+    requiresFileUpload: false,
+    onRequiresFileUploadChange: vi.fn(),
+    onDelete: vi.fn(),
+    isDeleting: false,
+  } satisfies React.ComponentProps<typeof WorkflowEditorTabs>;
+
   it("renders all 10 sidebar tabs in WorkflowEditorTabs without Approvals", () => {
     render(
-      <WorkflowEditorTabs
-        activeTab="canvas"
-        onActiveTabChange={vi.fn()}
-        isNew={false}
-        workflowId="wf-1"
-        nodes={sampleNodes}
-        edges={[]}
-        onNodesChange={vi.fn()}
-        onEdgesChange={vi.fn()}
-        onAddNode={vi.fn()}
-        onUpdateNode={vi.fn()}
-        onDeleteNode={vi.fn()}
-        onAutoLayout={vi.fn()}
-        webhookSecret="sec-1"
-        globalContext=""
-        onGlobalContextChange={vi.fn()}
-        knowledgebases={[]}
-        knowledgeBaseIds={new Set()}
-        onSelectKnowledgebases={vi.fn()}
-        mcpServers={[]}
-        tools={new Set()}
-        onToggleTool={vi.fn()}
-        onBulkSelectTools={vi.fn()}
-        canvasConfig={DEFAULT_WORKFLOW_CANVAS_CONFIG}
-        onCanvasConfigChange={vi.fn()}
-        skillMode="dynamic"
-        onSkillModeChange={vi.fn()}
-        skillIds={new Set()}
-        onSelectSkills={vi.fn()}
-        skills={[]}
-        onSave={vi.fn()}
-        isSaving={false}
-        runs={[]}
-        isLoadingRuns={false}
-        name="Test Flow"
-        onNameChange={vi.fn()}
-        description=""
-        onDescriptionChange={vi.fn()}
-        modelId=""
-        onModelIdChange={vi.fn()}
-        requiresFileUpload={false}
-        onRequiresFileUploadChange={vi.fn()}
-        onDelete={vi.fn()}
-        isDeleting={false}
-      />,
+      <WorkflowEditorTabs {...CanvasTabProps} />,
     );
 
     expect(screen.getByRole("tab", { name: /Workflow Canvas/ })).toBeInTheDocument();
@@ -204,6 +210,25 @@ describe("Workflow Editor Tabs & Canvas Config", () => {
 
     expect(screen.getAllByRole("tab")).toHaveLength(11);
     expect(screen.getByRole("tab", { name: "Sharing" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { isNew: false, role: "owner", canImportCurl: true },
+    { isNew: true, role: undefined, canImportCurl: true },
+    { isNew: false, role: "editor", canImportCurl: false },
+  ] as const)("sets cURL import availability for %j", ({ isNew, role, canImportCurl }) => {
+    render(
+      <WorkflowEditorTabs
+        {...CanvasTabProps}
+        isNew={isNew}
+        access={role ? { role, ownerId: "owner-1", ownerName: "Alex" } : undefined}
+      />,
+    );
+
+    expect(screen.getByTestId("mock-workflow-canvas")).toHaveAttribute(
+      "data-can-import-curl",
+      String(canImportCurl),
+    );
   });
 
   it("omits runs and destructive actions from the new workflow drawer", () => {

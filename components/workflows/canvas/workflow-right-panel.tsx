@@ -17,6 +17,7 @@ import type { WorkflowRightPanelProps } from "@/types/components/workflows/canva
  */
 export function WorkflowRightPanel({
   workflowId,
+  canImportCurl,
   selectedNode,
   allNodes,
   edges,
@@ -102,6 +103,7 @@ export function WorkflowRightPanel({
           chatSlot
         ) : selectedNode ? (
           <WorkflowNodeInspectorView
+            canImportCurl={canImportCurl}
             node={selectedNode}
             allNodes={allNodes}
             edges={edges}

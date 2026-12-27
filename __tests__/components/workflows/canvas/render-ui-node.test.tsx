@@ -509,6 +509,7 @@ describe("RenderUiConfig", () => {
 
     const { rerender } = render(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={renderNode}
         allNodes={[upstreamNode, renderNode]}
         edges={[
@@ -550,6 +551,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={filledRenderNode}
         allNodes={[upstreamNode, filledRenderNode]}
         edges={[
@@ -599,6 +601,7 @@ describe("RenderUiConfig", () => {
     onUpdateNode.mockClear();
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={filledRenderNode}
         allNodes={[forbiddenUpstreamNode, filledRenderNode]}
         edges={[
@@ -637,6 +640,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={downstreamRenderNode}
         allNodes={[filledRenderNode, downstreamRenderNode]}
         edges={[
@@ -823,6 +827,7 @@ describe("RenderUiConfig", () => {
 
     render(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={targetNode}
         allNodes={[gateUiNode, aiGateNode, targetNode]}
         edges={[
@@ -928,6 +933,7 @@ describe("RenderUiConfig", () => {
 
     const { rerender } = render(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={kinds[0]}
         allNodes={[...upstreamNodes, kinds[0]]}
         edges={edges}
@@ -948,6 +954,7 @@ describe("RenderUiConfig", () => {
     for (const node of kinds.slice(1)) {
       rerender(
         <WorkflowNodeInspectorView
+          canImportCurl={false}
           node={node}
           allNodes={[...upstreamNodes, node]}
           edges={edges}
@@ -971,6 +978,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={aiWithPrompt}
         allNodes={[...upstreamNodes, aiWithPrompt]}
         edges={[{ id: "e-loop-main", sourceNodeId: "u-loop", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
@@ -1013,6 +1021,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={uiTargetWithEmpty}
         allNodes={[manualWithVar, uiTargetWithEmpty]}
         edges={[{ id: "e-man", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
@@ -1039,6 +1048,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={uiTargetFull50}
         allNodes={[manualWithVar, uiTargetFull50]}
         edges={[{ id: "e-man2", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
@@ -1071,6 +1081,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={uiTargetCollide}
         allNodes={[manualWithVar, uiTargetCollide]}
         edges={[{ id: "e-man3", sourceNodeId: "u-man", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}
@@ -1114,6 +1125,7 @@ describe("RenderUiConfig", () => {
     };
     rerender(
       <WorkflowNodeInspectorView
+          canImportCurl={false}
         node={uiDotTarget}
         allNodes={[trailingDotNode, uiDotTarget]}
         edges={[{ id: "e-dot", sourceNodeId: "u-dot", targetNodeId: "tgt", sourceHandle: "main", targetHandle: "main" }]}

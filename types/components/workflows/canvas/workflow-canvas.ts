@@ -11,6 +11,7 @@ import type {
 
 /** Props for {@link WorkflowCanvas}. */
 export interface WorkflowCanvasProps {
+  canImportCurl?: boolean;
   workflowId: string;
   webhookSecret?: string | null;
   nodes: WorkflowNode[];
