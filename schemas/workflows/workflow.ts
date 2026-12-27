@@ -17,6 +17,7 @@ import {
   renameSchema,
 } from "@/schemas/shared-fields";
 import { skillIdsSchema, skillModeSchema } from "@/schemas/skill/skill-config";
+import { HttpRequestFieldsSchema } from "@/schemas/workflows/http-request-fields";
 import {
   DEFAULT_WORKFLOW_APPROVAL_CONFIG,
   DEFAULT_WORKFLOW_CANVAS_CONFIG,
@@ -254,17 +255,7 @@ const ifConditionNodeDataSchema = z.object({
 const httpRequestNodeDataSchema = z.object({
   kind: z.literal("http_request"),
   variableName: variableNameField,
-  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-  url: z.string().max(2000),
-  headers: z
-    .array(
-      z.object({
-        key: z.string().max(200),
-        value: z.string().max(2000),
-      }),
-    )
-    .max(50, "At most 50 headers are allowed"),
-  body: z.string().max(20000).optional(),
+  ...HttpRequestFieldsSchema.shape,
   timeoutMs: z.number().int().min(100).max(60000).optional(),
   requiresReview: z.boolean().optional(),
 });

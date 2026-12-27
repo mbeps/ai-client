@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkflowRightPanel } from "@/components/workflows/canvas/workflow-right-panel";
+import { workflowNodeSchema } from "@/schemas/workflows/workflow";
 import type { Agent } from "@/types/agent/agent";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { WorkflowNode } from "@/types/workflows/workflow";
@@ -99,6 +100,7 @@ function makeAiNode(overrides?: Partial<WorkflowNode["data"]>): WorkflowNode {
 describe("WorkflowRightPanel", () => {
   const baseProps = {
     workflowId: "wf-1",
+    canImportCurl: true,
     allNodes: [] as WorkflowNode[],
     edges: [],
     mcpServers: mockMcpServers,
@@ -111,6 +113,85 @@ describe("WorkflowRightPanel", () => {
     onUpdateNode: vi.fn(),
     onDeleteNode: vi.fn(),
   };
+
+  it("keeps cURL drafts node-local and patches only the selected node's request", () => {
+    const First: WorkflowNode = {
+      id: "request-1",
+      type: "http_request",
+      name: "First request",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "http_request",
+        variableName: "response",
+        method: "POST",
+        url: "https://example.com/old",
+        headers: [{ key: "X-Test", value: "dummy" }],
+        body: "old",
+        timeoutMs: 5000,
+        requiresReview: true,
+      },
+    };
+    const Second = { ...First, id: "request-2", name: "Second request" };
+    const onUpdateNode = vi.fn();
+    const Props = { ...baseProps, allNodes: [First, Second], onUpdateNode };
+    const { rerender } = render(<WorkflowRightPanel {...Props} selectedNode={First} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Import cURL" }));
+    fireEvent.change(screen.getByLabelText("cURL command"), { target: { value: "curl -F dummy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply import" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("unsupported");
+    expect(onUpdateNode).not.toHaveBeenCalled();
+
+    rerender(<WorkflowRightPanel {...Props} selectedNode={Second} />);
+    expect(screen.queryByLabelText("cURL command")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import cURL" }));
+    expect(screen.getByLabelText("cURL command")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("cURL command"), { target: { value: "curl https://example.com/new" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply import" }));
+
+    const Expected = {
+      ...Second.data,
+      method: "GET",
+      url: "https://example.com/new",
+      headers: [],
+      body: "",
+    };
+    expect(onUpdateNode).toHaveBeenCalledExactlyOnceWith(Second.id, { data: Expected });
+    const SavedNode = { ...Second, ...onUpdateNode.mock.calls[0][1] };
+    expect(workflowNodeSchema.parse(SavedNode)).toEqual({ ...Second, data: Expected });
+  });
+
+  it("hides cURL import without blocking shared editors from updating request settings", () => {
+    const node = workflowNodeSchema.parse({
+      id: "request-1",
+      type: "http_request",
+      name: "Request",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "http_request",
+        variableName: "response",
+        method: "POST",
+        url: "https://example.com/items",
+        headers: [{ key: "X-Test", value: "dummy" }],
+      },
+    });
+    const onUpdateNode = vi.fn();
+    render(
+      <WorkflowRightPanel
+        {...baseProps}
+        canImportCurl={false}
+        allNodes={[node]}
+        selectedNode={node}
+        onUpdateNode={onUpdateNode}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Import cURL" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Timeout (ms)"), { target: { value: "4000" } });
+    expect(onUpdateNode).toHaveBeenCalledExactlyOnceWith(node.id, {
+      data: { ...node.data, timeoutMs: 4000 },
+    });
+  });
 
   it("renders palette when selectedNode is null", () => {
     render(<WorkflowRightPanel {...baseProps} selectedNode={null} />);

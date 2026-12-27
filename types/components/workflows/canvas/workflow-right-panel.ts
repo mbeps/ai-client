@@ -11,6 +11,7 @@ import type {
 
 /** Props for {@link WorkflowRightPanel}. */
 export interface WorkflowRightPanelProps {
+  canImportCurl: boolean;
   workflowId: string;
   selectedNode: WorkflowNode | null;
   allNodes: WorkflowNode[];

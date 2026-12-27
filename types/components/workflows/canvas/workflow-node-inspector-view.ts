@@ -6,6 +6,7 @@ import type { WorkflowEdge, WorkflowNode } from "@/types/workflows/workflow";
 
 /** Props for {@link WorkflowNodeInspectorView}. */
 export interface WorkflowNodeInspectorViewProps {
+  canImportCurl: boolean;
   node: WorkflowNode;
   allNodes: WorkflowNode[];
   edges: WorkflowEdge[];

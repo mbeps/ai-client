@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,21 +14,42 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ParseCurlRequest } from "@/lib/workflows/parse-curl-request";
+import { HttpRequestFieldsSchema } from "@/schemas/workflows/http-request-fields";
 import type { HttpRequestConfigProps } from "@/types/components/workflows/canvas/config-sections/http-request-config";
 import type { HttpRequestNodeData } from "@/types/workflows/workflow";
-
-const HTTP_METHODS: HttpRequestNodeData["method"][] = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-];
 
 /**
  * Node inspector configuration section for outbound HTTP Request nodes.
  */
-export function HttpRequestConfig({ data, onChange }: HttpRequestConfigProps) {
+export function HttpRequestConfig({
+  canImportCurl,
+  data,
+  onChange,
+}: HttpRequestConfigProps) {
+  const [ImportOpen, SetImportOpen] = useState(false);
+  const [Command, SetCommand] = useState("");
+  const [ErrorMessage, SetErrorMessage] = useState("");
+  const ImportId = useId();
+  const ImportTrigger = useRef<HTMLButtonElement>(null);
+
+  const handleCloseImport = () => {
+    SetImportOpen(false);
+    SetCommand("");
+    SetErrorMessage("");
+    ImportTrigger.current?.focus();
+  };
+
+  const handleApplyImport = () => {
+    const Result = ParseCurlRequest(Command);
+    if (!Result.ok) {
+      SetErrorMessage(Result.error);
+      return;
+    }
+    onChange(Result.value);
+    handleCloseImport();
+  };
+
   const handleAddHeader = () => {
     onChange({ headers: [...data.headers, { key: "", value: "" }] });
   };
@@ -50,6 +72,71 @@ export function HttpRequestConfig({ data, onChange }: HttpRequestConfigProps) {
 
   return (
     <div className="space-y-4">
+      {canImportCurl && (
+        <div className="space-y-2">
+          <Button
+            ref={ImportTrigger}
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={ImportOpen}
+            aria-controls={ImportId}
+            onClick={() => {
+              if (ImportOpen) handleCloseImport();
+              else SetImportOpen(true);
+            }}
+          >
+            Import cURL
+          </Button>
+          <div id={ImportId} hidden={!ImportOpen} className="space-y-2">
+            {ImportOpen && (
+              <>
+                <Label htmlFor={`${ImportId}-command`}>cURL command</Label>
+                <Textarea
+                  id={`${ImportId}-command`}
+                  rows={4}
+                  className="font-mono text-xs"
+                  value={Command}
+                  aria-invalid={Boolean(ErrorMessage)}
+                  aria-describedby={`${ImportId}-help ${ImportId}-error`}
+                  onChange={(Event) => {
+                    SetCommand(Event.target.value);
+                    SetErrorMessage("");
+                  }}
+                />
+                <p
+                  id={`${ImportId}-help`}
+                  className="text-muted-foreground text-xs"
+                >
+                  Applying replaces the method, URL, headers, and body. Save the
+                  workflow to keep the changes.
+                </p>
+                <div
+                  id={`${ImportId}-error`}
+                  role="alert"
+                  className="text-destructive text-xs"
+                >
+                  {ErrorMessage}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={handleApplyImport}>
+                    Apply import
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCloseImport}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <Label>Method</Label>
@@ -59,11 +146,11 @@ export function HttpRequestConfig({ data, onChange }: HttpRequestConfigProps) {
               onChange({ method: value as HttpRequestNodeData["method"] })
             }
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="Method">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {HTTP_METHODS.map((method) => (
+              {HttpRequestFieldsSchema.shape.method.options.map((method) => (
                 <SelectItem key={method} value={method}>
                   {method}
                 </SelectItem>
@@ -116,6 +203,7 @@ export function HttpRequestConfig({ data, onChange }: HttpRequestConfigProps) {
               type="button"
               variant="ghost"
               size="icon"
+              aria-label="Remove header"
               onClick={() => handleRemoveHeader(index)}
             >
               <Trash2 className="text-destructive h-3.5 w-3.5" />
