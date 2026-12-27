@@ -195,9 +195,16 @@ export function McpHeadersAuthSection<T extends FieldValues>({
           />
         </FormControl>
         <FormDescription className="text-xs">
-          {headerPlaceholder
-            ? "Your API key is saved. Enter a new key only if you want to replace it."
-            : "Enter your secret API key or token used to authenticate requests to this MCP server."}
+          {headerPlaceholder ? (
+            <>
+              {clearHeaders
+                ? "Without an API key or a complete header pair, the saved set is removed on save."
+                : "Without an API key or a complete header pair, the saved set is kept."}{" "}
+              An API key or any complete header pair replaces the entire set.
+            </>
+          ) : (
+            "Enter your secret API key or token used to authenticate requests to this MCP server."
+          )}
         </FormDescription>
         {isInstalled && headerPlaceholder && onClearHeadersChange && (
           <div className="flex items-center gap-2 pt-1">

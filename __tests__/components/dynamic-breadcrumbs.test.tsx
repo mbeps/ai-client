@@ -341,8 +341,9 @@ describe("DynamicBreadcrumbs", () => {
     mockGetKnowledgebase.mockRejectedValueOnce(new Error("Network down"));
     mockPathname.mockReturnValue(`/knowledgebases/${errKbId}`);
     render(<DynamicBreadcrumbs />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(mockGetKnowledgebase).toHaveBeenCalledWith(errKbId);
+    await waitFor(() =>
+      expect(mockGetKnowledgebase).toHaveBeenCalledWith(errKbId),
+    );
   });
 
   it("reuses providerRegistryCacheStore for provider and model labels without redundant RPCs", async () => {
