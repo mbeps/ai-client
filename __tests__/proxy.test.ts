@@ -11,6 +11,12 @@ vi.mock("@/lib/auth/auth", () => ({
 }));
 
 const mockIsUserStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+const mockRequireAccess = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true, value: { role: "owner", ownerId: "user-1" } }),
+);
+vi.mock("@/lib/permissions/require-access", () => ({
+  requireAccess: mockRequireAccess,
+}));
 vi.mock("@/lib/storage/storage-quota", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage/storage-quota")>();
   return {
@@ -26,6 +32,91 @@ describe("Next.js proxy middleware", () => {
     user: { id: "user-1", email: "test@example.com" },
     session: { id: "session-1" },
   } as NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
+
+  it("returns 400 for malformed percent-encoded paths (C6-01)", async () => {
+    const req = new NextRequest("http://localhost:3000/agents/%E0%A4%A");
+    const res = await proxy(req);
+    expect(res.status).toBe(400);
+    expect(auth.api.getSession).not.toHaveBeenCalled();
+  });
+
+  it("allows valid encoded built-in agent paths through proxy", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const req = new NextRequest(
+      "http://localhost:3000/agents/builtin%3Aresearcher",
+    );
+    const res = await proxy(req);
+    expect(res.status).toBe(200);
+    expect(mockRequireAccess).not.toHaveBeenCalled();
+  });
+
+  it("returns HTTP 404 before streaming for missing or invalid chat/agent detail routes (C1-03, C6-02)", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const badChat = await proxy(
+      new NextRequest("http://localhost:3000/chats/not-a-uuid"),
+    );
+    expect(badChat.status).toBe(404);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    const missingChat = await proxy(
+      new NextRequest(
+        "http://localhost:3000/chats/00000000-0000-0000-0000-000000000000",
+      ),
+    );
+    expect(missingChat.status).toBe(404);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    const missingAgent = await proxy(
+      new NextRequest(
+        "http://localhost:3000/agents/00000000-0000-0000-0000-000000000000",
+      ),
+    );
+    expect(missingAgent.status).toBe(404);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const newAgent = await proxy(
+      new NextRequest("http://localhost:3000/agents/new"),
+    );
+    expect(newAgent.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    const validChat = await proxy(
+      new NextRequest(
+        "http://localhost:3000/chats/11111111-1111-4111-8111-111111111111",
+      ),
+    );
+    expect(validChat.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockRejectedValueOnce(new Error("DB down"));
+    const transientErr = await proxy(
+      new NextRequest(
+        "http://localhost:3000/chats/11111111-1111-4111-8111-111111111111",
+      ),
+    );
+    expect(transientErr.status).toBe(200);
+
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockRejectedValueOnce("non-error");
+    const transientStrErr = await proxy(
+      new NextRequest(
+        "http://localhost:3000/agents/11111111-1111-4111-8111-111111111111",
+      ),
+    );
+    expect(transientStrErr.status).toBe(200);
+  });
 
   it("bypasses /api/inngest without requiring an authenticated session", async () => {
     const req = new NextRequest("http://localhost:3000/api/inngest");

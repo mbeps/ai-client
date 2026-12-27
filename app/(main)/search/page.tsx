@@ -19,7 +19,7 @@ import type { ProjectRow } from "@/types/project/project-row";
  */
 export default async function SearchPage() {
   const [chatRes, projectRes, agentRes] = await Promise.all([
-    listChats(),
+    listChats({ includeWorkflowChats: true }),
     listProjects(),
     listAgents(),
   ]);
