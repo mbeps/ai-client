@@ -311,8 +311,8 @@ export function DashboardView({ stats }: DashboardViewProps) {
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((card) => (
-          <Card key={card.label}>
-            <CardHeader className="pb-2">
+          <Card key={card.label} className="gap-2 py-4">
+            <CardHeader>
               <CardDescription>{card.label}</CardDescription>
               <CardTitle className="text-2xl leading-tight tabular-nums">
                 {card.value}
@@ -338,7 +338,7 @@ export function DashboardView({ stats }: DashboardViewProps) {
           {hasRecentActivity ? (
             <ChartContainer
               config={ACTIVITY_CHART_CONFIG}
-              className="min-h-60 w-full"
+              className="aspect-auto h-60 w-full"
             >
               <BarChart data={stats.chatActivity30d}>
                 <CartesianGrid vertical={false} />
