@@ -4,10 +4,10 @@ import { RAG_CONFIG } from "@/config/rag";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
 import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { KnowledgebaseNotReadyError } from "@/lib/error/knowledgebase-not-ready-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
-import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { getLogger } from "@/lib/logger";
 import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { applyRRF } from "@/lib/rag/apply-rrf";
@@ -16,7 +16,8 @@ import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-docu
 import { searchKeywordChunks } from "@/lib/rag/qdrant/search-keyword-chunks";
 import { searchSemanticVectors } from "@/lib/rag/qdrant/search-semantic-vectors";
 import { checkRateLimit } from "@/lib/rate-limit";
-import type { ChunkResult, ScoredChunk } from "@/types/rag/chunk-result";
+import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 
 const log = getLogger(["app", "rag", "search"]);
 
@@ -36,9 +37,7 @@ const SHARED_KB_RATE_LIMIT_PER_MINUTE = 30;
  * @param userId - Authenticated user ID (for embedding provider resolution)
  * @param topK - Number of results to return (default: 5)
  * @param documentIds - Optional document IDs to scope chunk retrieval
- * @returns Top K ranked chunks by relevance with normalized reciprocal rank fusion scores
- * @throws {KnowledgebaseNotReadyError} When any requested KB indexing is not complete
- * @throws {RateLimitError} When embedding provider rate limits the request
+ * @returns Ranked chunks and retrieval completeness, or a typed retrieval failure
  * @see {@link lib/rag/chunk-text.ts} for chunking strategy
  * @see {@link lib/rag/embed-query.ts} for query embedding
  * @author Maruf Bepary
@@ -51,22 +50,23 @@ export async function hybridSearch(
   documentIds?: string[],
   abortSignal?: AbortSignal,
   trustedConfigKbIds?: readonly string[],
-): Promise<ChunkResult[]> {
+) {
+  abortSignal?.throwIfAborted();
   if (topK <= 0) {
-    return [];
+    return ok({ hits: [], degraded: false });
   }
 
   const normalizedQuery = query.trim();
 
   if (!normalizedQuery) {
-    return [];
+    return ok({ hits: [], degraded: false });
   }
 
   const rawKbIds = Array.isArray(kbIdOrIds) ? kbIdOrIds : [kbIdOrIds];
   const kbIds = [...new Set(rawKbIds.filter(Boolean))];
 
   if (kbIds.length === 0) {
-    return [];
+    return ok({ hits: [], degraded: false });
   }
 
   const accessFilter =
@@ -85,12 +85,16 @@ export async function hybridSearch(
     .where(and(inArray(knowledgebase.id, kbIds), accessFilter));
 
   if (kbs.length !== kbIds.length) {
-    throw new Error("Knowledge base not found");
+    return fail({
+      code: ERROR_CODE.NOT_FOUND,
+      message: "Knowledge base not found",
+    });
   }
 
   for (const kb of kbs) {
     if (kb.indexStatus !== "ready") {
-      throw new KnowledgebaseNotReadyError(kb.id, kb.indexStatus);
+      const error = new KnowledgebaseNotReadyError(kb.id, kb.indexStatus);
+      return fail({ code: error.code, message: error.message });
     }
   }
 
@@ -113,9 +117,11 @@ export async function hybridSearch(
           SHARED_KB_RATE_LIMIT_PER_MINUTE,
         );
         if (!allowed) {
-          throw new RateLimitError(
-            `Too many shared knowledge base searches. Retry in ${retryAfterSeconds}s.`,
-          );
+          return fail({
+            code: ERROR_CODE.RATE_LIMIT,
+            message: `Too many shared knowledge base searches. Retry in ${retryAfterSeconds}s.`,
+            retryAfterSeconds,
+          });
         }
       }
 
@@ -125,47 +131,63 @@ export async function hybridSearch(
           ? await embedQuery(normalizedQuery, ownerId, abortSignal)
           : await embedQuery(normalizedQuery, ownerId);
       } catch (err) {
+        abortSignal?.throwIfAborted();
         if (isRateLimitError(err)) {
-          throw new RateLimitError(normalizeRateLimitMessage(err));
+          return fail({
+            code: ERROR_CODE.RATE_LIMIT,
+            message: normalizeRateLimitMessage(err),
+          });
         }
         throw err;
       }
 
-      const [groupVectorRows, groupFtsRows] = await Promise.all([
+      const [semantic, keyword] = await Promise.allSettled([
         searchSemanticVectors(
           embedding.length,
           embedding,
           groupKbIds,
           RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
           ...(documentIds ? [documentIds] : []),
-        ).catch((err) => {
-          log.error("Semantic vector query failed: {error}", {
-            error: err instanceof Error ? err.message : String(err),
-            kbIds: groupKbIds,
-          });
-          return [] as ScoredChunk[];
-        }),
+        ),
         searchKeywordChunks(
           embedding.length,
           normalizedQuery,
           groupKbIds,
           RAG_CONFIG.SEARCH_CANDIDATE_LIMIT,
           ...(documentIds ? [documentIds] : []),
-        ).catch((err) => {
-          log.error("Keyword query failed: {error}", {
-            error: err instanceof Error ? err.message : String(err),
-            kbIds: groupKbIds,
-          });
-          return [] as ScoredChunk[];
-        }),
+        ),
       ]);
 
-      return { vectorRows: groupVectorRows, ftsRows: groupFtsRows };
+      abortSignal?.throwIfAborted();
+      if (semantic.status === "rejected")
+        log.warn("Semantic vector query failed");
+      if (keyword.status === "rejected") log.warn("Keyword query failed");
+      return ok({ semantic, keyword });
     }),
   );
 
-  const vectorRows = groupResults.flatMap((g) => g.vectorRows);
-  const ftsRows = groupResults.flatMap((g) => g.ftsRows);
+  const vectorRows = [];
+  const ftsRows = [];
+  let successes = 0;
+  for (const result of groupResults) {
+    if (!result.ok) return result;
+    const { semantic, keyword } = result.value;
+    if (semantic.status === "fulfilled") {
+      successes++;
+      vectorRows.push(...semantic.value);
+    }
+    if (keyword.status === "fulfilled") {
+      successes++;
+      ftsRows.push(...keyword.value);
+    }
+  }
+  if (successes === 0) {
+    return fail({
+      code: ERROR_CODE.UPSTREAM_HTTP,
+      message: "Knowledge base search is unavailable",
+    });
+  }
+  const degraded = successes < groupResults.length * 2;
 
   const candidateDocIds = [
     ...new Set(
@@ -209,5 +231,8 @@ export async function hybridSearch(
     }
   }
 
-  return applyRRF(activeVectorRows, activeFtsRows, topK);
+  return ok({
+    hits: applyRRF(activeVectorRows, activeFtsRows, topK),
+    degraded,
+  });
 }

@@ -166,19 +166,19 @@ describe("resolveContent", () => {
   });
 
   it("fetches multiple MCP prompts concurrently while preserving order", async () => {
-    let resolveFirst!: (val: string) => void;
-    let resolveSecond!: (val: string) => void;
+    let resolveFirst!: (val: { ok: true; value: string }) => void;
+    let resolveSecond!: (val: { ok: true; value: string }) => void;
 
     vi.mocked(resolveMcpPrompt)
       .mockImplementationOnce(
         () =>
-          new Promise<string>((r) => {
+          new Promise<{ ok: true; value: string }>((r) => {
             resolveFirst = r;
           }),
       )
       .mockImplementationOnce(
         () =>
-          new Promise<string>((r) => {
+          new Promise<{ ok: true; value: string }>((r) => {
             resolveSecond = r;
           }),
       );
@@ -196,8 +196,8 @@ describe("resolveContent", () => {
     expect(resolveMcpPrompt).toHaveBeenNthCalledWith(1, "s1", "p1");
     expect(resolveMcpPrompt).toHaveBeenNthCalledWith(2, "s2", "p2:sub");
 
-    resolveSecond("Second MCP");
-    resolveFirst("First MCP");
+    resolveSecond({ ok: true, value: "Second MCP" });
+    resolveFirst({ ok: true, value: "First MCP" });
 
     const res = await promise;
     const sep = PROMPTS.COMPOSITION.SLASH_PROMPT_SEPARATOR;

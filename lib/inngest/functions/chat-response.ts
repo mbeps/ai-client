@@ -32,6 +32,8 @@ import { resolveUserToolPolicies } from "@/lib/chat/resolve-user-tool-policies";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { wrapToolMapWithFilePersistence } from "@/lib/chat/wrap-mcp-tool-file-persistence";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { chatChannel } from "@/lib/inngest/chat-channel";
 import { buildCompletedToolsMessages } from "@/lib/inngest/chat-response/build-completed-tools-messages";
@@ -438,37 +440,45 @@ async function maybeCompactThreadHistory(params: {
     };
   }
 
-  try {
-    await emit({ type: "compacting" });
-    const compacted = await compactChatThread({
-      chatId,
-      thread,
-      resolved,
-      auto: true,
-      reparentUserMessageId: userMessageId,
-      abortSignal,
-    });
-    const nextSystemPrompt = await buildEffectiveSystemPrompt(
-      compacted.summary,
-    );
-    await emit({ type: "compacted" });
-    return {
-      systemPrompt: nextSystemPrompt,
-      effectiveHistory: [thread[thread.length - 1]],
-    };
-  } catch (err) {
-    if (abortSignal.aborted) {
-      throw err;
+  await emit({ type: "compacting" });
+  const compacted = await compactChatThread({
+    chatId,
+    thread,
+    resolved,
+    auto: true,
+    reparentUserMessageId: userMessageId,
+    abortSignal,
+  });
+  if (!compacted.ok) {
+    const code = compacted.error.code;
+    switch (code) {
+      case ERROR_CODE.INVALID_INPUT:
+      case ERROR_CODE.UPSTREAM_HTTP:
+        log.warn(
+          "Auto-compaction unavailable; falling back to truncation ({code})",
+          { code },
+        );
+        return {
+          systemPrompt,
+          effectiveHistory: activeMessages,
+          preAssembledMessages: assembled,
+        };
+      case ERROR_CODE.CONFLICT:
+      case ERROR_CODE.INTERNAL:
+        throw new AppException(compacted.error);
+      default:
+        code satisfies never;
+        throw new Error("Unhandled compaction failure");
     }
-    log.warn("Auto-compaction failed, falling back to truncation: {error}", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return {
-      systemPrompt,
-      effectiveHistory: activeMessages,
-      preAssembledMessages: assembled,
-    };
   }
+  const nextSystemPrompt = await buildEffectiveSystemPrompt(
+    compacted.value.summary,
+  );
+  await emit({ type: "compacted" });
+  return {
+    systemPrompt: nextSystemPrompt,
+    effectiveHistory: [thread[thread.length - 1]],
+  };
 }
 
 /** Assembles the final system prompt and model message array for a chat turn. */

@@ -1,3 +1,4 @@
+import type { StreamErrorEvent } from "@/types/error/stream-error-event";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
 
@@ -57,9 +58,4 @@ export type WorkflowStreamEvent =
       runId: string;
       outputAttachmentIds: string[];
     }
-  | {
-      type: "error";
-      nodeId?: string;
-      message: string;
-      code?: string;
-    };
+  | (StreamErrorEvent & { nodeId?: string });

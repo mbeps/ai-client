@@ -48,7 +48,7 @@ describe("abortChatStream", () => {
   it("aborts active stream locally, publishes finish to realtime, and sends cancel event", async () => {
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(true);
+    expect(aborted).toMatchObject({ abortedLocally: true });
     expect(chatAbortRegistry.abort).toHaveBeenCalledWith("chat-123");
     expect(inngest.realtime.publish).toHaveBeenCalledWith(
       expect.objectContaining({ topic: "stream" }),
@@ -66,7 +66,7 @@ describe("abortChatStream", () => {
 
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(true);
+    expect(aborted).toMatchObject({ abortedLocally: true });
     expect(chatAbortRegistry.abort).toHaveBeenCalledWith("chat-123");
   });
 
@@ -75,7 +75,7 @@ describe("abortChatStream", () => {
 
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(true);
+    expect(aborted).toMatchObject({ abortedLocally: true });
     expect(logWarn).toHaveBeenCalledWith(
       "Failed to publish stop to Realtime: {err}",
       { err: "realtime-string-failure" },
@@ -87,7 +87,7 @@ describe("abortChatStream", () => {
 
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(true);
+    expect(aborted).toMatchObject({ abortedLocally: true });
     expect(logWarn).toHaveBeenCalledWith(
       "Failed to send cancel event to Inngest: {err}",
       { err: "inngest-string-failure" },
@@ -100,7 +100,7 @@ describe("abortChatStream", () => {
 
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(true);
+    expect(aborted).toMatchObject({ abortedLocally: true });
     // String({code:1}) === "[object Object]" — proves the String(err) arm ran
     // rather than the `instanceof Error` arm.
     expect(logWarn).toHaveBeenCalledWith(
@@ -134,7 +134,8 @@ describe("abortChatStream", () => {
 
     const aborted = await abortChatStream("chat-123", "user-456");
 
-    expect(aborted).toBe(false);
+    expect(aborted).toEqual({ abortedLocally: false, cancelDispatched: true });
     expect(chatAbortRegistry.abort).toHaveBeenCalledWith("chat-123");
+    expect(inngest.realtime.publish).not.toHaveBeenCalled();
   });
 });

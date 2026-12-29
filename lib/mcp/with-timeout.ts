@@ -19,7 +19,10 @@ export function withTimeout<T>(
     timeoutId = setTimeout(
       () =>
         reject(
-          new Error(`[MCP] Connection to "${label}" timed out after ${ms}ms`),
+          new DOMException(
+            `[MCP] Connection to "${label}" timed out after ${ms}ms`,
+            "TimeoutError",
+          ),
         ),
       ms,
     );

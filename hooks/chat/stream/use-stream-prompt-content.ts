@@ -75,7 +75,12 @@ async function resolveSinglePromptChunk(
     const promptName = parts.slice(2).join(":");
     if (!serverId || !promptName) return undefined;
     try {
-      return await resolveMcpPrompt(serverId, promptName);
+      const result = await resolveMcpPrompt(serverId, promptName);
+      if (result.ok) return result.value;
+      toast.error("Failed to load MCP prompt. Sending message without it.", {
+        description: result.error.message,
+      });
+      return undefined;
     } catch (err) {
       log.error("Failed to load MCP prompt", { error: err });
       toast.error("Failed to load MCP prompt. Sending message without it.");

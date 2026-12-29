@@ -25,6 +25,7 @@ import type { Project } from "@/types/project/project";
  * @author Maruf Bepary
  */
 interface SearchClientProps {
+  unavailableSources?: string[];
   initialChats: Chat[];
   initialProjects: Project[];
   initialAgents: Agent[];
@@ -54,6 +55,7 @@ export function SearchClient({
   initialChats,
   initialProjects,
   initialAgents,
+  unavailableSources = [],
 }: SearchClientProps) {
   const [filterType, setFilterType] = useQueryState(
     "type",
@@ -171,7 +173,11 @@ export function SearchClient({
     <ResourceListPage
       icon={<Search className="text-primary h-8 w-8" />}
       title="Global Search"
-      description="Search across all your chats, projects, and agents."
+      description={
+        unavailableSources.length
+          ? `Could not load ${unavailableSources.join(", ")}. Refresh to try again.`
+          : "Search across all your chats, projects, and agents."
+      }
       items={items}
       emptyStateMessage="No resources found matching your search."
       searchPlaceholder="Search everything..."

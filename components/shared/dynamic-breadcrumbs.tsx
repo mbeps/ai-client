@@ -22,6 +22,8 @@ import {
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { useResourceHydration } from "@/hooks/use-resource-hydration";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { getPathSegments } from "@/lib/get-path-segments";
 import { getLogger } from "@/lib/logger";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
@@ -30,9 +32,11 @@ import {
   inFlightHydrations,
 } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+import type { AppError } from "@/types/error/app-error";
 import type { HydratableResource } from "@/types/hooks/use-resource-hydration";
 import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
 import type { AiProviderRow } from "@/types/provider/ai-provider-row";
+import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "breadcrumbs"]);
 
@@ -69,18 +73,26 @@ const UUID_REGEX =
  */
 async function fetchRegistryOrThrow<T>(
   key: "providers" | "models",
-  fetcher: () => Promise<
-    { ok: true; value: T } | { ok: false; error: { message?: string } }
-  >,
-  errorMessage: string,
+  fetcher: () => Promise<Result<T, AppError>>,
 ): Promise<T> {
   return fetchProviderRegistryWithCache(key, async () => {
     const res = await fetcher();
     if (!res.ok) {
-      throw new Error(res.error.message || errorMessage);
+      throw new AppException(res.error);
     }
     return res.value;
   });
+}
+
+function readLabelResource<T>(result: Result<T, AppError>): T | null {
+  if (result.ok) return result.value;
+  if (
+    result.error.code === ERROR_CODE.NOT_FOUND ||
+    result.error.code === ERROR_CODE.FORBIDDEN
+  ) {
+    return null;
+  }
+  throw new AppException(result.error);
 }
 
 const DYNAMIC_SEGMENT_RESOLVERS: Record<
@@ -88,24 +100,21 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
   (segment: string) => Promise<string | null>
 > = {
   workflowRun: async (segment) => {
-    const res = await getWorkflowRun(segment);
-    return res.ok && res.value
-      ? format(new Date(res.value.createdAt), "dd/MM/yyyy HH:mm")
-      : null;
+    const run = readLabelResource(await getWorkflowRun(segment));
+    return run ? format(new Date(run.createdAt), "dd/MM/yyyy HH:mm") : null;
   },
   workflows: async (segment) => {
-    const res = await getWorkflow(segment);
-    return res.ok && res.value ? res.value.name : null;
+    const workflow = readLabelResource(await getWorkflow(segment));
+    return workflow?.name ?? null;
   },
   knowledgebases: async (segment) => {
-    const res = await getKnowledgebase(segment);
-    return res.ok && res.value ? res.value.name : null;
+    const knowledgebase = readLabelResource(await getKnowledgebase(segment));
+    return knowledgebase?.name ?? null;
   },
   providers: async (segment) => {
     const list = await fetchRegistryOrThrow<AiProviderRow[]>(
       "providers",
       listProviders,
-      "Failed to load providers",
     );
     return list.find((p) => p.id === segment)?.name ?? null;
   },
@@ -113,14 +122,13 @@ const DYNAMIC_SEGMENT_RESOLVERS: Record<
     const list = await fetchRegistryOrThrow<AiModelWithProvider[]>(
       "models",
       listModels,
-      "Failed to load models",
     );
     const model = list.find((item) => item.id === segment);
     return model ? model.label || model.modelId : null;
   },
   skills: async (segment) => {
-    const res = await getSkill(segment);
-    return res.ok ? res.value.displayName || res.value.name : null;
+    const skill = readLabelResource(await getSkill(segment));
+    return skill ? skill.displayName || skill.name : null;
   },
 };
 
@@ -149,14 +157,18 @@ async function resolveDynamicSegmentLabel(
   segment: string,
   prevSegment: string | undefined,
   pathname: string,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   const key = selectResolverKey(prevSegment, pathname);
   if (!key) return null;
   try {
     return await DYNAMIC_SEGMENT_RESOLVERS[key](segment);
   } catch (err) {
-    log.error(`Failed to resolve ${key} label`, { error: err });
-    return null;
+    const failure = err instanceof AppException ? err.error : null;
+    log.warn(`Failed to resolve ${key} label`, {
+      code: failure?.code,
+      ref: failure?.code === ERROR_CODE.INTERNAL ? failure.ref : undefined,
+    });
+    return undefined;
   }
 }
 

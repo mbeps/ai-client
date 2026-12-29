@@ -131,5 +131,5 @@ export function normalizeIngestErrorMessage(error: unknown): string {
     return "Unable to connect to the embedding provider. Check your network connection or provider endpoint URL.";
   }
 
-  return clean;
+  return "Document ingestion failed. Please try again.";
 }

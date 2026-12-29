@@ -40,6 +40,7 @@ vi.mock("@/lib/storage/download-object", () => ({
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as xlsx from "xlsx";
+import { AppException } from "@/lib/error/app-exception";
 import { getAttachmentArtifact } from "@/actions/attachments/get-attachment-artifact";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
@@ -397,6 +398,26 @@ describe("getAttachmentArtifact action", () => {
         message: "Not Found",
       }),
     });
+  });
+
+  it.each([
+    ["FILE_TOO_LARGE", "FILE_TOO_LARGE"],
+    ["FORBIDDEN", "INTERNAL"],
+  ] as const)("does not expose private storage errors: %s", async (code, expected) => {
+    chainable.where.mockResolvedValueOnce([{
+      id: VALID_UUID,
+      userId: "user-1",
+      name: "preview.txt",
+      mimeType: "text/plain",
+      key: "private-storage-key",
+    }]);
+    downloadObjectMock.mockRejectedValueOnce(new AppException({
+      code,
+      message: "private-storage-key",
+    }));
+    const result = await getAttachmentArtifact(VALID_UUID);
+    expect(result).toMatchObject({ ok: false, error: { code: expected } });
+    expect(JSON.stringify(result)).not.toContain("private-storage-key");
   });
 
   it("handles unexpected errors rethrown as INTERNAL via defineAction", async () => {

@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
@@ -115,7 +116,7 @@ describe("respondToToolApproval action", () => {
   });
 
   it("propagates UNAUTHORIZED when requireSession rejects", async () => {
-    mockRequireSession.mockRejectedValueOnce(new Error("Unauthorized"));
+    mockRequireSession.mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await respondToToolApproval({
       assistantMessageId: VALID_MSG_ID,
       decisions: [{ approvalId: "app-1", approved: true }],

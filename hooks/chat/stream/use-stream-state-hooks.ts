@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import {
   clearInflightState,
@@ -6,6 +7,7 @@ import {
   restoreCachedStreamState,
 } from "@/hooks/chat/stream/use-stream-inflight-state";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { Chat } from "@/types/chat/chat";
@@ -182,8 +184,25 @@ async function executeMountRejoinCheck(params: {
   try {
     const res = await isChatGenerating(params.chatId);
     if (params.isCancelled() || getHydrationEpoch() !== params.epoch) return;
-    const generating = res.ok ? res.value : false;
-    if (generating) {
+    if (!res.ok) {
+      const code = res.error.code;
+      if (
+        code === ERROR_CODE.UNAUTHORIZED ||
+        code === ERROR_CODE.FORBIDDEN ||
+        code === ERROR_CODE.NOT_FOUND
+      ) {
+        clearInflightState(params.chatId);
+        return;
+      }
+      await params.syncFromDb();
+      if (!params.isCancelled() && getHydrationEpoch() === params.epoch) {
+        toast.error(
+          "Could not confirm generation status. Refresh to try again.",
+        );
+      }
+      return;
+    }
+    if (res.value) {
       params.refs.rejoinedRef.current = true;
       params.refs.pendingRef.current = {
         userMessageId: params.userMessageId,

@@ -55,10 +55,10 @@ describe("discoverAllPrompts action", () => {
 
     expect(result).toEqual({
       ok: true,
-      value: [
+      value: { failedCount: 0, prompts: [
         { name: "prompt-1", description: "Desc 1" },
         { name: "prompt-2", description: "Desc 2" },
-      ],
+      ] },
     });
     expect(loadUserEnabledMcpServersMock).toHaveBeenCalledWith("user-1");
     expect(discoverServerPromptsOnlyMock).toHaveBeenCalledTimes(2);
@@ -83,19 +83,20 @@ describe("discoverAllPrompts action", () => {
 
     const result = await discoverAllPrompts();
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value).toHaveLength(8);
+    if (result.ok) expect(result.value.prompts).toHaveLength(8);
     expect(maxActive).toBeLessThanOrEqual(5);
   });
 
   it("handles per-server discovery failure gracefully without failing all", async () => {
     loadUserEnabledMcpServersMock.mockResolvedValueOnce([
       { id: "server-1", name: "Server One", headers: null },
+      { id: "server-2", name: "Server Two", headers: null },
     ]);
 
-    discoverServerPromptsOnlyMock.mockRejectedValueOnce(new Error("Server timeout"));
+    discoverServerPromptsOnlyMock.mockRejectedValueOnce(new Error("Server timeout")).mockResolvedValueOnce([{ name: "retry" }]);
 
     const result = await discoverAllPrompts();
-    expect(result).toEqual({ ok: true, value: [] });
+    expect(result).toEqual({ ok: true, value: { failedCount: 1, prompts: [{ name: "retry" }] } });
   });
 
   it("handles non-Error server rejection gracefully", async () => {
@@ -106,13 +107,13 @@ describe("discoverAllPrompts action", () => {
     discoverServerPromptsOnlyMock.mockRejectedValueOnce("Non-error string rejection");
 
     const result = await discoverAllPrompts();
-    expect(result).toEqual({ ok: true, value: [] });
+    expect(result).toEqual({ ok: false, error: { code: "UPSTREAM_HTTP", message: "MCP prompt discovery is unavailable" } });
   });
 
   it("returns empty array if no servers are enabled", async () => {
     loadUserEnabledMcpServersMock.mockResolvedValueOnce([]);
 
     const result = await discoverAllPrompts();
-    expect(result).toEqual({ ok: true, value: [] });
+    expect(result).toEqual({ ok: true, value: { failedCount: 0, prompts: [] } });
   });
 });

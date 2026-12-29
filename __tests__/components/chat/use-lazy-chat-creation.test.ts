@@ -58,14 +58,14 @@ describe("useLazyChatCreation", () => {
   });
 
   it("creates chat, assigns KB, transfers tools, updates history, and deduplicates concurrent calls", async () => {
-    let resolveCreate!: (id: string) => void;
+    let resolveCreate!: (result: { ok: true; value: string }) => void;
     const createChatDb = vi.fn(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<{ ok: true; value: string }>((resolve) => {
           resolveCreate = resolve;
         }),
     );
-    const setKnowledgebaseDb = vi.fn().mockResolvedValue(undefined);
+    const setKnowledgebaseDb = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     const onChatCreated = vi.fn();
     const pushStateSpy = vi.spyOn(window.history, "pushState");
 
@@ -83,7 +83,7 @@ describe("useLazyChatCreation", () => {
     await act(async () => {
       p1 = result.current("  Build a dashboard  ", ["kb-1"]);
       p2 = result.current("  Build a dashboard  ", ["kb-1"]);
-      resolveCreate("chat-new-1");
+      resolveCreate({ ok: true, value: "chat-new-1" });
     });
 
     const [id1, id2] = await Promise.all([p1, p2]);
@@ -106,7 +106,7 @@ describe("useLazyChatCreation", () => {
   it("defaults title to New Chat when sent with prompt/attachment and handles creation errors", async () => {
     const createChatDb = vi
       .fn()
-      .mockResolvedValueOnce("chat-prompt")
+      .mockResolvedValueOnce({ ok: true, value: "chat-prompt" })
       .mockRejectedValueOnce(new Error("Network failure"))
       .mockRejectedValueOnce("non-error");
     const setKnowledgebaseDb = vi.fn();
@@ -134,4 +134,22 @@ describe("useLazyChatCreation", () => {
     expect(id3).toBeNull();
     expect(mockToastError).toHaveBeenCalledWith("Failed to start chat");
   });
+
+  it("retains a newly created chat and retries only failed KB binding", async () => {
+    const createChatDb = vi.fn().mockResolvedValue({ ok: true, value: "chat-created" });
+    const setKnowledgebaseDb = vi.fn()
+      .mockResolvedValueOnce({ ok: false, error: { code: "FORBIDDEN", message: "KB inaccessible" } })
+      .mockResolvedValueOnce({ ok: true, value: null });
+    const onChatCreated = vi.fn();
+    const { result } = renderHook(() => useLazyChatCreation({
+      activeChatId: null, createChatDb, setKnowledgebaseDb, onChatCreated,
+    }));
+    await expect(result.current("draft", ["kb-first"])).resolves.toBeNull();
+    expect(onChatCreated).not.toHaveBeenCalled();
+    expect(mockToastError).toHaveBeenCalledWith("KB inaccessible");
+    await expect(result.current("draft", ["kb-second"])).resolves.toBe("chat-created");
+    expect(createChatDb).toHaveBeenCalledTimes(1);
+    expect(setKnowledgebaseDb).toHaveBeenLastCalledWith("chat-created", "kb-second");
+  });
+
 });

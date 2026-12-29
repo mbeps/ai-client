@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppException } from "@/lib/error/app-exception";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
 import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
+import type { AppError } from "@/types/error/app-error";
 
 const RETRY_COUNT = 1;
 
@@ -28,6 +30,7 @@ export function useProviderRegistryResource<T>(
   data: T[];
   isLoading: boolean;
   error: string | null;
+  errorDetails: AppError | null;
   isStale: boolean;
   refresh: () => Promise<void>;
 } {
@@ -37,6 +40,7 @@ export function useProviderRegistryResource<T>(
   const [data, setData] = useState<T[]>(() => initialCached ?? []);
   const [isLoading, setIsLoading] = useState(() => initialCached == null);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<AppError | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const fetcherRef = useRef(fetcher);
@@ -54,6 +58,7 @@ export function useProviderRegistryResource<T>(
       const requestId = ++requestIdRef.current;
       setIsLoading(true);
       setError(null);
+      setErrorDetails(null);
 
       let attempts = 0;
       while (true) {
@@ -86,6 +91,7 @@ export function useProviderRegistryResource<T>(
           }
           if (attempts >= RETRY_COUNT) {
             setError(err instanceof Error ? err.message : fallbackErrorMessage);
+            setErrorDetails(err instanceof AppException ? err.error : null);
             setIsLoading(false);
             return;
           }
@@ -125,6 +131,7 @@ export function useProviderRegistryResource<T>(
     data,
     isLoading,
     error,
+    errorDetails,
     isStale: !isProviderRegistryCacheFresh(key),
     refresh,
   };

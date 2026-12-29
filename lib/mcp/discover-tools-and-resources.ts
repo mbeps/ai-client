@@ -282,6 +282,7 @@ async function discoverServerResources(
 async function discoverServerPrompts(
   client: McpDiscoveryClient,
   server: McpServerConfig,
+  allowUnavailable = true,
 ): Promise<DiscoveredPrompt[]> {
   try {
     return await collectPaginated(
@@ -299,6 +300,7 @@ async function discoverServerPrompts(
     );
   } catch (e: unknown) {
     if (!isUnsupportedMcpCapabilityError(e, "prompts")) {
+      if (!allowUnavailable) throw e;
       log.error("Failed to list prompts for server {serverName}: {error}", {
         serverName: server.name,
         serverId: server.id,
@@ -319,7 +321,7 @@ export async function discoverServerPromptsOnly(
   server: McpServerConfig,
 ): Promise<DiscoveredPrompt[]> {
   return withMcpServer(server, (client) =>
-    discoverServerPrompts(client, server),
+    discoverServerPrompts(client, server, false),
   );
 }
 

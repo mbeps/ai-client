@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 // ── env must be mocked before any module that reads it ──────────────────────
 vi.mock("@/config/env", () => ({
   env: {
@@ -319,7 +320,7 @@ describe("createPrompt", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await createPrompt({
       title: "Code Review",
       shortcut: "cr",
@@ -359,7 +360,7 @@ describe("listPrompts", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await listPrompts();
     expect(res).toEqual({
       ok: false,
@@ -408,7 +409,7 @@ describe("deletePrompt", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await deletePrompt(VALID_UUID);
     expect(res).toEqual({
       ok: false,
@@ -531,7 +532,7 @@ describe("updatePrompt", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await updatePrompt(VALID_UUID, { title: "Updated" });
     expect(res).toEqual({
       ok: false,

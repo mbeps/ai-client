@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 // ── env must be mocked before any module that reads it ──────────────────────
 vi.mock("@/config/env", () => ({
   env: {
@@ -212,7 +213,7 @@ describe("createProject", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await createProject({ name: "Test" });
     expect(res).toEqual({
       ok: false,
@@ -236,7 +237,7 @@ describe("listProjects", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await listProjects();
     expect(res).toEqual({
       ok: false,
@@ -263,7 +264,7 @@ describe("deleteProject", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await deleteProject(VALID_UUID);
     expect(res).toEqual({
       ok: false,
@@ -321,7 +322,7 @@ describe("renameProject", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await renameProject(VALID_UUID, "New Name");
     expect(res).toEqual({
       ok: false,
@@ -420,7 +421,7 @@ describe("updateProject", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await updateProject(VALID_UUID, { name: "Updated" });
     expect(res).toEqual({
       ok: false,

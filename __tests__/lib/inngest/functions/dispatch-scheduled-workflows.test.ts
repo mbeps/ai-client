@@ -5,7 +5,8 @@ const {
   mockInngestSend,
   mockInngestCreateFunction,
   mockSelectFor,
-  mockInsertReturning,
+  mockInsertValues,
+  mockSelectDeliveries,
   mockUpdateWhere,
   mockUpdateSet,
   mockDb,
@@ -27,10 +28,13 @@ const {
   const mockSelectOrderBy = vi.fn(() => ({ limit: mockSelectLimit }));
   const mockSelectWhere = vi.fn(() => ({ orderBy: mockSelectOrderBy }));
   const mockSelectInnerJoin = vi.fn(() => ({ where: mockSelectWhere }));
-  const mockSelectFrom = vi.fn(() => ({ innerJoin: mockSelectInnerJoin }));
+  const mockSelectDeliveries = vi.fn();
+  const mockSelectFrom = vi.fn(() => ({
+    innerJoin: mockSelectInnerJoin,
+    where: () => ({ orderBy: () => ({ limit: mockSelectDeliveries }) }),
+  }));
 
-  const mockInsertReturning = vi.fn();
-  const mockInsertValues = vi.fn(() => ({ returning: mockInsertReturning }));
+  const mockInsertValues = vi.fn();
 
   const mockUpdateWhere = vi.fn().mockResolvedValue(undefined);
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }));
@@ -49,7 +53,8 @@ const {
     mockInngestSend,
     mockInngestCreateFunction,
     mockSelectFor,
-    mockInsertReturning,
+    mockInsertValues,
+  mockSelectDeliveries,
     mockUpdateWhere,
     mockUpdateSet,
     mockDb,
@@ -89,12 +94,18 @@ import {
 
 const NOW = new Date("2026-06-01T09:00:30.000Z");
 
+function delivery(scheduleId: string, runId: string, workflowId = "wf-1", userId = "user-1", scheduledFor = NOW) {
+  return { dispatchId: `schedule:${scheduleId}:${scheduledFor.toISOString()}`, runId, workflowId, userId };
+}
+
 describe("dispatch-scheduled-workflows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetMaxStorageBytes.mockReturnValue(null);
     mockSelectFor.mockResolvedValue([]);
-    mockInsertReturning.mockResolvedValue([{ id: "run-1" }]);
+    mockInsertValues.mockResolvedValue(undefined);
+    mockSelectDeliveries.mockResolvedValue([]);
+    mockUpdateWhere.mockReset().mockResolvedValue(undefined);
     vi.mocked(inngest.send).mockResolvedValue({ ids: ["evt-1"] } as never);
   });
 
@@ -134,6 +145,8 @@ describe("dispatch-scheduled-workflows", () => {
       },
     ]);
 
+    mockSelectDeliveries.mockResolvedValueOnce([delivery("sched-1", "run-1", "wf-1", "user-1", new Date("2026-06-01T09:00:00.000Z"))]);
+
     const res = await runDispatchScheduledWorkflows(NOW);
 
     expect(res).toEqual({
@@ -149,7 +162,7 @@ describe("dispatch-scheduled-workflows", () => {
       }),
     );
     expect(inngest.send).toHaveBeenCalledWith({
-      id: `schedule:sched-1:${Math.floor(NOW.getTime() / 60_000)}`,
+      id: "schedule:sched-1:2026-06-01T09:00:00.000Z",
       name: "workflows/execute.run",
       data: {
         runId: "run-1",
@@ -181,6 +194,8 @@ describe("dispatch-scheduled-workflows", () => {
       },
     ]);
 
+    mockSelectDeliveries.mockResolvedValueOnce([delivery("sched-ok", "run-1", "wf-ok")]);
+
     const res = await runDispatchScheduledWorkflows(NOW);
 
     expect(res).toEqual({
@@ -195,144 +210,46 @@ describe("dispatch-scheduled-workflows", () => {
     expect(mockLog.warn).toHaveBeenCalled();
   });
 
-  it("isolates per-schedule dispatch failures and marks inserted run as failed", async () => {
-    mockSelectFor.mockResolvedValueOnce([
-      {
-        id: "sched-fail-send",
-        workflowId: "wf-1",
-        nodeId: "n-1",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-      {
-        id: "sched-fail-insert",
-        workflowId: "wf-2",
-        nodeId: "n-2",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-      {
-        id: "sched-good",
-        workflowId: "wf-3",
-        nodeId: "n-3",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-    ]);
+  it("reuses a persisted run and occurrence ID after an ambiguous send", async () => {
+    const uncertain = delivery("sched-1", "run-1");
+    const other = delivery("sched-2", "run-2", "wf-2");
+    mockSelectDeliveries.mockResolvedValueOnce([uncertain, other]).mockResolvedValueOnce([uncertain]);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Response lost"));
 
-    mockInsertReturning
-      .mockResolvedValueOnce([{ id: "run-fail" }])
-      .mockRejectedValueOnce("non-error failure")
-      .mockResolvedValueOnce([{ id: "run-good" }]);
-
-    vi.mocked(inngest.send)
-      .mockRejectedValueOnce(new Error("Inngest unavailable"))
-      .mockResolvedValueOnce({ ids: ["evt-good"] } as never);
-
-    const res = await runDispatchScheduledWorkflows(NOW);
-
-    expect(res).toEqual({
-      claimedCount: 3,
-      dispatchedCount: 1,
-      disabledCount: 0,
-      failedCount: 2,
+    await expect(runDispatchScheduledWorkflows(NOW)).resolves.toMatchObject({
+      claimedCount: 0, dispatchedCount: 1, failedCount: 1,
     });
-    expect(mockUpdateSet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "failed",
-        errorMessage: "Inngest unavailable",
-      }),
-    );
-    expect(mockLog.error).toHaveBeenCalledTimes(2);
+    await expect(runDispatchScheduledWorkflows(new Date(NOW.getTime() + 60_000))).resolves.toMatchObject({
+      claimedCount: 0, dispatchedCount: 1, failedCount: 0,
+    });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUpdateSet).toHaveBeenCalledWith({ updatedAt: NOW });
+    expect(mockUpdateSet.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(inngest.send).mock.invocationCallOrder[0]);
+    expect(inngest.send).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      id: uncertain.dispatchId, data: expect.objectContaining({ runId: uncertain.runId }),
+    }));
+    expect(inngest.send).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      id: uncertain.dispatchId, data: expect.objectContaining({ runId: uncertain.runId }),
+    }));
   });
 
-  it("logs secondary DB update failure and still dispatches remaining claimed schedules", async () => {
-    mockSelectFor.mockResolvedValueOnce([
-      {
-        id: "sched-fail-update",
-        workflowId: "wf-1",
-        nodeId: "n-1",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-      {
-        id: "sched-next",
-        workflowId: "wf-2",
-        nodeId: "n-2",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-    ]);
+  it("leaves an accepted event recoverable when the acknowledgement write fails", async () => {
+    mockSelectDeliveries.mockResolvedValueOnce([delivery("sched-1", "run-1")]);
+    mockUpdateWhere.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("DB unavailable"));
+    await expect(runDispatchScheduledWorkflows(NOW)).resolves.toMatchObject({ failedCount: 1 });
+    expect(mockLog.warn).toHaveBeenCalledWith(expect.stringContaining("delivery unconfirmed"), { runId: "run-1" });
+    expect(mockUpdateSet).not.toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+  });
 
-    mockInsertReturning
-      .mockResolvedValueOnce([{ id: "run-fail-update" }])
-      .mockResolvedValueOnce([{ id: "run-next" }]);
-
-    vi.mocked(inngest.send)
-      .mockRejectedValueOnce(new Error("Inngest down"))
-      .mockResolvedValueOnce({ ids: ["evt-next"] } as never);
-
-    // 2 claim updates succeed, then failure-status update rejects
-    mockUpdateWhere
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("DB write failed"));
-
-    const res = await runDispatchScheduledWorkflows(NOW);
-
-    expect(res).toEqual({
-      claimedCount: 2,
-      dispatchedCount: 1,
-      disabledCount: 0,
-      failedCount: 1,
-    });
-    expect(mockLog.error).toHaveBeenCalledWith(
-      "Failed to mark scheduled workflow run as failed",
-      expect.objectContaining({
-        scheduleId: "sched-fail-update",
-        runId: "run-fail-update",
-        error: "DB write failed",
-      }),
-    );
-
-    // Non-Error rejection in failure-status update
-    mockSelectFor.mockResolvedValueOnce([
-      {
-        id: "sched-fail-update-str",
-        workflowId: "wf-3",
-        nodeId: "n-3",
-        userId: "user-1",
-        cronExpression: "* * * * *",
-        timezone: "UTC",
-        nextRunAt: NOW,
-      },
-    ]);
-    mockInsertReturning.mockResolvedValueOnce([{ id: "run-fail-str" }]);
-    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Send boom"));
-    mockUpdateWhere
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce("string db failure");
-
-    const res2 = await runDispatchScheduledWorkflows(NOW);
-    expect(res2.failedCount).toBe(1);
-    expect(mockLog.error).toHaveBeenCalledWith(
-      "Failed to mark scheduled workflow run as failed",
-      expect.objectContaining({
-        scheduleId: "sched-fail-update-str",
-        runId: "run-fail-str",
-        error: "string db failure",
-      }),
-    );
+  it("does not advance a schedule or deliver events when the occurrence insert fails", async () => {
+    mockSelectFor.mockResolvedValueOnce([{
+      id: "sched-1", workflowId: "wf-1", userId: "user-1", nodeId: "node-1",
+      cronExpression: "* * * * *", timezone: "UTC", nextRunAt: NOW,
+    }]);
+    mockInsertValues.mockRejectedValueOnce(new Error("Insert failed"));
+    await expect(runDispatchScheduledWorkflows(NOW)).rejects.toThrow("Insert failed");
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(inngest.send).not.toHaveBeenCalled();
   });
 
   it("filters out full users via fullStorageUserIdsSql before LIMIT when MAX_STORAGE_MB is set", async () => {
@@ -349,6 +266,8 @@ describe("dispatch-scheduled-workflows", () => {
         nextRunAt: NOW,
       },
     ]);
+
+    mockSelectDeliveries.mockResolvedValueOnce([delivery("sched-ok", "run-1", "wf-ok", "user-ok")]);
 
     const res = await runDispatchScheduledWorkflows(NOW);
     expect(res).toEqual({
@@ -380,9 +299,9 @@ describe("dispatch-scheduled-workflows", () => {
       nextRunAt: NOW,
     }));
     mockSelectFor.mockResolvedValueOnce(rows);
-    for (let i = 0; i < 12; i++) {
-      mockInsertReturning.mockResolvedValueOnce([{ id: `run-${i}` }]);
-    }
+    mockSelectDeliveries.mockResolvedValueOnce(rows.map((row, index) =>
+      delivery(row.id, `run-${index}`, row.workflowId),
+    ));
 
     const res = await runDispatchScheduledWorkflows(NOW);
     expect(res).toEqual({

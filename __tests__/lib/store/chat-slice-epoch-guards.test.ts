@@ -221,7 +221,7 @@ describe("chat-slice hydration epoch guards", () => {
       },
     });
     const createdId = await useAppStore.getState().createChatDb("New");
-    expect(createdId).toBe("new-chat");
+    expect(createdId).toMatchObject({ ok: false, error: { code: "UNAUTHORIZED" } });
     expect(useAppStore.getState().chats).toEqual({});
 
     // 8. forkChatDb

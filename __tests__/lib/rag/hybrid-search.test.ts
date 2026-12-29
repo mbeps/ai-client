@@ -5,8 +5,6 @@ vi.mock("@/config/env", () => ({
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KnowledgebaseNotReadyError } from "@/lib/error/knowledgebase-not-ready-error";
-import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
 
 const dbMock = vi.hoisted(() => ({
@@ -79,14 +77,14 @@ describe("hybridSearch", () => {
 
   it("returns empty array when query is empty or whitespace", async () => {
     const result = await hybridSearch("kb-1", "   ", "user-1");
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(dbMock.select).not.toHaveBeenCalled();
   });
 
   it("returns empty array without touching the DB when every supplied kb id is falsy", async () => {
     const result = await hybridSearch(["", ""], "test query", "user-1");
 
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(dbMock.select).not.toHaveBeenCalled();
     expect(embedQueryMock).not.toHaveBeenCalled();
   });
@@ -94,7 +92,7 @@ describe("hybridSearch", () => {
   it("returns empty array without touching the DB for an empty kb id array", async () => {
     const result = await hybridSearch([], "test query", "user-1");
 
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(dbMock.select).not.toHaveBeenCalled();
   });
 
@@ -107,19 +105,17 @@ describe("hybridSearch", () => {
 
     const result = await hybridSearch(["", "kb-1", ""], "test query", "user-1");
 
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(dbMock.select).toHaveBeenCalledTimes(1);
     expect(embedQueryMock).toHaveBeenCalledWith("test query", "user-1");
     expect(searchSemanticVectorsMock).toHaveBeenCalledWith(1, [0.1], ["kb-1"], 20);
     expect(searchKeywordChunksMock).toHaveBeenCalledWith(1, "test query", ["kb-1"], 20);
   });
 
-  it("throws Error when knowledge base is not found or belongs to another tenant", async () => {
+  it("returns concealed failure when knowledge base is not found or belongs to another tenant", async () => {
     setupKbMock([]);
 
-    await expect(hybridSearch("kb-1", "test query", "user-1")).rejects.toThrow(
-      "Knowledge base not found",
-    );
+    await expect(hybridSearch("kb-1", "test query", "user-1")).resolves.toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   });
 
   it("filters knowledge base query with accessibleWhere use check for tenant isolation", async () => {
@@ -187,7 +183,7 @@ describe("hybridSearch", () => {
     );
   });
 
-  it("throws RateLimitError when shared KB rate limit is exceeded", async () => {
+  it("returns RATE_LIMIT when shared KB rate limit is exceeded", async () => {
     setupKbMock([{ id: "kb-shared", userId: "owner-a", indexStatus: "ready" }]);
     checkRateLimitMock.mockReturnValueOnce({
       allowed: false,
@@ -196,27 +192,23 @@ describe("hybridSearch", () => {
 
     await expect(
       hybridSearch("kb-shared", "test query", "user-1"),
-    ).rejects.toThrow(RateLimitError);
+    ).resolves.toMatchObject({ ok: false, error: { code: "RATE_LIMIT", retryAfterSeconds: 12 } });
     expect(embedQueryMock).not.toHaveBeenCalled();
   });
 
-  it("throws KnowledgebaseNotReadyError when KB indexStatus is not ready", async () => {
+  it("returns KB_NOT_READY when KB indexStatus is not ready", async () => {
     setupKbMock([{ id: "kb-1", indexStatus: "processing" }]);
 
-    await expect(hybridSearch("kb-1", "test query", "user-1")).rejects.toThrow(
-      KnowledgebaseNotReadyError,
-    );
+    await expect(hybridSearch("kb-1", "test query", "user-1")).resolves.toMatchObject({ ok: false, error: { code: "KB_NOT_READY" } });
   });
 
-  it("throws RateLimitError when embedding fails with rate limit", async () => {
+  it("returns RATE_LIMIT when embedding fails with rate limit", async () => {
     setupKbMock([{ id: "kb-1", indexStatus: "ready" }]);
     embedQueryMock.mockRejectedValue(new Error("Rate limit"));
     isRateLimitErrorMock.mockReturnValue(true);
     normalizeRateLimitMessageMock.mockReturnValue("Normalized rate limit");
 
-    await expect(hybridSearch("kb-1", "test query", "user-1")).rejects.toThrow(
-      RateLimitError,
-    );
+    await expect(hybridSearch("kb-1", "test query", "user-1")).resolves.toMatchObject({ ok: false, error: { code: "RATE_LIMIT" } });
   });
 
   it("executes hybrid search in Qdrant and applies RRF when ready", async () => {
@@ -228,7 +220,7 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([{ id: "chunk-1" }]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([{ id: "chunk-1" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-1" }], degraded: false } });
     expect(searchSemanticVectorsMock).toHaveBeenCalledWith(2, [0.1, 0.2], ["kb-1"], 20);
     expect(searchKeywordChunksMock).toHaveBeenCalledWith(2, "test query", ["kb-1"], 20);
     expect(applyRRFMock).toHaveBeenCalledWith(
@@ -262,7 +254,7 @@ describe("hybridSearch", () => {
       "user-1",
       5,
     );
-    expect(result).toEqual([{ id: "chunk-1", kbId: "kb-1", kbName: "Docs" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-1", kbId: "kb-1", kbName: "Docs" }], degraded: false } });
     expect(searchSemanticVectorsMock).toHaveBeenCalledWith(
       2,
       [0.1, 0.2],
@@ -301,7 +293,7 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([{ id: "chunk-2" }]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([{ id: "chunk-2" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-2" }], degraded: true } });
     expect(applyRRFMock).toHaveBeenCalledWith([], [{ id: "chunk-2" }], 5);
   });
 
@@ -314,7 +306,7 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([{ id: "chunk-1" }]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([{ id: "chunk-1" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-1" }], degraded: true } });
     expect(applyRRFMock).toHaveBeenCalledWith([{ id: "chunk-1" }], [], 5);
   });
 
@@ -327,7 +319,7 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([{ id: "chunk-2" }]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([{ id: "chunk-2" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-2" }], degraded: true } });
   });
 
   it("handles non-Error thrown in keyword search catch block gracefully", async () => {
@@ -339,7 +331,19 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([{ id: "chunk-1" }]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([{ id: "chunk-1" }]);
+    expect(result).toEqual({ ok: true, value: { hits: [{ id: "chunk-1" }], degraded: true } });
+  });
+
+  it("distinguishes total retrieval failure from two empty successful searches", async () => {
+    setupKbMock([{ id: "kb-1", userId: "user-1", indexStatus: "ready" }]);
+    embedQueryMock.mockResolvedValue([0.1, 0.2]);
+    searchSemanticVectorsMock.mockRejectedValueOnce(new Error("secret"));
+    searchKeywordChunksMock.mockRejectedValueOnce(new Error("second failure"));
+    await expect(hybridSearch("kb-1", "query", "user-1")).resolves.toEqual({
+      ok: false,
+      error: { code: "UPSTREAM_HTTP", message: "Knowledge base search is unavailable" },
+    });
+    expect(applyRRFMock).not.toHaveBeenCalled();
   });
 
   it("forwards optional documentIds to searchSemanticVectors and searchKeywordChunks", async () => {
@@ -394,9 +398,9 @@ describe("hybridSearch", () => {
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
 
-    expect(result).toEqual([
+    expect(result).toEqual({ ok: true, value: { hits: [
       { id: "c-live", documentId: "doc-live", content: "live" },
-    ]);
+    ], degraded: false } });
     expect(applyRRFMock).toHaveBeenCalledWith(
       [{ id: "c-live", documentId: "doc-live", content: "live" }],
       [],
@@ -427,7 +431,7 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([]);
 
     const result = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -455,9 +459,9 @@ describe("hybridSearch", () => {
     ]);
 
     const liveResult = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(liveResult).toEqual([
+    expect(liveResult).toEqual({ ok: true, value: { hits: [
       { id: "c-live", documentId: "doc-live", content: "live" },
-    ]);
+    ], degraded: false } });
 
     const docSelectNoneLive = {
       from: vi.fn().mockReturnThis(),
@@ -476,14 +480,14 @@ describe("hybridSearch", () => {
     applyRRFMock.mockReturnValue([]);
 
     const staleResult = await hybridSearch("kb-1", "test query", "user-1", 5);
-    expect(staleResult).toEqual([]);
+    expect(staleResult).toEqual({ ok: true, value: { hits: [], degraded: false } });
     await Promise.resolve();
     await Promise.resolve();
   });
 
   it("returns empty array when topK <= 0 and forwards abortSignal when provided", async () => {
-    expect(await hybridSearch("kb-1", "test query", "user-1", 0)).toEqual([]);
-    expect(await hybridSearch("kb-1", "test query", "user-1", -1)).toEqual([]);
+    expect(await hybridSearch("kb-1", "test query", "user-1", 0)).toEqual({ ok: true, value: { hits: [], degraded: false } });
+    expect(await hybridSearch("kb-1", "test query", "user-1", -1)).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(dbMock.select).not.toHaveBeenCalled();
 
     setupKbMock([{ id: "kb-1", indexStatus: "ready" }]);
@@ -517,7 +521,7 @@ describe("hybridSearch", () => {
       undefined,
       ["kb-cfg"],
     );
-    expect(result).toEqual([]);
+    expect(result).toEqual({ ok: true, value: { hits: [], degraded: false } });
     expect(embedQueryMock).toHaveBeenCalledWith("config query", "owner-1");
   });
 });

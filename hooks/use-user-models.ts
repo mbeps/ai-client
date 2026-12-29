@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { z } from "zod";
 import { ROUTES } from "@/config/routes";
 import { useProviderRegistryResource } from "@/hooks/use-provider-registry-resource";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import { modelListResponseSchema } from "@/schemas/providers/provider-registry";
 import type {
   UserModelOption,
   UseUserModelsResult,
@@ -14,6 +18,20 @@ import type {
   ReasoningEffortFormat,
 } from "@/types/schemas/providers/provider-registry";
 
+const modelResponseErrorSchema = z.object({
+  code: z.enum([
+    ERROR_CODE.UNAUTHORIZED,
+    ERROR_CODE.INVALID_INPUT,
+    ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+    ERROR_CODE.INTERNAL,
+  ]),
+  error: z.string(),
+  ref: z
+    .string()
+    .regex(/^[a-f0-9]{8}$/)
+    .optional(),
+});
+
 /**
  * Fetches user-accessible models from the models API and revives date fields.
  */
@@ -23,18 +41,35 @@ async function fetchModels(): Promise<AiModelWithProvider[]> {
     cache: "no-store",
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-    throw new Error(body?.error || "Failed to load models");
+    const body = await response.json().catch(() => null);
+    try {
+      const {
+        code,
+        error: message,
+        ref,
+      } = modelResponseErrorSchema.parse(body);
+      if (code !== ERROR_CODE.INTERNAL)
+        throw new AppException({ code, message });
+      if (ref) throw new AppException({ code, message, ref });
+    } catch (error) {
+      if (!(error instanceof z.ZodError)) throw error;
+    }
+    if (response.status === 401) {
+      throw new AppException({
+        code: ERROR_CODE.UNAUTHORIZED,
+        message: "Unauthorized",
+      });
+    }
+    throw new Error("Failed to load models");
   }
-  const rows = (await response.json()) as AiModelWithProvider[];
-  // Revive JSON ISO strings back to Date to preserve AiModelWithProvider contract.
-  return rows.map((row) => ({
-    ...row,
-    createdAt: new Date(row.createdAt),
-    updatedAt: new Date(row.updatedAt),
-  }));
+  const body: unknown = await response.json();
+  try {
+    // Validate the wire envelope and revive dates before the promise can populate the cache.
+    return modelListResponseSchema.parse(body);
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    throw new Error("Invalid model list response");
+  }
 }
 
 /**
@@ -106,6 +141,7 @@ export function useUserModels(
     data: rawModels,
     isLoading,
     error,
+    errorDetails,
     isStale,
     refresh,
   } = useProviderRegistryResource(
@@ -128,6 +164,7 @@ export function useUserModels(
     rawModels,
     isLoading,
     error,
+    errorDetails,
     isStale,
     refresh,
     invalidate,

@@ -171,35 +171,41 @@ describe("Workflow Run Server Actions", () => {
     if (!forbidden.ok) expect(forbidden.error.code).toBe(ERROR_CODE.FORBIDDEN);
   });
 
-  it("startWorkflowRunAction claims pending run and dispatches workflows/execute.run", async () => {
-    const res = await startWorkflowRunAction(RUN_ID);
-    expect(res.ok).toBe(true);
-    expect(inngest.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "workflows/execute.run",
-        data: expect.objectContaining({ runId: RUN_ID, workflowId: WF_ID, userId: "user-1" }),
-      }),
-    );
+  it("startWorkflowRunAction retries with the same dispatch ID and does not roll back worker state", async () => {
+    const run = { workflowId: WF_ID, status: "pending", triggerType: "manual" };
+    mockSelectWhere.mockResolvedValueOnce([run]);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Acknowledgement lost"));
 
-    mockUpdateReturning.mockResolvedValueOnce([]);
-    mockSelectWhere.mockResolvedValueOnce([{ id: RUN_ID, status: "running" }]);
-    const alreadyRunning = await startWorkflowRunAction(RUN_ID);
-    expect(alreadyRunning.ok).toBe(true);
+    await expect(startWorkflowRunAction(RUN_ID)).resolves.toMatchObject({
+      ok: false,
+      error: { code: ERROR_CODE.INTERNAL, ref: expect.any(String) },
+    });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
 
-    mockUpdateReturning.mockResolvedValueOnce([]);
+    mockSelectWhere.mockResolvedValueOnce([run]);
+    await expect(startWorkflowRunAction(RUN_ID)).resolves.toEqual({ ok: true, value: { success: true } });
+    expect(inngest.send).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(inngest.send).mock.calls[0]).toEqual(vi.mocked(inngest.send).mock.calls[1]);
+    expect(inngest.send).toHaveBeenCalledWith({
+      id: `workflow-run:${RUN_ID}`,
+      name: "workflows/execute.run",
+      data: { runId: RUN_ID, workflowId: WF_ID, userId: "user-1" },
+    });
+
+    mockSelectWhere.mockResolvedValueOnce([{ ...run, triggerType: "webhook" }]);
+    expect((await startWorkflowRunAction(RUN_ID)).ok).toBe(true);
+    expect(inngest.send).toHaveBeenCalledTimes(2);
+
+    mockSelectWhere.mockResolvedValueOnce([{ ...run, status: "running" }]);
+    expect((await startWorkflowRunAction(RUN_ID)).ok).toBe(true);
+    expect(inngest.send).toHaveBeenCalledTimes(2);
+
     mockSelectWhere.mockResolvedValueOnce([]);
-    const notFoundRes = await startWorkflowRunAction(RUN_ID);
-    expect(notFoundRes.ok).toBe(false);
+    expect((await startWorkflowRunAction(RUN_ID)).ok).toBe(false);
 
-    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
-    const dispatchErr = await startWorkflowRunAction(RUN_ID);
-    expect(dispatchErr.ok).toBe(false);
-    if (!dispatchErr.ok) {
-      expect(dispatchErr.error.code).toBe(ERROR_CODE.INTERNAL);
-    }
-    expect(mockUpdateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "pending" }),
-    );
+    mockSelectWhere.mockResolvedValueOnce([run]);
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Acknowledged but DB unavailable"));
+    expect((await startWorkflowRunAction(RUN_ID)).ok).toBe(true);
   });
 
   it("approveWorkflowRunAction validates payload, checks ownership, gate state, and dispatches workflows/run.approved", async () => {

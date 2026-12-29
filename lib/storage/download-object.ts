@@ -50,7 +50,7 @@ export async function downloadObject(
     await cancelResponseBody(response.Body);
     throw new AppException({
       code: ERROR_CODE.FILE_TOO_LARGE,
-      message: `Object "${key}" exceeds maxBytes limit (${response.ContentLength} > ${options.maxBytes})`,
+      message: "Stored file exceeds the download size limit",
     });
   }
   const stream = response.Body;
@@ -63,7 +63,7 @@ export async function downloadObject(
       await cancelResponseBody(stream);
       throw new AppException({
         code: ERROR_CODE.FILE_TOO_LARGE,
-        message: `Object "${key}" exceeds maxBytes limit (${totalBytes} > ${options.maxBytes})`,
+        message: "Stored file exceeds the download size limit",
       });
     }
     chunks.push(chunk);

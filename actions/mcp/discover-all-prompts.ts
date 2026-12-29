@@ -2,14 +2,14 @@
 
 import { MCP_SETTINGS } from "@/config/mcp";
 import { requireSession } from "@/lib/auth/require-session";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { getLogger } from "@/lib/logger";
 import { discoverServerPromptsOnly } from "@/lib/mcp/discover-tools-and-resources";
 import { loadUserEnabledMcpServers } from "@/lib/mcp/load-user-enabled-mcp-servers";
+import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { CommonError } from "@/types/error/common-error";
 import type { DiscoveredPrompt } from "@/types/mcp/discovered-prompt";
-import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "actions", "mcp"]);
 
@@ -18,42 +18,40 @@ const log = getLogger(["app", "actions", "mcp"]);
  * with bounded concurrency (`PROMPT_DISCOVERY_CONCURRENCY`).
  * Per-server failures are logged without blocking other servers.
  *
- * @returns Result containing array of DiscoveredPrompt; empty array if no servers enabled or all fail
+ * @returns Usable prompts and the failed server count, or a failure if none responded
  * @author Maruf Bepary
  */
-export const discoverAllPrompts = defineAction(
-  async (): Promise<Result<DiscoveredPrompt[], CommonError>> => {
-    const session = await requireSession();
-    const serversToQuery = await loadUserEnabledMcpServers(session.user.id);
+export const discoverAllPrompts = defineAction(async () => {
+  const session = await requireSession();
+  const serversToQuery = await loadUserEnabledMcpServers(session.user.id);
 
-    const allPrompts: DiscoveredPrompt[] = [];
-    const concurrency = MCP_SETTINGS.PROMPT_DISCOVERY_CONCURRENCY;
+  const allPrompts: DiscoveredPrompt[] = [];
+  let failedCount = 0;
+  const concurrency = MCP_SETTINGS.PROMPT_DISCOVERY_CONCURRENCY;
 
-    for (let i = 0; i < serversToQuery.length; i += concurrency) {
-      const batch = serversToQuery.slice(i, i + concurrency);
-      const batchResults = await Promise.all(
-        batch.map(async (serverConfig) => {
-          try {
-            return await discoverServerPromptsOnly(serverConfig);
-          } catch (e) {
-            log.error(
-              "Failed to discover prompts for server {serverName}: {error}",
-              {
-                serverName: serverConfig.name,
-                error: e instanceof Error ? e.message : String(e),
-                userId: session.user.id,
-              },
-            );
-            return [];
-          }
-        }),
-      );
-
-      for (const prompts of batchResults) {
-        allPrompts.push(...prompts);
+  for (let i = 0; i < serversToQuery.length; i += concurrency) {
+    const batch = serversToQuery.slice(i, i + concurrency);
+    const batchResults = await Promise.allSettled(
+      batch.map(discoverServerPromptsOnly),
+    );
+    for (const result of batchResults) {
+      if (result.status === "fulfilled") {
+        allPrompts.push(...result.value);
+      } else {
+        failedCount++;
       }
     }
-
-    return ok(allPrompts);
-  },
-);
+  }
+  if (failedCount > 0) {
+    log.warn("Prompt discovery failed on {failedCount} MCP servers", {
+      failedCount,
+    });
+    if (failedCount === serversToQuery.length) {
+      return fail({
+        code: ERROR_CODE.UPSTREAM_HTTP,
+        message: "MCP prompt discovery is unavailable",
+      });
+    }
+  }
+  return ok({ prompts: allPrompts, failedCount });
+});

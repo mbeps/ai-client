@@ -337,7 +337,7 @@ export function buildKbSubagentTools(ctx: KbSubagentToolsContext): ToolSet {
         limit: z.number().int().min(1).max(10).optional(),
       }),
       execute: async (args) => {
-        const hits = await hybridSearch(
+        const result = await hybridSearch(
           ctx.kbTarget,
           args.query,
           ctx.userId,
@@ -346,10 +346,14 @@ export function buildKbSubagentTools(ctx: KbSubagentToolsContext): ToolSet {
           ctx.abortSignal,
           ctx.trustedConfigKbIds,
         );
+        if (!result.ok)
+          return { error: result.error.message, code: result.error.code };
+        const { hits, degraded } = result.value;
         for (const hit of hits) {
           ctx.addCitation(hit);
         }
         return {
+          ...(degraded ? { degraded } : {}),
           chunks: hits.map((h) => ({
             content: h.content,
             documentId: h.documentId,

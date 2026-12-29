@@ -15,7 +15,7 @@ vi.mock("@/drizzle/db", () => ({
         where: vi.fn(() => ({ limit: mockSelectLimit })),
       })),
     })),
-    delete: vi.fn(() => ({ where: mockDeleteWhere })),
+    delete: vi.fn(() => ({ where: vi.fn(() => ({ returning: mockDeleteWhere })) })),
   },
 }));
 
@@ -31,55 +31,59 @@ vi.mock("@/lib/inngest/client", () => ({
   },
 }));
 
-import {
-  runSweepOrphanAttachments,
-  sweepOrphanAttachments,
-} from "@/lib/inngest/functions/sweep-orphan-attachments";
+import { sweepOrphanAttachments } from "@/lib/inngest/functions/sweep-orphan-attachments";
+
+const run = sweepOrphanAttachments as unknown as (context: {
+  step: { run: (id: string, fn: () => Promise<unknown>) => Promise<unknown> };
+}) => Promise<unknown>;
+
+const step = { run: vi.fn((_id: string, fn: () => Promise<unknown>) => fn()) };
 
 describe("sweepOrphanAttachments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSelectLimit.mockResolvedValue([]);
-    mockDeleteWhere.mockResolvedValue(undefined);
-    mockSweepOrphanedAttachmentKeys.mockResolvedValue(undefined);
+    mockDeleteWhere.mockResolvedValue([]);
+    mockSweepOrphanedAttachmentKeys.mockResolvedValue({ deleted: [], retained: [], failed: [] });
   });
 
   it("no-ops when no stale unlinked attachment rows exist", async () => {
-    const result = await runSweepOrphanAttachments();
+    const result = await run({ step });
     expect(result).toEqual({ deletedCount: 0, sweptKeyCount: 0 });
     expect(mockDeleteWhere).not.toHaveBeenCalled();
     expect(mockSweepOrphanedAttachmentKeys).not.toHaveBeenCalled();
   });
 
   it("deletes stale unlinked rows and sweeps unique S3 keys", async () => {
-    mockSelectLimit.mockResolvedValueOnce([
+    const candidates = [
       { id: "att-1", key: "agent-outputs/u1/shared.xlsx" },
       { id: "att-2", key: "agent-outputs/u1/shared.xlsx" },
       { id: "att-3", key: "agent-outputs/u1/other.png" },
-    ]);
+    ];
+    mockSelectLimit.mockResolvedValueOnce(candidates);
+    mockDeleteWhere.mockResolvedValueOnce(candidates.slice(0, 2));
+    mockSweepOrphanedAttachmentKeys.mockResolvedValueOnce({
+      deleted: [candidates[0].key], retained: [candidates[2].key], failed: [],
+    });
 
-    const result = await runSweepOrphanAttachments();
-    expect(result).toEqual({ deletedCount: 3, sweptKeyCount: 2 });
+    const result = await run({ step });
+    expect(result).toEqual({ deletedCount: 2, sweptKeyCount: 1 });
     expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
     expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
+      "agent-outputs/u1/shared.xlsx",
       "agent-outputs/u1/shared.xlsx",
       "agent-outputs/u1/other.png",
     ]);
   });
 
-  it("executes inside an Inngest step", async () => {
-    const step = {
-      run: vi.fn((_id: string, fn: () => Promise<unknown>) => fn()),
-    };
-    const handler = sweepOrphanAttachments as unknown as (ctx: {
-      step: typeof step;
-    }) => Promise<unknown>;
-
-    const res = await handler({ step });
-    expect(step.run).toHaveBeenCalledWith(
-      "sweep-stale-attachments",
-      expect.any(Function),
-    );
-    expect(res).toEqual({ deletedCount: 0, sweptKeyCount: 0 });
+  it("checkpoints candidates before deleting rows and retries S3 failure", async () => {
+    mockSelectLimit.mockResolvedValueOnce([{ id: "att-1", key: "orphan" }]);
+    mockSweepOrphanedAttachmentKeys.mockResolvedValueOnce({ deleted: [], retained: [], failed: ["orphan"] });
+    await expect(run({ step })).rejects.toThrow("could not be deleted");
+    expect(step.run.mock.calls.map(([id]) => id)).toEqual([
+      "capture-stale-attachment-candidates",
+      "delete-stale-attachment-rows",
+      "sweep-unreferenced-attachment-objects",
+    ]);
   });
 });

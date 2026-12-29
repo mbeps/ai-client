@@ -67,23 +67,23 @@ describe("useCreateChat", () => {
 
   it("creates a chat and navigates to the standalone chat URL", async () => {
     vi.spyOn(useAppStore.getState(), "createChatDb").mockResolvedValueOnce(
-      "chat-abc",
+      { ok: true, value: "chat-abc" },
     );
 
     const { result } = renderHook(() => useCreateChat());
 
-    let id: string | undefined;
+    let id: unknown;
     await act(async () => {
       id = await result.current("New Chat");
     });
 
-    expect(id).toBe("chat-abc");
+    expect(id).toEqual({ ok: true, value: "chat-abc" });
     expect(mockPush).toHaveBeenCalledWith("/chats/chat-abc");
   });
 
   it("navigates to the project-scoped chat URL when projectId is provided", async () => {
     vi.spyOn(useAppStore.getState(), "createChatDb").mockResolvedValueOnce(
-      "chat-def",
+      { ok: true, value: "chat-def" },
     );
 
     const { result } = renderHook(() => useCreateChat());
@@ -97,7 +97,7 @@ describe("useCreateChat", () => {
 
   it("navigates to the agent-scoped chat URL when agentId is provided", async () => {
     vi.spyOn(useAppStore.getState(), "createChatDb").mockResolvedValueOnce(
-      "chat-ghi",
+      { ok: true, value: "chat-ghi" },
     );
 
     const { result } = renderHook(() => useCreateChat());
@@ -112,7 +112,7 @@ describe("useCreateChat", () => {
   it("uses 'New Chat' as the default title", async () => {
     const spy = vi
       .spyOn(useAppStore.getState(), "createChatDb")
-      .mockResolvedValueOnce("chat-xyz");
+      .mockResolvedValueOnce({ ok: true, value: "chat-xyz" });
 
     const { result } = renderHook(() => useCreateChat());
 
@@ -138,20 +138,20 @@ describe("useCreateChat", () => {
   });
 
   it("deduplicates concurrent calls while a chat creation is in flight", async () => {
-    let resolveCreate!: (id: string) => void;
+    let resolveCreate!: (result: { ok: true; value: string }) => void;
     const spy = vi
       .spyOn(useAppStore.getState(), "createChatDb")
       .mockImplementationOnce(
         () =>
-          new Promise<string>((resolve) => {
+          new Promise<{ ok: true; value: string }>((resolve) => {
             resolveCreate = resolve;
           }),
       );
 
     const { result } = renderHook(() => useCreateChat());
 
-    let p1!: Promise<string>;
-    let p2!: Promise<string>;
+    let p1!: Promise<unknown>;
+    let p2!: Promise<unknown>;
     act(() => {
       p1 = result.current("First");
       p2 = result.current("Second");
@@ -161,11 +161,11 @@ describe("useCreateChat", () => {
     expect(spy).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      resolveCreate("chat-shared");
+      resolveCreate({ ok: true, value: "chat-shared" });
       await Promise.all([p1, p2]);
     });
 
-    expect(await p1).toBe("chat-shared");
+    expect(await p1).toEqual({ ok: true, value: "chat-shared" });
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith("/chats/chat-shared");
   });

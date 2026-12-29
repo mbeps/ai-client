@@ -13,6 +13,7 @@ import { updateMessageMetadata as updateMessageMetadataAction } from "@/actions/
 import { stripDeletedFileRefs } from "@/lib/chat/strip-deleted-file-refs";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { buildChatAfterSubtreeRemoval } from "@/lib/store/slices/chat/build-chat-after-subtree-removal";
 import { buildChatWithCurrentLeaf } from "@/lib/store/slices/chat/build-chat-with-current-leaf";
@@ -408,27 +409,17 @@ export const createChatSlice: StateCreator<AppState, [], [], ChatSlice> = (
     createChatDb: async (title, projectId, assistantId) => {
       const epoch = getHydrationEpoch();
       const res = await createChat(title, projectId, assistantId);
-      const row =
-        res && typeof res === "object" && "ok" in res
-          ? res.ok
-            ? res.value
-            : null
-          : (res as Awaited<ReturnType<typeof createChat>> extends {
-              ok: true;
-              value: infer V;
-            }
-              ? V
-              : never);
-      if (!row) {
-        throw new Error(
-          (res as { error?: { message?: string } } | null)?.error?.message ??
-            "Failed to create chat",
-        );
+      if (getHydrationEpoch() !== epoch) {
+        return fail({
+          code: ERROR_CODE.UNAUTHORIZED,
+          message: "Session changed",
+        });
       }
-      if (getHydrationEpoch() !== epoch) return row.id;
+      if (!res.ok) return res;
+      const row = res.value;
       const newChat = buildNewChatFromRow(row);
       set((state) => ({ chats: { ...state.chats, [row.id]: newChat } }));
-      return row.id;
+      return ok(row.id);
     },
 
     forkChatDb: async (chatId, messageId, title) => {

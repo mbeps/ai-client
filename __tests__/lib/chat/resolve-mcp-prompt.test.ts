@@ -8,7 +8,7 @@ vi.mock("@/actions/mcp/get-mcp-prompt", () => ({
 
 describe("resolveMcpPrompt", () => {
   it("concatenates prompt messages with different content shapes", async () => {
-    getMcpPromptMock.mockResolvedValue({
+    getMcpPromptMock.mockResolvedValue({ ok: true, value: {
       messages: [
         { content: "Hello prompt" },
         { content: { type: "text", text: "Text content" } },
@@ -16,10 +16,10 @@ describe("resolveMcpPrompt", () => {
         { content: { text: "Alt text content" } },
         { content: { type: "image" } }, // fallback to ""
       ],
-    });
+    } });
 
     const result = await resolveMcpPrompt("srv-1", "prompt-1");
-    expect(result).toBe("Hello prompt\n\nText content\n\n\n\nAlt text content\n\n");
+    expect(result).toEqual({ ok: true, value: "Hello prompt\n\nText content\n\n\n\nAlt text content\n\n" });
   });
 
   it("handles ok: true Result envelope", async () => {
@@ -31,34 +31,22 @@ describe("resolveMcpPrompt", () => {
     });
 
     const result = await resolveMcpPrompt("srv-1", "prompt-1");
-    expect(result).toBe("Wrapped in Result");
+    expect(result).toEqual({ ok: true, value: "Wrapped in Result" });
   });
 
-  it("throws error when getMcpPrompt returns ok: false", async () => {
-    getMcpPromptMock.mockResolvedValue({
-      ok: false,
-      error: { code: "NOT_FOUND", message: "Prompt not found" },
-    });
-
-    await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow(
-      "Prompt not found",
-    );
-
-    getMcpPromptMock.mockResolvedValue({
-      ok: false,
-      error: { code: "INTERNAL", message: "" },
-    });
-
-    await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow(
-      'Failed to load MCP prompt "prompt-1"',
-    );
+  it("propagates resolved failures independently of transport rejection", async () => {
+    const failure = { ok: false, error: { code: "NOT_FOUND", message: "Prompt not found" } };
+    getMcpPromptMock.mockResolvedValueOnce(failure);
+    await expect(resolveMcpPrompt("srv-1", "prompt-1")).resolves.toEqual(failure);
+    getMcpPromptMock.mockRejectedValueOnce(new Error("Network error"));
+    await expect(resolveMcpPrompt("srv-1", "prompt-1")).rejects.toThrow("Network error");
   });
 
   it("returns empty string when promptData has no messages or is null", async () => {
-    getMcpPromptMock.mockResolvedValue(null);
-    expect(await resolveMcpPrompt("srv-1", "prompt-1")).toBe("");
+    getMcpPromptMock.mockResolvedValue({ ok: true, value: null });
+    expect(await resolveMcpPrompt("srv-1", "prompt-1")).toEqual({ ok: true, value: "" });
 
-    getMcpPromptMock.mockResolvedValue({});
-    expect(await resolveMcpPrompt("srv-1", "prompt-1")).toBe("");
+    getMcpPromptMock.mockResolvedValue({ ok: true, value: {} });
+    expect(await resolveMcpPrompt("srv-1", "prompt-1")).toEqual({ ok: true, value: "" });
   });
 });

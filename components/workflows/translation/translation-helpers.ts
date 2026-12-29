@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { triggerTranslation } from "@/actions/workflows/trigger-translation";
 import { LANGUAGES } from "@/config/languages";
+import { parseStreamError } from "@/lib/error/parse-stream-error";
 import type { Attachment } from "@/types/attachment/attachment";
 import type {
   LatestTranslation,
@@ -41,7 +42,7 @@ export function applyTranslationRealtimeEvent(
       break;
     case "error":
       setIsLoading(false);
-      toast.error(event.message || "Translation failed");
+      toast.error(parseStreamError(event, "Translation failed").message);
       break;
   }
 }
@@ -88,13 +89,10 @@ export function applyHydratedTranslation(
     return;
   }
 
-  const isCompletedWithText =
-    latest.status === "completed" && Boolean(latest.translatedText);
-  if (isCompletedWithText) {
+  const { translatedText } = latest;
+  if (latest.status === "completed" && translatedText) {
     setters.setSourceText((current) => current || latest.sourceText);
-    setters.setTranslatedText(
-      (current) => current || (latest.translatedText ?? ""),
-    );
+    setters.setTranslatedText((current) => current || translatedText);
     syncLanguagesAndModel(latest, setters);
   }
 }
@@ -146,6 +144,7 @@ export function handleProcessedAttachment(
  * @author Maruf Bepary
  */
 export async function executeTranslationRequest(params: {
+  requestId?: string;
   sourceText: string;
   sourceLangLabel: string;
   targetLangLabel: string;
@@ -159,6 +158,7 @@ export async function executeTranslationRequest(params: {
   try {
     const payloadAttachment = toTranslationAttachmentPayload(params.attachment);
     const res = await triggerTranslation({
+      requestId: params.requestId,
       text: params.sourceText,
       sourceLanguage: params.sourceLangLabel,
       targetLanguage: params.targetLangLabel,

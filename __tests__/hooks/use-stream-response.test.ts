@@ -329,8 +329,8 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
   });
 
   it("resolves MCP prompt successfully and attaches it to message content", async () => {
-    mockGetMcpPrompt.mockResolvedValueOnce({
-      messages: [{ content: "Custom MCP instructions" }],
+    mockGetMcpPrompt.mockResolvedValueOnce({ ok: true, value: {
+      messages: [{ content: "Custom MCP instructions" }], }
     });
     const { result } = renderHook(() => useStreamResponse("chat-1"));
 
@@ -878,8 +878,8 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
 
     expect(result.current.isLoading).toBe(true);
 
-    act(() => {
-      result.current.stopStream();
+    await act(async () => {
+      await result.current.stopStream();
     });
 
     expect(result.current.isLoading).toBe(false);
@@ -1156,6 +1156,10 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
   it("watchdog times out after 10 connection error attempts and displays toast", async () => {
     vi.useFakeTimers();
     mockGetChat.mockRejectedValue(new Error("DB sync failed"));
+    mockIsChatGenerating.mockResolvedValue({
+      ok: false,
+      error: { code: "UPSTREAM_HTTP", message: "Run status unavailable" },
+    });
 
     const { result, rerender } = renderHook(() => useStreamResponse("chat-1"));
 
@@ -1480,7 +1484,7 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("swallows a rejected stop request without breaking the stop path", async () => {
+  it("keeps the stream active when Stop cannot be confirmed", async () => {
     const { result, rerender } = renderHook(() => useStreamResponse("chat-1"));
 
     await act(async () => {
@@ -1510,8 +1514,8 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
       "/api/chat/stop",
       expect.objectContaining({ method: "DELETE" }),
     );
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.streamingContent).toBeNull();
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.streamingContent).toBe("partial");
   });
 
   it("generates a UUID assistant id when finish arrives without a start event", async () => {
@@ -1754,8 +1758,8 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     it("skips an MCP prompt that resolves to empty content", async () => {
       // getMcpPrompt resolves, but resolveMcpPrompt maps every message to "",
       // so the `if (mcpContent)` guard sees a falsy value and pushes nothing.
-      mockGetMcpPrompt.mockResolvedValueOnce({
-        messages: [{ content: { type: "image" } }],
+      mockGetMcpPrompt.mockResolvedValueOnce({ ok: true, value: {
+        messages: [{ content: { type: "image" } }], }
       });
       mockStoreState.prompts = [
         { id: "local-p1", content: "Local prompt body" },
@@ -1844,8 +1848,8 @@ describe("useStreamResponse (Inngest Realtime-backed)", () => {
     });
 
     it("omits promptId from the metadata when every MCP prompt yields empty content", async () => {
-      mockGetMcpPrompt.mockResolvedValueOnce({
-        messages: [{ content: { type: "image" } }],
+      mockGetMcpPrompt.mockResolvedValueOnce({ ok: true, value: {
+        messages: [{ content: { type: "image" } }], }
       });
 
       const { result } = renderHook(() => useStreamResponse("chat-1"));

@@ -521,7 +521,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
         { data: { runId: "run-rej", nodeId: "n-1", approved: false } },
       ]),
     });
-    expect(rejected).toEqual({ success: false });
+    expect(rejected).toEqual({ success: false, rejected: true });
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
@@ -535,11 +535,11 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       .mockResolvedValueOnce(nodes)
       .mockResolvedValueOnce([]);
 
-    const timedOut = await fn({
+    await expect(fn({
       event: { data: { runId: "run-rej", workflowId: "wf-1", userId: "user-1" } },
       step: createStepMock([]),
-    });
-    expect(timedOut).toEqual({ success: false });
+    })).rejects.toThrow(NonRetriableError);
+
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
@@ -748,11 +748,11 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
 
     const fn = (executeWorkflowRun as any).fn;
     // 4a. Malformed tool approval event (missing decisions / data undefined) fails closed
-    const badToolApproval = await fn({
+    await expect(fn({
       event: { data: { runId: "run-null", workflowId: "wf-1", userId: "user-1" } },
       step: createStepMock([{ data: undefined }]),
-    });
-    expect(badToolApproval).toEqual({ success: false });
+    })).rejects.toThrow(NonRetriableError);
+
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
@@ -801,7 +801,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
         { data: { runId: "run-null", nodeId: "n-ai-after", approved: false } },
       ]),
     });
-    expect(afterRej).toEqual({ success: false });
+    expect(afterRej).toEqual({ success: false, rejected: true });
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
@@ -926,14 +926,14 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
 
     const fn = (executeWorkflowRun as any).fn;
     // Approve before review, then timeout on tool approval waitForEvent
-    const timeoutRes = await fn({
+    await expect(fn({
       event: { data: { runId: "run-edge", workflowId: "wf-1", userId: "user-1" } },
       step: createStepMock([
         { data: { runId: "run-edge", nodeId: "n-ai", approved: true } },
         null,
       ]),
-    });
-    expect(timeoutRes).toEqual({ success: false });
+    })).rejects.toThrow(NonRetriableError);
+
 
     // Cancelled mid-run when workflowRun status is already failed
     selCount = 0;
@@ -962,11 +962,11 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       return Promise.resolve([{ ...runRow, status: "running" }]);
     });
     mockExecuteAiStepNode.mockResolvedValueOnce({ status: "failed", errorMessage: "AI failed" });
-    const failedAiRes = await fn({
+    await expect(fn({
       event: { data: { runId: "run-edge", workflowId: "wf-1", userId: "user-1" } },
       step: createStepMock([]),
-    });
-    expect(failedAiRes).toEqual({ success: false });
+    })).rejects.toThrow(NonRetriableError);
+
   });
 
   it("passes activeArtifact from step 1 to step 2 when sharedCanvas is enabled", async () => {
@@ -1167,7 +1167,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
         event: { data: { runId: "run-guard", workflowId: "wf-1", userId: "user-1" } },
         step: createStepMock([]),
       }),
-    ).resolves.toEqual({ success: false });
+    ).resolves.toEqual({ success: false, cancelled: true });
 
     // 4. awaitHumanReviewGate receives malformed non-boolean approved
     seedSelect([reviewNode]);
@@ -1178,7 +1178,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
           { data: { runId: "run-guard", nodeId: "n-rev", approved: "invalid" } },
         ]),
       }),
-    ).resolves.toEqual({ success: false });
+    ).rejects.toThrow(NonRetriableError);
 
     // 5. resolvePendingToolApprovalLoop: pause fails -> cancelled
     const toolNode = {
@@ -1219,7 +1219,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
           { data: { runId: "run-guard", nodeId: "n-rev", approved: true } },
         ]),
       }),
-    ).resolves.toEqual({ success: false });
+    ).rejects.toThrow(NonRetriableError);
 
     // 7. resolvePendingToolApprovalLoop: bulk reject (approved: false) maps decisions & completes
     seedSelect([toolNode]);
@@ -1607,7 +1607,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       step: createStepMock(),
     });
 
-    expect(res).toEqual({ success: false, cancelled: true });
+    expect(res).toEqual({ success: false, rejected: true });
     fullSpy.mockRestore();
   });
 });

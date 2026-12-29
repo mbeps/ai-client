@@ -35,6 +35,10 @@ describe("useWorkflowRunDialog", () => {
 
   it("cleans up uploaded input attachments when createWorkflowRun fails or throws", async () => {
     const handleApiError = vi.fn();
+    mockCleanupUnclaimedWorkflowInputs.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Cleanup failed", ref: "abcd1234" },
+    });
     const file = new File(["hello"], "input.csv", { type: "text/csv" });
     mockUploadWorkflowRunFiles.mockResolvedValue({
       ok: true,
@@ -73,6 +77,7 @@ describe("useWorkflowRunDialog", () => {
     );
 
     mockCleanupUnclaimedWorkflowInputs.mockClear();
+    mockCleanupUnclaimedWorkflowInputs.mockRejectedValueOnce(new Error("Cleanup transport failed"));
     mockCreateWorkflowRun.mockRejectedValueOnce(new Error("Network error"));
 
     await act(async () => {

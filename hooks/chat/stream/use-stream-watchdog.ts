@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { isChatGenerating } from "@/actions/chats/is-chat-generating";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { getLogger } from "@/lib/logger";
 import type { StreamRefsObject } from "@/types/hooks/chat/stream/use-stream-types";
 
@@ -100,21 +101,27 @@ async function executeWatchdogTick(params: {
       noChunkAttempts: params.noChunkAttempts,
     })
   ) {
-    if (!liveTick.isConnectionError) {
-      const res = await isChatGenerating(params.chatId);
-      if (params.isCancelled()) return;
-      const isGenerating = res.ok ? res.value : false;
-      if (isGenerating) return;
-    }
+    const result = await isChatGenerating(params.chatId).catch(() => undefined);
+    if (params.isCancelled()) return;
+    if (result?.ok && result.value && !liveTick.isConnectionError) return;
 
-    clearInflightState(params.chatId);
-    clearInterval(params.interval);
-    params.setIsStreaming(false);
-    if (liveTick.isConnectionError) {
+    if (result?.ok && !result.value) {
+      clearInflightState(params.chatId);
+    } else if (
+      result &&
+      !result.ok &&
+      (result.error.code === ERROR_CODE.UNAUTHORIZED ||
+        result.error.code === ERROR_CODE.FORBIDDEN ||
+        result.error.code === ERROR_CODE.NOT_FOUND)
+    ) {
+      clearInflightState(params.chatId);
+    } else {
       toast.error(
         "Connection lost to generation stream. Please refresh if response is ready.",
       );
     }
+    clearInterval(params.interval);
+    params.setIsStreaming(false);
   }
 }
 

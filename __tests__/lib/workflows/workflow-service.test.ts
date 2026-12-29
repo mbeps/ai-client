@@ -313,15 +313,16 @@ describe("workflow-service", () => {
   });
 
   describe("updateWorkflowForUser", () => {
-    it.each([undefined, []])("preserves the submitted graph if transaction remapping fails (edges: %s)", async (edges) => {
+    it.each([undefined, []])("does not write when transaction remapping fails (edges: %s)", async (edges) => {
       const original = graphPersistence.remapWorkflowGraphIds;
       const spy = vi.spyOn(graphPersistence, "remapWorkflowGraphIds");
       spy.mockImplementationOnce(original).mockReturnValueOnce({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "remapping failed" } });
-      mockUpdateReturning.mockResolvedValueOnce([SAMPLE_WF]);
       const node = { id: NODE_A, type: "manual_trigger" as const, name: "Trigger", position: { x: 0, y: 0 }, data: { kind: "manual_trigger" as const, variableName: "trigger", requiresFileUpload: false } };
       try {
-        expect(await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node], edges })).toEqual({ ok: true, value: SAMPLE_WF });
-        expect(mockInsertValues).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: NODE_A })]));
+        expect(await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [node], edges })).toEqual({ ok: false, error: { code: ERROR_CODE.INVALID_INPUT, message: "remapping failed" } });
+        expect(mockDb.update).not.toHaveBeenCalled();
+        expect(mockDb.delete).not.toHaveBeenCalled();
+        expect(mockInsertValues).not.toHaveBeenCalled();
       } finally {
         spy.mockRestore();
       }

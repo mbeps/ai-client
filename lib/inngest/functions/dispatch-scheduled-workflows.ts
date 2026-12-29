@@ -20,49 +20,9 @@ const SCHEDULE_DISPATCH_BATCH_LIMIT = 50;
 // ponytail: bounds concurrent run inserts/sends to match dev DB pool max (10)
 const SCHEDULE_DISPATCH_CONCURRENCY = 10;
 
-/** Scheduled workflow row claimed for immediate dispatch. */
-interface ClaimedSchedule {
-  id: string;
-  workflowId: string;
-  nodeId: string;
-  userId: string;
-  cronExpression: string;
-  timezone: string;
-  scheduledFor: string;
-}
-
-/** Marks a workflow run record as failed with the given error message. */
-async function markRunFailed(
-  item: ClaimedSchedule,
-  runId: string,
-  errorMessage: string,
-): Promise<void> {
-  try {
-    await db
-      .update(workflowRun)
-      .set({
-        status: "failed",
-        errorMessage,
-        updatedAt: sql`NOW()`,
-      })
-      .where(eq(workflowRun.id, runId));
-  } catch (updateError) {
-    log.error("Failed to mark scheduled workflow run as failed", {
-      scheduleId: item.id,
-      workflowId: item.workflowId,
-      runId,
-      error:
-        updateError instanceof Error
-          ? updateError.message
-          : String(updateError),
-    });
-  }
-}
-
 /**
- * Claims due enabled `workflow_schedule` rows atomically with `FOR UPDATE SKIP LOCKED`,
- * advances `nextRunAt` before releasing locks, inserts `workflow_run` rows with
- * `triggerType: "schedule"`, and emits `workflows/execute.run` with minute-scoped idempotency.
+ * Claims each due occurrence together with a pending workflow run. The persisted
+ * delivery ID survives a process crash or a lost acknowledgement from Inngest.
  */
 export async function runDispatchScheduledWorkflows(
   now: Date = new Date(),
@@ -72,10 +32,9 @@ export async function runDispatchScheduledWorkflows(
   disabledCount: number;
   failedCount: number;
 }> {
-  const claimed: ClaimedSchedule[] = [];
-  let disabledCount = 0;
-
-  await db.transaction(async (tx) => {
+  const { claimedCount, disabledCount } = await db.transaction(async (tx) => {
+    let claimedCount = 0;
+    let disabledCount = 0;
     const maxBytes = getMaxStorageBytes();
     const dueConditions = [
       eq(workflowSchedule.enabled, true),
@@ -124,98 +83,108 @@ export async function runDispatchScheduledWorkflows(
         continue;
       }
 
+      const scheduledFor = (row.nextRunAt ?? now).toISOString();
+      const dispatchId = `schedule:${row.id}:${scheduledFor}`;
+      await tx.insert(workflowRun).values({
+        workflowId: row.workflowId,
+        userId: row.userId,
+        triggerType: "schedule",
+        status: "pending",
+        dryRun: false,
+        initialData: {
+          schedule: {
+            cronExpression: row.cronExpression,
+            timezone: row.timezone,
+            nodeId: row.nodeId,
+            scheduledFor,
+            triggeredAt: now.toISOString(),
+            dispatchId,
+          },
+        },
+        nodeStates: {},
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+      });
       await tx
         .update(workflowSchedule)
         .set({ nextRunAt, lastRunAt: now, updatedAt: now })
         .where(eq(workflowSchedule.id, row.id));
-
-      claimed.push({
-        id: row.id,
-        workflowId: row.workflowId,
-        nodeId: row.nodeId,
-        userId: row.userId,
-        cronExpression: row.cronExpression,
-        timezone: row.timezone,
-        scheduledFor: (row.nextRunAt ?? now).toISOString(),
-      });
+      claimedCount++;
     }
+    return { claimedCount, disabledCount };
   });
+
+  const dispatchId = sql<string>`${workflowRun.initialData} #>> '{schedule,dispatchId}'`;
+  const deliveries = await db
+    .select({
+      runId: workflowRun.id,
+      workflowId: workflowRun.workflowId,
+      userId: workflowRun.userId,
+      dispatchId,
+    })
+    .from(workflowRun)
+    .where(
+      and(
+        eq(workflowRun.triggerType, "schedule"),
+        eq(workflowRun.status, "pending"),
+        sql`${dispatchId} is not null`,
+      ),
+    )
+    .orderBy(workflowRun.updatedAt, workflowRun.createdAt)
+    .limit(SCHEDULE_DISPATCH_BATCH_LIMIT);
 
   let dispatchedCount = 0;
   let failedCount = 0;
-  const triggeredAt = now.toISOString();
-  const slotEpochMinute = Math.floor(now.getTime() / 60_000);
-
-  async function dispatchOne(item: ClaimedSchedule): Promise<boolean> {
-    let runId: string | undefined;
-    try {
-      const [insertedRun] = await db
-        .insert(workflowRun)
-        .values({
-          workflowId: item.workflowId,
-          userId: item.userId,
-          triggerType: "schedule",
-          status: "pending",
-          dryRun: false,
-          initialData: {
-            schedule: {
-              cronExpression: item.cronExpression,
-              timezone: item.timezone,
-              nodeId: item.nodeId,
-              scheduledFor: item.scheduledFor,
-              triggeredAt,
-            },
+  for (
+    let offset = 0;
+    offset < deliveries.length;
+    offset += SCHEDULE_DISPATCH_CONCURRENCY
+  ) {
+    const batch = deliveries.slice(
+      offset,
+      offset + SCHEDULE_DISPATCH_CONCURRENCY,
+    );
+    const results = await Promise.allSettled(
+      batch.map(async (item) => {
+        // Move attempted deliveries behind untried rows even when the send fails.
+        await db
+          .update(workflowRun)
+          .set({ updatedAt: now })
+          .where(eq(workflowRun.id, item.runId));
+        await inngest.send({
+          id: item.dispatchId,
+          name: "workflows/execute.run",
+          data: {
+            runId: item.runId,
+            workflowId: item.workflowId,
+            userId: item.userId,
           },
-          nodeStates: {},
-          contextData: {},
-          inputAttachmentIds: [],
-          outputAttachmentIds: [],
-        })
-        .returning({ id: workflowRun.id });
-
-      runId = insertedRun.id;
-
-      await inngest.send({
-        id: `schedule:${item.id}:${slotEpochMinute}`,
-        name: "workflows/execute.run",
-        data: {
-          runId,
-          workflowId: item.workflowId,
-          userId: item.userId,
-        },
-      });
-
-      return true;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Failed to dispatch schedule";
-      log.error("Failed to dispatch scheduled workflow run", {
-        scheduleId: item.id,
-        workflowId: item.workflowId,
-        runId,
-        error: errorMessage,
-      });
-      if (runId) {
-        await markRunFailed(item, runId, errorMessage);
-      }
-      return false;
-    }
-  }
-
-  for (let i = 0; i < claimed.length; i += SCHEDULE_DISPATCH_CONCURRENCY) {
-    const chunk = claimed.slice(i, i + SCHEDULE_DISPATCH_CONCURRENCY);
-    const results = await Promise.allSettled(chunk.map(dispatchOne));
-    for (const result of results) {
-      if (result.status === "fulfilled" && result.value) {
-        dispatchedCount += 1;
+        });
+        // If acknowledgement persistence fails, the next tick resends the same
+        // event ID. The workflow worker also refuses already-terminal runs.
+        await db
+          .update(workflowRun)
+          .set({
+            initialData: sql`${workflowRun.initialData} #- '{schedule,dispatchId}'`,
+          })
+          .where(eq(workflowRun.id, item.runId));
+      }),
+    );
+    for (let index = 0; index < results.length; index++) {
+      if (results[index].status === "fulfilled") {
+        dispatchedCount++;
       } else {
-        failedCount += 1;
+        failedCount++;
+        log.warn("Scheduled workflow delivery unconfirmed for run {runId}", {
+          runId: batch[index].runId,
+        });
       }
     }
   }
 
   return {
-    claimedCount: claimed.length,
+    claimedCount,
     dispatchedCount,
     disabledCount,
     failedCount,

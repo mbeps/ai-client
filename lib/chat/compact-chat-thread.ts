@@ -8,8 +8,10 @@ import type { buildResolvedProvider } from "@/lib/chat/build-resolved-provider";
 import { estimateTokens } from "@/lib/chat/estimate-tokens";
 import { parseMessageMetadata } from "@/lib/chat/parse-message-metadata";
 import { sliceThreadFromLatestCompaction } from "@/lib/chat/slice-thread-from-compaction";
-import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
+import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
 import type { ThreadMessage } from "@/types/lib/chat/load-thread-from-db";
 
 /**
@@ -99,6 +101,8 @@ function buildTranscriptChunks(
   return chunks;
 }
 
+const leafChanged = Symbol("compaction leaf changed");
+
 /**
  * Summarizes older conversation turns into a persisted `role: "system"`
  * compaction checkpoint node in the message tree.
@@ -141,7 +145,7 @@ export async function compactChatThread(params: {
     : activeMessages;
 
   if (messagesToCompact.length < minMessagesToCompact) {
-    throw new AppException({
+    return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: "Not Enough Messages To Compact",
     });
@@ -166,17 +170,27 @@ export async function compactChatThread(params: {
     if (abortSignal?.aborted) {
       throw abortSignal.reason ?? new DOMException("Aborted", "AbortError");
     }
-    const { text } = await generateText({
-      model: resolved.sdkProvider.chat(resolved.modelId),
-      instructions: PROMPTS.COMPACTION.SYSTEM,
-      prompt: PROMPTS.COMPACTION.PROMPT(chunkTranscript, runningSummary),
-      timeout: EXECUTION_TIMEOUTS.LLM_CLASSIFIER,
-      abortSignal,
-    });
+    let text: string;
+    try {
+      ({ text } = await generateText({
+        model: resolved.sdkProvider.chat(resolved.modelId),
+        instructions: PROMPTS.COMPACTION.SYSTEM,
+        prompt: PROMPTS.COMPACTION.PROMPT(chunkTranscript, runningSummary),
+        timeout: EXECUTION_TIMEOUTS.LLM_CLASSIFIER,
+        abortSignal,
+      }));
+    } catch {
+      // Cancellation must not turn into a fallback generation.
+      abortSignal?.throwIfAborted();
+      return fail({
+        code: ERROR_CODE.UPSTREAM_HTTP,
+        message: "Failed to generate compaction summary",
+      });
+    }
 
     const trimmed = text.trim();
     if (!trimmed) {
-      throw new AppException({
+      return fail({
         code: ERROR_CODE.UPSTREAM_HTTP,
         message: "Failed to generate compaction summary",
       });
@@ -197,55 +211,63 @@ export async function compactChatThread(params: {
     },
   });
 
-  const inserted = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(message)
-      .values({
-        id: checkpointId,
-        chatId,
-        parentId,
-        role: "system",
-        content: summary,
-        metadata,
-      })
-      .returning();
+  try {
+    const inserted = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(message)
+        .values({
+          id: checkpointId,
+          chatId,
+          parentId,
+          role: "system",
+          content: summary,
+          metadata,
+        })
+        .returning();
 
-    if (reparentUserMessageId) {
-      await tx
-        .update(message)
-        .set({ parentId: checkpointId })
-        .where(
-          and(
-            eq(message.id, reparentUserMessageId),
-            eq(message.chatId, chatId),
-          ),
-        );
-    } else {
-      const leafWhere = expectedLeafId
-        ? and(eq(chat.id, chatId), eq(chat.currentLeafId, expectedLeafId))
-        : eq(chat.id, chatId);
-      const updated = await tx
-        .update(chat)
-        .set({ currentLeafId: checkpointId, updatedAt: new Date() })
-        .where(leafWhere)
-        .returning({ id: chat.id });
+      if (reparentUserMessageId) {
+        await tx
+          .update(message)
+          .set({ parentId: checkpointId })
+          .where(
+            and(
+              eq(message.id, reparentUserMessageId),
+              eq(message.chatId, chatId),
+            ),
+          );
+      } else {
+        const leafWhere = expectedLeafId
+          ? and(eq(chat.id, chatId), eq(chat.currentLeafId, expectedLeafId))
+          : eq(chat.id, chatId);
+        const updated = await tx
+          .update(chat)
+          .set({ currentLeafId: checkpointId, updatedAt: new Date() })
+          .where(leafWhere)
+          .returning({ id: chat.id });
 
-      if (updated.length === 0) {
-        throw new AppException({
-          code: ERROR_CODE.CONFLICT,
-          message: "Chat thread changed during compaction. Please retry.",
-        });
+        if (updated.length === 0) {
+          // The checkpoint insert must roll back if the active leaf changed.
+          throw leafChanged;
+        }
       }
+
+      return row;
+    });
+
+    return ok({
+      message: inserted,
+      compactedCount: messagesToCompact.length,
+      originalTokens,
+      compactedTokens,
+      summary,
+    });
+  } catch (error) {
+    if (error === leafChanged) {
+      return fail({
+        code: ERROR_CODE.CONFLICT,
+        message: "Chat thread changed during compaction. Please retry.",
+      });
     }
-
-    return row;
-  });
-
-  return {
-    message: inserted,
-    compactedCount: messagesToCompact.length,
-    originalTokens,
-    compactedTokens,
-    summary,
-  };
+    return fail(maskInternalError("persist chat compaction"));
+  }
 }

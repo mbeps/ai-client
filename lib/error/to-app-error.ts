@@ -6,39 +6,15 @@ import { isContentFilter } from "@/lib/error/is-content-filter";
 import { isContextWindowExceeded } from "@/lib/error/is-context-window-exceeded";
 import { isInvalidApiKey } from "@/lib/error/is-invalid-api-key";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
+import { ProviderNotConfiguredError } from "@/lib/error/provider-not-configured-error";
+import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
 import { RateLimitError } from "@/lib/error/rate-limit-error";
-import { getLogger } from "@/lib/logger";
+import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
+import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import type { AppError } from "@/types/error/app-error";
-
-const log = getLogger(["app", "error"]);
-
-const KNOWN_ERROR_CODES = new Set<string>(Object.values(ERROR_CODE));
-
-/**
- * Strips query parameters and fragments from a URL string before logging or displaying it.
- *
- * @param rawUrl - Raw URL string
- * @returns Origin and pathname without query string, or `undefined` when omitted
- */
-function stripUrlQuery(rawUrl?: string): string | undefined {
-  if (!rawUrl) return undefined;
-  try {
-    const parsed = new URL(rawUrl);
-    return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    return rawUrl.split("?")[0];
-  }
-}
-
-/**
- * Generates an opaque random reference string for correlating masked internal errors.
- *
- * @returns 8-character hexadecimal reference code
- */
-function generateErrorRef(): string {
-  return crypto.randomUUID().slice(0, 8);
-}
 
 /**
  * Classifies an HTTP API call error (e.g. AI SDK `APICallError`) into a typed `AppError`.
@@ -88,8 +64,7 @@ function classifyHttpApiError(error: {
   return {
     code: ERROR_CODE.UPSTREAM_HTTP,
     message: `Upstream AI provider returned HTTP ${error.statusCode}.`,
-    statusCode: error.statusCode,
-    url: stripUrlQuery(error.url),
+    status: error.statusCode,
   };
 }
 
@@ -114,16 +89,14 @@ function classifyStandardError(error: Error): AppError | null {
     };
   }
 
-  const errCode = (error as { code?: unknown }).code;
   if (
-    typeof errCode === "string" &&
-    errCode !== ERROR_CODE.INTERNAL &&
-    KNOWN_ERROR_CODES.has(errCode)
+    error instanceof ProviderNotConfiguredError ||
+    error instanceof ProviderKeyCorruptedError ||
+    error instanceof RagExtractionEmptyError ||
+    error instanceof ToolsNotSupportedError ||
+    error instanceof VisionNotSupportedError
   ) {
-    return {
-      code: errCode as AppError["code"],
-      message: error.message,
-    } as AppError;
+    return { code: error.code, message: error.message };
   }
 
   if (isContextWindowExceeded(error)) {
@@ -153,12 +126,6 @@ function classifyStandardError(error: Error): AppError | null {
       message: "Request timed out.",
     };
   }
-  if (error.name === "AbortError") {
-    return {
-      code: ERROR_CODE.INTERNAL,
-      message: "Operation was aborted.",
-    };
-  }
   if (isRateLimitError(error)) {
     return {
       code: ERROR_CODE.RATE_LIMIT,
@@ -178,41 +145,43 @@ function classifyStandardError(error: Error): AppError | null {
  * @author Maruf Bepary
  */
 export function toAppError(error: unknown): AppError {
+  // Provider retry wrappers are untrusted and can contain cyclic chains.
+  for (let depth = 0; depth < 5; depth++) {
+    if (
+      !error ||
+      typeof error !== "object" ||
+      !("name" in error) ||
+      error.name !== "AI_RetryError" ||
+      !("lastError" in error) ||
+      error.lastError === undefined
+    ) {
+      break;
+    }
+    error = error.lastError;
+  }
+
   if (error instanceof AppException) {
-    return error.error;
-  }
-
-  if (
-    error &&
-    typeof error === "object" &&
-    (error as { name?: unknown }).name === "AI_RetryError" &&
-    "lastError" in error &&
-    (error as { lastError?: unknown }).lastError !== undefined &&
-    (error as { lastError?: unknown }).lastError !== error
-  ) {
-    return toAppError((error as { lastError: unknown }).lastError);
-  }
-
-  if (
-    error &&
-    typeof error === "object" &&
-    !(error instanceof Error) &&
-    "code" in error &&
-    typeof (error as { code?: unknown }).code === "string" &&
-    KNOWN_ERROR_CODES.has((error as { code: string }).code)
-  ) {
-    const objError = error as Record<string, unknown> & {
-      code: string;
-      message?: unknown;
-    };
-    return {
-      ...objError,
-      code: objError.code,
-      message:
-        typeof objError.message === "string"
-          ? objError.message
-          : "Generation failed",
-    } as AppError;
+    const { code, message } = error.error;
+    switch (code) {
+      case ERROR_CODE.INVALID_INPUT:
+        return { code, message, issues: error.error.issues };
+      case ERROR_CODE.RATE_LIMIT:
+        return {
+          code,
+          message,
+          retryAfterSeconds: error.error.retryAfterSeconds,
+        };
+      case ERROR_CODE.INTERNAL: {
+        const { ref } = error.error;
+        return { code, message: `Something went wrong. (Ref: ${ref})`, ref };
+      }
+      case ERROR_CODE.MODEL_MALFORMED_ID:
+        return { code, message, invalidCount: error.error.invalidCount };
+      case ERROR_CODE.UPSTREAM_HTTP:
+        return { code, message, status: error.error.status };
+      default:
+        return { code, message };
+    }
   }
 
   if (error instanceof ZodError) {
@@ -248,15 +217,5 @@ export function toAppError(error: unknown): AppError {
     }
   }
 
-  const ref = generateErrorRef();
-  log.error("Internal application error (ref: {ref}): {error}", {
-    ref,
-    error: error instanceof Error ? (error.stack ?? error.message) : error,
-  });
-
-  return {
-    code: ERROR_CODE.INTERNAL,
-    message: `Something went wrong. (Ref: ${ref})`,
-    ref,
-  };
+  return maskInternalError("normalize application error");
 }

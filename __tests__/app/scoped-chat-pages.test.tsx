@@ -41,6 +41,15 @@ describe("Scoped Chat Pages", () => {
     vi.clearAllMocks();
   });
 
+  it.each([ProjectChatPage, AgentChatPage])("distinguishes auth and internal failures from not found", async (page) => {
+    const input = { params: Promise.resolve({ id: "scope-1", chatId: "chat-1" }) };
+    mockGetChat.mockResolvedValueOnce({ ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
+    await expect(page(input)).rejects.toThrow(`NEXT_REDIRECT:${ROUTES.AUTH.LOGIN.path}`);
+    mockGetChat.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL", message: "Unavailable", ref: "abcd1234" } });
+    await expect(page(input)).rejects.toThrow("Unavailable");
+    expect(mockNotFound).not.toHaveBeenCalled();
+  });
+
   describe("ProjectChatPage", () => {
     it("calls notFound when getChat fails", async () => {
       mockGetChat.mockResolvedValueOnce({

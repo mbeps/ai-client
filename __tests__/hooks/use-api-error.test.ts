@@ -209,9 +209,7 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const err = { code: "SOME_UNKNOWN_CODE", message: "Unknown problem" };
     expect(result.current.handleApiError(err, "Fallback message")).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback message", {
-      description: "Unknown problem",
-    });
+    expect(toast.error).toHaveBeenCalledWith("Fallback message");
   });
 
   it("handles plain AppError result objects with dynamic code handlers", () => {

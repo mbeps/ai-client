@@ -9,6 +9,7 @@ import {
   workflowRun,
 } from "@/drizzle/schemas/workflow-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
@@ -93,6 +94,14 @@ function buildWorkflowDeliveryId(
     .digest("hex")
     .slice(0, 32);
   return `webhook:${workflowId}:${digest}`;
+}
+
+/** Gives retries the same persisted run, without changing the public run ID format. */
+function webhookRunId(deliveryId: string, userId: string): string {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([deliveryId, userId]))
+    .digest("hex");
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
 /**
@@ -206,13 +215,16 @@ export async function POST(
       request.headers.get("x-webhook-delivery");
     const deliveryId = buildWorkflowDeliveryId(wf.id, rawDeliveryId);
 
+    const runId = webhookRunId(deliveryId, wf.userId);
+
     const [createdRun] = await db
       .insert(workflowRun)
       .values({
+        id: runId,
         workflowId: wf.id,
         userId: wf.userId,
         triggerType: "webhook",
-        status: "running",
+        status: "pending",
         dryRun: false,
         initialData,
         nodeStates: {},
@@ -220,64 +232,80 @@ export async function POST(
         inputAttachmentIds: [],
         outputAttachmentIds: [],
       })
-      .returning();
+      .onConflictDoNothing({ target: workflowRun.id })
+      .returning({ id: workflowRun.id });
 
-    try {
-      const sendResult = await inngest.send({
-        id: deliveryId,
-        name: "workflows/execute.run",
-        data: {
-          runId: createdRun.id,
-          workflowId: wf.id,
-          userId: wf.userId,
-        },
-      });
-
-      if (
-        rawDeliveryId &&
-        Array.isArray(sendResult?.ids) &&
-        sendResult.ids.length === 0
-      ) {
-        await db.delete(workflowRun).where(eq(workflowRun.id, createdRun.id));
+    if (!createdRun) {
+      const [existing] = await db
+        .select({ status: workflowRun.status })
+        .from(workflowRun)
+        .where(
+          and(
+            eq(workflowRun.id, runId),
+            eq(workflowRun.workflowId, wf.id),
+            eq(workflowRun.userId, wf.userId),
+            eq(workflowRun.triggerType, "webhook"),
+          ),
+        )
+        .limit(1);
+      if (!existing) throw new Error("Webhook run claim is unavailable");
+      if (existing.status !== "pending") {
         return NextResponse.json(
           { ok: true, deduplicated: true },
           { status: 202 },
         );
       }
-    } catch (err) {
-      log.error("Failed to dispatch webhook workflow run {runId}", {
-        runId: createdRun.id,
-        workflowId: wf.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      await db
-        .update(workflowRun)
-        .set({
-          status: "failed",
-          errorMessage: "Failed to dispatch workflow execution",
-          updatedAt: new Date(),
-        })
-        .where(eq(workflowRun.id, createdRun.id));
+    }
+
+    const claimedRunId = createdRun?.id ?? runId;
+    let ids: string[];
+    try {
+      ({ ids } = await inngest.send({
+        id: deliveryId,
+        name: "workflows/execute.run",
+        data: { runId: claimedRunId, workflowId: wf.id, userId: wf.userId },
+      }));
+    } catch {
+      const { ref } = maskInternalError("confirm webhook workflow dispatch");
+      // A rejection can arrive after Inngest accepted the event. Keep the
+      // original payload and let retries reconcile using the same IDs.
       return NextResponse.json(
-        { error: "Failed to dispatch workflow execution" },
+        { error: "Workflow dispatch could not be confirmed", ref },
         { status: 503 },
       );
     }
 
+    // The deduplicated event can target a pre-deploy run with a different ID.
+    if (ids.length === 0) {
+      return NextResponse.json(
+        { ok: true, deduplicated: true },
+        { status: 202 },
+      );
+    }
+
+    try {
+      await db
+        .update(workflowRun)
+        .set({ status: "running", updatedAt: new Date() })
+        .where(
+          and(
+            eq(workflowRun.id, claimedRunId),
+            eq(workflowRun.status, "pending"),
+          ),
+        );
+    } catch {
+      // An acknowledged send stays accepted even if its marker could not be saved.
+      maskInternalError("record webhook workflow dispatch acknowledgement");
+    }
+
     return NextResponse.json(
-      { ok: true, runId: createdRun.id },
+      !createdRun
+        ? { ok: true, deduplicated: true }
+        : { ok: true, runId: claimedRunId },
       { status: 202 },
     );
-  } catch (err) {
-    const ref = randomUUID().slice(0, 8);
-    log.error("Unhandled error in workflow webhook (ref: {ref}): {error}", {
-      ref,
-      workflowId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return NextResponse.json(
-      { error: `Internal server error (Ref: ${ref})` },
-      { status: 500 },
-    );
+  } catch {
+    const { message, ref } = maskInternalError("handle workflow webhook");
+    return NextResponse.json({ error: message, ref }, { status: 500 });
   }
 }

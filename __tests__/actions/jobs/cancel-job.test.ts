@@ -139,7 +139,7 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({
         ok: false,
         error: expect.objectContaining({
-          code: "INTERNAL",
+          code: "UPSTREAM_HTTP",
           message: "Run not found or already completed",
         }),
       });
@@ -153,7 +153,7 @@ describe("cancelJob Server Action", () => {
       expect(resultFallback).toEqual({
         ok: false,
         error: expect.objectContaining({
-          code: "INTERNAL",
+          code: "UPSTREAM_HTTP",
           message: "Failed to cancel run",
         }),
       });

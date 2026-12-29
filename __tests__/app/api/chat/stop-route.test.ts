@@ -19,7 +19,7 @@ vi.mock("@/lib/auth/auth", () => ({
 }));
 
 vi.mock("@/lib/chat/abort-chat-stream", () => ({
-  abortChatStream: vi.fn().mockResolvedValue(true),
+  abortChatStream: vi.fn().mockResolvedValue({ abortedLocally: true, cancelDispatched: true }),
 }));
 
 vi.mock("next/headers", () => ({
@@ -182,6 +182,26 @@ describe("DELETE /api/chat/stop", () => {
     expect(abortChatStream).toHaveBeenCalledWith(validChatId, "user-123");
   });
 
+  it.each([
+    { abortedLocally: false, cancelDispatched: true, status: 202 },
+    { abortedLocally: false, cancelDispatched: false, status: 503 },
+    { abortedLocally: true, cancelDispatched: false, status: 200 },
+  ])("separates local abort and remote acknowledgement: %j", async ({ status, ...outcome }) => {
+    vi.mocked(abortChatStream).mockResolvedValueOnce(outcome);
+    const res = await DELETE(new Request("http://localhost:3000/api/chat/stop", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId: "11111111-1111-4111-8111-111111111111" }),
+    }));
+    expect(res.status).toBe(status);
+    const body = await res.json();
+    if (status === 503) {
+      expect(body).toMatchObject({ code: "UPSTREAM_HTTP", ref: expect.any(String) });
+    } else {
+      expect(body).toEqual({ success: true, aborted: outcome.abortedLocally });
+    }
+  });
+
   it("returns 400 when body is invalid JSON", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "user-123" },
@@ -219,7 +239,7 @@ describe("DELETE /api/chat/stop", () => {
     expect(res.status).toBe(500);
     const data = await res.json();
     expect(data.code).toBe("INTERNAL");
-    expect(data.error).toContain("An internal error occurred");
+    expect(data.error).toContain("Something went wrong");
   });
 
   it("exports correct Next.js route segment configuration", () => {

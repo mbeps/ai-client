@@ -1,6 +1,7 @@
 import { generateText, isStepCount } from "ai";
 import { env } from "@/config/env";
 import { RAG_CONFIG } from "@/config/rag";
+import { AppException } from "@/lib/error/app-exception";
 import { filterAccessibleKbIds } from "@/lib/knowledgebase/filter-accessible-kb-ids";
 import { getLogger } from "@/lib/logger";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
@@ -124,7 +125,7 @@ async function prefetchKbContext(
     };
   }
 
-  const [initialHits, initialGraph] = await Promise.all([
+  const [retrieval, initialGraph] = await Promise.all([
     hybridSearch(
       kbTarget,
       query,
@@ -137,7 +138,8 @@ async function prefetchKbContext(
     safeExplore(),
   ]);
 
-  return { initialHits, initialGraph };
+  if (!retrieval.ok) throw new AppException(retrieval.error);
+  return { initialHits: retrieval.value.hits, initialGraph };
 }
 
 /**

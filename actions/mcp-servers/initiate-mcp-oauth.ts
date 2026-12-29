@@ -112,7 +112,11 @@ export const initiateMcpOAuth = defineAction(
         ref,
       });
     } catch (error) {
-      if (error instanceof AppException) {
+      if (
+        error instanceof AppException &&
+        (error.error.code === ERROR_CODE.INVALID_INPUT ||
+          error.error.code === ERROR_CODE.FORBIDDEN)
+      ) {
         return fail(error.error);
       }
       if (error instanceof ProviderKeyCorruptedError) {

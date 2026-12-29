@@ -93,7 +93,10 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
     )
       .then((value) => ({ ok: true as const, value }))
       .catch((err: unknown) => {
-        if (err instanceof AppException) {
+        if (
+          err instanceof AppException &&
+          err.error.code === ERROR_CODE.NOT_FOUND
+        ) {
           return { ok: false as const, error: err.error };
         }
         if (
@@ -114,21 +117,15 @@ export const compactChat = defineAction(async (rawInput: unknown) => {
   }
   const resolved = providerOutcome.value;
 
-  let result: Awaited<ReturnType<typeof compactChatThread>>;
-  try {
-    result = await compactChatThread({
-      chatId,
-      thread,
-      resolved,
-      auto: false,
-      expectedLeafId: chatRow.currentLeafId,
-    });
-  } catch (err) {
-    if (err instanceof AppException) {
-      return fail(err.error);
-    }
-    throw err;
-  }
+  const compacted = await compactChatThread({
+    chatId,
+    thread,
+    resolved,
+    auto: false,
+    expectedLeafId: chatRow.currentLeafId,
+  });
+  if (!compacted.ok) return compacted;
+  const result = compacted.value;
 
   return ok({
     message: mapMessageFromDb(result.message, []),

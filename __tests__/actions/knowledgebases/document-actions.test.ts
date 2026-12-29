@@ -346,7 +346,7 @@ describe("knowledgebase documents and CRUD actions", () => {
     it("returns AppException error when resolveEmbeddingProvider throws AppException", async () => {
       resolveEmbeddingMock.mockRejectedValueOnce(
         new AppException({
-          code: ERROR_CODE.CONFIG_ERROR,
+          code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
           message: "No embedding provider configured",
         }),
       );
@@ -358,7 +358,7 @@ describe("knowledgebase documents and CRUD actions", () => {
       expect(result).toEqual({
         ok: false,
         error: {
-          code: ERROR_CODE.CONFIG_ERROR,
+          code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
           message: "No embedding provider configured",
         },
       });

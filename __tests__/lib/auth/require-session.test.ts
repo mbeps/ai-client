@@ -52,3 +52,29 @@ describe("requireSession", () => {
   });
 });
 
+
+
+describe("readRequestSession", () => {
+  it("returns the request session or an explicit absence", async () => {
+    const { readRequestSession } = await import("@/lib/auth/read-request-session");
+    const value = { user: { id: "user-1" }, session: { id: "session-1" } };
+    getSessionMock.mockResolvedValueOnce(value).mockResolvedValueOnce(null);
+    await expect(readRequestSession()).resolves.toEqual({ ok: true, value });
+    await expect(readRequestSession()).resolves.toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHORIZED" },
+    });
+  });
+
+  it("masks database errors but preserves Next control flow", async () => {
+    const { readRequestSession } = await import("@/lib/auth/read-request-session");
+    const signal = Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: "NEXT_REDIRECT;replace;/login;307;",
+    });
+    getSessionMock.mockRejectedValueOnce(new Error("secret")).mockRejectedValueOnce(signal);
+    const result = await readRequestSession();
+    expect(result).toMatchObject({ ok: false, error: { code: "INTERNAL", ref: expect.any(String) } });
+    expect(JSON.stringify(result)).not.toContain("secret");
+    await expect(readRequestSession()).rejects.toBe(signal);
+  });
+});

@@ -24,11 +24,9 @@ export async function deleteObject(key: string) {
  * @param keys - S3 object keys to delete
  * @param concurrency - Maximum concurrent `deleteObject` calls per batch (defaults to 10)
  */
-export async function deleteObjects(
-  keys: readonly string[],
-  concurrency = 10,
-): Promise<void> {
-  if (keys.length === 0) return;
+export async function deleteObjects(keys: readonly string[], concurrency = 10) {
+  const deleted: string[] = [];
+  const failed: string[] = [];
 
   const chunkSize = Math.max(1, Math.floor(concurrency));
   for (let i = 0; i < keys.length; i += chunkSize) {
@@ -39,14 +37,12 @@ export async function deleteObjects(
     for (let j = 0; j < results.length; j++) {
       const result = results[j];
       if (result.status === "rejected") {
-        log.error("Failed to delete S3 object (key: {key}): {error}", {
-          key: chunk[j],
-          error:
-            result.reason instanceof Error
-              ? result.reason.message
-              : String(result.reason),
-        });
+        failed.push(chunk[j]);
+        log.warn("S3 object deletion failed");
+      } else {
+        deleted.push(chunk[j]);
       }
     }
   }
+  return { deleted, failed };
 }

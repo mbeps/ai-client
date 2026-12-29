@@ -39,7 +39,7 @@ describe("sweepOrphanedAttachmentKeys", () => {
     chainable.select.mockReturnValue(chainable);
     chainable.from.mockReturnValue(chainable);
     chainable.where.mockReturnValue(chainable);
-    deleteObjectsMock.mockResolvedValue(undefined);
+    deleteObjectsMock.mockResolvedValue({ deleted: ["key2"], failed: [] });
   });
 
   it("returns early when keys array is empty", async () => {

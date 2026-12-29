@@ -10,17 +10,10 @@ const log = getLogger(["app", "inngest", "sweep-orphan-attachments"]);
 const ORPHAN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const ORPHAN_BATCH_LIMIT = 500;
 
-/**
- * Deletes stale staged attachment rows left behind by hard process crashes
- * (no linked message or workflow run and older than 24 hours) and sweeps their S3 objects.
- */
-export async function runSweepOrphanAttachments(): Promise<{
-  deletedCount: number;
-  sweptKeyCount: number;
-}> {
+async function findOrphanCandidates() {
   const cutoff = new Date(Date.now() - ORPHAN_MAX_AGE_MS);
 
-  const staleRows = await db
+  return db
     .select({ id: attachment.id, key: attachment.key })
     .from(attachment)
     .where(
@@ -31,15 +24,11 @@ export async function runSweepOrphanAttachments(): Promise<{
       ),
     )
     .limit(ORPHAN_BATCH_LIMIT);
+}
 
-  if (staleRows.length === 0) {
-    return { deletedCount: 0, sweptKeyCount: 0 };
-  }
-
-  const ids = staleRows.map((row) => row.id);
-  const uniqueKeys = [...new Set(staleRows.map((row) => row.key))];
-
-  await db
+async function deleteStagedRows(ids: string[]) {
+  if (ids.length === 0) return [];
+  return db
     .delete(attachment)
     .where(
       and(
@@ -47,16 +36,17 @@ export async function runSweepOrphanAttachments(): Promise<{
         isNull(attachment.messageId),
         isNull(attachment.workflowRunId),
       ),
-    );
+    )
+    .returning({ id: attachment.id, key: attachment.key });
+}
 
-  await sweepOrphanedAttachmentKeys(uniqueKeys);
-
-  log.info("Swept stale orphan attachments", {
-    deletedCount: ids.length,
-    sweptKeyCount: uniqueKeys.length,
-  });
-
-  return { deletedCount: ids.length, sweptKeyCount: uniqueKeys.length };
+async function sweepKeys(keys: string[]) {
+  if (keys.length === 0) return 0;
+  const result = await sweepOrphanedAttachmentKeys(keys);
+  if (result.failed.length > 0) {
+    throw new Error("Some orphan attachment objects could not be deleted");
+  }
+  return result.deleted.length;
 }
 
 /** Scheduled Inngest cron job that cleans up unlinked staged attachments older than 24 hours. */
@@ -66,8 +56,23 @@ export const sweepOrphanAttachments = inngest.createFunction(
     triggers: [{ cron: "0 3 * * *" }],
   },
   async ({ step }) => {
-    return step.run("sweep-stale-attachments", () =>
-      runSweepOrphanAttachments(),
+    // Capture keys before the DELETE step so a crash after commit cannot lose
+    // the only candidate list. Reference counts are rechecked before every S3 retry.
+    const candidates = await step.run(
+      "capture-stale-attachment-candidates",
+      findOrphanCandidates,
     );
+    const deleted = await step.run("delete-stale-attachment-rows", () =>
+      deleteStagedRows(candidates.map((row) => row.id)),
+    );
+    const sweptKeyCount = await step.run(
+      "sweep-unreferenced-attachment-objects",
+      () => sweepKeys(candidates.map((row) => row.key)),
+    );
+    log.info("Swept stale orphan attachments", {
+      deletedCount: deleted.length,
+      sweptKeyCount,
+    });
+    return { deletedCount: deleted.length, sweptKeyCount };
   },
 );

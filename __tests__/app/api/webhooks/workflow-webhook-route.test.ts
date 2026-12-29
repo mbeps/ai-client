@@ -8,7 +8,7 @@ const mockSelectWhere = vi.hoisted(() =>
 );
 const mockInsertReturning = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() =>
-  vi.fn(() => ({ returning: mockInsertReturning })),
+  vi.fn(() => ({ onConflictDoNothing: () => ({ returning: mockInsertReturning }) })),
 );
 const mockUpdateWhere = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockUpdateSet = vi.hoisted(() =>
@@ -193,7 +193,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     expect(resBearer.status).toBe(202);
   });
 
-  it("falls back to x-webhook-secret when secretHeaderName is invalid and marks run failed with 503 if inngest.send throws", async () => {
+  it("returns 503 without discarding a claim when acknowledgement is lost", async () => {
     mockSelectLimit
       .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
@@ -217,12 +217,12 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     });
     const res = await POST(req, { params: Promise.resolve({ workflowId: WF_UUID }) });
     expect(res.status).toBe(503);
-    expect(mockUpdateSet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "failed",
-        errorMessage: "Failed to dispatch workflow execution",
-      }),
-    );
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body).toMatchObject({ error: "Workflow dispatch could not be confirmed", ref: expect.any(String) });
+    expect(JSON.stringify(body)).not.toContain("Inngest unreachable");
   });
 
   it("enforces rate limiting with 429 and Retry-After header", async () => {
@@ -261,7 +261,7 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
-  it("scopes deliveryId idempotency key to workflowId and deletes orphaned run on Inngest dedup", async () => {
+  it("scopes the delivery ID and preserves the claim on Inngest deduplication", async () => {
     mockSelectLimit
       .mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
       .mockResolvedValueOnce([
@@ -288,9 +288,54 @@ describe("POST /api/webhooks/workflows/[workflowId]", () => {
         id: expect.stringMatching(/^webhook:00000000-0000-4000-8000-000000000001:[0-9a-f]{32}$/),
       }),
     );
-    expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body).toEqual({ ok: true, deduplicated: true });
+  });
+
+  it("reuses the original run and delivery on a retry after ambiguous dispatch", async () => {
+    const wf = { id: WF_UUID, userId: "u1", webhookSecret: "super-secret" };
+    const node = { id: "n1", type: "webhook_trigger", data: { kind: "webhook_trigger", variableName: "hook" } };
+    mockSelectLimit.mockResolvedValueOnce([wf]).mockResolvedValueOnce([node])
+      .mockResolvedValueOnce([wf]).mockResolvedValueOnce([node])
+      .mockResolvedValueOnce([{ status: "pending" }]);
+    mockInsertReturning.mockImplementationOnce(async () => [{ id: mockInsertValues.mock.calls[0][0].id }])
+      .mockResolvedValueOnce([]);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Lost acknowledgement"))
+      .mockResolvedValueOnce({ ids: [] });
+    const request = () => new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST",
+      headers: { "x-webhook-secret": "super-secret", "x-webhook-delivery": "same-delivery" },
+      body: "{}",
+    });
+    const context = { params: Promise.resolve({ workflowId: WF_UUID }) };
+    expect((await POST(request(), context)).status).toBe(503);
+    const retried = await POST(request(), context);
+    expect(retried.status).toBe(202);
+    expect(await retried.json()).toEqual({ ok: true, deduplicated: true });
+    expect(vi.mocked(inngest.send).mock.calls[1]).toEqual(vi.mocked(inngest.send).mock.calls[0]);
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { existing: [], code: 500, sent: false },
+    { existing: [{ status: "running" }], code: 202, sent: false },
+    { existing: [{ status: "pending" }], code: 202, sent: true },
+  ])("handles a conflicting claim without inventing a new run ($code, sent=$sent)", async ({ existing, code, sent }) => {
+    mockSelectLimit.mockResolvedValueOnce([{ id: WF_UUID, userId: "u1", webhookSecret: "super-secret" }])
+      .mockResolvedValueOnce([{ data: { kind: "manual_trigger" } }])
+      .mockResolvedValueOnce(existing);
+    mockInsertReturning.mockResolvedValueOnce([]);
+    if (sent) mockUpdateWhere.mockRejectedValueOnce(new Error("Ack write lost"));
+    const request = new NextRequest(`http://localhost:3000/api/webhooks/workflows/${WF_UUID}`, {
+      method: "POST",
+      headers: { Authorization: "Bearer super-secret" },
+    });
+    const response = await POST(request, { params: Promise.resolve({ workflowId: WF_UUID }) });
+    expect(response.status).toBe(code);
+    expect(inngest.send).toHaveBeenCalledTimes(Number(sent));
+    if (sent) expect(await response.json()).toEqual({ ok: true, deduplicated: true });
+    mockUpdateWhere.mockReset().mockResolvedValue([]);
   });
 
   it("returns 507 with STORAGE_LIMIT_EXCEEDED when user storage is full", async () => {

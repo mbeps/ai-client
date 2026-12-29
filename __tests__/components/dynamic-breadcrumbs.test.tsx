@@ -289,7 +289,7 @@ describe("DynamicBreadcrumbs", () => {
 
   it("fetches a 404/null dynamic UUID at most once per pathname across store re-renders", async () => {
     const missingKbId = "55555555-5555-4555-8555-555555555555";
-    mockGetKnowledgebase.mockResolvedValue({ ok: false, error: { message: "Not Found" } });
+    mockGetKnowledgebase.mockResolvedValue({ ok: false, error: { code: "NOT_FOUND", message: "Not Found" } });
     mockPathname.mockReturnValue(`/knowledgebases/${missingKbId}`);
 
     const { rerender } = render(<DynamicBreadcrumbs />);

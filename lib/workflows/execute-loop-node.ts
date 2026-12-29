@@ -72,7 +72,8 @@ type LoopIterationOutcome =
       activeArtifact: ArtifactData | null;
     }
   | { status: "cancelled" }
-  | { status: "failed" };
+  | { status: "failed" }
+  | { status: "rejected" };
 
 /** Executes a single loop iteration's body subgraph and returns its outcome. */
 async function executeLoopIteration(params: {
@@ -181,12 +182,7 @@ async function executeLoopIteration(params: {
       stepIdPrefix: `loop-${node.id}-iter-${index}-`,
     });
 
-    if (bodyOutcome.status === "cancelled") {
-      return { status: "cancelled" };
-    }
-    if (bodyOutcome.status !== "completed") {
-      return { status: "failed" };
-    }
+    if (bodyOutcome.status !== "completed") return bodyOutcome;
 
     iterActiveHandles.set(bodyNode.id, new Set(bodyOutcome.activeHandles));
     iterContextData[bodyNode.data.variableName] = bodyOutcome.contextEntry;
@@ -222,6 +218,7 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
     }
   | { status: "cancelled" }
   | { status: "failed" }
+  | { status: "rejected" }
 > {
   const {
     step,
@@ -286,12 +283,7 @@ export async function executeLoopNode(params: ExecuteLoopNodeParams): Promise<
       outputAttachmentIds,
       activeArtifact,
     });
-    if (iterOutcome.status === "cancelled") {
-      return { status: "cancelled" };
-    }
-    if (iterOutcome.status !== "completed") {
-      return { status: "failed" };
-    }
+    if (iterOutcome.status !== "completed") return iterOutcome;
     results.push(iterOutcome.result);
     outputAttachmentIds = iterOutcome.outputAttachmentIds;
     activeArtifact = iterOutcome.activeArtifact;

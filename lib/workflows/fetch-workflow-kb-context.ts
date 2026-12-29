@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { AppException } from "@/lib/error/app-exception";
 import { getLogger } from "@/lib/logger";
 import { exploreKbGraph } from "@/lib/rag/explore-kb-graph";
 import { hybridSearch } from "@/lib/rag/hybrid-search";
@@ -36,7 +37,7 @@ export async function fetchWorkflowKbContext(params: {
 
     const query =
       workflowRow.globalContext || workflowRow.description || workflowRow.name;
-    const allChunks = await hybridSearch(
+    const result = await hybridSearch(
       readyKbIds,
       query,
       actorId ?? userId,
@@ -45,6 +46,8 @@ export async function fetchWorkflowKbContext(params: {
       undefined,
       readyKbIds,
     );
+    if (!result.ok) throw new AppException(result.error);
+    const allChunks = result.value.hits;
     if (allChunks.length > 0) {
       return (
         "\n\nKnowledge Base Context:\n" +

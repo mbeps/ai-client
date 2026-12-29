@@ -235,6 +235,18 @@ describe("useUserModels hook", () => {
     let subscriberCb: (() => void) | undefined;
     const initialFetched = [
       {
+        userId: "actor-1",
+        createdAt: new Date("2026-01-01T12:00:00Z"),
+        updatedAt: new Date("2026-01-01T12:00:00Z"),
+        reasoningEffortFormat: "none",
+        modelOptions: null,
+        isManuallyAdded: false,
+        contextWindow: 4096,
+        embeddingDimensions: null,
+        capTools: false,
+        capVision: false,
+        capReasoning: false,
+        capStructuredOutput: false,
         id: "m-1",
         modelId: "gpt-4o",
         label: "GPT-4o",
@@ -386,7 +398,15 @@ describe("useUserModels hook", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify([
-          { id: "m-1", createdAt: createdAtIso, updatedAt: updatedAtIso },
+          {
+            id: "m-1", createdAt: createdAtIso, updatedAt: updatedAtIso,
+            providerId: "provider-1", userId: "actor-1", modelId: "model-1",
+            label: "Model 1", modelType: "chat", contextWindow: 4096,
+            embeddingDimensions: null, capTools: false, capVision: false,
+            capReasoning: false, capStructuredOutput: false, reasoningEffortFormat: "none",
+            modelOptions: null, isManuallyAdded: false, isEnabled: true,
+            providerName: "Provider 1", providerIsEnabled: true,
+          },
         ]),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -407,6 +427,15 @@ describe("useUserModels hook", () => {
       }),
     );
     await expect(capturedFetcher!()).rejects.toThrow("Unauthorized");
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Unavailable", code: "INTERNAL", ref: "abcd1234" }), { status: 500 }),
+    );
+    await expect(capturedFetcher!()).rejects.toMatchObject({
+      error: { code: "INTERNAL", ref: "abcd1234" },
+    });
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "bad-row" }]), { status: 200 }));
+    await expect(capturedFetcher!()).rejects.toThrow("Invalid model list response");
 
     // Non-OK response with unparseable body falls back to default message
     fetchSpy.mockResolvedValueOnce(new Response("boom", { status: 500 }));

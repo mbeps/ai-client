@@ -76,6 +76,7 @@ interface WorkflowEntity {
  */
 interface TranslationEntity {
   id: string;
+  status?: string;
   sourceLanguage: string;
   targetLanguage: string;
 }
@@ -234,6 +235,7 @@ async function fetchEntityMaps(
         ? db
             .select({
               id: workflowTranslation.id,
+              status: workflowTranslation.status,
               sourceLanguage: workflowTranslation.sourceLanguage,
               targetLanguage: workflowTranslation.targetLanguage,
             })
@@ -440,6 +442,9 @@ function enrichWorkflowJob(
 
   return {
     ...job,
+    ...(job.status === "COMPLETED" && entity.status === "failed"
+      ? { status: "FAILED" as const, errorMessage: "Job execution failed" }
+      : {}),
     entityDeleted: false,
     title: entity.workflowName || job.title,
     url: ROUTES.WORKFLOWS.AUTOMATIONS.runs(entity.workflowId, entity.id),
@@ -457,6 +462,9 @@ function enrichTranslationJob(
   if (!entity) return deletedEntityJob(job, "Translation");
   return {
     ...job,
+    ...(job.status === "COMPLETED" && entity.status === "failed"
+      ? { status: "FAILED" as const, errorMessage: "Job execution failed" }
+      : {}),
     entityDeleted: false,
     subtitle: `${entity.sourceLanguage} → ${entity.targetLanguage}`,
     url: ROUTES.WORKFLOWS.TRANSLATION.path,
@@ -547,22 +555,13 @@ export const listJobs = defineAction(
     const userId = session.user.id;
     const result = await fetchUserInngestRuns(userId, validatedOptions);
 
-    if (result.offline || !result.jobs || result.jobs.length === 0) {
-      return ok({
-        jobs: [],
-        offline: result.offline,
-        error: result.error,
-      });
+    if (!result.ok) {
+      return ok({ jobs: [], offline: true, error: result.error.message });
     }
+    if (result.value.length === 0) return ok({ jobs: [] });
 
-    const buckets = collectEntityIds(result.jobs);
-    const maps = await fetchEntityMaps(userId, buckets, result.jobs);
-    const enrichedJobs = result.jobs.map((job) => enrichJobItem(job, maps));
-
-    return ok({
-      jobs: enrichedJobs,
-      offline: result.offline,
-      error: result.error,
-    });
+    const buckets = collectEntityIds(result.value);
+    const maps = await fetchEntityMaps(userId, buckets, result.value);
+    return ok({ jobs: result.value.map((job) => enrichJobItem(job, maps)) });
   },
 );

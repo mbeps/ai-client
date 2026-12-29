@@ -1,13 +1,21 @@
 "use client";
 
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useCallback, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { deleteModel } from "@/actions/models/delete-model";
 import { updateModels } from "@/actions/models/update-model";
 import { getLogger } from "@/lib/logger";
 import { invalidateProviderRegistryCache } from "@/lib/providers/invalidate-provider-registry-cache";
+import type { AppError } from "@/types/error/app-error";
 import type { AiModelRow } from "@/types/provider/ai-model-row";
+import type { Result } from "@/types/result";
 
 const log = getLogger(["app", "settings", "model-table"]);
 
@@ -106,7 +114,7 @@ export function useModelTableModals() {
 export function useModelTableActions(
   onRefresh: () => Promise<void>,
   selectedIds: Set<string>,
-  setSelectedIds: (ids: Set<string>) => void,
+  setSelectedIds: Dispatch<SetStateAction<Set<string>>>,
   setIsBulkDeleteConfirmOpen: (open: boolean) => void,
 ) {
   const [busyModelId, setBusyModelId] = useState<string | null>(null);
@@ -117,15 +125,16 @@ export function useModelTableActions(
   onRefreshRef.current = onRefresh;
 
   const runModelAction = useCallback(
-    async (modelId: string, action: () => Promise<unknown>): Promise<void> => {
+    async (
+      modelId: string,
+      action: () => Promise<Result<unknown, AppError>>,
+    ): Promise<void> => {
       setBusyModelId(modelId);
       try {
         const res = await action();
-        if (res && typeof res === "object" && "ok" in res && !res.ok) {
-          toast.error(
-            (res as { error?: { message?: string } }).error?.message ||
-              "Model action failed",
-          );
+        if (!res.ok) {
+          log.warn("Model action failed ({code})", { code: res.error.code });
+          toast.error(res.error.message);
           return;
         }
         invalidateProviderRegistryCache(undefined, { silent: true });
@@ -141,81 +150,71 @@ export function useModelTableActions(
     [],
   );
 
-  const handleBulkAction = async (action: "enable" | "disable" | "delete") => {
+  const executeBulkMutation = async (
+    action: "enable" | "disable" | "delete",
+  ) => {
     const targetIds = Array.from(selectedIds);
     if (targetIds.length === 0) return;
 
+    setBusyModelId("bulk");
+    const toastId = toast.loading(`Updating ${targetIds.length} models...`);
+    const changedIds = new Set<string>();
+    let failure: AppError | undefined;
+    try {
+      for (let i = 0; i < targetIds.length; i += MODEL_BULK_ACTION_CHUNK_SIZE) {
+        const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
+        const result =
+          action === "delete"
+            ? await deleteModel(chunk)
+            : await updateModels(chunk, { isEnabled: action === "enable" });
+        if (!result.ok) {
+          failure = result.error;
+          break;
+        }
+        for (const id of chunk) changedIds.add(id);
+      }
+    } catch {
+      toast.error("Model update could not be confirmed.", { id: toastId });
+    } finally {
+      try {
+        if (changedIds.size > 0) {
+          invalidateProviderRegistryCache(undefined, { silent: true });
+          setSelectedIds(
+            (current) =>
+              new Set([...current].filter((id) => !changedIds.has(id))),
+          );
+          await onRefresh();
+        }
+
+        if (failure) {
+          log.warn("Bulk model action failed ({code})", { code: failure.code });
+          toast.error(failure.message, { id: toastId });
+        } else if (changedIds.size === targetIds.length) {
+          toast.success(`Updated ${changedIds.size} models`, { id: toastId });
+          if (action === "delete") setIsBulkDeleteConfirmOpen(false);
+        }
+      } catch {
+        toast.error(
+          failure?.message ??
+            "Models changed, but the list could not be refreshed.",
+          { id: toastId },
+        );
+      } finally {
+        setBusyModelId(null);
+      }
+    }
+  };
+
+  const handleBulkAction = async (action: "enable" | "disable" | "delete") => {
+    if (selectedIds.size === 0) return;
     if (action === "delete") {
       setIsBulkDeleteConfirmOpen(true);
       return;
     }
-
-    setBusyModelId("bulk");
-    try {
-      await toast.promise(
-        (async () => {
-          for (
-            let i = 0;
-            i < targetIds.length;
-            i += MODEL_BULK_ACTION_CHUNK_SIZE
-          ) {
-            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
-            const res = await updateModels(chunk, {
-              isEnabled: action === "enable",
-            });
-            if (!res.ok) throw new Error(res.error.message);
-          }
-          invalidateProviderRegistryCache(undefined, { silent: true });
-          await onRefresh();
-          setSelectedIds(new Set());
-        })(),
-        {
-          loading: `${action === "enable" ? "Enabling" : "Disabling"} ${targetIds.length} models...`,
-          success: `Successfully ${action === "enable" ? "enabled" : "disabled"} ${targetIds.length} models`,
-          error: `Failed to ${action} some models`,
-        },
-      );
-    } catch (error) {
-      log.error("Bulk action failed", { error });
-    } finally {
-      setBusyModelId(null);
-    }
+    await executeBulkMutation(action);
   };
 
-  const executeBulkDelete = async () => {
-    const targetIds = Array.from(selectedIds);
-    if (targetIds.length === 0) return;
-
-    setBusyModelId("bulk");
-    try {
-      await toast.promise(
-        (async () => {
-          for (
-            let i = 0;
-            i < targetIds.length;
-            i += MODEL_BULK_ACTION_CHUNK_SIZE
-          ) {
-            const chunk = targetIds.slice(i, i + MODEL_BULK_ACTION_CHUNK_SIZE);
-            const res = await deleteModel(chunk);
-            if (!res.ok) throw new Error(res.error.message);
-          }
-          invalidateProviderRegistryCache(undefined, { silent: true });
-          await onRefresh();
-          setSelectedIds(new Set());
-          setIsBulkDeleteConfirmOpen(false);
-        })(),
-        {
-          loading: `Deleting ${targetIds.length} models...`,
-          success: `Successfully deleted ${targetIds.length} models`,
-          error: `Failed to delete some models`,
-        },
-      );
-    } catch (error) {
-      log.error("Bulk delete failed", { error });
-    } finally {
-      setBusyModelId(null);
-    }
-  };
+  const executeBulkDelete = () => executeBulkMutation("delete");
 
   return {
     busyModelId,

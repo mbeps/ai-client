@@ -155,17 +155,17 @@ export const createEntitySlice: StateCreator<AppState, [], [], EntitySlice> = (
       async (isStale) => {
         const res = await discoverAllPrompts();
         if (isStale()) return false;
-        if (res && typeof res === "object" && "ok" in res) {
-          if (!res.ok) {
-            set({
-              loadError: res.error.message || "Failed to load mcpPrompts",
-            });
-            return false;
-          }
-          set({ mcpPrompts: res.value, loadError: null });
-          return true;
+        if (!res.ok) {
+          set({ loadError: res.error.message });
+          return false;
         }
-        set({ mcpPrompts: res as AppState["mcpPrompts"], loadError: null });
+        const { prompts, failedCount } = res.value;
+        set({
+          mcpPrompts: prompts,
+          loadError: failedCount
+            ? `Could not load prompts from ${failedCount} MCP servers`
+            : null,
+        });
         return true;
       },
       () => {

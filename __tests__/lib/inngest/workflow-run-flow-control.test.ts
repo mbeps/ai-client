@@ -404,10 +404,9 @@ describe("executeWorkflowRun loop flow control", () => {
     setupDbMocks(nodes, edges, { items: ["a"] });
     mockExecuteNodeWithGates.mockResolvedValueOnce({ status: "failed" });
     const { step: step2 } = makeStep();
-    const resFailed = await runHandler({
+    await expect(runHandler({
       event: { data: { runId: "run-1", workflowId: "wf-1", userId: "user-1" } },
       step: step2,
-    });
-    expect(resFailed).toEqual({ success: false });
+    })).rejects.toThrow("Workflow node execution failed");
   });
 });

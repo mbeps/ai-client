@@ -746,7 +746,7 @@ describe("ChatSlice — DB actions", () => {
   describe("createChatDb", () => {
     it("calls the server action and adds the returned chat to store", async () => {
       const now = new Date().toISOString();
-      vi.mocked(createChatAction).mockResolvedValueOnce({
+      vi.mocked(createChatAction).mockResolvedValueOnce({ ok: true, value: {
         id: "db-chat-1",
         title: "DB Chat",
         projectId: null,
@@ -755,9 +755,9 @@ describe("ChatSlice — DB actions", () => {
         userId: "user-1",
         createdAt: now,
         updatedAt: now,
-      });
+      } });
       const id = await useAppStore.getState().createChatDb("DB Chat");
-      expect(id).toBe("db-chat-1");
+      expect(id).toEqual({ ok: true, value: "db-chat-1" });
       expect(useAppStore.getState().chats["db-chat-1"]).toBeDefined();
 
       // Test Result shape ok: true
@@ -775,26 +775,18 @@ describe("ChatSlice — DB actions", () => {
         },
       } as any);
       const id2 = await useAppStore.getState().createChatDb("DB Chat 2");
-      expect(id2).toBe("db-chat-2");
+      expect(id2).toEqual({ ok: true, value: "db-chat-2" });
       expect(useAppStore.getState().chats["db-chat-2"]).toBeDefined();
 
-      // Test Result shape ok: false throws error
+      // Resolved refusals preserve the original error.
       vi.mocked(createChatAction).mockResolvedValueOnce({
         ok: false,
-        error: { message: "Server refused to create chat" },
+        error: { code: "FORBIDDEN", message: "Server refused to create chat" },
       } as any);
       await expect(
         useAppStore.getState().createChatDb("DB Chat Fail"),
-      ).rejects.toThrow("Server refused to create chat");
+      ).resolves.toEqual({ ok: false, error: { code: "FORBIDDEN", message: "Server refused to create chat" } });
 
-      // Test Result shape ok: false with no error message fallback
-      vi.mocked(createChatAction).mockResolvedValueOnce({
-        ok: false,
-        error: {},
-      } as any);
-      await expect(
-        useAppStore.getState().createChatDb("DB Chat Fail Default"),
-      ).rejects.toThrow("Failed to create chat");
     });
   });
 

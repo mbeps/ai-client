@@ -118,7 +118,12 @@ export const importSkillFile = defineAction(
       assertSkillBodyWithinBudget(parsedSkill.content);
       assertSkillBundleWithinBudget(parsedSkill.files);
     } catch (err) {
-      if (err instanceof AppException) {
+      if (
+        err instanceof AppException &&
+        (err.error.code === ERROR_CODE.INVALID_INPUT ||
+          err.error.code === ERROR_CODE.FILE_TOO_LARGE ||
+          err.error.code === ERROR_CODE.UNSUPPORTED_FILE_TYPE)
+      ) {
         return fail(err.error);
       }
       if (err instanceof SkillBundleBudgetError) {

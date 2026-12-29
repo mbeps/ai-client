@@ -182,7 +182,7 @@ describe("syncProviderModels action", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-      expect(result.error.message).toBe("Network timeout");
+      expect(result.error.message).toBe("Failed to fetch models from provider");
     }
 
     expect(chainable.delete).not.toHaveBeenCalled();
@@ -338,7 +338,7 @@ describe("syncProviderModels action", () => {
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
       expect(result.error.message).toBe(
-        "Failed to fetch models from provider: Connection refused",
+        "Failed to fetch models from provider",
       );
     }
 

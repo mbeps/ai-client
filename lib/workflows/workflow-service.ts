@@ -320,6 +320,29 @@ export async function updateWorkflowForUser(
       }
     }
 
+    let graph:
+      | Extract<ReturnType<typeof remapWorkflowGraphIds>, { ok: true }>["value"]
+      | undefined;
+    if (validated.nodes !== undefined) {
+      const existingEdges = await tx
+        .select({ id: workflowEdge.id })
+        .from(workflowEdge)
+        .where(eq(workflowEdge.workflowId, id));
+      const candidateNodes = isOwner
+        ? validated.nodes
+        : restoreStoredHttpHeaders(existingNodes, validated.nodes);
+      const remapped = remapWorkflowGraphIds(
+        candidateNodes,
+        validated.edges ?? [],
+        {
+          nodeIds: new Set(existingNodes.map((node) => node.id)),
+          edgeIds: new Set(existingEdges.map((edge) => edge.id)),
+        },
+      );
+      if (!remapped.ok) return remapped;
+      graph = remapped.value;
+    }
+
     const [updated] = await tx
       .update(workflow)
       .set(values)
@@ -332,27 +355,8 @@ export async function updateWorkflowForUser(
 
     if (!updated) return ok(undefined);
 
-    if (validated.nodes !== undefined) {
-      const existingEdges = await tx
-        .select({ id: workflowEdge.id })
-        .from(workflowEdge)
-        .where(eq(workflowEdge.workflowId, updated.id));
-      const candidateNodes = isOwner
-        ? validated.nodes
-        : restoreStoredHttpHeaders(existingNodes, validated.nodes);
-      const remapped = remapWorkflowGraphIds(
-        candidateNodes,
-        validated.edges ?? [],
-        {
-          nodeIds: new Set(existingNodes.map((n) => n.id)),
-          edgeIds: new Set(existingEdges.map((e) => e.id)),
-        },
-      );
-      const nextNodes = remapped.ok ? remapped.value.nodes : candidateNodes;
-      const nextEdges = remapped.ok
-        ? remapped.value.edges
-        : (validated.edges ?? []);
-
+    if (graph) {
+      const { nodes: nextNodes, edges: nextEdges } = graph;
       await tx
         .delete(workflowEdge)
         .where(eq(workflowEdge.workflowId, updated.id));

@@ -85,14 +85,15 @@ describe("compactChatThread", () => {
     mockUpdateReturning.mockResolvedValue([{ id: "chat-1" }]);
   });
 
-  it("throws INVALID_INPUT when fewer than minMessagesToCompact exist", async () => {
+  it("returns INVALID_INPUT when fewer than minMessagesToCompact exist", async () => {
     await expect(
       compactChatThread({
         chatId: "chat-1",
         thread: [makeMessage("m1", "user", "hi")],
         resolved: makeResolved(10000),
       }),
-    ).rejects.toMatchObject({
+    ).resolves.toMatchObject({
+      ok: false,
       error: { code: ERROR_CODE.INVALID_INPUT },
     });
   });
@@ -131,12 +132,14 @@ describe("compactChatThread", () => {
       resolved: makeResolved(128000),
       expectedLeafId: "m2",
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
     expect(mockGenerateText).toHaveBeenCalledTimes(1);
-    expect(result.summary).toBe("Compacted summary");
-    expect(result.compactedCount).toBe(2);
-    expect(result.originalTokens).toBeGreaterThan(0);
-    expect(result.compactedTokens).toBeGreaterThan(0);
+    expect(result.value.summary).toBe("Compacted summary");
+    expect(result.value.compactedCount).toBe(2);
+    expect(result.value.originalTokens).toBeGreaterThan(0);
+    expect(result.value.compactedTokens).toBeGreaterThan(0);
     expect(mockUpdateReturning).toHaveBeenCalledTimes(1);
   });
 
@@ -157,6 +160,8 @@ describe("compactChatThread", () => {
       thread,
       resolved: makeResolved(200),
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
     expect(mockGenerateText).toHaveBeenCalledTimes(2);
     const firstPrompt = mockGenerateText.mock.calls[0][0].prompt as string;
@@ -164,11 +169,11 @@ describe("compactChatThread", () => {
     expect(firstPrompt).toContain("A".repeat(220));
     expect(secondPrompt).toContain("Chunk 1 summary");
     expect(secondPrompt).toContain("C".repeat(220));
-    expect(result.summary).toBe("Final combined summary");
-    expect(result.compactedCount).toBe(3);
+    expect(result.value.summary).toBe("Final combined summary");
+    expect(result.value.compactedCount).toBe(3);
   });
 
-  it("throws UPSTREAM_HTTP when summary generation returns empty text", async () => {
+  it("returns UPSTREAM_HTTP when summary generation returns empty text", async () => {
     mockGenerateText.mockResolvedValueOnce({ text: "   " });
 
     await expect(
@@ -180,9 +185,47 @@ describe("compactChatThread", () => {
         ],
         resolved: makeResolved(undefined),
       }),
-    ).rejects.toMatchObject({
+    ).resolves.toMatchObject({
+      ok: false,
       error: { code: ERROR_CODE.UPSTREAM_HTTP },
     });
+  });
+
+  it.each([false, true])("handles rejected provider generation (cancelled: %s)", async (cancelled) => {
+    const controller = new AbortController();
+    const reason = new Error("generation cancelled");
+    mockGenerateText.mockImplementationOnce(async () => {
+      if (cancelled) controller.abort(reason);
+      throw new Error("private provider detail");
+    });
+    const result = compactChatThread({
+      chatId: "chat-1",
+      thread: [makeMessage("m1", "user", "hello"), makeMessage("m2", "assistant", "world")],
+      resolved: makeResolved(undefined),
+      abortSignal: cancelled ? controller.signal : undefined,
+    });
+    if (cancelled) {
+      await expect(result).rejects.toBe(reason);
+    } else {
+      await expect(result).resolves.toEqual({
+        ok: false, error: { code: ERROR_CODE.UPSTREAM_HTTP, message: "Failed to generate compaction summary" },
+      });
+    }
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("returns a masked failure when checkpoint persistence rejects", async () => {
+    mockGenerateText.mockResolvedValueOnce({ text: "Summary" });
+    mockInsertReturning.mockRejectedValueOnce(new Error("private database detail"));
+
+    const result = await compactChatThread({
+      chatId: "chat-1",
+      resolved: makeResolved(128000),
+      thread: [makeMessage("m1", "user", "hello"), makeMessage("m2", "assistant", "hi")],
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: "INTERNAL", ref: expect.any(String) } });
+    expect(JSON.stringify(result)).not.toContain("private database detail");
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
   it("reparents trailing user message when reparentUserMessageId is provided", async () => {
@@ -201,8 +244,10 @@ describe("compactChatThread", () => {
       auto: true,
       reparentUserMessageId: "m3",
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
-    expect(result.compactedCount).toBe(2);
+    expect(result.value.compactedCount).toBe(2);
     expect(mockUpdateSet).toHaveBeenCalledWith({
       parentId: expect.any(String),
     });
@@ -228,8 +273,10 @@ describe("compactChatThread", () => {
       auto: true,
       reparentUserMessageId: "missing-id",
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
-    expect(result.compactedCount).toBe(2);
+    expect(result.value.compactedCount).toBe(2);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: "m1" }),
     );
@@ -250,14 +297,16 @@ describe("compactChatThread", () => {
       auto: true,
       reparentUserMessageId: "missing-id",
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
-    expect(result.compactedCount).toBe(2);
+    expect(result.value.compactedCount).toBe(2);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: "m2" }),
     );
   });
 
-  it("throws CONFLICT and aborts transaction when expectedLeafId no longer matches", async () => {
+  it("returns CONFLICT and aborts transaction when expectedLeafId no longer matches", async () => {
     mockGenerateText.mockResolvedValueOnce({ text: "Summary" });
     mockUpdateReturning.mockResolvedValueOnce([]);
 
@@ -271,7 +320,8 @@ describe("compactChatThread", () => {
         resolved: makeResolved(128000),
         expectedLeafId: "stale-leaf",
       }),
-    ).rejects.toMatchObject({
+    ).resolves.toMatchObject({
+      ok: false,
       error: { code: ERROR_CODE.CONFLICT },
     });
   });
@@ -284,9 +334,11 @@ describe("compactChatThread", () => {
       reparentUserMessageId: "m1",
       minMessagesToCompact: 0,
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
-    expect(result.compactedCount).toBe(0);
-    expect(result.summary).toBe("");
+    expect(result.value.compactedCount).toBe(0);
+    expect(result.value.summary).toBe("");
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: null }),
     );
@@ -299,8 +351,10 @@ describe("compactChatThread", () => {
       resolved: makeResolved(128000),
       minMessagesToCompact: 0,
     });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
 
-    expect(result.compactedCount).toBe(0);
+    expect(result.value.compactedCount).toBe(0);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: null }),
     );

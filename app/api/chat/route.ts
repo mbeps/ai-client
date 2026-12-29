@@ -161,8 +161,19 @@ export async function POST(req: Request) {
         .where(and(eq(message.id, userMessageId), eq(message.chatId, chatId))),
     ]);
 
+    if (!activeRuns.ok) {
+      return Response.json(
+        {
+          error:
+            "Unable to confirm whether a response is already running. Please retry.",
+          code: activeRuns.error.code,
+        },
+        { status: 503 },
+      );
+    }
+
     if (
-      activeRuns.jobs?.some(
+      activeRuns.value.some(
         (job) => job.type === "chat" && job.entityId === chatId,
       )
     ) {

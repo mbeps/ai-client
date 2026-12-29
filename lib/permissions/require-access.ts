@@ -3,10 +3,7 @@ import { can } from "@/lib/permissions/can";
 import { getAccess } from "@/lib/permissions/get-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
-import type { CommonError } from "@/types/error/common-error";
-import type { Result } from "@/types/result";
 import type { Action } from "@/types/sharing/action";
-import type { ResourceAccess } from "@/types/sharing/resource-access";
 import type { ResourceKind } from "@/types/sharing/resource-kind";
 
 /**
@@ -18,7 +15,7 @@ export async function requireAccess(
   kind: ResourceKind,
   id: string,
   action: Action,
-): Promise<Result<ResourceAccess, CommonError>> {
+) {
   const access = await getAccess(userId, kind, id);
   if (!access)
     return fail({ code: ERROR_CODE.NOT_FOUND, message: "Not Found" });

@@ -220,13 +220,12 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     expect(
       classifyAiStepError({ statusCode: 429, message: "Rate limit exceeded" }).code,
     ).toBe(ERROR_CODE.RATE_LIMIT);
-    expect(classifyAiStepError(new Error("Custom error"))).toEqual({
-      message: "Custom error",
-      code: "ERROR",
-    });
-    expect(classifyAiStepError("non-error")).toEqual({
-      message: "Step failed",
-      code: "ERROR",
-    });
+    for (const error of [new Error("Custom error"), "non-error"]) {
+      expect(classifyAiStepError(error)).toMatchObject({
+        code: "INTERNAL",
+        message: expect.stringContaining("Something went wrong"),
+        ref: expect.any(String),
+      });
+    }
   });
 });

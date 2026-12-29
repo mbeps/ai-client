@@ -113,9 +113,9 @@ describe("ChatUI draft mode (HomePage)", () => {
         ...mockStoreState.chats,
         [id]: buildChat({ id, title }),
       };
-      return id;
+      return { ok: true, value: id };
     });
-    mockSetKnowledgebaseDb.mockResolvedValue(undefined);
+    mockSetKnowledgebaseDb.mockResolvedValue({ ok: true, value: undefined });
     mockStoreState = {
       chats: {},
       mcpServers: [{ id: "srv-1", name: "Maruf", enabled: true }],

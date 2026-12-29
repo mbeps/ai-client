@@ -1,10 +1,8 @@
-import { NonRetriableError } from "inngest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { RagExtractionEmptyError } from "@/lib/error/rag-extraction-empty-error";
-import { RateLimitError } from "@/lib/error/rate-limit-error";
 import {
   ingestDocumentExtractStage,
   ingestDocumentFinalizeStage,
@@ -78,12 +76,10 @@ describe("ingest stages & failure handling", () => {
     };
     dbMock.select.mockReturnValue(mockSelect);
 
-    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
-      NonRetriableError,
-    );
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).resolves.toEqual({ ok: true, value: { deleted: true } });
   });
 
-  it("throws NonRetriableError when document belongs to another user", async () => {
+  it("returns a deleted no-op when document belongs to another user", async () => {
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockResolvedValue([]),
@@ -92,7 +88,7 @@ describe("ingest stages & failure handling", () => {
 
     await expect(
       ingestDocumentExtractStage("doc-1", "other-user"),
-    ).rejects.toBeInstanceOf(NonRetriableError);
+    ).resolves.toEqual({ ok: true, value: { deleted: true } });
   });
 
   it("passes KB_CONFIG.MAX_FILE_SIZE_BYTES to downloadObject and marks failed on FILE_TOO_LARGE", async () => {
@@ -125,7 +121,7 @@ describe("ingest stages & failure handling", () => {
       ingestDocumentExtractStage("doc-1", "user-1", {
         markFailedOnRetriableError: false,
       }),
-    ).rejects.toBeInstanceOf(AppException);
+    ).resolves.toMatchObject({ ok: false, error: { kind: "permanent" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
@@ -157,7 +153,7 @@ describe("ingest stages & failure handling", () => {
       ingestDocumentExtractStage("doc-1", "user-1", {
         markFailedOnRetriableError: false,
       }),
-    ).rejects.toThrow("Transient 503");
+    ).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
 
     expect(chainableUpdate.set).not.toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
@@ -196,7 +192,7 @@ describe("ingest stages & failure handling", () => {
       ingestDocumentExtractStage("doc-1", "user-1", {
         markFailedOnRetriableError: false,
       }),
-    ).rejects.toBeInstanceOf(RagExtractionEmptyError);
+    ).resolves.toMatchObject({ ok: false, error: { kind: "permanent" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
@@ -224,7 +220,7 @@ describe("ingest stages & failure handling", () => {
     );
   });
 
-  it("finalizes document successfully and updates knowledgebase status to ready when no in-flight docs remain", async () => {
+  it("leaves knowledgebase reconciliation outside document finalization", async () => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
@@ -262,11 +258,7 @@ describe("ingest stages & failure handling", () => {
     });
 
     expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
-    expect(chainableUpdate.set).toHaveBeenCalledWith(
-      expect.objectContaining({
-        indexStatus: "ready",
-      }),
-    );
+    expect(chainableUpdate.set).not.toHaveBeenCalled();
   });
 
   it("finalizes document successfully and leaves knowledgebase status untouched when other in-flight docs remain", async () => {
@@ -348,9 +340,7 @@ describe("ingest stages & failure handling", () => {
     isRateLimitErrorMock.mockReturnValue(true);
     normalizeRateLimitMessageMock.mockReturnValue("Normalized rate limit error");
 
-    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
-      RateLimitError,
-    );
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -392,9 +382,7 @@ describe("ingest stages & failure handling", () => {
     runExtractAndEmbedStageMock.mockRejectedValueOnce(genericErr);
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
-      "Pipeline corruption",
-    );
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -438,7 +426,7 @@ describe("ingest stages & failure handling", () => {
     runExtractAndEmbedStageMock.mockRejectedValueOnce(tokenErr);
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow();
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -482,9 +470,7 @@ describe("ingest stages & failure handling", () => {
     );
     isRateLimitErrorMock.mockReturnValue(false);
 
-    await expect(ingestDocumentExtractStage("doc-1", "user-1")).rejects.toThrow(
-      "Embedding API down",
-    );
+    await expect(ingestDocumentExtractStage("doc-1", "user-1")).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
 
     expect(chainableUpdate.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -492,7 +478,7 @@ describe("ingest stages & failure handling", () => {
         ingestSteps: {
           uploading: { status: "completed" },
           extracting: { status: "completed" },
-          embedding: { status: "failed", error: "Embedding API down" },
+          embedding: { status: "failed", error: "Document ingestion failed. Please try again." },
           metadata: { status: "pending" },
           relations: { status: "pending" },
         },
@@ -521,7 +507,7 @@ describe("ingest stages & failure handling", () => {
       deterministicSummary: "hello",
     };
 
-    it("throws NonRetriableError when document is missing in extract stage", async () => {
+    it("returns a deleted no-op when document is missing in extract stage", async () => {
       dbMock.select.mockReturnValueOnce({
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockResolvedValue([]),
@@ -529,7 +515,7 @@ describe("ingest stages & failure handling", () => {
 
       await expect(
         ingestDocumentExtractStage("missing-doc", "user-1"),
-      ).rejects.toBeInstanceOf(NonRetriableError);
+      ).resolves.toEqual({ ok: true, value: { deleted: true } });
     });
 
     it("runs extract stage cleanly and handles failures via handleIngestFailure", async () => {
@@ -554,7 +540,7 @@ describe("ingest stages & failure handling", () => {
 
       await expect(
         ingestDocumentExtractStage("doc-s1", "user-1"),
-      ).resolves.toEqual(stageOutput);
+      ).resolves.toEqual({ ok: true, value: stageOutput });
 
       // Failure path with default options
       dbMock.select
@@ -572,7 +558,7 @@ describe("ingest stages & failure handling", () => {
 
       await expect(
         ingestDocumentExtractStage("doc-s1", "user-1"),
-      ).rejects.toThrow("S3 boom");
+      ).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
     });
 
     it("skips finalize stage when doc was deleted and runs finalize + error handling when present", async () => {
@@ -599,7 +585,7 @@ describe("ingest stages & failure handling", () => {
           kbId: "kb-1",
           s3Key: "kb/doc.pdf",
         }),
-      ).resolves.toEqual({ deleted: true });
+      ).resolves.toEqual({ ok: true, value: { deleted: true } });
       expect(deletePointsByDocumentIdMock).toHaveBeenCalledWith("doc-gone");
       expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc.pdf.extracted.md");
       expect(runMetadataAndFinalizeStageMock).not.toHaveBeenCalled();
@@ -616,7 +602,7 @@ describe("ingest stages & failure handling", () => {
           ...stageOutput,
           s3Key: "kb/doc2.pdf",
         }),
-      ).resolves.toEqual({ deleted: true });
+      ).resolves.toEqual({ ok: true, value: { deleted: true } });
       expect(deleteObjectMock).toHaveBeenCalledWith("kb/doc2.pdf.extracted.md");
 
       // Missing doc with neither options.s3Key nor stage.s3Key skips sidecar deletion
@@ -627,7 +613,7 @@ describe("ingest stages & failure handling", () => {
       deletePointsByDocumentIdMock.mockResolvedValueOnce(undefined);
       await expect(
         ingestDocumentFinalizeStage("doc-gone-3", "user-1", stageOutput),
-      ).resolves.toEqual({ deleted: true });
+      ).resolves.toEqual({ ok: true, value: { deleted: true } });
       expect(deleteObjectMock).toHaveBeenCalledTimes(2);
 
       // Success path
@@ -654,7 +640,7 @@ describe("ingest stages & failure handling", () => {
       );
       await expect(
         ingestDocumentFinalizeStage("doc-s1", "user-1", stageOutput),
-      ).resolves.toEqual({ deleted: false });
+      ).resolves.toEqual({ ok: true, value: { deleted: false } });
       expect(runMetadataAndFinalizeStageMock).toHaveBeenCalledOnce();
 
       // Failure path
@@ -674,7 +660,7 @@ describe("ingest stages & failure handling", () => {
       isRateLimitErrorMock.mockReturnValue(false);
       await expect(
         ingestDocumentFinalizeStage("doc-s1", "user-1", stageOutput),
-      ).rejects.toThrow("Finalize boom");
+      ).resolves.toMatchObject({ ok: false, error: { kind: "retryable" } });
     });
   });
 });

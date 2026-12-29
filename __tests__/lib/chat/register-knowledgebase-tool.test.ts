@@ -253,7 +253,7 @@ describe("registerKnowledgebaseTool", () => {
   it("in vector mode calls hybridSearch directly without runKbSubagent and normalizes results", async () => {
     mockEnv.RAG_MODE = "vector";
     mockEnv.RAG_TOP_K = 7;
-    mockHybridSearch.mockResolvedValueOnce([
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [
       {
         id: "pt-1",
         content: "Direct vector chunk",
@@ -274,7 +274,7 @@ describe("registerKnowledgebaseTool", () => {
         s3Key: "uploads/minimal.md",
         chunkIndex: 1,
       },
-    ]);
+    ], degraded: false } });
 
     const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
     const result = await (tools.search_knowledge_base as any).execute({
@@ -315,7 +315,7 @@ describe("registerKnowledgebaseTool", () => {
 
   it("in vector mode passes array for multiple KBs and handles empty results", async () => {
     mockEnv.RAG_MODE = "vector";
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
 
     const tools = registerKnowledgebaseTool(["kb-1", "kb-2"], true, "user-1");
     const result = await (tools.search_knowledge_base as any).execute({
@@ -364,7 +364,7 @@ describe("registerKnowledgebaseTool", () => {
   it("forwards abortSignal to hybridSearch in vector mode", async () => {
     mockEnv.RAG_MODE = "vector";
     const controller = new AbortController();
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
 
     const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
     await (tools.search_knowledge_base as any).execute(

@@ -1,12 +1,13 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
+import type { AppError } from "@/types/error/app-error";
 import type { WorkflowNodeRunState } from "@/types/workflows/workflow";
 import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
 
 /**
- * Updates a non-failed workflow run record and stamps `updatedAt`.
+ * Updates a non-terminal workflow run record and stamps `updatedAt`.
  * Returns `{ id }` rows matched so callers can detect cancelled/failed runs.
  */
 export async function updateActiveWorkflowRun(
@@ -16,13 +17,18 @@ export async function updateActiveWorkflowRun(
   return db
     .update(workflowRun)
     .set({ ...values, updatedAt: new Date() })
-    .where(and(eq(workflowRun.id, runId), ne(workflowRun.status, "failed")))
+    .where(
+      and(
+        eq(workflowRun.id, runId),
+        notInArray(workflowRun.status, ["completed", "failed"]),
+      ),
+    )
     .returning({ id: workflowRun.id });
 }
 
 /**
  * Marks a workflow run (and optionally the failing node's state) as failed in PostgreSQL
- * and emits an `error` realtime event only if the run was not already failed.
+ * and emits an `error` realtime event only if the run was still active.
  */
 export async function failWorkflowRun(
   runId: string,
@@ -31,7 +37,7 @@ export async function failWorkflowRun(
   emit: (data: WorkflowStreamEvent) => Promise<void> | void,
   options?: {
     nodeStates?: Record<string, WorkflowNodeRunState>;
-    code?: string;
+    code?: AppError["code"];
     emitMessage?: string;
   },
 ): Promise<void> {

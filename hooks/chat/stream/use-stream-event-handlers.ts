@@ -14,6 +14,7 @@ import { applyToolResultEvent } from "@/lib/chat/stream/apply-tool-result-event"
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { applyToolCallEvent } from "@/lib/chat/stream/handle-stream-tool-calls";
 import { isAccessOrNotFoundError } from "@/lib/error/is-access-or-not-found-error";
+import { parseStreamError } from "@/lib/error/parse-stream-error";
 import { getLogger } from "@/lib/logger";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -341,8 +342,9 @@ export function useStreamEventHandlers(params: {
         streamRefs.awaitingApprovalRef.current = false;
         streamRefs.lastChunkTimeRef.current = 0;
         clearInflightState(chatId);
-        if (!handleApiError(event)) {
-          toast.error(event.message || "Failed to generate response");
+        const failure = parseStreamError(event, "Failed to generate response");
+        if (!handleApiError(failure)) {
+          toast.error(failure.message);
         }
         resetStreamingState();
         return;

@@ -8,6 +8,6 @@ import type { Result } from "@/types/result";
  * @returns A fail Result containing error
  * @author Maruf Bepary
  */
-export function fail<E extends AppError>(error: E): Result<never, E> {
+export function fail<const E extends AppError>(error: E): Result<never, E> {
   return { ok: false, error };
 }

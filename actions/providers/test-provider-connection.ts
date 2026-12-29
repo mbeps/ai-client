@@ -130,8 +130,7 @@ export const testProviderConnection = defineAction(
       );
       return fail({
         code: ERROR_CODE.UPSTREAM_HTTP,
-        message:
-          error instanceof Error ? error.message : "Connection test failed",
+        message: "Connection test failed",
       });
     }
   },

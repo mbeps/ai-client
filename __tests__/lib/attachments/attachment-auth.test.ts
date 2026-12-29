@@ -30,13 +30,6 @@ vi.mock("@/lib/permissions/require-access", () => ({
 
 vi.mock("@/drizzle/db", () => ({ db: chainable }));
 
-vi.mock("@/lib/auth/require-session", () => ({
-  requireSession: vi.fn().mockResolvedValue({
-    user: { id: "user-1", name: "Test User", email: "test@example.com" },
-    session: { id: "session-1" },
-  }),
-}));
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 
@@ -60,21 +53,18 @@ describe("requireUserAttachment auth guard", () => {
     };
     chainable.where.mockResolvedValueOnce([mockRow]);
 
-    const result = await requireUserAttachment(VALID_UUID);
-    expect(result).toEqual({
-      userId: "user-1",
-      attachment: mockRow,
-    });
+    const result = await requireUserAttachment("user-1", VALID_UUID);
+    expect(result).toEqual({ ok: true, value: { userId: "user-1", attachment: mockRow } });
   });
 
-  it("throws validation error when id is not a valid UUID", async () => {
-    await expect(requireUserAttachment("invalid-id")).rejects.toThrow();
+  it("returns validation error when id is not a valid UUID", async () => {
+    await expect(requireUserAttachment("user-1", "invalid-id")).resolves.toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
   });
 
-  it("throws 'Not Found' when attachment does not exist or belongs to another user", async () => {
+  it("returns 'Not Found' when attachment does not exist or belongs to another user", async () => {
     chainable.where.mockResolvedValueOnce([]);
 
-    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+    await expect(requireUserAttachment("user-1", VALID_UUID)).resolves.toEqual({ ok: false, error: { code: "NOT_FOUND", message: "Not Found" } });
   });
 
   it("allows a non-uploader when they have read access to the attachment's chat", async () => {
@@ -95,8 +85,8 @@ describe("requireUserAttachment auth guard", () => {
       value: { role: "viewer", ownerId: "user-other" },
     });
 
-    const result = await requireUserAttachment(VALID_UUID);
-    expect(result).toEqual({ userId: "user-1", attachment: mockRow });
+    const result = await requireUserAttachment("user-1", VALID_UUID);
+    expect(result).toEqual({ ok: true, value: { userId: "user-1", attachment: mockRow } });
     expect(mockRequireAccess).toHaveBeenCalledWith(
       "user-1",
       "chat",
@@ -105,25 +95,25 @@ describe("requireUserAttachment auth guard", () => {
     );
   });
 
-  it("throws 'Not Found' for a non-uploader when attachment has no messageId", async () => {
+  it("returns 'Not Found' for a non-uploader when attachment has no messageId", async () => {
     chainable.where.mockResolvedValueOnce([
       { id: VALID_UUID, userId: "user-other", messageId: null },
     ]);
 
-    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+    await expect(requireUserAttachment("user-1", VALID_UUID)).resolves.toEqual({ ok: false, error: { code: "NOT_FOUND", message: "Not Found" } });
   });
 
-  it("throws 'Not Found' for a non-uploader when parent message is missing", async () => {
+  it("returns 'Not Found' for a non-uploader when parent message is missing", async () => {
     chainable.where
       .mockResolvedValueOnce([
         { id: VALID_UUID, userId: "user-other", messageId: "msg-missing" },
       ])
       .mockResolvedValueOnce([]);
 
-    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+    await expect(requireUserAttachment("user-1", VALID_UUID)).resolves.toEqual({ ok: false, error: { code: "NOT_FOUND", message: "Not Found" } });
   });
 
-  it("throws 'Not Found' for a non-uploader without read access to the chat", async () => {
+  it("returns 'Not Found' for a non-uploader without read access to the chat", async () => {
     chainable.where
       .mockResolvedValueOnce([
         { id: VALID_UUID, userId: "user-other", messageId: "msg-1" },
@@ -134,7 +124,7 @@ describe("requireUserAttachment auth guard", () => {
       error: { code: "NOT_FOUND", message: "Not Found" },
     });
 
-    await expect(requireUserAttachment(VALID_UUID)).rejects.toThrow("Not Found");
+    await expect(requireUserAttachment("user-1", VALID_UUID)).resolves.toEqual({ ok: false, error: { code: "NOT_FOUND", message: "Not Found" } });
   });
 });
 

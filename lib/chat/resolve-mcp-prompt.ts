@@ -1,3 +1,5 @@
+import { ok } from "@/lib/result/ok";
+
 /**
  * Fetches an MCP prompt from a remote server and returns its text content.
  * Handles different content shapes (string, { type: "text", text }, { text }).
@@ -5,27 +7,14 @@
  * @param serverId - The MCP server ID.
  * @param promptName - The prompt name to fetch.
  * @returns The concatenated prompt messages as a single string.
- * @throws Logs error and shows toast on failure — caller should handle gracefully.
+ * Transport rejection stays separate from a failed action result.
  * @author Maruf Bepary
  */
-export async function resolveMcpPrompt(
-  serverId: string,
-  promptName: string,
-): Promise<string> {
+export async function resolveMcpPrompt(serverId: string, promptName: string) {
   const { getMcpPrompt } = await import("@/actions/mcp/get-mcp-prompt");
   const mcpPromptResult = await getMcpPrompt(serverId, promptName);
-  const isResult =
-    typeof mcpPromptResult === "object" &&
-    mcpPromptResult !== null &&
-    "ok" in mcpPromptResult;
-
-  if (isResult && !mcpPromptResult.ok) {
-    throw new Error(
-      mcpPromptResult.error?.message ||
-        `Failed to load MCP prompt "${promptName}"`,
-    );
-  }
-  const promptData = isResult ? mcpPromptResult.value : mcpPromptResult;
+  if (!mcpPromptResult.ok) return mcpPromptResult;
+  const promptData: unknown = mcpPromptResult.value;
   type McpPromptPayload = {
     messages?: Array<{
       content?: string | { type?: string; text?: string };
@@ -33,7 +22,7 @@ export async function resolveMcpPrompt(
   };
   const messages = (promptData as McpPromptPayload | null)?.messages;
   if (!messages) {
-    return "";
+    return ok("");
   }
   const mcpContent = messages
     .map((m) => {
@@ -44,5 +33,5 @@ export async function resolveMcpPrompt(
     })
     .join("\n\n");
 
-  return mcpContent;
+  return ok(mcpContent);
 }

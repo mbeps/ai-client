@@ -176,7 +176,7 @@ describe("Next.js proxy middleware", () => {
     expect(res.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("does not bypass boundary-adjacent paths like /auth-evil and returns 401 JSON for unauthenticated /api/* requests", async () => {
+  it("does not bypass boundary-adjacent paths like /auth-evil and returns masked 500 JSON for an outage on /api/* requests", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(null);
     const evilRes = await proxy(
       new NextRequest("http://localhost:3000/auth-evil"),
@@ -187,10 +187,12 @@ describe("Next.js proxy middleware", () => {
     const apiRes = await proxy(
       new NextRequest("http://localhost:3000/api/chats"),
     );
-    expect(apiRes.status).toBe(401);
+    expect(apiRes.status).toBe(500);
+    expect(apiRes.headers.get("Cache-Control")).toBe("no-store");
     expect(await apiRes.json()).toEqual({
-      error: "Unauthorized",
-      code: "UNAUTHORIZED",
+      error: expect.stringContaining("Something went wrong"),
+      code: "INTERNAL",
+      ref: expect.any(String),
     });
   });
 
@@ -204,7 +206,7 @@ describe("Next.js proxy middleware", () => {
     const protectedRes = await proxy(
       new NextRequest("http://localhost:3000/chats"),
     );
-    expect(protectedRes.status).toBe(307);
+    expect(protectedRes.status).toBe(500);
   });
 
   it("excludes _next/static, _next/image, favicon.ico, and favicon.svg in config.matcher", () => {

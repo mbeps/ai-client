@@ -69,13 +69,13 @@ describe("compactChat action", () => {
     ]);
     mockResolveProvider.mockResolvedValue({ modelId: "selected-model" });
     mockResolveDefaultChatProvider.mockResolvedValue({ modelId: "default-model" });
-    mockCompactChatThread.mockResolvedValue({
+    mockCompactChatThread.mockResolvedValue({ ok: true, value: {
       message: { id: "cp-1", role: "system", content: "summary" },
       compactedCount: 2,
       originalTokens: 100,
       compactedTokens: 20,
       summary: "summary",
-    });
+    } });
   });
 
   it("returns INVALID_INPUT when payload fails schema validation", async () => {
@@ -153,14 +153,15 @@ describe("compactChat action", () => {
     expect(res.ok).toBe(true);
   });
 
-  it("propagates AppException from compactChatThread as fail(error)", async () => {
+  it("propagates a typed compaction conflict", async () => {
     mockSelectLimit.mockResolvedValueOnce([{ id: VALID_CHAT_ID, currentLeafId: "m2" }]);
-    mockCompactChatThread.mockRejectedValueOnce(
-      new AppException({
+    mockCompactChatThread.mockResolvedValueOnce({
+      ok: false,
+      error: {
         code: ERROR_CODE.CONFLICT,
         message: "Chat thread changed during compaction. Please retry.",
-      }),
-    );
+      },
+    });
 
     const res = await compactChat({ chatId: VALID_CHAT_ID });
     expect(res.ok).toBe(false);

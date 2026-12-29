@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useRef } from "react";
+import { toast } from "sonner";
 import { ROUTES } from "@/config/routes";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -23,7 +24,7 @@ const log = getLogger(["app", "chat"]);
 export function useCreateChat() {
   const router = useRouter();
   const createChatDb = useAppStore((state) => state.createChatDb);
-  const inFlightRef = useRef<Promise<string> | null>(null);
+  const inFlightRef = useRef<ReturnType<typeof createChatDb> | null>(null);
 
   const createNewChat = useCallback(
     (title: string = "New Chat", projectId?: string, agentId?: string) => {
@@ -31,7 +32,12 @@ export function useCreateChat() {
 
       const promise = (async () => {
         try {
-          const id = await createChatDb(title, projectId, agentId);
+          const result = await createChatDb(title, projectId, agentId);
+          if (!result.ok) {
+            toast.error(result.error.message);
+            return result;
+          }
+          const id = result.value;
           router.push(
             projectId
               ? ROUTES.PROJECTS.chat(projectId, id)
@@ -39,7 +45,7 @@ export function useCreateChat() {
                 ? ROUTES.AGENTS.chat(agentId, id)
                 : ROUTES.CHATS.detail(id),
           );
-          return id;
+          return result;
         } catch (error) {
           log.error("Failed to create new chat", { error });
           throw error;

@@ -15,11 +15,9 @@ const log = getLogger(["app", "storage", "sweep"]);
  *
  * @param keys - Attachment S3 keys to sweep.
  */
-export async function sweepOrphanedAttachmentKeys(
-  keys: string[],
-): Promise<void> {
+export async function sweepOrphanedAttachmentKeys(keys: string[]) {
   const uniqueKeys = [...new Set(keys)];
-  if (uniqueKeys.length === 0) return;
+  if (uniqueKeys.length === 0) return { deleted: [], retained: [], failed: [] };
 
   try {
     const counts = await db
@@ -31,12 +29,15 @@ export async function sweepOrphanedAttachmentKeys(
     const referenced = new Set(counts.map((c) => c.key));
     const orphans = uniqueKeys.filter((k) => !referenced.has(k));
 
-    if (orphans.length > 0) {
-      await deleteObjects(orphans, 10);
-    }
-  } catch (error) {
-    log.error("Failed to count attachment references for S3 sweep: {error}", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    if (orphans.length === 0)
+      return { deleted: [], retained: uniqueKeys, failed: [] };
+    const deleted = await deleteObjects(orphans, 10);
+    return {
+      ...deleted,
+      retained: uniqueKeys.filter((key) => referenced.has(key)),
+    };
+  } catch {
+    log.error("Failed to count attachment references for S3 sweep");
+    return { deleted: [], retained: [], failed: uniqueKeys };
   }
 }

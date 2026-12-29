@@ -27,6 +27,7 @@ import type { Chat } from "@/types/chat/chat";
  * @author Maruf Bepary
  */
 interface ChatsClientProps {
+  unavailableSources?: string[];
   initialChats: Chat[];
   initialSharedChats?: Chat[];
 }
@@ -45,6 +46,7 @@ const CHAT_SCOPES = ["mine", "shared", "all"] as const;
 export function ChatsClient({
   initialChats,
   initialSharedChats = [],
+  unavailableSources = [],
 }: ChatsClientProps) {
   const { chats: storeChats, upsertChats } = useAppStore(
     useShallow((s) => ({ chats: s.chats, upsertChats: s.upsertChats })),
@@ -101,7 +103,11 @@ export function ChatsClient({
       <ResourceListPage
         icon={<MessageSquare className="text-primary h-8 w-8" />}
         title="Chats"
-        description="Your conversation history."
+        description={
+          unavailableSources.length
+            ? `Could not load ${unavailableSources.join(", ")}. Refresh to try again.`
+            : "Your conversation history."
+        }
         items={allChats}
         renderCard={(chat) => (
           <ChatCard

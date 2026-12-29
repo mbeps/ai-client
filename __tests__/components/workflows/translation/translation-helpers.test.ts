@@ -86,7 +86,35 @@ describe("translation-helpers", () => {
     });
   });
 
+  it("leaves text unchanged for empty stream chunks and still settles on finish", () => {
+    const setText = vi.fn();
+    const setLoading = vi.fn();
+    applyTranslationRealtimeEvent({ type: "text-delta", text: "" }, setText, setLoading);
+    applyTranslationRealtimeEvent({ type: "finish", translatedText: "" }, setText, setLoading);
+    expect(setText).not.toHaveBeenCalled();
+    expect(setLoading).toHaveBeenCalledWith(false);
+  });
+
   describe("applyHydratedTranslation", () => {
+    it("keeps the current languages and model for an unfinished record with missing metadata", () => {
+      const setters = {
+        setActiveTranslationId: vi.fn(), setSourceText: vi.fn(), setTranslatedText: vi.fn(),
+        setIsLoading: vi.fn(), setSourceLangValue: vi.fn(), setTargetLangValue: vi.fn(), setModelId: vi.fn(),
+      };
+      const row = {
+        id: "tx", status: "translating" as const, sourceText: "Hello", translatedText: "",
+        sourceLanguage: "Unknown", targetLanguage: "Unknown", modelId: null, userId: "user",
+        createdAt: new Date(), updatedAt: new Date(),
+      };
+      applyHydratedTranslation(row, setters);
+      expect(setters.setTranslatedText).toHaveBeenCalledWith("");
+      expect(setters.setSourceLangValue).not.toHaveBeenCalled();
+      expect(setters.setTargetLangValue).not.toHaveBeenCalled();
+      expect(setters.setModelId).not.toHaveBeenCalled();
+      setters.setIsLoading.mockClear();
+      applyHydratedTranslation({ ...row, status: "failed" }, setters);
+      expect(setters.setIsLoading).not.toHaveBeenCalled();
+    });
     it("rehydrates pending/translating translation state", () => {
       const setters = {
         setActiveTranslationId: vi.fn(),
@@ -151,10 +179,12 @@ describe("translation-helpers", () => {
       expect(setters.setSourceText).toHaveBeenCalledTimes(1);
       const sourceUpdater = setters.setSourceText.mock.calls[0][0];
       expect(sourceUpdater("")).toBe("Hola");
+      expect(sourceUpdater("Draft")).toBe("Draft");
 
       expect(setters.setTranslatedText).toHaveBeenCalledTimes(1);
       const targetUpdater = setters.setTranslatedText.mock.calls[0][0];
       expect(targetUpdater("")).toBe("Hello");
+      expect(targetUpdater("Draft")).toBe("Draft");
     });
   });
 
@@ -198,6 +228,8 @@ describe("translation-helpers", () => {
         size: 500,
       };
 
+      handleProcessedAttachment({ ...attachment, type: "image" }, setSourceText);
+      expect(setSourceText).not.toHaveBeenCalled();
       handleProcessedAttachment(attachment, setSourceText);
       expect(setSourceText).toHaveBeenCalledWith("A".repeat(5000));
     });
@@ -282,6 +314,26 @@ describe("translation-helpers", () => {
       });
       expect(onSuccess).toHaveBeenCalledWith("tx-created");
       expect(onError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { result: { ok: false, error: { code: "INVALID_INPUT", message: "Invalid input" } }, handled: false, message: "Invalid input" },
+      { result: { ok: false, error: { code: "INVALID_INPUT", message: "" } }, handled: false, message: "Translation failed" },
+      { result: { ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } }, handled: true, message: null },
+      { result: null, handled: true, message: null },
+      { result: null, handled: false, message: "Translation failed" },
+    ])("preserves typed or rejected submission failures: $message / $handled", async ({ result, handled, message }) => {
+      if (result) vi.mocked(triggerTranslation).mockResolvedValueOnce(result as never);
+      else vi.mocked(triggerTranslation).mockRejectedValueOnce("transport failure");
+      const onError = vi.fn();
+      await executeTranslationRequest({
+        requestId: "00000000-0000-4000-8000-000000000001",
+        sourceText: "Hello", sourceLangLabel: "English", targetLangLabel: "Spanish", attachment: null,
+        handleApiError: () => handled, onSuccess: vi.fn(), onError,
+      });
+      expect(onError).toHaveBeenCalledOnce();
+      if (message) expect(toast.error).toHaveBeenCalledWith(message);
+      else expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("handles error and notifies user", async () => {
