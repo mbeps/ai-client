@@ -179,7 +179,8 @@ describe("listJobs Server Action", () => {
         offline: true,
         error: "Inngest daemon unreachable",
       });
-      expect(mockSelect).not.toHaveBeenCalled();
+      // Only the parallel active workflow runs query runs; no entity enrichment queries run.
+      expect(mockSelect).toHaveBeenCalledTimes(1);
     });
 
     it("returns empty jobs list when no runs exist", async () => {
@@ -192,7 +193,8 @@ describe("listJobs Server Action", () => {
       expect(result).toEqual({
         jobs: [],
       });
-      expect(mockSelect).not.toHaveBeenCalled();
+      // Only the parallel active workflow runs query runs; no entity enrichment queries run.
+      expect(mockSelect).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -618,7 +620,8 @@ describe("listJobs Server Action", () => {
       expect(result.jobs).toHaveLength(1);
       expect(result.jobs[0]).toEqual(rawJob);
       expect(result.jobs[0].entityDeleted).toBeUndefined();
-      expect(mockSelect).not.toHaveBeenCalled();
+      // Only the parallel active workflow runs query runs; no entity enrichment queries run.
+      expect(mockSelect).toHaveBeenCalledTimes(1);
     });
 
     it("deduplicates entity IDs when multiple jobs share the same entityId", async () => {
@@ -1334,6 +1337,179 @@ describe("listJobs Server Action", () => {
       const jobs = (res as any).value.jobs as JobItem[];
       expect(jobs[0].approval).toBeUndefined();
       expect(jobs[1].approval).toBeDefined();
+    });
+  });
+
+  describe("Active DB workflow run merge (WF9-02)", () => {
+    const createdAt = new Date("2026-12-29T10:00:00.000Z");
+    const updatedAt = new Date("2026-12-29T10:00:05.000Z");
+
+    it("synthesizes active running DB workflow runs omitted by Inngest even when Inngest returns empty", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
+      mockDbData.workflowRuns = [
+        {
+          id: "wf-run-active-1",
+          workflowId: "wf-1",
+          workflowName: "Slow AI Pipeline",
+          status: "running",
+          currentNodeId: null,
+          nodeStates: {},
+          createdAt,
+          updatedAt,
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+
+      expect(jobs).toEqual([
+        {
+          id: "workflow-run:wf-run-active-1",
+          functionId: "run-workflow-automation",
+          functionName: "run-workflow-automation",
+          eventName: "workflows/execute.run",
+          type: "workflow",
+          title: "Slow AI Pipeline",
+          status: "RUNNING",
+          queuedAt: createdAt.toISOString(),
+          startedAt: updatedAt.toISOString(),
+          endedAt: null,
+          url: ROUTES.WORKFLOWS.AUTOMATIONS.runs("wf-1", "wf-run-active-1"),
+          entityId: "wf-run-active-1",
+          entityDeleted: false,
+        },
+      ]);
+    });
+
+    it("synthesizes pending DB workflow runs as QUEUED with null startedAt and fallback title", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
+      mockDbData.workflowRuns = [
+        {
+          id: "wf-run-pending-1",
+          workflowId: "wf-2",
+          workflowName: null,
+          status: "pending",
+          currentNodeId: null,
+          nodeStates: {},
+          createdAt,
+          updatedAt,
+        },
+      ];
+
+      const res = await listJobs({ status: ["QUEUED"] });
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]).toMatchObject({
+        id: "workflow-run:wf-run-pending-1",
+        title: "DAG Workflow",
+        status: "QUEUED",
+        queuedAt: createdAt.toISOString(),
+        startedAt: null,
+        endedAt: null,
+        entityId: "wf-run-pending-1",
+        entityDeleted: false,
+      });
+    });
+
+    it("deduplicates DB workflow runs already returned by Inngest", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        ok: true,
+        value: [
+          {
+            id: "inngest-real-ulid",
+            functionId: "run-workflow-automation",
+            functionName: "run-workflow-automation",
+            eventName: "workflows/execute.run",
+            type: "workflow",
+            title: "DAG Workflow",
+            status: "RUNNING",
+            queuedAt: createdAt.toISOString(),
+            startedAt: updatedAt.toISOString(),
+            endedAt: null,
+            entityId: "wf-run-dup-1",
+          },
+        ],
+      });
+      mockDbData.workflowRuns = [
+        {
+          id: "wf-run-dup-1",
+          workflowId: "wf-1",
+          workflowName: "Deduped Workflow",
+          status: "running",
+          currentNodeId: null,
+          nodeStates: {},
+          createdAt,
+          updatedAt,
+        },
+      ];
+
+      const res = await listJobs();
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].id).toBe("inngest-real-ulid");
+      expect(jobs[0].title).toBe("Deduped Workflow");
+    });
+
+    it("filters out synthetic DB workflow runs when options.status excludes them", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
+      mockDbData.workflowRuns = [
+        {
+          id: "wf-run-running-1",
+          workflowId: "wf-1",
+          workflowName: "Running Flow",
+          status: "running",
+          currentNodeId: null,
+          nodeStates: {},
+          createdAt,
+          updatedAt,
+        },
+      ];
+
+      const res = await listJobs({ status: ["COMPLETED"] });
+      expect(res.ok).toBe(true);
+      expect((res as any).value.jobs).toEqual([]);
+    });
+
+    it("attaches approval metadata and node name to synthetic awaiting workflow runs", async () => {
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
+      mockDbData.workflowRuns = [
+        {
+          id: "wf-run-review-synth",
+          workflowId: "wf-3",
+          workflowName: "Approval Flow",
+          status: "awaiting_review",
+          currentNodeId: "node-rev-1",
+          nodeStates: {
+            "node-rev-1": {
+              status: "awaiting_review",
+              gateId: "gate-synth-1",
+              reviewPhase: "before",
+            },
+          },
+          createdAt,
+          updatedAt,
+        },
+      ];
+      mockDbData.workflowNodes = [{ id: "node-rev-1", name: "Human Gate" }];
+
+      const res = await listJobs({ status: ["RUNNING"] });
+      expect(res.ok).toBe(true);
+      const jobs = (res as any).value.jobs as JobItem[];
+
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0].approval).toEqual({
+        kind: "workflow-review",
+        runId: "wf-run-review-synth",
+        nodeId: "node-rev-1",
+        nodeName: "Human Gate",
+        gateId: "gate-synth-1",
+        reviewPhase: "before",
+      });
     });
   });
 });

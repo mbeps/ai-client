@@ -21,13 +21,25 @@ import { accessibleWhere } from "@/lib/permissions/accessible-where";
 import { ok } from "@/lib/result/ok";
 import type { ListJobsOptions } from "@/types/actions/jobs/list-jobs";
 import type { CommonError } from "@/types/error/common-error";
-import type { JobApprovalInfo, JobItem, ListJobsResult } from "@/types/jobs";
+import type {
+  JobApprovalInfo,
+  JobItem,
+  JobStatus,
+  ListJobsResult,
+} from "@/types/jobs";
 import type { Result } from "@/types/result";
 import type { PendingApproval } from "@/types/tool/approval";
 import type {
   WorkflowNodeRunState,
   WorkflowRunStatus,
 } from "@/types/workflows/workflow";
+
+const ACTIVE_WORKFLOW_RUN_STATUSES = [
+  "pending",
+  "running",
+  "awaiting_review",
+  "awaiting_tool_approval",
+] as const;
 
 const listJobsOptionsSchema = z
   .object({
@@ -69,6 +81,15 @@ interface WorkflowEntity {
   status?: WorkflowRunStatus;
   currentNodeId?: string | null;
   nodeStates?: Record<string, WorkflowNodeRunState>;
+}
+
+/**
+ * Active workflow run row fetched directly from PostgreSQL to backfill Inngest `/v2/runs` omissions.
+ */
+interface ActiveWorkflowRunRow extends WorkflowEntity {
+  status: WorkflowRunStatus;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /**
@@ -546,6 +567,104 @@ function enrichJobItem(job: JobItem, maps: EntityMaps): JobItem {
  * @returns Result object containing enriched jobs, offline flag, and optional error message.
  * @author Maruf Bepary
  */
+/**
+ * Fetches active workflow runs owned by the user directly from PostgreSQL.
+ * The Inngest v2 dev API omits runs triggered with custom event IDs (`workflow-run:...`)
+ * from `/v2/runs?query=event.data.userId == "..."`, so we merge missing active rows here.
+ */
+async function fetchActiveWorkflowRuns(
+  userId: string,
+): Promise<ActiveWorkflowRunRow[]> {
+  return db
+    .select({
+      id: workflowRun.id,
+      workflowId: workflowRun.workflowId,
+      workflowName: workflow.name,
+      status: workflowRun.status,
+      currentNodeId: workflowRun.currentNodeId,
+      nodeStates: workflowRun.nodeStates,
+      createdAt: workflowRun.createdAt,
+      updatedAt: workflowRun.updatedAt,
+    })
+    .from(workflowRun)
+    .leftJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+    .where(
+      and(
+        eq(workflowRun.userId, userId),
+        inArray(workflowRun.status, [...ACTIVE_WORKFLOW_RUN_STATUSES]),
+      ),
+    );
+}
+
+/**
+ * Synthesizes `JobItem` entries for active DB workflow runs omitted by Inngest's run query,
+ * deduplicating against runs already returned by Inngest and respecting any status filter.
+ */
+async function buildSyntheticWorkflowJobs(
+  activeRows: readonly ActiveWorkflowRunRow[],
+  inngestJobs: readonly JobItem[],
+  statusFilter?: readonly JobStatus[],
+): Promise<JobItem[]> {
+  if (activeRows.length === 0) return [];
+
+  const existingIds = new Set(
+    inngestJobs
+      .filter((job) => job.type === "workflow" && job.entityId)
+      .map((job) => job.entityId as string),
+  );
+
+  const missingRows = activeRows.filter((row) => {
+    if (existingIds.has(row.id)) return false;
+    const jobStatus: JobStatus =
+      row.status === "pending" ? "QUEUED" : "RUNNING";
+    return !statusFilter?.length || statusFilter.includes(jobStatus);
+  });
+
+  if (missingRows.length === 0) return [];
+
+  const awaitingNodeIds = missingRows
+    .filter(
+      (r) =>
+        (r.status === "awaiting_review" ||
+          r.status === "awaiting_tool_approval") &&
+        Boolean(r.currentNodeId),
+    )
+    .map((r) => r.currentNodeId as string);
+
+  const nodeNameMap =
+    awaitingNodeIds.length > 0
+      ? new Map(
+          (
+            await db
+              .select({ id: workflowNode.id, name: workflowNode.name })
+              .from(workflowNode)
+              .where(inArray(workflowNode.id, awaitingNodeIds))
+          ).map((row) => [row.id, row.name]),
+        )
+      : new Map<string, string>();
+
+  return missingRows.map((row) => {
+    const isPending = row.status === "pending";
+    const approval = resolveWorkflowJobApproval(row, nodeNameMap);
+    return {
+      id: `workflow-run:${row.id}`,
+      functionId: "run-workflow-automation",
+      functionName: "run-workflow-automation",
+      eventName: "workflows/execute.run",
+      type: "workflow" as const,
+      title: row.workflowName || "DAG Workflow",
+      status: isPending ? ("QUEUED" as const) : ("RUNNING" as const),
+      queuedAt: row.createdAt.toISOString(),
+      startedAt: isPending ? null : row.updatedAt.toISOString(),
+      endedAt: null,
+      url: ROUTES.WORKFLOWS.AUTOMATIONS.runs(row.workflowId, row.id),
+      entityId: row.id,
+      entityDeleted: false,
+      ...(approval ? { approval } : {}),
+    };
+  });
+}
+
 export const listJobs = defineAction(
   async (
     options?: ListJobsOptions,
@@ -553,15 +672,30 @@ export const listJobs = defineAction(
     const session = await requireSession();
     const validatedOptions = listJobsOptionsSchema.parse(options);
     const userId = session.user.id;
-    const result = await fetchUserInngestRuns(userId, validatedOptions);
+    const [result, activeWorkflowRows] = await Promise.all([
+      fetchUserInngestRuns(userId, validatedOptions),
+      fetchActiveWorkflowRuns(userId),
+    ]);
 
     if (!result.ok) {
       return ok({ jobs: [], offline: true, error: result.error.message });
     }
-    if (result.value.length === 0) return ok({ jobs: [] });
+
+    const syntheticJobs = await buildSyntheticWorkflowJobs(
+      activeWorkflowRows,
+      result.value,
+      validatedOptions?.status,
+    );
+
+    if (result.value.length === 0) return ok({ jobs: syntheticJobs });
 
     const buckets = collectEntityIds(result.value);
     const maps = await fetchEntityMaps(userId, buckets, result.value);
-    return ok({ jobs: result.value.map((job) => enrichJobItem(job, maps)) });
+    return ok({
+      jobs: [
+        ...result.value.map((job) => enrichJobItem(job, maps)),
+        ...syntheticJobs,
+      ],
+    });
   },
 );
