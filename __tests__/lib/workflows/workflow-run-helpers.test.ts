@@ -1703,7 +1703,7 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       emit: vi.fn().mockResolvedValue(undefined),
     });
 
-    expect(res).toEqual({ status: "failed" });
+    expect(res).toEqual({ status: "cancelled" });
   });
 
   it("seeds schedule_trigger context from variableName, initialData.schedule, or initialData", async () => {

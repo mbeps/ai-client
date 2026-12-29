@@ -68,6 +68,6 @@ describe("applyRRF", () => {
 
 describe("hybridSearch", () => {
   it("returns no results for empty or whitespace-only queries", async () => {
-    await expect(hybridSearch("kb-1", "   ", "user-1")).resolves.toEqual([]);
+    await expect(hybridSearch("kb-1", "   ", "user-1")).resolves.toEqual({ ok: true, value: { hits: [], degraded: false } });
   });
 });

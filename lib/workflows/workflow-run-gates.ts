@@ -126,7 +126,8 @@ async function awaitHumanReviewGate(params: {
   emit: (data: WorkflowStreamEvent) => Promise<void>;
   stepIdPrefix?: string;
 }): Promise<
-  { approved: true; userInput?: Record<string, unknown> } | { approved: false }
+  | { approved: true; userInput?: Record<string, unknown> }
+  | { approved: false; status: "cancelled" | "rejected" | "failed" }
 > {
   const {
     step,
@@ -165,26 +166,26 @@ async function awaitHumanReviewGate(params: {
   });
 
   if (waitRes.status !== "received") {
-    return { approved: false };
+    return {
+      approved: false,
+      status: waitRes.status === "cancelled" ? "cancelled" : "failed",
+    };
   }
 
   const { gateId, evtData } = waitRes;
-  if (
-    evtData?.nodeId !== nodeId ||
-    evtData?.gateId !== gateId ||
-    evtData?.approved !== true
-  ) {
-    const message =
-      evtData?.approved === false
-        ? "Rejected by reviewer"
-        : "Invalid approval event";
+  const matchesGate = evtData?.nodeId === nodeId && evtData?.gateId === gateId;
+  if (!matchesGate || evtData?.approved !== true) {
+    const rejected = matchesGate && evtData?.approved === false;
+    const message = rejected
+      ? "Rejected by reviewer"
+      : "Invalid approval event";
     await step.run(
       `${stepIdPrefix}reject-${reviewPhase}-review-${nodeId}`,
       async () => {
         await failWorkflowRun(runId, nodeId, message, emit, { nodeStates });
       },
     );
-    return { approved: false };
+    return { approved: false, status: rejected ? "rejected" : "failed" };
   }
 
   const resumed = await step.run(
@@ -198,7 +199,7 @@ async function awaitHumanReviewGate(params: {
   );
 
   if (!resumed) {
-    return { approved: false };
+    return { approved: false, status: "cancelled" };
   }
 
   const rawUserInput = evtData?.userInput;
@@ -379,6 +380,7 @@ export async function executeNodeWithGates(
     }
   | { status: "cancelled" }
   | { status: "failed" }
+  | { status: "rejected" }
 > {
   const {
     step,
@@ -403,7 +405,7 @@ export async function executeNodeWithGates(
       emit,
       stepIdPrefix,
     });
-    if (!gateRes.approved) return { status: "failed" };
+    if (!gateRes.approved) return { status: gateRes.status };
   }
 
   const executeStepId = stepIdPrefix
@@ -455,7 +457,7 @@ export async function executeNodeWithGates(
       emit,
       stepIdPrefix,
     });
-    if (!gateRes.approved) return { status: "failed" };
+    if (!gateRes.approved) return { status: gateRes.status };
 
     if (gateRes.userInput !== undefined) {
       outcome.nodeState = {

@@ -4,6 +4,7 @@ import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
 import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { getLogger } from "@/lib/logger";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { isStorageAllowedRoute } from "@/lib/storage/storage-helpers";
@@ -87,27 +88,29 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+  const isApi =
+    pathname === ROUTES.API.path || pathname.startsWith(`${ROUTES.API.path}/`);
+  const headers = { "Cache-Control": "no-store" };
+  let session: Awaited<ReturnType<typeof auth.api.getSession>>;
   try {
     session = await auth.api.getSession({
       headers: request.headers,
     });
-  } catch (err) {
-    log.warn("Failed to resolve session in proxy for {pathname}: {error}", {
-      pathname,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    session = null;
+  } catch {
+    const { code, message, ref } = maskInternalError("resolve proxy session");
+    return isApi
+      ? NextResponse.json(
+          { error: message, code, ref },
+          { status: 500, headers },
+        )
+      : new NextResponse(message, { status: 500, headers });
   }
 
   if (!session) {
-    if (
-      pathname === ROUTES.API.path ||
-      pathname.startsWith(`${ROUTES.API.path}/`)
-    ) {
+    if (isApi) {
       return NextResponse.json(
         { error: "Unauthorized", code: ERROR_CODE.UNAUTHORIZED },
-        { status: 401 },
+        { status: 401, headers },
       );
     }
     log.debug("Unauthenticated request to {pathname}, redirecting to login", {

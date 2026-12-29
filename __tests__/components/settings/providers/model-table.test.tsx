@@ -29,7 +29,7 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
-    promise: vi.fn((promise: Promise<unknown>) => promise),
+    loading: vi.fn(),
   },
 }));
 
@@ -305,4 +305,30 @@ describe("ModelTable", () => {
       silent: true,
     });
   });
+
+  it("stays busy until the second chunk settles and keeps only failed selections", async () => {
+    const ids = new Set(Array.from({ length: 1001 }, (_, index) => `model-${index}`));
+    const refresh = vi.fn(async () => {});
+    const select = vi.fn();
+    let settle!: (result: { ok: false; error: { code: "FORBIDDEN"; message: string } }) => void;
+    vi.mocked(updateModels).mockReset()
+      .mockResolvedValueOnce({ ok: true, value: [] })
+      .mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+    const { result } = renderHook(() => useModelTableActions(refresh, ids, select, vi.fn()));
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = result.current.handleBulkAction("enable");
+      await Promise.resolve();
+    });
+    expect(result.current.busyModelId).toBe("bulk");
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => {
+      settle({ ok: false, error: { code: "FORBIDDEN", message: "Not allowed" } });
+      await pending;
+    });
+    expect(result.current.busyModelId).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(select.mock.calls[0][0](ids)).toEqual(new Set(["model-1000"]));
+  });
+
 });

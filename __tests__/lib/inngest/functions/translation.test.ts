@@ -527,6 +527,19 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     );
   });
 
+  it("rejects a failed claim without deleting the input before onFailure", async () => {
+    const attachmentS3Key = "translations/trans-claim/img.png";
+    const event = { data: { translationId: "trans-claim", userId: "user-1", attachmentS3Key } };
+    const failure = new Error("Unable to claim translation");
+    chainable.returning.mockRejectedValueOnce(failure);
+    await expect((executeTranslationWorkflow as any).fn({ event })).rejects.toBe(failure);
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+    expect(mockStreamText).not.toHaveBeenCalled();
+    const fnConfig = (executeTranslationWorkflow as any).config ?? (executeTranslationWorkflow as any).opts;
+    await fnConfig.onFailure({ event: { data: { event } }, error: failure });
+    expect(mockDeleteObject).toHaveBeenCalledWith(attachmentS3Key);
+  });
+
   it("aborts early without emitting start/finish when cancelled before translating, skips finish if cancelled mid-stream, defines cancelOn/onFailure, and passes streamText timeout", async () => {
     const fnConfig = (executeTranslationWorkflow as any).config ?? (executeTranslationWorkflow as any).opts ?? executeTranslationWorkflow;
     expect(fnConfig.cancelOn).toEqual([
@@ -560,7 +573,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
     chainable.returning
       .mockResolvedValueOnce([{ id: "trans-mid-cancel" }])
       .mockResolvedValueOnce([]);
-    await fn({
+    const midCancel = await fn({
       event: {
         data: {
           translationId: "trans-mid-cancel",
@@ -571,6 +584,7 @@ describe("executeTranslationWorkflow Inngest Function", () => {
         },
       },
     });
+    expect(midCancel).toEqual({ success: false, cancelled: true, translationId: "trans-mid-cancel" });
     expect(mockStreamText).toHaveBeenCalledWith(
       expect.objectContaining({
         timeout: { firstChunkMs: 180_000, stepMs: 260_000 },

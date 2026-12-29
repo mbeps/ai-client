@@ -1,3 +1,5 @@
+import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
+import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import { ZodError, z } from "zod";
@@ -15,11 +17,10 @@ describe("toAppError", () => {
     expect(result).toEqual(original);
   });
 
-  it("handles an already formed AppError object", () => {
+  it("masks untrusted lookalikes instead of forwarding their message", () => {
     const errorObj = { code: ERROR_CODE.NOT_FOUND, message: "Not Found" };
     const result = toAppError(errorObj);
-    expect(result.code).toBe(ERROR_CODE.NOT_FOUND);
-    expect(result.message).toBe("Not Found");
+    expect(result.code).toBe(ERROR_CODE.INTERNAL);
   });
 
   it("maps ZodError to INVALID_INPUT with issues list", () => {
@@ -79,7 +80,7 @@ describe("toAppError", () => {
     });
     const appError = toAppError(apiError);
     expect(appError.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-    expect(appError.statusCode).toBe(404);
+    expect(appError.status).toBe(404);
   });
 
   it("maps AI SDK APICallError 401 and 403 to INVALID_API_KEY", () => {
@@ -123,19 +124,17 @@ describe("toAppError", () => {
     const providerErr = Object.assign(new Error("No model"), {
       code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
     });
-    expect(toAppError(providerErr).code).toBe(
-      ERROR_CODE.PROVIDER_NOT_CONFIGURED,
-    );
+    expect(toAppError(providerErr).code).toBe(ERROR_CODE.INTERNAL);
 
     const ragEmptyErr = Object.assign(new Error("Empty extraction"), {
       code: ERROR_CODE.RAG_EXTRACTION_EMPTY,
     });
-    expect(toAppError(ragEmptyErr).code).toBe(ERROR_CODE.RAG_EXTRACTION_EMPTY);
+    expect(toAppError(ragEmptyErr).code).toBe(ERROR_CODE.INTERNAL);
 
     const kbNotReadyErr = Object.assign(new Error("KB not ready"), {
       code: ERROR_CODE.KB_NOT_READY,
     });
-    expect(toAppError(kbNotReadyErr).code).toBe(ERROR_CODE.KB_NOT_READY);
+    expect(toAppError(kbNotReadyErr).code).toBe(ERROR_CODE.INTERNAL);
   });
 
   it("maps TimeoutError and AbortError", () => {
@@ -205,7 +204,7 @@ describe("toAppError", () => {
     });
     const mapped = toAppError(notFoundErr);
     expect(mapped.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-    expect(mapped.url).toBe("https://api.example.com/v1/chat");
+    expect(mapped).not.toHaveProperty("url");
   });
 
   it("handles generic APICallError with arbitrary statusCode", () => {
@@ -217,7 +216,7 @@ describe("toAppError", () => {
     });
     const appError = toAppError(apiError500);
     expect(appError.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-    expect(appError.statusCode).toBe(502);
+    expect(appError.status).toBe(502);
   });
 
   it("maps non-Error throws to INTERNAL with a ref", () => {
@@ -260,26 +259,20 @@ describe("toAppError", () => {
     expect(formatZodErrorIssues(new ZodError([]))).toEqual([]);
   });
 
-  it("preserves extra payload fields on plain AppError objects and falls back on non-string message", () => {
-    const plainWithExtras = {
-      code: ERROR_CODE.RATE_LIMIT,
-      message: "Too many requests",
-      retryAfterSeconds: 45,
-      duplicateCount: 2,
-      issues: ["email: invalid"],
+  it("masks INTERNAL lookalikes and cyclic retry messages", () => {
+    const untrusted = {
+      code: ERROR_CODE.INTERNAL,
+      ref: "secret",
+      message: "secret",
+      callback: () => "secret",
     };
-    expect(toAppError(plainWithExtras)).toEqual(plainWithExtras);
-
-    const plainWithoutMessage = {
-      code: ERROR_CODE.INVALID_INPUT,
-      message: 123,
-      duplicateCount: 3,
-    };
-    expect(toAppError(plainWithoutMessage)).toEqual({
-      code: ERROR_CODE.INVALID_INPUT,
-      message: "Generation failed",
-      duplicateCount: 3,
-    });
+    const cyclic = { name: "AI_RetryError", lastError: untrusted };
+    cyclic.lastError = Object.assign(untrusted, { name: "AI_RetryError", lastError: cyclic });
+    for (const error of [untrusted, cyclic]) {
+      const result = toAppError(error);
+      expect(result).toMatchObject({ code: ERROR_CODE.INTERNAL, ref: expect.stringMatching(/^[0-9a-f]{8}$/) });
+      expect(JSON.stringify(result)).not.toContain("secret");
+    }
   });
 
   it("forwards RateLimitError.retryAfter to retryAfterSeconds and omits when undefined", () => {
@@ -356,16 +349,30 @@ describe("toAppError", () => {
     expect(toAppError(invalidUrlErr)).toEqual({
       code: ERROR_CODE.UPSTREAM_HTTP,
       message: "Upstream AI provider returned HTTP 503.",
-      statusCode: 503,
-      url: "not-a-valid-url",
+      status: 503,
     });
 
     const noUrlErr = { statusCode: 500 };
     expect(toAppError(noUrlErr)).toEqual({
       code: ERROR_CODE.UPSTREAM_HTTP,
       message: "Upstream AI provider returned HTTP 500.",
-      statusCode: 500,
-      url: undefined,
+      status: 500,
     });
   });
+});
+
+it.each([new ToolsNotSupportedError(), new VisionNotSupportedError()])(
+  "preserves capability error $code",
+  (error) => expect(toAppError(error)).toEqual({ code: error.code, message: error.message }),
+);
+
+it.each([
+  { code: "INVALID_INPUT", message: "Invalid", issues: ["issue"] },
+  { code: "RATE_LIMIT", message: "Rate limit", retryAfterSeconds: 3 },
+  { code: "INTERNAL", message: "Private detail", ref: "deadbeef" },
+  { code: "MODEL_MALFORMED_ID", message: "Malformed", invalidCount: 1 },
+  { code: "UPSTREAM_HTTP", message: "Unavailable", status: 503 },
+] as const)("keeps the public metadata for $code", (error) => {
+  const message = error.code === "INTERNAL" ? "Something went wrong. (Ref: deadbeef)" : error.message;
+  expect(toAppError(new AppException(error))).toEqual({ ...error, message });
 });

@@ -1,3 +1,4 @@
+import type { StreamErrorEvent } from "@/types/error/stream-error-event";
 import type { PendingApproval } from "@/types/tool/approval";
 
 /** Discriminated union of events emitted over a chat response stream. */
@@ -33,4 +34,4 @@ export type ChatStreamEvent =
       usage?: unknown;
       uiSnapshots?: Record<string, string>;
     }
-  | { type: "error"; message: string; code?: string };
+  | StreamErrorEvent;

@@ -11,9 +11,8 @@ export interface DefineActionOptions {
 /** Async server action handler returning a typed `Result`. */
 export type ActionHandler<
   TArgs extends readonly unknown[],
-  TResult,
-  TError extends AppError,
-> = (...args: TArgs) => Promise<Result<TResult, TError>>;
+  TResult extends Result<unknown, AppError>,
+> = (...args: TArgs) => Promise<TResult>;
 
 /** Union of domain errors and standard framework errors returned by `defineAction`. */
 export type ActionError<TError extends AppError> =

@@ -179,9 +179,9 @@ async function fetchProviderEndpointModels(
       throw new AppException({
         code: ERROR_CODE.UPSTREAM_HTTP,
         message:
-          err instanceof Error
-            ? err.message
-            : `Failed to fetch models from provider: ${String(err)}`,
+          err instanceof SyntaxError
+            ? "Invalid /models response format from provider"
+            : "Failed to fetch models from provider",
       });
     }
     log.error("Failed to fetch models from endpoint: {error}", {
@@ -597,8 +597,13 @@ export const syncProviderModels = defineAction(
 
       return ok({ added, unchanged, deleted, limitExceeded, totalDiscovered });
     } catch (err) {
-      if (err instanceof AppException) {
-        return fail(err.error as SyncProviderModelsError);
+      if (
+        err instanceof AppException &&
+        (err.error.code === ERROR_CODE.NOT_FOUND ||
+          err.error.code === ERROR_CODE.FORBIDDEN ||
+          err.error.code === ERROR_CODE.UPSTREAM_HTTP)
+      ) {
+        return fail(err.error);
       }
       if (err instanceof ProviderKeyCorruptedError) {
         return fail({ code: err.code, message: err.message });

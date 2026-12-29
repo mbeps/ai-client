@@ -193,7 +193,7 @@ describe("testProviderConnection action", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-      expect(res.error.message).toBe("Connection refused");
+      expect(res.error.message).toBe("Connection test failed");
     }
     vi.unstubAllGlobals();
   });

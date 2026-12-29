@@ -1,5 +1,4 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { NonRetriableError } from "inngest";
 import { KB_CONFIG } from "@/config/knowledgebase";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
@@ -7,7 +6,6 @@ import { knowledgebase } from "@/drizzle/schemas/knowledgebase-schema";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
 import { normalizeIngestErrorMessage } from "@/lib/error/normalize-ingest-error";
-import { RateLimitError } from "@/lib/error/rate-limit-error";
 import { toAppError } from "@/lib/error/to-app-error";
 import { getLogger } from "@/lib/logger";
 import {
@@ -20,6 +18,7 @@ import {
 } from "@/lib/rag/ingest-steps";
 import { getExtractedSidecarKey } from "@/lib/rag/ocr-sidecar-key";
 import { deletePointsByDocumentId } from "@/lib/rag/qdrant/delete-points-by-document-id";
+import { ok } from "@/lib/result/ok";
 import { deleteObject } from "@/lib/storage/delete-object";
 import { downloadObject } from "@/lib/storage/download-object";
 import type { KbIngestStepId } from "@/types/knowledgebase/kb-ingest-steps";
@@ -71,30 +70,30 @@ export async function syncKnowledgebaseIndexStatus(
 /**
  * Error codes that should not be retried by the durable ingestion pipeline.
  */
-export const NON_RETRIABLE_INGEST_CODES = new Set<string>([
+const NON_RETRIABLE_INGEST_CODES = new Set<string>([
   ERROR_CODE.NOT_FOUND,
   ERROR_CODE.RAG_EXTRACTION_EMPTY,
   ERROR_CODE.PROVIDER_NOT_CONFIGURED,
+  ERROR_CODE.PROVIDER_KEY_CORRUPTED,
   ERROR_CODE.INVALID_API_KEY,
   ERROR_CODE.FILE_TOO_LARGE,
 ]);
 
-/** Records ingestion failure state, logs diagnostics, and rethrows either a `NonRetriableError` or the original error. */
+/** Persists safe failure details only for permanent or exhausted attempts. */
 async function handleIngestFailure(params: {
   err: unknown;
   documentId: string;
   kbId: string;
   activeStep: KbIngestStepId;
   markFailedOnRetriableError: boolean;
-}): Promise<never> {
+}) {
   const { err, documentId, kbId, activeStep, markFailedOnRetriableError } =
     params;
   const isRateLimit = isRateLimitError(err);
   const errorMessage = normalizeIngestErrorMessage(err);
   const appErr = toAppError(err);
   const isNonRetriable =
-    err instanceof NonRetriableError ||
-    NON_RETRIABLE_INGEST_CODES.has(appErr.code);
+    !isRateLimit && NON_RETRIABLE_INGEST_CODES.has(appErr.code);
 
   if (markFailedOnRetriableError || isNonRetriable) {
     await db
@@ -105,15 +104,25 @@ async function handleIngestFailure(params: {
         ingestSteps: buildFailedIngestSteps(activeStep, errorMessage),
         updatedAt: new Date(),
       })
-      .where(eq(kbDocument.id, documentId));
+      .where(
+        and(eq(kbDocument.id, documentId), eq(kbDocument.status, "processing")),
+      );
 
-    await syncKnowledgebaseIndexStatus(kbId);
+    // Status reconciliation is secondary: it must not hide the primary failure.
+    await syncKnowledgebaseIndexStatus(kbId).catch(() => {
+      log.warn(
+        "Failed to reconcile knowledge base status after ingestion failure",
+      );
+    });
   }
 
-  if (isRateLimit) {
-    throw new RateLimitError(errorMessage);
-  }
-  throw err;
+  return {
+    ok: false as const,
+    error: {
+      kind: isNonRetriable ? ("permanent" as const) : ("retryable" as const),
+      message: errorMessage,
+    },
+  };
 }
 
 /**
@@ -124,13 +133,13 @@ export async function ingestDocumentExtractStage(
   documentId: string,
   userId: string,
   options?: { markFailedOnRetriableError?: boolean },
-): Promise<IngestExtractStageResult> {
+) {
   const [doc] = await db
     .select()
     .from(kbDocument)
     .where(and(eq(kbDocument.id, documentId), eq(kbDocument.userId, userId)));
 
-  if (!doc) throw new NonRetriableError(`Document not found: ${documentId}`);
+  if (!doc) return ok<IngestExtractStageResult>({ deleted: true });
 
   let activeStep: KbIngestStepId = "extracting";
   await db
@@ -150,14 +159,10 @@ export async function ingestDocumentExtractStage(
     const buffer = await downloadObject(doc.s3Key, {
       maxBytes: KB_CONFIG.MAX_FILE_SIZE_BYTES,
     });
-    return await runExtractAndEmbedStage(
-      doc,
-      buffer,
-      userId,
-      undefined,
-      (step) => {
+    return ok(
+      await runExtractAndEmbedStage(doc, buffer, userId, undefined, (step) => {
         activeStep = step;
-      },
+      }),
     );
   } catch (err) {
     return handleIngestFailure({
@@ -183,7 +188,7 @@ export async function ingestDocumentFinalizeStage(
     kbId?: string;
     s3Key?: string;
   },
-): Promise<{ deleted: boolean }> {
+) {
   const [doc] = await db
     .select()
     .from(kbDocument)
@@ -216,7 +221,7 @@ export async function ingestDocumentFinalizeStage(
     if (options?.kbId) {
       await syncKnowledgebaseIndexStatus(options.kbId);
     }
-    return { deleted: true };
+    return ok({ deleted: true });
   }
 
   let activeStep: KbIngestStepId = "metadata";
@@ -224,9 +229,8 @@ export async function ingestDocumentFinalizeStage(
     await runMetadataAndFinalizeStage(doc, stage, userId, (step) => {
       activeStep = step;
     });
-    await syncKnowledgebaseIndexStatus(doc.kbId);
   } catch (err) {
-    await handleIngestFailure({
+    return handleIngestFailure({
       err,
       documentId,
       kbId: doc.kbId,
@@ -234,5 +238,5 @@ export async function ingestDocumentFinalizeStage(
       markFailedOnRetriableError: options?.markFailedOnRetriableError ?? true,
     });
   }
-  return { deleted: false };
+  return ok({ deleted: false });
 }

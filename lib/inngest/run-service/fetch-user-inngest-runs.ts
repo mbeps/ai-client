@@ -1,3 +1,4 @@
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
 import { HTTP_TIMEOUT_MS } from "@/lib/inngest/config/http-timeout-ms";
 import { resolveInngestApiBaseUrl } from "@/lib/inngest/config/resolve-inngest-api-base-url";
@@ -10,7 +11,9 @@ import { normalizeRunFields } from "@/lib/inngest/run-service/run-metadata/norma
 import { resolveJobMetadata } from "@/lib/inngest/run-service/run-metadata/resolve-job-metadata";
 import { resolveJobType } from "@/lib/inngest/run-service/run-metadata/resolve-job-type";
 import { getLogger } from "@/lib/logger";
-import type { JobItem, JobStatus, ListJobsResult } from "@/types/jobs";
+import { fail } from "@/lib/result/fail";
+import { ok } from "@/lib/result/ok";
+import type { JobItem, JobStatus } from "@/types/jobs";
 
 const log = getLogger(["app", "inngest", "run-service"]);
 
@@ -127,7 +130,7 @@ export async function fetchUserInngestRuns(
     chatId?: string;
     anyUser?: boolean;
   },
-): Promise<ListJobsResult> {
+) {
   try {
     log.debug("Fetching Inngest runs for app", {
       appId: inngest.id,
@@ -145,17 +148,33 @@ export async function fetchUserInngestRuns(
     });
 
     if (!res.ok) {
-      return {
-        jobs: [],
-        offline: true,
-        error: `Inngest API request failed with HTTP ${res.status}`,
-      };
+      return fail({
+        code: ERROR_CODE.UPSTREAM_HTTP,
+        message: `Job runner returned HTTP ${res.status}`,
+        status: res.status,
+      });
     }
 
     const body = await res.json();
-    const runs: Array<Record<string, unknown>> = Array.isArray(body?.data)
-      ? body.data
-      : [];
+    // The Inngest v2 dev API omits data entirely for a valid empty page.
+    const data =
+      body?.data === undefined &&
+      typeof body?.metadata?.fetchedAt === "string" &&
+      typeof body?.page?.limit === "number"
+        ? []
+        : body?.data;
+    if (
+      !Array.isArray(data) ||
+      data.some(
+        (run: unknown) => !run || typeof run !== "object" || Array.isArray(run),
+      )
+    ) {
+      return fail({
+        code: ERROR_CODE.UPSTREAM_HTTP,
+        message: "Job runner returned an invalid response",
+      });
+    }
+    const runs: Array<Record<string, unknown>> = data;
     const eventCache = new Map<
       string,
       Promise<{ data?: Record<string, unknown>; name?: string } | null>
@@ -182,17 +201,14 @@ export async function fetchUserInngestRuns(
     }
 
     const jobs = jobResults.filter((job): job is JobItem => job !== null);
-    return { jobs };
-  } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    log.warn("Inngest run service offline or unreachable: {error}", {
-      error: errorMsg,
+    return ok(jobs);
+  } catch {
+    log.warn("Inngest run service offline or unreachable for {userId}", {
       userId,
     });
-    return {
-      jobs: [],
-      offline: true,
-      error: errorMsg,
-    };
+    return fail({
+      code: ERROR_CODE.UPSTREAM_HTTP,
+      message: "Unable to reach the job runner",
+    });
   }
 }

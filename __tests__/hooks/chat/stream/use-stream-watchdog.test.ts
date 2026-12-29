@@ -74,8 +74,13 @@ describe("useStreamWatchdog", () => {
     expect(mockClearInflightState).not.toHaveBeenCalled();
   });
 
-  it("aborts at 30-attempt threshold when isChatGenerating returns false", async () => {
-    mockIsChatGenerating.mockResolvedValue({ ok: true, value: false });
+  it.each([
+    { ok: true, value: false },
+    { ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
+    { ok: false, error: { code: "FORBIDDEN", message: "Forbidden" } },
+    { ok: false, error: { code: "NOT_FOUND", message: "Not Found" } },
+  ])("clears stale local state at the timeout when status is idle or inaccessible: %j", async (status) => {
+    mockIsChatGenerating.mockResolvedValue(status);
     const syncFromDb = vi.fn().mockResolvedValue(false);
     const setIsStreaming = vi.fn();
     const refs = createRefs({
@@ -105,7 +110,15 @@ describe("useStreamWatchdog", () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
-  it("aborts on connection error at 10 attempts without checking isChatGenerating", async () => {
+  it.each(["result", "rejection"])("handles a status lookup %s after losing realtime", async (failure) => {
+    if (failure === "result") {
+      mockIsChatGenerating.mockResolvedValue({
+        ok: false,
+        error: { code: "UPSTREAM_HTTP", message: "Run lookup unavailable" },
+      });
+    } else {
+      mockIsChatGenerating.mockRejectedValue(new Error("Run lookup unavailable"));
+    }
     const syncFromDb = vi.fn().mockResolvedValue(false);
     const setIsStreaming = vi.fn();
     const refs = createRefs();
@@ -127,7 +140,7 @@ describe("useStreamWatchdog", () => {
       await vi.advanceTimersByTimeAsync(2000);
     }
 
-    expect(mockIsChatGenerating).not.toHaveBeenCalled();
+    expect(mockIsChatGenerating).toHaveBeenCalled();
     expect(setIsStreaming).toHaveBeenCalledWith(false);
     expect(mockToastError).toHaveBeenCalledWith(
       expect.stringContaining("Connection lost"),
@@ -325,7 +338,7 @@ describe("useStreamWatchdog", () => {
     expect(syncFromDb).toHaveBeenCalledTimes(1);
   });
 
-  it("aborts after 4 no-chunk attempts when no chunks have been received", async () => {
+  it("retains recovery state when a no-chunk status check fails", async () => {
     mockIsChatGenerating.mockResolvedValue({ ok: false, error: "fail" });
     const syncFromDb = vi.fn().mockResolvedValue(false);
     const setIsStreaming = vi.fn();
@@ -354,7 +367,7 @@ describe("useStreamWatchdog", () => {
 
     expect(mockIsChatGenerating).toHaveBeenCalledWith("chat-no-chunks");
     expect(setIsStreaming).toHaveBeenCalledWith(false);
-    expect(mockClearInflightState).toHaveBeenCalledWith("chat-no-chunks");
+    expect(mockClearInflightState).not.toHaveBeenCalled();
   });
 
   it("does not increment noChunkAttempts when pendingRef.current.dispatched is false", async () => {

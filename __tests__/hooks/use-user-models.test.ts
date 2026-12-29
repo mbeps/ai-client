@@ -2,11 +2,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/config/routes";
 import { filterUserModelOptions, useUserModels } from "@/hooks/use-user-models";
+import { AppException } from "@/lib/error/app-exception";
 import { fetchProviderRegistryWithCache } from "@/lib/providers/fetch-provider-registry-with-cache";
 import { getProviderRegistryCachedData } from "@/lib/providers/get-provider-registry-cached-data";
 import { isProviderRegistryCacheFresh } from "@/lib/providers/is-provider-registry-cache-fresh";
 import { providerRegistryCacheStore } from "@/lib/providers/registry-cache-store";
 import { subscribeProviderRegistryCache } from "@/lib/providers/subscribe-provider-registry-cache";
+import { modelListResponseSchema } from "@/schemas/providers/provider-registry";
 
 vi.mock("@/lib/providers/fetch-provider-registry-with-cache", () => ({
   fetchProviderRegistryWithCache: vi.fn(),
@@ -235,6 +237,18 @@ describe("useUserModels hook", () => {
     let subscriberCb: (() => void) | undefined;
     const initialFetched = [
       {
+        userId: "actor-1",
+        createdAt: new Date("2026-01-01T12:00:00Z"),
+        updatedAt: new Date("2026-01-01T12:00:00Z"),
+        reasoningEffortFormat: "none",
+        modelOptions: null,
+        isManuallyAdded: false,
+        contextWindow: 4096,
+        embeddingDimensions: null,
+        capTools: false,
+        capVision: false,
+        capReasoning: false,
+        capStructuredOutput: false,
         id: "m-1",
         modelId: "gpt-4o",
         label: "GPT-4o",
@@ -348,6 +362,23 @@ describe("useUserModels hook", () => {
     expect(nonErrResult.current.isLoading).toBe(false);
   });
 
+  it("keeps structured error details after the registry retry fails", async () => {
+    vi.mocked(getProviderRegistryCachedData).mockReturnValue([]);
+    vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(false);
+    vi.mocked(subscribeProviderRegistryCache).mockReturnValue(() => {});
+    const error = { code: "UNAUTHORIZED", message: "Unauthorized" } as const;
+    vi.mocked(fetchProviderRegistryWithCache)
+      .mockRejectedValueOnce(new AppException(error))
+      .mockRejectedValueOnce(new AppException(error));
+
+    const { result } = renderHook(() => useUserModels("chat"));
+
+    await waitFor(() => {
+      expect(result.current.errorDetails).toEqual(error);
+    });
+    expect(result.current.isLoading).toBe(false);
+  });
+
   it("falls back to an empty cached-length when the models cache is undefined", async () => {
     vi.mocked(getProviderRegistryCachedData).mockReturnValue(undefined);
     vi.mocked(isProviderRegistryCacheFresh).mockReturnValue(true);
@@ -386,7 +417,15 @@ describe("useUserModels hook", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify([
-          { id: "m-1", createdAt: createdAtIso, updatedAt: updatedAtIso },
+          {
+            id: "m-1", createdAt: createdAtIso, updatedAt: updatedAtIso,
+            providerId: "provider-1", userId: "actor-1", modelId: "model-1",
+            label: "Model 1", modelType: "chat", contextWindow: 4096,
+            embeddingDimensions: null, capTools: false, capVision: false,
+            capReasoning: false, capStructuredOutput: false, reasoningEffortFormat: "none",
+            modelOptions: null, isManuallyAdded: false, isEnabled: true,
+            providerName: "Provider 1", providerIsEnabled: true,
+          },
         ]),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -407,6 +446,42 @@ describe("useUserModels hook", () => {
       }),
     );
     await expect(capturedFetcher!()).rejects.toThrow("Unauthorized");
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Unavailable", code: "INTERNAL", ref: "abcd1234" }), { status: 500 }),
+    );
+    await expect(capturedFetcher!()).rejects.toMatchObject({
+      error: { code: "INTERNAL", ref: "abcd1234" },
+    });
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "bad-row" }]), { status: 200 }));
+    await expect(capturedFetcher!()).rejects.toThrow("Invalid model list response");
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Invalid model filter", code: "INVALID_INPUT" }), {
+        status: 400,
+      }),
+    );
+    await expect(capturedFetcher!()).rejects.toMatchObject({
+      error: { code: "INVALID_INPUT", message: "Invalid model filter" },
+    });
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Private details", code: "INTERNAL" }), {
+        status: 500,
+      }),
+    );
+    await expect(capturedFetcher!()).rejects.toThrow("Failed to load models");
+
+    const parserFailure = new Error("Model response decoder unavailable");
+    const parse = vi.spyOn(modelListResponseSchema, "parse").mockImplementationOnce(() => {
+      throw parserFailure;
+    });
+    fetchSpy.mockResolvedValueOnce(new Response("[]", { status: 200 }));
+    try {
+      await expect(capturedFetcher!()).rejects.toBe(parserFailure);
+    } finally {
+      parse.mockRestore();
+    }
 
     // Non-OK response with unparseable body falls back to default message
     fetchSpy.mockResolvedValueOnce(new Response("boom", { status: 500 }));

@@ -8,18 +8,15 @@ const log = getLogger(["app", "chat", "abort"]);
 /**
  * Aborts an active chat generation stream immediately and broadcasts cancellation.
  * 1. Aborts in-memory AbortController in Node.js (< 1ms).
- * 2. Emits finish event over Inngest Realtime so all connected browsers close streaming UI.
+ * 2. Emits finish over Realtime only when this process confirms the abort.
  * 3. Sends `chat/response.cancel` event to Inngest to trigger durable function cancellation.
  *
  * @param chatId Chat identifier being aborted.
  * @param userId User identifier for scoped cancellation.
- * @returns Whether an active stream was aborted locally in memory.
+ * @returns Local cancellation confirmation and remote dispatch acknowledgement.
  * @author Maruf Bepary
  */
-export async function abortChatStream(
-  chatId: string,
-  userId: string,
-): Promise<boolean> {
+export async function abortChatStream(chatId: string, userId: string) {
   // Capture initiator before abort() deletes the entry so Inngest cancelOn matches
   // even when a chat owner or editor stops a collaborator's active run.
   const cancelUserId = chatAbortRegistry.getInitiatorUserId(chatId) ?? userId;
@@ -29,10 +26,12 @@ export async function abortChatStream(
 
   // 2. Publish finish event to Realtime and send Inngest cancel event in parallel
   const [realtimeRes, inngestRes] = await Promise.allSettled([
-    inngest.realtime.publish(chatChannel({ chatId }).stream, {
-      type: "finish",
-      finishReason: "stop",
-    }),
+    abortedLocally
+      ? inngest.realtime.publish(chatChannel({ chatId }).stream, {
+          type: "finish",
+          finishReason: "stop",
+        })
+      : Promise.resolve(),
     inngest.send({
       name: "chat/response.cancel",
       data: { chatId, userId: cancelUserId },
@@ -57,5 +56,8 @@ export async function abortChatStream(
     });
   }
 
-  return abortedLocally;
+  return {
+    abortedLocally,
+    cancelDispatched: inngestRes.status === "fulfilled",
+  };
 }

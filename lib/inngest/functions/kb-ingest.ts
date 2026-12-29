@@ -2,25 +2,37 @@ import { and, eq, inArray } from "drizzle-orm";
 import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { kbDocument } from "@/drizzle/schemas/kb-document-schema";
-import { toAppError } from "@/lib/error/to-app-error";
 import { inngest } from "@/lib/inngest/client";
 import { getLogger } from "@/lib/logger";
 import {
   ingestDocumentExtractStage,
   ingestDocumentFinalizeStage,
-  NON_RETRIABLE_INGEST_CODES,
   syncKnowledgebaseIndexStatus,
 } from "@/lib/rag/ingest";
 
 const log = getLogger(["app", "inngest", "kb", "ingest"]);
 
-/** Rethrows an error as a `NonRetriableError` if it is not eligible for retry. */
-function rethrowNonRetriable(err: unknown): never {
-  const appErr = toAppError(err);
-  if (NON_RETRIABLE_INGEST_CODES.has(appErr.code)) {
-    throw new NonRetriableError(appErr.message, { cause: err });
+const INGEST_RETRIES = 2;
+
+function unwrapStage<T>(
+  result:
+    | { ok: true; value: T }
+    | {
+        ok: false;
+        error: { kind: "retryable" | "permanent"; message: string };
+      },
+): T {
+  if (result.ok) return result.value;
+  const kind = result.error.kind;
+  switch (kind) {
+    case "permanent":
+      throw new NonRetriableError(result.error.message);
+    case "retryable":
+      throw new Error(result.error.message);
+    default:
+      kind satisfies never;
+      throw new Error("Unhandled ingestion stage outcome");
   }
-  throw err;
 }
 
 /**
@@ -35,7 +47,7 @@ export const ingestKbDocumentFunction = inngest.createFunction(
     id: "ingest-kb-document",
     singleton: { key: "event.data.documentId", mode: "skip" },
     concurrency: [{ key: "event.data.userId", limit: 3 }],
-    retries: 2,
+    retries: INGEST_RETRIES,
     cancelOn: [
       {
         event: "knowledgebase/document.cancel",
@@ -52,8 +64,7 @@ export const ingestKbDocumentFunction = inngest.createFunction(
         kbId?: string;
       };
       if (documentId) {
-        const errorMessage =
-          event.data.error?.message || "Document ingestion failed.";
+        const errorMessage = "Document ingestion failed. Please try again.";
         await db
           .update(kbDocument)
           .set({
@@ -76,7 +87,7 @@ export const ingestKbDocumentFunction = inngest.createFunction(
   },
   async ({ event, step, attempt }) => {
     const { documentId, userId, kbId } = event.data;
-    const markFailedOnRetriableError = (attempt ?? 0) >= 2;
+    const markFailedOnRetriableError = (attempt ?? 0) >= INGEST_RETRIES;
 
     const stage = await step.run("extract-and-embed", async () => {
       log.info("Starting extract-and-embed for document {documentId}", {
@@ -84,13 +95,11 @@ export const ingestKbDocumentFunction = inngest.createFunction(
         userId,
       });
 
-      try {
-        return await ingestDocumentExtractStage(documentId, userId, {
+      return unwrapStage(
+        await ingestDocumentExtractStage(documentId, userId, {
           markFailedOnRetriableError,
-        });
-      } catch (err) {
-        rethrowNonRetriable(err);
-      }
+        }),
+      );
     });
 
     if (stage.deleted) {
@@ -105,20 +114,12 @@ export const ingestKbDocumentFunction = inngest.createFunction(
           { documentId, userId },
         );
 
-        let result: { deleted: boolean };
-        try {
-          result = await ingestDocumentFinalizeStage(
-            documentId,
-            userId,
-            stage,
-            {
-              markFailedOnRetriableError,
-              kbId,
-            },
-          );
-        } catch (err) {
-          rethrowNonRetriable(err);
-        }
+        const result = unwrapStage(
+          await ingestDocumentFinalizeStage(documentId, userId, stage, {
+            markFailedOnRetriableError,
+            kbId,
+          }),
+        );
 
         log.info("Completed durable ingestion for document {documentId}", {
           documentId,
@@ -131,6 +132,11 @@ export const ingestKbDocumentFunction = inngest.createFunction(
     if (finalizeResult?.deleted) {
       return { success: true, documentId, deleted: true };
     }
+
+    // Retry reconciliation independently; never re-run successful indexing.
+    await step.run("reconcile-knowledgebase-status", () =>
+      syncKnowledgebaseIndexStatus(kbId),
+    );
 
     return { success: true, documentId };
   },

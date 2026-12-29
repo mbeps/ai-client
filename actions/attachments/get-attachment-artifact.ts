@@ -5,6 +5,7 @@ import { isDelimitedSpreadsheet } from "@/lib/artifacts/is-delimited-spreadsheet
 import { normaliseDelimitedSheet } from "@/lib/artifacts/normalise-delimited-sheet";
 import { requireUserAttachment } from "@/lib/attachments/attachment-auth";
 import { getExtension } from "@/lib/attachments/get-extension";
+import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
@@ -16,10 +17,7 @@ import {
   assertZipBufferWithinBounds,
   MAX_ZIP_ENTRIES,
 } from "@/lib/utils/zip-bounds";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { ArtifactSheet } from "@/types/artifact/artifact-sheet";
-import type { CommonError } from "@/types/error/common-error";
-import type { Result } from "@/types/result";
 
 const SPREADSHEET_EXTS = new Set([
   ".xlsx",
@@ -270,92 +268,105 @@ function formatTextArtifactContent(
  * @returns Result wrapping normalised ArtifactData object for rendering in ArtifactPanel.
  * @author Maruf Bepary
  */
-export const getAttachmentArtifact = defineAction(
-  async (id: string): Promise<Result<ArtifactData, CommonError>> => {
-    try {
-      const { attachment: row } = await requireUserAttachment(id);
-      const ext = getExtension(row.name);
-      const mime = (row.mimeType || "").toLowerCase();
+export const getAttachmentArtifact = defineAction(async (id: string) => {
+  const session = await requireSession();
+  const authorized = await requireUserAttachment(session.user.id, id);
+  if (!authorized.ok) return authorized;
+  const { attachment: row } = authorized.value;
+  try {
+    const ext = getExtension(row.name);
+    const mime = (row.mimeType || "").toLowerCase();
 
-      if (isBinaryFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "markdown",
-          title: row.name,
-          content: formatBinaryArtifactContent(row.name, ext),
-        });
-      }
-
-      const buffer = await downloadObject(row.key, {
-        maxBytes: 10 * 1024 * 1024,
-      });
-
-      // Check `.ui.json` before generic JSON handling so saved UI artifacts render interactively.
-      if (row.name.toLowerCase().endsWith(".ui.json")) {
-        return ok({
-          id: row.id,
-          type: "ui",
-          title: row.name,
-          content: buffer.toString("utf-8"),
-        });
-      }
-
-      if (isSpreadsheetFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "spreadsheet",
-          title: row.name,
-          content: parseSpreadsheetContent(
-            buffer,
-            isDelimitedSpreadsheet(ext, mime),
-          ),
-        });
-      }
-
-      if (isHtmlFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "html",
-          title: row.name,
-          content: buffer.toString("utf-8"),
-        });
-      }
-
-      if (isMermaidFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "mermaid",
-          title: row.name,
-          content: buffer.toString("utf-8"),
-        });
-      }
-
-      if (isImageFile(ext, mime)) {
-        return ok({
-          id: row.id,
-          type: "markdown",
-          title: row.name,
-          content: formatImageArtifactContent(row.name, ext, mime, buffer),
-        });
-      }
-
+    if (isBinaryFile(ext, mime)) {
       return ok({
         id: row.id,
-        type: "markdown",
+        type: "markdown" as const,
         title: row.name,
-        content: formatTextArtifactContent(ext, mime, buffer),
+        content: formatBinaryArtifactContent(row.name, ext),
       });
-    } catch (err) {
-      if (err instanceof AppException) {
-        return fail(err.error);
-      }
-      if ((err as { name?: string } | null)?.name === "NoSuchKey") {
+    }
+
+    const buffer = await downloadObject(row.key, {
+      maxBytes: 10 * 1024 * 1024,
+    });
+
+    // Check `.ui.json` before generic JSON handling so saved UI artifacts render interactively.
+    if (row.name.toLowerCase().endsWith(".ui.json")) {
+      return ok({
+        id: row.id,
+        type: "ui" as const,
+        title: row.name,
+        content: buffer.toString("utf-8"),
+      });
+    }
+
+    if (isSpreadsheetFile(ext, mime)) {
+      return ok({
+        id: row.id,
+        type: "spreadsheet" as const,
+        title: row.name,
+        content: parseSpreadsheetContent(
+          buffer,
+          isDelimitedSpreadsheet(ext, mime),
+        ),
+      });
+    }
+
+    if (isHtmlFile(ext, mime)) {
+      return ok({
+        id: row.id,
+        type: "html" as const,
+        title: row.name,
+        content: buffer.toString("utf-8"),
+      });
+    }
+
+    if (isMermaidFile(ext, mime)) {
+      return ok({
+        id: row.id,
+        type: "mermaid" as const,
+        title: row.name,
+        content: buffer.toString("utf-8"),
+      });
+    }
+
+    if (isImageFile(ext, mime)) {
+      return ok({
+        id: row.id,
+        type: "markdown" as const,
+        title: row.name,
+        content: formatImageArtifactContent(row.name, ext, mime, buffer),
+      });
+    }
+
+    return ok({
+      id: row.id,
+      type: "markdown" as const,
+      title: row.name,
+      content: formatTextArtifactContent(ext, mime, buffer),
+    });
+  } catch (err) {
+    if (err instanceof AppException) {
+      const { code } = err.error;
+      if (code === ERROR_CODE.FILE_TOO_LARGE) {
         return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Attachment file not found",
+          code,
+          message: "Attachment exceeds the preview size limit",
         });
       }
-      throw err;
+      if (
+        code === ERROR_CODE.INVALID_ARTIFACT_FORMAT ||
+        code === ERROR_CODE.INVALID_INPUT
+      ) {
+        return fail({ code, message: err.error.message });
+      }
     }
-  },
-);
+    if ((err as { name?: string } | null)?.name === "NoSuchKey") {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Attachment file not found",
+      });
+    }
+    throw err;
+  }
+});

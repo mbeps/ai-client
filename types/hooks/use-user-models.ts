@@ -1,3 +1,4 @@
+import type { AppError } from "@/types/error/app-error";
 import type { AiModelWithProvider } from "@/types/provider/ai-model-with-provider";
 import type { ReasoningEffortFormat } from "@/types/schemas/providers/provider-registry";
 
@@ -35,6 +36,7 @@ export type UseUserModelsResult = {
   rawModels: AiModelWithProvider[];
   isLoading: boolean;
   error: string | null;
+  errorDetails: AppError | null;
   isStale: boolean;
   refresh: () => Promise<void>;
   invalidate: () => void;

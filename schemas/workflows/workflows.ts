@@ -9,6 +9,7 @@ import { modelIdField } from "@/schemas/shared-fields";
  */
 export const translateRequestSchema = z
   .object({
+    requestId: z.uuid().optional(),
     text: z.string().max(5000).optional(),
     sourceLanguage: z.string().min(1).max(50),
     targetLanguage: z.string().min(1).max(50),

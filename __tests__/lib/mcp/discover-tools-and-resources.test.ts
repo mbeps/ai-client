@@ -20,6 +20,17 @@ describe("discoverToolsAndResources", () => {
     withTimeoutMock.mockImplementation((promise: any) => promise);
   });
 
+  it("propagates a transient failure during prompt-only discovery", async () => {
+    const failure = new Error("Connection lost");
+    withMcpServerMock.mockImplementation(async (_config, callback) =>
+      callback({ listPrompts: vi.fn().mockRejectedValue(failure) }),
+    );
+
+    await expect(
+      discoverServerPromptsOnly({ id: "s1", name: "Server" } as any),
+    ).rejects.toBe(failure);
+  });
+
   it("discovers tools, resources, resource templates, and prompts successfully", async () => {
     const client = {
       listTools: vi

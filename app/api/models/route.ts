@@ -1,26 +1,62 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
-import { listModels } from "@/actions/models/list-models";
+import { readRequestSession } from "@/lib/auth/read-request-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
+import { listModelsForUser } from "@/lib/providers/list-models-for-user";
+import {
+  isUserStorageFull,
+  STORAGE_LIMIT_MESSAGE,
+} from "@/lib/storage/storage-quota";
 
-/**
- * Serves the authenticated user's AI models over a parallel HTTP GET endpoint
- * so initial model loading is not queued behind Next.js's sequential Server
- * Action FIFO queue. Reuses `listModels` for auth, validation, and querying.
- *
- * @author Maruf Bepary
- */
+const headers = { "Cache-Control": "no-store" };
+
+function failure(
+  status: number,
+  error: {
+    code: string;
+    message: string;
+    ref?: string;
+  },
+) {
+  return NextResponse.json(
+    { error: error.message, code: error.code, ref: error.ref },
+    { status, headers },
+  );
+}
+
+/** Loads the registry without queuing behind Server Actions. */
 export async function GET(): Promise<NextResponse> {
-  const res = await listModels({});
-  if (!res.ok) {
-    const status = res.error.code === ERROR_CODE.UNAUTHORIZED ? 401 : 500;
-    return NextResponse.json(
-      { error: res.error.message, code: res.error.code },
-      { status, headers: { "Cache-Control": "no-store" } },
+  const session = await readRequestSession();
+  if (!session.ok) {
+    return failure(
+      session.error.code === ERROR_CODE.UNAUTHORIZED ? 401 : 500,
+      session.error,
     );
   }
+  const userId = session.value.user.id;
+  try {
+    if (await isUserStorageFull(userId)) {
+      return failure(507, {
+        code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
+        message: STORAGE_LIMIT_MESSAGE,
+      });
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    return failure(500, maskInternalError("check model listing quota"));
+  }
 
-  return NextResponse.json(res.value, {
-    status: 200,
-    headers: { "Cache-Control": "no-store" },
-  });
+  const result = await listModelsForUser(userId);
+  if (result.ok) return NextResponse.json(result.value, { headers });
+  const code = result.error.code;
+  switch (code) {
+    case ERROR_CODE.INVALID_INPUT:
+      return failure(400, result.error);
+    case ERROR_CODE.INTERNAL:
+      return failure(500, result.error);
+    default:
+      code satisfies never;
+      throw new Error("Unhandled model listing failure");
+  }
 }

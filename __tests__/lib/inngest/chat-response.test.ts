@@ -2464,6 +2464,10 @@ describe("generateChatResponse Inngest Function", () => {
     });
 
     it("counts compactionSummary tokens against context budget for auto-compaction trigger", async () => {
+      vi.mocked(compactChatThread).mockResolvedValueOnce({
+        ok: false,
+        error: { code: "UPSTREAM_HTTP", message: "Provider unavailable" },
+      });
       mockResolveProvider.mockResolvedValueOnce({
         modelId: "small-window-model",
         modelRow: {
@@ -2544,7 +2548,7 @@ describe("generateChatResponse Inngest Function", () => {
       // Auto-compaction was attempted (and in this unit test without mocked db/generateText,
       // fell back gracefully to truncation with warning log)
       expect(mockLog.warn).toHaveBeenCalledWith(
-        "Auto-compaction failed, falling back to truncation: {error}",
+        "Auto-compaction unavailable; falling back to truncation ({code})",
         expect.any(Object),
       );
       // And prepareChatMessages trimmed history within (maxContextTokens - summaryTokens)
@@ -2554,13 +2558,13 @@ describe("generateChatResponse Inngest Function", () => {
     });
 
     it("updates compactionSummary and emits compacted when auto-compaction succeeds", async () => {
-      vi.mocked(compactChatThread).mockResolvedValueOnce({
+      vi.mocked(compactChatThread).mockResolvedValueOnce({ ok: true, value: {
         message: { id: "cp-new" } as any,
         compactedCount: 3,
         originalTokens: 100,
         compactedTokens: 10,
         summary: "Fresh compacted summary",
-      });
+      } });
 
       mockResolveProvider.mockResolvedValueOnce({
         modelId: "small-window-model",
@@ -2644,8 +2648,18 @@ describe("generateChatResponse Inngest Function", () => {
       );
     });
 
-    it("logs stringified error when auto-compaction throws a non-Error value", async () => {
-      vi.mocked(compactChatThread).mockRejectedValueOnce("string-compaction-err");
+    it.each([
+      { code: "UPSTREAM_HTTP", fallback: true },
+      { code: "INVALID_INPUT", fallback: true },
+      { code: "CONFLICT", fallback: false },
+      { code: "INTERNAL", fallback: false },
+      { code: "UNKNOWN_OUTCOME", fallback: false },
+    ] as const)("handles the auto-compaction failure $code", async ({ code, fallback }) => {
+      const failure = { ok: false, error: { code, message: "Compaction failed" } };
+      // Exercise the runtime guard if a collaborator violates the typed contract.
+      vi.mocked(compactChatThread).mockResolvedValueOnce(
+        failure as Awaited<ReturnType<typeof compactChatThread>>,
+      );
 
       mockResolveProvider.mockResolvedValueOnce({
         modelId: "small-window-model",
@@ -2673,7 +2687,7 @@ describe("generateChatResponse Inngest Function", () => {
         { id: "u-2", role: "user", content: "Latest", attachments: [], metadata: null },
       ]);
 
-      mockStreamText.mockReturnValueOnce({
+      if (fallback) mockStreamText.mockReturnValueOnce({
         stream: (async function* () {
           yield { type: "text-delta", text: "Ok" };
         })(),
@@ -2681,7 +2695,7 @@ describe("generateChatResponse Inngest Function", () => {
       });
 
       const fn = (generateChatResponse as any).fn;
-      await fn({
+      const generation = fn({
         event: {
           data: {
             chatId: "chat-compact-non-err",
@@ -2692,9 +2706,21 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
+      if (code === "UNKNOWN_OUTCOME") {
+        await expect(generation).rejects.toThrow("Unhandled compaction failure");
+        return;
+      }
+      if (!fallback) {
+        await expect(generation).rejects.toMatchObject({
+          error: { code, message: "Compaction failed" },
+        });
+        return;
+      }
+
+      await generation;
       expect(mockLog.warn).toHaveBeenCalledWith(
-        "Auto-compaction failed, falling back to truncation: {error}",
-        { error: "string-compaction-err" },
+        "Auto-compaction unavailable; falling back to truncation ({code})",
+        { code },
       );
     });
 
@@ -2751,7 +2777,7 @@ describe("generateChatResponse Inngest Function", () => {
 
       expect(mockStreamText).not.toHaveBeenCalled();
       expect(mockLog.warn).not.toHaveBeenCalledWith(
-        "Auto-compaction failed, falling back to truncation: {error}",
+        "Auto-compaction unavailable; falling back to truncation ({code})",
         expect.anything(),
       );
       expect(inngest.realtime.publish).not.toHaveBeenCalledWith(

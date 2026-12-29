@@ -176,7 +176,7 @@ describe("deleteObjects", () => {
 
     await expect(
       deleteObjects(["ok-1", "err-1", "err-2", "ok-2"], 2),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ deleted: ["ok-1", "ok-2"], failed: ["err-1", "err-2"] });
     expect(mockSend).toHaveBeenCalledTimes(4);
   });
 });

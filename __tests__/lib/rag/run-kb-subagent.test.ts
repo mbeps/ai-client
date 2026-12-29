@@ -117,7 +117,7 @@ describe("runKbSubagent", () => {
   };
 
   it("returns fast-path results without calling LLM when model is not provided", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     const result = await runKbSubagent({
@@ -133,8 +133,26 @@ describe("runKbSubagent", () => {
     expect(mockGenerateText).not.toHaveBeenCalled();
   });
 
+  it("does not start synthesis when initial hybrid search fails", async () => {
+    mockHybridSearch.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Search unavailable" },
+    });
+    mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
+
+    await expect(runKbSubagent({
+      query: "architecture",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: undefined,
+    })).rejects.toMatchObject({
+      error: { code: "INTERNAL", message: "Search unavailable" },
+    });
+    expect(mockGenerateText).not.toHaveBeenCalled();
+  });
+
   it("handles multi-targetKbIds array in fast-path and subagent calls", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     const result = await runKbSubagent({
@@ -157,7 +175,7 @@ describe("runKbSubagent", () => {
   });
 
   it("returns fast-path results when both initial hits and catalog are empty", async () => {
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce({ documents: [], relations: [] });
 
     const result = await runKbSubagent({
@@ -173,7 +191,7 @@ describe("runKbSubagent", () => {
   });
 
   it("handles exploreKbGraph prefetch failure gracefully", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockRejectedValueOnce(new Error("DB connection error"));
 
     const result = await runKbSubagent({
@@ -187,7 +205,7 @@ describe("runKbSubagent", () => {
   });
 
   it("executes generateText with tools and returns synthesized answer and citations", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     mockGenerateText.mockImplementationOnce(async ({ tools, prompt }) => {
@@ -199,7 +217,7 @@ describe("runKbSubagent", () => {
       await (tools.explore_kb_graph as any).execute({});
 
       // Simulate subagent calling search_kb_chunks with a duplicate hit + new hit
-      mockHybridSearch.mockResolvedValueOnce([
+      mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [
         sampleInitialHits[0], // Duplicate hit to test collectedCitations.has(key)
         {
           content: "Second search hit",
@@ -208,12 +226,27 @@ describe("runKbSubagent", () => {
           documentName: "DocTwo.md",
           kbId: "kb-1",
         },
-      ]);
-      await (tools.search_kb_chunks as any).execute({
+      ], degraded: true } });
+      const searchResult = await (tools.search_kb_chunks as any).execute({
         query: "design",
         documentIds: ["doc-2"],
         limit: 3,
       });
+
+      expect(searchResult).toMatchObject({
+        degraded: true,
+        chunks: expect.arrayContaining([
+          expect.objectContaining({ content: "Second search hit" }),
+        ]),
+      });
+
+      mockHybridSearch.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Search unavailable" },
+      });
+      await expect(
+        tools.search_kb_chunks.execute({ query: "follow-up" }),
+      ).resolves.toEqual({ code: "INTERNAL", error: "Search unavailable" });
 
       return {
         text: "Synthesized answer based on DocOne and DocTwo.",
@@ -247,7 +280,7 @@ describe("runKbSubagent", () => {
   });
 
   it("handles empty initialHits when catalog has documents, formatting prompt with None available", async () => {
-    mockHybridSearch.mockResolvedValueOnce([]); // No initial hits
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } }); // No initial hits
     mockExploreKbGraph.mockResolvedValueOnce({
       documents: sampleCatalog.documents,
       relations: [], // Empty relations
@@ -258,7 +291,7 @@ describe("runKbSubagent", () => {
       expect(prompt).toContain("DOCUMENT RELATIONSHIPS:\nNone available.");
 
       // Test search_kb_chunks with default limit
-      mockHybridSearch.mockResolvedValueOnce([]);
+      mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
       await (tools.search_kb_chunks as any).execute({ query: "keyword" });
 
       return {
@@ -277,13 +310,13 @@ describe("runKbSubagent", () => {
   });
 
   it("handles read_kb_document within budget and retrieves chunks with metadata", async () => {
-    mockHybridSearch.mockResolvedValueOnce([
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [
       {
         content: "Minimal hit",
         documentId: "doc-1",
         documentName: "DocOne.md",
       },
-    ]);
+    ], degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     mockGetDocumentChunksByRange.mockResolvedValueOnce([
@@ -323,7 +356,7 @@ describe("runKbSubagent", () => {
   });
 
   it("handles read_kb_document when exceeding context budget and returns outline fallback", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce({
       documents: [
         {
@@ -364,7 +397,7 @@ describe("runKbSubagent", () => {
   });
 
   it("handles read_kb_document for unknown document ID", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     mockDb.select.mockImplementationOnce(() => ({
@@ -396,7 +429,7 @@ describe("runKbSubagent", () => {
   });
 
   it("catches generateText failure and returns collected citations without throwing", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     mockGenerateText.mockRejectedValueOnce(new Error("LLM provider timeout"));
@@ -414,7 +447,7 @@ describe("runKbSubagent", () => {
   });
 
   it("queries db for document in read_kb_document if not present in initial catalog and defaults metadata", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce({ documents: [], relations: [] });
 
     mockDb.select.mockImplementationOnce(() => ({
@@ -461,7 +494,7 @@ describe("runKbSubagent", () => {
   });
 
   it("falls back to readS3DocumentChunksByRange in hybrid mode when Qdrant returns empty chunks", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
     mockGetDocumentChunksByRange.mockResolvedValueOnce([]);
     mockDb.select.mockImplementationOnce(() => ({
@@ -697,7 +730,7 @@ describe("runKbSubagent", () => {
   });
 
   it("in hybrid mode falls back to window TOC when oversized doc has empty tableOfContents", async () => {
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce({
       documents: [
         {
@@ -895,7 +928,7 @@ describe("runKbSubagent", () => {
 
     // 3. hybrid mode: Qdrant returns [] and S3 meta is missing -> returns empty chunks cleanly
     mockEnv.RAG_MODE = "hybrid";
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
     mockGetDocumentChunksByRange.mockResolvedValueOnce([]);
     mockDb.select.mockImplementationOnce(() => ({
@@ -960,7 +993,7 @@ describe("runKbSubagent", () => {
       ],
       relations: [],
     });
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     const controller = new AbortController();
     controller.abort();
     const abortErr = new Error("Aborted");
@@ -995,7 +1028,7 @@ describe("runKbSubagent", () => {
       ],
       relations: [],
     });
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     mockGenerateText.mockImplementationOnce(async ({ tools }: any) => {
       const readRes = await tools.read_kb_document.execute({
         documentId: "doc-1",
@@ -1019,7 +1052,7 @@ describe("runKbSubagent", () => {
   it("filters foreign KB IDs unconditionally in hybrid mode before prefetching", async () => {
     mockEnv.RAG_MODE = "hybrid";
     mockFilterAccessibleKbIds.mockResolvedValueOnce(["kb-owned"]);
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
 
     const res = await runKbSubagent({
@@ -1072,7 +1105,7 @@ describe("runKbSubagent", () => {
 
   it("forwards pre-authorized kbIds to exploreKbGraph without userId inside the explore_kb_graph tool", async () => {
     mockEnv.RAG_MODE = "hybrid";
-    mockHybridSearch.mockResolvedValueOnce(sampleInitialHits);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph
       .mockResolvedValueOnce(sampleCatalog)
       .mockResolvedValueOnce({ documents: [], relations: [] });
@@ -1099,7 +1132,7 @@ describe("runKbSubagent", () => {
 
   it("refunds usedTokens on chunk load error and keys relatedDocMap by doc IDs", async () => {
     mockEnv.RAG_MODE = "hybrid";
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce({
       documents: [
         {

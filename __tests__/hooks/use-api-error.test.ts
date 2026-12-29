@@ -209,9 +209,29 @@ describe("useApiError hook", () => {
     const { result } = renderHook(() => useApiError());
     const err = { code: "SOME_UNKNOWN_CODE", message: "Unknown problem" };
     expect(result.current.handleApiError(err, "Fallback message")).toBe(false);
-    expect(toast.error).toHaveBeenCalledWith("Fallback message", {
-      description: "Unknown problem",
-    });
+    expect(toast.error).toHaveBeenCalledWith("Fallback message");
+  });
+
+  it("does not toast an untrusted wire message without a fallback", () => {
+    const { result } = renderHook(() => useApiError());
+
+    expect(result.current.handleApiError({
+      code: "UNKNOWN_CODE",
+      message: "Untrusted wire message",
+    })).toBe(false);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ref: "abcd1234", message: "Please try again", shown: "Please try again (Ref: abcd1234)" },
+    { ref: "abcd1234", message: "Failure abcd1234", shown: "Failure abcd1234" },
+    { ref: "invalid", message: "Please try again", shown: "Please try again" },
+    { ref: undefined, message: "Please try again", shown: "Please try again" },
+  ])("only appends a valid internal reference once: $ref / $message", ({ ref, message, shown }) => {
+    const { result } = renderHook(() => useApiError());
+
+    expect(result.current.handleApiError({ code: ERROR_CODE.INTERNAL, message, ref }, "Request failed")).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith("Request failed", { description: shown });
   });
 
   it("handles plain AppError result objects with dynamic code handlers", () => {

@@ -1,5 +1,4 @@
 import type { AppError } from "@/types/error/app-error";
-import type { CommonError } from "@/types/error/common-error";
 
 /**
  * Exception class used exclusively for unwinding internal boundaries (e.g. database transactions)
@@ -7,14 +6,14 @@ import type { CommonError } from "@/types/error/common-error";
  *
  * @author Maruf Bepary
  */
-export class AppException<E extends AppError = CommonError> extends Error {
-  readonly error: E;
+export class AppException extends Error {
+  readonly error: AppError;
 
-  get code(): string {
+  get code(): AppError["code"] {
     return this.error.code;
   }
 
-  constructor(error: E) {
+  constructor(error: AppError) {
     super(error.message);
     this.name = "AppException";
     this.error = error;

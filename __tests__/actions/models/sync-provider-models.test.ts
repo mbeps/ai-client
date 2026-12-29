@@ -182,7 +182,7 @@ describe("syncProviderModels action", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
-      expect(result.error.message).toBe("Network timeout");
+      expect(result.error.message).toBe("Failed to fetch models from provider");
     }
 
     expect(chainable.delete).not.toHaveBeenCalled();
@@ -338,7 +338,7 @@ describe("syncProviderModels action", () => {
     if (!result.ok) {
       expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
       expect(result.error.message).toBe(
-        "Failed to fetch models from provider: Connection refused",
+        "Failed to fetch models from provider",
       );
     }
 
@@ -705,21 +705,24 @@ describe("syncProviderModels action", () => {
     vi.unstubAllGlobals();
   });
 
-  it("rejects non-array payload.data with UPSTREAM_HTTP instead of wiping models", async () => {
+  it.each([JSON.stringify({ data: "not-an-array" }), "{"])("rejects invalid models payload %s with UPSTREAM_HTTP", async (body) => {
     chainable.where.mockResolvedValueOnce([
       { id: PROV_ID, baseUrl: "https://api.openai.com/v1" },
     ]);
 
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify(({ data: "not-an-array" })), { status: 200 }))
+      .mockResolvedValueOnce(new Response(body, { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(({ data: [] })), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await syncProviderModels(PROV_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe(ERROR_CODE.UPSTREAM_HTTP);
+      expect(result.error).toMatchObject({
+        code: ERROR_CODE.UPSTREAM_HTTP,
+        message: "Invalid /models response format from provider",
+      });
     }
     vi.unstubAllGlobals();
   });

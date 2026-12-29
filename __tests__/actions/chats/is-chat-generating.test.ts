@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireSession = vi.hoisted(() => vi.fn());
@@ -62,8 +63,7 @@ describe("isChatGenerating server action", () => {
   });
 
   it("returns true for a RUNNING chat job with matching entityId", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
         {
           runId: "run-1",
           type: "chat",
@@ -72,8 +72,7 @@ describe("isChatGenerating server action", () => {
           title: "Chat generation",
           createdAt: new Date().toISOString(),
         },
-      ],
-    });
+      ] });
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: true });
@@ -86,8 +85,7 @@ describe("isChatGenerating server action", () => {
   });
 
   it("returns true for a QUEUED chat job with matching entityId", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
         {
           runId: "run-2",
           type: "chat",
@@ -96,16 +94,14 @@ describe("isChatGenerating server action", () => {
           title: "Chat generation",
           createdAt: new Date().toISOString(),
         },
-      ],
-    });
+      ] });
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: true });
   });
 
   it("returns false for a chat job with a different entityId", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
         {
           runId: "run-3",
           type: "chat",
@@ -114,16 +110,14 @@ describe("isChatGenerating server action", () => {
           title: "Chat generation",
           createdAt: new Date().toISOString(),
         },
-      ],
-    });
+      ] });
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: false });
   });
 
   it("returns false for a non-chat job with matching entityId", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
         {
           runId: "run-4",
           type: "kb-ingest",
@@ -132,48 +126,41 @@ describe("isChatGenerating server action", () => {
           title: "KB ingest",
           createdAt: new Date().toISOString(),
         },
-      ],
-    });
+      ] });
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: false });
   });
 
   it("returns false for an empty jobs list", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [],
-    });
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
 
     const result = await isChatGenerating("chat-123");
     expect(result).toEqual({ ok: true, value: false });
   });
 
-  it("returns false when run service reports offline", async () => {
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [],
-      offline: true,
-      error: "Service unavailable",
-    });
+  it("preserves an unavailable run status", async () => {
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: false, error: { code: "UPSTREAM_HTTP", message: "Service unavailable" } });
 
     const result = await isChatGenerating("chat-123");
-    expect(result).toEqual({ ok: true, value: false });
+    expect(result).toMatchObject({ ok: false, error: { code: "UPSTREAM_HTTP" } });
   });
 
-  it("returns false when requireSession throws an error", async () => {
-    mockRequireSession.mockRejectedValueOnce(new Error("Unauthorized"));
+  it("preserves auth failure when requireSession throws an error", async () => {
+    mockRequireSession.mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
 
     const result = await isChatGenerating("chat-123");
-    expect(result).toEqual({ ok: true, value: false });
+    expect(result).toMatchObject({ ok: false, error: { code: "UNAUTHORIZED" } });
   });
 
-  it("returns false when fetchUserInngestRuns throws an error", async () => {
+  it("masks defects when fetchUserInngestRuns throws an error", async () => {
     mockFetchUserInngestRuns.mockRejectedValueOnce(new Error("Network failure"));
 
     const result = await isChatGenerating("chat-123");
-    expect(result).toEqual({ ok: true, value: false });
+    expect(result).toMatchObject({ ok: false, error: { code: "INTERNAL" } });
   });
 
-  it("returns false without querying registry or Inngest when chat is not owned by user", async () => {
+  it("returns concealed denial without querying registry or Inngest when chat is not owned by user", async () => {
     mockRequireAccess.mockResolvedValueOnce({
       ok: false,
       error: { code: "NOT_FOUND", message: "Not Found" },
@@ -181,7 +168,7 @@ describe("isChatGenerating server action", () => {
     mockChatAbortRegistry.has.mockReturnValueOnce(true);
 
     const result = await isChatGenerating("foreign-chat-123");
-    expect(result).toEqual({ ok: true, value: false });
+    expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(mockChatAbortRegistry.has).not.toHaveBeenCalled();
     expect(mockFetchUserInngestRuns).not.toHaveBeenCalled();
   });

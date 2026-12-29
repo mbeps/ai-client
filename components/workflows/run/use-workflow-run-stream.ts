@@ -16,6 +16,7 @@ import { mapRunRowToWorkflowRun } from "@/components/workflows/run/map-run-row-t
 import { useApiError } from "@/hooks/use-api-error";
 import { useInngestRealtimeMessages } from "@/hooks/use-inngest-realtime-messages";
 import { useRealtimeReconciliation } from "@/hooks/use-realtime-reconciliation";
+import { parseStreamError } from "@/lib/error/parse-stream-error";
 import { workflowRunChannel } from "@/lib/inngest/workflow-run-channel";
 import type { UseWorkflowRunStreamParams } from "@/types/components/workflows/run/use-workflow-run-stream";
 import type {
@@ -134,27 +135,27 @@ function reduceWorkflowStreamEvent(
       toast.success("Workflow run completed");
       break;
     case "error": {
+      const { type: _type, ...failure } = parseStreamError(
+        event,
+        "Workflow run failed",
+      );
       const targetId = event.nodeId ?? activeNodeRef.current;
       if (targetId) {
         setNodeStates((prev) =>
           applyNodeCompleteToNode(prev, targetId, {
             ...prev[targetId],
             status: "failed",
-            errorMessage: event.message,
+            errorMessage: failure.message,
           }),
         );
       }
-      setStreamError(event.message);
+      setStreamError(failure.message);
       setRun((prev) =>
         prev
-          ? { ...prev, status: "failed", errorMessage: event.message }
+          ? { ...prev, status: "failed", errorMessage: failure.message }
           : prev,
       );
-      handleApiError(
-        event.code
-          ? { code: event.code, message: event.message }
-          : new Error(event.message),
-      );
+      handleApiError(failure.code ? failure : new Error(failure.message));
       break;
     }
   }

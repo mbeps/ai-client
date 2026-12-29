@@ -236,9 +236,8 @@ describe("executeStopStream", () => {
     expect(mockPersistMessage).not.toHaveBeenCalled();
   });
 
-  it("logs errors when fetch /api/chat/stop fails or persistMessage fails", async () => {
+  it("preserves the snapshot and does not persist a stop when transport fails", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("network error"));
-    mockPersistMessage.mockRejectedValue(new Error("db error"));
 
     const addMessage = vi.fn();
     const resetStreamingState = vi.fn();
@@ -252,10 +251,43 @@ describe("executeStopStream", () => {
       "Failed to abort chat stream on server",
       { error: expect.any(Error) },
     );
-    expect(mockLogError).toHaveBeenCalledWith(
-      "Failed to persist stopped message",
-      { error: expect.any(Error) },
-    );
+    expect(mockPersistMessage).not.toHaveBeenCalled();
+  });
+
+  it("preserves recoverable state when the stop endpoint returns 503", async () => {
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+    const addMessage = vi.fn();
+    await executeStopStream("chat-1", addMessage, vi.fn(), createRefs({
+      accumulatedTextRef: { current: "partial" },
+    }) as any);
+    expect(mockClearInflightState).not.toHaveBeenCalled();
+    expect(mockPersistMessage).not.toHaveBeenCalled();
+    expect(addMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not clear recoverable state when remote stop is only requested", async () => {
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    const addMessage = vi.fn();
+    const reset = vi.fn();
+    const refs = createRefs({ accumulatedTextRef: { current: "partial" } });
+    await executeStopStream("chat-1", addMessage, reset, refs as any);
+    expect(mockClearInflightState).not.toHaveBeenCalled();
+    expect(mockPersistMessage).not.toHaveBeenCalled();
+    expect(addMessage).not.toHaveBeenCalled();
+    expect(reset).not.toHaveBeenCalled();
+    expect(refs.stoppedRef.current).toBe(false);
+  });
+
+  it("ignores a late stop acknowledgement after the turn changes", async () => {
+    const refs = createRefs({ accumulatedTextRef: { current: "partial" } });
+    const addMessage = vi.fn();
+    global.fetch = vi.fn(async () => {
+      refs.pendingRef.current = { ...refs.pendingRef.current };
+      return new Response(null, { status: 200 });
+    });
+    await executeStopStream("chat-1", addMessage, vi.fn(), refs as any);
+    expect(addMessage).not.toHaveBeenCalled();
+    expect(mockPersistMessage).not.toHaveBeenCalled();
   });
 
   it("logs error when persistMessage returns ok: false", async () => {
@@ -275,7 +307,7 @@ describe("executeStopStream", () => {
 
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      { error: { code: "INTERNAL", message: "Failed to persist" } },
+      { code: "INTERNAL" },
     );
   });
 
@@ -519,6 +551,8 @@ describe("executeStopStream", () => {
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
     expect(mockLogError).not.toHaveBeenCalled();
 
+    // A separate turn can stop again.
+    refs.stoppedRef.current = false;
     // Now test persistMessage ok: false
     mockPersistMessage.mockResolvedValueOnce({
       ok: false,
@@ -528,7 +562,7 @@ describe("executeStopStream", () => {
     await executeStopStream("chat-1", addMessage, resetStreamingState, refs as any);
     expect(mockLogError).toHaveBeenCalledWith(
       "Failed to persist stopped message",
-      { error: expect.objectContaining({ code: "INTERNAL" }) },
+      { code: "INTERNAL" },
     );
   });
 });

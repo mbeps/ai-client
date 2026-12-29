@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockEnv = vi.hoisted(() => ({
@@ -60,7 +61,7 @@ describe("getRagConfig action", () => {
   });
 
   it("returns error when session is missing", async () => {
-    mockRequireSession.mockRejectedValueOnce(new Error("Unauthorized"));
+    mockRequireSession.mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
 
     const result = await getRagConfig();
 

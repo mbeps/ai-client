@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 // ── env must be mocked before any module that reads it ──────────────────────
 vi.mock("@/config/env", () => ({
   env: {
@@ -288,7 +289,7 @@ describe("createChat", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await createChat("My Chat");
     expect(res).toEqual({
       ok: false,
@@ -324,7 +325,7 @@ describe("listChats", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await listChats();
     expect(res).toEqual({
       ok: false,
@@ -403,7 +404,7 @@ describe("deleteChat", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await deleteChat(VALID_UUID);
     expect(res).toEqual({
       ok: false,
@@ -477,7 +478,7 @@ describe("renameChat", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await renameChat(VALID_UUID, "New Title");
     expect(res).toEqual({
       ok: false,
@@ -547,7 +548,7 @@ describe("moveChat", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await moveChat(CHAT_UUID, PROJ_UUID);
     expect(res).toEqual({
       ok: false,
@@ -714,7 +715,7 @@ describe("getChat", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await getChat(CHAT_UUID);
     expect(res).toEqual({
       ok: false,
@@ -786,7 +787,7 @@ describe("persistMessage", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await persistMessage(CHAT_UUID, MSG_DATA);
     expect(res).toEqual({
       ok: false,
@@ -853,7 +854,7 @@ describe("updateCurrentLeaf", () => {
   });
 
   it("returns UNAUTHORIZED when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await updateCurrentLeaf(CHAT_UUID, LEAF_UUID);
     expect(res).toEqual({
       ok: false,

@@ -158,27 +158,28 @@ export const executeTranslationWorkflow = inngest.createFunction(
       }
     };
 
+    // A failed claim is a job failure, not a cancellation. onFailure owns cleanup.
+    const startedRows = await db
+      .update(workflowTranslation)
+      .set({ status: "translating" })
+      .where(
+        and(
+          eq(workflowTranslation.id, translationId),
+          eq(workflowTranslation.status, "pending"),
+        ),
+      )
+      .returning({ id: workflowTranslation.id });
+
+    if (startedRows.length === 0) {
+      return { success: false, cancelled: true, translationId };
+    }
+
     const abortHandle = executionAbortRegistry.register(
       `translation:${translationId}`,
       userId,
     );
 
     try {
-      const startedRows = await db
-        .update(workflowTranslation)
-        .set({ status: "translating" })
-        .where(
-          and(
-            eq(workflowTranslation.id, translationId),
-            ne(workflowTranslation.status, "failed"),
-          ),
-        )
-        .returning({ id: workflowTranslation.id });
-
-      if (startedRows.length === 0) {
-        return { success: false, cancelled: true, translationId };
-      }
-
       await emit({
         type: "start",
         translationId,
@@ -260,18 +261,18 @@ export const executeTranslationWorkflow = inngest.createFunction(
         .where(
           and(
             eq(workflowTranslation.id, translationId),
-            ne(workflowTranslation.status, "failed"),
+            eq(workflowTranslation.status, "translating"),
           ),
         )
         .returning({ id: workflowTranslation.id });
 
-      if (completedRows.length > 0) {
-        await emit({
-          type: "finish",
-          translatedText: finalTranslated,
-        });
+      if (completedRows.length === 0) {
+        return { success: false, cancelled: true, translationId };
       }
-
+      await emit({
+        type: "finish",
+        translatedText: finalTranslated,
+      });
       return { success: true, translationId, translatedText: finalTranslated };
     } catch (error) {
       const appErr = toAppError(error);
@@ -295,7 +296,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
         .where(
           and(
             eq(workflowTranslation.id, translationId),
-            ne(workflowTranslation.status, "failed"),
+            eq(workflowTranslation.status, "translating"),
           ),
         )
         .returning({ id: workflowTranslation.id });
@@ -303,8 +304,7 @@ export const executeTranslationWorkflow = inngest.createFunction(
       if (failedRows.length > 0) {
         await emit({
           type: "error",
-          message: errorMessage,
-          code: appErr.code,
+          ...appErr,
         });
         throw error;
       }

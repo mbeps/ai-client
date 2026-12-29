@@ -70,7 +70,7 @@ export function registerKnowledgebaseTool(
         if (env.RAG_MODE === "vector") {
           const kbTarget =
             targetKbIds.length === 1 ? targetKbIds[0] : targetKbIds;
-          const hits = await hybridSearch(
+          const result = await hybridSearch(
             kbTarget,
             normalizedQuery,
             userId,
@@ -80,11 +80,20 @@ export function registerKnowledgebaseTool(
             subagentConfig?.trustedConfigKbIds,
           );
 
+          if (!result.ok) {
+            return {
+              success: false,
+              error: result.error.message,
+              code: result.error.code,
+            };
+          }
+          const { hits, degraded } = result.value;
           if (hits.length === 0) {
             return {
               success: true,
               results: [],
               resultCount: 0,
+              ...(degraded ? { degraded } : {}),
               message: `No results found for '${normalizedQuery}'. Try using different keywords or broader search terms.`,
             };
           }
@@ -100,6 +109,7 @@ export function registerKnowledgebaseTool(
               ...(r.kbName ? { kbName: r.kbName } : {}),
             })),
             resultCount: hits.length,
+            ...(degraded ? { degraded } : {}),
           };
         }
 

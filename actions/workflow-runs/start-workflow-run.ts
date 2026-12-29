@@ -6,6 +6,7 @@ import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { defineAction } from "@/lib/factories/define-action";
 import { inngest } from "@/lib/inngest/client";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -16,7 +17,7 @@ import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
 /**
- * Claims a pending workflow run and dispatches `workflows/execute.run` to Inngest.
+ * Dispatches a persisted pending run with a stable delivery ID `workflows/execute.run` to Inngest.
  */
 export const startWorkflowRunAction = defineAction(
   async (runId: string): Promise<Result<{ success: boolean }, CommonError>> => {
@@ -39,64 +40,53 @@ export const startWorkflowRunAction = defineAction(
       });
     }
 
-    const [claimed] = await db
-      .update(workflowRun)
-      .set({ status: "running", updatedAt: new Date() })
-      .where(
-        and(
-          eq(workflowRun.id, runId),
-          eq(workflowRun.userId, session.user.id),
-          eq(workflowRun.status, "pending"),
-        ),
-      )
-      .returning();
-
-    if (!claimed) {
-      const [existing] = await db
-        .select({ id: workflowRun.id, status: workflowRun.status })
-        .from(workflowRun)
-        .where(
-          and(
-            eq(workflowRun.id, runId),
-            eq(workflowRun.userId, session.user.id),
-          ),
-        );
-
-      if (!existing) {
-        return fail({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Workflow run not found",
-        });
-      }
-
-      return ok({ success: true });
+    const owned = and(
+      eq(workflowRun.id, runId),
+      eq(workflowRun.userId, session.user.id),
+    );
+    const [run] = await db
+      .select({
+        workflowId: workflowRun.workflowId,
+        status: workflowRun.status,
+        triggerType: workflowRun.triggerType,
+      })
+      .from(workflowRun)
+      .where(owned);
+    if (!run) {
+      return fail({
+        code: ERROR_CODE.NOT_FOUND,
+        message: "Workflow run not found",
+      });
     }
+    if (run.status !== "pending" || run.triggerType !== "manual")
+      return ok({ success: true });
 
     try {
       await inngest.send({
+        id: `workflow-run:${runId}`,
         name: "workflows/execute.run",
         data: {
           runId,
-          workflowId: claimed.workflowId,
+          workflowId: run.workflowId,
           userId: session.user.id,
         },
       });
     } catch {
+      const failure = maskInternalError("confirm workflow execution dispatch");
+      return fail({
+        ...failure,
+        message: `Workflow dispatch could not be confirmed. (Ref: ${failure.ref})`,
+      });
+    }
+
+    try {
+      // Acknowledgement cannot move a run backwards if the worker started first.
       await db
         .update(workflowRun)
-        .set({ status: "pending", updatedAt: new Date() })
-        .where(
-          and(
-            eq(workflowRun.id, runId),
-            eq(workflowRun.userId, session.user.id),
-            eq(workflowRun.status, "running"),
-          ),
-        );
-      return fail({
-        code: ERROR_CODE.INTERNAL,
-        message: "Failed to dispatch workflow execution",
-        ref: "inngest-dispatch",
-      });
+        .set({ status: "running", updatedAt: new Date() })
+        .where(and(owned, eq(workflowRun.status, "pending")));
+    } catch {
+      maskInternalError("record workflow dispatch acknowledgement");
     }
 
     return ok({ success: true });

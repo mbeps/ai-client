@@ -361,7 +361,7 @@ export type AppState = {
     title?: string,
     projectId?: string,
     agentId?: string,
-  ) => Promise<string>;
+  ) => Promise<Result<string, CommonError>>;
 
   /**
    * Forks a chat from a specific persisted message and adds the new chat to the store.

@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 vi.mock("@/config/env", () => ({
   env: {
     DATABASE_URL: "postgresql://test:test@localhost:5432/test",
@@ -265,7 +266,7 @@ describe("createAgent", () => {
   });
 
   it("returns UNAUTHORIZED when session is missing", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await createAgent({ name: "Test" });
     expect(res).toEqual({
       ok: false,
@@ -541,7 +542,7 @@ describe("listAgents", () => {
 
 describe("renameAgent", () => {
   it("returns UNAUTHORIZED before the built-in check when unauthenticated", async () => {
-    vi.mocked(requireSession).mockRejectedValueOnce(new Error("Unauthorized"));
+    vi.mocked(requireSession).mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
     const res = await renameAgent("builtin:planner", "New Name");
     expect(res).toEqual({
       ok: false,

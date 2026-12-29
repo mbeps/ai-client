@@ -195,8 +195,8 @@ describe("useResourceHydration", () => {
   it("handles mcpPrompts special case loader", async () => {
     const { discoverAllPrompts } = await import("@/actions/mcp/discover-all-prompts");
     vi.mocked(discoverAllPrompts).mockResolvedValueOnce({
-      prompts: [],
-      failedServers: [],
+      ok: true,
+      value: { prompts: [], failedCount: 0 },
     });
 
     renderHook(() => useResourceHydration(["mcpPrompts"]));

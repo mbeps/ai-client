@@ -68,7 +68,7 @@ describe("KB Inngest Functions", () => {
       ]);
     });
 
-    it("runs extract-and-embed then metadata-relations-and-finalize in two steps", async () => {
+    it("runs extract-and-embed then metadata-relations-and-finalize before reconciling KB status", async () => {
       const stageResult = {
         deleted: false as const,
         ragMode: "hybrid" as const,
@@ -80,8 +80,8 @@ describe("KB Inngest Functions", () => {
         deterministicDocType: "general" as const,
         deterministicSummary: "hello",
       };
-      mockIngestDocumentExtractStage.mockResolvedValueOnce(stageResult);
-      mockIngestDocumentFinalizeStage.mockResolvedValueOnce(undefined);
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: true, value: stageResult });
+      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ ok: true, value: { deleted: false } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       const result = await fn({
@@ -116,6 +116,7 @@ describe("KB Inngest Functions", () => {
         stageResult,
         { markFailedOnRetriableError: false, kbId: "kb-1" },
       );
+      expect(mockStep.run).toHaveBeenNthCalledWith(3, "reconcile-knowledgebase-status", expect.any(Function));
       expect(result).toEqual({ success: true, documentId: "doc-1" });
     });
 
@@ -131,8 +132,8 @@ describe("KB Inngest Functions", () => {
         deterministicDocType: "general" as const,
         deterministicSummary: "hello",
       };
-      mockIngestDocumentExtractStage.mockResolvedValueOnce(stageResult);
-      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ deleted: true });
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: true, value: stageResult });
+      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ ok: true, value: { deleted: true } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       const result = await fn({
@@ -154,7 +155,7 @@ describe("KB Inngest Functions", () => {
     });
 
     it("skips step 2 when step 1 detects concurrent deletion", async () => {
-      mockIngestDocumentExtractStage.mockResolvedValueOnce({ deleted: true });
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: true, value: { deleted: true } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       const result = await fn({
@@ -183,8 +184,8 @@ describe("KB Inngest Functions", () => {
         deterministicDocType: "general" as const,
         deterministicSummary: "",
       };
-      mockIngestDocumentExtractStage.mockResolvedValueOnce(stageResult);
-      mockIngestDocumentFinalizeStage.mockResolvedValueOnce(undefined);
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: true, value: stageResult });
+      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ ok: true, value: { deleted: false } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       await fn({
@@ -235,7 +236,7 @@ describe("KB Inngest Functions", () => {
       expect(chainable.set).toHaveBeenCalledWith(
         expect.objectContaining({
           status: "failed",
-          statusMessage: "Retries exhausted",
+          statusMessage: "Document ingestion failed. Please try again.",
         }),
       );
       expect(mockSyncKnowledgebaseIndexStatus).toHaveBeenCalledWith("kb-1");
@@ -251,7 +252,7 @@ describe("KB Inngest Functions", () => {
       expect(chainable.set).toHaveBeenCalledWith(
         expect.objectContaining({
           status: "failed",
-          statusMessage: "Document ingestion failed.",
+          statusMessage: "Document ingestion failed. Please try again.",
         }),
       );
 
@@ -269,16 +270,9 @@ describe("KB Inngest Functions", () => {
     });
 
     it("throws NonRetriableError for known non-retriable ingestion error codes", async () => {
-      const { AppException } = await import("@/lib/error/app-exception");
-      const { ERROR_CODE } = await import("@/lib/error/error-code");
       const { NonRetriableError } = await import("inngest");
 
-      mockIngestDocumentExtractStage.mockRejectedValueOnce(
-        new AppException({
-          code: ERROR_CODE.NOT_FOUND,
-          message: "Document not found",
-        }),
-      );
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: false, error: { kind: "permanent", message: "Document not found" } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       await expect(
@@ -288,7 +282,7 @@ describe("KB Inngest Functions", () => {
         }),
       ).rejects.toThrow(NonRetriableError);
 
-      mockIngestDocumentExtractStage.mockResolvedValueOnce({
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: true, value: {
         deleted: false,
         ragMode: "hybrid",
         chunkCount: 1,
@@ -298,13 +292,8 @@ describe("KB Inngest Functions", () => {
         deterministicToc: [],
         deterministicDocType: "general",
         deterministicSummary: "a",
-      });
-      mockIngestDocumentFinalizeStage.mockRejectedValueOnce(
-        new AppException({
-          code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
-          message: "No provider",
-        }),
-      );
+      } });
+      mockIngestDocumentFinalizeStage.mockResolvedValueOnce({ ok: false, error: { kind: "permanent", message: "No provider" } });
       await expect(
         fn({
           event: { data: { documentId: "doc-no-provider", userId: "user-1" } },
@@ -313,10 +302,11 @@ describe("KB Inngest Functions", () => {
       ).rejects.toThrow(NonRetriableError);
     });
 
-    it("rethrows general unexpected error as retriable", async () => {
-      mockIngestDocumentExtractStage.mockRejectedValueOnce(
-        new Error("Transient network glitch"),
-      );
+    it.each([
+      { kind: "retryable", expected: "Transient network glitch" },
+      { kind: "unknown", expected: "Unhandled ingestion stage outcome" },
+    ])("rejects the durable step on a $kind outcome", async ({ kind, expected }) => {
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: false, error: { kind, message: "Transient network glitch" } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       await expect(
@@ -324,7 +314,7 @@ describe("KB Inngest Functions", () => {
           event: { data: { documentId: "doc-transient", userId: "user-1" } },
           step: mockStep,
         }),
-      ).rejects.toThrow("Transient network glitch");
+      ).rejects.toThrow(expected);
     });
   });
 

@@ -305,6 +305,25 @@ describe("getMcpPrompt action", () => {
     expect(res2.ok).toBe(false);
   });
 
+  it("returns an upstream failure when the MCP prompt request times out", async () => {
+    chainable.where
+      .mockResolvedValueOnce([
+        { id: "srv-1", userId: "user-1", enabled: true, name: "Test Server", transport: "sse", url: "http://localhost" },
+      ])
+      .mockResolvedValueOnce([]);
+    withMcpServerMock.mockRejectedValueOnce(
+      new DOMException("Request timed out", "TimeoutError"),
+    );
+
+    await expect(getMcpPrompt(SRV_UUID_1, "my-prompt")).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "UPSTREAM_HTTP",
+        message: "MCP prompt request timed out",
+      },
+    });
+  });
+
   it("handles outer connection error when withMcpServer itself fails", async () => {
     chainable.where
       .mockResolvedValueOnce([

@@ -26,7 +26,7 @@ describe("normalizeIngestErrorMessage", () => {
   it("unwraps raw HTTP JSON error messages cleanly", () => {
     const error = new Error('HTTP 400: {"error":{"message":"Model does not support embeddings"}}');
     const message = normalizeIngestErrorMessage(error);
-    expect(message).toBe("Model does not support embeddings");
+    expect(message).toBe("Document ingestion failed. Please try again.");
   });
 
   it("extracts error message from structured APICallError data", () => {
@@ -80,27 +80,27 @@ describe("normalizeIngestErrorMessage", () => {
     const error = {
       responseBody: '{"message":"Custom API failure"}',
     };
-    expect(normalizeIngestErrorMessage(error)).toBe("Custom API failure");
+    expect(normalizeIngestErrorMessage(error)).toBe("Document ingestion failed. Please try again.");
   });
 
   it("handles JSON payload without message property gracefully", () => {
     const error = new Error('HTTP 400: {"otherField":123}');
-    expect(normalizeIngestErrorMessage(error)).toBe('HTTP 400: {"otherField":123}');
+    expect(normalizeIngestErrorMessage(error)).toBe("Document ingestion failed. Please try again.");
   });
 
   it("handles null and non-object errors gracefully", () => {
-    expect(normalizeIngestErrorMessage(null)).toBe("Unknown ingestion error");
-    expect(normalizeIngestErrorMessage(12345)).toBe("12345");
+    expect(normalizeIngestErrorMessage(null)).toBe("Document ingestion failed. Please try again.");
+    expect(normalizeIngestErrorMessage(12345)).toBe("Document ingestion failed. Please try again.");
   });
 
   it("falls back to clean message for standard errors", () => {
     const error = new Error("Something unexpected happened");
-    expect(normalizeIngestErrorMessage(error)).toBe("Something unexpected happened");
+    expect(normalizeIngestErrorMessage(error)).toBe("Document ingestion failed. Please try again.");
   });
 });
 
 it("limits recursive JSON error unwrapping", () => {
   let message = "underlying failure";
   for (let i = 0; i < 6; i++) message = JSON.stringify({ message });
-  expect(normalizeIngestErrorMessage(new Error(message))).toBe(JSON.stringify({ message: "underlying failure" }));
+  expect(normalizeIngestErrorMessage(new Error(message))).toBe("Document ingestion failed. Please try again.");
 });

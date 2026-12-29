@@ -21,7 +21,10 @@ export function parseZipBuffer(
     const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     return ok(readZipEntries(buf));
   } catch (err) {
-    if (err instanceof AppException) {
+    if (
+      err instanceof AppException &&
+      err.error.code === ERROR_CODE.INVALID_INPUT
+    ) {
       return fail(err.error);
     }
     return fail({

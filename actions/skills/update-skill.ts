@@ -82,7 +82,12 @@ export const updateSkill = defineAction(
 
       return ok(row);
     } catch (err) {
-      if (err instanceof AppException) {
+      if (
+        err instanceof AppException &&
+        (err.error.code === ERROR_CODE.NOT_FOUND ||
+          err.error.code === ERROR_CODE.CONFLICT ||
+          err.error.code === ERROR_CODE.INVALID_INPUT)
+      ) {
         return fail(err.error);
       }
       if (err instanceof SkillBundleBudgetError) {

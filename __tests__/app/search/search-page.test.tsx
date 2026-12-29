@@ -160,17 +160,25 @@ describe("SearchPage", () => {
     await expect(SearchPage()).rejects.toThrow("NEXT_REDIRECT");
   });
 
-  it("handles { ok: false } action responses gracefully", async () => {
-    mockListChats.mockResolvedValueOnce({ ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
-    mockListProjects.mockResolvedValueOnce({ ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
-    mockListAgents.mockResolvedValueOnce({ ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
+  it("identifies unavailable sections and keeps available data", async () => {
+    mockListChats.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL", message: "Unavailable", ref: "abcd1234" } });
+    mockListProjects.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL", message: "Unavailable", ref: "abcd1234" } });
+    mockListAgents.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL", message: "Unavailable", ref: "abcd1234" } });
 
     const element = await SearchPage();
     render(element);
 
+    expect(screen.getByText("Could not load chats, projects, custom agents. Refresh to try again.")).toBeInTheDocument();
     expect(screen.queryByTestId(/chat-card-/)).toBeNull();
     expect(screen.queryByTestId(/project-card-/)).toBeNull();
     expect(screen.getByTestId(`agent-card-${BUILT_IN_AGENTS[0].id}`)).toBeInTheDocument();
+  });
+
+  it("redirects an expired session instead of rendering empty search results", async () => {
+    mockListChats.mockResolvedValueOnce({ ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
+    mockListProjects.mockResolvedValueOnce({ ok: true, value: [] });
+    mockListAgents.mockResolvedValueOnce({ ok: true, value: [] });
+    await expect(SearchPage()).rejects.toThrow("NEXT_REDIRECT");
   });
 });
 

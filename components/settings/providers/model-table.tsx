@@ -150,10 +150,9 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
 
   const handleToggleEnabled = useCallback(
     (model: AiModelRow, checked: boolean) =>
-      void runModelAction(model.id, async () => {
-        const res = await updateModels(model.id, { isEnabled: checked });
-        if (!res.ok) throw new Error(res.error.message);
-      }),
+      void runModelAction(model.id, () =>
+        updateModels(model.id, { isEnabled: checked }),
+      ),
     [runModelAction],
   );
 
@@ -288,9 +287,11 @@ export function ModelTable({ models, providers, onRefresh }: ModelTableProps) {
           if (!modelToDelete) return;
           await runModelAction(modelToDelete.id, async () => {
             const res = await deleteModel(modelToDelete.id);
-            if (!res.ok) throw new Error(res.error.message);
-            toast.success("Model deleted");
-            setModelToDelete(null);
+            if (res.ok) {
+              toast.success("Model deleted");
+              setModelToDelete(null);
+            }
+            return res;
           });
         }}
         isBulkDeleteConfirmOpen={isBulkDeleteConfirmOpen}

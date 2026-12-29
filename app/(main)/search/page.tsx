@@ -1,9 +1,12 @@
+import { redirect } from "next/navigation";
 import { listAgents } from "@/actions/agents/list-agents";
 import { listChats } from "@/actions/chats/list-chats";
 import { listProjects } from "@/actions/projects/list-projects";
 import { SearchClient } from "@/app/(main)/search/_components/search-client";
 import { BUILT_IN_AGENTS } from "@/config/built-in-agents";
+import { ROUTES } from "@/config/routes";
 import { mapAgentRowToEntity } from "@/lib/agents/map-agent-row";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import type { AgentRowWithUsage } from "@/types/actions/agents/list-agents";
 import type { ChatRow } from "@/types/chat/chat-row";
 import type { ProjectRow } from "@/types/project/project-row";
@@ -23,6 +26,18 @@ export default async function SearchPage() {
     listProjects(),
     listAgents(),
   ]);
+
+  const unavailableSources: string[] = [];
+  for (const [label, result] of [
+    ["chats", chatRes],
+    ["projects", projectRes],
+    ["custom agents", agentRes],
+  ] as const) {
+    if (result.ok) continue;
+    if (result.error.code === ERROR_CODE.UNAUTHORIZED)
+      redirect(ROUTES.AUTH.LOGIN.path);
+    unavailableSources.push(label);
+  }
 
   const chatRows: ChatRow[] = chatRes.ok ? chatRes.value : [];
   const projectRows: ProjectRow[] = projectRes.ok ? projectRes.value : [];
@@ -69,6 +84,7 @@ export default async function SearchPage() {
       initialChats={chats}
       initialProjects={projects}
       initialAgents={agents}
+      unavailableSources={unavailableSources}
     />
   );
 }

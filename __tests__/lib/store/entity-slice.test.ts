@@ -540,7 +540,7 @@ describe("EntitySlice — loadError", () => {
 
     vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
       ok: true,
-      value: [],
+      value: { prompts: [], failedCount: 0 },
     } as never);
     await expect(useAppStore.getState().loadMcpPrompts()).resolves.toBe(true);
 
@@ -972,14 +972,14 @@ describe("T5.4 resetEntityState clears entity state", () => {
   });
 
   it("loads MCP prompts into store", async () => {
-    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce([
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({ ok: true, value: { prompts: [
       {
         name: "prompt-1",
         description: "mcp prompt",
         arguments: [],
         serverName: "S1",
       },
-    ]);
+    ], failedCount: 0 } });
 
     await useAppStore.getState().loadMcpPrompts();
     expect(useAppStore.getState().mcpPrompts).toHaveLength(1);
@@ -987,21 +987,21 @@ describe("T5.4 resetEntityState clears entity state", () => {
 
   it("loadMcpPrompts clears loadError on success and sets it on failure", async () => {
     useAppStore.setState({ loadError: "Old error" });
-    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce([]);
+    vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({ ok: true, value: { prompts: [], failedCount: 0 } });
 
     await useAppStore.getState().loadMcpPrompts();
     expect(useAppStore.getState().loadError).toBeNull();
 
     vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
       ok: true,
-      value: [
+      value: { prompts: [
         {
           name: "p1",
           description: "d1",
           arguments: [],
           serverName: "s1",
         },
-      ],
+      ], failedCount: 0 },
     } as any);
     await useAppStore.getState().loadMcpPrompts();
     expect(useAppStore.getState().mcpPrompts).toHaveLength(1);
@@ -1015,11 +1015,11 @@ describe("T5.4 resetEntityState clears entity state", () => {
     expect(useAppStore.getState().loadError).toBe("Failed discovery");
 
     vi.mocked(discoverAllPromptsAction).mockResolvedValueOnce({
-      ok: false,
-      error: {},
-    } as any);
+      ok: true,
+      value: { prompts: [], failedCount: 1 },
+    });
     await useAppStore.getState().loadMcpPrompts();
-    expect(useAppStore.getState().loadError).toBe("Failed to load mcpPrompts");
+    expect(useAppStore.getState().loadError).toBe("Could not load prompts from 1 MCP servers");
 
     vi.mocked(discoverAllPromptsAction).mockRejectedValueOnce(new Error("failure"));
     await useAppStore.getState().loadMcpPrompts();

@@ -3,12 +3,14 @@ import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-too
 import { getExtension } from "@/lib/chat/downloads/download-type-inference";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { isRateLimitError } from "@/lib/error/is-rate-limit-error";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { normalizeRateLimitMessage } from "@/lib/error/normalize-rate-limit-message";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
 import { VisionNotSupportedError } from "@/lib/error/vision-not-supported-error";
 import { extractArtifactFromToolPayload } from "@/lib/workflows/extract-artifact-from-tool-payload";
 import { extractUploadedFilePath } from "@/lib/workflows/extract-uploaded-file-path";
 import { isSpreadsheetMutationTool } from "@/lib/workflows/is-spreadsheet-mutation-tool";
+import type { AppError } from "@/types/error/app-error";
 import type { StepTurnOutputs } from "@/types/lib/workflows/ai-step-turn-outputs";
 import type { ToolCallState } from "@/types/tool/tool-call";
 import type { WorkflowStreamEvent } from "@/types/workflows/workflow-stream-event";
@@ -233,10 +235,7 @@ export function extractResumedToolResults(messages?: ModelMessage[]): Array<{
 /**
  * Classifies errors raised inside an AI step into structured error codes and safe messages.
  */
-export function classifyAiStepError(err: unknown): {
-  message: string;
-  code: string;
-} {
+export function classifyAiStepError(err: unknown): AppError {
   if (err instanceof ToolsNotSupportedError) {
     return { message: err.message, code: "TOOLS_NOT_SUPPORTED" };
   }
@@ -249,8 +248,5 @@ export function classifyAiStepError(err: unknown): {
       code: ERROR_CODE.RATE_LIMIT,
     };
   }
-  return {
-    message: err instanceof Error ? err.message : "Step failed",
-    code: "ERROR",
-  };
+  return maskInternalError("execute workflow AI step");
 }

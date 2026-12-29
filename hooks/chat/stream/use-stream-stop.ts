@@ -100,6 +100,24 @@ export async function executeStopStream(
   resetStreamingState: () => void,
   refs: StreamRefsObject,
 ) {
+  const pendingTurn = refs.pendingRef.current;
+  try {
+    const response = await fetch(ROUTES.API.CHAT_STOP.path, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId }),
+    });
+    // An accepted remote stop is not confirmation. Keep streaming until finish.
+    if (!response.ok || response.status === 202) return;
+  } catch (err) {
+    log.error("Failed to abort chat stream on server", { error: err });
+    return;
+  }
+
+  // A late acknowledgement must not reset a different turn or stop twice.
+  if (refs.pendingRef.current !== pendingTurn || refs.stoppedRef.current)
+    return;
+
   refs.stoppedRef.current = true;
   refs.awaitingApprovalRef.current = false;
   clearInflightState(chatId);
@@ -109,7 +127,7 @@ export async function executeStopStream(
   const messageId = refs.assistantMessageIdRef.current || crypto.randomUUID();
   const chat = useAppStore.getState().chats?.[chatId];
   const userMsgId = resolveUserMessageIdForStop(
-    refs.pendingRef.current.userMessageId,
+    pendingTurn.userMessageId,
     chat,
   );
 
@@ -130,21 +148,8 @@ export async function executeStopStream(
   refs.lastChunkTimeRef.current = 0;
   resetStreamingState();
 
-  try {
-    await fetch(ROUTES.API.CHAT_STOP.path, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chatId }),
-    });
-  } catch (err) {
-    log.error("Failed to abort chat stream on server", { error: err });
-  }
-
   if (hasPartial && userMsgId) {
-    const resolvedModel = resolveModelForStop(
-      refs.pendingRef.current.model,
-      chat,
-    );
+    const resolvedModel = resolveModelForStop(pendingTurn.model, chat);
     const stopMetadata = buildAssistantFinishMetadata({
       model: resolvedModel,
       reasoning,
@@ -171,7 +176,9 @@ export async function executeStopStream(
           metadata: stopMetadata,
         });
         if (res && !res.ok) {
-          log.error("Failed to persist stopped message", { error: res.error });
+          log.error("Failed to persist stopped message", {
+            code: res.error.code,
+          });
         }
       } catch (err) {
         log.error("Failed to persist stopped message", { error: err });

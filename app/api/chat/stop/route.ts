@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { env } from "@/config/env";
 import { auth } from "@/lib/auth/auth";
 import { abortChatStream } from "@/lib/chat/abort-chat-stream";
 import { chatAbortRegistry } from "@/lib/chat/chat-abort-registry";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { maskInternalError } from "@/lib/error/mask-internal-error";
 import { readBoundedJson } from "@/lib/http/read-bounded-json";
 import { getLogger } from "@/lib/logger";
 import { requireAccess } from "@/lib/permissions/require-access";
@@ -108,7 +110,21 @@ export async function DELETE(req: Request) {
       );
     }
 
-    const abortedLocally = await abortChatStream(chatId, userId);
+    const { abortedLocally, cancelDispatched } = await abortChatStream(
+      chatId,
+      userId,
+    );
+    if (!abortedLocally && !cancelDispatched) {
+      const { ref } = maskInternalError("dispatch stop request");
+      return Response.json(
+        {
+          error: "Stop could not be confirmed. Please try again.",
+          code: ERROR_CODE.UPSTREAM_HTTP,
+          ref,
+        },
+        { status: 503 },
+      );
+    }
 
     log.info(
       "Stop processed (chatId: {chatId}, abortedLocally: {abortedLocally})",
@@ -118,20 +134,13 @@ export async function DELETE(req: Request) {
       },
     );
 
-    return Response.json({ success: true, aborted: abortedLocally });
-  } catch (error: unknown) {
-    const ref = crypto.randomUUID().slice(0, 8);
-    log.error("Stop request failed (ref: {ref}): {error}", {
-      ref,
-      error: error instanceof Error ? (error.stack ?? error.message) : error,
-    });
     return Response.json(
-      {
-        error: `An internal error occurred. (Ref: ${ref})`,
-        code: ERROR_CODE.INTERNAL,
-        ref,
-      },
-      { status: 500 },
+      { success: true, aborted: abortedLocally },
+      { status: abortedLocally ? 200 : 202 },
     );
+  } catch (error: unknown) {
+    unstable_rethrow(error);
+    const { code, message, ref } = maskInternalError("process stop request");
+    return Response.json({ error: message, code, ref }, { status: 500 });
   }
 }

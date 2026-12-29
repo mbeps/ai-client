@@ -1,3 +1,4 @@
+import { AppException } from "@/lib/error/app-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listKnowledgebases } from "@/actions/knowledgebases/list-knowledgebases";
 
@@ -102,7 +103,7 @@ describe("listKnowledgebases", () => {
   });
 
   it("returns failure result when session check throws", async () => {
-    mockRequireSession.mockRejectedValueOnce(new Error("Unauthorized"));
+    mockRequireSession.mockRejectedValueOnce(new AppException({ code: "UNAUTHORIZED", message: "Unauthorized" }));
 
     const result = await listKnowledgebases();
 

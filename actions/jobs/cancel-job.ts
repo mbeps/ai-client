@@ -19,6 +19,7 @@ import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
 import type { CancelJobOptions } from "@/types/actions/jobs/cancel-job";
+import type { AppError } from "@/types/error/app-error";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
 
@@ -29,7 +30,12 @@ export const cancelJob = defineAction(
   async (
     runId: string,
     options?: CancelJobOptions,
-  ): Promise<Result<{ success: boolean }, CommonError>> => {
+  ): Promise<
+    Result<
+      { success: boolean },
+      CommonError | Extract<AppError, { code: "UPSTREAM_HTTP" }>
+    >
+  > => {
     const session = await requireSession();
 
     const parsed = z.string().min(1).safeParse(runId);
@@ -68,7 +74,13 @@ export const cancelJob = defineAction(
         });
       }
 
-      await abortChatStream(options.chatId, userId);
+      const stopped = await abortChatStream(options.chatId, userId);
+      if (!stopped.abortedLocally && !stopped.cancelDispatched) {
+        return fail({
+          code: ERROR_CODE.UPSTREAM_HTTP,
+          message: "Stop could not be confirmed. Please try again.",
+        });
+      }
       if (!options.workflowRunId) {
         return ok({ success: true });
       }
@@ -141,9 +153,8 @@ export const cancelJob = defineAction(
     const cancelResult = await cancelInngestRun(validatedId, userId);
     if (!cancelResult.success) {
       return fail({
-        code: ERROR_CODE.INTERNAL,
+        code: ERROR_CODE.UPSTREAM_HTTP,
         message: cancelResult.error || "Failed to cancel run",
-        ref: "inngest-cancel",
       });
     }
 

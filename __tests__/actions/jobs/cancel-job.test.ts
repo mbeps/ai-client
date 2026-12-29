@@ -139,7 +139,7 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({
         ok: false,
         error: expect.objectContaining({
-          code: "INTERNAL",
+          code: "UPSTREAM_HTTP",
           message: "Run not found or already completed",
         }),
       });
@@ -153,7 +153,7 @@ describe("cancelJob Server Action", () => {
       expect(resultFallback).toEqual({
         ok: false,
         error: expect.objectContaining({
-          code: "INTERNAL",
+          code: "UPSTREAM_HTTP",
           message: "Failed to cancel run",
         }),
       });
@@ -161,6 +161,19 @@ describe("cancelJob Server Action", () => {
   });
 
   describe("Dual-Layer Abort for Chat", () => {
+    it("returns an upstream failure when neither cancellation path succeeds", async () => {
+      mockChatAbortRegistry.abort.mockReturnValueOnce(false);
+      mockInngest.send.mockRejectedValueOnce(new Error("Inngest unavailable"));
+
+      const result = await cancelJob("run-123", { chatId: "chat-xyz" });
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "UPSTREAM_HTTP" },
+      });
+      expect(mockCancelInngestRun).not.toHaveBeenCalled();
+    });
+
     it("aborts in-memory controller, dispatches realtime/cancel events, and does not invoke cancelInngestRun to preserve COMPLETED status", async () => {
       const result = await cancelJob("run-123", { chatId: "chat-xyz" });
 

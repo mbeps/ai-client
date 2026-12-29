@@ -7,7 +7,24 @@ import { cleanupUnclaimedWorkflowInputs } from "@/actions/workflow-runs/cleanup-
 import { createWorkflowRun } from "@/actions/workflow-runs/create-workflow-run";
 import { uploadWorkflowRunFiles } from "@/components/workflows/editor/workflow-editor-helpers";
 import { ROUTES } from "@/config/routes";
+import { getLogger } from "@/lib/logger";
 import type { UseWorkflowRunDialogParams } from "@/types/components/workflows/editor/use-workflow-run-dialog";
+
+const log = getLogger(["app", "workflows", "run-dialog"]);
+
+async function cleanupUploads(ids: string[]) {
+  if (ids.length === 0) return;
+  try {
+    const result = await cleanupUnclaimedWorkflowInputs(ids);
+    if (!result.ok) {
+      log.warn("Workflow input cleanup failed ({code})", {
+        code: result.error.code,
+      });
+    }
+  } catch {
+    log.warn("Workflow input cleanup request failed");
+  }
+}
 
 /**
  * Manages the manual workflow run dialog, file uploads, and run creation action.
@@ -62,11 +79,7 @@ export function useWorkflowRunDialog({
         inputAttachmentIds: uploadedIds,
       });
       if (!res.ok) {
-        if (uploadedIds.length > 0) {
-          void cleanupUnclaimedWorkflowInputs(uploadedIds).catch(
-            () => undefined,
-          );
-        }
+        void cleanupUploads(uploadedIds);
         handleApiError(res.error, "Failed to start workflow run");
         return;
       }
@@ -77,9 +90,7 @@ export function useWorkflowRunDialog({
       setInitialInputJson("");
       router.push(ROUTES.WORKFLOWS.AUTOMATIONS.runs(workflowId, res.value.id));
     } catch (err) {
-      if (uploadedIds.length > 0) {
-        void cleanupUnclaimedWorkflowInputs(uploadedIds).catch(() => undefined);
-      }
+      void cleanupUploads(uploadedIds);
       handleApiError(err, "Failed to start workflow run");
     } finally {
       setIsStartingRun(false);

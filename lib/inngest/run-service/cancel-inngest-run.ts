@@ -94,24 +94,22 @@ export async function cancelInngestRun(
     }
 
     const errText = await res.text();
-    if (isAlreadyEndedError(errText)) {
+    if (res.status < 500 && isAlreadyEndedError(errText)) {
       return { success: true };
     }
 
     return {
       success: false,
-      error: errText || `Failed with status ${res.status}`,
+      error: `Cancellation request failed with HTTP ${res.status}`,
     };
-  } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    log.warn("Failed to cancel Inngest run: {error}", {
-      error: errorMsg,
+  } catch {
+    log.warn("Failed to cancel Inngest run {runId}", {
       runId,
       userId,
     });
     return {
       success: false,
-      error: errorMsg,
+      error: "Unable to reach the job runner",
     };
   }
 }

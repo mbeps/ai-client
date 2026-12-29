@@ -166,19 +166,19 @@ describe("resolveContent", () => {
   });
 
   it("fetches multiple MCP prompts concurrently while preserving order", async () => {
-    let resolveFirst!: (val: string) => void;
-    let resolveSecond!: (val: string) => void;
+    let resolveFirst!: (val: { ok: true; value: string }) => void;
+    let resolveSecond!: (val: { ok: true; value: string }) => void;
 
     vi.mocked(resolveMcpPrompt)
       .mockImplementationOnce(
         () =>
-          new Promise<string>((r) => {
+          new Promise<{ ok: true; value: string }>((r) => {
             resolveFirst = r;
           }),
       )
       .mockImplementationOnce(
         () =>
-          new Promise<string>((r) => {
+          new Promise<{ ok: true; value: string }>((r) => {
             resolveSecond = r;
           }),
       );
@@ -196,8 +196,8 @@ describe("resolveContent", () => {
     expect(resolveMcpPrompt).toHaveBeenNthCalledWith(1, "s1", "p1");
     expect(resolveMcpPrompt).toHaveBeenNthCalledWith(2, "s2", "p2:sub");
 
-    resolveSecond("Second MCP");
-    resolveFirst("First MCP");
+    resolveSecond({ ok: true, value: "Second MCP" });
+    resolveFirst({ ok: true, value: "First MCP" });
 
     const res = await promise;
     const sep = PROMPTS.COMPOSITION.SLASH_PROMPT_SEPARATOR;
@@ -207,6 +207,23 @@ describe("resolveContent", () => {
     expect(meta.promptIds).toEqual(["mcp:s1:p1", "local-1", "mcp:s2:p2:sub"]);
     expect(meta.promptId).toBe("mcp:s1:p1");
     expect(meta.userContent).toBe("User input");
+  });
+
+  it("shows the MCP failure detail and sends the original message", async () => {
+    vi.mocked(resolveMcpPrompt).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Prompt not found" },
+    });
+
+    const metadata: Record<string, unknown> = {};
+    await expect(
+      resolveContent("User input", ["mcp:s1:p1"], metadata),
+    ).resolves.toEqual({ fullContent: "User input" });
+    expect(metadata.promptIds).toEqual([]);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Failed to load MCP prompt. Sending message without it.",
+      { description: "Prompt not found" },
+    );
   });
 
   it("toasts and omits failed MCP prompt chunks while keeping valid ones", async () => {

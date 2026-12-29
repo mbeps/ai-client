@@ -59,6 +59,6 @@ export async function handleChatGenerationError(
     error: error instanceof Error ? error.message : errorMsg,
     code: appErr.code,
   });
-  await emit({ type: "error", message: errorMsg, code: appErr.code });
+  await emit({ type: "error", ...appErr });
   throw error;
 }

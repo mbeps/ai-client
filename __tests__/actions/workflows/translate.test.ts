@@ -21,6 +21,7 @@ const dbChainable = vi.hoisted(() => {
     "insert",
     "values",
     "returning",
+    "onConflictDoNothing",
     "select",
     "from",
     "where",
@@ -178,6 +179,7 @@ describe("triggerTranslation action", () => {
     expect(result).toEqual({ ok: true, value: { translationId: "trans-new-1" } });
     expect(dbChainable.insert).toHaveBeenCalled();
     expect(inngest.send).toHaveBeenCalledWith({
+      id: expect.stringMatching(/^translation:/),
       name: "workflows/translate.execute",
       data: expect.objectContaining({
         translationId: "trans-new-1",
@@ -205,6 +207,7 @@ describe("triggerTranslation action", () => {
 
     expect(result).toEqual({ ok: true, value: { translationId: "trans-doc-1" } });
     expect(inngest.send).toHaveBeenCalledWith({
+      id: expect.stringMatching(/^translation:/),
       name: "workflows/translate.execute",
       data: expect.objectContaining({
         translationId: "trans-doc-1",
@@ -237,6 +240,7 @@ describe("triggerTranslation action", () => {
     );
     // isImage is true, so S3 key and mimeType are forwarded instead of raw dataUrl
     expect(inngest.send).toHaveBeenCalledWith({
+      id: expect.stringMatching(/^translation:/),
       name: "workflows/translate.execute",
       data: expect.objectContaining({
         isImage: true,
@@ -249,8 +253,8 @@ describe("triggerTranslation action", () => {
     expect(sentData.attachmentDataUrl).toBeUndefined();
   });
 
-  it("deletes uploaded S3 image if inngest.send fails", async () => {
-    dbChainable.returning.mockResolvedValueOnce([{ id: "trans-img-fail" }]);
+  it("preserves uploaded S3 image when Inngest acknowledgement is ambiguous", async () => {
+    dbChainable.returning.mockResolvedValueOnce([{ id: "trans-img-fail", status: "pending" }]);
     vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Inngest down"));
 
     await expect(
@@ -269,9 +273,8 @@ describe("triggerTranslation action", () => {
       error: expect.objectContaining({ code: "INTERNAL" }),
     });
 
-    expect(mockDeleteObject).toHaveBeenCalledWith(
-      expect.stringMatching(/^translations\/trans-img-fail\//),
-    );
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+    expect(dbChainable.delete).not.toHaveBeenCalled();
   });
 
   it("rejects image translation with empty dataUrl and formats Zod issues cleanly", async () => {
@@ -368,9 +371,6 @@ describe("triggerTranslation action", () => {
 
     // Bare base64 without data: prefix + fallback mimeType
     const pngBase64 = VALID_PNG_DATA_URL.replace(/^data:image\/png;base64,/, "");
-    dbChainable.returning.mockResolvedValueOnce([
-      { id: "trans-bare-b64", userId: "user-1", status: "pending" },
-    ]);
     const bareRes = await triggerTranslation({
       sourceLanguage: "English",
       targetLanguage: "French",
@@ -383,13 +383,12 @@ describe("triggerTranslation action", () => {
     });
     expect(bareRes.ok).toBe(false); // mimeType: "" fails Zod min(1)
 
-    // Valid mimeType with bare base64 + empty match[1] fallback + deleteObject/db.delete .catch()
+    // An upload failure rolls back the row and tolerates failed object cleanup.
     dbChainable.returning.mockResolvedValueOnce([
       { id: "trans-catch", userId: "user-1", status: "pending" },
     ]);
     mockDeleteObject.mockRejectedValueOnce(new Error("s3 delete fail"));
-    dbChainable.where.mockRejectedValueOnce(new Error("db delete fail"));
-    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("send fail"));
+    mockUploadObject.mockRejectedValueOnce(new Error("upload fail"));
 
     const catchRes = await triggerTranslation({
       sourceLanguage: "English",
@@ -402,6 +401,7 @@ describe("triggerTranslation action", () => {
       },
     });
     expect(catchRes.ok).toBe(false);
+    expect(mockDeleteObject).toHaveBeenCalledWith("translations/trans-catch/bare.png");
 
     // Text-only inngest.send failure (uploadedToS3 === false)
     dbChainable.returning.mockResolvedValueOnce([
@@ -414,6 +414,40 @@ describe("triggerTranslation action", () => {
       text: "Hello",
     });
     expect(txtFailRes.ok).toBe(false);
+  });
+
+  it("reuses the same event and staged image after a lost acknowledgement", async () => {
+    const input = {
+      requestId: "00000000-0000-4000-8000-000000000001",
+      sourceLanguage: "English",
+      targetLanguage: "Italian",
+      attachment: { name: "sign.png", type: "image", mimeType: "image/png", dataUrl: VALID_PNG_DATA_URL },
+    };
+    dbChainable.returning.mockImplementationOnce(async () => [{
+      id: dbChainable.values.mock.calls[0][0].id, status: "pending",
+    }]);
+    vi.mocked(inngest.send).mockRejectedValueOnce(new Error("Lost acknowledgement"));
+
+    expect((await triggerTranslation(input)).ok).toBe(false);
+    const id = dbChainable.values.mock.calls[0][0].id;
+    dbChainable.returning.mockResolvedValueOnce([]);
+    dbChainable.where.mockResolvedValueOnce([{ id, status: "pending" }]);
+    await expect(triggerTranslation(input)).resolves.toEqual({ ok: true, value: { translationId: id } });
+
+    expect(dbChainable.values.mock.calls[1][0].id).toBe(id);
+    expect(inngest.send).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(inngest.send).mock.calls[0]).toEqual(vi.mocked(inngest.send).mock.calls[1]);
+    expect(mockUploadObject).toHaveBeenCalledTimes(1);
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+
+    dbChainable.returning.mockResolvedValueOnce([]);
+    dbChainable.where.mockResolvedValueOnce([{ id, status: "completed" }]);
+    expect((await triggerTranslation(input)).ok).toBe(true);
+    expect(inngest.send).toHaveBeenCalledTimes(2);
+
+    dbChainable.returning.mockResolvedValueOnce([]);
+    dbChainable.where.mockResolvedValueOnce([]);
+    expect(await triggerTranslation(input)).toMatchObject({ ok: false, error: { code: "INTERNAL" } });
   });
 
   it("rejects image translation inside transaction when lockAndCheckUserStorage denies capacity", async () => {

@@ -230,7 +230,7 @@ export const executeWorkflowRun = inngest.createFunction(
         await failWorkflowRun(runId, undefined, STORAGE_LIMIT_MESSAGE, emit, {
           code: ERROR_CODE.STORAGE_LIMIT_EXCEEDED,
         });
-        return { cancelled: true as const, ...loaded, kbContextByKey: {} };
+        return { cancelled: true as const, rejected: true as const };
       }
 
       const initialized = await updateActiveWorkflowRun(runId, {
@@ -239,7 +239,7 @@ export const executeWorkflowRun = inngest.createFunction(
       });
 
       if (initialized.length === 0) {
-        return { cancelled: true as const, ...loaded, kbContextByKey: {} };
+        return { cancelled: true as const };
       }
 
       const kbContextByKey = await prefetchWorkflowKbContexts({
@@ -253,6 +253,9 @@ export const executeWorkflowRun = inngest.createFunction(
       return { cancelled: false as const, ...loaded, kbContextByKey };
     });
 
+    if ("rejected" in init && init.rejected) {
+      return { success: false, rejected: true };
+    }
     if (init.cancelled) {
       return { success: false, cancelled: true };
     }
@@ -343,7 +346,8 @@ export const executeWorkflowRun = inngest.createFunction(
             activeArtifact: ArtifactData | null;
           }
         | { status: "cancelled" }
-        | { status: "failed" } =
+        | { status: "failed" }
+        | { status: "rejected" } =
         node.type === "loop" && node.data.kind === "loop"
           ? await executeLoopNode({
               ...runCtx,
@@ -368,11 +372,19 @@ export const executeWorkflowRun = inngest.createFunction(
               nodeStates,
             });
 
-      if (outcome.status === "cancelled") {
-        return { success: false, cancelled: true };
-      }
-      if (outcome.status !== "completed") {
-        return { success: false };
+      const status = outcome.status;
+      switch (status) {
+        case "cancelled":
+          return { success: false, cancelled: true };
+        case "rejected":
+          return { success: false, rejected: true };
+        case "failed":
+          throw new NonRetriableError("Workflow node execution failed");
+        case "completed":
+          break;
+        default:
+          status satisfies never;
+          throw new Error("Unhandled workflow node outcome");
       }
 
       activeHandlesByNode.set(

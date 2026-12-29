@@ -253,3 +253,37 @@ export const registryProviderSchema = z.object({
   isEnabled: z.boolean().optional(),
   models: z.array(registryModelSchema).max(1000),
 });
+
+export const listModelsFilterSchema = z
+  .object({
+    providerId: idField.optional(),
+    type: providerModelTypeSchema.optional(),
+    isEnabled: z.boolean().optional(),
+  })
+  .optional();
+
+/** Model registry HTTP representation, with JSON timestamps revived at the cache boundary. */
+export const modelListResponseSchema = z.array(
+  z.object({
+    id: z.string(),
+    providerId: z.string(),
+    userId: z.string(),
+    modelId: z.string(),
+    label: z.string(),
+    modelType: providerModelTypeSchema,
+    contextWindow: z.number(),
+    embeddingDimensions: z.number().nullable(),
+    capTools: z.boolean(),
+    capVision: z.boolean(),
+    capReasoning: z.boolean(),
+    capStructuredOutput: z.boolean(),
+    reasoningEffortFormat: reasoningEffortFormatSchema,
+    modelOptions: z.string().nullable(),
+    isManuallyAdded: z.boolean(),
+    isEnabled: z.boolean(),
+    providerName: z.string(),
+    providerIsEnabled: z.boolean(),
+    createdAt: z.iso.datetime().transform((value) => new Date(value)),
+    updatedAt: z.iso.datetime().transform((value) => new Date(value)),
+  }),
+);

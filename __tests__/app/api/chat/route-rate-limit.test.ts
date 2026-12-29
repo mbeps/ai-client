@@ -28,7 +28,7 @@ const mockRequireAccess = vi.hoisted(() =>
 );
 const mockChatAbortHas = vi.hoisted(() => vi.fn(() => false));
 const mockFetchUserInngestRuns = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ jobs: [] }),
+  vi.fn().mockResolvedValue({ ok: true, value: [] }),
 );
 
 vi.mock("@/lib/permissions/require-access", () => ({
@@ -112,7 +112,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       value: { role: "owner", ownerId: "u1" },
     });
     mockChatAbortHas.mockReturnValue(false);
-    mockFetchUserInngestRuns.mockResolvedValue({ jobs: [] });
+    mockFetchUserInngestRuns.mockResolvedValue({ ok: true, value: [] });
     mockDbSelect.chain.where.mockResolvedValue([
       { id: "22222222-2222-4222-8222-222222222222" },
     ]);
@@ -274,9 +274,7 @@ describe("POST /api/chat — rate limiting (T9.1)", () => {
       allowed: true,
       retryAfterSeconds: 0,
     });
-    mockFetchUserInngestRuns.mockResolvedValueOnce({
-      jobs: [{ type: "chat", entityId: "11111111-1111-4111-8111-111111111111" }],
-    });
+    mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [{ type: "chat", entityId: "11111111-1111-4111-8111-111111111111" }] });
     mockDbSelect.chain.where.mockResolvedValueOnce([]);
 
     const res = await POST(

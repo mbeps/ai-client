@@ -45,12 +45,12 @@ describe("fetchWorkflowKbContext & prefetchWorkflowKbContexts", () => {
       await fetchWorkflowKbContext({ userId: "u1", workflowRow: wf, readyKbIds: [] }),
     ).toBe("");
 
-    mockHybridSearch.mockResolvedValueOnce([{ content: "chunk A" }, { content: "chunk B" }]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "chunk A" }, { content: "chunk B" }], degraded: false } });
     expect(
       await fetchWorkflowKbContext({ userId: "u1", workflowRow: wf, readyKbIds: ["kb-1"] }),
     ).toBe("\n\nKnowledge Base Context:\nchunk A\n---\nchunk B");
 
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     expect(
       await fetchWorkflowKbContext({ userId: "u1", workflowRow: wf, readyKbIds: ["kb-1"] }),
     ).toBe("");
@@ -89,11 +89,14 @@ describe("fetchWorkflowKbContext & prefetchWorkflowKbContexts", () => {
     ).rejects.toThrow("Transient Qdrant");
   });
 
-  it("omits keys whose prefetch throws so step execution can retry", async () => {
+  it("omits keys whose hybrid search returns a failure so step execution can retry", async () => {
     mockDbWhere.mockResolvedValueOnce([{ id: "kb-ok" }, { id: "kb-fail" }]);
     mockHybridSearch
-      .mockResolvedValueOnce([{ content: "ok chunk" }])
-      .mockRejectedValueOnce(new Error("Transient failure"));
+      .mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "ok chunk" }], degraded: false } })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Transient failure" },
+      });
 
     const result = await prefetchWorkflowKbContexts({
       ownerId: "u1",
@@ -138,8 +141,8 @@ describe("fetchWorkflowKbContext & prefetchWorkflowKbContexts", () => {
     ]);
     mockDbWhere.mockResolvedValueOnce([{ id: "kb-1" }, { id: "kb-3" }]);
     mockHybridSearch
-      .mockResolvedValueOnce([{ content: "wf ctx" }])
-      .mockResolvedValueOnce([{ content: "ag ctx" }]);
+      .mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "wf ctx" }], degraded: false } })
+      .mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "ag ctx" }], degraded: false } });
 
     const result = await prefetchWorkflowKbContexts({
       ownerId: "u1",

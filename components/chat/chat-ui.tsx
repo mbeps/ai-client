@@ -348,7 +348,11 @@ export function ChatUI({
   const handleKbChange = useCallback(
     (kbIds: string[]) => {
       if (!activeChatId) return;
-      setKnowledgebaseDb(activeChatId, kbIds[0] ?? null);
+      void setKnowledgebaseDb(activeChatId, kbIds[0] ?? null)
+        .then((result) => {
+          if (result && !result.ok) toast.error(result.error.message);
+        })
+        .catch(() => toast.error("Failed to update knowledge base"));
     },
     [activeChatId, setKnowledgebaseDb],
   );

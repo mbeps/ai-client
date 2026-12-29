@@ -50,6 +50,7 @@ export function useTranslationWorkflow() {
   );
   const hasUserInteractedRef = useRef(false);
   const requestGenRef = useRef(0);
+  const submissionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (chatModels.length === 0) return;
@@ -117,7 +118,9 @@ export function useTranslationWorkflow() {
     setActiveTranslationId(null);
     setIsLoading(true);
     form.setTranslatedText("");
+    submissionIdRef.current ??= crypto.randomUUID();
     await executeTranslationRequest({
+      requestId: submissionIdRef.current,
       sourceText: form.sourceText,
       sourceLangLabel: form.sourceLang.label,
       targetLangLabel: form.targetLang.label,
@@ -129,6 +132,7 @@ export function useTranslationWorkflow() {
       handleApiError,
       onSuccess: (translationId) => {
         if (gen !== requestGenRef.current) return;
+        submissionIdRef.current = null;
         setActiveTranslationId(translationId);
       },
       onError: () => {
@@ -170,6 +174,7 @@ export function useTranslationWorkflow() {
   const handleReset = () => {
     hasUserInteractedRef.current = true;
     requestGenRef.current += 1;
+    submissionIdRef.current = null;
     setIsLoading(false);
     form.handleReset();
     setActiveTranslationId(null);

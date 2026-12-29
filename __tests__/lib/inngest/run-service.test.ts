@@ -91,11 +91,11 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       expect(capturedUrl).not.toContain("include=output");
       expect(capturedHeaders?.Authorization).toBeUndefined();
 
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].id).toBe("run-1");
-      expect(result.jobs[0].type).toBe("chat");
-      expect(result.jobs[0].entityId).toBe("chat-99");
-      expect(result.jobs[0].durationMs).toBe(4000);
+      expect(result.value).toHaveLength(1);
+      expect(result.value[0].id).toBe("run-1");
+      expect(result.value[0].type).toBe("chat");
+      expect(result.value[0].entityId).toBe("chat-99");
+      expect(result.value[0].durationMs).toBe(4000);
     });
 
     it("fetches runs in production mode using Inngest Cloud REST API v2 with auth header", async () => {
@@ -134,10 +134,10 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       expect(capturedUrl).toContain("https://api.inngest.com/v2/runs");
       expect(capturedUrl).toContain("query=event.data.userId+%3D%3D+%22user-123%22");
       expect(capturedAuthHeader).toBe("Bearer signkey-prod-123");
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].id).toBe("prod-run-1");
-      expect(result.jobs[0].type).toBe("chat");
-      expect(result.jobs[0].entityId).toBe("prod-chat-999");
+      expect(result.value).toHaveLength(1);
+      expect(result.value[0].id).toBe("prod-run-1");
+      expect(result.value[0].type).toBe("chat");
+      expect(result.value[0].entityId).toBe("prod-chat-999");
     });
 
     it("fetches event payload from /v1/events/{id} when inline trigger data is absent", async () => {
@@ -188,10 +188,10 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const result = await fetchUserInngestRuns("user-123");
 
       expect(eventFetched).toBe(true);
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].type).toBe("workflow");
-      expect(result.jobs[0].entityId).toBe("wf-run-777");
-      expect(result.jobs[0].subtitle).toBe("Analyzer");
+      expect(result.value).toHaveLength(1);
+      expect(result.value[0].type).toBe("workflow");
+      expect(result.value[0].entityId).toBe("wf-run-777");
+      expect(result.value[0].subtitle).toBe("Analyzer");
     });
 
     it("deduplicates event fetch promises when multiple runs share the same eventId", async () => {
@@ -239,9 +239,9 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const result = await fetchUserInngestRuns("user-123");
 
       expect(eventFetchCount).toBe(1);
-      expect(result.jobs).toHaveLength(2);
-      expect(result.jobs[0].entityId).toBe("chat-shared");
-      expect(result.jobs[1].entityId).toBe("chat-shared");
+      expect(result.value).toHaveLength(2);
+      expect(result.value[0].entityId).toBe("chat-shared");
+      expect(result.value[1].entityId).toBe("chat-shared");
     });
 
     it("omits userId filter when anyUser and chatId are both provided", async () => {
@@ -261,7 +261,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
         chatId: "chat-shared",
       });
 
-      expect(result.jobs).toEqual([]);
+      expect(result.value).toEqual([]);
       expect(new URL(requestedUrl).searchParams.get("query")).toBe(
         'event.data.chatId == "chat-shared"',
       );
@@ -302,7 +302,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
+      expect(result.value).toEqual([]);
     });
 
     it("handles event fetch throwing network exception gracefully", async () => {
@@ -332,7 +332,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
+      expect(result.value).toEqual([]);
       expect(mockLog.debug).toHaveBeenCalledWith(
         expect.stringContaining("Failed to fetch event payload"),
         expect.objectContaining({ eventId: "event-err", error: "Event fetch timeout" }),
@@ -360,7 +360,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
+      expect(result.value).toEqual([]);
       expect(mockLog.debug).toHaveBeenCalledWith(
         expect.stringContaining("Failed to fetch event payload"),
         expect.objectContaining({ error: "string rejection" }),
@@ -395,8 +395,8 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].id).toBe("run-match");
+      expect(result.value).toHaveLength(1);
+      expect(result.value[0].id).toBe("run-match");
     });
 
     it("applies status filtering and pagination limit", async () => {
@@ -423,12 +423,10 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
-      expect(result.offline).toBe(true);
-      expect(result.error).toBe("Connection refused");
+      expect(result).toMatchObject({ ok: false, error: { code: "UPSTREAM_HTTP", message: "Unable to reach the job runner" } });
       expect(mockLog.warn).toHaveBeenCalledWith(
         expect.stringContaining("Inngest run service offline or unreachable"),
-        expect.objectContaining({ error: "Connection refused", userId: "user-123" }),
+        { userId: "user-123" },
       );
     });
 
@@ -438,9 +436,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
-      expect(result.offline).toBe(true);
-      expect(result.error).toBe("network aborted");
+      expect(result).toMatchObject({ ok: false, error: { code: "UPSTREAM_HTTP" } });
     });
 
     it("returns error string when Inngest responds with non-ok HTTP status and flags offline: true", async () => {
@@ -452,12 +448,19 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
-      expect(result.offline).toBe(true);
-      expect(result.error).toBe("Inngest API request failed with HTTP 404");
+      expect(result).toMatchObject({ ok: false, error: { code: "UPSTREAM_HTTP", status: 404 } });
     });
 
-    it("returns empty jobs array when body.data is not an array", async () => {
+    it("recognizes an empty Inngest dev API page with omitted data", async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ metadata: { fetchedAt: "2026-12-28T18:00:00Z" }, page: { limit: 5 } }),
+      });
+      const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
+      await expect(fetchUserInngestRuns("user-123")).resolves.toEqual({ ok: true, value: [] });
+    });
+
+    it("reports an unknown run state when body.data is not an array", async () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -467,7 +470,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toEqual([]);
+      expect(result).toMatchObject({ ok: false, error: { code: "UPSTREAM_HTTP" } });
     });
 
     it("strips trailing slash on INNGEST_BASE_URL cleanly", async () => {
@@ -564,7 +567,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toHaveLength(25);
+      expect(result.value).toHaveLength(25);
       expect(maxInFlight).toBeLessThanOrEqual(10);
       expect(maxInFlight).toBeGreaterThan(1);
     });
@@ -586,8 +589,8 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const result = await fetchUserInngestRuns("user-123");
 
-      expect(result.jobs).toHaveLength(1);
-      expect(result.jobs[0].id).toBe("");
+      expect(result.value).toHaveLength(1);
+      expect(result.value[0].id).toBe("");
     });
   });
 
@@ -772,7 +775,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const res = await cancelInngestRun("run-500");
 
       expect(res.success).toBe(false);
-      expect(res.error).toBe("Internal server failure");
+      expect(res.error).toBe("Cancellation request failed with HTTP 500");
     });
 
     it("falls back to status code message when cancel returns empty text", async () => {
@@ -786,7 +789,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const res = await cancelInngestRun("run-502");
 
       expect(res.success).toBe(false);
-      expect(res.error).toBe("Failed with status 502");
+      expect(res.error).toBe("Cancellation request failed with HTTP 502");
     });
 
     it("handles cancel run response with top-level payload without data wrapper", async () => {
@@ -851,7 +854,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const res = await cancelInngestRun("run-timeout");
 
       expect(res.success).toBe(false);
-      expect(res.error).toBe("Network timeout");
+      expect(res.error).toBe("Unable to reach the job runner");
     });
 
     it("handles cancel non-Error rejection gracefully", async () => {
@@ -861,7 +864,7 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       const res = await cancelInngestRun("run-str-timeout");
 
       expect(res.success).toBe(false);
-      expect(res.error).toBe("string cancel error");
+      expect(res.error).toBe("Unable to reach the job runner");
     });
   });
 
@@ -1018,11 +1021,11 @@ describe("Inngest Run Service (Unified REST v2)", () => {
       );
 
       expect(extractErrorMessage("COMPLETED", { error: "none" })).toBeUndefined();
-      expect(extractErrorMessage("FAILED", "Direct error")).toBe("Direct error");
-      expect(extractErrorMessage("FAILED", { error: "Object error" })).toBe("Object error");
-      expect(extractErrorMessage("FAILED", { error: { message: "Nested error" } })).toBe("Nested error");
-      expect(extractErrorMessage("FAILED", { error: { code: 500 } })).toBe('{"code":500}');
-      expect(extractErrorMessage("FAILED", { message: "Bare message" })).toBe("Bare message");
+      expect(extractErrorMessage("FAILED", "Direct error")).toBe("Job execution failed");
+      expect(extractErrorMessage("FAILED", { error: "Object error" })).toBe("Job execution failed");
+      expect(extractErrorMessage("FAILED", { error: { message: "Nested error" } })).toBe("Job execution failed");
+      expect(extractErrorMessage("FAILED", { error: { code: 500 } })).toBe("Job execution failed");
+      expect(extractErrorMessage("FAILED", { message: "Bare message" })).toBe("Job execution failed");
       expect(extractErrorMessage("FAILED", {})).toBe("Job execution failed");
       expect(extractErrorMessage("FAILED", 404)).toBe("Job execution failed");
       expect(extractErrorMessage("FAILED", null)).toBe("Job execution failed");
@@ -1163,8 +1166,8 @@ describe("Inngest Run Service (Unified REST v2)", () => {
 
       const { fetchUserInngestRuns } = await import("@/lib/inngest/run-service/fetch-user-inngest-runs");
       const res = await fetchUserInngestRuns();
-      expect(res.jobs).toHaveLength(1);
-      expect(res.jobs[0].id).toBe("run-cron-1");
+      expect(res.value).toHaveLength(1);
+      expect(res.value[0].id).toBe("run-cron-1");
     });
 
     it("handles run cancellation when run has no payload and no trigger event ID", async () => {

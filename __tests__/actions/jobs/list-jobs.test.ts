@@ -168,11 +168,7 @@ describe("listJobs Server Action", () => {
 
   describe("Offline resilience & Empty states", () => {
     it("returns offline flag and empty jobs when run-service reports offline", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [],
-        offline: true,
-        error: "Inngest daemon unreachable",
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: false, error: { code: "UPSTREAM_HTTP", message: "Inngest daemon unreachable" } });
 
       const res = await listJobs();
       expect(res.ok).toBe(true);
@@ -187,10 +183,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("returns empty jobs list when no runs exist", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
 
       const res = await listJobs();
       expect(res.ok).toBe(true);
@@ -198,8 +191,6 @@ describe("listJobs Server Action", () => {
 
       expect(result).toEqual({
         jobs: [],
-        offline: false,
-        error: undefined,
       });
       expect(mockSelect).not.toHaveBeenCalled();
     });
@@ -222,10 +213,7 @@ describe("listJobs Server Action", () => {
         url: "/chats/chat-100",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.chats = [
         {
@@ -261,10 +249,7 @@ describe("listJobs Server Action", () => {
         entityId: "chat-200",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.chats = [
         {
@@ -285,7 +270,11 @@ describe("listJobs Server Action", () => {
       expect(enriched.entityDeleted).toBe(false);
     });
 
-    it("enriches workflow job with workflow name and runs URL", async () => {
+    it.each([
+      { runStatus: "RUNNING", entityStatus: "running", expectedStatus: "RUNNING" },
+      { runStatus: "COMPLETED", entityStatus: "completed", expectedStatus: "COMPLETED" },
+      { runStatus: "COMPLETED", entityStatus: "failed", expectedStatus: "FAILED" },
+    ] as const)("enriches workflow job with workflow name and runs URL ($runStatus / $entityStatus)", async ({ runStatus, entityStatus, expectedStatus }) => {
       const rawJob: JobItem = {
         id: "run-wf-1",
         functionId: "fn-workflow",
@@ -293,23 +282,21 @@ describe("listJobs Server Action", () => {
         eventName: "workflows/execute.run",
         type: "workflow",
         title: "DAG Workflow",
-        status: "RUNNING",
+        status: runStatus,
         queuedAt: "2026-09-28T10:00:00Z",
         startedAt: "2026-09-28T10:00:01Z",
         endedAt: null,
         entityId: "run-wf-1",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.workflowRuns = [
         {
           id: "run-wf-1",
           workflowId: "wf-xyz",
           workflowName: "CSV to JSON Processor",
+          status: entityStatus,
         },
       ];
 
@@ -324,9 +311,17 @@ describe("listJobs Server Action", () => {
         ROUTES.WORKFLOWS.AUTOMATIONS.runs("wf-xyz", "run-wf-1"),
       );
       expect(enriched.entityDeleted).toBe(false);
+      expect(enriched.status).toBe(expectedStatus);
+      expect(enriched.errorMessage).toBe(
+        expectedStatus === "FAILED" ? "Job execution failed" : undefined,
+      );
     });
 
-    it("enriches translation job with language pair and translation URL", async () => {
+    it.each([
+      { runStatus: "RUNNING", entityStatus: "running", expectedStatus: "RUNNING" },
+      { runStatus: "COMPLETED", entityStatus: "completed", expectedStatus: "COMPLETED" },
+      { runStatus: "COMPLETED", entityStatus: "failed", expectedStatus: "FAILED" },
+    ] as const)("enriches translation job with language pair and translation URL ($runStatus / $entityStatus)", async ({ runStatus, entityStatus, expectedStatus }) => {
       const rawJob: JobItem = {
         id: "run-trans-1",
         functionId: "fn-translate",
@@ -334,23 +329,21 @@ describe("listJobs Server Action", () => {
         eventName: "workflows/translate.execute",
         type: "translation",
         title: "Document Translation",
-        status: "RUNNING",
+        status: runStatus,
         queuedAt: "2026-09-28T10:00:00Z",
         startedAt: "2026-09-28T10:00:01Z",
         endedAt: null,
         entityId: "trans-500",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.translations = [
         {
           id: "trans-500",
           sourceLanguage: "English",
           targetLanguage: "Spanish",
+          status: entityStatus,
         },
       ];
 
@@ -363,6 +356,10 @@ describe("listJobs Server Action", () => {
       expect(enriched.subtitle).toBe("English → Spanish");
       expect(enriched.url).toBe(ROUTES.WORKFLOWS.TRANSLATION.path);
       expect(enriched.entityDeleted).toBe(false);
+      expect(enriched.status).toBe(expectedStatus);
+      expect(enriched.errorMessage).toBe(
+        expectedStatus === "FAILED" ? "Job execution failed" : undefined,
+      );
     });
 
     it("enriches KB document ingest job with document name and KB URL", async () => {
@@ -380,10 +377,7 @@ describe("listJobs Server Action", () => {
         entityId: "doc-999",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.kbDocs = [
         {
@@ -419,10 +413,7 @@ describe("listJobs Server Action", () => {
         entityId: "kb-777",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.knowledgebases = [
         {
@@ -460,10 +451,7 @@ describe("listJobs Server Action", () => {
         url: "/chats/deleted-chat-id",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       // No chats found in DB
       mockDbData.chats = [];
@@ -495,10 +483,7 @@ describe("listJobs Server Action", () => {
         url: "/workflow-builder?runId=deleted-run-id",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.workflowRuns = [];
 
@@ -529,10 +514,7 @@ describe("listJobs Server Action", () => {
         url: "/translation",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.translations = [];
 
@@ -563,10 +545,7 @@ describe("listJobs Server Action", () => {
         url: "/knowledgebases",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.kbDocs = [];
 
@@ -597,10 +576,7 @@ describe("listJobs Server Action", () => {
         url: "/knowledgebases/deleted-kb-id",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.knowledgebases = [];
 
@@ -633,10 +609,7 @@ describe("listJobs Server Action", () => {
         url: "/settings",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       const res = await listJobs();
       expect(res.ok).toBe(true);
@@ -676,10 +649,7 @@ describe("listJobs Server Action", () => {
         entityId: "same-chat-id",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [job1, job2],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [job1, job2] });
 
       mockDbData.chats = [
         {
@@ -713,10 +683,7 @@ describe("listJobs Server Action", () => {
         entityId: "custom-entity-123",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       const res = await listJobs();
       expect(res.ok).toBe(true);
@@ -742,10 +709,7 @@ describe("listJobs Server Action", () => {
         entityId: "chat-empty",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.chats = [
         {
@@ -777,10 +741,7 @@ describe("listJobs Server Action", () => {
         entityId: "run-wf-no-name",
       };
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [rawJob],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [rawJob] });
 
       mockDbData.workflowRuns = [
         {
@@ -801,10 +762,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("forwards filter options to fetchUserInngestRuns", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [],
-        offline: false,
-      });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
 
       const options = { status: ["RUNNING" as const], limit: 10 };
       await listJobs(options);
@@ -816,8 +774,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("enriches workflow job awaiting human review with approval metadata", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "inngest-wf-1",
             functionId: "fn-workflow",
@@ -831,9 +788,7 @@ describe("listJobs Server Action", () => {
             endedAt: null,
             entityId: "run-review-1",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.workflowRuns = [
         {
@@ -867,8 +822,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("enriches running chat job with pending tool approvals from currentLeafId message", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "inngest-chat-1",
             functionId: "chat-response",
@@ -895,9 +849,7 @@ describe("listJobs Server Action", () => {
             endedAt: null,
             entityId: "chat-2",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.chats = [
         {
@@ -954,8 +906,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("enriches COMPLETED orchestrator chat job with pending tool approvals", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "inngest-chat-completed-approval",
             functionId: "chat-response",
@@ -969,9 +920,7 @@ describe("listJobs Server Action", () => {
             endedAt: "2026-09-28T10:00:05Z",
             entityId: "chat-completed",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.chats = [
         {
@@ -1017,8 +966,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("enriches workflow job awaiting_tool_approval with pendingToolApprovals and returns undefined when none", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "inngest-wf-tool-1",
             functionId: "workflow-run",
@@ -1045,9 +993,7 @@ describe("listJobs Server Action", () => {
             endedAt: null,
             entityId: "run-tool-2",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.workflowRuns = [
         {
@@ -1136,7 +1082,7 @@ describe("listJobs Server Action", () => {
 
       expect(mockFetchUserInngestRuns).not.toHaveBeenCalled();
 
-      mockFetchUserInngestRuns.mockResolvedValueOnce({ jobs: [], offline: false });
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [] });
       const valid = await listJobs({ limit: 25, status: ["RUNNING", "COMPLETED"] });
       expect(valid.ok).toBe(true);
       expect(mockFetchUserInngestRuns).toHaveBeenCalledWith("user-123", {
@@ -1146,8 +1092,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("deduplicates runningChatLeafIds for message query and attaches approval only to RUNNING over historical COMPLETED runs", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "run-hist-1",
             functionId: "chat-response",
@@ -1200,9 +1145,7 @@ describe("listJobs Server Action", () => {
             endedAt: "2026-09-28T09:45:10Z",
             entityId: "chat-dup",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.chats = [
         {
@@ -1256,8 +1199,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("attaches approval only to the most recent COMPLETED run when no RUNNING run exists", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "run-c-old",
             functionId: "chat-response",
@@ -1297,9 +1239,7 @@ describe("listJobs Server Action", () => {
             endedAt: "2026-09-28T09:00:10Z",
             entityId: "chat-parked",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.chats = [
         {
@@ -1335,8 +1275,7 @@ describe("listJobs Server Action", () => {
     });
 
     it("prefers the most recent RUNNING run using startedAt falling back to queuedAt", async () => {
-      mockFetchUserInngestRuns.mockResolvedValueOnce({
-        jobs: [
+      mockFetchUserInngestRuns.mockResolvedValueOnce({ ok: true, value: [
           {
             id: "run-r-queued-only",
             functionId: "chat-response",
@@ -1363,9 +1302,7 @@ describe("listJobs Server Action", () => {
             endedAt: null,
             entityId: "chat-r2",
           },
-        ],
-        offline: false,
-      });
+        ] });
 
       mockDbData.chats = [
         {

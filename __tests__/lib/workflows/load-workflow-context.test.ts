@@ -127,7 +127,7 @@ describe("loadWorkflowContext", () => {
       toolSourceMap: {},
       mcpCleanup: vi.fn(),
     });
-    mockHybridSearch.mockResolvedValue([{ content: "KB snippet" }]);
+    mockHybridSearch.mockResolvedValue({ ok: true, value: { hits: [{ content: "KB snippet" }], degraded: false } });
     mockResolveLinkedSubagents.mockResolvedValue([]);
     mockFilterOwnedKbIds.mockResolvedValue(["kb-1"]);
     mockExploreKbGraph.mockResolvedValue({
@@ -259,7 +259,7 @@ describe("loadWorkflowContext", () => {
   });
 
   it("handles empty vector search results and non-Error RAG exceptions safely", async () => {
-    mockHybridSearch.mockResolvedValueOnce([]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [], degraded: false } });
     const resEmpty = await loadWorkflowContext({
       userId: "u1",
       workflowRow: {
@@ -345,7 +345,7 @@ describe("loadWorkflowContext", () => {
   });
 
   it("applies nodeOverride knowledgeBaseIds, skillMode, skillIds, and subagentIds", async () => {
-    mockHybridSearch.mockResolvedValueOnce([{ content: "Node KB chunk" }]);
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "Node KB chunk" }], degraded: false } });
     mockResolveProvider.mockResolvedValueOnce({
       modelId: "gpt-4o",
       sdkProvider: { chat: (id: string) => ({ modelId: id }) },
@@ -640,9 +640,9 @@ describe("loadWorkflowContext", () => {
         where: vi.fn().mockResolvedValue([{ id: "kb-1" }]),
       }),
     });
-    mockHybridSearch.mockResolvedValueOnce([
+    mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: [
       { content: "Fetched fallback body", filename: "a.md", score: 0.9 },
-    ]);
+    ], degraded: false } });
 
     const missRes = await loadWorkflowContext({
       userId: "user-1",

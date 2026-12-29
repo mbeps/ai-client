@@ -98,6 +98,7 @@ import { listDocuments } from "@/actions/knowledgebases/list-documents";
 import { updateKnowledgebase } from "@/actions/knowledgebases/update-knowledgebase";
 import { requireSession } from "@/lib/auth/require-session";
 import { AppException } from "@/lib/error/app-exception";
+import { ProviderKeyCorruptedError } from "@/lib/error/provider-key-corrupted-error";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { inngest } from "@/lib/inngest/client";
 
@@ -346,7 +347,7 @@ describe("knowledgebase documents and CRUD actions", () => {
     it("returns AppException error when resolveEmbeddingProvider throws AppException", async () => {
       resolveEmbeddingMock.mockRejectedValueOnce(
         new AppException({
-          code: ERROR_CODE.CONFIG_ERROR,
+          code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
           message: "No embedding provider configured",
         }),
       );
@@ -358,10 +359,22 @@ describe("knowledgebase documents and CRUD actions", () => {
       expect(result).toEqual({
         ok: false,
         error: {
-          code: ERROR_CODE.CONFIG_ERROR,
+          code: ERROR_CODE.PROVIDER_NOT_CONFIGURED,
           message: "No embedding provider configured",
         },
       });
+    });
+
+    it("returns a corrupted provider key failure without creating the knowledge base", async () => {
+      resolveEmbeddingMock.mockRejectedValueOnce(
+        new ProviderKeyCorruptedError("Embedding provider key is unreadable"),
+      );
+
+      await expect(createKnowledgebase({ name: "New KB" })).resolves.toMatchObject({
+        ok: false,
+        error: { code: ERROR_CODE.PROVIDER_KEY_CORRUPTED },
+      });
+      expect(chainable.insert).not.toHaveBeenCalled();
     });
 
     it("maps generic errors from resolveEmbeddingProvider via toAppError", async () => {

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ROUTES } from "@/config/routes";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { isApiKeyError } from "@/lib/error/is-api-key-error";
+import type { AppError } from "@/types/error/app-error";
 
 /**
  * Extracted normalized error representation.
@@ -37,27 +38,6 @@ type DynamicToastHandler = (
   message: string,
   raw: Record<string, unknown> | null,
 ) => void;
-
-const STATIC_CODE_TOASTS: Record<string, StaticToastConfig | undefined> = {
-  [ERROR_CODE.VISION_NOT_SUPPORTED]: {
-    type: "error",
-    title: "Vision Not Supported",
-    description:
-      "The selected model cannot see images. Please switch to a vision-enabled model.",
-  },
-  [ERROR_CODE.TOOLS_NOT_SUPPORTED]: {
-    type: "error",
-    title: "Tools Not Supported",
-    description:
-      "The selected model cannot use tools. Please switch to a model that supports tool calling.",
-  },
-  [ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED]: {
-    type: "error",
-    title: "Image Upload Not Supported",
-    description:
-      "The selected model does not support image analysis. Please switch to a vision-enabled model.",
-  },
-};
 
 /**
  * Displays error toast for rate limit or credit exhaustion with a provider settings action.
@@ -95,9 +75,45 @@ function handleRateLimitToast(
   });
 }
 
-const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
+const ERROR_PRESENTATION = {
+  [ERROR_CODE.VISION_NOT_SUPPORTED]: {
+    type: "error",
+    title: "Vision Not Supported",
+    description:
+      "The selected model cannot see images. Please switch to a vision-enabled model.",
+  },
+  [ERROR_CODE.TOOLS_NOT_SUPPORTED]: {
+    type: "error",
+    title: "Tools Not Supported",
+    description:
+      "The selected model cannot use tools. Please switch to a model that supports tool calling.",
+  },
+  [ERROR_CODE.ATTACHMENT_VISION_UNSUPPORTED]: {
+    type: "error",
+    title: "Image Upload Not Supported",
+    description:
+      "The selected model does not support image analysis. Please switch to a vision-enabled model.",
+  },
+  [ERROR_CODE.CONTENT_FILTER]: null,
+  [ERROR_CODE.CONTEXT_WINDOW_EXCEEDED]: null,
+  [ERROR_CODE.INVALID_ARTIFACT_FORMAT]: null,
+  [ERROR_CODE.KB_NOT_READY]: null,
+  [ERROR_CODE.NOT_FOUND]: null,
+  [ERROR_CODE.FORBIDDEN]: null,
+  [ERROR_CODE.INVALID_INPUT]: null,
+  [ERROR_CODE.CONFLICT]: null,
+  [ERROR_CODE.INTERNAL]: null,
+  [ERROR_CODE.UNSUPPORTED_FILE_TYPE]: null,
+  [ERROR_CODE.FILE_TOO_LARGE]: null,
+  [ERROR_CODE.STORAGE_LIMIT_EXCEEDED]: null,
+  [ERROR_CODE.UPSTREAM_HTTP]: null,
   [ERROR_CODE.MODEL_MALFORMED_ID]: (_router, _message, raw) => {
-    const invalidCount = raw?.invalidCount ?? "some";
+    const invalidCount =
+      typeof raw?.invalidCount === "number" &&
+      Number.isSafeInteger(raw.invalidCount) &&
+      raw.invalidCount >= 0
+        ? raw.invalidCount
+        : "some";
     toast.warning(`Sync aborted: ${invalidCount} model(s) have malformed IDs`, {
       description:
         "No changes were saved because the provider returned models with missing or invalid IDs.",
@@ -144,7 +160,10 @@ const DYNAMIC_CODE_HANDLERS: Record<string, DynamicToastHandler | undefined> = {
   [ERROR_CODE.RAG_EXTRACTION_EMPTY]: (_router, message) => {
     toast.error("Empty Document", { description: message });
   },
-};
+} satisfies Record<
+  AppError["code"],
+  StaticToastConfig | DynamicToastHandler | null
+>;
 
 /**
  * Resolves message text from a plain error object.
@@ -225,28 +244,8 @@ function extractErrorInfo(
   return { message: fallback, raw: null };
 }
 
-/**
- * Handles parameterized error codes requiring dynamic messages, counts, or router actions.
- *
- * @param code - Error code identifier
- * @param message - Extracted error message
- * @param raw - Original raw error record
- * @param router - Next.js router instance
- * @returns True if a dynamic handler successfully handled the error
- * @author Maruf Bepary
- */
-function handleDynamicCodeToast(
-  code: string,
-  message: string,
-  raw: Record<string, unknown> | null,
-  router: { push: (href: string) => void },
-): boolean {
-  const handler = DYNAMIC_CODE_HANDLERS[code];
-  if (!handler) {
-    return false;
-  }
-  handler(router, message, raw);
-  return true;
+function isKnownCode(code: string): code is AppError["code"] {
+  return Object.hasOwn(ERROR_PRESENTATION, code);
 }
 
 /**
@@ -275,19 +274,36 @@ export function useApiError() {
    */
   const handleApiError = useCallback(
     (error: unknown, fallbackMessage?: string) => {
-      const { code, message, raw } = extractErrorInfo(error, fallbackMessage);
+      const {
+        code,
+        message: rawMessage,
+        raw,
+      } = extractErrorInfo(error, fallbackMessage);
+      let message = rawMessage;
 
-      if (code) {
-        const staticToast = STATIC_CODE_TOASTS[code];
-        if (staticToast) {
-          toast[staticToast.type](staticToast.title, {
-            description: staticToast.description,
+      if (code && !isKnownCode(code)) {
+        // Unknown transport codes must not surface an arbitrary wire message.
+        message = fallbackMessage ?? "An error occurred";
+      } else if (code && isKnownCode(code)) {
+        const presentation = ERROR_PRESENTATION[code];
+        if (typeof presentation === "function") {
+          presentation(router, message, raw);
+          return true;
+        }
+        if (presentation) {
+          toast[presentation.type](presentation.title, {
+            description: presentation.description,
           });
           return true;
         }
-
-        if (handleDynamicCodeToast(code, message, raw, router)) {
-          return true;
+        const ref = raw?.ref;
+        if (
+          code === ERROR_CODE.INTERNAL &&
+          typeof ref === "string" &&
+          /^[a-f0-9]{8}$/.test(ref) &&
+          !message.includes(ref)
+        ) {
+          message = `${message} (Ref: ${ref})`;
         }
       }
 
