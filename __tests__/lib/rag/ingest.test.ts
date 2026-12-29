@@ -91,13 +91,16 @@ describe("ingest stages & failure handling", () => {
     ).resolves.toEqual({ ok: true, value: { deleted: true } });
   });
 
-  it("passes KB_CONFIG.MAX_FILE_SIZE_BYTES to downloadObject and marks failed on FILE_TOO_LARGE", async () => {
+  it.each([false, true])("preserves the oversized-file failure if status reconciliation fails: %s", async (reconciliationFails) => {
     const doc = { id: "doc-1", kbId: "kb-1", s3Key: "path/to/doc.pdf" };
     const mockSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue([]),
     };
+    if (reconciliationFails) {
+      mockSelect.limit.mockRejectedValueOnce(new Error("Index status unavailable"));
+    }
     dbMock.select
       .mockReturnValueOnce({
         from: vi.fn().mockReturnThis(),

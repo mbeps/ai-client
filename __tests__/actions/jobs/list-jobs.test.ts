@@ -270,7 +270,11 @@ describe("listJobs Server Action", () => {
       expect(enriched.entityDeleted).toBe(false);
     });
 
-    it("enriches workflow job with workflow name and runs URL", async () => {
+    it.each([
+      { runStatus: "RUNNING", entityStatus: "running", expectedStatus: "RUNNING" },
+      { runStatus: "COMPLETED", entityStatus: "completed", expectedStatus: "COMPLETED" },
+      { runStatus: "COMPLETED", entityStatus: "failed", expectedStatus: "FAILED" },
+    ] as const)("enriches workflow job with workflow name and runs URL ($runStatus / $entityStatus)", async ({ runStatus, entityStatus, expectedStatus }) => {
       const rawJob: JobItem = {
         id: "run-wf-1",
         functionId: "fn-workflow",
@@ -278,7 +282,7 @@ describe("listJobs Server Action", () => {
         eventName: "workflows/execute.run",
         type: "workflow",
         title: "DAG Workflow",
-        status: "RUNNING",
+        status: runStatus,
         queuedAt: "2026-09-28T10:00:00Z",
         startedAt: "2026-09-28T10:00:01Z",
         endedAt: null,
@@ -292,6 +296,7 @@ describe("listJobs Server Action", () => {
           id: "run-wf-1",
           workflowId: "wf-xyz",
           workflowName: "CSV to JSON Processor",
+          status: entityStatus,
         },
       ];
 
@@ -306,9 +311,17 @@ describe("listJobs Server Action", () => {
         ROUTES.WORKFLOWS.AUTOMATIONS.runs("wf-xyz", "run-wf-1"),
       );
       expect(enriched.entityDeleted).toBe(false);
+      expect(enriched.status).toBe(expectedStatus);
+      expect(enriched.errorMessage).toBe(
+        expectedStatus === "FAILED" ? "Job execution failed" : undefined,
+      );
     });
 
-    it("enriches translation job with language pair and translation URL", async () => {
+    it.each([
+      { runStatus: "RUNNING", entityStatus: "running", expectedStatus: "RUNNING" },
+      { runStatus: "COMPLETED", entityStatus: "completed", expectedStatus: "COMPLETED" },
+      { runStatus: "COMPLETED", entityStatus: "failed", expectedStatus: "FAILED" },
+    ] as const)("enriches translation job with language pair and translation URL ($runStatus / $entityStatus)", async ({ runStatus, entityStatus, expectedStatus }) => {
       const rawJob: JobItem = {
         id: "run-trans-1",
         functionId: "fn-translate",
@@ -316,7 +329,7 @@ describe("listJobs Server Action", () => {
         eventName: "workflows/translate.execute",
         type: "translation",
         title: "Document Translation",
-        status: "RUNNING",
+        status: runStatus,
         queuedAt: "2026-09-28T10:00:00Z",
         startedAt: "2026-09-28T10:00:01Z",
         endedAt: null,
@@ -330,6 +343,7 @@ describe("listJobs Server Action", () => {
           id: "trans-500",
           sourceLanguage: "English",
           targetLanguage: "Spanish",
+          status: entityStatus,
         },
       ];
 
@@ -342,6 +356,10 @@ describe("listJobs Server Action", () => {
       expect(enriched.subtitle).toBe("English → Spanish");
       expect(enriched.url).toBe(ROUTES.WORKFLOWS.TRANSLATION.path);
       expect(enriched.entityDeleted).toBe(false);
+      expect(enriched.status).toBe(expectedStatus);
+      expect(enriched.errorMessage).toBe(
+        expectedStatus === "FAILED" ? "Job execution failed" : undefined,
+      );
     });
 
     it("enriches KB document ingest job with document name and KB URL", async () => {

@@ -2,11 +2,16 @@ import { NonRetriableError } from "inngest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { inngest } from "@/lib/inngest/client";
 import { executeWorkflowRun } from "@/lib/inngest/functions/workflow-run";
-import { resolveNodeReviewGate } from "@/lib/workflows/workflow-run-gates";
+import { executeNodeWithGates, resolveNodeReviewGate } from "@/lib/workflows/workflow-run-gates";
 import {
   executeSingleWorkflowNode,
   failWorkflowRun,
 } from "@/lib/workflows/workflow-run-helpers";
+
+vi.mock("@/lib/workflows/workflow-run-gates", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/workflows/workflow-run-gates")>();
+  return { ...actual, executeNodeWithGates: vi.fn(actual.executeNodeWithGates) };
+});
 
 const mockSelectWhere = vi.hoisted(() => vi.fn());
 const mockUpdateReturning = vi.hoisted(() =>
@@ -951,21 +956,31 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
     });
     expect(cancelledRes).toEqual({ success: false, cancelled: true });
 
-    // Failed AI step outcome
-    selCount = 0;
-    mockSelectWhere.mockImplementation(() => {
-      selCount++;
-      if (selCount === 1) return Promise.resolve([{ ...runRow, inputAttachmentIds: [], outputAttachmentIds: [] }]);
-      if (selCount === 2) return Promise.resolve([baseWorkflow]);
-      if (selCount === 3) return Promise.resolve([{ ...nodes[3], data: { ...nodes[3].data, requiresReview: false } }]);
-      if (selCount === 4) return Promise.resolve([]);
-      return Promise.resolve([{ ...runRow, status: "running" }]);
-    });
-    mockExecuteAiStepNode.mockResolvedValueOnce({ status: "failed", errorMessage: "AI failed" });
-    await expect(fn({
-      event: { data: { runId: "run-edge", workflowId: "wf-1", userId: "user-1" } },
-      step: createStepMock([]),
-    })).rejects.toThrow(NonRetriableError);
+    for (const { status, error } of [
+      { status: "failed", error: NonRetriableError },
+      { status: "unknown", error: "Unhandled workflow node outcome" },
+    ]) {
+      selCount = 0;
+      mockSelectWhere.mockImplementation(() => {
+        selCount++;
+        if (selCount === 1) return Promise.resolve([{ ...runRow, inputAttachmentIds: [], outputAttachmentIds: [] }]);
+        if (selCount === 2) return Promise.resolve([baseWorkflow]);
+        if (selCount === 3) return Promise.resolve([{ ...nodes[3], data: { ...nodes[3].data, requiresReview: false } }]);
+        if (selCount === 4) return Promise.resolve([]);
+        return Promise.resolve([{ ...runRow, status: "running" }]);
+      });
+      if (status === "failed") {
+        mockExecuteAiStepNode.mockResolvedValueOnce({ status, errorMessage: "AI failed" });
+      } else {
+        vi.mocked(executeNodeWithGates).mockResolvedValueOnce(
+          { status } as unknown as Awaited<ReturnType<typeof executeNodeWithGates>>,
+        );
+      }
+      await expect(fn({
+        event: { data: { runId: "run-edge", workflowId: "wf-1", userId: "user-1" } },
+        step: createStepMock([]),
+      })).rejects.toThrow(error);
+    }
 
   });
 

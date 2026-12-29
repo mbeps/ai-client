@@ -241,6 +241,25 @@ describe("Agent Skill Server Actions", () => {
       expect(res.error.message).toContain("exceeds");
     });
 
+    it("preserves INVALID_INPUT from the create service", async () => {
+      const error = {
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid skill files",
+      } as const;
+      chainable.limit.mockResolvedValueOnce([]);
+      chainable.returning.mockRejectedValueOnce(new AppException(error));
+
+      await expect(createSkill({
+        name: "invalid-skill",
+        displayName: "Invalid Skill",
+        description: "A test skill",
+        content: "# Instructions",
+      })).resolves.toEqual({
+        ok: false,
+        error,
+      });
+    });
+
     it("handles unexpected error rethrown in createSkill via defineAction", async () => {
       chainable.limit.mockRejectedValueOnce(new Error("Unexpected DB crash"));
 
@@ -427,6 +446,20 @@ describe("Agent Skill Server Actions", () => {
       expect(res.ok).toBe(false);
       if (res.ok) return;
       expect(res.error.code).toBe("INVALID_INPUT");
+    });
+
+    it("preserves INVALID_INPUT from the update service", async () => {
+      const error = {
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid skill files",
+      } as const;
+      chainable.limit.mockResolvedValueOnce([SAMPLE_SKILL]);
+      chainable.returning.mockRejectedValueOnce(new AppException(error));
+
+      await expect(updateSkill(SKILL_ID, { displayName: "Invalid Skill" })).resolves.toEqual({
+        ok: false,
+        error,
+      });
     });
 
     it("handles unexpected error rethrown in updateSkill via defineAction", async () => {
@@ -845,10 +878,14 @@ describe("Agent Skill Server Actions", () => {
       });
     });
 
-    it("handles AppException thrown during importSkillFile", async () => {
+    it.each([
+      ERROR_CODE.INVALID_INPUT,
+      ERROR_CODE.FILE_TOO_LARGE,
+      ERROR_CODE.UNSUPPORTED_FILE_TYPE,
+    ])("preserves the import parser failure %s", async (code) => {
       mockParser.parseSkillMarkdown.mockImplementationOnce(() => {
         throw new AppException({
-          code: ERROR_CODE.INVALID_INPUT,
+          code,
           message: "Frontmatter parsing failed",
         });
       });
@@ -858,7 +895,7 @@ describe("Agent Skill Server Actions", () => {
       const res = await importSkillFile(fd);
       expect(res.ok).toBe(false);
       if (res.ok) return;
-      expect(res.error.code).toBe("INVALID_INPUT");
+      expect(res.error.code).toBe(code);
       expect(res.error.message).toBe("Frontmatter parsing failed");
     });
 

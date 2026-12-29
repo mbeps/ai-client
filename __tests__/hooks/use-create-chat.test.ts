@@ -123,6 +123,23 @@ describe("useCreateChat", () => {
     expect(spy).toHaveBeenCalledWith("New Chat", undefined, undefined);
   });
 
+  it("returns a creation failure without navigating", async () => {
+    const failure = {
+      ok: false,
+      error: { code: "INTERNAL", message: "Could not create chat" },
+    } as const;
+    vi.spyOn(useAppStore.getState(), "createChatDb").mockResolvedValueOnce(
+      failure,
+    );
+
+    const { result } = renderHook(() => useCreateChat());
+
+    await act(async () => {
+      expect(await result.current()).toEqual(failure);
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("re-throws when createChatDb fails", async () => {
     vi.spyOn(useAppStore.getState(), "createChatDb").mockRejectedValueOnce(
       new Error("DB error"),

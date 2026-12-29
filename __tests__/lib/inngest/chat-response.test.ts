@@ -2648,8 +2648,18 @@ describe("generateChatResponse Inngest Function", () => {
       );
     });
 
-    it("falls back when auto-compaction returns an upstream failure", async () => {
-      vi.mocked(compactChatThread).mockResolvedValueOnce({ ok: false, error: { code: "UPSTREAM_HTTP", message: "Provider unavailable" } });
+    it.each([
+      { code: "UPSTREAM_HTTP", fallback: true },
+      { code: "INVALID_INPUT", fallback: true },
+      { code: "CONFLICT", fallback: false },
+      { code: "INTERNAL", fallback: false },
+      { code: "UNKNOWN_OUTCOME", fallback: false },
+    ] as const)("handles the auto-compaction failure $code", async ({ code, fallback }) => {
+      const failure = { ok: false, error: { code, message: "Compaction failed" } };
+      // Exercise the runtime guard if a collaborator violates the typed contract.
+      vi.mocked(compactChatThread).mockResolvedValueOnce(
+        failure as Awaited<ReturnType<typeof compactChatThread>>,
+      );
 
       mockResolveProvider.mockResolvedValueOnce({
         modelId: "small-window-model",
@@ -2677,7 +2687,7 @@ describe("generateChatResponse Inngest Function", () => {
         { id: "u-2", role: "user", content: "Latest", attachments: [], metadata: null },
       ]);
 
-      mockStreamText.mockReturnValueOnce({
+      if (fallback) mockStreamText.mockReturnValueOnce({
         stream: (async function* () {
           yield { type: "text-delta", text: "Ok" };
         })(),
@@ -2685,7 +2695,7 @@ describe("generateChatResponse Inngest Function", () => {
       });
 
       const fn = (generateChatResponse as any).fn;
-      await fn({
+      const generation = fn({
         event: {
           data: {
             chatId: "chat-compact-non-err",
@@ -2696,9 +2706,21 @@ describe("generateChatResponse Inngest Function", () => {
         },
       });
 
+      if (code === "UNKNOWN_OUTCOME") {
+        await expect(generation).rejects.toThrow("Unhandled compaction failure");
+        return;
+      }
+      if (!fallback) {
+        await expect(generation).rejects.toMatchObject({
+          error: { code, message: "Compaction failed" },
+        });
+        return;
+      }
+
+      await generation;
       expect(mockLog.warn).toHaveBeenCalledWith(
         "Auto-compaction unavailable; falling back to truncation ({code})",
-        { code: "UPSTREAM_HTTP" },
+        { code },
       );
     });
 

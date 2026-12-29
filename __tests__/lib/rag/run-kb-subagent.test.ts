@@ -133,6 +133,24 @@ describe("runKbSubagent", () => {
     expect(mockGenerateText).not.toHaveBeenCalled();
   });
 
+  it("does not start synthesis when initial hybrid search fails", async () => {
+    mockHybridSearch.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Search unavailable" },
+    });
+    mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
+
+    await expect(runKbSubagent({
+      query: "architecture",
+      targetKbIds: ["kb-1"],
+      userId: "user-1",
+      model: undefined,
+    })).rejects.toMatchObject({
+      error: { code: "INTERNAL", message: "Search unavailable" },
+    });
+    expect(mockGenerateText).not.toHaveBeenCalled();
+  });
+
   it("handles multi-targetKbIds array in fast-path and subagent calls", async () => {
     mockHybridSearch.mockResolvedValueOnce({ ok: true, value: { hits: sampleInitialHits, degraded: false } });
     mockExploreKbGraph.mockResolvedValueOnce(sampleCatalog);
@@ -208,12 +226,27 @@ describe("runKbSubagent", () => {
           documentName: "DocTwo.md",
           kbId: "kb-1",
         },
-      ], degraded: false } });
-      await (tools.search_kb_chunks as any).execute({
+      ], degraded: true } });
+      const searchResult = await (tools.search_kb_chunks as any).execute({
         query: "design",
         documentIds: ["doc-2"],
         limit: 3,
       });
+
+      expect(searchResult).toMatchObject({
+        degraded: true,
+        chunks: expect.arrayContaining([
+          expect.objectContaining({ content: "Second search hit" }),
+        ]),
+      });
+
+      mockHybridSearch.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Search unavailable" },
+      });
+      await expect(
+        tools.search_kb_chunks.execute({ query: "follow-up" }),
+      ).resolves.toEqual({ code: "INTERNAL", error: "Search unavailable" });
 
       return {
         text: "Synthesized answer based on DocOne and DocTwo.",

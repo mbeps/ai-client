@@ -209,6 +209,23 @@ describe("resolveContent", () => {
     expect(meta.userContent).toBe("User input");
   });
 
+  it("shows the MCP failure detail and sends the original message", async () => {
+    vi.mocked(resolveMcpPrompt).mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Prompt not found" },
+    });
+
+    const metadata: Record<string, unknown> = {};
+    await expect(
+      resolveContent("User input", ["mcp:s1:p1"], metadata),
+    ).resolves.toEqual({ fullContent: "User input" });
+    expect(metadata.promptIds).toEqual([]);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Failed to load MCP prompt. Sending message without it.",
+      { description: "Prompt not found" },
+    );
+  });
+
   it("toasts and omits failed MCP prompt chunks while keeping valid ones", async () => {
     vi.mocked(resolveMcpPrompt).mockRejectedValueOnce(new Error("MCP down"));
 

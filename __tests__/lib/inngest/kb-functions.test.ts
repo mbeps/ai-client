@@ -302,8 +302,11 @@ describe("KB Inngest Functions", () => {
       ).rejects.toThrow(NonRetriableError);
     });
 
-    it("rejects the durable step on a retryable outcome", async () => {
-      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: false, error: { kind: "retryable", message: "Transient network glitch" } });
+    it.each([
+      { kind: "retryable", expected: "Transient network glitch" },
+      { kind: "unknown", expected: "Unhandled ingestion stage outcome" },
+    ])("rejects the durable step on a $kind outcome", async ({ kind, expected }) => {
+      mockIngestDocumentExtractStage.mockResolvedValueOnce({ ok: false, error: { kind, message: "Transient network glitch" } });
 
       const fn = (ingestKbDocumentFunction as any).fn;
       await expect(
@@ -311,7 +314,7 @@ describe("KB Inngest Functions", () => {
           event: { data: { documentId: "doc-transient", userId: "user-1" } },
           step: mockStep,
         }),
-      ).rejects.toThrow("Transient network glitch");
+      ).rejects.toThrow(expected);
     });
   });
 

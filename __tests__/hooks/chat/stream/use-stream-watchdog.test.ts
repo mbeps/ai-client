@@ -74,8 +74,13 @@ describe("useStreamWatchdog", () => {
     expect(mockClearInflightState).not.toHaveBeenCalled();
   });
 
-  it("aborts at 30-attempt threshold when isChatGenerating returns false", async () => {
-    mockIsChatGenerating.mockResolvedValue({ ok: true, value: false });
+  it.each([
+    { ok: true, value: false },
+    { ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
+    { ok: false, error: { code: "FORBIDDEN", message: "Forbidden" } },
+    { ok: false, error: { code: "NOT_FOUND", message: "Not Found" } },
+  ])("clears stale local state at the timeout when status is idle or inaccessible: %j", async (status) => {
+    mockIsChatGenerating.mockResolvedValue(status);
     const syncFromDb = vi.fn().mockResolvedValue(false);
     const setIsStreaming = vi.fn();
     const refs = createRefs({
@@ -105,11 +110,15 @@ describe("useStreamWatchdog", () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
-  it("checks remote status after losing the realtime connection", async () => {
-    mockIsChatGenerating.mockResolvedValue({
-      ok: false,
-      error: { code: "UPSTREAM_HTTP", message: "Run lookup unavailable" },
-    });
+  it.each(["result", "rejection"])("handles a status lookup %s after losing realtime", async (failure) => {
+    if (failure === "result") {
+      mockIsChatGenerating.mockResolvedValue({
+        ok: false,
+        error: { code: "UPSTREAM_HTTP", message: "Run lookup unavailable" },
+      });
+    } else {
+      mockIsChatGenerating.mockRejectedValue(new Error("Run lookup unavailable"));
+    }
     const syncFromDb = vi.fn().mockResolvedValue(false);
     const setIsStreaming = vi.fn();
     const refs = createRefs();

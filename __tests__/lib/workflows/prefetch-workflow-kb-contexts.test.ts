@@ -89,11 +89,14 @@ describe("fetchWorkflowKbContext & prefetchWorkflowKbContexts", () => {
     ).rejects.toThrow("Transient Qdrant");
   });
 
-  it("omits keys whose prefetch throws so step execution can retry", async () => {
+  it("omits keys whose hybrid search returns a failure so step execution can retry", async () => {
     mockDbWhere.mockResolvedValueOnce([{ id: "kb-ok" }, { id: "kb-fail" }]);
     mockHybridSearch
       .mockResolvedValueOnce({ ok: true, value: { hits: [{ content: "ok chunk" }], degraded: false } })
-      .mockRejectedValueOnce(new Error("Transient failure"));
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "INTERNAL", message: "Transient failure" },
+      });
 
     const result = await prefetchWorkflowKbContexts({
       ownerId: "u1",

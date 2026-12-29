@@ -166,6 +166,21 @@ describe("Next.js proxy middleware", () => {
     expect(res.headers.get("location")).toBe("http://localhost:3000/auth/login");
   });
 
+  it("returns a non-cacheable JSON 401 for an unauthenticated API request", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(null);
+
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/api/chats"),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({
+      error: "Unauthorized",
+      code: "UNAUTHORIZED",
+    });
+  });
+
   it("allows authenticated requests through on protected routes", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
 
