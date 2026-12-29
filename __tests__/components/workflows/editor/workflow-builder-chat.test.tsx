@@ -2,6 +2,22 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowBuilderChat } from "@/components/workflows/editor/workflow-builder-chat";
 import * as parkedApprovalsHelper from "@/lib/chat/find-parked-pending-approvals";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
+
+const mockSetUrlChatId = vi.fn();
+let mockUrlChatId: string | null = null;
+
+vi.mock("nuqs", () => ({
+  parseAsString: {
+    withOptions: () => ({}),
+  },
+  useQueryState: (key: string) => {
+    if (key === "chatId") {
+      return [mockUrlChatId, mockSetUrlChatId];
+    }
+    return [null, vi.fn()];
+  },
+}));
 
 const mockGetOrCreateWorkflowChat = vi.fn();
 const mockCreateWorkflowChat = vi.fn();
@@ -141,14 +157,17 @@ vi.mock("@/components/chat/tool-approval-dialog", () => ({
 }));
 
 let capturedOnSendResult: unknown;
+const capturedOnSelectionsChangeRefs: unknown[] = [];
 
 vi.mock("@/components/chat/chat-input", () => ({
   ChatInput: ({
     minimalMode,
+    initialModelId,
     onSend,
     onSelectionsChange,
   }: {
     minimalMode?: boolean;
+    initialModelId?: string;
     onSelectionsChange?: (selections: { modelId: string }) => void;
     onSend: (
       content: string,
@@ -157,35 +176,51 @@ vi.mock("@/components/chat/chat-input", () => ({
       selectedServerIds: string[],
       selectedTools: string[],
     ) => Promise<unknown> | unknown;
-  }) => (
-    <div data-testid="chat-input" data-minimal={String(Boolean(minimalMode))}>
-      <button
-        type="button"
-        onClick={async () => {
-          capturedOnSendResult = await onSend(
-            "Add a filter node",
-            [],
-            "gpt-4o",
-            [],
-            [],
-          );
-        }}
+  }) => {
+    capturedOnSelectionsChangeRefs.push(onSelectionsChange);
+    return (
+      <div
+        data-testid="chat-input"
+        data-minimal={String(Boolean(minimalMode))}
+        data-initial-model={initialModelId ?? ""}
       >
-        Send Mock
-      </button>
-      <button
-        type="button"
-        onClick={() => onSelectionsChange?.({ modelId: "no-tools-slug" })}
-      >
-        Select Non-Tool Model
-      </button>
-    </div>
-  ),
+        <button
+          type="button"
+          onClick={async () => {
+            capturedOnSendResult = await onSend(
+              "Add a filter node",
+              [],
+              "gpt-4o",
+              [],
+              [],
+            );
+          }}
+        >
+          Send Mock
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectionsChange?.({ modelId: "no-tools-slug" })}
+        >
+          Select Non-Tool Model
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectionsChange?.({ modelId: "" })}
+        >
+          Emit Empty Model
+        </button>
+      </div>
+    );
+  },
 }));
 
 describe("WorkflowBuilderChat", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUrlChatId = null;
+    capturedOnSelectionsChangeRefs.length = 0;
+    useWorkflowEditorStore.getState().reset();
     capturedOnDone = undefined;
     mockPendingApprovals = [];
     mockStoreChatMessages = {};
@@ -220,6 +255,7 @@ describe("WorkflowBuilderChat", () => {
       ok: true,
       value: {
         id: "chat-wf-1",
+        workflowId: "wf-1",
         title: "Builder: Test",
         messages: [],
         attachments: [],
@@ -484,6 +520,190 @@ describe("WorkflowBuilderChat", () => {
 
     render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
     await screen.findByTestId("chat-input");
+    await waitFor(() => {
+      expect(mockUpsertChat).not.toHaveBeenCalled();
+    });
+  });
+
+  it("loads the chat from URL chatId param when it belongs to the active workflow", async () => {
+    mockUrlChatId = "chat-wf-old";
+    mockGetChat.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "chat-wf-old",
+        workflowId: "wf-1",
+        title: "Builder: Earlier Iteration",
+        messages: [],
+        attachments: [],
+        currentLeafId: null,
+      },
+    });
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await waitFor(() => {
+      expect(mockGetChat).toHaveBeenCalledWith("chat-wf-old");
+    });
+    expect(mockGetOrCreateWorkflowChat).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("message-thread")).toHaveAttribute(
+      "data-chat-id",
+      "chat-wf-old",
+    );
+    expect(mockUpsertChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to getOrCreateWorkflowChat and updates URL when URL chatId belongs to another workflow", async () => {
+    mockUrlChatId = "chat-other-wf";
+    mockGetChat.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "chat-other-wf",
+        workflowId: "wf-other",
+        title: "Builder: Foreign",
+        messages: [],
+        attachments: [],
+        currentLeafId: null,
+      },
+    });
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await waitFor(() => {
+      expect(mockGetChat).toHaveBeenCalledWith("chat-other-wf");
+      expect(mockGetOrCreateWorkflowChat).toHaveBeenCalledWith("wf-1");
+    });
+    expect(mockSetUrlChatId).toHaveBeenCalledWith("chat-wf-1");
+    expect(await screen.findByTestId("message-thread")).toHaveAttribute(
+      "data-chat-id",
+      "chat-wf-1",
+    );
+  });
+
+  it("falls back to getOrCreateWorkflowChat when URL chatId lookup fails", async () => {
+    mockUrlChatId = "chat-missing";
+    mockGetChat.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+
+    await waitFor(() => {
+      expect(mockGetChat).toHaveBeenCalledWith("chat-missing");
+      expect(mockGetOrCreateWorkflowChat).toHaveBeenCalledWith("wf-1");
+    });
+    expect(mockSetUrlChatId).toHaveBeenCalledWith("chat-wf-1");
+  });
+
+  it("syncs URL chatId on initial load, New chat, and History selection", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+    await screen.findByTestId("chat-input");
+    expect(mockSetUrlChatId).toHaveBeenCalledWith("chat-wf-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /new chat/i }));
+    await waitFor(() => {
+      expect(mockSetUrlChatId).toHaveBeenCalledWith("chat-wf-2");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /history/i }));
+    fireEvent.click(await screen.findByText("Builder: Earlier Iteration"));
+    await waitFor(() => {
+      expect(mockSetUrlChatId).toHaveBeenCalledWith("chat-wf-old");
+    });
+  });
+
+  it("persists selected model per chatId in store across unmount/remount and ignores empty modelId", async () => {
+    const { unmount } = render(
+      <WorkflowBuilderChat workflowId="wf-1" isNew={false} />,
+    );
+    await screen.findByTestId("chat-input");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /select non-tool model/i }),
+    );
+    expect(
+      useWorkflowEditorStore.getState().builderModelByChatId["chat-wf-1"],
+    ).toBe("no-tools-slug");
+
+    // Pre-hydration empty emission must not clobber explicit selection.
+    fireEvent.click(screen.getByRole("button", { name: /emit empty model/i }));
+    expect(
+      useWorkflowEditorStore.getState().builderModelByChatId["chat-wf-1"],
+    ).toBe("no-tools-slug");
+
+    unmount();
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+    const remountedInput = await screen.findByTestId("chat-input");
+    expect(remountedInput).toHaveAttribute(
+      "data-initial-model",
+      "no-tools-slug",
+    );
+    expect(
+      screen.getByText(/Selected model does not support tool calling/i),
+    ).toBeInTheDocument();
+  });
+
+  it("discards URL chatId getChat response if hydration epoch changes mid-flight", async () => {
+    const { clearHydrationState } = await import(
+      "@/lib/store/hydrated-resources"
+    );
+    mockUrlChatId = "chat-wf-old";
+    mockGetChat.mockImplementationOnce(async () => {
+      clearHydrationState();
+      return {
+        ok: true,
+        value: {
+          id: "chat-wf-old",
+          workflowId: "wf-1",
+          messages: [],
+          attachments: [],
+        },
+      };
+    });
+
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+    await screen.findByTestId("chat-input");
     expect(mockUpsertChat).not.toHaveBeenCalled();
+  });
+
+  it("ignores URL chatId getChat response when unmounted before it resolves", async () => {
+    let resolveChat!: (value: unknown) => void;
+    mockUrlChatId = "chat-wf-old";
+    mockGetChat.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve;
+        }),
+    );
+
+    const { unmount } = render(
+      <WorkflowBuilderChat workflowId="wf-1" isNew={false} />,
+    );
+    expect(mockGetChat).toHaveBeenCalledWith("chat-wf-old");
+    unmount();
+
+    resolveChat({
+      ok: true,
+      value: {
+        id: "chat-wf-old",
+        workflowId: "wf-1",
+        messages: [],
+        attachments: [],
+      },
+    });
+    await Promise.resolve();
+    expect(mockUpsertChat).not.toHaveBeenCalled();
+  });
+
+  it("keeps onSelectionsChange stable across model selection updates to prevent React #185 loops", async () => {
+    render(<WorkflowBuilderChat workflowId="wf-1" isNew={false} />);
+    await screen.findByTestId("chat-input");
+    const initialRef = capturedOnSelectionsChangeRefs.at(-1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /select non-tool model/i }),
+    );
+    expect(capturedOnSelectionsChangeRefs.at(-1)).toBe(initialRef);
   });
 });

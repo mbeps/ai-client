@@ -29,10 +29,23 @@ describe("resetClientState", () => {
     inFlightHydrations.set("projects", Promise.resolve(true));
     useWorkflowEditorStore.getState().setEditorInstance({} as never);
     useWorkflowEditorStore.getState().setSelectedNodeId("node-1");
+    useWorkflowEditorStore
+      .getState()
+      .setBuilderModelId("chat-wf-1", "qa-builder-mock");
+    const modelMapBefore = useWorkflowEditorStore.getState().builderModelByChatId;
+    useWorkflowEditorStore
+      .getState()
+      .setBuilderModelId("chat-wf-1", "qa-builder-mock");
+    expect(useWorkflowEditorStore.getState().builderModelByChatId).toBe(
+      modelMapBefore,
+    );
 
     expect(hydratedResources.size).toBe(2);
     expect(inFlightHydrations.size).toBe(1);
     expect(useWorkflowEditorStore.getState().selectedNodeId).toBe("node-1");
+    expect(useWorkflowEditorStore.getState().builderModelByChatId).toEqual({
+      "chat-wf-1": "qa-builder-mock",
+    });
 
     resetClientState();
 
@@ -43,6 +56,7 @@ describe("resetClientState", () => {
     expect(getHydrationEpoch()).toBe(initialEpoch + 1);
     expect(useWorkflowEditorStore.getState().editorInstance).toBeNull();
     expect(useWorkflowEditorStore.getState().selectedNodeId).toBeNull();
+    expect(useWorkflowEditorStore.getState().builderModelByChatId).toEqual({});
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
   });
 });
