@@ -285,6 +285,7 @@ describe("WorkflowRunDetailPage", () => {
   });
 
   it("shows loading before data resolves and calls notFound for missing data", () => {
+    vi.mocked(notFound).mockClear();
     mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
     mockUseWorkflowRunData.mockReturnValue(baseRunData({ isLoading: true }));
     const { rerender } = render(<WorkflowRunDetailPage />);
@@ -292,6 +293,17 @@ describe("WorkflowRunDetailPage", () => {
 
     mockUseWorkflowRunData.mockReturnValue(baseRunData({ run: null, workflow: null }));
     rerender(<WorkflowRunDetailPage />);
+    expect(notFound).toHaveBeenCalled();
+  });
+
+  it("calls notFound when the run belongs to a different workflow (WF9-01)", () => {
+    vi.mocked(notFound).mockClear();
+    const mismatched = baseRunData();
+    mismatched.run = { ...mismatched.run, workflowId: "wf-other" };
+    mockUseWorkflowRunData.mockReturnValue(mismatched);
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+
+    render(<WorkflowRunDetailPage />);
     expect(notFound).toHaveBeenCalled();
   });
 

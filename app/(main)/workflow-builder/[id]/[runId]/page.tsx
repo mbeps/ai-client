@@ -48,6 +48,7 @@ const WORKFLOW_VIEW_MODES = ["graph", "timeline"] as const;
  */
 export default function WorkflowRunDetailPage() {
   const params = useParams();
+  const workflowId = params.id as string;
   const runId = params.runId as string;
   const [viewMode, setViewMode] = useQueryState(
     "view",
@@ -115,7 +116,7 @@ export default function WorkflowRunDetailPage() {
       </PageContainer>
     );
   }
-  if (!run || !workflow) return notFound();
+  if (!run || !workflow || run.workflowId !== workflowId) return notFound();
 
   const currentNode =
     workflow.nodes.find((n) => n.id === run.currentNodeId) ?? null;

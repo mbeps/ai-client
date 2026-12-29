@@ -1,7 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBuiltInAgentById } from "@/config/built-in-agents";
 import { ROUTES } from "@/config/routes";
+import { db } from "@/drizzle/db";
+import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { auth } from "@/lib/auth/auth";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { maskInternalError } from "@/lib/error/mask-internal-error";
@@ -14,6 +17,8 @@ const log = getLogger(["app", "proxy"]);
 
 const CHAT_DETAIL_RE = /^\/chats\/([^/]+)$/;
 const AGENT_DETAIL_RE = /^\/agents\/([^/]+)$/;
+const WORKFLOW_DETAIL_RE = /^\/workflow-builder\/([^/]+)$/;
+const WORKFLOW_RUN_DETAIL_RE = /^\/workflow-builder\/([^/]+)\/([^/]+)$/;
 
 /**
  * Public path prefixes that bypass authentication checks.
@@ -37,23 +42,54 @@ function isPublicPath(pathname: string): boolean {
 }
 
 /**
- * Checks whether a single-segment `/chats/[id]` or `/agents/[id]` request refers to a
- * missing or inaccessible record before streaming starts so Next.js can return HTTP 404.
+ * Checks whether a single-segment `/chats/[id]`, `/agents/[id]`, `/workflow-builder/[id]`,
+ * or `/workflow-builder/[id]/[runId]` request refers to a missing, inaccessible, or mismatched
+ * record before streaming starts so Next.js can return HTTP 404.
  */
 async function shouldReturnNotFound(
   pathname: string,
   userId: string,
 ): Promise<boolean> {
+  const workflowRunMatch = WORKFLOW_RUN_DETAIL_RE.exec(pathname);
+  if (workflowRunMatch) {
+    const workflowId = decodeURIComponent(workflowRunMatch[1]);
+    const runId = decodeURIComponent(workflowRunMatch[2]);
+    if (
+      !z.uuid().safeParse(workflowId).success ||
+      !z.uuid().safeParse(runId).success
+    ) {
+      return true;
+    }
+
+    const access = await requireAccess(userId, "workflow", workflowId, "read");
+    if (!access.ok) return true;
+
+    const [runRow] = await db
+      .select({ id: workflowRun.id })
+      .from(workflowRun)
+      .where(
+        and(
+          eq(workflowRun.id, runId),
+          eq(workflowRun.workflowId, workflowId),
+          eq(workflowRun.userId, userId),
+        ),
+      )
+      .limit(1);
+    return !runRow;
+  }
+
   const chatMatch = CHAT_DETAIL_RE.exec(pathname);
   const agentMatch = AGENT_DETAIL_RE.exec(pathname);
-  const match = chatMatch ?? agentMatch;
+  const workflowMatch = WORKFLOW_DETAIL_RE.exec(pathname);
+  const match = chatMatch ?? agentMatch ?? workflowMatch;
   if (!match) return false;
 
   const decodedId = decodeURIComponent(match[1]);
-  const kind = chatMatch ? "chat" : "agent";
+  const kind = chatMatch ? "chat" : agentMatch ? "agent" : "workflow";
   if (
-    kind === "agent" &&
-    (decodedId === "new" || getBuiltInAgentById(decodedId))
+    (kind === "agent" &&
+      (decodedId === "new" || getBuiltInAgentById(decodedId))) ||
+    (kind === "workflow" && decodedId === "new")
   ) {
     return false;
   }
