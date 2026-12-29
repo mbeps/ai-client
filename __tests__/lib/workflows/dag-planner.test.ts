@@ -246,9 +246,9 @@ describe("extractLoopBodyMap", () => {
     );
   });
 
-  it("rejects external edges entering the middle of a loop body", () => {
+  it("rejects external edges entering the middle of a loop body using node name", () => {
     const nodes = [
-      makeNode("outside"),
+      { ...makeNode("outside-uuid"), name: "Outside Branch" },
       makeLoopNode("loop1"),
       makeNode("body1"),
       makeNode("body2"),
@@ -256,11 +256,21 @@ describe("extractLoopBodyMap", () => {
     const edges = [
       makeEdge("e1", "loop1", "body1", "body"),
       makeEdge("e2", "body1", "body2", "main"),
-      makeEdge("e3", "outside", "body2", "main"),
+      makeEdge("e3", "outside-uuid", "body2", "main"),
     ];
 
     expect(() => extractLoopBodyMap(nodes, edges)).toThrow(
-      "External edge",
+      'External edge from "Outside Branch" cannot enter loop "loop1" body',
+    );
+
+    const unnamedNodes = [
+      { ...makeNode("outside-uuid"), name: "" },
+      makeLoopNode("loop1"),
+      makeNode("body1"),
+      makeNode("body2"),
+    ];
+    expect(() => extractLoopBodyMap(unnamedNodes, edges)).toThrow(
+      'External edge from "outside-uuid" cannot enter loop "loop1" body',
     );
   });
 

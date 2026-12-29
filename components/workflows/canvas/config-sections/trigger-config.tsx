@@ -25,13 +25,20 @@ export function TriggerConfig({
   onRegenerateWebhookSecret,
 }: TriggerConfigProps) {
   const [copied, setCopied] = useState(false);
+  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endpointCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   useEffect(() => {
     return () => {
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
+      }
+      if (endpointCopyTimeoutRef.current) {
+        clearTimeout(endpointCopyTimeoutRef.current);
       }
     };
   }, []);
@@ -62,21 +69,43 @@ export function TriggerConfig({
 
   const endpointPath = ROUTES.API.WEBHOOKS.workflow(workflowId || "new");
 
-  const handleCopySecret = async () => {
-    if (!webhookSecret) return;
+  const copyWithFeedback = async (
+    text: string,
+    setFlag: (value: boolean) => void,
+    timeoutRef: React.RefObject<ReturnType<typeof setTimeout> | null>,
+    errorMessage: string,
+  ) => {
     try {
-      await navigator.clipboard?.writeText(webhookSecret);
-      setCopied(true);
-      if (copyTimeoutRef.current) {
-        clearTimeout(copyTimeoutRef.current);
+      await navigator.clipboard?.writeText(text);
+      setFlag(true);
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
       }
-      copyTimeoutRef.current = setTimeout(() => {
-        setCopied(false);
-        copyTimeoutRef.current = null;
+      timeoutRef.current = setTimeout(() => {
+        setFlag(false);
+        timeoutRef.current = null;
       }, 1500);
     } catch {
-      toast.error("Failed to copy webhook secret");
+      toast.error(errorMessage);
     }
+  };
+
+  const handleCopyEndpoint = () =>
+    copyWithFeedback(
+      endpointPath,
+      setCopiedEndpoint,
+      endpointCopyTimeoutRef,
+      "Failed to copy webhook endpoint",
+    );
+
+  const handleCopySecret = () => {
+    if (!webhookSecret) return;
+    return copyWithFeedback(
+      webhookSecret,
+      setCopied,
+      copyTimeoutRef,
+      "Failed to copy webhook secret",
+    );
   };
 
   const handleRegenerate = async () => {
@@ -93,8 +122,23 @@ export function TriggerConfig({
     <div className="space-y-4">
       <div className="space-y-1.5">
         <Label>Webhook Endpoint</Label>
-        <div className="bg-muted/50 rounded-md border px-3 py-2 font-mono text-xs break-all">
-          POST {endpointPath}
+        <div className="flex items-center gap-2">
+          <div className="bg-muted/50 min-w-0 flex-1 rounded-md border px-3 py-2 font-mono text-xs break-all">
+            POST {endpointPath}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Copy webhook endpoint"
+            onClick={handleCopyEndpoint}
+          >
+            {copiedEndpoint ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+          </Button>
         </div>
       </div>
 

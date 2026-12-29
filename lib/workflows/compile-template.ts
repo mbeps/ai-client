@@ -139,6 +139,15 @@ export function compileWorkflowTemplate(
 
     const isJsonHelper = rawExpr.startsWith("json ");
     const pathExpr = isJsonHelper ? rawExpr.slice(5).trim() : rawExpr;
+    if (
+      !pathExpr ||
+      /\s/.test(pathExpr.replace(/\[[^\]]*\]/g, "")) ||
+      parsePathSegments(pathExpr) === null
+    ) {
+      throw new NonRetriableError(
+        `Invalid template expression '{{${rawExpr}}}' in workflow template`,
+      );
+    }
     const resolved = resolvePath(context, pathExpr);
     output += formatInterpolatedValue(resolved, isJsonHelper);
     cursor = closeIdx + 2;

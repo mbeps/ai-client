@@ -110,23 +110,48 @@ export function useWorkflowEditor({
     toast.success("Webhook secret regenerated");
   };
 
-  const validateAndBuildPayload = () => {
-    if (!form.name.trim()) {
-      toast.error("Please enter a workflow name");
-      return null;
+  const validateGraphDraft = (): boolean => {
+    const seenVars = new Set<string>();
+    for (const node of form.nodes) {
+      const varName = node.data.variableName?.trim();
+      if (!varName) {
+        toast.error(`Node "${node.name}" is missing a variable name`);
+        return false;
+      }
+      if (seenVars.has(varName)) {
+        toast.error(
+          `Duplicate variable name "${varName}" across workflow nodes`,
+        );
+        return false;
+      }
+      seenVars.add(varName);
     }
-
     try {
       validateAndSortWorkflowGraph(form.nodes, form.edges);
       extractLoopBodyMap(form.nodes, form.edges);
+      return true;
     } catch (err) {
       toast.error(
         err instanceof Error
           ? err.message
           : "Workflow graph contains invalid connections or cycles",
       );
+      return false;
+    }
+  };
+
+  const handleRunDialogOpenChange = (open: boolean) => {
+    if (open && !validateGraphDraft()) return;
+    runDialog.setRunDialogOpen(open);
+  };
+
+  const validateAndBuildPayload = () => {
+    if (!form.name.trim()) {
+      toast.error("Please enter a workflow name");
       return null;
     }
+
+    if (!validateGraphDraft()) return null;
 
     const payload = buildWorkflowPayload({
       name: form.name,
@@ -284,6 +309,7 @@ export function useWorkflowEditor({
     runs,
     isLoadingRuns,
     ...runDialog,
+    setRunDialogOpen: handleRunDialogOpenChange,
     handleAddNode,
     handleUpdateNode,
     handleDeleteNode,

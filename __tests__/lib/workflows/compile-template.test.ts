@@ -65,6 +65,23 @@ describe("compileWorkflowTemplate", () => {
       NonRetriableError,
     );
   });
+
+  it("throws NonRetriableError on unknown helper or malformed path syntax", () => {
+    expect(() =>
+      compileWorkflowTemplate("Hello {{badhelper trigger}}", { trigger: "x" }),
+    ).toThrow(NonRetriableError);
+    expect(() =>
+      compileWorkflowTemplate("Hello {{a..b}}", { a: { b: "x" } }),
+    ).toThrow(NonRetriableError);
+    expect(() =>
+      compileWorkflowTemplate("Hello {{a[]}}", { a: ["x"] }),
+    ).toThrow(NonRetriableError);
+    expect(
+      compileWorkflowTemplate('Hello {{a["spaced key"]}}', {
+        a: { "spaced key": "ok" },
+      }),
+    ).toBe("Hello ok");
+  });
 });
 
 describe("resolveWorkflowTemplateValue", () => {
