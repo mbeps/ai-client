@@ -153,7 +153,19 @@ export default function WorkflowRunDetailPage() {
 
   const handleSelectNode = (nodeId: string | null) => {
     setSelectedNodeId(nodeId);
-    if (!isDesktop && nodeId && nodeStates[nodeId]?.artifact) {
+    if (!nodeId) return;
+    if (isDesktop) {
+      setIsArtifactOpen(true);
+      return;
+    }
+    const clickedNode = workflow.nodes.find((n) => n.id === nodeId);
+    const nodeState = nodeStates[nodeId];
+    const hasNodePreview =
+      Boolean(nodeState?.artifact) ||
+      Boolean(nodeState?.outputAttachmentId) ||
+      (clickedNode?.type === "manual_trigger" &&
+        run.inputAttachmentIds.length > 0);
+    if (hasNodePreview) {
       setIsArtifactOpen(true);
       setIsMobilePreviewOpen(true);
     }

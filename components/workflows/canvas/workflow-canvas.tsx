@@ -405,7 +405,9 @@ function WorkflowCanvasInner({
           nodesDraggable={!readOnly}
           nodesConnectable={!readOnly}
           elementsSelectable={true}
+          minZoom={0.1}
           fitView
+          fitViewOptions={{ padding: 0.15, minZoom: 0.1 }}
           proOptions={{ hideAttribution: true }}
         >
           <Background />

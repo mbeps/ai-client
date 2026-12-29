@@ -41,36 +41,36 @@ export function WorkflowRunDialog({
           <Play className="mr-2 h-4 w-4" /> Run
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>Start Workflow Run</DialogTitle>
           <DialogDescription>
             Provide optional trigger inputs or files and launch execution.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          {requiresFileUpload && (
-            <div className="space-y-2">
-              <Label>Input Files</Label>
-              <input
-                type="file"
-                multiple
-                accept={Array.from(SPREADSHEET_EXTENSIONS).join(",")}
-                onChange={(e) =>
-                  onRunFilesChange(Array.from(e.target.files ?? []))
-                }
-                className="text-muted-foreground file:bg-primary file:text-primary-foreground block w-full text-sm file:mr-4 file:rounded-md file:border-0 file:px-4 file:py-2 file:text-sm file:font-medium hover:file:cursor-pointer"
-              />
-              {runFiles.length > 0 && (
-                <p className="text-muted-foreground text-xs">
-                  {runFiles.length} file
-                  {runFiles.length !== 1 ? "s" : ""} selected
-                </p>
-              )}
-            </div>
-          )}
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-2">
+          <div className="space-y-2">
+            <Label>
+              Input Files {requiresFileUpload ? "(required)" : "(optional)"}
+            </Label>
+            <input
+              type="file"
+              multiple
+              accept={Array.from(SPREADSHEET_EXTENSIONS).join(",")}
+              onChange={(e) =>
+                onRunFilesChange(Array.from(e.target.files ?? []))
+              }
+              className="text-muted-foreground file:bg-primary file:text-primary-foreground block w-full text-sm file:mr-4 file:rounded-md file:border-0 file:px-4 file:py-2 file:text-sm file:font-medium hover:file:cursor-pointer"
+            />
+            {runFiles.length > 0 && (
+              <p className="text-muted-foreground text-xs">
+                {runFiles.length} file
+                {runFiles.length !== 1 ? "s" : ""} selected
+              </p>
+            )}
+          </div>
 
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="workflow-initial-json">
               Trigger JSON Payload (optional)
             </Label>
@@ -80,7 +80,7 @@ export function WorkflowRunDialog({
               value={initialInputJson}
               onChange={(e) => onInitialInputJsonChange(e.target.value)}
               placeholder='{"customer": "Acme"}'
-              className="font-mono text-xs"
+              className="field-sizing-fixed max-h-60 min-w-0 resize-y overflow-auto font-mono text-xs break-all"
             />
           </div>
 
