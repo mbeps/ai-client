@@ -1199,7 +1199,7 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
         dryRun: false,
         emit: vi.fn(),
       }),
-    ).rejects.toThrow();
+    ).resolves.toEqual({ status: "failed" });
 
     // Cancelled run (currentRun missing)
     mockSelectFromWhere.mockResolvedValueOnce([]);
@@ -1251,7 +1251,7 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
         dryRun: false,
         emit: vi.fn(),
       }),
-    ).rejects.toThrow("No model configured");
+    ).resolves.toEqual({ status: "failed" });
 
     mockExecuteAiStepNode.mockResolvedValueOnce({ status: "failed" });
     const aiFailOut = await executeSingleWorkflowNode({
@@ -1765,6 +1765,142 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
     }
   });
 
+  it("persists failed node state and actionable message when filter, http_request, or template throws", async () => {
+    const { AppException } = await import("@/lib/error/app-exception");
+    const { ERROR_CODE } = await import("@/lib/error/error-code");
+    const { NonRetriableError } = await import("inngest");
+    const { WorkflowGraphError } = await import("@/lib/workflows/dag-planner");
+
+    const filterNode: WorkflowNode = {
+      id: "filter-err",
+      type: "filter",
+      name: "Filter",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "filter",
+        variableName: "filtered",
+        itemsTemplate: "{{trigger.items}}",
+        evaluationMode: "deterministic",
+        logic: "and",
+        rules: [],
+        continueWhenEmpty: true,
+      },
+    };
+    mockExecuteFilterNode.mockRejectedValueOnce(
+      new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: 'Filter itemsTemplate "{{trigger.items}}" must resolve to an array',
+      }),
+    );
+
+    const filterOutcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: filterNode,
+      stepIndex: 1,
+      allNodes: [filterNode],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeArtifact: null,
+      nodeStates: {
+        "trig-1": { status: "completed", summary: "Triggered" },
+      },
+      dryRun: false,
+      emit,
+    });
+    expect(filterOutcome).toEqual({ status: "failed" });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        currentNodeId: "filter-err",
+        errorMessage:
+          'Filter itemsTemplate "{{trigger.items}}" must resolve to an array',
+        nodeStates: expect.objectContaining({
+          "trig-1": { status: "completed", summary: "Triggered" },
+          "filter-err": expect.objectContaining({
+            status: "failed",
+            errorMessage:
+              'Filter itemsTemplate "{{trigger.items}}" must resolve to an array',
+          }),
+        }),
+      }),
+    );
+
+    const httpNode: WorkflowNode = {
+      id: "http-err",
+      type: "http_request",
+      name: "HTTP",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "http_request",
+        variableName: "http1",
+        method: "GET",
+        url: "not-a-url",
+        headers: [],
+      },
+    };
+    mockExecuteHttpRequestNode.mockReset();
+    mockExecuteHttpRequestNode.mockRejectedValueOnce(
+      new NonRetriableError("Invalid HTTP request URL: must be a valid http(s) URL"),
+    );
+
+    const httpOutcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: httpNode,
+      stepIndex: 1,
+      allNodes: [httpNode],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeArtifact: null,
+      dryRun: false,
+      emit,
+    });
+    expect(httpOutcome).toEqual({ status: "failed" });
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        nodeId: "http-err",
+        message: "Invalid HTTP request URL: must be a valid http(s) URL",
+        code: ERROR_CODE.INVALID_INPUT,
+      }),
+    );
+
+    mockExecuteHttpRequestNode.mockRejectedValueOnce(
+      new WorkflowGraphError("Workflow contains a cycle"),
+    );
+    const graphOutcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "user-1",
+      node: httpNode,
+      stepIndex: 1,
+      allNodes: [httpNode],
+      workflowRow: baseWorkflowRow,
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeArtifact: null,
+      dryRun: false,
+      emit,
+    });
+    expect(graphOutcome).toEqual({ status: "failed" });
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        nodeId: "http-err",
+        message: "Workflow contains a cycle",
+        code: ERROR_CODE.INVALID_INPUT,
+      }),
+    );
+  });
+
   it("falls back to actor default chat model when shared workflow owner modelId fails on if_condition", async () => {
     mockResolveProvider.mockRejectedValueOnce(new Error("Model not found"));
     mockResolveDefaultChatProvider.mockResolvedValueOnce({
@@ -1772,37 +1908,36 @@ describe("executeSingleWorkflowNode — agent persona & overrides", () => {
       sdkProvider: { chat: (id: string) => ({ modelId: id }) },
     });
 
-    await expect(
-      executeSingleWorkflowNode({
-        runId: "run-1",
-        userId: "actor-1",
-        node: {
-          id: "cond-shared",
-          type: "if_condition",
-          name: "If",
-          position: { x: 0, y: 0 },
-          data: {
-            kind: "if_condition",
-            variableName: "c1",
-            evaluationMode: "llm",
-            logic: "and",
-            rules: [],
-            modelId: "owner-only-model",
-          },
+    const outcome = await executeSingleWorkflowNode({
+      runId: "run-1",
+      userId: "actor-1",
+      node: {
+        id: "cond-shared",
+        type: "if_condition",
+        name: "If",
+        position: { x: 0, y: 0 },
+        data: {
+          kind: "if_condition",
+          variableName: "c1",
+          evaluationMode: "llm",
+          logic: "and",
+          rules: [],
+          modelId: "owner-only-model",
         },
-        stepIndex: 0,
-        allNodes: [],
-        workflowRow: { ...baseWorkflowRow, userId: "owner-1" },
-        initialData: {},
-        contextData: {},
-        inputAttachmentIds: [],
-        outputAttachmentIds: [],
-        activeWorkbookFilePath: null,
-        dryRun: false,
-        emit: vi.fn().mockResolvedValue(undefined),
-      }),
-    ).rejects.toThrow();
+      },
+      stepIndex: 0,
+      allNodes: [],
+      workflowRow: { ...baseWorkflowRow, userId: "owner-1" },
+      initialData: {},
+      contextData: {},
+      inputAttachmentIds: [],
+      outputAttachmentIds: [],
+      activeWorkbookFilePath: null,
+      dryRun: false,
+      emit: vi.fn().mockResolvedValue(undefined),
+    });
 
+    expect(outcome).toEqual({ status: "failed" });
     expect(mockResolveDefaultChatProvider).toHaveBeenCalledWith(
       "actor-1",
       "low",

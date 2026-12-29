@@ -138,6 +138,7 @@ describe("Workflow Run Server Actions", () => {
   });
 
   it("converts unexpected transaction errors at the action boundary", async () => {
+    mockSelectWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     mockDb.transaction.mockRejectedValueOnce(new Error("database unavailable"));
     expect(await createWorkflowRun({ workflowId: WF_ID })).toMatchObject({ ok: false, error: { code: ERROR_CODE.INTERNAL } });
   });
@@ -148,6 +149,7 @@ describe("Workflow Run Server Actions", () => {
   });
 
   it("createWorkflowRun validates input, verifies workflow ownership, and inserts run", async () => {
+    mockSelectWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     const res = await createWorkflowRun({ workflowId: WF_ID, dryRun: true });
     expect(res.ok).toBe(true);
 
@@ -539,7 +541,10 @@ describe("Workflow Run Server Actions", () => {
     const ATT_2 = "44444444-4444-4444-8444-444444444444";
 
     // Unowned or missing attachment -> NOT_FOUND without inserting workflowRun
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
     mockInsertValues.mockClear();
 
     const unownedRes = await createWorkflowRun({
@@ -553,7 +558,10 @@ describe("Workflow Run Server Actions", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
 
     // Owned unattached attachments -> inserts workflowRun and sets attachment.workflowRunId
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -581,7 +589,10 @@ describe("Workflow Run Server Actions", () => {
     expect(updatePredicateSql).toContain('"attachment"."workflow_run_id" is null');
 
     // Concurrent claim race where UPDATE claims fewer rows than expected -> CONFLICT
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -715,6 +726,44 @@ describe("Workflow Run Server Actions", () => {
     expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
       "workflow-inputs/user-1/a.xlsx",
     ]);
+  });
+
+  it("createWorkflowRun rejects invalid persisted workflow graphs before creating a run", async () => {
+    const loopNode = {
+      id: "l1",
+      workflowId: WF_ID,
+      type: "loop",
+      name: "Loop",
+      position: { x: 0, y: 0 },
+      data: { kind: "loop", variableName: "loop1", mode: "count", count: 2, maxIterations: 20 },
+    };
+    const nestedLoop = {
+      ...loopNode,
+      id: "l2",
+      name: "Nested",
+      data: { ...loopNode.data, variableName: "loop2" },
+    };
+    const badEdges = [
+      {
+        id: "e1",
+        workflowId: WF_ID,
+        sourceNodeId: "l1",
+        targetNodeId: "l2",
+        sourceHandle: "body",
+        targetHandle: "main",
+      },
+    ];
+    mockSelectWhere
+      .mockResolvedValueOnce([loopNode, nestedLoop])
+      .mockResolvedValueOnce(badEdges);
+
+    const res = await createWorkflowRun({ workflowId: WF_ID });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      expect(res.error.message).toMatch(/nested loop/i);
+    }
+    expect(mockDb.transaction).not.toHaveBeenCalled();
   });
 
   it("enforces RATE_LIMIT in startWorkflowRunAction", async () => {

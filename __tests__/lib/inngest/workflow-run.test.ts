@@ -600,6 +600,32 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       error: new Error("Boom again"),
     });
     expect(vi.mocked(inngest.realtime.publish).mock.calls.length).toBe(publishBefore);
+
+    // WorkflowGraphError and NonRetriableError preserve actionable messages in onFailure
+    const { WorkflowGraphError } = await import("@/lib/workflows/dag-planner");
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "run-graph-err" }]);
+    await onFailure({
+      event: { data: { event: { data: { runId: "run-graph-err" } } } },
+      error: new WorkflowGraphError("Workflow contains a cycle"),
+    });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "Workflow contains a cycle",
+      }),
+    );
+
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "run-nonret" }]);
+    await onFailure({
+      event: { data: { event: { data: { runId: "run-nonret" } } } },
+      error: new NonRetriableError("Nested loops are not supported"),
+    });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "Nested loops are not supported",
+      }),
+    );
   });
 
   it("covers null runRow arrays, after-review rejection, tool resume without toolDecisions, webhook seed fallback, and llm resolveProvider failure", async () => {

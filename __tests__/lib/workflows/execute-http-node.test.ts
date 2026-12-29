@@ -1,5 +1,7 @@
 import { NonRetriableError } from "inngest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { executeHttpRequestNode } from "@/lib/workflows/execute-http-node";
 
 const mockIsBlockedUrl = vi.fn();
@@ -693,5 +695,34 @@ describe("executeHttpRequestNode", () => {
       dryRun: false,
     });
     expect(res204.status).toBe(204);
+  });
+
+  it("throws INVALID_INPUT AppException for malformed or non-http(s) URLs after template compilation", async () => {
+    for (const badUrl of ["not-a-url", "ftp://example.com/file", "javascript:alert(1)"]) {
+      let caught: unknown;
+      try {
+        await executeHttpRequestNode({
+          runId: "run-1",
+          nodeId: "http-bad-url",
+          data: {
+            kind: "http_request",
+            variableName: "http1",
+            method: "GET",
+            url: badUrl,
+            headers: [],
+          },
+          context: {},
+          dryRun: false,
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(AppException);
+      expect((caught as AppException).error).toMatchObject({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "Invalid HTTP request URL: must be a valid http(s) URL",
+      });
+    }
+    expect(mockIsBlockedUrl).not.toHaveBeenCalled();
   });
 });

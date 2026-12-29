@@ -190,7 +190,12 @@ export const executeWorkflowRun = inngest.createFunction(
     onFailure: async ({ event, error }) => {
       const { runId } = event.data.event.data as { runId?: string };
       if (!runId) return;
-      const appErr = toAppError(error);
+      const appErr =
+        error instanceof NonRetriableError ||
+        error instanceof WorkflowGraphError ||
+        (error instanceof Error && error.name === "WorkflowGraphError")
+          ? { code: ERROR_CODE.INVALID_INPUT, message: error.message }
+          : toAppError(error);
       const ch = workflowRunChannel({ runId });
       await failWorkflowRun(
         runId,
