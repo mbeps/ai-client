@@ -22,6 +22,7 @@ export function WorkflowRightPanel({
   allNodes,
   edges,
   webhookSecret,
+  canvasConfig,
   requiresFileUpload,
   onRequiresFileUploadChange,
   mcpServers,
@@ -109,6 +110,7 @@ export function WorkflowRightPanel({
             edges={edges}
             workflowId={workflowId}
             webhookSecret={webhookSecret}
+            canvasConfig={canvasConfig}
             requiresFileUpload={requiresFileUpload}
             onRequiresFileUploadChange={onRequiresFileUploadChange}
             mcpServers={mcpServers}

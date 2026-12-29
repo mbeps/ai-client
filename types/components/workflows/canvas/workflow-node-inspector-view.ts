@@ -2,7 +2,11 @@ import type { Agent } from "@/types/agent/agent";
 import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
-import type { WorkflowEdge, WorkflowNode } from "@/types/workflows/workflow";
+import type {
+  WorkflowCanvasConfig,
+  WorkflowEdge,
+  WorkflowNode,
+} from "@/types/workflows/workflow";
 
 /** Props for {@link WorkflowNodeInspectorView}. */
 export interface WorkflowNodeInspectorViewProps {
@@ -12,6 +16,7 @@ export interface WorkflowNodeInspectorViewProps {
   edges: WorkflowEdge[];
   workflowId: string;
   webhookSecret?: string | null;
+  canvasConfig?: WorkflowCanvasConfig;
   requiresFileUpload?: boolean;
   onRequiresFileUploadChange?: (requires: boolean) => void;
   mcpServers: McpServer[];

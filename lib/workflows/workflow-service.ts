@@ -12,6 +12,7 @@ import {
   withSubagentLinkLock,
 } from "@/lib/agents/validate-subagent-links";
 import { ERROR_CODE } from "@/lib/error/error-code";
+import { formatZodErrorIssues } from "@/lib/error/format-zod-issues";
 import { checkPermittedFields } from "@/lib/permissions/check-permitted-fields";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
@@ -132,10 +133,11 @@ export async function createWorkflowForUser(
 ): Promise<Result<WorkflowRow, CommonError>> {
   const parsed = createWorkflowSchema.safeParse(data);
   if (!parsed.success) {
+    const issues = formatZodErrorIssues(parsed.error);
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
-      message: "Invalid workflow configuration",
-      issues: parsed.error.issues.map((i) => i.message),
+      message: issues[0],
+      issues,
     });
   }
   const validated = parsed.data;
@@ -233,10 +235,11 @@ export async function updateWorkflowForUser(
 ): Promise<Result<WorkflowRow, CommonError>> {
   const parsed = updateWorkflowSchema.safeParse(data);
   if (!parsed.success) {
+    const issues = formatZodErrorIssues(parsed.error);
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
-      message: "Invalid workflow update",
-      issues: parsed.error.issues.map((i) => i.message),
+      message: issues[0],
+      issues,
     });
   }
   const validated = parsed.data;

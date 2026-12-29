@@ -152,8 +152,16 @@ describe("structuredOutputFieldSchema and structuredOutputSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects reserved structured output field names", () => {
-    for (const reserved of ["text", "data", "artifact", "outputAttachmentId"]) {
+  it("rejects reserved structured output field names including prototype keys", () => {
+    for (const reserved of [
+      "text",
+      "data",
+      "artifact",
+      "outputAttachmentId",
+      "__proto__",
+      "constructor",
+      "prototype",
+    ]) {
       const result = structuredOutputFieldSchema.safeParse({
         id: "f1",
         name: reserved,

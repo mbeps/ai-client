@@ -122,4 +122,44 @@ describe("resolveWorkflowTemplateValue edge cases", () => {
       resolveWorkflowTemplateValue("{{a.__proto__}}", { a: { b: 1 } }),
     ).toBeUndefined();
   });
+
+  it("supports quoted bracket keys including dots and rejects malformed quotes", () => {
+    const ctx = {
+      source_input: {
+        nested: { label: "gold", "a.b": "dotted" },
+        items: [{ name: "first" }, { name: "second" }],
+      },
+    };
+    expect(
+      compileWorkflowTemplate(
+        '{{source_input.nested["label"]}}|{{source_input.nested[\'label\']}}|{{source_input.nested[label]}}|{{source_input.nested["a.b"]}}|{{source_input.items[1].name}}',
+        ctx,
+      ),
+    ).toBe("gold|gold|gold|dotted|second");
+
+    expect(
+      resolveWorkflowTemplateValue('{{source_input.nested["label]}}', ctx),
+    ).toBeUndefined();
+    expect(
+      resolveWorkflowTemplateValue('{{source_input.nested[label]}}', ctx),
+    ).toBe("gold");
+    expect(
+      resolveWorkflowTemplateValue('{{source_input.nested["label"]}}', ctx),
+    ).toBe("gold");
+    expect(
+      resolveWorkflowTemplateValue("{{source_input.nested['label']}}", ctx),
+    ).toBe("gold");
+    expect(
+      resolveWorkflowTemplateValue('{{source_input.nested["label"]extra}}', ctx),
+    ).toBeUndefined();
+    expect(
+      resolveWorkflowTemplateValue('{{.source_input.nested["label"].}}', ctx),
+    ).toBe("gold");
+    expect(
+      resolveWorkflowTemplateValue("{{source_input..nested}}", ctx),
+    ).toBeUndefined();
+    expect(
+      resolveWorkflowTemplateValue("{{source_input.nested[]}}", ctx),
+    ).toBeUndefined();
+  });
 });

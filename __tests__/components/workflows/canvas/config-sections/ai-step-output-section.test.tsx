@@ -171,4 +171,35 @@ describe("AiStepOutputSection", () => {
     );
     expect(screen.getAllByRole("combobox")[0]).toHaveTextContent("Plain text");
   });
+
+  it("filters explicit canvas formats by canvasConfig.allowedTypes and flags disallowed persisted values", () => {
+    const onChange = vi.fn();
+    render(
+      <AiStepOutputSection
+        data={makeData({ outputMode: "canvas", canvasMode: "spreadsheet" })}
+        canvasConfig={{
+          enabled: true,
+          allowedTypes: ["markdown", "html"],
+          defaultType: "any",
+        }}
+        onChange={onChange}
+      />,
+    );
+
+    const triggers = screen.getAllByRole("combobox");
+    expect(triggers[1]).toHaveTextContent("Spreadsheet (disallowed)");
+
+    fireEvent.click(triggers[1]);
+    expect(screen.getByRole("option", { name: "Markdown" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "HTML" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Spreadsheet (disallowed)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Mermaid" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Interactive UI" }),
+    ).not.toBeInTheDocument();
+  });
 });

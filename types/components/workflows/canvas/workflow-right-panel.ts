@@ -4,6 +4,7 @@ import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
 import type {
+  WorkflowCanvasConfig,
   WorkflowEdge,
   WorkflowNode,
   WorkflowNodeType,
@@ -17,6 +18,7 @@ export interface WorkflowRightPanelProps {
   allNodes: WorkflowNode[];
   edges: WorkflowEdge[];
   webhookSecret?: string | null;
+  canvasConfig?: WorkflowCanvasConfig;
   requiresFileUpload?: boolean;
   onRequiresFileUploadChange?: (requires: boolean) => void;
   mcpServers: McpServer[];

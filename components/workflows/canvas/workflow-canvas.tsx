@@ -233,6 +233,7 @@ function WorkflowCanvasOverlayPanels(props: {
 function WorkflowCanvasInner({
   workflowId,
   webhookSecret,
+  canvasConfig,
   nodes,
   edges,
   onNodesChange,
@@ -439,6 +440,7 @@ function WorkflowCanvasInner({
           allNodes={nodes}
           edges={edges}
           webhookSecret={webhookSecret}
+          canvasConfig={canvasConfig}
           requiresFileUpload={requiresFileUpload}
           onRequiresFileUploadChange={onRequiresFileUploadChange}
           mcpServers={mcpServers}

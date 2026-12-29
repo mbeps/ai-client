@@ -1,4 +1,5 @@
 import { ARTIFACT_TYPES } from "@/config/artifacts";
+import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
 import type { ArtifactData } from "@/types/artifact/artifact-data";
 import type { ArtifactType } from "@/types/config/artifacts";
 import type { ReasoningEffort } from "@/types/schemas/providers/provider-registry";
@@ -103,6 +104,7 @@ export const RESERVED_STRUCTURED_OUTPUT_FIELDS: ReadonlySet<string> = new Set([
   "data",
   "artifact",
   "outputAttachmentId",
+  ...FORBIDDEN_UI_STATE_KEYS,
 ]);
 
 /**

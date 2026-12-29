@@ -79,12 +79,25 @@ const ifConditionOperatorSchema = z.enum([
 /**
  * Single deterministic rule evaluated inside an `if_condition` node.
  */
-const ifConditionRuleSchema = z.object({
-  id: z.string().min(1),
-  leftTemplate: z.string().max(1000),
-  operator: ifConditionOperatorSchema,
-  rightValue: z.string().max(1000).optional(),
-});
+const ifConditionRuleSchema = z
+  .object({
+    id: z.string().min(1),
+    leftTemplate: z.string().max(1000),
+    operator: ifConditionOperatorSchema,
+    rightValue: z.string().max(1000).optional(),
+  })
+  .superRefine((rule, ctx) => {
+    if (rule.operator !== "regex" || !rule.rightValue) return;
+    try {
+      new RegExp(rule.rightValue);
+    } catch (err) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rightValue"],
+        message: `Invalid regular expression: ${String(err)}`,
+      });
+    }
+  });
 
 const manualTriggerNodeDataSchema = z.object({
   kind: z.literal("manual_trigger"),
@@ -139,7 +152,7 @@ const outputFieldNameSchema = z
   )
   .refine(
     (name) => !RESERVED_STRUCTURED_OUTPUT_FIELDS.has(name),
-    "Field name is reserved (cannot be text, data, artifact, or outputAttachmentId)",
+    "Field name is reserved (cannot be text, data, artifact, outputAttachmentId, __proto__, constructor, or prototype)",
   );
 
 const structuredOutputSubfieldSchema = z.object({

@@ -131,6 +131,7 @@ export function WorkflowEditorTabs(props: WorkflowEditorTabsProps) {
           canImportCurl={isOwner}
           workflowId={workflowId}
           webhookSecret={webhookSecret}
+          canvasConfig={canvasConfig}
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
