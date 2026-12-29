@@ -334,7 +334,7 @@ describe("actions/data-transfer export actions", () => {
           kind: "http_request",
           variableName: "req",
           method: "GET",
-          url: "https://api.example.com",
+          url: "https://admin:s3cr3t@api.example.com/hook?api_key=secret&page=1",
           headers: [
             { key: "Authorization", value: "Bearer secret-token" },
             { key: "X-Custom-Token", value: "tok123" },
@@ -430,6 +430,9 @@ describe("actions/data-transfer export actions", () => {
       const httpNode = res.value.workflows?.[0].nodes?.[0];
       expect(httpNode?.data.kind).toBe("http_request");
       if (httpNode?.data.kind === "http_request") {
+        expect(httpNode.data.url).toBe(
+          "https://api.example.com/hook?api_key=&page=1",
+        );
         expect(httpNode.data.headers).toEqual([
           { key: "Authorization", value: "" },
           { key: "X-Custom-Token", value: "" },
@@ -508,6 +511,68 @@ describe("actions/data-transfer export actions", () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.value.settings?.defaultChatModelRef).toBeNull();
+    }
+  });
+
+  it("resolves modelId slugs and prefers exact row ID matches on slug collision (WF1-02)", async () => {
+    // 1. workflows
+    mockSelectQueue.push([
+      {
+        id: "wf-slug",
+        name: "Slug WF",
+        description: null,
+        globalContext: null,
+        modelId: "gpt-4o",
+        reasoningEffort: null,
+        tools: [],
+        skillMode: "dynamic",
+        skillIds: [],
+        knowledgeBaseIds: [],
+        subagentIds: [],
+        requiresFileUpload: false,
+        canvasConfig: {},
+        approvalConfig: {},
+        webhookSecret: null,
+      },
+      {
+        id: "wf-id",
+        name: "Exact ID WF",
+        description: null,
+        globalContext: null,
+        modelId: "model-row-2",
+        reasoningEffort: null,
+        tools: [],
+        skillMode: "dynamic",
+        skillIds: [],
+        knowledgeBaseIds: [],
+        subagentIds: [],
+        requiresFileUpload: false,
+        canvasConfig: {},
+        approvalConfig: {},
+        webhookSecret: null,
+      },
+    ]);
+    // 2. nodes
+    mockSelectQueue.push([]);
+    // 3. edges
+    mockSelectQueue.push([]);
+    // 4. buildModelRefMap (two providers share slug "gpt-4o"; first slug wins, exact row ID always wins)
+    mockSelectQueue.push([
+      { id: "model-row-1", modelId: "gpt-4o", providerName: "OpenAI" },
+      { id: "model-row-2", modelId: "gpt-4o", providerName: "OpenRouter" },
+    ]);
+
+    const res = await exportData({ sections: ["workflows"] });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.workflows?.[0].modelRef).toEqual({
+        providerName: "OpenAI",
+        modelId: "gpt-4o",
+      });
+      expect(res.value.workflows?.[1].modelRef).toEqual({
+        providerName: "OpenRouter",
+        modelId: "gpt-4o",
+      });
     }
   });
 });

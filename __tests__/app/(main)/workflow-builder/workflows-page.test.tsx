@@ -127,4 +127,84 @@ describe("WorkflowsPage", () => {
       screen.getByText("No workflows match your search"),
     ).toBeInTheDocument();
   });
+
+  it("matches workflow description during case-insensitive search (WF1-03)", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [
+        {
+          id: "wf-1",
+          name: "Invoice Sync",
+          description: "Nightly billing export",
+        },
+        {
+          id: "wf-2",
+          name: "Daily Digest",
+          description: null,
+        },
+      ],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ q: "BILLING" }),
+    });
+    render(element);
+
+    expect(screen.getAllByTestId("workflow-card")).toHaveLength(1);
+    expect(screen.getByText("Invoice Sync")).toBeInTheDocument();
+  });
+
+  it("preserves newly clicked scope when searching immediately before RSC prop refresh (WF1-04)", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "wf-1", name: "Invoice Sync" }],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ scope: "all" }),
+    });
+    render(element);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^mine$/i }), {
+      button: 0,
+    });
+    expect(mockReplace).toHaveBeenLastCalledWith(
+      "/workflow-builder?scope=mine",
+    );
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /search workflows/i }), {
+      target: { value: "invoice" },
+    });
+    expect(mockReplace).toHaveBeenLastCalledWith(
+      "/workflow-builder?scope=mine&q=invoice",
+    );
+  });
+
+  it("resets local scope and search state when RSC props change", async () => {
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "wf-1", name: "Invoice Sync" }],
+    });
+
+    const element = await WorkflowsPage({
+      searchParams: Promise.resolve({ scope: "all", q: "inv" }),
+    });
+    const { rerender } = render(element);
+
+    mockListWorkflows.mockResolvedValueOnce({
+      ok: true,
+      value: [{ id: "wf-1", name: "Invoice Sync" }],
+    });
+    const updated = await WorkflowsPage({
+      searchParams: Promise.resolve({ scope: "shared", q: "sync" }),
+    });
+    rerender(updated);
+
+    expect(
+      screen.getByRole("searchbox", { name: /search workflows/i }),
+    ).toHaveValue("sync");
+    expect(
+      screen.getByRole("tab", { name: /shared with me/i }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
 });

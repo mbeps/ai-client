@@ -39,19 +39,25 @@ export function WorkflowScopeFilter({
 }: WorkflowScopeFilterProps) {
   const router = useRouter();
   const [searchValue, setSearchValue] = useState(query);
+  const [scopeValue, setScopeValue] = useState<ResourceScope>(value);
 
   useEffect(() => {
     setSearchValue(query);
   }, [query]);
 
+  useEffect(() => {
+    setScopeValue(value);
+  }, [value]);
+
   const handleScopeChange = (next: ResourceScope) => {
+    setScopeValue(next);
     router.replace(buildWorkflowsUrl(next, searchValue));
   };
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const nextQuery = e.target.value;
     setSearchValue(nextQuery);
-    router.replace(buildWorkflowsUrl(value, nextQuery));
+    router.replace(buildWorkflowsUrl(scopeValue, nextQuery));
   };
 
   return (
@@ -67,7 +73,7 @@ export function WorkflowScopeFilter({
           onChange={handleSearchChange}
         />
       </div>
-      <ScopeFilterTabs value={value} onValueChange={handleScopeChange} />
+      <ScopeFilterTabs value={scopeValue} onValueChange={handleScopeChange} />
     </div>
   );
 }

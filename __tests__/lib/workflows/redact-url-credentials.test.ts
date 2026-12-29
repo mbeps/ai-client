@@ -19,6 +19,18 @@ describe("redactUrlCredentials", () => {
     );
   });
 
+  it("strips embedded username and password cleanly without leaving :@ when replacement is empty", () => {
+    expect(
+      redactUrlCredentials("https://admin:s3cr3t@api.example.com/hook", ""),
+    ).toBe("https://api.example.com/hook");
+    expect(
+      redactUrlCredentials(
+        "https://admin:s3cr3t@{{host}}/hook?api_key=secret&q=ok",
+        "",
+      ),
+    ).toBe("https://{{host}}/hook?api_key=&q=ok");
+  });
+
   it("redacts sensitive query parameter values while preserving other params", () => {
     const out = redactUrlCredentials(
       "https://api.example.com/search?q=cats&api_key=abc123&Token=xyz",

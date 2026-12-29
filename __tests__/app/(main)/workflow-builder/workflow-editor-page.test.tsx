@@ -102,4 +102,20 @@ describe("WorkflowEditorPage", () => {
     expect(screen.getByText("Daily Ops Workflow")).toBeInTheDocument();
     expect(screen.getByTestId("mock-workflow-canvas")).toBeInTheDocument();
   });
+
+  it("keeps Save Workflow enabled while Run stays disabled when no chat models are configured (WF12-01)", () => {
+    mockEditorState.hasNoModels = true;
+    mockEditorState.isSaving = false;
+
+    render(<WorkflowEditorPage />);
+
+    expect(
+      screen.getByRole("button", { name: /save workflow/i }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: /^run$/i }),
+    ).toBeDisabled();
+
+    mockEditorState.hasNoModels = false;
+  });
 });
