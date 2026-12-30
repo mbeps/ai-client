@@ -144,3 +144,15 @@ describe("AgentKnowledgebasesTab", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 });
+
+it("accepts missing descriptions and prevents saving while busy", () => {
+  const onSave = vi.fn();
+  render(
+    <AgentKnowledgebasesTab knowledgebases={[{ ...mockKbs[0], description: null }]} selectedKbIds={[]} onSelectKbIds={vi.fn()} onSave={onSave} isSaving />,
+  );
+  expect(screen.getByText("Docs KB")).toBeInTheDocument();
+  const save = screen.getByRole("button", { name: /Save Knowledge Bases/i });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(onSave).not.toHaveBeenCalled();
+});

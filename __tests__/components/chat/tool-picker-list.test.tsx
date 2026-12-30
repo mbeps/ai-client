@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { discoverMcpServerTools } from "@/actions/mcp/discover-mcp-server-tools";
 import { ToolPickerList } from "@/components/chat/tool-picker-list";
 import { ToolPickerDialog } from "@/components/chat/tool-picker/tool-picker-dialog";
+import { PICKER_INTERNAL_TOOLS } from "@/config/tools";
 import type { McpServer } from "@/types/mcp/mcp-server";
 
 // Mock env
@@ -219,5 +221,133 @@ describe("ToolPickerDialog", () => {
       );
     });
     expect(onSelectedCountChange).toHaveBeenLastCalledWith(1);
+  });
+});
+
+describe("ToolPickerList server discovery", () => {
+  const discover = vi.mocked(discoverMcpServerTools);
+  const readTool = { name: "read_document", description: "Read a document", inputSchema: { type: "object" } };
+  const listTool = { name: "list_documents", description: "List document names", inputSchema: { type: "object" } };
+  function discovered(...tools: Array<typeof readTool>): Awaited<ReturnType<typeof discoverMcpServerTools>> {
+    return { ok: true, value: { tools, resources: [], prompts: [] } };
+  }
+
+  it("keeps the selection count pending until discovery completes and reuses the loaded tools", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof discoverMcpServerTools>>>();
+    discover.mockClear().mockReturnValueOnce(pending.promise);
+    const props = {
+      selectedTools: new Set(["srv-1:tool:*"]),
+      onToggleTool: vi.fn(),
+      onBulkSelect: vi.fn(),
+      onSelectedCountChange: vi.fn(),
+    };
+    const { rerender } = render(<ToolPickerList servers={mockServers} {...props} />);
+    fireEvent.click(screen.getByText("Excel MCP"));
+    expect(screen.getByText("Discovering tools...")).toBeInTheDocument();
+    expect(props.onSelectedCountChange).not.toHaveBeenCalled();
+
+    await act(async () => pending.resolve(discovered(readTool, listTool)));
+    expect(props.onSelectedCountChange).toHaveBeenLastCalledWith(2);
+    fireEvent.click(screen.getByText("read_document"));
+    expect(props.onBulkSelect.mock.calls).toEqual([
+      ["srv-1", [], false],
+      ["srv-1", ["list_documents"], true],
+    ]);
+    expect(props.onToggleTool).not.toHaveBeenCalled();
+
+    rerender(<ToolPickerList servers={[...mockServers]} {...props} />);
+    fireEvent.click(screen.getByText("Excel MCP"));
+    expect(screen.queryByText("read_document")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Excel MCP"));
+    expect(screen.getByText("read_document")).toBeInTheDocument();
+    expect(discover).toHaveBeenCalledExactlyOnceWith("srv-1");
+  });
+
+  it("filters by tool descriptions and displays an empty search result", async () => {
+    discover.mockResolvedValueOnce(discovered(readTool, listTool));
+    render(<ToolPickerList servers={mockServers} selectedTools={new Set()} onToggleTool={vi.fn()} onBulkSelect={vi.fn()} maxHeight="300px" />);
+    const search = screen.getByPlaceholderText("Search tools and resources...");
+    fireEvent.change(search, { target: { value: "read a document" } });
+    expect(await screen.findByText("read_document")).toBeInTheDocument();
+    expect(screen.queryByText("list_documents")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "no-match" } });
+    expect(screen.getByText('No tools found matching "no-match"')).toBeInTheDocument();
+  });
+
+  it.each([
+    ["result", "Discovery unavailable"],
+    ["empty-message", "Failed to load"],
+    ["exception", "Discovery unavailable"],
+    ["unknown-exception", "Failed to load"],
+  ] as const)("offers a retry after a discovery %s", async (kind, message) => {
+    discover.mockClear();
+    if (kind === "exception") discover.mockRejectedValueOnce(new Error(message));
+    else if (kind === "unknown-exception") discover.mockRejectedValueOnce(null);
+    else discover.mockResolvedValueOnce({
+      ok: false, error: { code: "INTERNAL", ref: "test", message: kind === "result" ? message : "" },
+    });
+    discover.mockResolvedValueOnce(discovered(readTool));
+
+    const onToggleTool = vi.fn();
+    render(<ToolPickerList servers={mockServers} selectedTools={new Set()} onToggleTool={onToggleTool} onBulkSelect={vi.fn()} />);
+    fireEvent.click(screen.getByText("Excel MCP"));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByText("read_document"));
+    expect(onToggleTool).toHaveBeenCalledExactlyOnceWith("srv-1", "read_document");
+    expect(discover).toHaveBeenCalledTimes(2);
+  });
+
+  it("selects only permitted built-ins while external discovery is pending", async () => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof discoverMcpServerTools>>>();
+    discover.mockReturnValueOnce(pending.promise);
+    const onBulkSelectBatch = vi.fn();
+    const allIds = PICKER_INTERNAL_TOOLS.map(({ id }) => id);
+    const { rerender } = render(<ToolPickerList
+      servers={mockServers}
+      excludedInternalToolIds={allIds.slice(1)}
+      selectedTools={new Set()}
+      onToggleTool={vi.fn()}
+      onBulkSelect={vi.fn()}
+      onBulkSelectBatch={onBulkSelectBatch}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(onBulkSelectBatch).toHaveBeenCalledExactlyOnceWith(
+      [
+        { serverId: "internal", toolNames: [PICKER_INTERNAL_TOOLS[0].toolName] },
+        { serverId: "srv-1", toolNames: [] },
+      ],
+      true,
+    );
+
+    rerender(<ToolPickerList
+      servers={[]}
+      excludedInternalToolIds={allIds}
+      selectedTools={new Set()}
+      onToggleTool={vi.fn()}
+      onBulkSelect={vi.fn()}
+    />);
+    expect(screen.getByRole("button", { name: "Select All" })).toBeDisabled();
+    await act(async () => pending.resolve(discovered()));
+  });
+
+  it.each(["resolve", "reject"] as const)("ignores discovery requests that %s after unmount", async (settle) => {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof discoverMcpServerTools>>>();
+    discover.mockReturnValueOnce(pending.promise);
+    const onSelectedCountChange = vi.fn();
+    const view = render(<ToolPickerList
+      servers={mockServers}
+      selectedTools={new Set()}
+      onToggleTool={vi.fn()}
+      onBulkSelect={vi.fn()}
+      onSelectedCountChange={onSelectedCountChange}
+    />);
+    view.unmount();
+    await act(async () => {
+      if (settle === "resolve") pending.resolve(discovered(readTool));
+      else pending.reject(new Error("Connector went offline"));
+    });
+    expect(onSelectedCountChange).not.toHaveBeenCalled();
   });
 });

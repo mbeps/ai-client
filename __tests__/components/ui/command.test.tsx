@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
-import { CommandDialog, CommandItem, CommandList } from "@/components/ui/command";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
 
 describe("CommandDialog", () => {
   beforeEach(() => {
@@ -53,4 +53,38 @@ describe("CommandDialog", () => {
     expect(dialog).toContainElement(description);
     expect(dialog).toContainElement(item);
   });
+});
+
+it("preserves item selection when a shortcut is shown beside a command", () => {
+  const onSelect = vi.fn();
+  const view = render(
+    <CommandDialog open>
+      <CommandList>
+        <CommandItem>Rename</CommandItem>
+        <CommandSeparator />
+        <CommandItem value="archive" onSelect={onSelect}>Archive <CommandShortcut>A</CommandShortcut></CommandItem>
+      </CommandList>
+    </CommandDialog>,
+  );
+  const archive = screen.getByRole("option", { name: /Archive/ });
+  expect(archive).toContainElement(screen.getByText("A"));
+  expect(screen.getByRole("separator")).toBeInTheDocument();
+  fireEvent.click(archive);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("archive");
+  view.unmount();
+});
+
+it("filters grouped commands and shows the empty message", async () => {
+  render(
+    <CommandDialog open>
+      <CommandInput placeholder="Search commands" />
+      <CommandList>
+        <CommandEmpty>No matching command</CommandEmpty>
+        <CommandGroup heading="Actions"><CommandItem>Rename</CommandItem></CommandGroup>
+      </CommandList>
+    </CommandDialog>,
+  );
+  expect(screen.getByText("Actions")).toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText("Search commands"), { target: { value: "missing" } });
+  expect(await screen.findByText("No matching command")).toBeInTheDocument();
 });

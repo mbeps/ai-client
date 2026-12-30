@@ -1,14 +1,22 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useChatArtifactPanel } from "@/components/chat/use-chat-artifact-panel";
-import type { ArtifactData } from "@/types/artifact/artifact-data";
+import type { ScratchpadFile } from "@/types/actions/subagents/get-scratchpad";
 import type { Chat } from "@/types/chat/chat";
 import type { Message } from "@/types/message/message";
 
-const mockToastError = vi.hoisted(() => vi.fn());
+const { mockToastError, mockToastInfo, loadScratchpad } = vi.hoisted(() => ({
+  mockToastError: vi.fn(),
+  mockToastInfo: vi.fn(),
+  loadScratchpad: vi.fn(),
+}));
+vi.mock("@/actions/subagents/get-scratchpad", () => ({
+  getScratchpadFilesAction: loadScratchpad,
+}));
 vi.mock("sonner", () => ({
   toast: {
     error: mockToastError,
+    info: mockToastInfo,
   },
 }));
 
@@ -583,3 +591,140 @@ describe("useChatArtifactPanel", () => {
   });
 });
 
+
+describe("artifact panel tabs and scratchpad loading", () => {
+  const file: ScratchpadFile = {
+    id: "notes",
+    filePath: "notes.md",
+    content: "First draft",
+    writtenByRole: "assistant",
+    version: 1,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  };
+
+  function renderPanel() {
+    loadScratchpad.mockReset();
+    mockToastError.mockClear();
+    mockToastInfo.mockClear();
+    const persist = vi.fn();
+    return renderHook(
+      ({ chatId }) => useChatArtifactPanel(chatId, undefined, [], [], null, persist),
+      { initialProps: { chatId: "chat-1" } },
+    );
+  }
+
+  it("does not duplicate built-in tabs and selects the adjacent tab after closing", () => {
+    const { result, rerender } = renderPanel();
+    act(() => {
+      result.current.handleOpenForksTab();
+      result.current.handleOpenFilesTab();
+      result.current.handleOpenNewTab();
+      result.current.handleOpenForksTab();
+      result.current.handleOpenFilesTab();
+      result.current.handleOpenNewTab();
+    });
+    expect(result.current.openTabs.map((tab) => tab.kind)).toEqual(["forks", "files", "new"]);
+    expect(result.current.activeTab?.kind).toBe("new");
+    act(() => result.current.handleSelectTab("files"));
+    act(() => result.current.handleCloseTab("unopened"));
+    expect(result.current.activeTab?.kind).toBe("files");
+    act(() => result.current.handleCloseTab("forks"));
+    expect(result.current.activeTab?.kind).toBe("files");
+    act(() => result.current.handleCloseTab("files"));
+    expect(result.current.activeTab?.kind).toBe("new");
+    act(() => result.current.handleCloseTab("new-tab"));
+    expect(result.current.isArtifactOpen).toBe(false);
+    act(() => {
+      result.current.handleOpenSubagentTab("call-1");
+      result.current.handleOpenSubagentTab("call-1", {
+        messageId: "message-1", chatId: "worker-chat", label: "Reviewer",
+      });
+    });
+    expect(result.current.openTabs).toEqual([{
+      id: "subagent:call-1", kind: "subagent", toolCallId: "call-1",
+      label: "Reviewer", messageId: "message-1", chatId: "worker-chat",
+    }]);
+    expect(result.current.activeSubagentToolCallId).toBe("call-1");
+    rerender({ chatId: "chat-2" });
+    expect(result.current.openTabs).toEqual([]);
+    expect(result.current.activeSubagentToolCallId).toBeNull();
+    expect(result.current.isArtifactOpen).toBe(false);
+  });
+
+  it("opens a selected worker file, deduplicates tabs, and refreshes its content", async () => {
+    const { result } = renderPanel();
+    const other = { ...file, id: "report", filePath: "report.md" };
+    loadScratchpad.mockResolvedValue({ ok: true, value: [file, other] });
+    await act(async () => result.current.handleOpenScratchpadTab("message-1", "worker-chat", "notes"));
+    expect(loadScratchpad).toHaveBeenCalledWith("worker-chat", "message-1");
+    expect(result.current.openTabs).toEqual([{
+      id: "scratchpad:notes", kind: "scratchpad", file, messageId: "message-1", chatId: "worker-chat",
+    }]);
+    await act(async () => result.current.handleOpenScratchpadTab("message-1", "worker-chat"));
+    expect(result.current.openTabs.map((tab) => tab.id)).toEqual(["scratchpad:notes", "scratchpad:report"]);
+
+    const updated = { ...file, version: 2, content: "Edited draft" };
+    loadScratchpad.mockResolvedValue({ ok: true, value: [updated, { ...other, id: "unopened" }] });
+    await act(async () => result.current.handleRefreshScratchpadFile("notes", "message-1", "worker-chat"));
+    expect(result.current.activeTab).toMatchObject({ kind: "scratchpad", file: updated });
+    expect(result.current.openTabs).toHaveLength(2);
+  });
+
+  it("does not load a streaming message or open a nonexistent file", async () => {
+    const { result } = renderPanel();
+    await act(async () => {
+      await result.current.handleOpenScratchpadTab("");
+      await result.current.handleOpenScratchpadTab("streaming");
+    });
+    expect(loadScratchpad).not.toHaveBeenCalled();
+    loadScratchpad.mockResolvedValue({ ok: true, value: [file] });
+    await act(async () => result.current.handleOpenScratchpadTab("message-1", undefined, "missing"));
+    expect(loadScratchpad).toHaveBeenCalledExactlyOnceWith("message-1");
+    expect(mockToastInfo).toHaveBeenCalledWith("No scratchpad files recorded for this turn.");
+    expect(result.current.openTabs).toEqual([]);
+  });
+
+  it.each([
+    [{ message: "File access denied" }, "File access denied", "File access denied"],
+    [{ message: "" }, "Failed to load scratchpad files", "Failed to refresh scratchpad file"],
+  ])("reports failed open and refresh results (%j)", async (error, openText, refreshText) => {
+    const { result } = renderPanel();
+    loadScratchpad.mockResolvedValue({ ok: false, error: { code: "NOT_FOUND", ...error } });
+    await act(async () => result.current.handleOpenScratchpadTab("message-1"));
+    expect(mockToastError).toHaveBeenLastCalledWith(openText);
+    await act(async () => result.current.handleRefreshScratchpadFile("notes", "message-1"));
+    expect(mockToastError).toHaveBeenLastCalledWith(refreshText);
+    expect(result.current.openTabs).toEqual([]);
+  });
+
+  it.each([
+    [new Error("Connection lost"), "Connection lost", "Connection lost"],
+    ["unexpected failure", "Failed to load scratchpad files", "Failed to refresh scratchpad file"],
+  ])("reports thrown scratchpad request errors (%j)", async (error, openText, refreshText) => {
+    const { result } = renderPanel();
+    loadScratchpad.mockRejectedValue(error);
+    await act(async () => result.current.handleOpenScratchpadTab("message-1"));
+    expect(mockToastError).toHaveBeenLastCalledWith(openText);
+    await act(async () => result.current.handleRefreshScratchpadFile("notes", "message-1"));
+    expect(mockToastError).toHaveBeenLastCalledWith(refreshText);
+  });
+
+  it("discards an old chat's scratchpad response and refresh failure", async () => {
+    const { result, rerender } = renderPanel();
+    const opening = Promise.withResolvers<{ ok: true; value: ScratchpadFile[] }>();
+    const refreshing = Promise.withResolvers<never>();
+    loadScratchpad.mockReturnValueOnce(opening.promise).mockReturnValueOnce(refreshing.promise);
+    const oldRequest = result.current.handleOpenScratchpadTab("message-1");
+    const oldRefresh = result.current.handleRefreshScratchpadFile(file.id, "message-1");
+    rerender({ chatId: "chat-2" });
+    await act(async () => {
+      opening.resolve({ ok: true, value: [file] });
+      refreshing.reject(new Error("Old request failed"));
+      await Promise.all([oldRequest, oldRefresh]);
+    });
+    expect(result.current.openTabs).toEqual([]);
+    expect(result.current.isArtifactOpen).toBe(false);
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+});

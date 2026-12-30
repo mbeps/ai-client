@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { ActionButton } from "@/components/ui/action-button";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 describe("ActionButton", () => {
   it("renders trigger button and performs action when requireAreYouSure is false", async () => {
@@ -44,5 +47,16 @@ describe("ActionButton", () => {
     await waitFor(() => {
       expect(actionMock).toHaveBeenCalledTimes(1);
     });
+  });
+  it.each([
+    [{ error: true, message: "Rename denied" }, "error", "Rename denied"],
+    [{ error: true }, "error", "Error"],
+    [{ error: false, message: "Renamed" }, "success", "Renamed"],
+  ] as const)("announces the action result %j", async (response, method, message) => {
+    const onClick = vi.fn();
+    render(<ActionButton action={async () => response} onClick={onClick}>Rename item</ActionButton>);
+    fireEvent.click(screen.getByRole("button", { name: "Rename item" }));
+    expect(onClick).toHaveBeenCalledOnce();
+    await waitFor(() => expect(toast[method]).toHaveBeenCalledWith(message));
   });
 });

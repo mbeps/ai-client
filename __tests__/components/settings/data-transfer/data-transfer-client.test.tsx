@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listChats } from "@/actions/chats/list-chats";
 import { exportData } from "@/actions/data-transfer/export-data";
 import { importData } from "@/actions/data-transfer/import-data";
+import { ImportPanel } from "@/components/settings/data-transfer/import-panel";
 import { DataTransferClient } from "@/components/settings/data-transfer/data-transfer-client";
 import { DATA_TRANSFER_FORMAT, DATA_TRANSFER_SECTIONS, MAX_IMPORT_FILE_BYTES } from "@/schemas/data-transfer/data-transfer";
 import type { DataTransferSection } from "@/types/schemas/data-transfer/data-transfer";
@@ -213,5 +214,90 @@ describe("DataTransferClient", () => {
     await waitFor(() => expect(mockLoadChats).toHaveBeenCalledTimes(1));
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Import Summary")).toBeInTheDocument();
+  });
+});
+
+describe("ImportPanel file and failure handling", () => {
+  const file = new File([JSON.stringify({
+    format: DATA_TRANSFER_FORMAT, version: "1",
+    exportedAt: "2026-01-01T00:00:00.000Z",
+    settings: { memoryEnabled: true },
+  })], "settings.json", { type: "application/json" });
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("ignores drops while busy, then detects settings from a dropped export", async () => {
+    const props = { onBusyChange: vi.fn(), onImported: vi.fn() };
+    const { rerender } = render(<ImportPanel {...props} isBusy />);
+    const dropTarget = screen.getByRole("button", { name: /drop a json export/i });
+    fireEvent.dragOver(dropTarget);
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [file] } });
+    expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
+
+    rerender(<ImportPanel {...props} isBusy={false} />);
+    fireEvent.dragOver(dropTarget);
+    fireEvent.dragLeave(dropTarget);
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [] } });
+    expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [file] } });
+    const preview = await screen.findByRole("button", { name: "Preview" });
+    expect(screen.getByRole("checkbox", { name: "Settings" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Settings" }));
+    expect(preview).toBeDisabled();
+    fireEvent.click(preview);
+    expect(importData).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["failed-result", "Import denied"],
+    ["empty-message", "Failed to import data."],
+    ["exception", "Request interrupted"],
+    ["unknown-exception", "Failed to import data"],
+  ] as const)("clears the busy state and leaves the bundle available after %s", async (kind, message) => {
+    const props = { onBusyChange: vi.fn(), onImported: vi.fn() };
+    const mutation = Promise.withResolvers<Awaited<ReturnType<typeof importData>>>();
+    vi.mocked(importData).mockReturnValueOnce(mutation.promise);
+    render(<ImportPanel {...props} isBusy={false} />);
+
+    fireEvent.drop(screen.getByRole("button", { name: /drop a json export/i }), { dataTransfer: { files: [file] } });
+    const button = await screen.findByRole("button", { name: "Import Selected" });
+    fireEvent.click(button);
+    expect(props.onBusyChange).toHaveBeenLastCalledWith(true);
+    expect(importData).toHaveBeenCalledWith(expect.objectContaining({
+      sections: ["settings"], dryRun: false, conflictStrategy: "skip",
+    }));
+
+    await act(async () => {
+      if (kind === "exception") mutation.reject(new Error(message));
+      else if (kind === "unknown-exception") mutation.reject(null);
+      else mutation.resolve({ ok: false, error: { code: "INTERNAL", ref: "test", message: kind === "empty-message" ? "" : message } });
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);
+    expect(props.onImported).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+  });
+
+  it("validates a non-object export and submits the chosen conflict strategy", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ImportPanel onBusyChange={vi.fn()} onImported={vi.fn()} isBusy={false} />);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [] } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { files: [new File(["null"], "empty.json")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/expected object/i);
+
+    fireEvent.change(input, { target: { files: [file] } });
+    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Create copies" }));
+    vi.mocked(importData).mockResolvedValueOnce({
+      ok: false, error: { code: "INTERNAL", ref: "test", message: "Unavailable" },
+    });
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(importData).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      dryRun: true, conflictStrategy: "duplicate", sections: ["settings"],
+    }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
   });
 });

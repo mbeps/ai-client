@@ -3,6 +3,19 @@ import path from "path";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
+// Promote components here only after a component coverage run proves all four metrics.
+const fullyCoveredComponents = [
+  "chat/use-attachment-artifact-preview.ts",
+  "chat/use-chat-message-actions.ts",
+  "settings/storage/use-storage-manager.ts",
+  "shared/rename-dialog.tsx",
+  "ui/action-button.tsx",
+  "ui/command.tsx",
+  "ui/responsive-details.tsx",
+  "ui/slider.tsx",
+  "workflows/editor/use-workflow-editor.ts",
+];
+
 export default defineConfig({
   plugins: [react(), tsconfigPaths()],
   resolve: {
@@ -13,13 +26,11 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    reportsDirectory: "./coverage",
     setupFiles: ["./vitest.setup.ts"],
     include: ["__tests__/**/*.test.{ts,tsx}"],
     exclude: ["**/node_modules/**", "**/.next/**"],
     coverage: {
       provider: "v8",
-      all: false,
       reporter: ["text", "lcov", "json"],
       reportsDirectory: "coverage",
       exclude: [
@@ -27,7 +38,7 @@ export default defineConfig({
         "**/.next/**",
         "**/migrations/**",
         "app/**",
-        "components/**",
+        `components/!(${fullyCoveredComponents.join("|")})`,
         "types/**", // irrelevant
         "scripts/**",
       ],
