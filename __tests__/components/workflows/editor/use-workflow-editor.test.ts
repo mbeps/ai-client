@@ -43,12 +43,13 @@ vi.mock("@/components/workflows/editor/use-workflow-runs", () => ({
 }));
 
 const mockUseWorkflowRunDialog = vi.fn();
+const mockSetRunDialogOpen = vi.fn();
 vi.mock("@/components/workflows/editor/use-workflow-run-dialog", () => ({
   useWorkflowRunDialog: (params: unknown) => {
     mockUseWorkflowRunDialog(params);
     return {
       runDialogOpen: false,
-      setRunDialogOpen: vi.fn(),
+      setRunDialogOpen: mockSetRunDialogOpen,
       runFiles: [],
       setRunFiles: vi.fn(),
       initialInputJson: "",
@@ -408,5 +409,58 @@ describe("workflow requiresFileUpload single source of truth", () => {
     expect(mockGetWorkflow).toHaveBeenCalledWith("wf-1");
     expect(mockFormState.setNodes).toHaveBeenCalledWith(remappedNodes);
     expect(mockFormState.setEdges).toHaveBeenCalledWith(remappedEdges);
+  });
+
+  it("blocks opening run dialog when current draft has duplicate variable names or invalid graph", async () => {
+    const { toast } = await import("sonner");
+    mockSetRunDialogOpen.mockClear();
+    vi.mocked(toast.error).mockClear();
+
+    mockFormState.nodes = [
+      {
+        id: "n1",
+        type: "manual_trigger",
+        name: "Manual Trigger",
+        position: { x: 0, y: 0 },
+        data: { kind: "manual_trigger", variableName: "dup" },
+      },
+      {
+        id: "n2",
+        type: "ai_step",
+        name: "AI Step 1",
+        position: { x: 200, y: 0 },
+        data: {
+          kind: "ai_step",
+          variableName: "dup",
+          prompt: "",
+          mcpServerIds: [],
+          toolIds: [],
+          requiresReview: false,
+        },
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useWorkflowEditor({
+        id: "wf-1",
+        isNew: false,
+        handleApiError: vi.fn(),
+      }),
+    );
+
+    act(() => {
+      result.current.setRunDialogOpen(true);
+    });
+
+    expect(mockSetRunDialogOpen).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      'Duplicate variable name "dup" across workflow nodes',
+    );
+
+    // Closing dialog is always allowed
+    act(() => {
+      result.current.setRunDialogOpen(false);
+    });
+    expect(mockSetRunDialogOpen).toHaveBeenCalledWith(false);
   });
 });

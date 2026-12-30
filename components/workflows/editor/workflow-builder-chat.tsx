@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Sparkles,
 } from "lucide-react";
+import { parseAsString, useQueryState } from "nuqs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getChat } from "@/actions/chats/get-chat";
 import {
@@ -29,6 +30,7 @@ import { findParkedPendingApprovals } from "@/lib/chat/find-parked-pending-appro
 import { buildChatFromRows } from "@/lib/chat/message-tree-utils";
 import { getHydrationEpoch } from "@/lib/store/hydrated-resources";
 import { useAppStore } from "@/lib/store/use-app-store";
+import { useWorkflowEditorStore } from "@/lib/store/use-workflow-editor-store";
 import type { ChatInputProps } from "@/types/components/chat/chat-input";
 import type { WorkflowBuilderChatProps } from "@/types/components/workflows/editor/workflow-builder-chat";
 
@@ -36,6 +38,11 @@ const EXCLUDED_WORKFLOW_BUILDER_TOOLS = [
   INTERNAL_TOOL_IDS.MANAGE_ARTIFACT,
   INTERNAL_TOOL_IDS.INTERACTIVE_UI,
 ] as const;
+
+const CHAT_ID_PARSER = parseAsString.withOptions({
+  shallow: true,
+  history: "replace",
+});
 
 /**
  * Checks whether any message in the builder chat contains a successful workflow mutation tool result.
@@ -151,16 +158,24 @@ export function WorkflowBuilderChat({
   onWorkflowMutated,
 }: WorkflowBuilderChatProps) {
   const { handleApiError } = useApiError();
+  const [urlChatId, setUrlChatId] = useQueryState("chatId", CHAT_ID_PARSER);
+  // Read via refs inside the load effect so updating ?chatId doesn't trigger a redundant refetch loop.
+  const urlChatIdRef = useRef(urlChatId);
+  urlChatIdRef.current = urlChatId;
+  const setUrlChatIdRef = useRef(setUrlChatId);
+  setUrlChatIdRef.current = setUrlChatId;
   const [chatId, setChatId] = useState<string | null>(null);
   const [isCreatingDraft, setIsCreatingDraft] = useState(false);
   const creatingDraftRef = useRef(false);
   const storeChat = useAppStore((s) => (chatId ? s.chats[chatId] : undefined));
+  const builderModelByChatId = useWorkflowEditorStore(
+    (s) => s.builderModelByChatId,
+  );
+  const setBuilderModelId = useWorkflowEditorStore((s) => s.setBuilderModelId);
   const [isLoadingChat, setIsLoadingChat] = useState(!isNew);
   const [isResetting, setIsResetting] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [selectedModelId, setSelectedModelId] = useState<string | undefined>(
-    undefined,
-  );
+  const selectedModelId = chatId ? builderModelByChatId[chatId] : undefined;
   const { models } = useUserModels("chat");
   const selectedModel = selectedModelId
     ? models.find(
@@ -191,16 +206,34 @@ export function WorkflowBuilderChat({
 
     let cancelled = false;
     setIsLoadingChat(true);
-    getOrCreateWorkflowChat(workflowId)
-      .then(async (res) => {
+
+    const resolveInitialChat = async () => {
+      const candidateChatId = urlChatIdRef.current;
+      if (candidateChatId) {
+        const epoch = getHydrationEpoch();
+        const chatRes = await getChat(candidateChatId);
         if (cancelled) return;
-        if (!res.ok) {
-          handleApiError(res.error, "Failed to load workflow builder chat");
+        if (chatRes.ok && chatRes.value.workflowId === workflowId) {
+          setChatId(chatRes.value.id);
+          if (getHydrationEpoch() === epoch) {
+            useAppStore.getState().upsertChat(buildChatFromRows(chatRes.value));
+          }
           return;
         }
-        setChatId(res.value.id);
-        await loadChatSession(res.value.id);
-      })
+      }
+
+      const res = await getOrCreateWorkflowChat(workflowId);
+      if (cancelled) return;
+      if (!res.ok) {
+        handleApiError(res.error, "Failed to load workflow builder chat");
+        return;
+      }
+      setChatId(res.value.id);
+      void setUrlChatIdRef.current(res.value.id);
+      await loadChatSession(res.value.id);
+    };
+
+    resolveInitialChat()
       .catch((err) => {
         if (!cancelled) {
           handleApiError(err, "Failed to load workflow builder chat");
@@ -245,6 +278,7 @@ export function WorkflowBuilderChat({
         return;
       }
       setChatId(res.value.id);
+      void setUrlChatId(res.value.id);
       await loadChatSession(res.value.id);
     } finally {
       setIsResetting(false);
@@ -254,8 +288,18 @@ export function WorkflowBuilderChat({
   const handleSelectHistoryChat = async (selectedChatId: string) => {
     if (selectedChatId === chatId) return;
     setChatId(selectedChatId);
+    void setUrlChatId(selectedChatId);
     await loadChatSession(selectedChatId);
   };
+
+  const handleSelectionsChange = useCallback(
+    (selections: { modelId: string }) => {
+      if (chatId && selections.modelId) {
+        setBuilderModelId(chatId, selections.modelId);
+      }
+    },
+    [chatId, setBuilderModelId],
+  );
 
   const handleSend: ChatInputProps["onSend"] = async (
     content,
@@ -407,12 +451,11 @@ export function WorkflowBuilderChat({
         <ChatInput
           key={chatId}
           chatId={chatId}
+          initialModelId={selectedModelId}
           isLoading={isStreaming}
           onStop={stopStream}
           onSend={handleSend}
-          onSelectionsChange={(selections) =>
-            setSelectedModelId(selections.modelId)
-          }
+          onSelectionsChange={handleSelectionsChange}
           servers={[]}
           excludedInternalToolIds={EXCLUDED_WORKFLOW_BUILDER_TOOLS}
         />

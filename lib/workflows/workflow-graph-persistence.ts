@@ -9,6 +9,7 @@ import {
   extractLoopBodyMap,
   hasInvalidEdgeEndpoints,
   validateAndSortWorkflowGraph,
+  WorkflowGraphError,
 } from "@/lib/workflows/dag-planner";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
@@ -80,6 +81,12 @@ export function validateWorkflowGraphInput(
     validateAndSortWorkflowGraph(nodes, edges);
     extractLoopBodyMap(nodes, edges);
   } catch (err) {
+    if (err instanceof WorkflowGraphError) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: err.message,
+      });
+    }
     return fail({
       code: ERROR_CODE.INVALID_INPUT,
       message: toAppError(err).message,

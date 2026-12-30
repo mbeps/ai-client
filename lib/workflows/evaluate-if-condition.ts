@@ -2,6 +2,8 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { compileWorkflowTemplate } from "@/lib/workflows/compile-template";
 import type {
   IfConditionNodeData,
@@ -67,7 +69,9 @@ function isSafeRegexPattern(pattern: string): boolean {
 
 /**
  * Precompiles safe regex rules once so repeated evaluations across items reuse
- * the same `RegExp` instances. Invalid or unsafe patterns map to `null`.
+ * the same `RegExp` instances. Unsafe patterns map to `null`; invalid syntax
+ * throws `AppException` so misconfigured rules fail loudly instead of silently
+ * taking the false branch.
  */
 export function compileRuleRegexes(
   rules: IfConditionRule[],
@@ -82,8 +86,11 @@ export function compileRuleRegexes(
     }
     try {
       map.set(rule.id, new RegExp(pattern));
-    } catch {
-      map.set(rule.id, null);
+    } catch (err) {
+      throw new AppException({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: `Invalid regex pattern "${pattern}": ${String(err)}`,
+      });
     }
   }
   return map;

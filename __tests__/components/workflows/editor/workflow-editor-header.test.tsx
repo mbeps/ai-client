@@ -44,13 +44,27 @@ describe("WorkflowEditorHeader", () => {
   });
 
   it("renders new workflow title/subtitle and hides run dialog", () => {
-    render(<WorkflowEditorHeader {...makeProps({ isNew: true, isSaving: true })} />);
+    render(
+      <WorkflowEditorHeader
+        {...makeProps({ isNew: true, name: "   ", isSaving: true })}
+      />,
+    );
 
     expect(screen.getByText("New Workflow")).toBeInTheDocument();
     expect(
       screen.getByText("Design a visual multi-node AI automation"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("workflow-run-dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows live trimmed name in header while creating a new workflow (WF1-05)", () => {
+    render(
+      <WorkflowEditorHeader
+        {...makeProps({ isNew: true, name: "  QA Draft  " })}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "QA Draft" })).toBeInTheDocument();
   });
 
   it("renders singular node count and fallback untitled name", () => {

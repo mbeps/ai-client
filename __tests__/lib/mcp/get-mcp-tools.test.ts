@@ -44,24 +44,49 @@ describe("getMcpTools", () => {
       { id: "s3", name: "server-3" },
     ] as McpServerConfig[];
 
-    const { tools, toolSourceMap, toolServerIdMap, cleanup } = await getMcpTools(servers);
+    const { tools, toolSourceMap, toolServerIdMap, toolRawNameMap, cleanup } = await getMcpTools(servers);
 
-    expect(Object.keys(tools)).toEqual(["toolA", "toolCommon", "toolB"]);
+    expect(Object.keys(tools)).toEqual(["toolA", "toolCommon", "toolB", "toolCommon_2"]);
     expect(tools.toolCommon.description).toBe("Server 1 Common");
+    expect(tools.toolCommon_2.description).toBe("Server 2 Common (conflict)");
     expect(toolSourceMap).toEqual({
       toolA: "server-1",
       toolCommon: "server-1",
       toolB: "server-2",
+      toolCommon_2: "server-2",
     });
     expect(toolServerIdMap).toEqual({
       toolA: "s1",
       toolCommon: "s1",
       toolB: "s2",
+      toolCommon_2: "s2",
+    });
+    expect(toolRawNameMap).toEqual({
+      toolA: "toolA",
+      toolCommon: "toolCommon",
+      toolB: "toolB",
+      toolCommon_2: "toolCommon",
     });
 
     await cleanup();
     expect(close1).toHaveBeenCalled();
     expect(close2).toHaveBeenCalled();
+  });
+
+  it("deduplicates the same tool identity across repeated server connections", async () => {
+    connectServerMock.mockResolvedValue({
+      serverId: "s1",
+      serverName: "server-1",
+      tools: { search: { description: "Search" } },
+      close: vi.fn(),
+    });
+    const server = { id: "s1", name: "server-1" } as McpServerConfig;
+
+    const result = await getMcpTools([server, server]);
+
+    expect(Object.keys(result.tools)).toEqual(["search"]);
+    expect(result.toolServerIdMap).toEqual({ search: "s1" });
+    await result.cleanup();
   });
 
   it("handles non-Error rejection reasons during connectServer", async () => {

@@ -138,6 +138,7 @@ describe("Workflow Run Server Actions", () => {
   });
 
   it("converts unexpected transaction errors at the action boundary", async () => {
+    mockSelectWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     mockDb.transaction.mockRejectedValueOnce(new Error("database unavailable"));
     expect(await createWorkflowRun({ workflowId: WF_ID })).toMatchObject({ ok: false, error: { code: ERROR_CODE.INTERNAL } });
   });
@@ -148,6 +149,7 @@ describe("Workflow Run Server Actions", () => {
   });
 
   it("createWorkflowRun validates input, verifies workflow ownership, and inserts run", async () => {
+    mockSelectWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     const res = await createWorkflowRun({ workflowId: WF_ID, dryRun: true });
     expect(res.ok).toBe(true);
 
@@ -295,6 +297,99 @@ describe("Workflow Run Server Actions", () => {
     });
     expect(missingDecisions.ok).toBe(false);
     if (!missingDecisions.ok) expect(missingDecisions.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Accepts explicit stopRun: true on awaiting_tool_approval with matching gateId, approved: false, and no positive decisions
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopRes = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [{ approvalId: "app-1", approved: false }],
+    });
+    expect(stopRes.ok).toBe(true);
+    expect(inngest.send).toHaveBeenLastCalledWith({
+      id: `wf-approval:${RUN_ID}:node-1:gate-1`,
+      name: "workflows/run.approved",
+      data: {
+        runId: RUN_ID,
+        nodeId: "node-1",
+        gateId: "gate-1",
+        approved: false,
+        stopRun: true,
+        feedback: undefined,
+        toolDecisions: [{ approvalId: "app-1", approved: false }],
+      },
+    });
+
+    // Rejects stopRun: true without explicit gateId
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopNoGate = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      approved: false,
+      stopRun: true,
+    });
+    expect(stopNoGate.ok).toBe(false);
+    if (!stopNoGate.ok) expect(stopNoGate.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects stopRun: true with approved: true
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopApproved = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: true,
+      stopRun: true,
+    });
+    expect(stopApproved.ok).toBe(false);
+    if (!stopApproved.ok) expect(stopApproved.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects stopRun: true with any positive tool decision
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopPositiveDecision = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [{ approvalId: "app-1", approved: true }],
+    });
+    expect(stopPositiveDecision.ok).toBe(false);
+    if (!stopPositiveDecision.ok) {
+      expect(stopPositiveDecision.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+
+    // Rejects stopRun: true on awaiting_review status
+    mockSelectWhere.mockResolvedValueOnce([
+      { ...waitingToolRun, status: "awaiting_review" },
+    ]);
+    const stopOnReview = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+    });
+    expect(stopOnReview.ok).toBe(false);
+    if (!stopOnReview.ok) expect(stopOnReview.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects duplicate approvalIds in toolDecisions
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const dupDecisions = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [
+        { approvalId: "app-1", approved: false },
+        { approvalId: "app-1", approved: false },
+      ],
+    });
+    expect(dupDecisions.ok).toBe(false);
+    if (!dupDecisions.ok) expect(dupDecisions.error.code).toBe(ERROR_CODE.INVALID_INPUT);
 
     // Bulk rejection (approved: false, toolDecisions omitted) is allowed
     mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
@@ -539,7 +634,10 @@ describe("Workflow Run Server Actions", () => {
     const ATT_2 = "44444444-4444-4444-8444-444444444444";
 
     // Unowned or missing attachment -> NOT_FOUND without inserting workflowRun
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }]); // attachment ownership check: only 1 of 2 owned
     mockInsertValues.mockClear();
 
     const unownedRes = await createWorkflowRun({
@@ -553,7 +651,10 @@ describe("Workflow Run Server Actions", () => {
     expect(mockInsertValues).not.toHaveBeenCalled();
 
     // Owned unattached attachments -> inserts workflowRun and sets attachment.workflowRunId
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]); // attachment ownership check
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -581,7 +682,10 @@ describe("Workflow Run Server Actions", () => {
     expect(updatePredicateSql).toContain('"attachment"."workflow_run_id" is null');
 
     // Concurrent claim race where UPDATE claims fewer rows than expected -> CONFLICT
-    mockSelectWhere.mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
+    mockSelectWhere
+      .mockResolvedValueOnce([]) // workflowNode
+      .mockResolvedValueOnce([]) // workflowEdge
+      .mockResolvedValueOnce([{ id: ATT_1 }, { id: ATT_2 }]);
     mockInsertReturning.mockResolvedValueOnce([
       { id: RUN_ID, workflowId: WF_ID, userId: "user-1", status: "pending" },
     ]);
@@ -715,6 +819,44 @@ describe("Workflow Run Server Actions", () => {
     expect(mockSweepOrphanedAttachmentKeys).toHaveBeenCalledWith([
       "workflow-inputs/user-1/a.xlsx",
     ]);
+  });
+
+  it("createWorkflowRun rejects invalid persisted workflow graphs before creating a run", async () => {
+    const loopNode = {
+      id: "l1",
+      workflowId: WF_ID,
+      type: "loop",
+      name: "Loop",
+      position: { x: 0, y: 0 },
+      data: { kind: "loop", variableName: "loop1", mode: "count", count: 2, maxIterations: 20 },
+    };
+    const nestedLoop = {
+      ...loopNode,
+      id: "l2",
+      name: "Nested",
+      data: { ...loopNode.data, variableName: "loop2" },
+    };
+    const badEdges = [
+      {
+        id: "e1",
+        workflowId: WF_ID,
+        sourceNodeId: "l1",
+        targetNodeId: "l2",
+        sourceHandle: "body",
+        targetHandle: "main",
+      },
+    ];
+    mockSelectWhere
+      .mockResolvedValueOnce([loopNode, nestedLoop])
+      .mockResolvedValueOnce(badEdges);
+
+    const res = await createWorkflowRun({ workflowId: WF_ID });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+      expect(res.error.message).toMatch(/nested loop/i);
+    }
+    expect(mockDb.transaction).not.toHaveBeenCalled();
   });
 
   it("enforces RATE_LIMIT in startWorkflowRunAction", async () => {

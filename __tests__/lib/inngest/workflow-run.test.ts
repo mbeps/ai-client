@@ -600,6 +600,32 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       error: new Error("Boom again"),
     });
     expect(vi.mocked(inngest.realtime.publish).mock.calls.length).toBe(publishBefore);
+
+    // WorkflowGraphError and NonRetriableError preserve actionable messages in onFailure
+    const { WorkflowGraphError } = await import("@/lib/workflows/dag-planner");
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "run-graph-err" }]);
+    await onFailure({
+      event: { data: { event: { data: { runId: "run-graph-err" } } } },
+      error: new WorkflowGraphError("Workflow contains a cycle"),
+    });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "Workflow contains a cycle",
+      }),
+    );
+
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "run-nonret" }]);
+    await onFailure({
+      event: { data: { event: { data: { runId: "run-nonret" } } } },
+      error: new NonRetriableError("Nested loops are not supported"),
+    });
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "Nested loops are not supported",
+      }),
+    );
   });
 
   it("covers null runRow arrays, after-review rejection, tool resume without toolDecisions, webhook seed fallback, and llm resolveProvider failure", async () => {
@@ -1236,7 +1262,7 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
       }),
     ).rejects.toThrow(NonRetriableError);
 
-    // 7. resolvePendingToolApprovalLoop: bulk reject (approved: false) maps decisions & completes
+    // 7. resolvePendingToolApprovalLoop: unflagged bulk reject (approved: false) maps decisions & completes (Jobs Deny compatibility)
     seedSelect([toolNode]);
     mockExecuteAiStepNode
       .mockResolvedValueOnce({
@@ -1263,6 +1289,94 @@ describe("executeWorkflowRun Inngest DAG Function", () => {
         ]),
       }),
     ).resolves.toEqual({ success: true, completed: true });
+
+    // 7b. resolvePendingToolApprovalLoop: explicit stopRun: true + approved: false terminates without resuming
+    const downstreamNode = {
+      id: "n-down",
+      type: "ai_step" as const,
+      name: "Downstream",
+      position: { x: 200, y: 0 },
+      data: {
+        kind: "ai_step" as const,
+        variableName: "down",
+        prompt: "downstream",
+        mcpServerIds: [],
+        toolIds: [],
+        requiresReview: false,
+      },
+    };
+    const downstreamEdge = {
+      id: "e-rev-down",
+      sourceNodeId: "n-rev",
+      targetNodeId: "n-down",
+      sourceHandle: "main",
+      targetHandle: "main",
+    };
+    seedSelect([toolNode, downstreamNode], [downstreamEdge]);
+    mockExecuteAiStepNode.mockClear();
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "awaiting_tool_approval",
+      pendingApprovals: [
+        { approvalId: "a-stop", toolCallId: "t-stop", toolName: "rm", args: {}, signature: "sig" },
+      ],
+      toolCalls: [],
+    });
+    const stopStep = createStepMock([
+      {
+        data: {
+          runId: "run-guard",
+          nodeId: "n-rev",
+          approved: false,
+          stopRun: true,
+        },
+      },
+    ]);
+    await expect(
+      fn({
+        event: { data: { runId: "run-guard", workflowId: "wf-1", userId: "user-1" } },
+        step: stopStep,
+      }),
+    ).resolves.toEqual({ success: false, rejected: true });
+    expect(mockExecuteAiStepNode).toHaveBeenCalledTimes(1);
+    expect(stopStep.run).not.toHaveBeenCalledWith(
+      expect.stringContaining("resume-node-"),
+      expect.any(Function),
+    );
+    expect(stopStep.run).not.toHaveBeenCalledWith(
+      expect.stringContaining("checkpoint-node-"),
+      expect.any(Function),
+    );
+    expect(stopStep.run).not.toHaveBeenCalledWith(
+      "finalize-workflow-run",
+      expect.any(Function),
+    );
+
+    // 7c. resolvePendingToolApprovalLoop: contradictory stopRun: true + approved: true fails closed
+    seedSelect([toolNode]);
+    mockExecuteAiStepNode.mockClear();
+    mockExecuteAiStepNode.mockResolvedValueOnce({
+      status: "awaiting_tool_approval",
+      pendingApprovals: [
+        { approvalId: "a-bad", toolCallId: "t-bad", toolName: "rm", args: {}, signature: "sig" },
+      ],
+      toolCalls: [],
+    });
+    await expect(
+      fn({
+        event: { data: { runId: "run-guard", workflowId: "wf-1", userId: "user-1" } },
+        step: createStepMock([
+          {
+            data: {
+              runId: "run-guard",
+              nodeId: "n-rev",
+              approved: true,
+              stopRun: true,
+            },
+          },
+        ]),
+      }),
+    ).rejects.toThrow(NonRetriableError);
+    expect(mockExecuteAiStepNode).toHaveBeenCalledTimes(1);
 
     // 8. resolvePendingToolApprovalLoop: resume DB guard returns [] -> cancelled
     seedSelect([toolNode]);

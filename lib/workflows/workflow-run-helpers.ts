@@ -1,11 +1,15 @@
 import { eq } from "drizzle-orm";
+import { NonRetriableError } from "inngest";
 import { db } from "@/drizzle/db";
 import { workflowRun } from "@/drizzle/schemas/workflow-schema";
 import { resolveLinkedSubagents } from "@/lib/agents/resolve-linked-subagents";
 import { resolveDefaultChatProvider } from "@/lib/chat/resolve-default-chat-provider";
 import { resolveProvider } from "@/lib/chat/resolve-provider";
+import { ERROR_CODE } from "@/lib/error/error-code";
+import { toAppError } from "@/lib/error/to-app-error";
 import { executionAbortRegistry } from "@/lib/inngest/execution-abort-registry";
 import { buildFileContext } from "@/lib/workflows/build-file-context";
+import { WorkflowGraphError } from "@/lib/workflows/dag-planner";
 import { evaluateIfConditionNode } from "@/lib/workflows/evaluate-if-condition";
 import { executeAiStepNode } from "@/lib/workflows/execute-ai-step-node";
 import { executeFilterNode } from "@/lib/workflows/execute-filter-node";
@@ -16,6 +20,7 @@ import { resolveEffectiveAiStepConfig } from "@/lib/workflows/resolve-effective-
 import { failWorkflowRun } from "@/lib/workflows/workflow-run-db";
 import type { Agent } from "@/types/agent/agent";
 import type { WorkflowRow } from "@/types/db/workflow-schema";
+import type { AppError } from "@/types/error/app-error";
 import type {
   ExecuteSingleNodeParams,
   NodeStepOutcome,
@@ -28,6 +33,18 @@ import {
 } from "@/types/workflows/workflow";
 
 export { failWorkflowRun };
+
+/** Normalizes a node execution error, preserving explicit validation and graph messages. */
+function normalizeNodeExecutionError(err: unknown): {
+  code: AppError["code"];
+  message: string;
+} {
+  if (err instanceof NonRetriableError || err instanceof WorkflowGraphError) {
+    return { code: ERROR_CODE.INVALID_INPUT, message: err.message };
+  }
+  const appErr = toAppError(err);
+  return { code: appErr.code, message: appErr.message };
+}
 
 /** Resolves and instantiates the chat model configured for a workflow node. */
 async function resolveNodeChatModel(params: {
@@ -472,6 +489,13 @@ export async function executeSingleWorkflowNode(
       `Unsupported node kind "${node.data.kind}" in single-node executor.`,
       emit,
     );
+    return { status: "failed" };
+  } catch (err) {
+    const { code, message } = normalizeNodeExecutionError(err);
+    await failWorkflowRun(runId, node.id, message, emit, {
+      code,
+      nodeStates: params.nodeStates,
+    });
     return { status: "failed" };
   } finally {
     abortHandle.release();

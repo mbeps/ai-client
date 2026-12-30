@@ -51,5 +51,18 @@ describe("resolveSubagentOutcome", () => {
       isError: false,
     });
   });
+
+  it("resolves interrupted delegate results to error 'Interrupted' before completed/denied/blocked", () => {
+    expect(
+      resolveSubagentOutcome("done", "Tool execution was interrupted", true),
+    ).toEqual({
+      label: "Interrupted",
+      isError: true,
+    });
+    expect(resolveSubagentOutcome("running", "", true)).toEqual({
+      label: "Delegating...",
+      isError: false,
+    });
+  });
 });
 

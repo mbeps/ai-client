@@ -43,6 +43,54 @@ describe("workflowCanvasConfigSchema", () => {
   });
 });
 
+describe("if_condition regex validation", () => {
+  it("accepts valid regex and rejects invalid regex in rules", () => {
+    const valid = workflowNodeSchema.safeParse({
+      id: "if-1",
+      type: "if_condition",
+      name: "Check regex",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "if_condition",
+        variableName: "check",
+        evaluationMode: "deterministic",
+        logic: "and",
+        rules: [
+          {
+            id: "r1",
+            leftTemplate: "{{x}}",
+            operator: "regex",
+            rightValue: "^ok$",
+          },
+        ],
+      },
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = workflowNodeSchema.safeParse({
+      id: "if-1",
+      type: "if_condition",
+      name: "Check regex",
+      position: { x: 0, y: 0 },
+      data: {
+        kind: "if_condition",
+        variableName: "check",
+        evaluationMode: "deterministic",
+        logic: "and",
+        rules: [
+          {
+            id: "r1",
+            leftTemplate: "{{x}}",
+            operator: "regex",
+            rightValue: "[unclosed",
+          },
+        ],
+      },
+    });
+    expect(invalid.success).toBe(false);
+  });
+});
+
 describe("render_ui workflowNodeSchema", () => {
   it("accepts a valid render_ui node payload", () => {
     const result = workflowNodeSchema.safeParse({
@@ -152,8 +200,16 @@ describe("structuredOutputFieldSchema and structuredOutputSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects reserved structured output field names", () => {
-    for (const reserved of ["text", "data", "artifact", "outputAttachmentId"]) {
+  it("rejects reserved structured output field names including prototype keys", () => {
+    for (const reserved of [
+      "text",
+      "data",
+      "artifact",
+      "outputAttachmentId",
+      "__proto__",
+      "constructor",
+      "prototype",
+    ]) {
       const result = structuredOutputFieldSchema.safeParse({
         id: "f1",
         name: reserved,

@@ -283,6 +283,7 @@ export async function runKbSubagent(
       { err: String(err) },
     );
     return {
+      readerFailed: true,
       results: Array.from(collectedCitations.values()),
       relatedDocuments: Array.from(relatedDocMap.values()),
     };

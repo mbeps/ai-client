@@ -150,13 +150,14 @@ describe("workflow-service", () => {
       expect(mockDb.insert).toHaveBeenCalledTimes(3); // workflow + nodes + edges
     });
 
-    it("rejects invalid schema input", async () => {
+    it("rejects invalid schema input with formatted first issue as message", async () => {
       const res = await createWorkflowForUser(USER_ID, { name: "" });
       expect(res).toEqual({
         ok: false,
         error: expect.objectContaining({
           code: ERROR_CODE.INVALID_INPUT,
-          issues: expect.any(Array),
+          message: expect.stringContaining("name:"),
+          issues: expect.arrayContaining([expect.stringContaining("name:")]),
         }),
       });
     });
@@ -340,11 +341,15 @@ describe("workflow-service", () => {
       const result = await updateWorkflowForUser(USER_ID, WF_ID, { nodes: [trigger, step(NODE_B, "one"), step("third", "two")], edges: [edge(NODE_B), edge("third")] });
       expect(result).toMatchObject({ ok: false, error: { message: "Duplicate edge IDs are not allowed in a workflow graph" } });
     });
-    it("rejects invalid schema input", async () => {
+    it("rejects invalid schema input with formatted first issue as message", async () => {
       const res = await updateWorkflowForUser(USER_ID, WF_ID, { name: "" });
       expect(res).toEqual({
         ok: false,
-        error: expect.objectContaining({ code: ERROR_CODE.INVALID_INPUT }),
+        error: expect.objectContaining({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: expect.stringContaining("name:"),
+          issues: expect.arrayContaining([expect.stringContaining("name:")]),
+        }),
       });
     });
 

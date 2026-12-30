@@ -11,6 +11,7 @@ export interface PersistAbortedAssistantResponseParams {
   completedTools: CompletedToolRecord[];
   isUpdate?: boolean;
   userId?: string;
+  stoppedRunId?: string;
   stagedAttachmentIds: string[];
   stagedAttachmentKeys: string[];
 }

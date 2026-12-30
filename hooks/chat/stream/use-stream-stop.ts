@@ -1,6 +1,8 @@
 import { persistMessage } from "@/actions/chats/persist-message";
 import { ROUTES } from "@/config/routes";
+import { INTERNAL_TOOL_IDS } from "@/config/tools";
 import { clearInflightState } from "@/hooks/chat/stream/use-stream-inflight-state";
+import { interruptSubagentResult } from "@/lib/chat/interrupt-subagent-result";
 import { buildAssistantFinishMetadata } from "@/lib/chat/stream/build-assistant-finish-metadata";
 import { getLogger } from "@/lib/logger";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -132,14 +134,26 @@ export async function executeStopStream(
   );
 
   const completedTools: ToolCallState[] = refs.activeToolCallsRef.current.map(
-    (tc) => ({
-      ...tc,
-      status: "complete",
-      result:
-        tc.result !== undefined
-          ? tc.result
-          : { error: "Tool execution was interrupted" },
-    }),
+    (tc) => {
+      const isDelegate =
+        tc.toolName === "delegate_task" ||
+        tc.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+      if (tc.status === "calling" && isDelegate) {
+        return {
+          ...tc,
+          status: "complete",
+          result: interruptSubagentResult(tc.result),
+        };
+      }
+      return {
+        ...tc,
+        status: "complete",
+        result:
+          tc.result !== undefined
+            ? tc.result
+            : { error: "Tool execution was interrupted" },
+      };
+    },
   );
   const hasPartial = Boolean(
     partialText || reasoning || completedTools.length > 0,

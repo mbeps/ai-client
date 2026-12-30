@@ -94,6 +94,21 @@ describe("executeStopStream", () => {
             args: {},
             status: "calling",
           },
+          {
+            toolCallId: "tc-3",
+            toolName: "delegate_task",
+            args: { taskBrief: "echo" },
+            result: {
+              parts: [
+                {
+                  type: "tool-echo",
+                  toolCallId: "nested-1",
+                  state: "approval-requested",
+                },
+              ],
+            },
+            status: "calling",
+          },
         ],
       },
       assistantMessageIdRef: { current: "asst-msg-1" },
@@ -128,6 +143,7 @@ describe("executeStopStream", () => {
       toolCalls: [
         { toolCallId: "tc-1", toolName: "calculator", args: { x: 1 } },
         { toolCallId: "tc-2", toolName: "pending_tool", args: {} },
+        { toolCallId: "tc-3", toolName: "delegate_task", args: { taskBrief: "echo" } },
       ],
       toolResults: [
         { toolCallId: "tc-1", toolName: "calculator", result: 2 },
@@ -135,6 +151,22 @@ describe("executeStopStream", () => {
           toolCallId: "tc-2",
           toolName: "pending_tool",
           result: { error: "Tool execution was interrupted" },
+        },
+        {
+          toolCallId: "tc-3",
+          toolName: "delegate_task",
+          result: {
+            interrupted: true,
+            error: "Tool execution was interrupted",
+            parts: [
+              {
+                type: "tool-echo",
+                toolCallId: "nested-1",
+                state: "output-error",
+                errorText: "Tool execution was interrupted",
+              },
+            ],
+          },
         },
       ],
     });

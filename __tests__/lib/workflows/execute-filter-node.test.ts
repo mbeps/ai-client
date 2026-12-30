@@ -7,6 +7,8 @@ vi.mock("@/lib/chat/generate-structured-object", () => ({
 }));
 
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { executeFilterNode } from "@/lib/workflows/execute-filter-node";
 
 const mockModel = { modelId: "test-model" } as unknown as LanguageModel;
@@ -30,22 +32,34 @@ describe("executeFilterNode", () => {
   });
 
   it("throws a descriptive error when itemsTemplate does not resolve to an array", async () => {
-    await expect(
-      executeFilterNode({
+    let caught: unknown;
+    try {
+      await executeFilterNode({
         data: makeBaseData(),
         context: { step1: { items: "not-an-array" } },
-      }),
-    ).rejects.toThrow(/must resolve to an array/i);
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(AppException);
+    expect((caught as AppException).error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    expect((caught as AppException).message).toMatch(/must resolve to an array/i);
   });
 
   it("throws a descriptive error when array exceeds 500 items", async () => {
     const items = Array.from({ length: 501 }, (_, i) => i);
-    await expect(
-      executeFilterNode({
+    let caught: unknown;
+    try {
+      await executeFilterNode({
         data: makeBaseData(),
         context: { step1: { items } },
-      }),
-    ).rejects.toThrow(/500/);
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(AppException);
+    expect((caught as AppException).error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    expect((caught as AppException).message).toMatch(/500/);
   });
 
   it("filters array of objects with deterministic AND rules using {{item.field}}", async () => {
@@ -125,15 +139,21 @@ describe("executeFilterNode", () => {
   });
 
   it("throws when evaluationMode is llm and no model is provided", async () => {
-    await expect(
-      executeFilterNode({
+    let caught: unknown;
+    try {
+      await executeFilterNode({
         data: makeBaseData({
           evaluationMode: "llm",
           llmFilterPrompt: "Keep urgent items",
         }),
         context: { step1: { items: ["a"] } },
-      }),
-    ).rejects.toThrow(/no model configured/i);
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(AppException);
+    expect((caught as AppException).error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    expect((caught as AppException).message).toMatch(/no model configured/i);
   });
 
   it("batches LLM filtering in chunks of 100 and ignores out-of-range indices", async () => {

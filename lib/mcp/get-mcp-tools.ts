@@ -1,6 +1,11 @@
 import type { ToolSet } from "ai";
+import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import { getLogger } from "@/lib/logger";
 import { connectServer } from "@/lib/mcp/connect-server";
+import {
+  type SanitiseToolEntry,
+  sanitiseToolEntries,
+} from "@/lib/mcp/sanitise-tool-names";
 import type { McpConnection } from "@/types/mcp/mcp-connection";
 import type { McpServerConfig } from "@/types/mcp/mcp-server-config";
 
@@ -61,25 +66,16 @@ function collectConnectedServers(
 }
 
 /**
- * Merges tools from all active server connections with collision handling.
- *
- * @param connections - Active MCP connections
- * @param selectedTools - Optional selected tool filter
- * @returns Merged tools, source map, and server id map
- * @author Maruf Bepary
+ * Collects unique eligible tools from all active server connections, preserving
+ * server ID + raw name identity across collisions before sanitisation.
  */
-function mergeConnectionTools(
+function collectEligibleToolEntries(
   connections: McpConnection[],
   selectedTools?: string[],
   blockedByServerId?: Map<string, Set<string>>,
-): {
-  tools: ToolSet;
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap: Record<string, string>;
-} {
-  const tools: ToolSet = {};
-  const toolSourceMap: Record<string, string> = {};
-  const toolServerIdMap: Record<string, string> = {};
+): SanitiseToolEntry<ToolSet[string]>[] {
+  const entries: SanitiseToolEntry<ToolSet[string]>[] = [];
+  const seenIdentity = new Set<string>();
 
   for (const conn of connections) {
     const blockedTools = blockedByServerId?.get(conn.serverId);
@@ -98,33 +94,29 @@ function mergeConnectionTools(
         continue;
       }
 
-      if (name in tools) {
-        log.warn(
-          "Tool name collision: '{name}' from '{serverName}' conflicts with an existing tool. Skipping.",
-          { name, serverName: conn.serverName },
-        );
-      } else {
-        tools[name] = tool;
-        toolSourceMap[name] = conn.serverName;
-        toolServerIdMap[name] = conn.serverId;
+      const identityKey = `${conn.serverId}\0${name}`;
+      if (seenIdentity.has(identityKey)) {
+        continue;
       }
+      seenIdentity.add(identityKey);
+
+      entries.push({
+        serverId: conn.serverId,
+        serverName: conn.serverName,
+        rawName: name,
+        tool,
+      });
     }
   }
 
-  return { tools, toolSourceMap, toolServerIdMap };
+  return entries;
 }
 
 /**
  * Connects to multiple MCP servers and merges their tools into a single registry.
  * Uses Promise.allSettled to handle connection failures gracefully—successful servers contribute tools,
- * failed servers are logged as warnings but do not block tool collection. Warns on tool name collisions,
- * skipping the conflicting tool from the second server. Returns a cleanup function to close all connections.
- *
- * @param servers - Array of MCP server configurations to connect
- * @param selectedTools - Optional list of tool IDs to include (e.g. "server:tool:name")
- * @returns Merged tool registry and async cleanup function to close all connections
- * @throws Does not throw; failed connections are logged as warnings
- * @see {@link discover-tools.ts} for discovering available tools before connection
+ * failed servers are logged as warnings but do not block tool collection. Preserves colliding raw tool
+ * names from different servers using deterministic numeric suffixes (`_2`, `_3`, ...).
  */
 export async function getMcpTools(
   servers: McpServerConfig[],
@@ -133,6 +125,7 @@ export async function getMcpTools(
   tools: ToolSet;
   toolSourceMap: Record<string, string>;
   toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
   cleanup: () => Promise<void>;
 }> {
   const results = await Promise.allSettled(
@@ -147,15 +140,22 @@ export async function getMcpTools(
   }
 
   const connections = collectConnectedServers(servers, results);
-  const { tools, toolSourceMap, toolServerIdMap } = mergeConnectionTools(
+  const entries = collectEligibleToolEntries(
     connections,
     selectedTools,
     blockedByServerId,
   );
+  const sanitised = sanitiseToolEntries(entries, INTERNAL_TOOL_NAMES);
 
   const cleanup = async () => {
     await Promise.allSettled(connections.map((c) => c.close()));
   };
 
-  return { tools, toolSourceMap, toolServerIdMap, cleanup };
+  return {
+    tools: sanitised.tools,
+    toolSourceMap: sanitised.toolSourceMap,
+    toolServerIdMap: sanitised.toolServerIdMap,
+    toolRawNameMap: sanitised.toolRawNameMap,
+    cleanup,
+  };
 }

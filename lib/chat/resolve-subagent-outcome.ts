@@ -9,9 +9,14 @@
 export function resolveSubagentOutcome(
   state: "running" | "done" | "error" | "denied",
   outputText: string,
+  interrupted = false,
 ): { label: string; isError: boolean } {
   if (state === "running") {
     return { label: "Delegating...", isError: false };
+  }
+
+  if (interrupted) {
+    return { label: "Interrupted", isError: true };
   }
 
   if (state === "denied") {

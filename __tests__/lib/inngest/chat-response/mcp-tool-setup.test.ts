@@ -85,6 +85,39 @@ describe("mcp-tool-setup", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to the allocated name when the raw-name map is absent", async () => {
+    const server = { id: "srv-1", name: "S1", url: "https://s1.mcp" };
+    const tool = { description: "search" };
+    mockRegisterMcpTools.mockResolvedValueOnce({
+      mcpTools: { search: tool },
+      toolSourceMap: { search: "S1" },
+      toolServerIdMap: { search: "srv-1" },
+      mcpCleanup: vi.fn(),
+    });
+
+    const result = await setupChatMcpTools(true, [server]);
+
+    expect(result.mcpTools).toEqual({ search: tool });
+    expect(result.toolRawNameMap).toEqual({ search: "search" });
+  });
+
+  it("deduplicates aliases with the same server and raw tool identity", async () => {
+    const server = { id: "srv-1", name: "S1", url: "https://s1.mcp" };
+    const first = { description: "first" };
+    mockRegisterMcpTools.mockResolvedValueOnce({
+      mcpTools: { search: first, search_2: { description: "duplicate" } },
+      toolSourceMap: { search: "S1", search_2: "S1" },
+      toolServerIdMap: { search: "srv-1", search_2: "srv-1" },
+      toolRawNameMap: { search: "search", search_2: "search" },
+      mcpCleanup: vi.fn(),
+    });
+
+    const result = await setupChatMcpTools(true, [server]);
+
+    expect(result.mcpTools).toEqual({ search: first });
+    expect(result.subagentMcpTools).toEqual({ search: first });
+  });
+
   it("passes undefined selectedTools for overlapping server when parent selectedTools is undefined", async () => {
     const cleanup = vi.fn(async () => {});
     const toolA = { description: "a" };
@@ -256,9 +289,12 @@ describe("mcp-tool-setup", () => {
 
     expect(res.mcpTools).toEqual({
       shared_tool: { description: "p1" },
+      shared_tool_2: { description: "p2-dup" },
     });
     expect(res.subagentMcpTools).toEqual({
       shared_tool: { description: "p1" },
+      shared_tool_2: { description: "p2-dup" },
+      shared_tool_3: { description: "sub-same-source" },
       anon_fresh: { description: "anon-fresh" },
       p2_only: { description: "p2-anon-dup" },
     });

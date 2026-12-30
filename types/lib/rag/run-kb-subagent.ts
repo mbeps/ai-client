@@ -8,6 +8,8 @@ import type { LanguageModel } from "ai";
 export interface RunKbSubagentResult {
   /** Synthesized answer formulated by the isolated subagent from retrieved facts. */
   answer?: string;
+  /** Set when reader model generation failed (non-abort). */
+  readerFailed?: true;
   /** Normalized citations preserved for UI citation pills and preview components. */
   results: Array<{
     /** Extracted textual excerpt or chunk content. */

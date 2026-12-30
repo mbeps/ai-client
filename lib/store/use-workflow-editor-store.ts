@@ -7,21 +7,40 @@ import { create } from "zustand";
 interface WorkflowEditorStoreState {
   editorInstance: ReactFlowInstance | null;
   selectedNodeId: string | null;
+  builderModelByChatId: Record<string, string | undefined>;
   setEditorInstance: (instance: ReactFlowInstance | null) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
+  setBuilderModelId: (chatId: string, modelId: string) => void;
   reset: () => void;
 }
 
 /**
- * Minimal Zustand bridge exposing the active `ReactFlowInstance` and selected node ID
- * to header Save actions and external inspector panels outside `<ReactFlow>`.
+ * Minimal Zustand bridge exposing the active `ReactFlowInstance`, selected node ID,
+ * and per-thread builder chat model selection outside `<ReactFlow>`.
  */
 export const useWorkflowEditorStore = create<WorkflowEditorStoreState>(
   (set) => ({
     editorInstance: null,
     selectedNodeId: null,
+    builderModelByChatId: {},
     setEditorInstance: (editorInstance) => set({ editorInstance }),
     setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
-    reset: () => set({ editorInstance: null, selectedNodeId: null }),
+    setBuilderModelId: (chatId, modelId) =>
+      set((state) =>
+        state.builderModelByChatId[chatId] === modelId
+          ? state
+          : {
+              builderModelByChatId: {
+                ...state.builderModelByChatId,
+                [chatId]: modelId,
+              },
+            },
+      ),
+    reset: () =>
+      set({
+        editorInstance: null,
+        selectedNodeId: null,
+        builderModelByChatId: {},
+      }),
   }),
 );

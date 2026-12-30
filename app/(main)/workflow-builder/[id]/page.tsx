@@ -77,7 +77,7 @@ export default function WorkflowEditorPage() {
         disabledRun={editor.hasNoModels}
         onSave={editor.handleSave}
         isSaving={editor.isSaving}
-        disabledSave={editor.isSaving || editor.hasNoModels}
+        disabledSave={editor.isSaving}
       />
 
       {isSharedWithMe && editor.access && (

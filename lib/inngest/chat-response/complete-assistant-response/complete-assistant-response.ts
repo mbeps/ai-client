@@ -38,6 +38,7 @@ export async function completeAssistantResponse(
     emit,
     isUpdate,
     toolApproval,
+    persistAbortedResponse: persistAbortedResponseOverride,
     stagedAttachmentIds,
     stagedAttachmentKeys,
   } = params;
@@ -75,19 +76,23 @@ export async function completeAssistantResponse(
       "Chat generation cleanly aborted before persistence (chatId: {chatId})",
       { chatId },
     );
-    await persistAbortedAssistantResponse({
-      chatId,
-      assistantMessageId,
-      userMessageId,
-      resolvedModelId,
-      accumulatedText,
-      accumulatedReasoning,
-      completedTools,
-      isUpdate,
-      userId,
-      stagedAttachmentIds,
-      stagedAttachmentKeys,
-    });
+    if (persistAbortedResponseOverride) {
+      await persistAbortedResponseOverride();
+    } else {
+      await persistAbortedAssistantResponse({
+        chatId,
+        assistantMessageId,
+        userMessageId,
+        resolvedModelId,
+        accumulatedText,
+        accumulatedReasoning,
+        completedTools,
+        isUpdate,
+        userId,
+        stagedAttachmentIds,
+        stagedAttachmentKeys,
+      });
+    }
     return;
   }
 

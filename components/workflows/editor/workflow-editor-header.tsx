@@ -34,7 +34,9 @@ export function WorkflowEditorHeader({
   isSaving,
   disabledSave,
 }: WorkflowEditorHeaderProps) {
-  const title = isNew ? "New Workflow" : name || "Untitled Workflow";
+  const title = isNew
+    ? name.trim() || "New Workflow"
+    : name || "Untitled Workflow";
   const subtitle = isNew
     ? "Design a visual multi-node AI automation"
     : `${nodeCount} node${nodeCount !== 1 ? "s" : ""} in graph`;

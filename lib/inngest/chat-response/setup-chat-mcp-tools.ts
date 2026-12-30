@@ -1,6 +1,11 @@
 import type { ToolSet } from "ai";
+import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import type { registerMcpTools } from "@/lib/chat/register-mcp-tools";
 import { registerMcpTools as connectMcpTools } from "@/lib/chat/register-mcp-tools";
+import {
+  type SanitiseToolEntry,
+  sanitiseToolEntries,
+} from "@/lib/mcp/sanitise-tool-names";
 
 /** Single MCP server configuration item passed to {@link registerMcpTools}. */
 type McpServerParam = Parameters<typeof registerMcpTools>[0][number];
@@ -45,21 +50,14 @@ function resolveServerSelectedTools(
   return subagentSelectedTools;
 }
 
-/** Partitions registered MCP tools into main-agent and subagent tool maps. */
-function collectPartitionedTools(
+/** Collects unique eligible tool entries for a server layer without dropping name collisions. */
+function collectEligibleEntries(
   targetServers: McpServerParam[],
   bundleByServerId: Map<string, ServerToolBundle>,
   selectedTools?: string[],
-): {
-  mcpTools: ToolSet;
-  toolSourceMap: Record<string, string>;
-  toolServerIdMap: Record<string, string>;
-  toolRawNameMap: Record<string, string>;
-} {
-  const mcpTools: ToolSet = {};
-  const toolSourceMap: Record<string, string> = {};
-  const toolServerIdMap: Record<string, string> = {};
-  const toolRawNameMap: Record<string, string> = {};
+): SanitiseToolEntry<ToolSet[string]>[] {
+  const entries: SanitiseToolEntry<ToolSet[string]>[] = [];
+  const seenIdentity = new Set<string>();
 
   for (const server of targetServers) {
     const bundle = bundleByServerId.get(server.id)!;
@@ -71,91 +69,94 @@ function collectPartitionedTools(
       ) {
         continue;
       }
-      if (name in mcpTools) continue;
-      mcpTools[name] = toolDef;
-      const sourceName = bundle.toolSourceMap[name];
       const sourceServerId = bundle.toolServerIdMap?.[name];
-      if (sourceName) toolSourceMap[name] = sourceName;
-      if (sourceServerId) toolServerIdMap[name] = sourceServerId;
-      toolRawNameMap[name] = rawName;
+      const sourceName = bundle.toolSourceMap[name];
+      const identityKey = `${sourceServerId ?? sourceName ?? server.id}\0${rawName}`;
+      if (seenIdentity.has(identityKey)) continue;
+      seenIdentity.add(identityKey);
+
+      entries.push({
+        serverId: sourceServerId,
+        serverName: sourceName,
+        rawName,
+        tool: toolDef,
+      });
     }
   }
 
-  return { mcpTools, toolSourceMap, toolServerIdMap, toolRawNameMap };
+  return entries;
 }
 
-/** Merges discovered MCP tools for each subagent into the subagent tool map. */
-function mergeSubagentMcpTools(
-  parentMcpTools: ToolSet,
-  parentToolSourceMap: Record<string, string>,
-  parentToolServerIdMap: Record<string, string>,
-  parentToolRawNameMap: Record<string, string>,
-  subMcp: {
-    mcpTools: ToolSet;
-    toolSourceMap: Record<string, string>;
-    toolServerIdMap?: Record<string, string>;
-    toolRawNameMap: Record<string, string>;
-  },
+/** Partitions registered MCP tools into main-agent and subagent tool maps via single-pass allocation. */
+function partitionAllocatedTools(
+  parentServers: McpServerParam[],
+  subagentServers: McpServerParam[],
+  bundleByServerId: Map<string, ServerToolBundle>,
+  selectedTools: string[] | undefined,
+  subagentSelectedTools: string[],
 ): {
+  mcpTools: ToolSet;
   subagentMcpTools: ToolSet;
-  mergedToolSourceMap: Record<string, string>;
-  mergedToolServerIdMap: Record<string, string>;
-  mergedToolRawNameMap: Record<string, string>;
+  toolSourceMap: Record<string, string>;
+  toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
 } {
-  const subagentMcpTools: ToolSet = { ...parentMcpTools };
-  const mergedToolSourceMap: Record<string, string> = {
-    ...parentToolSourceMap,
-  };
-  const mergedToolServerIdMap: Record<string, string> = {
-    ...parentToolServerIdMap,
-  };
-  const mergedToolRawNameMap: Record<string, string> = {
-    ...parentToolRawNameMap,
-  };
+  const parentEntries = collectEligibleEntries(
+    parentServers,
+    bundleByServerId,
+    selectedTools,
+  );
+  const subagentRawEntries =
+    subagentServers.length > 0
+      ? collectEligibleEntries(
+          subagentServers,
+          bundleByServerId,
+          subagentSelectedTools,
+        )
+      : [];
 
-  for (const [name, toolDef] of Object.entries(subMcp.mcpTools)) {
-    const incomingServerId = subMcp.toolServerIdMap?.[name];
-    const incomingServerName = subMcp.toolSourceMap[name];
-    const incomingRawName = subMcp.toolRawNameMap[name];
+  const identityOf = (e: SanitiseToolEntry<ToolSet[string]>) =>
+    `${e.serverId ?? e.serverName ?? ""}\0${e.rawName}`;
+  const parentIdentities = new Set(parentEntries.map(identityOf));
+  const extraSubagentEntries = subagentRawEntries.filter(
+    (e) => !parentIdentities.has(identityOf(e)),
+  );
 
-    if (!(name in subagentMcpTools)) {
-      subagentMcpTools[name] = toolDef;
-      if (incomingServerName) mergedToolSourceMap[name] = incomingServerName;
-      if (incomingServerId) mergedToolServerIdMap[name] = incomingServerId;
-      mergedToolRawNameMap[name] = incomingRawName;
-      continue;
+  const combined = sanitiseToolEntries(
+    [...parentEntries, ...extraSubagentEntries],
+    INTERNAL_TOOL_NAMES,
+  );
+  const allocatedKeys = Object.keys(combined.tools);
+
+  const mcpTools: ToolSet = {};
+  const subagentMcpTools: ToolSet = {};
+  const toolSourceMap: Record<string, string> = {};
+  const toolServerIdMap: Record<string, string> = {};
+  const toolRawNameMap: Record<string, string> = {};
+
+  for (let i = 0; i < allocatedKeys.length; i++) {
+    const key = allocatedKeys[i];
+    const isParent = i < parentEntries.length;
+
+    if (isParent) {
+      mcpTools[key] = combined.tools[key];
     }
-
-    const existingServerId = mergedToolServerIdMap[name];
-    const existingServerName = mergedToolSourceMap[name];
-    if (
-      (incomingServerId && existingServerId === incomingServerId) ||
-      (!incomingServerId &&
-        incomingServerName &&
-        existingServerName === incomingServerName)
-    ) {
-      continue;
+    subagentMcpTools[key] = combined.tools[key];
+    if (key in combined.toolSourceMap) {
+      toolSourceMap[key] = combined.toolSourceMap[key];
     }
-
-    let counter = 2;
-    let finalName = `${name.slice(0, 62)}_${counter}`;
-    while (finalName in subagentMcpTools) {
-      counter++;
-      const suffix = `_${counter}`;
-      finalName = `${name.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    if (key in combined.toolServerIdMap) {
+      toolServerIdMap[key] = combined.toolServerIdMap[key];
     }
-
-    subagentMcpTools[finalName] = toolDef;
-    if (incomingServerName) mergedToolSourceMap[finalName] = incomingServerName;
-    if (incomingServerId) mergedToolServerIdMap[finalName] = incomingServerId;
-    mergedToolRawNameMap[finalName] = incomingRawName;
+    toolRawNameMap[key] = combined.toolRawNameMap[key];
   }
 
   return {
+    mcpTools,
     subagentMcpTools,
-    mergedToolSourceMap,
-    mergedToolServerIdMap,
-    mergedToolRawNameMap,
+    toolSourceMap,
+    toolServerIdMap,
+    toolRawNameMap,
   };
 }
 
@@ -248,49 +249,21 @@ export async function setupChatMcpTools(
     bundleByServerId.set(server.id, bundles[idx]);
   });
 
-  const parentPartition = collectPartitionedTools(
-    parentServers,
-    bundleByServerId,
-    selectedTools,
-  );
   const mcpCleanup = async () => {
     await Promise.allSettled(bundles.map((b) => b.mcpCleanup()));
   };
 
-  if (activeSubagentServers.length === 0) {
-    return {
-      ...parentPartition,
-      subagentMcpTools: parentPartition.mcpTools,
-      mcpCleanup,
-      hasExternalMcpTools: Object.keys(parentPartition.mcpTools).length > 0,
-    };
-  }
-
-  const subagentPartition = collectPartitionedTools(
+  const partitioned = partitionAllocatedTools(
+    parentServers,
     activeSubagentServers,
     bundleByServerId,
+    selectedTools,
     subagentSelectedTools,
-  );
-  const {
-    subagentMcpTools,
-    mergedToolSourceMap,
-    mergedToolServerIdMap,
-    mergedToolRawNameMap,
-  } = mergeSubagentMcpTools(
-    parentPartition.mcpTools,
-    parentPartition.toolSourceMap,
-    parentPartition.toolServerIdMap,
-    parentPartition.toolRawNameMap,
-    subagentPartition,
   );
 
   return {
-    mcpTools: parentPartition.mcpTools,
-    subagentMcpTools,
-    toolSourceMap: mergedToolSourceMap,
-    toolServerIdMap: mergedToolServerIdMap,
-    toolRawNameMap: mergedToolRawNameMap,
+    ...partitioned,
     mcpCleanup,
-    hasExternalMcpTools: Object.keys(parentPartition.mcpTools).length > 0,
+    hasExternalMcpTools: Object.keys(partitioned.mcpTools).length > 0,
   };
 }

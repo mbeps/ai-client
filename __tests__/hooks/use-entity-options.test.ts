@@ -381,5 +381,28 @@ describe("useEntityOptions", () => {
 
       expect(mockToastError).toHaveBeenCalledWith("Failed to delete project");
     });
+
+    it("replaces route without refreshing deleted route when redirectPath is provided", async () => {
+      const onDelete = vi.fn().mockResolvedValue({ ok: true });
+      const onAfterMutation = vi.fn();
+      const { result } = renderHook(() =>
+        useEntityOptions({
+          id: "chat-1",
+          type: "Chat",
+          onDelete,
+          redirectPath: "/chats",
+          useRouterRefresh: true,
+          onAfterMutation,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+
+      expect(mockReplace).toHaveBeenCalledWith("/chats");
+      expect(mockRefresh).not.toHaveBeenCalled();
+      expect(onAfterMutation).toHaveBeenCalledTimes(1);
+    });
   });
 });

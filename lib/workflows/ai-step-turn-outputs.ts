@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { NonRetriableError } from "inngest";
 import { parsePersistedToolFileRef } from "@/lib/attachments/parse-persisted-tool-file-ref";
 import { getExtension } from "@/lib/chat/downloads/download-type-inference";
 import { ERROR_CODE } from "@/lib/error/error-code";
@@ -241,6 +242,9 @@ export function classifyAiStepError(err: unknown): AppError {
   }
   if (err instanceof VisionNotSupportedError) {
     return { message: err.message, code: "VISION_NOT_SUPPORTED" };
+  }
+  if (err instanceof NonRetriableError) {
+    return { message: err.message, code: ERROR_CODE.INVALID_INPUT };
   }
   if (isRateLimitError(err)) {
     return {

@@ -33,11 +33,11 @@ export function redactUrlCredentials(
 
   let changed = false;
   if (parsed.username) {
-    parsed.username = REDACTION_TOKEN;
+    parsed.username = replacement === "" ? "" : REDACTION_TOKEN;
     changed = true;
   }
   if (parsed.password) {
-    parsed.password = REDACTION_TOKEN;
+    parsed.password = replacement === "" ? "" : REDACTION_TOKEN;
     changed = true;
   }
   for (const key of new Set(parsed.searchParams.keys())) {

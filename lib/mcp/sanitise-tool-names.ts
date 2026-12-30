@@ -24,6 +24,75 @@ export function sanitiseToolName(raw: string): string {
 }
 
 /**
+ * Ordered MCP tool entry preserving server and raw-name identity before collision resolution.
+ */
+export interface SanitiseToolEntry<T> {
+  serverId?: string;
+  serverName?: string;
+  rawName: string;
+  tool: T;
+}
+
+/**
+ * Allocates unique provider-safe names over ordered tool entries, preserving
+ * server ID, server name, and raw remote tool name mappings together.
+ */
+export function sanitiseToolEntries<T>(
+  entries: readonly SanitiseToolEntry<T>[],
+  reservedNames?: ReadonlySet<string>,
+): {
+  tools: Record<string, T>;
+  toolSourceMap: Record<string, string>;
+  toolServerIdMap: Record<string, string>;
+  toolRawNameMap: Record<string, string>;
+} {
+  const resultTools: Record<string, T> = {};
+  const resultSourceMap: Record<string, string> = {};
+  const resultServerIdMap: Record<string, string> = {};
+  const resultRawNameMap: Record<string, string> = {};
+
+  const usedNames = new Set<string>(reservedNames);
+
+  for (const entry of entries) {
+    const baseCleaned = sanitiseToolName(entry.rawName);
+    let finalName = baseCleaned;
+    let counter = 2;
+
+    while (usedNames.has(finalName)) {
+      const suffix = `_${counter}`;
+      const prefixLimit = Math.max(1, MAX_TOOL_NAME_LENGTH - suffix.length);
+      finalName = `${baseCleaned.slice(0, prefixLimit)}${suffix}`;
+      counter++;
+    }
+
+    usedNames.add(finalName);
+    resultTools[finalName] = entry.tool;
+    resultRawNameMap[finalName] = entry.rawName;
+
+    if (entry.serverName !== undefined) {
+      resultSourceMap[finalName] = entry.serverName;
+    }
+    if (entry.serverId !== undefined) {
+      resultServerIdMap[finalName] = entry.serverId;
+    }
+
+    if (finalName !== entry.rawName) {
+      log.info(
+        "Sanitised MCP tool name '{originalName}' to '{finalName}' for provider compatibility",
+        { originalName: entry.rawName, finalName },
+      );
+    }
+  }
+
+  return {
+    tools: resultTools,
+    toolSourceMap: resultSourceMap,
+    toolServerIdMap: resultServerIdMap,
+    toolRawNameMap: resultRawNameMap,
+  };
+}
+
+/**
  * Sanitises a set of MCP tools and their accompanying source/server mapping records.
  * Resolves name collisions by appending numeric suffixes (_2, _3) while respecting the 64-char limit.
  *
@@ -43,48 +112,19 @@ export function sanitiseToolNames<T>(
   toolServerIdMap: Record<string, string>;
   toolRawNameMap: Record<string, string>;
 } {
-  const resultTools: Record<string, T> = {};
-  const resultSourceMap: Record<string, string> = {};
-  const resultServerIdMap: Record<string, string> = {};
-  const resultRawNameMap: Record<string, string> = {};
-
-  const usedNames = new Set<string>(reservedNames);
-
-  for (const [originalName, tool] of Object.entries(tools)) {
-    const baseCleaned = sanitiseToolName(originalName);
-    let finalName = baseCleaned;
-    let counter = 2;
-
-    while (usedNames.has(finalName)) {
-      const suffix = `_${counter}`;
-      const prefixLimit = Math.max(1, MAX_TOOL_NAME_LENGTH - suffix.length);
-      finalName = `${baseCleaned.slice(0, prefixLimit)}${suffix}`;
-      counter++;
-    }
-
-    usedNames.add(finalName);
-    resultTools[finalName] = tool;
-    resultRawNameMap[finalName] = originalName;
-
-    if (toolSourceMap && originalName in toolSourceMap) {
-      resultSourceMap[finalName] = toolSourceMap[originalName]!;
-    }
-    if (toolServerIdMap && originalName in toolServerIdMap) {
-      resultServerIdMap[finalName] = toolServerIdMap[originalName]!;
-    }
-
-    if (finalName !== originalName) {
-      log.info(
-        "Sanitised MCP tool name '{originalName}' to '{finalName}' for provider compatibility",
-        { originalName, finalName },
-      );
-    }
-  }
-
-  return {
-    tools: resultTools,
-    toolSourceMap: resultSourceMap,
-    toolServerIdMap: resultServerIdMap,
-    toolRawNameMap: resultRawNameMap,
-  };
+  const entries: SanitiseToolEntry<T>[] = Object.entries(tools).map(
+    ([rawName, tool]) => ({
+      rawName,
+      tool,
+      serverName:
+        toolSourceMap && rawName in toolSourceMap
+          ? toolSourceMap[rawName]
+          : undefined,
+      serverId:
+        toolServerIdMap && rawName in toolServerIdMap
+          ? toolServerIdMap[rawName]
+          : undefined,
+    }),
+  );
+  return sanitiseToolEntries(entries, reservedNames);
 }

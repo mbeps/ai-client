@@ -35,6 +35,42 @@ function isToolMetaItem(item: unknown): item is ToolMetaItem {
   );
 }
 
+/** Returns whether a tool result object represents an interrupted placeholder. */
+function isInterruptedToolResult(
+  result: unknown,
+): result is Record<string, unknown> {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return false;
+  }
+  const r = result as Record<string, unknown>;
+  return r.interrupted === true || r.error === "Tool execution was interrupted";
+}
+
+/** Returns the count of structured parts on a tool result object, or 0. */
+function toolResultPartsCount(result: Record<string, unknown>): number {
+  return Array.isArray(result.parts) ? result.parts.length : 0;
+}
+
+/**
+ * Picks the richer terminal result on conflict so an interrupted placeholder
+ * never overwrites a completed sibling and partial snapshots are preserved.
+ */
+function pickRicherToolResult(existing: unknown, incoming: unknown): unknown {
+  const existingInterrupted = isInterruptedToolResult(existing);
+  const incomingInterrupted = isInterruptedToolResult(incoming);
+  if (!existingInterrupted && incomingInterrupted) {
+    return existing;
+  }
+  if (
+    existingInterrupted &&
+    incomingInterrupted &&
+    toolResultPartsCount(existing) > toolResultPartsCount(incoming)
+  ) {
+    return existing;
+  }
+  return incoming;
+}
+
 /**
  * Merges tool call or tool result arrays by `toolCallId`, unioning existing and incoming
  * items while preserving `serverName` and existing results when missing on incoming items.
@@ -73,13 +109,22 @@ function mergeToolMetaArrays(
     seenIds.add(item.toolCallId);
     const prev = existingMap.get(item.toolCallId);
     if (prev) {
+      const mergedResult =
+        "result" in prev && "result" in item
+          ? {
+              result: pickRicherToolResult(
+                (prev as { result: unknown }).result,
+                (item as { result: unknown }).result,
+              ),
+            }
+          : "result" in prev
+            ? { result: (prev as { result: unknown }).result }
+            : {};
       result.push({
         ...prev,
         ...item,
         serverName: item.serverName ?? prev.serverName,
-        ...("result" in prev && !("result" in item)
-          ? { result: (prev as { result: unknown }).result }
-          : {}),
+        ...mergedResult,
       });
     } else {
       result.push({ ...item });
@@ -144,6 +189,17 @@ function mergeConflictMetadata(
     );
     if (mergedResults !== undefined) {
       incomingMeta.toolResults = mergedResults;
+    }
+
+    if (incomingMeta.stopped === true || existingMeta.stopped === true) {
+      incomingMeta.stopped = true;
+      incomingMeta.pendingApprovals = [];
+      if (
+        typeof existingMeta.stoppedRunId === "string" &&
+        existingMeta.stoppedRunId
+      ) {
+        incomingMeta.stoppedRunId = existingMeta.stoppedRunId;
+      }
     }
 
     return JSON.stringify(incomingMeta);

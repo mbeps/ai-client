@@ -20,16 +20,25 @@ vi.mock("@/components/workflows/canvas/workflow-canvas", () => ({
     onSelectNode,
   }: {
     selectedNodeId?: string | null;
-    onSelectNode?: (id: string) => void;
+    onSelectNode?: (id: string | null) => void;
   }) => (
-    <button
-      type="button"
-      data-testid="mock-readonly-canvas"
-      data-selected={selectedNodeId ?? ""}
-      onClick={() => onSelectNode?.("n1")}
-    >
-      Live Graph
-    </button>
+    <div>
+      <button
+        type="button"
+        data-testid="mock-readonly-canvas"
+        data-selected={selectedNodeId ?? ""}
+        onClick={() => onSelectNode?.("n1")}
+      >
+        Live Graph
+      </button>
+      <button
+        type="button"
+        data-testid="mock-canvas-pane-clear"
+        onClick={() => onSelectNode?.(null)}
+      >
+        Clear Selection
+      </button>
+    </div>
   ),
 }));
 
@@ -285,6 +294,7 @@ describe("WorkflowRunDetailPage", () => {
   });
 
   it("shows loading before data resolves and calls notFound for missing data", () => {
+    vi.mocked(notFound).mockClear();
     mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
     mockUseWorkflowRunData.mockReturnValue(baseRunData({ isLoading: true }));
     const { rerender } = render(<WorkflowRunDetailPage />);
@@ -292,6 +302,17 @@ describe("WorkflowRunDetailPage", () => {
 
     mockUseWorkflowRunData.mockReturnValue(baseRunData({ run: null, workflow: null }));
     rerender(<WorkflowRunDetailPage />);
+    expect(notFound).toHaveBeenCalled();
+  });
+
+  it("calls notFound when the run belongs to a different workflow (WF9-01)", () => {
+    vi.mocked(notFound).mockClear();
+    const mismatched = baseRunData();
+    mismatched.run = { ...mismatched.run, workflowId: "wf-other" };
+    mockUseWorkflowRunData.mockReturnValue(mismatched);
+    mockUseWorkflowRunStream.mockReturnValue({ streamError: null, retryStart: mockRetryStart });
+
+    render(<WorkflowRunDetailPage />);
     expect(notFound).toHaveBeenCalled();
   });
 
@@ -392,5 +413,111 @@ describe("WorkflowRunDetailPage", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Open Form/i })[1]);
     expect(mockSetSelectedNodeId).not.toHaveBeenCalled();
     expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+  });
+
+  it("reopens desktop preview on node select and ignores pane clear (WF9-03)", () => {
+    isDesktopMatch = true;
+    mockSetSelectedNodeId.mockClear();
+    const setIsArtifactOpen = vi.fn();
+    mockUseWorkflowRunData.mockReturnValue(
+      baseRunData({
+        isArtifactOpen: false,
+        setIsArtifactOpen,
+      }),
+    );
+    mockUseWorkflowRunStream.mockReturnValue({
+      streamError: null,
+      retryStart: mockRetryStart,
+    });
+
+    render(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("mock-canvas-pane-clear"));
+    expect(mockSetSelectedNodeId).toHaveBeenCalledWith(null);
+    expect(setIsArtifactOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("mock-readonly-canvas"));
+    expect(mockSetSelectedNodeId).toHaveBeenCalledWith("n1");
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+  });
+
+  it("opens mobile preview sheet for manual_trigger with input files or outputAttachmentId, and skips empty nodes (WF9-03)", () => {
+    isDesktopMatch = false;
+    const setIsArtifactOpen = vi.fn();
+    const base = baseRunData();
+    mockUseWorkflowRunStream.mockReturnValue({
+      streamError: null,
+      retryStart: mockRetryStart,
+    });
+
+    // manual_trigger with inputAttachmentIds
+    mockUseWorkflowRunData.mockReturnValue({
+      ...base,
+      isArtifactOpen: false,
+      setIsArtifactOpen,
+      run: { ...base.run, inputAttachmentIds: ["att-csv-1"] },
+      workflow: {
+        ...base.workflow,
+        nodes: [
+          {
+            id: "n1",
+            type: "manual_trigger",
+            name: "Manual Trigger",
+            position: { x: 0, y: 0 },
+            data: {
+              kind: "manual_trigger",
+              variableName: "trigger",
+              requiresFileUpload: true,
+            },
+          },
+        ],
+      },
+      nodeStates: { n1: { status: "completed" } },
+    });
+
+    const { rerender } = render(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("mock-readonly-canvas"));
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+
+    // node with outputAttachmentId only
+    setIsArtifactOpen.mockClear();
+    mockUseWorkflowRunData.mockReturnValue({
+      ...base,
+      isArtifactOpen: false,
+      setIsArtifactOpen,
+      nodeStates: { n1: { status: "completed", outputAttachmentId: "out-1" } },
+    });
+    rerender(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("mock-readonly-canvas"));
+    expect(setIsArtifactOpen).toHaveBeenCalledWith(true);
+
+    // node with no artifact, no outputAttachmentId, and not a manual_trigger with inputs
+    setIsArtifactOpen.mockClear();
+    mockUseWorkflowRunData.mockReturnValue({
+      ...base,
+      isArtifactOpen: false,
+      setIsArtifactOpen,
+      nodeStates: { n1: { status: "completed" } },
+    });
+    rerender(
+      <TooltipProvider>
+        <WorkflowRunDetailPage />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("mock-readonly-canvas"));
+    expect(setIsArtifactOpen).not.toHaveBeenCalled();
   });
 });

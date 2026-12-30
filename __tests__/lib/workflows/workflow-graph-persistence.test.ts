@@ -98,6 +98,58 @@ describe("workflow-graph-persistence", () => {
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+        expect(res.error.message).toContain("cycle");
+      }
+    });
+
+    it("surfaces actionable WorkflowGraphError message for invalid loop wiring", () => {
+      const trigger = makeNode("t1", "manual_trigger");
+      const loop: WorkflowNode = {
+        id: "l1",
+        type: "loop",
+        name: "Loop",
+        position: { x: 100, y: 0 },
+        data: {
+          kind: "loop",
+          variableName: "loop1",
+          mode: "count",
+          count: 2,
+          maxIterations: 20,
+        },
+      };
+      const nested: WorkflowNode = {
+        ...loop,
+        id: "l2",
+        name: "Nested Loop",
+        data: { ...loop.data, variableName: "loop2" },
+      };
+      const res = validateWorkflowGraphInput(
+        [trigger, loop, nested],
+        [
+          makeEdge("e1", "t1", "l1"),
+          makeEdge("e2", "l1", "l2", "body", "main"),
+        ],
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+        expect(res.error.message).toMatch(/nested loop/i);
+      }
+    });
+
+    it("masks unexpected non-WorkflowGraphError exceptions via toAppError", async () => {
+      const dagPlanner = await import("@/lib/workflows/dag-planner");
+      const spy = vi
+        .spyOn(dagPlanner, "validateAndSortWorkflowGraph")
+        .mockImplementationOnce(() => {
+          throw new Error("unexpected boom");
+        });
+      const res = validateWorkflowGraphInput([makeNode("n1")], []);
+      spy.mockRestore();
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+        expect(res.error.message).toContain("Something went wrong");
       }
     });
   });

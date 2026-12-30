@@ -4,17 +4,23 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/drizzle/db";
 import { attachment } from "@/drizzle/schemas/chat-schema";
-import { workflowRun } from "@/drizzle/schemas/workflow-schema";
+import {
+  workflowEdge,
+  workflowNode,
+  workflowRun,
+} from "@/drizzle/schemas/workflow-schema";
 import { requireSession } from "@/lib/auth/require-session";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { defineAction } from "@/lib/factories/define-action";
 import { requireAccess } from "@/lib/permissions/require-access";
 import { fail } from "@/lib/result/fail";
 import { ok } from "@/lib/result/ok";
+import { validateWorkflowGraphInput } from "@/lib/workflows/workflow-graph-persistence";
 import { createWorkflowRunSchema } from "@/schemas/workflows/workflow";
 import type { WorkflowRunRow } from "@/types/db/workflow-schema";
 import type { CommonError } from "@/types/error/common-error";
 import type { Result } from "@/types/result";
+import type { WorkflowEdge, WorkflowNode } from "@/types/workflows/workflow";
 
 /**
  * Error thrown when claiming input attachments inside the run-creation transaction
@@ -52,6 +58,37 @@ export const createWorkflowRun = defineAction(
     );
     if (!accessRes.ok) {
       return accessRes;
+    }
+
+    const [nodeRows, edgeRows] = await Promise.all([
+      db
+        .select()
+        .from(workflowNode)
+        .where(eq(workflowNode.workflowId, validated.workflowId)),
+      db
+        .select()
+        .from(workflowEdge)
+        .where(eq(workflowEdge.workflowId, validated.workflowId)),
+    ]);
+
+    const graphNodes: WorkflowNode[] = nodeRows.map((n) => ({
+      id: n.id,
+      type: n.type,
+      name: n.name,
+      position: n.position,
+      data: n.data,
+    }));
+    const graphEdges: WorkflowEdge[] = edgeRows.map((e) => ({
+      id: e.id,
+      sourceNodeId: e.sourceNodeId,
+      targetNodeId: e.targetNodeId,
+      sourceHandle: e.sourceHandle,
+      targetHandle: e.targetHandle,
+    }));
+
+    const graphCheck = validateWorkflowGraphInput(graphNodes, graphEdges);
+    if (!graphCheck.ok) {
+      return graphCheck;
     }
 
     const uniqueAttachmentIds = [...new Set(validated.inputAttachmentIds)];

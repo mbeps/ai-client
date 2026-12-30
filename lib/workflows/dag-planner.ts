@@ -225,8 +225,10 @@ export function extractLoopBodyMap(
         const isFromOwningLoop =
           incoming.sourceNodeId === node.id && incoming.sourceHandle === "body";
         if (!isFromOwningLoop && !bodySet.has(incoming.sourceNodeId)) {
+          const sourceName =
+            nodeMap.get(incoming.sourceNodeId)?.name || incoming.sourceNodeId;
           throw new WorkflowGraphError(
-            `External edge from "${incoming.sourceNodeId}" cannot enter loop "${node.name}" body`,
+            `External edge from "${sourceName}" cannot enter loop "${node.name}" body`,
           );
         }
       }

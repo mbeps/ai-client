@@ -1,3 +1,4 @@
+import { NonRetriableError } from "inngest";
 import { describe, expect, it, vi } from "vitest";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { ToolsNotSupportedError } from "@/lib/error/tools-not-supported-error";
@@ -220,6 +221,17 @@ describe("ai-step-turn-outputs & resumed tool fallback", () => {
     expect(
       classifyAiStepError({ statusCode: 429, message: "Rate limit exceeded" }).code,
     ).toBe(ERROR_CODE.RATE_LIMIT);
+    expect(
+      classifyAiStepError(
+        new NonRetriableError(
+          "Invalid template expression '{{badhelper trigger}}' in workflow template",
+        ),
+      ),
+    ).toEqual({
+      code: ERROR_CODE.INVALID_INPUT,
+      message:
+        "Invalid template expression '{{badhelper trigger}}' in workflow template",
+    });
     for (const error of [new Error("Custom error"), "non-error"]) {
       expect(classifyAiStepError(error)).toMatchObject({
         code: "INTERNAL",

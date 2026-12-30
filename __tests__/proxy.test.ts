@@ -14,6 +14,18 @@ const mockIsUserStorageFull = vi.hoisted(() => vi.fn().mockResolvedValue(false))
 const mockRequireAccess = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ ok: true, value: { role: "owner", ownerId: "user-1" } }),
 );
+const mockDbLimit = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/drizzle/db", () => ({
+  db: {
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        where: vi.fn(() => ({
+          limit: mockDbLimit,
+        })),
+      })),
+    })),
+  },
+}));
 vi.mock("@/lib/permissions/require-access", () => ({
   requireAccess: mockRequireAccess,
 }));
@@ -116,6 +128,99 @@ describe("Next.js proxy middleware", () => {
       ),
     );
     expect(transientStrErr.status).toBe(200);
+  });
+
+  it("returns HTTP 404 before streaming for missing or mismatched workflow and workflow-run routes (WF1-06, WF9-01, WF9-04)", async () => {
+    const wfId = "11111111-1111-4111-8111-111111111111";
+    const runId = "22222222-2222-4222-8222-222222222222";
+
+    // Draft route stays 200 without access check
+    mockRequireAccess.mockClear();
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const newWorkflow = await proxy(
+      new NextRequest("http://localhost:3000/workflow-builder/new"),
+    );
+    expect(newWorkflow.status).toBe(200);
+    expect(mockRequireAccess).not.toHaveBeenCalled();
+
+    // Non-UUID workflow ID -> 404
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const badWorkflow = await proxy(
+      new NextRequest("http://localhost:3000/workflow-builder/not-a-uuid"),
+    );
+    expect(badWorkflow.status).toBe(404);
+
+    // Missing / inaccessible workflow -> 404
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    const missingWorkflow = await proxy(
+      new NextRequest(`http://localhost:3000/workflow-builder/${wfId}`),
+    );
+    expect(missingWorkflow.status).toBe(404);
+
+    // Valid accessible workflow -> 200
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    const validWorkflow = await proxy(
+      new NextRequest(`http://localhost:3000/workflow-builder/${wfId}`),
+    );
+    expect(validWorkflow.status).toBe(200);
+
+    // Non-UUID run ID -> 404
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    const badRun = await proxy(
+      new NextRequest(
+        `http://localhost:3000/workflow-builder/${wfId}/not-a-uuid`,
+      ),
+    );
+    expect(badRun.status).toBe(404);
+
+    // Run route with inaccessible workflow -> 404
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Not Found" },
+    });
+    const inaccessibleRunWf = await proxy(
+      new NextRequest(
+        `http://localhost:3000/workflow-builder/${wfId}/${runId}`,
+      ),
+    );
+    expect(inaccessibleRunWf.status).toBe(404);
+
+    // Missing or mismatched workflow/run pair -> 404
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    mockDbLimit.mockResolvedValueOnce([]);
+    const mismatchedRun = await proxy(
+      new NextRequest(
+        `http://localhost:3000/workflow-builder/${wfId}/${runId}`,
+      ),
+    );
+    expect(mismatchedRun.status).toBe(404);
+
+    // Valid owned workflow/run pair -> 200
+    vi.mocked(auth.api.getSession).mockResolvedValueOnce(session);
+    mockRequireAccess.mockResolvedValueOnce({
+      ok: true,
+      value: { role: "owner", ownerId: "user-1" },
+    });
+    mockDbLimit.mockResolvedValueOnce([{ id: runId }]);
+    const validRun = await proxy(
+      new NextRequest(
+        `http://localhost:3000/workflow-builder/${wfId}/${runId}`,
+      ),
+    );
+    expect(validRun.status).toBe(200);
   });
 
   it("bypasses /api/inngest without requiring an authenticated session", async () => {

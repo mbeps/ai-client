@@ -245,6 +245,28 @@ describe("cancelJob Server Action", () => {
       expect(result).toEqual({ ok: true, value: { success: true } });
     });
 
+    it("skips cancelInngestRun for synthetic workflow-run:<id> job IDs after DB fail and cancel event", async () => {
+      mockUpdateReturning.mockResolvedValueOnce([{ id: "run-wf-synth" }]);
+      const result = await cancelJob("workflow-run:run-wf-synth", {
+        workflowRunId: "run-wf-synth",
+      });
+
+      expect(mockUpdate).toHaveBeenCalledWith(workflowRun);
+      expect(mockUpdateSet).toHaveBeenCalledWith({
+        status: "failed",
+        errorMessage: "Cancelled by user",
+      });
+      expect(mockExecutionAbortRegistry.abort).toHaveBeenCalledWith(
+        "workflow:run-wf-synth",
+      );
+      expect(mockInngest.send).toHaveBeenCalledWith({
+        name: "workflows/run.cancel",
+        data: { runId: "run-wf-synth" },
+      });
+      expect(mockCancelInngestRun).not.toHaveBeenCalled();
+      expect(result).toEqual({ ok: true, value: { success: true } });
+    });
+
     it("returns NOT_FOUND and skips workflows/run.cancel when workflowRun does not belong to user or is missing", async () => {
       mockUpdateReturning.mockResolvedValueOnce([]);
       const result = await cancelJob("run-123", {

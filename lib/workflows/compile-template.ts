@@ -6,13 +6,33 @@ const FORBIDDEN_PATH_SEGMENTS = new Set([
   "prototype",
 ]);
 
+const PATH_SEGMENT_RE = /[^.[\]]+|\[(?:'([^']*)'|"([^"]*)"|([^'"\]]+))\]/g;
+
+/** Parses dot and bracket (single/double-quoted or unquoted) segments; returns null on malformed syntax. */
+function parsePathSegments(rawPath: string): string[] | null {
+  const segments: string[] = [];
+  let lastIndex = 0;
+
+  for (const match of rawPath.matchAll(PATH_SEGMENT_RE)) {
+    const gap = rawPath.slice(lastIndex, match.index);
+    if (gap !== "" && gap !== ".") return null;
+    const segment = match[1] ?? match[2] ?? match[3] ?? match[0];
+    if (segment) segments.push(segment);
+    lastIndex = match.index + match[0].length;
+  }
+
+  const trailing = rawPath.slice(lastIndex);
+  if (trailing !== "" && trailing !== ".") return null;
+  return segments;
+}
+
 /** Resolves a dot/bracket property path against a template context object. */
 function resolvePath(
   context: Record<string, unknown>,
   rawPath: string,
 ): unknown {
-  const normalized = rawPath.replace(/\[([^\]]+)\]/g, ".$1");
-  const segments = normalized.split(".").filter(Boolean);
+  const segments = parsePathSegments(rawPath);
+  if (!segments) return undefined;
   let current: unknown = context;
 
   for (const segment of segments) {
@@ -119,6 +139,15 @@ export function compileWorkflowTemplate(
 
     const isJsonHelper = rawExpr.startsWith("json ");
     const pathExpr = isJsonHelper ? rawExpr.slice(5).trim() : rawExpr;
+    if (
+      !pathExpr ||
+      /\s/.test(pathExpr.replace(/\[[^\]]*\]/g, "")) ||
+      parsePathSegments(pathExpr) === null
+    ) {
+      throw new NonRetriableError(
+        `Invalid template expression '{{${rawExpr}}}' in workflow template`,
+      );
+    }
     const resolved = resolvePath(context, pathExpr);
     output += formatInterpolatedValue(resolved, isJsonHelper);
     cursor = closeIdx + 2;

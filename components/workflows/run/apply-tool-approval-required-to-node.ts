@@ -6,6 +6,7 @@ export function applyToolApprovalRequiredToNode(
   prev: Record<string, WorkflowNodeRunState>,
   nodeId: string,
   approvals: PendingApproval[],
+  gateId?: string,
 ): Record<string, WorkflowNodeRunState> {
   return {
     ...prev,
@@ -13,6 +14,7 @@ export function applyToolApprovalRequiredToNode(
       ...prev[nodeId],
       status: "awaiting_tool_approval",
       pendingToolApprovals: approvals,
+      gateId,
     },
   };
 }

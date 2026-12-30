@@ -160,6 +160,7 @@ export function WorkflowNodeInspectorView({
   workflowId,
   canImportCurl,
   webhookSecret,
+  canvasConfig,
   requiresFileUpload,
   onRequiresFileUploadChange,
   mcpServers,
@@ -312,6 +313,7 @@ export function WorkflowNodeInspectorView({
             <AiStepConfig
               key={node.id}
               data={node.data}
+              canvasConfig={canvasConfig}
               mcpServers={mcpServers}
               knowledgebases={knowledgebases}
               skills={skills}

@@ -35,6 +35,7 @@ export const approveWorkflowRunAction = defineAction(
       nodeId,
       gateId,
       approved,
+      stopRun,
       feedback,
       userInput,
       toolDecisions,
@@ -59,6 +60,13 @@ export const approveWorkflowRunAction = defineAction(
       });
     }
 
+    if (stopRun === true && row.status !== "awaiting_tool_approval") {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "stopRun is only valid for tool approval gates",
+      });
+    }
+
     if (
       (row.status !== "awaiting_review" &&
         row.status !== "awaiting_tool_approval") ||
@@ -72,6 +80,12 @@ export const approveWorkflowRunAction = defineAction(
 
     const activeNodeState = row.nodeStates?.[nodeId];
     const activeGateId = activeNodeState?.gateId;
+    if (stopRun === true && !gateId) {
+      return fail({
+        code: ERROR_CODE.INVALID_INPUT,
+        message: "gateId is required when stopping a tool approval gate",
+      });
+    }
     if (!activeGateId || (gateId && gateId !== activeGateId)) {
       return fail({
         code: ERROR_CODE.CONFLICT,
@@ -79,14 +93,32 @@ export const approveWorkflowRunAction = defineAction(
       });
     }
 
+    if (stopRun === true) {
+      if (approved !== false) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "stopRun requires approved to be false",
+        });
+      }
+      if (toolDecisions?.some((d) => d.approved)) {
+        return fail({
+          code: ERROR_CODE.INVALID_INPUT,
+          message: "stopRun cannot include positive tool decisions",
+        });
+      }
+    }
+
     if (row.status === "awaiting_tool_approval") {
       const pendingApprovals = activeNodeState?.pendingToolApprovals ?? [];
       if (pendingApprovals.length > 0 && (approved || toolDecisions)) {
+        const submittedDecisions = toolDecisions ?? [];
         const pendingIds = new Set(pendingApprovals.map((p) => p.approvalId));
         const decisionIds = new Set(
-          (toolDecisions ?? []).map((d) => d.approvalId),
+          submittedDecisions.map((d) => d.approvalId),
         );
+        const allUnique = decisionIds.size === submittedDecisions.length;
         const allMatched =
+          allUnique &&
           pendingIds.size === decisionIds.size &&
           [...pendingIds].every((id) => decisionIds.has(id));
         if (!allMatched) {
@@ -111,6 +143,7 @@ export const approveWorkflowRunAction = defineAction(
         nodeId,
         gateId: activeGateId,
         approved,
+        ...(stopRun === true ? { stopRun: true } : {}),
         feedback,
         userInput: sanitizedUserInput,
         toolDecisions,

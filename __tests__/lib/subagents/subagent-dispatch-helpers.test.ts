@@ -7,8 +7,28 @@ vi.mock("@/lib/chat/resolve-provider", () => ({
 
 import {
   createSubagentModelResolver,
+  filterToolsForAgent,
   hasNonEmptyTextPart,
 } from "@/lib/subagents/subagent-dispatch-helpers";
+
+describe("filterToolsForAgent", () => {
+  it("uses mapped raw names instead of a matching allocated name", () => {
+    const tool = { description: "search" } as any;
+    const tools = { search: tool };
+    expect(
+      filterToolsForAgent(tools, ["srv:tool:search"], undefined, {
+        toolRawNameMap: { search: "different" },
+        toolServerIdMap: { search: "srv" },
+      }),
+    ).toEqual({});
+    expect(
+      filterToolsForAgent(tools, ["srv:tool:search"], undefined, {
+        toolRawNameMap: { search: "search" },
+        toolServerIdMap: { search: "srv" },
+      }),
+    ).toEqual(tools);
+  });
+});
 
 describe("hasNonEmptyTextPart", () => {
   it("returns false for null or non-object chunks", () => {

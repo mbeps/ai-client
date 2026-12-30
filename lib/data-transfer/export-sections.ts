@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/drizzle/db";
 import { agent } from "@/drizzle/schemas/agent-schema";
 import { aiModel } from "@/drizzle/schemas/ai-model-schema";
@@ -17,6 +17,7 @@ import {
   workflowNode,
 } from "@/drizzle/schemas/workflow-schema";
 import { parseJsonRecord } from "@/lib/chat/parse-json-record";
+import { redactUrlCredentials } from "@/lib/workflows/redact-url-credentials";
 import type {
   DataExportPayload,
   PortableModelRef,
@@ -78,18 +79,19 @@ function isSensitiveHeaderName(key: string): boolean {
   );
 }
 
-/** Replaces sensitive static header values on `http_request` workflow nodes with empty strings. */
+/** Replaces sensitive static header values and embedded URL credentials on `http_request` workflow nodes with empty strings. */
 function stripSensitiveNodeHeaders(data: WorkflowNodeData): WorkflowNodeData {
   if (data.kind !== "http_request") return data;
   return {
     ...data,
+    url: redactUrlCredentials(data.url, ""),
     headers: data.headers.map((header) =>
       isSensitiveHeaderName(header.key) ? { ...header, value: "" } : header,
     ),
   };
 }
 
-/** Resolves database `ai_model.id` UUIDs to portable `{ providerName, modelId }` references. */
+/** Resolves database `ai_model.id` or `ai_model.modelId` values to portable `{ providerName, modelId }` references. */
 async function buildModelRefMap(
   userId: string,
   rawModelIds: (string | null | undefined)[],
@@ -108,12 +110,21 @@ async function buildModelRefMap(
     })
     .from(aiModel)
     .innerJoin(aiProvider, eq(aiModel.providerId, aiProvider.id))
-    .where(and(eq(aiModel.userId, userId), inArray(aiModel.id, uniqueIds)));
+    .where(
+      and(
+        eq(aiModel.userId, userId),
+        or(inArray(aiModel.id, uniqueIds), inArray(aiModel.modelId, uniqueIds)),
+      ),
+    );
   for (const row of rows) {
-    modelRefMap.set(row.id, {
+    const ref: PortableModelRef = {
       providerName: row.providerName,
       modelId: row.modelId,
-    });
+    };
+    modelRefMap.set(row.id, ref);
+    if (!modelRefMap.has(row.modelId)) {
+      modelRefMap.set(row.modelId, ref);
+    }
   }
   return modelRefMap;
 }

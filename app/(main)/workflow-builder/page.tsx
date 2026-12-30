@@ -48,8 +48,10 @@ export default async function WorkflowsPage(props?: {
         : true,
   );
   const workflows = normalizedQuery
-    ? scopedWorkflows.filter((wf) =>
-        wf.name.toLowerCase().includes(normalizedQuery),
+    ? scopedWorkflows.filter(
+        (wf) =>
+          wf.name.toLowerCase().includes(normalizedQuery) ||
+          (wf.description?.toLowerCase() ?? "").includes(normalizedQuery),
       )
     : scopedWorkflows;
 

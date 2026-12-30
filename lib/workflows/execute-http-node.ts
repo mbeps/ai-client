@@ -1,5 +1,6 @@
 import { NonRetriableError } from "inngest";
 import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import { readBoundedText } from "@/lib/http/read-bounded-json";
 import { isBlockedUrl } from "@/lib/mcp/url-guard/is-blocked-url";
 import { fetchWithSsrfGuard } from "@/lib/network/safe-fetch";
@@ -115,6 +116,22 @@ export async function executeHttpRequestNode(params: {
     abortSignal,
   } = params;
   const compiledUrl = compileWorkflowTemplate(data.url, context);
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(compiledUrl);
+  } catch {
+    throw new AppException({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: "Invalid HTTP request URL: must be a valid http(s) URL",
+    });
+  }
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new AppException({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: "Invalid HTTP request URL: must be a valid http(s) URL",
+    });
+  }
 
   if (dryRun && data.method !== "GET") {
     if (await isBlockedUrl(compiledUrl)) {

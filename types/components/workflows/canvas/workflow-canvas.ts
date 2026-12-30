@@ -3,6 +3,7 @@ import type { Knowledgebase } from "@/types/knowledgebase/knowledgebase";
 import type { McpServer } from "@/types/mcp/mcp-server";
 import type { Skill } from "@/types/skill/skill";
 import type {
+  WorkflowCanvasConfig,
   WorkflowEdge,
   WorkflowNode,
   WorkflowNodeRunState,
@@ -14,6 +15,7 @@ export interface WorkflowCanvasProps {
   canImportCurl?: boolean;
   workflowId: string;
   webhookSecret?: string | null;
+  canvasConfig?: WorkflowCanvasConfig;
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
   onNodesChange?: (nodes: WorkflowNode[]) => void;

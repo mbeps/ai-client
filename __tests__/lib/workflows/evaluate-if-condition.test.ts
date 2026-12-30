@@ -40,15 +40,16 @@ describe("evaluateDeterministicRules", () => {
     expect(res.summary).toContain("11/11");
   });
 
-  it("handles invalid regex, NaN numeric comparisons, empty rules, and OR logic", () => {
+  it("throws AppException on invalid regex syntax and handles NaN, empty rules, and OR logic", () => {
     expect(evaluateDeterministicRules([], "and", {}).matched).toBe(false);
 
-    const invalidRegex = evaluateDeterministicRules(
-      [{ id: "r1", leftTemplate: "abc", operator: "regex", rightValue: "[unclosed" }],
-      "and",
-      {},
-    );
-    expect(invalidRegex.matched).toBe(false);
+    expect(() =>
+      evaluateDeterministicRules(
+        [{ id: "r1", leftTemplate: "abc", operator: "regex", rightValue: "[unclosed" }],
+        "and",
+        {},
+      ),
+    ).toThrow(/Invalid regex pattern "\[unclosed"/);
 
     const nanGt = evaluateDeterministicRules(
       [{ id: "r2", leftTemplate: "abc", operator: "gt", rightValue: "10" }],
@@ -241,12 +242,19 @@ describe("evaluateIfConditionNode", () => {
           operator: "regex",
           rightValue: "^a+$",
         },
-        { id: "r7", leftTemplate: "abc", operator: "regex", rightValue: "a)" },
       ],
       "or",
       {},
     );
     expect(res.matched).toBe(false);
+
+    expect(() =>
+      evaluateDeterministicRules(
+        [{ id: "r7", leftTemplate: "abc", operator: "regex", rightValue: "a)" }],
+        "or",
+        {},
+      ),
+    ).toThrow(/Invalid regex pattern "a\)"/);
 
     const safeComplex = evaluateDeterministicRules(
       [
@@ -260,11 +268,12 @@ describe("evaluateIfConditionNode", () => {
     expect(safeComplex.matched).toBe(true);
   });
 
-  it("passes workflow LLM timeout to generateStructuredObject", async () => {
+  it("passes workflow LLM timeout and abortSignal to generateStructuredObject", async () => {
     mockGenerateStructuredObject.mockResolvedValueOnce({
       result: true,
       reasoning: "ok",
     });
+    const controller = new AbortController();
     await evaluateIfConditionNode({
       data: {
         kind: "if_condition",
@@ -276,10 +285,12 @@ describe("evaluateIfConditionNode", () => {
       },
       context: {},
       model: { modelId: "gpt-4o" } as any,
+      abortSignal: controller.signal,
     });
     expect(mockGenerateStructuredObject).toHaveBeenCalledWith(
       expect.objectContaining({
         timeout: { firstChunkMs: 60_000, stepMs: 120_000 },
+        abortSignal: controller.signal,
       }),
     );
   });

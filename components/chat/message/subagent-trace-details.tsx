@@ -36,7 +36,7 @@ import type { SubagentExecutionMetadata } from "@/types/lib/chat/parse-subagent-
 
 const EMPTY_INPUT_RE = /^\{\s*\}$/;
 const STATUS_PREFIX_RE =
-  /^(?:\*{0,2})STATUS:\s*(?:DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED)(?:\*{0,2})[:\s-]*/i;
+  /^(?:\*{0,2})STATUS:\s*(?:DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED|DONE)(?:\*{0,2})(?:\s*[:\-–—]\s*|\s+|$)/i;
 
 /**
  * Compact bar displaying model, timing, and token metadata for a subagent trace.

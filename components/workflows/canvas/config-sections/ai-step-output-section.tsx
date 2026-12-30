@@ -9,14 +9,30 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { AiStepNodeData } from "@/types/workflows/workflow";
+import type {
+  AiStepNodeData,
+  ArtifactCanvasType,
+  WorkflowCanvasConfig,
+} from "@/types/workflows/workflow";
 import { StructuredOutputSchemaEditor } from "./structured-output-editor";
+
+const CANVAS_FORMAT_OPTIONS: ReadonlyArray<{
+  value: ArtifactCanvasType;
+  label: string;
+}> = [
+  { value: "markdown", label: "Markdown" },
+  { value: "spreadsheet", label: "Spreadsheet" },
+  { value: "html", label: "HTML" },
+  { value: "mermaid", label: "Mermaid" },
+  { value: "ui", label: "Interactive UI" },
+];
 
 /**
  * Props for {@link AiStepOutputSection}.
  */
 interface AiStepOutputSectionProps {
   data: AiStepNodeData;
+  canvasConfig?: WorkflowCanvasConfig;
   onChange: (updates: Partial<AiStepNodeData>) => void;
 }
 
@@ -26,8 +42,20 @@ interface AiStepOutputSectionProps {
  */
 export function AiStepOutputSection({
   data,
+  canvasConfig,
   onChange,
 }: AiStepOutputSectionProps) {
+  const allowedSet = canvasConfig ? new Set(canvasConfig.allowedTypes) : null;
+  const formatOptions = CANVAS_FORMAT_OPTIONS.flatMap((option) => {
+    const isAllowed = !allowedSet || allowedSet.has(option.value);
+    if (!isAllowed && data.canvasMode !== option.value) return [];
+    return [
+      {
+        value: option.value,
+        label: isAllowed ? option.label : `${option.label} (disallowed)`,
+      },
+    ];
+  });
   const resolvedOutputMode =
     data.outputMode ??
     (data.canvasMode &&
@@ -99,11 +127,11 @@ export function AiStepOutputSection({
                 </SelectItem>
                 <SelectItem value="disabled">Disabled</SelectItem>
                 <SelectItem value="any">Any allowed format</SelectItem>
-                <SelectItem value="markdown">Markdown</SelectItem>
-                <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
-                <SelectItem value="html">HTML</SelectItem>
-                <SelectItem value="mermaid">Mermaid</SelectItem>
-                <SelectItem value="ui">Interactive UI</SelectItem>
+                {formatOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

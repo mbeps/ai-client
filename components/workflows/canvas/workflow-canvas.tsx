@@ -233,6 +233,7 @@ function WorkflowCanvasOverlayPanels(props: {
 function WorkflowCanvasInner({
   workflowId,
   webhookSecret,
+  canvasConfig,
   nodes,
   edges,
   onNodesChange,
@@ -404,7 +405,9 @@ function WorkflowCanvasInner({
           nodesDraggable={!readOnly}
           nodesConnectable={!readOnly}
           elementsSelectable={true}
+          minZoom={0.1}
           fitView
+          fitViewOptions={{ padding: 0.15, minZoom: 0.1 }}
           proOptions={{ hideAttribution: true }}
         >
           <Background />
@@ -439,6 +442,7 @@ function WorkflowCanvasInner({
           allNodes={nodes}
           edges={edges}
           webhookSecret={webhookSecret}
+          canvasConfig={canvasConfig}
           requiresFileUpload={requiresFileUpload}
           onRequiresFileUploadChange={onRequiresFileUploadChange}
           mcpServers={mcpServers}

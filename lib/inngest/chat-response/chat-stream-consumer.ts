@@ -89,6 +89,7 @@ function recordToolOutcome(
   if (!isPreliminary) {
     if (tc) {
       tc.result = result;
+      delete tc.preliminaryResult;
     } else {
       state.parkedResults.set(toolCallId, {
         toolName,
@@ -96,6 +97,12 @@ function recordToolOutcome(
         serverName,
       });
     }
+  } else if (
+    tc &&
+    (toolName === "delegate_task" ||
+      toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK)
+  ) {
+    tc.preliminaryResult = result;
   }
 
   return { serverName };

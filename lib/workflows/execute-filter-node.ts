@@ -2,6 +2,8 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 import { EXECUTION_TIMEOUTS } from "@/config/execution-timeouts";
 import { generateStructuredObject } from "@/lib/chat/generate-structured-object";
+import { AppException } from "@/lib/error/app-exception";
+import { ERROR_CODE } from "@/lib/error/error-code";
 import {
   compileWorkflowTemplate,
   resolveWorkflowTemplateValue,
@@ -35,14 +37,16 @@ export async function executeFilterNode(params: {
 
   const resolved = resolveWorkflowTemplateValue(data.itemsTemplate, context);
   if (!Array.isArray(resolved)) {
-    throw new Error(
-      `Filter itemsTemplate "${data.itemsTemplate}" must resolve to an array`,
-    );
+    throw new AppException({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: `Filter itemsTemplate "${data.itemsTemplate}" must resolve to an array`,
+    });
   }
   if (resolved.length > MAX_FILTER_ITEMS) {
-    throw new Error(
-      `Filter node received ${resolved.length} items, exceeding the maximum of ${MAX_FILTER_ITEMS}`,
-    );
+    throw new AppException({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: `Filter node received ${resolved.length} items, exceeding the maximum of ${MAX_FILTER_ITEMS}`,
+    });
   }
 
   const { items, excluded, reasoning } =
@@ -138,7 +142,10 @@ async function filterWithLlm(
   abortSignal?: AbortSignal,
 ): Promise<{ items: unknown[]; excluded: unknown[]; reasoning: string }> {
   if (!model) {
-    throw new Error("No model configured for LLM filter evaluation");
+    throw new AppException({
+      code: ERROR_CODE.INVALID_INPUT,
+      message: "No model configured for LLM filter evaluation",
+    });
   }
 
   const compiledCriteria = compileWorkflowTemplate(

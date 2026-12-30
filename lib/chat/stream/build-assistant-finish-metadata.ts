@@ -1,3 +1,5 @@
+import { INTERNAL_TOOL_IDS } from "@/config/tools";
+import { interruptSubagentResult } from "@/lib/chat/interrupt-subagent-result";
 import type { PendingApproval } from "@/types/tool/approval";
 import type { CompletedToolRecord } from "@/types/tool/completed-tool-record";
 
@@ -17,6 +19,7 @@ export function buildAssistantFinishMetadata({
   finishReason,
   durationMs,
   stopped,
+  stoppedRunId,
   pendingApprovals,
   approvalRound,
   parentUserMessageId,
@@ -29,6 +32,7 @@ export function buildAssistantFinishMetadata({
   finishReason?: string;
   durationMs?: number;
   stopped?: boolean;
+  stoppedRunId?: string;
   pendingApprovals?: PendingApproval[];
   approvalRound?: number;
   parentUserMessageId?: string;
@@ -55,19 +59,28 @@ export function buildAssistantFinishMetadata({
             result: tc.result,
             ...(tc.serverName ? { serverName: tc.serverName } : {}),
           }))
-      : completedTools.map((tc) => ({
-          toolCallId: tc.toolCallId,
-          toolName: tc.toolName,
-          result:
+      : completedTools.map((tc) => {
+          const isDelegate =
+            tc.toolName === "delegate_task" ||
+            tc.toolName === INTERNAL_TOOL_IDS.DELEGATE_TASK;
+          const result =
             tc.result !== undefined
               ? tc.result
-              : { error: "Tool execution was interrupted" },
-          ...(tc.serverName ? { serverName: tc.serverName } : {}),
-        })),
+              : stopped && isDelegate
+                ? interruptSubagentResult(tc.preliminaryResult)
+                : { error: "Tool execution was interrupted" };
+          return {
+            toolCallId: tc.toolCallId,
+            toolName: tc.toolName,
+            result,
+            ...(tc.serverName ? { serverName: tc.serverName } : {}),
+          };
+        }),
     usage,
     finishReason,
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(stopped !== undefined ? { stopped } : {}),
+    ...(stoppedRunId !== undefined ? { stoppedRunId } : {}),
     ...(pendingApprovals !== undefined ? { pendingApprovals } : {}),
     ...(approvalRound !== undefined ? { approvalRound } : {}),
     ...(parentUserMessageId !== undefined ? { parentUserMessageId } : {}),

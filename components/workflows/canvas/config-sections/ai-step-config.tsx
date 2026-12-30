@@ -38,6 +38,7 @@ import { AiStepOutputSection } from "./ai-step-output-section";
  */
 export function AiStepConfig({
   data,
+  canvasConfig,
   mcpServers,
   knowledgebases = [],
   skills = [],
@@ -365,7 +366,11 @@ export function AiStepConfig({
               />
             </div>
 
-            <AiStepOutputSection data={data} onChange={onChange} />
+            <AiStepOutputSection
+              data={data}
+              canvasConfig={canvasConfig}
+              onChange={onChange}
+            />
 
             <div className="bg-muted/40 flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs">
               <span className="text-muted-foreground">Output</span>

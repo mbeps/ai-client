@@ -299,4 +299,21 @@ describe("WorkflowCanvas", () => {
     });
     expect(onEdgesChange).toHaveBeenCalledWith([]);
   });
+
+  it("configures ReactFlow minZoom and fitViewOptions below the default 0.5 floor (WF2-02)", () => {
+    render(
+      <WorkflowCanvas
+        workflowId="wf-1"
+        nodes={sampleNodes}
+        edges={[]}
+        readOnly
+      />,
+    );
+
+    expect(capturedReactFlowProps.minZoom).toBe(0.1);
+    expect(capturedReactFlowProps.fitViewOptions).toEqual({
+      padding: 0.15,
+      minZoom: 0.1,
+    });
+  });
 });

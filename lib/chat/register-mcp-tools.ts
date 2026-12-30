@@ -1,8 +1,6 @@
 import type { ToolSet } from "ai";
-import { INTERNAL_TOOL_NAMES } from "@/config/tool-approval";
 import { getLogger } from "@/lib/logger";
 import { getMcpTools } from "@/lib/mcp/get-mcp-tools";
-import { sanitiseToolNames } from "@/lib/mcp/sanitise-tool-names";
 
 const log = getLogger(["app", "chat", "tools"]);
 
@@ -46,17 +44,11 @@ export async function registerMcpTools(
 
   try {
     const result = await getMcpTools(scopedServers, selectedTools);
-    const sanitised = sanitiseToolNames(
-      result.tools,
-      result.toolSourceMap,
-      result.toolServerIdMap,
-      INTERNAL_TOOL_NAMES,
-    );
     return {
-      mcpTools: sanitised.tools,
-      toolSourceMap: sanitised.toolSourceMap,
-      toolServerIdMap: sanitised.toolServerIdMap,
-      toolRawNameMap: sanitised.toolRawNameMap,
+      mcpTools: result.tools,
+      toolSourceMap: result.toolSourceMap,
+      toolServerIdMap: result.toolServerIdMap,
+      toolRawNameMap: result.toolRawNameMap,
       mcpCleanup: result.cleanup,
     };
   } catch (error) {

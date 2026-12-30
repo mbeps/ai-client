@@ -148,7 +148,17 @@ export const cancelJob = defineAction(
       });
     }
 
-    // 3. For non-chat jobs (e.g. transform, translation, or generic Inngest runs),
+    // 3. Synthesized workflow job IDs (backfilled from DB when Inngest /v2/runs omits
+    // custom event IDs) already completed owner-scoped DB cancellation, local abort,
+    // and workflows/run.cancel dispatch in step 2; skip the Inngest run lookup which 404s.
+    if (
+      options?.workflowRunId &&
+      validatedId === `workflow-run:${options.workflowRunId}`
+    ) {
+      return ok({ success: true });
+    }
+
+    // 4. For non-chat jobs (e.g. transform, translation, or generic Inngest runs),
     // cancel via Inngest run cancellation API.
     const cancelResult = await cancelInngestRun(validatedId, userId);
     if (!cancelResult.success) {
