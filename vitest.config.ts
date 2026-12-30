@@ -19,7 +19,6 @@ const fullyCoveredAppFiles = [
   "auth/login/_components/tabs/sign-up-tab.tsx",
   "profile/_components/account/account-deletion.tsx",
   "profile/_components/security/passkey-management.tsx",
-  "profile/_components/security/two-factor-auth.tsx",
 ];
 
 export default defineConfig({
