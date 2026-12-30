@@ -30,14 +30,22 @@ export default defineConfig({
         "components/**",
         "types/**", // irrelevant
         "scripts/**",
-        "lib/auth/auth.ts",
         "lib/auth/client.ts",
       ],
       thresholds: {
-        statements: 100,
-        branches: 100,
-        functions: 100,
-        lines: 100,
+        "!(lib/auth/auth.ts)": {
+          statements: 100,
+          branches: 100,
+          functions: 100,
+          lines: 100,
+        },
+        "lib/auth/auth.ts": {
+          statements: 100,
+          // The signup fallback is always an object, so its null guard cannot be false.
+          branches: 95,
+          functions: 100,
+          lines: 100,
+        },
       },
     },
   },
