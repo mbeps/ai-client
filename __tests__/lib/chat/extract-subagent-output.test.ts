@@ -46,5 +46,17 @@ describe("extractSubagentOutputText", () => {
       }),
     ).toBe("Final answer.");
   });
+
+  it("returns interruption error text instead of 'Task completed.' for interrupted results", () => {
+    expect(
+      extractSubagentOutputText({
+        interrupted: true,
+        error: "Tool execution was interrupted",
+      }),
+    ).toBe("Tool execution was interrupted");
+    expect(extractSubagentOutputText({ interrupted: true })).toBe(
+      "Tool execution was interrupted",
+    );
+  });
 });
 

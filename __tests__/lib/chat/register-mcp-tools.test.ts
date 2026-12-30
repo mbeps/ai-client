@@ -56,6 +56,10 @@ describe("registerMcpTools", () => {
         "bad tool name!": "a",
         valid_tool: "a",
       },
+      toolRawNameMap: {
+        "bad tool name!": "bad tool name!",
+        valid_tool: "valid_tool",
+      },
       cleanup,
     });
 

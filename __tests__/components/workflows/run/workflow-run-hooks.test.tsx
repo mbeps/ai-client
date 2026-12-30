@@ -136,6 +136,219 @@ describe("Workflow Run Hooks", () => {
     expect(result.current.run?.status).toBe("completed");
   });
 
+  it("useWorkflowRunData sends stopRun: true only for tool Reject & Stop and refetches missing gateId", async () => {
+    mockGetWorkflowRun
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          id: "run-tool",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "awaiting_tool_approval",
+          currentNodeId: "n1",
+          dryRun: false,
+          initialData: {},
+          nodeStates: {
+            n1: {
+              status: "awaiting_tool_approval",
+              pendingToolApprovals: [
+                {
+                  approvalId: "app-1",
+                  toolCallId: "tc-1",
+                  toolName: "echo",
+                  serverName: "Mock",
+                  args: {},
+                  signature: "sig-1",
+                },
+              ],
+            },
+          },
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          id: "run-tool",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "awaiting_tool_approval",
+          currentNodeId: "n1",
+          dryRun: false,
+          initialData: {},
+          nodeStates: {
+            n1: {
+              status: "awaiting_tool_approval",
+              gateId: "gate-refetched",
+              pendingToolApprovals: [
+                {
+                  approvalId: "app-1",
+                  toolCallId: "tc-1",
+                  toolName: "echo",
+                  serverName: "Mock",
+                  args: {},
+                  signature: "sig-1",
+                },
+              ],
+            },
+          },
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        nodes: [{ id: "n1", type: "ai_step", name: "Step 1", position: { x: 0, y: 0 }, data: {} }],
+        edges: [],
+      },
+    });
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: true,
+      value: { success: true },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-tool"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.handleSubmitToolDecisions(false, { "app-1": false });
+    });
+
+    expect(mockGetWorkflowRun).toHaveBeenCalledTimes(2);
+    expect(mockApproveWorkflowRunAction).toHaveBeenCalledWith({
+      runId: "run-tool",
+      nodeId: "n1",
+      gateId: "gate-refetched",
+      approved: false,
+      stopRun: true,
+      feedback: undefined,
+      userInput: undefined,
+      toolDecisions: [{ approvalId: "app-1", approved: false }],
+    });
+  });
+
+  it("useWorkflowRunData keeps current state when legacy tool gate refetch fails", async () => {
+    mockGetWorkflowRun
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          id: "run-tool-fail",
+          workflowId: "wf-1",
+          userId: "u-1",
+          triggerType: "manual",
+          status: "awaiting_tool_approval",
+          currentNodeId: "n1",
+          dryRun: false,
+          initialData: {},
+          nodeStates: {
+            n1: {
+              status: "awaiting_tool_approval",
+              pendingToolApprovals: [],
+            },
+          },
+          contextData: {},
+          inputAttachmentIds: [],
+          outputAttachmentIds: [],
+          errorMessage: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: ERROR_CODE.CONFLICT, message: "stale" },
+      });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        nodes: [{ id: "n1", type: "ai_step", name: "Step 1", position: { x: 0, y: 0 }, data: {} }],
+        edges: [],
+      },
+    });
+    mockApproveWorkflowRunAction.mockResolvedValueOnce({
+      ok: true,
+      value: { success: true },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-tool-fail"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.handleSubmitToolDecisions(true, {});
+    });
+
+    expect(mockGetWorkflowRun).toHaveBeenCalledTimes(2);
+    expect(mockApproveWorkflowRunAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runId: "run-tool-fail",
+        nodeId: "n1",
+        gateId: undefined,
+        approved: true,
+      }),
+    );
+  });
+
+  it("useWorkflowRunData treats non-object spec.elements as having no interactive UI gate", async () => {
+    mockGetWorkflowRun.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "run-ui-null-elements",
+        workflowId: "wf-1",
+        userId: "u-1",
+        triggerType: "manual",
+        status: "awaiting_review",
+        currentNodeId: "n1",
+        dryRun: false,
+        initialData: {},
+        nodeStates: {
+          n1: {
+            status: "awaiting_review",
+            reviewPhase: "after",
+            gateId: "gate-1",
+            artifact: {
+              id: "art-1",
+              type: "ui",
+              title: "UI",
+              content: JSON.stringify({ root: "r", elements: null }),
+            },
+          },
+        },
+        contextData: {},
+        inputAttachmentIds: [],
+        outputAttachmentIds: [],
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockGetWorkflow.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: "wf-1",
+        nodes: [{ id: "n1", type: "ai_step", name: "Step 1", position: { x: 0, y: 0 }, data: {} }],
+        edges: [],
+      },
+    });
+
+    const { result } = renderHook(() => useWorkflowRunData("run-ui-null-elements"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.hasInteractiveUiGate).toBe(false);
+  });
+
   it("useWorkflowRunArtifacts prioritizes node outputAttachmentId over shared fallback and clears loading on cached/empty selection", async () => {
     const nodes: WorkflowNode[] = [
       {

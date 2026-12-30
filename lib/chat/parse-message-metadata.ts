@@ -1,4 +1,5 @@
 import { FORBIDDEN_UI_STATE_KEYS } from "@/config/ui-templates";
+import { interruptSubagentResult } from "@/lib/chat/interrupt-subagent-result";
 import { getLogger } from "@/lib/logger";
 
 const log = getLogger(["app", "chat", "metadata"]);
@@ -90,11 +91,8 @@ function parsePromptMeta(
 }
 
 /**
- * Parses tool data.
- *
- * @param parsed - Parsed data payload
- * @returns The resolved result
- * @author Maruf Bepary
+ * Parses tool data, normalizing legacy stopped delegate results that still
+ * contain unfinished nested tool/stream parts into interrupted results at read time.
  */
 function parseToolData(
   parsed: Record<string, unknown>,
@@ -103,11 +101,49 @@ function parseToolData(
     return null;
   }
 
+  const isStopped = parsed.stopped === true;
+  const rawResults = Array.isArray(parsed.toolResults)
+    ? (parsed.toolResults as ToolResult[])
+    : [];
+
+  const toolResults = isStopped
+    ? rawResults.map((tr) => {
+        if (
+          tr?.toolName !== "delegate_task" ||
+          !tr.result ||
+          typeof tr.result !== "object" ||
+          Array.isArray(tr.result)
+        ) {
+          return tr;
+        }
+        const resObj = tr.result as Record<string, unknown>;
+        if (resObj.interrupted === true || !Array.isArray(resObj.parts)) {
+          return tr;
+        }
+        const hasUnfinishedPart = resObj.parts.some((p) => {
+          if (!p || typeof p !== "object" || Array.isArray(p)) return false;
+          const part = p as Record<string, unknown>;
+          const type = typeof part.type === "string" ? part.type : "";
+          const state = typeof part.state === "string" ? part.state : "";
+          if (type === "text" || type === "reasoning") {
+            return state === "streaming";
+          }
+          return (
+            (type === "dynamic-tool" || type.startsWith("tool-")) &&
+            (state === "input-streaming" ||
+              state === "input-available" ||
+              state === "approval-requested" ||
+              state === "approval-responded")
+          );
+        });
+        if (!hasUnfinishedPart) return tr;
+        return { ...tr, result: interruptSubagentResult(tr.result) };
+      })
+    : rawResults;
+
   return {
     toolCalls: parsed.toolCalls as ToolCall[],
-    toolResults: Array.isArray(parsed.toolResults)
-      ? (parsed.toolResults as ToolResult[])
-      : [],
+    toolResults,
   };
 }
 
@@ -344,6 +380,10 @@ export function parseMessageMetadata(
       finishReason:
         typeof parsed.finishReason === "string" ? parsed.finishReason : null,
       stopped: parsed.stopped === true,
+      stoppedRunId:
+        typeof parsed.stoppedRunId === "string" && parsed.stoppedRunId
+          ? parsed.stoppedRunId
+          : undefined,
       durationMs:
         typeof parsed.durationMs === "number" ? parsed.durationMs : null,
       subagentsEnabled:

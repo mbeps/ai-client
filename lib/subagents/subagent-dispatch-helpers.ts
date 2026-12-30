@@ -125,7 +125,12 @@ export function filterToolsForAgent(
     }
     const matchedServerEntry = serverEntries.some(
       ({ server, rawName, sanitisedName }) => {
-        if (!matchesSanitisedName(name, rawName, sanitisedName)) {
+        const mappedRawName = toolIdentity?.toolRawNameMap?.[name];
+        const nameMatches =
+          mappedRawName !== undefined
+            ? mappedRawName === rawName
+            : matchesSanitisedName(name, rawName, sanitisedName);
+        if (!nameMatches) {
           return false;
         }
         if (!hasServerIdentityMaps) {

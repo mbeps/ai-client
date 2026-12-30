@@ -27,6 +27,7 @@ export async function persistAbortedAssistantResponse(
     completedTools,
     isUpdate,
     userId,
+    stoppedRunId,
     stagedAttachmentIds,
     stagedAttachmentKeys,
   } = params;
@@ -55,6 +56,8 @@ export async function persistAbortedAssistantResponse(
     usage: undefined,
     finishReason: "stop",
     stopped: true,
+    stoppedRunId,
+    pendingApprovals: [],
   });
 
   const persisted = await saveOrUpdateAssistantResponse({

@@ -247,7 +247,7 @@ function mapToolApprovalDecisions(
  */
 async function resolvePendingToolApprovalLoop(
   params: ExecuteNodeWithGatesParams & { outcome: NodeStepOutcome },
-): Promise<NodeStepOutcome> {
+): Promise<NodeStepOutcome | { status: "rejected" }> {
   const { step, runId, node, nodeStates, emit, stepIdPrefix = "" } = params;
 
   let outcome = params.outcome;
@@ -287,12 +287,13 @@ async function resolvePendingToolApprovalLoop(
         pendingToolApprovals: pendingApprovals,
         gateId: nextGateId,
       }),
-      emitRequiredEvent: () =>
+      emitRequiredEvent: (nextGateId) =>
         emit({
           type: "workflow-tool-approval-required",
           runId,
           nodeId: node.id,
           approvals: pendingApprovals,
+          gateId: nextGateId,
         }),
     });
 
@@ -308,15 +309,44 @@ async function resolvePendingToolApprovalLoop(
           nodeId?: string;
           gateId?: string;
           approved?: boolean;
+          stopRun?: true;
           toolDecisions?: Array<{ approvalId: string; approved: boolean }>;
         }
       | undefined;
 
-    const resumedDecisions =
+    const matchesGate =
       evtData &&
       evtData.nodeId === node.id &&
       evtData.gateId === waitRes.gateId &&
-      typeof evtData.approved === "boolean"
+      typeof evtData.approved === "boolean";
+
+    const hasPositiveDecision = Boolean(
+      evtData?.toolDecisions?.some((d) => d.approved === true),
+    );
+    if (
+      matchesGate &&
+      evtData.stopRun === true &&
+      evtData.approved === false &&
+      !hasPositiveDecision
+    ) {
+      nodeStates[node.id] = {
+        ...nodeStates[node.id],
+        pendingToolApprovals: undefined,
+        gateId: undefined,
+      };
+      await step.run(
+        `${stepIdPrefix}reject-tool-approval-${node.id}-${approvalRound}`,
+        async () => {
+          await failWorkflowRun(runId, node.id, "Rejected by reviewer", emit, {
+            nodeStates,
+          });
+        },
+      );
+      return { status: "rejected" };
+    }
+
+    const resumedDecisions =
+      matchesGate && evtData.stopRun !== true
         ? mapToolApprovalDecisions(pendingApprovals, evtData)
         : null;
 
@@ -422,6 +452,9 @@ export async function executeNodeWithGates(
 
   if (outcome.status === "cancelled") {
     return { status: "cancelled" };
+  }
+  if (outcome.status === "rejected") {
+    return { status: "rejected" };
   }
   if (outcome.status !== "completed") {
     return { status: "failed" };

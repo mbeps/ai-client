@@ -99,7 +99,12 @@ function reduceWorkflowStreamEvent(
       break;
     case "workflow-tool-approval-required":
       setNodeStates((prev) =>
-        applyToolApprovalRequiredToNode(prev, event.nodeId, event.approvals),
+        applyToolApprovalRequiredToNode(
+          prev,
+          event.nodeId,
+          event.approvals,
+          event.gateId,
+        ),
       );
       setRun((prev) =>
         prev

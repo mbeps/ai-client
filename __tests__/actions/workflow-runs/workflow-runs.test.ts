@@ -298,6 +298,99 @@ describe("Workflow Run Server Actions", () => {
     expect(missingDecisions.ok).toBe(false);
     if (!missingDecisions.ok) expect(missingDecisions.error.code).toBe(ERROR_CODE.INVALID_INPUT);
 
+    // Accepts explicit stopRun: true on awaiting_tool_approval with matching gateId, approved: false, and no positive decisions
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopRes = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [{ approvalId: "app-1", approved: false }],
+    });
+    expect(stopRes.ok).toBe(true);
+    expect(inngest.send).toHaveBeenLastCalledWith({
+      id: `wf-approval:${RUN_ID}:node-1:gate-1`,
+      name: "workflows/run.approved",
+      data: {
+        runId: RUN_ID,
+        nodeId: "node-1",
+        gateId: "gate-1",
+        approved: false,
+        stopRun: true,
+        feedback: undefined,
+        toolDecisions: [{ approvalId: "app-1", approved: false }],
+      },
+    });
+
+    // Rejects stopRun: true without explicit gateId
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopNoGate = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      approved: false,
+      stopRun: true,
+    });
+    expect(stopNoGate.ok).toBe(false);
+    if (!stopNoGate.ok) expect(stopNoGate.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects stopRun: true with approved: true
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopApproved = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: true,
+      stopRun: true,
+    });
+    expect(stopApproved.ok).toBe(false);
+    if (!stopApproved.ok) expect(stopApproved.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects stopRun: true with any positive tool decision
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const stopPositiveDecision = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [{ approvalId: "app-1", approved: true }],
+    });
+    expect(stopPositiveDecision.ok).toBe(false);
+    if (!stopPositiveDecision.ok) {
+      expect(stopPositiveDecision.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+    }
+
+    // Rejects stopRun: true on awaiting_review status
+    mockSelectWhere.mockResolvedValueOnce([
+      { ...waitingToolRun, status: "awaiting_review" },
+    ]);
+    const stopOnReview = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+    });
+    expect(stopOnReview.ok).toBe(false);
+    if (!stopOnReview.ok) expect(stopOnReview.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
+    // Rejects duplicate approvalIds in toolDecisions
+    mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
+    const dupDecisions = await approveWorkflowRunAction({
+      runId: RUN_ID,
+      nodeId: "node-1",
+      gateId: "gate-1",
+      approved: false,
+      stopRun: true,
+      toolDecisions: [
+        { approvalId: "app-1", approved: false },
+        { approvalId: "app-1", approved: false },
+      ],
+    });
+    expect(dupDecisions.ok).toBe(false);
+    if (!dupDecisions.ok) expect(dupDecisions.error.code).toBe(ERROR_CODE.INVALID_INPUT);
+
     // Bulk rejection (approved: false, toolDecisions omitted) is allowed
     mockSelectWhere.mockResolvedValueOnce([waitingToolRun]);
     const bulkReject = await approveWorkflowRunAction({

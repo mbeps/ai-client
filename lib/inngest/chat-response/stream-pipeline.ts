@@ -193,6 +193,7 @@ export async function executeModelStreamPipeline(options: {
     emit,
     isUpdate: assistantRowState.persisted,
     toolApproval,
+    persistAbortedResponse,
     stagedAttachmentIds: accumulator.stagedAttachmentIds,
     stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
   });

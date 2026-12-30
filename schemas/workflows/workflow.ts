@@ -547,6 +547,7 @@ export const approveWorkflowRunSchema = z.object({
   nodeId: z.string().min(1),
   gateId: z.string().min(1).optional(),
   approved: z.boolean(),
+  stopRun: z.literal(true).optional(),
   feedback: z.string().max(2000).optional(),
   userInput: boundedJsonRecordSchema("User input").optional(),
   toolDecisions: z

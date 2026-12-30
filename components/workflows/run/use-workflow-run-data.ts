@@ -53,6 +53,8 @@ export function useWorkflowRunData(runId: string) {
   >({});
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
+  const nodeStatesRef = useRef(nodeStates);
+  nodeStatesRef.current = nodeStates;
 
   const loadAttachmentUrls = useCallback(async (ids: string[]) => {
     if (ids.length === 0) return;
@@ -142,6 +144,7 @@ export function useWorkflowRunData(runId: string) {
     async (
       approved: boolean,
       options?: {
+        stopRun?: true;
         feedback?: string;
         userInput?: Record<string, unknown>;
         toolDecisions?: Record<string, boolean>;
@@ -149,7 +152,16 @@ export function useWorkflowRunData(runId: string) {
     ) => {
       if (!run?.currentNodeId) return;
       const submittedNodeId = run.currentNodeId;
-      const gateId = nodeStates[submittedNodeId]?.gateId;
+      let gateId = nodeStates[submittedNodeId]?.gateId;
+      if (!gateId && run.status === "awaiting_tool_approval") {
+        const refreshed = await getWorkflowRun(run.id);
+        if (refreshed.ok && refreshed.value) {
+          const mapped = mapRunRowToWorkflowRun(refreshed.value);
+          setRun(mapped);
+          setNodeStates(mapped.nodeStates);
+          gateId = mapped.nodeStates[submittedNodeId]?.gateId;
+        }
+      }
       setIsApproving(true);
       try {
         const formattedDecisions = options?.toolDecisions
@@ -165,6 +177,7 @@ export function useWorkflowRunData(runId: string) {
           nodeId: submittedNodeId,
           gateId,
           approved,
+          ...(options?.stopRun === true ? { stopRun: true } : {}),
           feedback: options?.feedback || undefined,
           userInput: options?.userInput,
           toolDecisions: formattedDecisions,
@@ -178,7 +191,9 @@ export function useWorkflowRunData(runId: string) {
           const stillAwaitingSameGate =
             (prev.status === "awaiting_review" ||
               prev.status === "awaiting_tool_approval") &&
-            prev.currentNodeId === submittedNodeId;
+            prev.currentNodeId === submittedNodeId &&
+            (!gateId ||
+              nodeStatesRef.current[submittedNodeId]?.gateId === gateId);
           if (!stillAwaitingSameGate) return prev;
           return {
             ...prev,
@@ -194,7 +209,7 @@ export function useWorkflowRunData(runId: string) {
         setIsApproving(false);
       }
     },
-    [nodeStates, run?.currentNodeId, run?.id],
+    [nodeStates, run?.currentNodeId, run?.id, run?.status],
   );
 
   const handleSubmitReview = useCallback(
@@ -206,7 +221,10 @@ export function useWorkflowRunData(runId: string) {
 
   const handleSubmitToolDecisions = useCallback(
     async (approved: boolean, toolDecisions: Record<string, boolean>) => {
-      await submitApproval(approved, { toolDecisions });
+      await submitApproval(approved, {
+        toolDecisions,
+        ...(approved ? {} : { stopRun: true }),
+      });
     },
     [submitApproval],
   );

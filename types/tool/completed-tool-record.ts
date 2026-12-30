@@ -8,5 +8,6 @@ export interface CompletedToolRecord {
   toolName: string;
   args?: unknown;
   result?: unknown;
+  preliminaryResult?: unknown;
   serverName?: string;
 }

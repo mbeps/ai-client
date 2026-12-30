@@ -75,10 +75,23 @@ export function SubagentConfigDialog({
             checked={subagentsEnabled}
             onCheckedChange={onToggleSubagents}
             aria-label="Toggle subagents"
+            aria-describedby={
+              subagentsEnabled ? undefined : "subagents-off-help"
+            }
           />
         </ResponsiveDialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-3 pb-4">
+          {!subagentsEnabled && (
+            <p
+              id="subagents-off-help"
+              className="text-muted-foreground bg-muted/40 rounded-md border px-3 py-2 text-xs"
+            >
+              Off disables these controls. Linked Agent or Project workers and a
+              separately selected Delegate Task can still run. Block Delegate
+              Task in tool permissions to prevent delegation.
+            </p>
+          )}
           <div className="shrink-0 space-y-2">
             <label className="text-foreground text-xs font-medium">
               Worker Subagent Model

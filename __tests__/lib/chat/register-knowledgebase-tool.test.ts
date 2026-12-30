@@ -146,6 +146,87 @@ describe("registerKnowledgebaseTool", () => {
     });
   });
 
+  it("returns failure error when readerFailed is true and no excerpts were collected", async () => {
+    mockRunKbSubagent.mockResolvedValueOnce({
+      readerFailed: true,
+      results: [],
+    });
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    const result = await (tools.search_knowledge_base as any).execute({
+      query: "failing query",
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: "Knowledge Base Reader Failed",
+    });
+  });
+
+  it("omits related documents when a failed reader collected none", async () => {
+    const excerpts = [{ content: "Partial excerpt", relevanceScore: 0.8 }];
+    mockRunKbSubagent.mockResolvedValueOnce({
+      readerFailed: true,
+      results: excerpts,
+      relatedDocuments: [],
+    });
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    const result = await (tools.search_knowledge_base as any).execute({
+      query: "partial",
+    });
+
+    expect(result).toEqual({
+      success: true,
+      results: excerpts,
+      resultCount: 1,
+      degraded: true,
+      message:
+        "Knowledge Base reader synthesis failed; returning collected excerpts only.",
+    });
+  });
+
+  it("returns degraded excerpts with fallback prefix in toModelOutput when readerFailed is true with collected results", async () => {
+    mockRunKbSubagent.mockResolvedValueOnce({
+      readerFailed: true,
+      results: [
+        {
+          content: "Partial excerpt",
+          relevanceScore: 0.8,
+          documentId: "doc-1",
+          documentName: "spec.md",
+        },
+      ],
+      relatedDocuments: [
+        {
+          sourceDocName: "spec.md",
+          targetDocName: "notes.md",
+          relationType: "references",
+          reason: "mentions",
+        },
+      ],
+    });
+
+    const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
+    const toolDef = tools.search_knowledge_base as any;
+    const output = await toolDef.execute({ query: "partial query" });
+
+    expect(output).toMatchObject({
+      success: true,
+      degraded: true,
+      resultCount: 1,
+      message:
+        "Knowledge Base reader synthesis failed; returning collected excerpts only.",
+    });
+    expect(output.answer).toBeUndefined();
+
+    const modelOut = toolDef.toModelOutput({ output });
+    expect(modelOut.value).toContain(
+      "Knowledge Base reader synthesis failed; returning collected excerpts only.",
+    );
+    expect(modelOut.value).toContain("Partial excerpt");
+  });
+
   it("returns success: false when query is empty, whitespace, or omitted", async () => {
     const tools = registerKnowledgebaseTool(["kb-1"], true, "user-1");
     const result1 = await (tools.search_knowledge_base as any).execute({

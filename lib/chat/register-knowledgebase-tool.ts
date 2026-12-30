@@ -123,6 +123,27 @@ export function registerKnowledgebaseTool(
           trustedConfigKbIds: subagentConfig?.trustedConfigKbIds,
         });
 
+        if (subagentResult.readerFailed) {
+          if (subagentResult.results.length === 0) {
+            return {
+              success: false,
+              error: "Knowledge Base Reader Failed",
+            };
+          }
+          return {
+            success: true,
+            results: subagentResult.results,
+            resultCount: subagentResult.results.length,
+            degraded: true,
+            message:
+              "Knowledge Base reader synthesis failed; returning collected excerpts only.",
+            ...(subagentResult.relatedDocuments &&
+            subagentResult.relatedDocuments.length > 0
+              ? { relatedDocuments: subagentResult.relatedDocuments }
+              : {}),
+          };
+        }
+
         if (subagentResult.results.length === 0 && !subagentResult.answer) {
           return {
             success: true,
@@ -150,6 +171,7 @@ export function registerKnowledgebaseTool(
           success?: boolean;
           error?: string;
           message?: string;
+          degraded?: boolean;
           answer?: string;
           results?: Array<{ documentName?: string; content?: string }>;
           relatedDocuments?: Array<{
@@ -225,9 +247,12 @@ export function registerKnowledgebaseTool(
           )
           .join("\n\n");
 
+        const prefix =
+          output.degraded && output.message ? `${output.message}\n\n` : "";
+
         return {
           type: "text",
-          value: truncateToolOutput(rawText),
+          value: truncateToolOutput(`${prefix}${rawText}`),
         };
       },
     }),

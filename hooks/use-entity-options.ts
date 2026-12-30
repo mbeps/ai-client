@@ -93,13 +93,15 @@ export function useEntityOptions({
         return;
       }
       toast.success(`${type} deleted`);
+      if (redirectPath) {
+        onAfterMutation?.();
+        router.replace(redirectPath);
+        return;
+      }
       if (useRouterRefresh) {
         router.refresh();
       }
       onAfterMutation?.();
-      if (redirectPath) {
-        router.replace(redirectPath);
-      }
     } catch (_error) {
       toast.error(`Failed to delete ${type.toLowerCase()}`);
     } finally {

@@ -114,6 +114,61 @@ describe("buildAssistantFinishMetadata", () => {
     });
   });
 
+  it("normalizes stopped unfinished delegate_task using preliminaryResult", () => {
+    const json = buildAssistantFinishMetadata({
+      model: "gpt-4o",
+      reasoning: "",
+      stopped: true,
+      pendingApprovals: [],
+      completedTools: [
+        {
+          toolCallId: "tc-del",
+          toolName: "delegate_task",
+          args: { taskBrief: "x" },
+          preliminaryResult: {
+            parts: [
+              { type: "text", text: "partial", state: "streaming" },
+              {
+                type: "tool-echo",
+                toolCallId: "nested-1",
+                state: "approval-requested",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const parsed = JSON.parse(json);
+    expect(parsed.toolResults[0].result).toEqual({
+      interrupted: true,
+      error: "Tool execution was interrupted",
+      parts: [
+        { type: "text", text: "partial", state: "done" },
+        {
+          type: "tool-echo",
+          toolCallId: "nested-1",
+          state: "output-error",
+          errorText: "Tool execution was interrupted",
+        },
+      ],
+    });
+  });
+
+  it("retains the stopped run identifier when present", () => {
+    const metadata = JSON.parse(
+      buildAssistantFinishMetadata({
+        model: "gpt-4o",
+        reasoning: "",
+        completedTools: [],
+        stopped: true,
+        stoppedRunId: "run-1",
+      }),
+    );
+    expect(metadata.stopped).toBe(true);
+    expect(metadata.stoppedRunId).toBe("run-1");
+  });
+
   it("includes uiSnapshots only when non-empty", () => {
     const withSnapshots = JSON.parse(
       buildAssistantFinishMetadata({

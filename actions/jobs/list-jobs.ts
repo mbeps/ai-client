@@ -131,6 +131,7 @@ interface EntityMaps {
   workflowNodeNameMap: Map<string, string>;
   chatApprovalMap: Map<string, PendingApproval[]>;
   chatApprovalOwnerRunIds: Set<string>;
+  stoppedRunIdsByChat?: Map<string, Set<string>>;
 }
 
 /**
@@ -326,7 +327,18 @@ async function fetchEntityMaps(
     ),
   ];
 
-  const [nodeRows, leafMessageRows] = await Promise.all([
+  const chatIdsForStopped = [
+    ...new Set(
+      jobs
+        .filter(
+          (j) => j.type === "chat" && j.status === "COMPLETED" && j.entityId,
+        )
+        .map((j) => j.entityId as string)
+        .filter((id) => chatMap.has(id)),
+    ),
+  ];
+
+  const [nodeRows, leafMessageRows, stoppedMessageRows] = await Promise.all([
     awaitingNodeIds.length > 0
       ? db
           .select({ id: workflowNode.id, name: workflowNode.name })
@@ -339,6 +351,17 @@ async function fetchEntityMaps(
           .from(message)
           .where(inArray(message.id, runningChatLeafIds))
       : Promise.resolve([]),
+    chatIdsForStopped.length > 0
+      ? db
+          .select({ chatId: message.chatId, metadata: message.metadata })
+          .from(message)
+          .where(
+            and(
+              inArray(message.chatId, chatIdsForStopped),
+              eq(message.role, "assistant"),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
 
   const chatApprovalMap = new Map<string, PendingApproval[]>();
@@ -346,6 +369,16 @@ async function fetchEntityMaps(
     const meta = parseMessageMetadata(msgRow.metadata);
     if (meta.pendingApprovals.length > 0) {
       chatApprovalMap.set(msgRow.id, meta.pendingApprovals);
+    }
+  }
+
+  const stoppedRunIdsByChat = new Map<string, Set<string>>();
+  for (const msgRow of stoppedMessageRows) {
+    const meta = parseMessageMetadata(msgRow.metadata);
+    if (meta.stopped && meta.stoppedRunId) {
+      const set = stoppedRunIdsByChat.get(msgRow.chatId) ?? new Set<string>();
+      set.add(meta.stoppedRunId);
+      stoppedRunIdsByChat.set(msgRow.chatId, set);
     }
   }
 
@@ -358,6 +391,7 @@ async function fetchEntityMaps(
     workflowNodeNameMap: new Map(nodeRows.map((row) => [row.id, row.name])),
     chatApprovalMap,
     chatApprovalOwnerRunIds: selectChatApprovalOwnerRunIds(jobs),
+    stoppedRunIdsByChat,
   };
 }
 
@@ -381,8 +415,14 @@ function enrichChatJob(
   entity?: ChatEntity,
   chatApprovalMap?: Map<string, PendingApproval[]>,
   isApprovalOwner = false,
+  stoppedRunIdsByChat?: Map<string, Set<string>>,
 ): JobItem {
   if (!entity) return deletedEntityJob(job, "Chat");
+
+  const isStoppedRun = Boolean(
+    job.status === "COMPLETED" &&
+      stoppedRunIdsByChat?.get(entity.id)?.has(job.id),
+  );
 
   const pendingApprovals =
     isApprovalOwner && entity.currentLeafId
@@ -400,6 +440,7 @@ function enrichChatJob(
 
   return {
     ...job,
+    ...(isStoppedRun ? { status: "CANCELLED" as const } : {}),
     entityDeleted: false,
     title: entity.title || job.title,
     url: entity.projectId
@@ -533,6 +574,7 @@ function enrichJobItem(job: JobItem, maps: EntityMaps): JobItem {
         maps.chatMap.get(job.entityId),
         maps.chatApprovalMap,
         maps.chatApprovalOwnerRunIds.has(job.id),
+        maps.stoppedRunIdsByChat,
       );
     case "workflow":
       return enrichWorkflowJob(
@@ -672,8 +714,18 @@ export const listJobs = defineAction(
     const session = await requireSession();
     const validatedOptions = listJobsOptionsSchema.parse(options);
     const userId = session.user.id;
+    const statusFilter = validatedOptions?.status;
+    const fetchOptions = statusFilter?.includes("CANCELLED")
+      ? {
+          ...validatedOptions,
+          status: Array.from(
+            new Set<JobStatus>([...statusFilter, "COMPLETED"]),
+          ),
+        }
+      : validatedOptions;
+
     const [result, activeWorkflowRows] = await Promise.all([
-      fetchUserInngestRuns(userId, validatedOptions),
+      fetchUserInngestRuns(userId, fetchOptions),
       fetchActiveWorkflowRuns(userId),
     ]);
 
@@ -684,18 +736,20 @@ export const listJobs = defineAction(
     const syntheticJobs = await buildSyntheticWorkflowJobs(
       activeWorkflowRows,
       result.value,
-      validatedOptions?.status,
+      statusFilter,
     );
 
     if (result.value.length === 0) return ok({ jobs: syntheticJobs });
 
     const buckets = collectEntityIds(result.value);
     const maps = await fetchEntityMaps(userId, buckets, result.value);
+    const enriched = result.value
+      .map((job) => enrichJobItem(job, maps))
+      .filter(
+        (job) => !statusFilter?.length || statusFilter.includes(job.status),
+      );
     return ok({
-      jobs: [
-        ...result.value.map((job) => enrichJobItem(job, maps)),
-        ...syntheticJobs,
-      ],
+      jobs: [...enriched, ...syntheticJobs],
     });
   },
 );

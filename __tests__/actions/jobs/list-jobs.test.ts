@@ -624,6 +624,42 @@ describe("listJobs Server Action", () => {
       expect(mockSelect).toHaveBeenCalledTimes(1);
     });
 
+    it("returns stopped completed chat runs as cancelled when filtering cancelled jobs", async () => {
+      const job: JobItem = {
+        id: "run-stopped",
+        functionId: "fn-chat",
+        functionName: "Chat",
+        eventName: "chat/response.generate",
+        type: "chat",
+        title: "Chat Response",
+        status: "COMPLETED",
+        queuedAt: "2026-09-28T09:00:00Z",
+        startedAt: null,
+        endedAt: null,
+        entityId: "chat-1",
+      };
+      mockFetchUserInngestRuns.mockResolvedValueOnce({
+        ok: true,
+        value: [job, { ...job, id: "run-completed" }],
+      });
+      mockDbData.chats = [{ id: "chat-1", title: "Chat", projectId: null }];
+      mockDbData.messages = [
+        { chatId: "chat-1", metadata: JSON.stringify({ stopped: true, stoppedRunId: "run-stopped" }) },
+        { chatId: "chat-1", metadata: JSON.stringify({ stopped: true, stoppedRunId: "run-another" }) },
+        { chatId: "chat-1", metadata: JSON.stringify({ stopped: false }) },
+      ];
+
+      const result = await listJobs({ status: ["CANCELLED"] });
+
+      expect(mockFetchUserInngestRuns).toHaveBeenCalledWith(
+        "user-123",
+        expect.objectContaining({ status: ["CANCELLED", "COMPLETED"] }),
+      );
+      expect(result.ok && result.value.jobs).toEqual([
+        expect.objectContaining({ id: "run-stopped", status: "CANCELLED" }),
+      ]);
+    });
+
     it("deduplicates entity IDs when multiple jobs share the same entityId", async () => {
       const job1: JobItem = {
         id: "run-1",

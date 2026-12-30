@@ -110,9 +110,14 @@ export function SubagentTraceStep({
   const outputText = useMemo(() => extractSubagentOutputText(result), [result]);
   const parsedSummary = useMemo(() => parseSubagentResult(result), [result]);
 
+  const isInterrupted = Boolean(
+    result &&
+      typeof result === "object" &&
+      (result as Record<string, unknown>).interrupted === true,
+  );
   const outcome = useMemo(
-    () => resolveSubagentOutcome(state, outputText),
-    [state, outputText],
+    () => resolveSubagentOutcome(state, outputText, isInterrupted),
+    [state, outputText, isInterrupted],
   );
 
   const isRunning = state === "running";

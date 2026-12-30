@@ -714,5 +714,78 @@ describe("persistMessage - Tree Integrity & Cross-Tenant Isolation (4.1.1)", () 
       { toolCallId: "tc-2", toolName: "fetch", result: "new-result" },
     ]);
   });
+
+  it("clears pendingApprovals, preserves stoppedRunId, and keeps richer terminal results on stopped conflict", async () => {
+    const existingCompleted = { toolCallId: "tc-sib", toolName: "echo", result: { ok: true } };
+    const existingRicher = {
+      toolCallId: "tc-del",
+      toolName: "delegate_task",
+      result: {
+        interrupted: true,
+        error: "Tool execution was interrupted",
+        parts: [{ type: "text", text: "partial", state: "done" }],
+      },
+    };
+    const existingMeta = {
+      stopped: true,
+      stoppedRunId: "run-server-123",
+      pendingApprovals: [{ approvalId: "stale" }],
+      toolResults: [existingCompleted, existingRicher],
+    };
+    const incomingMeta = {
+      stopped: true,
+      stoppedRunId: "run-client-fake",
+      pendingApprovals: [{ approvalId: "incoming-stale" }],
+      toolResults: [
+        {
+          toolCallId: "tc-sib",
+          toolName: "echo",
+          result: { interrupted: true, error: "Tool execution was interrupted" },
+        },
+        {
+          toolCallId: "tc-del",
+          toolName: "delegate_task",
+          result: { interrupted: true, error: "Tool execution was interrupted" },
+        },
+      ],
+    };
+
+    chainable.for.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        chatId: CHAT_UUID,
+        role: "assistant",
+        content: "partial",
+        metadata: JSON.stringify(existingMeta),
+      },
+    ]);
+    chainable.returning.mockResolvedValueOnce([
+      {
+        id: MSG_UUID,
+        chatId: CHAT_UUID,
+        role: "assistant",
+        content: "partial",
+        parentId: null,
+        metadata: "{}",
+      },
+    ]);
+
+    const res = await persistMessage(CHAT_UUID, {
+      id: MSG_UUID,
+      role: "assistant",
+      content: "partial",
+      parentId: null,
+      metadata: JSON.stringify(incomingMeta),
+    });
+
+    expect(res.ok).toBe(true);
+    const savedMeta = JSON.parse(
+      (chainable.values.mock.calls[0][0] as { metadata: string }).metadata,
+    );
+    expect(savedMeta.stopped).toBe(true);
+    expect(savedMeta.stoppedRunId).toBe("run-server-123");
+    expect(savedMeta.pendingApprovals).toEqual([]);
+    expect(savedMeta.toolResults).toEqual([existingCompleted, existingRicher]);
+  });
 });
 

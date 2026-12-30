@@ -94,8 +94,22 @@ describe("SubagentConfigDialog", () => {
     expect(screen.queryByRole("tab")).toBeNull();
 
     const switchEl = screen.getByLabelText("Toggle subagents");
+    expect(screen.getByText(/Off disables these controls\./)).toBeDefined();
     fireEvent.click(switchEl);
     expect(handleToggle).toHaveBeenCalledWith(true);
+  });
+
+  it("hides the Off disclosure when subagentsEnabled is true", () => {
+    render(
+      <SubagentConfigDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        subagentsEnabled={true}
+        onToggleSubagents={vi.fn()}
+        onSubagentModelChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/Off disables these controls\./)).toBeNull();
   });
 
   it("renders worker model, sandboxing details, and Manage Agents link when opened", () => {

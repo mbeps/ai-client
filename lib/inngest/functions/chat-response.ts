@@ -664,7 +664,7 @@ export const generateChatResponse = inngest.createFunction(
       },
     ],
   },
-  async ({ event }) => {
+  async ({ event, runId }) => {
     const isApprovalResume = event.name === "chat/approval.respond";
     const { chatId, userId, userName, userEmail } = event.data;
     const chatOwnerId: string = event.data.chatOwnerId ?? userId;
@@ -717,6 +717,7 @@ export const generateChatResponse = inngest.createFunction(
         completedTools: accumulator.completedTools,
         isUpdate: assistantRowState.persisted,
         userId,
+        stoppedRunId: runId,
         stagedAttachmentIds: accumulator.stagedAttachmentIds,
         stagedAttachmentKeys: accumulator.stagedAttachmentKeys,
       });

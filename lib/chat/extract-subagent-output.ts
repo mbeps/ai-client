@@ -40,7 +40,13 @@ export function extractSubagentOutputText(result: unknown): string {
   }
 
   const fallback = r.summary || r.value || r.text;
-  return typeof fallback === "string"
-    ? stripSubagentReasoning(fallback)
-    : "Task completed.";
+  if (typeof fallback === "string") {
+    return stripSubagentReasoning(fallback);
+  }
+  if (r.interrupted === true) {
+    return typeof r.error === "string" && r.error
+      ? stripSubagentReasoning(r.error)
+      : "Tool execution was interrupted";
+  }
+  return "Task completed.";
 }

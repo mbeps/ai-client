@@ -45,6 +45,7 @@ export type WorkflowStreamEvent =
       runId: string;
       nodeId: string;
       approvals: PendingApproval[];
+      gateId?: string;
     }
   | {
       type: "workflow-node-complete";

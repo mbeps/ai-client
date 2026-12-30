@@ -14,6 +14,89 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 describe("parseMessageMetadata", () => {
+  it("normalizes only unfinished delegate results from stopped runs", () => {
+    const unchanged = [
+      null,
+      {
+        toolName: "other",
+        result: { parts: [{ type: "text", state: "streaming" }] },
+      },
+      { toolName: "delegate_task", result: null },
+      { toolName: "delegate_task", result: [] },
+      { toolName: "delegate_task", result: { interrupted: true, parts: [] } },
+      { toolName: "delegate_task", result: {} },
+      {
+        toolName: "delegate_task",
+        result: {
+          parts: [
+            null,
+            [],
+            {},
+            { type: "text", state: "done" },
+            { type: "tool-x", state: "output-available" },
+          ],
+        },
+      },
+    ];
+    const unfinished = [
+      { type: "text", state: "streaming" },
+      { type: "reasoning", state: "streaming" },
+      ...[
+        "input-streaming",
+        "input-available",
+        "approval-requested",
+        "approval-responded",
+      ].map((state) => ({ type: "tool-x", state })),
+      { type: "dynamic-tool", state: "input-streaming" },
+    ];
+    const results = [
+      ...unchanged,
+      ...unfinished.map((part) => ({
+        toolName: "delegate_task",
+        result: { parts: [part] },
+      })),
+    ];
+    const parse = (stopped: boolean) =>
+      parseMessageMetadata(
+        JSON.stringify({
+          stopped,
+          toolCalls: [{ toolCallId: "call" }],
+          toolResults: results,
+        }),
+      ).toolData?.toolResults;
+
+    expect(parse(false)).toEqual(results);
+    const stoppedResults = parse(true);
+    expect(stoppedResults?.slice(0, unchanged.length)).toEqual(unchanged);
+    expect(stoppedResults?.slice(unchanged.length)).toEqual(
+      unfinished.map((part) =>
+        expect.objectContaining({
+          result: expect.objectContaining({
+            interrupted: true,
+            parts: [
+              expect.objectContaining({
+                state: part.type === "text" || part.type === "reasoning"
+                  ? "done"
+                  : "output-error",
+              }),
+            ],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("preserves only nonempty stopped run identifiers", () => {
+    for (const stoppedRunId of [undefined, "", 42]) {
+      expect(
+        parseMessageMetadata(JSON.stringify({ stoppedRunId })).stoppedRunId,
+      ).toBeUndefined();
+    }
+    expect(
+      parseMessageMetadata(JSON.stringify({ stoppedRunId: "run-1" })).stoppedRunId,
+    ).toBe("run-1");
+  });
+
   it("returns default values when metadata is null or undefined", () => {
     const result = parseMessageMetadata(null);
     expect(result).toEqual({
