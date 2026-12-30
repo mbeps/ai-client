@@ -30,7 +30,6 @@ export default defineConfig({
         "components/**",
         "types/**", // irrelevant
         "scripts/**",
-        "lib/auth/client.ts",
       ],
       thresholds: {
         "!(lib/auth/auth.ts)": {
