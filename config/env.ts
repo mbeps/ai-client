@@ -141,6 +141,22 @@ const baseServerEnvSchema = clientEnvSchema.extend({
     .default("false")
     .transform((v) => v === "true"),
   KB_OCR_PAGES_PER_BATCH: positiveIntEnv(5, 1),
+
+  // OpenTelemetry
+  OTEL_SERVICE_NAME: z.preprocess(
+    emptyToUndefined,
+    z.string().min(1).default("ai-client"),
+  ),
+  OTEL_EXPORTER_OTLP_ENDPOINT: optionalUrlEnv(),
+  OTEL_EXPORTER_OTLP_HEADERS: z.preprocess(
+    emptyToUndefined,
+    z.string().optional(),
+  ),
+  OTEL_EXPORTER_OTLP_PROTOCOL: z.preprocess(
+    emptyToUndefined,
+    z.enum(["http/protobuf", "http/json", "grpc"]).optional(),
+  ),
+  VERCEL: z.preprocess(emptyToUndefined, z.string().optional()),
 });
 
 /**
@@ -233,6 +249,11 @@ export function validateEnv(
         QDRANT_API_KEY: process.env.QDRANT_API_KEY,
         KB_OCR_ENABLED: process.env.KB_OCR_ENABLED,
         KB_OCR_PAGES_PER_BATCH: process.env.KB_OCR_PAGES_PER_BATCH,
+        OTEL_SERVICE_NAME: process.env.OTEL_SERVICE_NAME,
+        OTEL_EXPORTER_OTLP_ENDPOINT: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+        OTEL_EXPORTER_OTLP_HEADERS: process.env.OTEL_EXPORTER_OTLP_HEADERS,
+        OTEL_EXPORTER_OTLP_PROTOCOL: process.env.OTEL_EXPORTER_OTLP_PROTOCOL,
+        VERCEL: process.env.VERCEL,
       }
     : {
         NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD:

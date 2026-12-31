@@ -431,6 +431,26 @@ The separate sign-in smoke uses the account configured above.
 To run only the route smoke against an existing build at another address, set
 `E2E_BASE_URL` to that build's `BETTER_AUTH_URL` and run `pnpm run test:e2e 01-routes`.
 
+## OpenTelemetry (Optional)
+
+The app exports OpenTelemetry traces (`@vercel/otel`, `@ai-sdk/otel`, `pg`, `aws-sdk`, `fetch`, and Inngest `InngestSpanProcessor`) and correlated LogTape logs (`@logtape/otel`) when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (or on Vercel). Leaving `OTEL_EXPORTER_OTLP_ENDPOINT` unset disables OTLP export completely with zero connection noise.
+
+To collect traces, logs, and Prometheus metrics from Qdrant and Inngest locally:
+
+```bash
+mkdir -p tmp/otel
+RUSTFS_OBS_ENDPOINT=http://otel-collector:4317 podman compose --profile otel up -d
+```
+
+Set these in `.env.local`:
+
+```dotenv
+OTEL_SERVICE_NAME=ai-client
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+```
+
+Telemetry is written as rotating newline-delimited OTLP JSON to `./tmp/otel/telemetry.jsonl` (compatible with grep, `otelite`, or VS Code OTel extensions) and echoed briefly to `podman compose logs otel-collector`. For self-hosted production, replace the `debug`/`file` exporters in `otel-collector-config.yaml` with an `otlp` exporter pointing at your backend (no app code changes needed).
+
 # References
 
 - [Next.js](https://nextjs.org/docs/app)

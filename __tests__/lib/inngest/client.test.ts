@@ -104,4 +104,22 @@ describe("Inngest Client Configuration", () => {
     expect(inngest).toBeDefined();
     expect((inngest as any).options.isDev).toBe(true);
   });
+
+  it("registers extendedTracesMiddleware with behaviour off so @vercel/otel owns the TracerProvider", async () => {
+    const extendedTracesMiddleware = vi.fn((opts: unknown) => ({
+      name: "Inngest: Extended Traces",
+      opts,
+    }));
+    vi.doMock("inngest/experimental", () => ({
+      extendedTracesMiddleware,
+    }));
+
+    const { inngest } = await import("@/lib/inngest/client");
+    expect(extendedTracesMiddleware).toHaveBeenCalledWith({ behaviour: "off" });
+    expect((inngest as any).options.middleware).toEqual([
+      expect.objectContaining({ name: "Inngest: Extended Traces" }),
+    ]);
+
+    vi.doUnmock("inngest/experimental");
+  });
 });
