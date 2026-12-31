@@ -33,6 +33,7 @@ services:
       - RUSTFS_ACCESS_KEY=${S3_ACCESS_KEY}
       - RUSTFS_SECRET_KEY=${S3_SECRET_KEY}
       - RUSTFS_VOLUMES=/data
+      - RUSTFS_OBS_ENDPOINT=${RUSTFS_OBS_ENDPOINT:-}
     volumes:
       - rustfs_data:/data
     restart: unless-stopped
@@ -42,6 +43,7 @@ services:
     network_mode: host
     environment:
       - INNGEST_DEV=1
+      - INNGEST_EXPERIMENTAL_PROM_METRICS=1
     command:
       - /usr/bin/inngest
       - dev
@@ -51,6 +53,22 @@ services:
       - http://127.0.0.1:3000/api/inngest
     volumes:
       - inngest_data:/var/lib/inngest
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    profiles: ["otel"]
+    # Root inside rootless Podman maps to host UID so the file exporter can write ./tmp/otel
+    user: "0:0"
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro,Z
+      - ./tmp/otel:/var/log/otel:rw,Z
     restart: unless-stopped
 
 volumes:

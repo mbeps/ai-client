@@ -1,0 +1,46 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: qdrant
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["qdrant:6333"]
+        - job_name: inngest
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["host.containers.internal:8288"]
+
+processors:
+  batch:
+
+exporters:
+  debug:
+    verbosity: basic
+  file:
+    path: /var/log/otel/telemetry.jsonl
+    rotation:
+      max_megabytes: 50
+      max_days: 7
+      max_backups: 3
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, file]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, file]
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [batch]
+      exporters: [debug, file]

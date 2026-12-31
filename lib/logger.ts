@@ -4,7 +4,9 @@ import {
   getConsoleSink,
   getLogger as getLogTapeLogger,
   type LogLevel,
+  type Sink,
 } from "@logtape/logtape";
+import { getOpenTelemetrySink } from "@logtape/otel";
 import { env } from "@/config/env";
 
 let initialized = false;
@@ -70,15 +72,24 @@ export function configureLoggingSync(): void {
   const logLevel: LogLevel =
     typeof env.LOG_LEVEL === "string" ? env.LOG_LEVEL : "info";
 
+  const useOtelSink = !isTest && Boolean(env.OTEL_EXPORTER_OTLP_ENDPOINT);
+  const sinks: Record<string, Sink> = {
+    console: getConsoleSink({
+      formatter: consoleFormatter,
+      // Non-blocking in runtime to never stall requests; synchronous in tests to avoid runner teardown races
+      nonBlocking: !isTest,
+    }),
+  };
+  if (useOtelSink) {
+    sinks.otel = getOpenTelemetrySink({
+      serviceName: env.OTEL_SERVICE_NAME,
+      exceptionAttributes: "semconv",
+    });
+  }
+
   try {
     configureSync({
-      sinks: {
-        console: getConsoleSink({
-          formatter: consoleFormatter,
-          // Non-blocking in runtime to never stall requests; synchronous in tests to avoid runner teardown races
-          nonBlocking: !isTest,
-        }),
-      },
+      sinks,
       loggers: [
         // Silence LogTape internal meta logger diagnostic notice
         {
@@ -90,7 +101,7 @@ export function configureLoggingSync(): void {
         {
           category: ["app"],
           lowestLevel: logLevel,
-          sinks: ["console"],
+          sinks: useOtelSink ? ["console", "otel"] : ["console"],
         },
       ],
     });

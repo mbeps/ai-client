@@ -32,5 +32,16 @@
   },
   "files.autoSave": "off",
   "testing.automaticallyOpenPeekView": "never",
-  "chat.disableAIFeatures": false
+  "chat.disableAIFeatures": false,
+  "logline.connections": [
+    {
+      "id": "ai-chat-client-postgresql-database",
+      "label": "AI Chat Client PostgreSQL Database",
+      "type": "postgres",
+      "host": "localhost",
+      "port": 5432,
+      "database": "better_auth_tutorial",
+      "user": "postgres"
+    }
+  ]
 }

@@ -288,6 +288,72 @@ describe("env configuration and validation", () => {
         expect(parsed.QDRANT_API_KEY).toBe("qdrant-secret");
       });
     });
+
+    describe("OpenTelemetry configuration", () => {
+      it("defaults OTEL_SERVICE_NAME to ai-client and leaves optional fields undefined", () => {
+        const parsed = validateEnv(baseRequiredServerEnv, true);
+        expect(parsed.OTEL_SERVICE_NAME).toBe("ai-client");
+        expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+        expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBeUndefined();
+        expect(parsed.OTEL_EXPORTER_OTLP_PROTOCOL).toBeUndefined();
+        expect(parsed.VERCEL).toBeUndefined();
+      });
+
+      it("treats empty strings as unset for optional OTel vars", () => {
+        const parsed = validateEnv(
+          {
+            ...baseRequiredServerEnv,
+            OTEL_SERVICE_NAME: "",
+            OTEL_EXPORTER_OTLP_ENDPOINT: "",
+            OTEL_EXPORTER_OTLP_HEADERS: "",
+            OTEL_EXPORTER_OTLP_PROTOCOL: "",
+            VERCEL: "",
+          },
+          true,
+        );
+        expect(parsed.OTEL_SERVICE_NAME).toBe("ai-client");
+        expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+        expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBeUndefined();
+        expect(parsed.OTEL_EXPORTER_OTLP_PROTOCOL).toBeUndefined();
+        expect(parsed.VERCEL).toBeUndefined();
+      });
+
+      it.each(["http/protobuf", "http/json", "grpc"] as const)(
+        "accepts valid OTEL_EXPORTER_OTLP_PROTOCOL=%s",
+        (protocol) => {
+          const parsed = validateEnv(
+            {
+              ...baseRequiredServerEnv,
+              OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
+              OTEL_EXPORTER_OTLP_HEADERS: "authorization=Bearer token",
+              OTEL_EXPORTER_OTLP_PROTOCOL: protocol,
+              VERCEL: "1",
+            },
+            true,
+          );
+          expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBe("http://localhost:4318");
+          expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBe("authorization=Bearer token");
+          expect(parsed.OTEL_EXPORTER_OTLP_PROTOCOL).toBe(protocol);
+          expect(parsed.VERCEL).toBe("1");
+        },
+      );
+
+      it("rejects invalid OTEL_EXPORTER_OTLP_ENDPOINT URL and invalid protocol", () => {
+        expect(() =>
+          validateEnv(
+            { ...baseRequiredServerEnv, OTEL_EXPORTER_OTLP_ENDPOINT: "not-a-url" },
+            true,
+          ),
+        ).toThrow("Invalid environment variables");
+
+        expect(() =>
+          validateEnv(
+            { ...baseRequiredServerEnv, OTEL_EXPORTER_OTLP_PROTOCOL: "xml" },
+            true,
+          ),
+        ).toThrow("Invalid environment variables");
+      });
+    });
   });
 
   describe("client env validation", () => {

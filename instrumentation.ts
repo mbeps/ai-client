@@ -1,14 +1,64 @@
 import type { Instrumentation } from "next";
 
+let otelRegistered = false;
+
 /**
- * Next.js instrumentation hook to configure LogTape logging on server startup.
+ * Next.js instrumentation hook to configure LogTape logging and OpenTelemetry on server startup.
  * Runs once when a new Next.js server instance starts up.
+ * All Node-only OTel imports are dynamic so Edge and client bundles stay isolated.
  */
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { configureLoggingSync } = await import("@/lib/logger");
-    configureLoggingSync();
-  }
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  const { configureLoggingSync } = await import("@/lib/logger");
+  configureLoggingSync();
+
+  if (otelRegistered) return;
+
+  const { env } = await import("@/config/env");
+  const { isDevMode } = await import("@/lib/inngest/config/is-dev-mode");
+
+  const shouldExportOtlp = Boolean(
+    env.OTEL_EXPORTER_OTLP_ENDPOINT || env.VERCEL,
+  );
+  if (!shouldExportOtlp && !isDevMode()) return;
+
+  const [
+    { registerOTel },
+    { OpenTelemetry },
+    { registerTelemetry },
+    { PgInstrumentation },
+    { AwsInstrumentation },
+    { InngestSpanProcessor },
+    { inngest },
+  ] = await Promise.all([
+    import("@vercel/otel"),
+    import("@ai-sdk/otel"),
+    import("ai"),
+    import("@opentelemetry/instrumentation-pg"),
+    import("@opentelemetry/instrumentation-aws-sdk"),
+    import("inngest/experimental"),
+    import("@/lib/inngest/client"),
+  ]);
+
+  registerOTel({
+    serviceName: env.OTEL_SERVICE_NAME,
+    instrumentations: [
+      // Required to keep Next.js default fetch tracing (Qdrant REST, MCP, LLM HTTP)
+      "auto",
+      new PgInstrumentation(),
+      new AwsInstrumentation({ suppressInternalInstrumentation: true }),
+    ],
+    // Omit "auto" when no OTLP endpoint or Vercel env is set to avoid localhost:4318 ECONNREFUSED spam
+    spanProcessors: [
+      ...(shouldExportOtlp ? (["auto"] as const) : []),
+      new InngestSpanProcessor(inngest),
+    ],
+  });
+
+  // Default options omit embedding/reranking/decision/extraction/header bodies for privacy
+  registerTelemetry(new OpenTelemetry());
+  otelRegistered = true;
 }
 
 /**

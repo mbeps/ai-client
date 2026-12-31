@@ -229,5 +229,80 @@ describe("lib/logger", () => {
     vi.doUnmock("@logtape/logtape");
     vi.resetModules();
   });
+
+  it("omits the otel sink when OTEL_EXPORTER_OTLP_ENDPOINT is unset outside test mode", async () => {
+    vi.resetModules();
+    const configureSync = vi.fn();
+    const getOpenTelemetrySink = vi.fn(() => vi.fn());
+    vi.doMock("@/config/env", () => ({
+      env: {
+        LOG_LEVEL: "info",
+        NODE_ENV: "production",
+        VITEST: undefined,
+        OTEL_EXPORTER_OTLP_ENDPOINT: undefined,
+      },
+    }));
+    vi.doMock("@logtape/logtape", () => ({
+      ...logTapeMock({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+      configureSync,
+    }));
+    vi.doMock("@logtape/otel", () => ({ getOpenTelemetrySink }));
+
+    const { configureLoggingSync: freshConfigure } = await import("@/lib/logger");
+    freshConfigure();
+
+    expect(getOpenTelemetrySink).not.toHaveBeenCalled();
+    const config = configureSync.mock.calls[0][0];
+    expect(config.sinks.otel).toBeUndefined();
+    const appLogger = config.loggers.find(
+      (l: { category: string[] }) => l.category.join() === "app",
+    );
+    expect(appLogger.sinks).toEqual(["console"]);
+
+    vi.doUnmock("@logtape/otel");
+    vi.doUnmock("@logtape/logtape");
+    vi.doUnmock("@/config/env");
+    vi.resetModules();
+  });
+
+  it("attaches the otel sink when OTEL_EXPORTER_OTLP_ENDPOINT is set outside test mode", async () => {
+    vi.resetModules();
+    const configureSync = vi.fn();
+    const otelSink = vi.fn();
+    const getOpenTelemetrySink = vi.fn(() => otelSink);
+    vi.doMock("@/config/env", () => ({
+      env: {
+        LOG_LEVEL: "info",
+        NODE_ENV: "production",
+        VITEST: undefined,
+        OTEL_SERVICE_NAME: "ai-client",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
+      },
+    }));
+    vi.doMock("@logtape/logtape", () => ({
+      ...logTapeMock({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+      configureSync,
+    }));
+    vi.doMock("@logtape/otel", () => ({ getOpenTelemetrySink }));
+
+    const { configureLoggingSync: freshConfigure } = await import("@/lib/logger");
+    freshConfigure();
+
+    expect(getOpenTelemetrySink).toHaveBeenCalledWith({
+      serviceName: "ai-client",
+      exceptionAttributes: "semconv",
+    });
+    const config = configureSync.mock.calls[0][0];
+    expect(config.sinks.otel).toBe(otelSink);
+    const appLogger = config.loggers.find(
+      (l: { category: string[] }) => l.category.join() === "app",
+    );
+    expect(appLogger.sinks).toEqual(["console", "otel"]);
+
+    vi.doUnmock("@logtape/otel");
+    vi.doUnmock("@logtape/logtape");
+    vi.doUnmock("@/config/env");
+    vi.resetModules();
+  });
 });
 
