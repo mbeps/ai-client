@@ -25,4 +25,21 @@ test("returns HTTP 404 for a missing chat after sign-in", async ({ page }) => {
   await expect(page).toHaveURL(missingChatPath);
   await expect(page.getByText("Chat not found", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to chats" })).toBeVisible();
+
+  const agentResponse = await page.goto(`/agents/${randomUUID()}`);
+  expect(agentResponse?.status()).toBe(404);
+  await expect(
+    page.getByText("Agent not found", { exact: true }),
+  ).toBeVisible();
+
+  const malformedResponse = await page.goto("/agents/%E0%A4%A");
+  expect(malformedResponse?.status()).toBe(400);
+
+  const builtInResponse = await page.goto("/agents/builtin%3Aresearcher");
+  expect(builtInResponse?.status()).toBe(200);
+  await expect(
+    page
+      .getByRole("navigation", { name: "breadcrumb" })
+      .getByText("Researcher"),
+  ).toBeVisible();
 });

@@ -178,6 +178,7 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const subagentOpenerRef = useRef<HTMLElement | null>(null);
 
   const { onSend } = props;
   const minimalOnSend = useCallback(
@@ -442,7 +443,12 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         supportsTools={services.supportsTools}
         excludedInternalToolIds={props.excludedInternalToolIds}
         subagentsEnabled={interaction.selections.subagentsEnabled}
-        handleOpenSubagents={interaction.handleOpenSubagents}
+        handleOpenSubagents={() => {
+          const active = document.activeElement;
+          subagentOpenerRef.current =
+            active instanceof HTMLElement ? active : null;
+          interaction.handleOpenSubagents();
+        }}
         modelId={services.modelId}
         setModelId={services.setModelId}
         thread={defaults.thread}
@@ -473,6 +479,16 @@ export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
         <SubagentConfigDialog
           open={interaction.selections.isSubagentDialogOpen}
           onOpenChange={interaction.selections.setIsSubagentDialogOpen}
+          onCloseAutoFocus={(event) => {
+            if (interaction.selections.isSubagentDialogOpen) return;
+            event.preventDefault();
+            const opener = subagentOpenerRef.current;
+            if (opener?.isConnected && opener !== document.body) {
+              opener.focus();
+            } else {
+              textareaRef.current?.focus();
+            }
+          }}
           subagentsEnabled={interaction.selections.subagentsEnabled}
           onToggleSubagents={interaction.selections.setSubagentsEnabled}
           subagentModelId={interaction.selections.subagentModelId}

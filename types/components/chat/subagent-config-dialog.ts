@@ -8,6 +8,7 @@ import type { Agent } from "@/types/agent/agent";
 export interface SubagentConfigDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   subagentsEnabled: boolean;
   onToggleSubagents: (enabled: boolean) => void;
   subagentModelId?: string;

@@ -22,6 +22,7 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: externalBaseURL ?? localBaseURL,
+    actionTimeout: 8_000,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -37,9 +38,25 @@ export default defineConfig({
   ],
   webServer: externalBaseURL
     ? undefined
-    : {
-        command: "pnpm run start",
-        url: `${localBaseURL}/auth/login`,
-        reuseExistingServer: true,
-      },
+    : [
+        {
+          command: "node e2e/fixtures/mock-llm-server.ts",
+          url: "http://127.0.0.1:4000/v1/models",
+        },
+        {
+          command: "node e2e/fixtures/mock-mcp-server.ts",
+          url: "http://127.0.0.1:4001/__e2e/counters",
+        },
+        {
+          command: "pnpm run start",
+          url: `${localBaseURL}/auth/login`,
+          reuseExistingServer: true,
+          env: {
+            ALLOW_PRIVATE_NETWORK_MCP: "true",
+            RAG_MODE: "hybrid",
+            RATE_LIMIT_CHAT_RPM: "200",
+            RATE_LIMIT_UPLOAD_RPM: "200",
+          },
+        },
+      ],
 });

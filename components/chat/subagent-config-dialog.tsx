@@ -35,6 +35,7 @@ const NOOP_TOGGLE = () => {};
 export function SubagentConfigDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   subagentsEnabled,
   onToggleSubagents,
   subagentModelId,
@@ -53,6 +54,7 @@ export function SubagentConfigDialog({
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
       <ResponsiveDialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 md:max-h-[680px] md:max-w-lg"
         onOpenAutoFocus={(event) => {
           if (isMobile) {

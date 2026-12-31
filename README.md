@@ -401,7 +401,7 @@ pnpm start
 
 The application should now be running at http://localhost:3000.
 
-## Run the Chromium E2E smoke test
+## Run the Chromium E2E suite
 
 Start the local Podman services and build the app with `pnpm run build`.
 Create a git-ignored `.env.e2e` at the repository root and fill in an existing
@@ -422,10 +422,14 @@ pnpm run test:e2e
 
 Use `pnpm run test:e2e:headed` to watch the test in Chromium.
 
-Playwright starts `pnpm run start` on `http://localhost:3000` if no server is
-running. Stop any development server before building or testing.
-To test an already-running production build at a different address, set
-`E2E_BASE_URL` to that build's `BETTER_AUTH_URL`.
+Playwright starts the production app on `http://localhost:3000` and the local
+model and connector fixtures on ports 4000 and 4001. Stop any development server
+before building or testing. The authenticated journey fixtures create disposable
+users in the local PostgreSQL database and remove them when each test ends.
+The separate sign-in smoke uses the account configured above.
+
+To run only the route smoke against an existing build at another address, set
+`E2E_BASE_URL` to that build's `BETTER_AUTH_URL` and run `pnpm run test:e2e 01-routes`.
 
 # References
 
