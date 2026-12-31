@@ -21,6 +21,7 @@
       "!components/ui",
       "config/**",
       "drizzle/**",
+      "e2e/**",
       "!drizzle/migrations",
       "hooks/**",
       "lib/**",

@@ -140,3 +140,95 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: pnpm exec vitest run --coverage
+
+  e2e:
+    name: Playwright E2E - Node 24
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: password
+      DB_NAME: ai_client_e2e
+      DATABASE_URL: postgresql://postgres:password@localhost:5432/ai_client_e2e
+      BETTER_AUTH_SECRET: e2e-only-auth-secret-at-least-32-characters
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_ENABLE_EMAIL_PASSWORD: "true"
+      POSTMARK_SERVER_TOKEN: e2e-placeholder
+      POSTMARK_FROM_EMAIL: e2e@example.com
+      ENCRYPTION_SECRET: e2e-only-encryption-secret-at-least-32-characters
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: ai-client-uploads
+      QDRANT_URL: http://localhost:6333
+      INNGEST_DEV: "1"
+      INNGEST_BASE_URL: http://localhost:8288
+      E2E_EMAIL: e2e@example.com
+      E2E_PASSWORD: e2e-test-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start E2E services
+        run: |
+          docker compose up -d
+          for attempt in {1..60}; do
+            if docker compose exec -T db pg_isready -U "$DB_USER" -d "$DB_NAME"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Prepare database
+        run: |
+          pnpm run db:migrate
+          node --input-type=module <<'NODE'
+          import { randomUUID } from "node:crypto";
+          import { hashPassword } from "better-auth/crypto";
+          import pg from "pg";
+
+          const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await db.connect();
+          const id = randomUUID();
+          await db.query('INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, true)', [id, "E2E User", process.env.E2E_EMAIL]);
+          await db.query('INSERT INTO account (id, account_id, provider_id, user_id, password, updated_at) VALUES ($1, $2, $3, $2, $4, NOW())', [randomUUID(), id, "credential", await hashPassword(process.env.E2E_PASSWORD)]);
+          await db.end();
+          NODE
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build app
+        run: pnpm run build
+
+      - name: Run Playwright E2E tests
+        run: pnpm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
