@@ -45,3 +45,8 @@ describe("KnowledgebaseCard", () => {
     expect(screen.getByText("0 docs · 0 B")).toBeInTheDocument();
   });
 });
+
+it.each(["stale", "indexing"] as const)("shows the %s indexing state", (indexStatus) => {
+  renderCard({ ...baseKb, indexStatus });
+  expect(screen.getByText(indexStatus === "stale" ? "Stale" : "Indexing")).toBeInTheDocument();
+});

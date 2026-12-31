@@ -1,19 +1,23 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { deleteAgent } from "@/actions/agents/delete-agent";
 import { deleteChat } from "@/actions/chats/delete-chat";
 import { deleteKnowledgebase } from "@/actions/knowledgebases/delete-knowledgebase";
 import { deleteProject } from "@/actions/projects/delete-project";
 import { cleanupStorage } from "@/actions/settings/cleanup-storage";
 import { deleteStorageItems } from "@/actions/settings/delete-storage-items";
+import { getStorageItemUrl } from "@/actions/settings/get-storage-item-url";
 import { getStorageSummary } from "@/actions/settings/get-storage-summary";
 import { listStorageEntities } from "@/actions/settings/list-storage-entities";
 import { listStorageItems } from "@/actions/settings/list-storage-items";
 import { deleteWorkflow } from "@/actions/workflows/delete-workflow";
 import { StorageView } from "@/components/settings/storage/storage-view";
+import { useStorageManager } from "@/components/settings/storage/use-storage-manager";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { KB_CONFIG } from "@/config/knowledgebase";
 import { ERROR_CODE } from "@/lib/error/error-code";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type {
@@ -21,6 +25,8 @@ import type {
   StorageListResult,
   StorageSummary,
 } from "@/types/settings/storage-stats";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const mockRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -317,6 +323,11 @@ describe("StorageView", () => {
       ok: true,
       value: { deletedCount: 2 },
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("renders friendly empty states, tidy badge, and unlimited Storage Limit card when user has no files", () => {
@@ -777,5 +788,285 @@ describe("StorageView", () => {
     await waitFor(() => {
       expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
+  });
+
+  function renderManager() {
+    return renderHook(() => useStorageManager({
+      initialSummary: POPULATED_SUMMARY,
+      initialList: POPULATED_LIST,
+      initialEntities: POPULATED_ENTITIES,
+    }));
+  }
+
+  it("loads the preceding page when the requested file and space pages are empty", async () => {
+    vi.mocked(listStorageItems).mockResolvedValueOnce({
+      ok: true, value: { ...POPULATED_LIST, page: 2, items: [] },
+    });
+    vi.mocked(listStorageEntities).mockResolvedValueOnce({
+      ok: true, value: { ...EMPTY_ENTITIES, page: 2 },
+    });
+
+    const { result } = renderManager();
+    await act(async () => {
+      result.current.setPage(2);
+      result.current.setEntityPage(2);
+    });
+
+    expect(vi.mocked(listStorageItems).mock.calls.map(([args]) => args?.page)).toEqual([2, 1]);
+    expect(vi.mocked(listStorageEntities).mock.calls.map(([args]) => args?.page)).toEqual([2, 1]);
+    expect(result.current).toMatchObject({
+      page: 1, entityPage: 1, list: POPULATED_LIST, entities: POPULATED_ENTITIES,
+      isLoadingList: false, isLoadingEntities: false,
+    });
+  });
+
+  it("reports refresh failures while keeping the lists and summary visible", async () => {
+    const failure = { ok: false, error: { code: ERROR_CODE.INTERNAL, message: "" } } as const;
+    vi.mocked(getStorageSummary).mockResolvedValueOnce(failure);
+    vi.mocked(listStorageItems).mockResolvedValueOnce(failure);
+    vi.mocked(listStorageEntities).mockResolvedValueOnce(failure);
+
+    const { result } = renderManager();
+    await act(async () => result.current.refreshAll());
+
+    expect(toast.error).toHaveBeenCalledWith("Failed to refresh storage summary");
+    expect(toast.error).toHaveBeenCalledWith("Failed to load files");
+    expect(toast.error).toHaveBeenCalledWith("Failed to load chats and spaces");
+    expect(result.current).toMatchObject({
+      summary: POPULATED_SUMMARY, list: POPULATED_LIST, entities: POPULATED_ENTITIES,
+      isRefreshing: false, isLoadingList: false, isLoadingEntities: false,
+    });
+  });
+
+  it("applies filters and clears the applicable search and selection filters", async () => {
+    vi.useFakeTimers();
+    const { result } = renderManager();
+    await act(async () => {
+      result.current.handleSourceChange("kb");
+      result.current.handleCategoryChange("pdf");
+      result.current.handleSortChange("newest");
+      result.current.handleEntityTypeChange("agent");
+      result.current.handleEntitySortChange("name_asc");
+      result.current.handleSearchChange("docs");
+      result.current.handleEntitySearchChange("helper");
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+
+    expect(listStorageItems).toHaveBeenLastCalledWith(expect.objectContaining({
+      source: "kb", category: "pdf", sort: "newest", search: "docs", page: 1,
+    }));
+    expect(listStorageEntities).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "agent", sort: "name_asc", search: "helper", page: 1,
+    }));
+
+    await act(async () => {
+      result.current.handleClearFilters();
+      result.current.handleClearEntityFilters();
+    });
+    expect(listStorageItems).toHaveBeenLastCalledWith(expect.objectContaining({
+      source: "all", category: "all", sort: "newest", search: undefined,
+    }));
+    expect(listStorageEntities).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "all", sort: "name_asc", search: undefined,
+    }));
+  });
+
+  it("downloads the named file and clears its busy state on success or failure", async () => {
+    const { result } = renderManager();
+    const [file] = POPULATED_LIST.items;
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getStorageItemUrl>>>();
+    vi.mocked(getStorageItemUrl).mockReturnValueOnce(pending.promise);
+    const downloaded: Array<{ url: string; name: string; rel: string }> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded.push({ url: this.href, name: this.download, rel: this.rel });
+    });
+
+    let download!: Promise<void>;
+    act(() => { download = result.current.handleDownload(file); });
+    expect(result.current.downloadingKey).toBe("kb_document:doc-1");
+    expect(getStorageItemUrl).toHaveBeenCalledExactlyOnceWith({ id: file.id, kind: file.kind });
+    const url = "https://files.example.test/architecture.pdf";
+    await act(async () => {
+      pending.resolve({ ok: true, value: { url, name: file.name } });
+      await download;
+    });
+    expect(downloaded).toEqual([{ url, name: file.name, rel: "noopener noreferrer" }]);
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(result.current.downloadingKey).toBeNull();
+
+    vi.mocked(getStorageItemUrl).mockResolvedValueOnce({
+      ok: false, error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    await act(async () => result.current.handleDownload(file));
+    expect(toast.error).toHaveBeenCalledWith("Unable to generate download link");
+    expect(downloaded).toHaveLength(1);
+    expect(result.current.downloadingKey).toBeNull();
+  });
+
+  it("batches oversized knowledgebase selection and reports only confirmed entity deletions", async () => {
+    const [chat, project, , agent, , knowledgebase] = POPULATED_ENTITIES.items;
+    const workflow = { ...project, id: "workflow-1", type: "workflow" as const };
+    const kbItems = Array.from({ length: KB_CONFIG.MAX_DELETE_BATCH_SIZE + 1 }, (_, index) => ({
+      ...knowledgebase, id: `kb-${index}`,
+    }));
+    const failure = { ok: false, error: { code: ERROR_CODE.INTERNAL, message: "Delete failed" } } as const;
+    vi.mocked(deleteAgent).mockResolvedValueOnce(failure);
+    vi.mocked(deleteProject).mockRejectedValueOnce(new Error("Project unavailable"));
+    vi.mocked(deleteChat).mockRejectedValueOnce(new Error("Chat unavailable"));
+    vi.mocked(deleteKnowledgebase).mockResolvedValueOnce(failure).mockRejectedValueOnce(new Error("Knowledgebase unavailable"));
+    const reload = vi.fn().mockResolvedValue(true);
+    const store = useAppStore.getState();
+    vi.spyOn(useAppStore, "getState").mockReturnValue({ ...store, loadWorkflows: reload });
+    const { result } = renderManager();
+
+    await act(async () => {
+      const deleted = await result.current.handleDeleteEntities([chat, project, agent, workflow, ...kbItems]);
+      expect(deleted).toEqual(new Set(["workflow:workflow-1"]));
+    });
+
+    expect(deleteKnowledgebase).toHaveBeenNthCalledWith(1, kbItems.slice(0, -1).map(({ id }) => id));
+    expect(deleteKnowledgebase).toHaveBeenNthCalledWith(2, [kbItems.at(-1)?.id]);
+    expect(deleteWorkflow).toHaveBeenCalledExactlyOnceWith(workflow.id);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(toast.success).toHaveBeenCalledWith("Deleted 1 item");
+    expect(toast.error).toHaveBeenCalledWith(`Failed to delete ${kbItems.length + 3} items`);
+    expect(result.current.isDeletingEntities).toBe(false);
+    await act(async () => result.current.setActiveTab("files"));
+    expect(listStorageItems).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the spaces tab after cleanup and leaves it untouched on cleanup failure", async () => {
+    const { result } = renderManager();
+    vi.mocked(cleanupStorage).mockResolvedValueOnce({
+      ok: false, error: { code: ERROR_CODE.INTERNAL, message: "" },
+    });
+    await act(async () => result.current.handleCleanup("failed_kb_docs"));
+    expect(toast.error).toHaveBeenCalledWith("Cleanup failed");
+    expect(listStorageItems).not.toHaveBeenCalled();
+
+    await act(async () => result.current.setPage(2));
+    vi.mocked(listStorageItems).mockClear();
+    vi.mocked(cleanupStorage).mockResolvedValueOnce({ ok: true, value: { deletedCount: 0, freedBytes: 0 } });
+    await act(async () => result.current.handleCleanup("stale_unlinked"));
+    expect(toast.success).toHaveBeenCalledWith("Nothing needed cleanup");
+    expect(result.current.page).toBe(1);
+    expect(listStorageItems).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ page: 1 }));
+    expect(result.current.isCleaning).toBe(false);
+
+    await act(async () => result.current.setActiveTab("spaces"));
+    expect(listStorageEntities).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the previous results when a fallback request fails", async () => {
+    const failure = { ok: false, error: { code: ERROR_CODE.INTERNAL, message: "Unavailable" } } as const;
+    vi.mocked(listStorageItems).mockResolvedValueOnce({
+      ok: true, value: { ...POPULATED_LIST, page: 2, items: [] },
+    }).mockResolvedValueOnce(failure);
+    vi.mocked(listStorageEntities).mockResolvedValueOnce({
+      ok: true, value: { ...EMPTY_ENTITIES, page: 2 },
+    }).mockResolvedValueOnce(failure);
+
+    const { result } = renderManager();
+    await act(async () => {
+      result.current.setPage(2);
+      result.current.setEntityPage(2);
+    });
+    expect(result.current).toMatchObject({
+      page: 1, entityPage: 1, list: POPULATED_LIST, entities: POPULATED_ENTITIES,
+      isLoadingList: false, isLoadingEntities: false,
+    });
+  });
+
+  it("does not let stale file or entity fallbacks overwrite newer results", async () => {
+    const fileFallback = Promise.withResolvers<{ ok: true; value: StorageListResult }>();
+    const entityFallback = Promise.withResolvers<{ ok: true; value: StorageEntityListResult }>();
+    vi.mocked(listStorageItems).mockResolvedValueOnce({
+      ok: true, value: { ...POPULATED_LIST, page: 2, items: [] },
+    }).mockReturnValueOnce(fileFallback.promise);
+    vi.mocked(listStorageEntities).mockResolvedValueOnce({
+      ok: true, value: { ...EMPTY_ENTITIES, page: 2 },
+    }).mockReturnValueOnce(entityFallback.promise);
+
+    const { result } = renderManager();
+    await act(async () => {
+      result.current.setPage(2);
+      result.current.setEntityPage(2);
+    });
+    expect(result.current.isLoadingList).toBe(true);
+    expect(result.current.isLoadingEntities).toBe(true);
+    await act(async () => {
+      result.current.handleSortChange("newest");
+      result.current.handleEntitySortChange("newest");
+    });
+    await act(async () => {
+      fileFallback.resolve({ ok: true, value: { ...POPULATED_LIST, items: [], total: 0 } });
+      entityFallback.resolve({ ok: true, value: EMPTY_ENTITIES });
+    });
+    expect(result.current.list).toEqual(POPULATED_LIST);
+    expect(result.current.entities).toEqual(POPULATED_ENTITIES);
+    expect(result.current.isLoadingList).toBe(false);
+    expect(result.current.isLoadingEntities).toBe(false);
+  });
+
+  it("handles one failed workflow and a deleted chat absent from the client store", async () => {
+    const chat = { ...POPULATED_ENTITIES.items[0], id: "uncached-chat" };
+    const workflow = { ...chat, id: "workflow-1", type: "workflow" as const };
+    vi.mocked(deleteWorkflow).mockRejectedValueOnce(new Error("Workflow unavailable"));
+    const { result } = renderManager();
+    await act(async () => {
+      expect(await result.current.handleDeleteEntities([chat, workflow])).toEqual(new Set(["chat:uncached-chat"]));
+    });
+    expect(toast.success).toHaveBeenCalledWith("Deleted 1 item (1.0 KB freed)");
+    expect(toast.error).toHaveBeenCalledWith("Failed to delete 1 item");
+  });
+
+  it("reports a rejected agent batch without removing any local items", async () => {
+    const agent = POPULATED_ENTITIES.items.find((item) => item.type === "agent")!;
+    vi.mocked(deleteAgent).mockRejectedValueOnce(new Error("Agent unavailable"));
+    const { result } = renderManager();
+    await act(async () => expect(await result.current.handleDeleteEntities([agent])).toEqual(new Set()));
+    expect(toast.error).toHaveBeenCalledWith("Failed to delete 1 item");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("ignores a stale spaces response while the current request is loading", async () => {
+    const stale = Promise.withResolvers<{ ok: true; value: StorageEntityListResult }>();
+    const current = Promise.withResolvers<{ ok: true; value: StorageEntityListResult }>();
+    vi.mocked(listStorageEntities).mockReturnValueOnce(stale.promise).mockReturnValueOnce(current.promise);
+    const { result } = renderManager();
+
+    act(() => result.current.handleEntityTypeChange("chat"));
+    act(() => result.current.handleEntityTypeChange("agent"));
+    await act(async () => stale.resolve({ ok: true, value: EMPTY_ENTITIES }));
+    expect(result.current.entities).toEqual(POPULATED_ENTITIES);
+    expect(result.current.isLoadingEntities).toBe(true);
+
+    const agents = { ...POPULATED_ENTITIES, items: POPULATED_ENTITIES.items.filter(({ type }) => type === "agent") };
+    await act(async () => current.resolve({ ok: true, value: agents }));
+    expect(result.current.entities).toEqual(agents);
+    expect(result.current.isLoadingEntities).toBe(false);
+  });
+
+  it("uses plural feedback for multiple deleted files, cleaned items, and zero-byte entities", async () => {
+    const { result } = renderManager();
+    const items = [
+      { kind: "kb_document", id: "doc-1" },
+      { kind: "kb_document", id: "doc-2" },
+    ] as const;
+    vi.mocked(deleteStorageItems).mockResolvedValueOnce({
+      ok: false, error: { code: ERROR_CODE.INTERNAL, message: "" },
+    }).mockResolvedValueOnce({ ok: true, value: { deletedCount: 2, freedBytes: 0 } });
+
+    await act(async () => expect(await result.current.handleDelete([...items])).toBe(false));
+    expect(toast.error).toHaveBeenCalledWith("Failed to delete selected files");
+    await act(async () => expect(await result.current.handleDelete([...items])).toBe(true));
+    expect(toast.success).toHaveBeenCalledWith("Deleted 2 files (0 B freed)");
+
+    vi.mocked(cleanupStorage).mockResolvedValueOnce({ ok: true, value: { deletedCount: 2, freedBytes: 0 } });
+    await act(async () => result.current.handleCleanup("stale_unlinked"));
+    expect(toast.success).toHaveBeenCalledWith("Cleaned up 2 items (0 B freed)");
+
+    await act(async () => result.current.handleDeleteEntities(POPULATED_ENTITIES.items.filter(({ type }) => type === "agent")));
+    expect(toast.success).toHaveBeenCalledWith("Deleted 2 items");
   });
 });
