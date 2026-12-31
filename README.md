@@ -401,6 +401,32 @@ pnpm start
 
 The application should now be running at http://localhost:3000.
 
+## Run the Chromium E2E smoke test
+
+Start the local Podman services and build the app with `pnpm run build`.
+Create a git-ignored `.env.e2e` at the repository root and fill in an existing
+local email/password test account:
+
+```dotenv
+E2E_EMAIL=test@example.com
+E2E_PASSWORD=
+```
+
+Playwright loads this file for CLI and VS Code task runs. Environment variables
+already set by your shell or CI take precedence. Then run:
+
+```bash
+pnpm exec playwright install chromium
+pnpm run test:e2e
+```
+
+Use `pnpm run test:e2e:headed` to watch the test in Chromium.
+
+Playwright starts `pnpm run start` on `http://localhost:3000` if no server is
+running. Stop any development server before building or testing.
+To test an already-running production build at a different address, set
+`E2E_BASE_URL` to that build's `BETTER_AUTH_URL`.
+
 # References
 
 - [Next.js](https://nextjs.org/docs/app)
